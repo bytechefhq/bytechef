@@ -5,13 +5,9 @@ import {
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {
-    type ApprovalResolutionContextI,
-    useApprovalResolution,
-} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
 import {EventType} from '@ag-ui/core';
-import {ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
+import {type RespondToToolApprovalOptions, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -20,7 +16,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AiHubRuntimeProvider} from '../AiHubRuntimeProvider';
 
 const hoisted = vi.hoisted(() => ({
-    approvalResolutionRef: {current: null as ApprovalResolutionContextI | null},
     resolveMutateAsync: vi.fn(),
 }));
 
@@ -81,11 +76,12 @@ const pendingApprovalMessage = {
     role: 'assistant',
 } as ThreadMessageLike;
 
-const ApprovalResolutionCapture = () => {
-    hoisted.approvalResolutionRef.current = useApprovalResolution();
-
-    return null;
-};
+const respondToToolApproval = (approved: boolean) =>
+    (
+        vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            onRespondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
+        }
+    ).onRespondToToolApproval({approvalId: String(APPROVAL_ID), approved});
 
 function getRuntimeOptions() {
     return vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {onCancel: () => Promise<void>};
@@ -115,7 +111,6 @@ describe('AiHubRuntimeProvider stopping an approval continuation', () => {
         });
         aiChatRetryableErrorStore.setState({currentError: undefined});
 
-        hoisted.approvalResolutionRef.current = null;
         hoisted.resolveMutateAsync.mockResolvedValue({
             resolveAiHubToolApproval: {
                 approval: {executionError: null, status: 'APPROVED'},
@@ -132,14 +127,12 @@ describe('AiHubRuntimeProvider stopping an approval continuation', () => {
     it('closes the continuation stream, so a run end after Stop raises no retry banner', async () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <AiHubRuntimeProvider>
-                    <ApprovalResolutionCapture />
-                </AiHubRuntimeProvider>
+                <AiHubRuntimeProvider>{null}</AiHubRuntimeProvider>
             </QueryClientProvider>
         );
 
         await act(async () => {
-            await hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, true);
+            await respondToToolApproval(true);
         });
 
         const continuationEventSource = FakeEventSource.instances[0]!;
@@ -189,14 +182,12 @@ describe('AiHubRuntimeProvider stopping an approval continuation', () => {
 
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <AiHubRuntimeProvider>
-                    <ApprovalResolutionCapture />
-                </AiHubRuntimeProvider>
+                <AiHubRuntimeProvider>{null}</AiHubRuntimeProvider>
             </QueryClientProvider>
         );
 
         await act(async () => {
-            await hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, true);
+            await respondToToolApproval(true);
         });
 
         expect(aiHubRunStateStore.getState().runIdByChat['thread-1']).toBe('run-2');

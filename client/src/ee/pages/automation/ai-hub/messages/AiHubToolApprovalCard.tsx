@@ -1,25 +1,10 @@
-import Button from '@/components/Button/Button';
+import {ToolFallbackApproval} from '@/components/assistant-ui/tool-fallback';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import {useApprovalResolution} from '@/shared/components/ai-chat/approvalResolutionContext';
-import {DataMessagePartProps} from '@assistant-ui/react';
+import {type ToolApprovalArtifactI} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import {type ToolApprovalResponse, type ToolCallMessagePartProps} from '@assistant-ui/react';
 import {WrenchIcon} from 'lucide-react';
 import {useState} from 'react';
-
-export interface ToolApprovalRequestDataI {
-    approvalId: number;
-    arguments: Record<string, unknown>;
-    awaitingApproval: boolean;
-    kind: 'tool-approval-request';
-    toolName: string;
-}
-
-type ToolApprovalRequestMessageDataType = ToolApprovalRequestDataI & {
-    executionError?: string;
-    resolutionNote?: string;
-    resolvedBy?: string;
-    resolvedStatus?: string;
-};
 
 const ARGUMENT_COLLAPSE_LENGTH = 200;
 
@@ -72,31 +57,35 @@ const ToolApprovalArgumentRow = ({label, value}: {label: string; value: string})
     );
 };
 
-const ToolApprovalRequestMessage = ({data}: DataMessagePartProps<ToolApprovalRequestMessageDataType>) => {
+interface AiHubToolApprovalCardProps {
+    approval: NonNullable<ToolCallMessagePartProps['approval']>;
+    args: Record<string, unknown> | undefined;
+    artifact: ToolApprovalArtifactI;
+    respondToApproval: ToolCallMessagePartProps['respondToApproval'];
+    toolName: string;
+}
+
+const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, toolName}: AiHubToolApprovalCardProps) => {
     const [comment, setComment] = useState('');
+    const [submitAttempt, setSubmitAttempt] = useState(0);
     const [submitError, setSubmitError] = useState<string | null>(null);
-    const [submitting, setSubmitting] = useState(false);
 
-    const approvalResolution = useApprovalResolution();
+    const toolArguments = args ?? {};
+    const statusMessage =
+        artifact.resolutionNote ?? resolvedStatusMessage(artifact.resolvedStatus, artifact.executionError);
 
-    const {approvalId, arguments: toolArguments, toolName} = data;
-
-    const statusMessage = data.resolutionNote ?? resolvedStatusMessage(data.resolvedStatus, data.executionError);
-
-    const resolve = async (approved: boolean) => {
-        setSubmitting(true);
+    const respondWithComment = async (response: ToolApprovalResponse) => {
         setSubmitError(null);
 
         const trimmedComment = comment.trim();
 
         try {
-            await approvalResolution?.resolveToolApproval?.(approvalId, approved, trimmedComment || undefined);
+            await respondToApproval({...response, reason: trimmedComment || undefined});
         } catch (error) {
             setSubmitError(
                 error instanceof Error ? error.message : 'Failed to submit your decision. Please try again.'
             );
-        } finally {
-            setSubmitting(false);
+            setSubmitAttempt((attempt) => attempt + 1);
         }
     };
 
@@ -121,18 +110,17 @@ const ToolApprovalRequestMessage = ({data}: DataMessagePartProps<ToolApprovalReq
                 <div className="text-sm text-muted-foreground" role="status">
                     {statusMessage}
 
-                    {data.resolvedBy && ` by ${data.resolvedBy}`}
+                    {artifact.resolvedBy && ` by ${artifact.resolvedBy}`}
                 </div>
             ) : (
                 <>
                     <div className="space-y-2">
-                        <Label htmlFor={`tool-approval-comment-${approvalId}`}>Comment (optional)</Label>
+                        <Label htmlFor={`tool-approval-comment-${approval.id}`}>Comment (optional)</Label>
 
                         <Textarea
-                            disabled={submitting}
-                            id={`tool-approval-comment-${approvalId}`}
+                            id={`tool-approval-comment-${approval.id}`}
                             onChange={(event) => setComment(event.target.value)}
-                            placeholder="Add a note for the requester; included whether you approve or reject."
+                            placeholder="Add a note for the requester; included whether you allow or deny."
                             value={comment}
                         />
                     </div>
@@ -143,25 +131,15 @@ const ToolApprovalRequestMessage = ({data}: DataMessagePartProps<ToolApprovalReq
                         </div>
                     )}
 
-                    <div className="flex gap-3">
-                        <Button disabled={submitting} onClick={() => resolve(true)} size="sm" type="button">
-                            {submitting ? 'Submitting…' : 'Approve'}
-                        </Button>
-
-                        <Button
-                            disabled={submitting}
-                            onClick={() => resolve(false)}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                        >
-                            {submitting ? 'Submitting…' : 'Reject'}
-                        </Button>
-                    </div>
+                    <ToolFallbackApproval
+                        approval={approval}
+                        key={submitAttempt}
+                        respondToApproval={respondWithComment}
+                    />
                 </>
             )}
         </div>
     );
 };
 
-export default ToolApprovalRequestMessage;
+export default AiHubToolApprovalCard;

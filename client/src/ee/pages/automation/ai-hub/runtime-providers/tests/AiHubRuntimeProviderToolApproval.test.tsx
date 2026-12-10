@@ -5,13 +5,14 @@ import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatCo
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {
-    type ApprovalResolutionContextI,
-    useApprovalResolution,
-} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {EventType} from '@ag-ui/core';
-import {AppendMessage, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
+import {
+    AppendMessage,
+    type RespondToToolApprovalOptions,
+    ThreadMessageLike,
+    useExternalStoreRuntime,
+} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -20,7 +21,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AiHubRuntimeProvider} from '../AiHubRuntimeProvider';
 
 const hoisted = vi.hoisted(() => ({
-    approvalResolutionRef: {current: null as ApprovalResolutionContextI | null},
     resolveMutateAsync: vi.fn(),
 }));
 
@@ -66,19 +66,18 @@ const pendingApprovalMessage = {
     role: 'assistant',
 } as ThreadMessageLike;
 
-const ApprovalResolutionCapture = () => {
-    hoisted.approvalResolutionRef.current = useApprovalResolution();
-
-    return null;
-};
+const respondToToolApproval = (approved: boolean) =>
+    (
+        vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            onRespondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
+        }
+    ).onRespondToToolApproval({approvalId: String(APPROVAL_ID), approved});
 
 const renderProviderWithComposer = () =>
     render(
         <QueryClientProvider client={new QueryClient()}>
             <TooltipProvider>
                 <AiHubRuntimeProvider>
-                    <ApprovalResolutionCapture />
-
                     <AiHubChatComposer />
                 </AiHubRuntimeProvider>
             </TooltipProvider>
@@ -104,8 +103,6 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
             messages: [{content: 'delete the old workflow', role: 'user'}, pendingApprovalMessage],
             mode: MODE.BUILD,
         });
-
-        hoisted.approvalResolutionRef.current = null;
     });
 
     afterEach(() => {
@@ -131,7 +128,7 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
         );
 
         await act(async () => {
-            await hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, approved);
+            await respondToToolApproval(approved);
         });
 
         expect(approvalPartData().resolvedStatus).toBe(status);
@@ -148,9 +145,7 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
         renderProviderWithComposer();
 
         await act(async () => {
-            await expect(
-                hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, false)
-            ).rejects.toThrow('Approval already resolved');
+            await expect(respondToToolApproval(false)).rejects.toThrow('Approval already resolved');
         });
 
         expect(approvalPartData().resolvedStatus).toBeUndefined();
@@ -176,8 +171,6 @@ describe('AiHubRuntimeProvider when an approval can no longer be decided', () =>
             messages: [{content: 'delete the old workflow', role: 'user'}, pendingApprovalMessage],
             mode: MODE.BUILD,
         });
-
-        hoisted.approvalResolutionRef.current = null;
     });
 
     afterEach(() => {
@@ -191,15 +184,12 @@ describe('AiHubRuntimeProvider when an approval can no longer be decided', () =>
 
         renderProviderWithComposer();
 
-        let resolution: Awaited<ReturnType<NonNullable<ApprovalResolutionContextI['resolveToolApproval']>>>;
-
         await act(async () => {
-            resolution = await hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, true);
+            await respondToToolApproval(true);
         });
 
         const expectedNote = 'This approval no longer applies: its message was edited or reloaded.';
 
-        expect(resolution!).toEqual({resolutionNote: expectedNote, status: 'SUPERSEDED'});
         expect(approvalPartData()).toMatchObject({resolutionNote: expectedNote, resolvedStatus: 'SUPERSEDED'});
         expect(hasPendingToolApproval(aiHubStore.getState().messages)).toBe(false);
         expect(screen.getByRole('textbox', {name: 'Message input'})).toHaveAttribute(
@@ -215,17 +205,14 @@ describe('AiHubRuntimeProvider when an approval can no longer be decided', () =>
 
         renderProviderWithComposer();
 
-        let resolution: Awaited<ReturnType<NonNullable<ApprovalResolutionContextI['resolveToolApproval']>>>;
-
         await act(async () => {
-            resolution = await hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, false);
+            await respondToToolApproval(false);
         });
 
-        expect(resolution!).toEqual({
+        expect(approvalPartData()).toMatchObject({
             resolutionNote: 'This approval was already approved elsewhere.',
-            status: 'APPROVED',
+            resolvedStatus: 'APPROVED',
         });
-        expect(approvalPartData()).toMatchObject({resolvedStatus: 'APPROVED'});
         expect(hasPendingToolApproval(aiHubStore.getState().messages)).toBe(false);
     });
 
@@ -237,7 +224,7 @@ describe('AiHubRuntimeProvider when an approval can no longer be decided', () =>
         renderProviderWithComposer();
 
         await act(async () => {
-            await hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, true);
+            await respondToToolApproval(true);
         });
 
         expect(approvalPartData()).toMatchObject({
@@ -254,9 +241,7 @@ describe('AiHubRuntimeProvider when an approval can no longer be decided', () =>
         renderProviderWithComposer();
 
         await act(async () => {
-            await expect(
-                hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, true)
-            ).rejects.toThrow('Access denied');
+            await expect(respondToToolApproval(true)).rejects.toThrow('Access denied');
         });
 
         expect(hasPendingToolApproval(aiHubStore.getState().messages)).toBe(true);
