@@ -24,6 +24,18 @@ export function parseArtifactMetadata(metadataJson: string | null | undefined): 
     }
 }
 
+export function closeArtifactTab(artifact: AiHubChatArtifactI): void {
+    if (!isWorkflowArtifactType(artifact.type)) {
+        return;
+    }
+
+    const tabsState = aiHubTabsStore.getState();
+
+    tabsState.openTabs
+        .filter((tab) => tab.workflowId === artifact.artifactId)
+        .forEach((tab) => tabsState.closeTab(tab.id));
+}
+
 export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
     if (!isWorkflowArtifactType(artifact.type)) {
         return;
