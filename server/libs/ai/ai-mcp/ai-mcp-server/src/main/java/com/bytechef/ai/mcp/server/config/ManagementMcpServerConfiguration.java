@@ -21,7 +21,10 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
+import com.bytechef.automation.getting.started.constant.AutomationGettingStartedConstants;
+import com.bytechef.automation.getting.started.signal.AutomationGettingStartedSignalRecorder;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.configuration.service.PropertyService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServer;
@@ -54,15 +57,19 @@ import org.springframework.web.servlet.function.ServerResponse;
 public class ManagementMcpServerConfiguration {
 
     private final ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider;
+    private final AutomationGettingStartedSignalRecorder mcpUsedSignalRecorder;
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
 
     @SuppressFBWarnings("EI")
     public ManagementMcpServerConfiguration(
         List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors,
-        ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider) {
+        ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
+        PropertyService propertyService) {
 
         this.agentToolCallbackContributorProvider = agentToolCallbackContributorProvider;
         this.mcpServerToolCallbackContributors = mcpServerToolCallbackContributors;
+        this.mcpUsedSignalRecorder = new AutomationGettingStartedSignalRecorder(
+            AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY, propertyService);
     }
 
     @Bean
@@ -151,8 +158,10 @@ public class ManagementMcpServerConfiguration {
 
     List<McpServerFeatures.AsyncToolSpecification> toolSpecifications() {
         return attachApprovalHints(
-            ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
-                List.of(toolCallbackProvider().getToolCallbacks())),
+            GettingStartedSignalToolSpecifications.recordSuccessfulCalls(
+                ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
+                    List.of(toolCallbackProvider().getToolCallbacks())),
+                mcpUsedSignalRecorder),
             collectApprovalRequiredToolNames());
     }
 

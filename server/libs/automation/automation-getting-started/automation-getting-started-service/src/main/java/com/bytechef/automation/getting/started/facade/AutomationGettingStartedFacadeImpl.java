@@ -31,10 +31,15 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.getting.started.constant.AutomationGettingStartedConstants;
 import com.bytechef.automation.getting.started.dto.AutomationGettingStartedDTO;
 import com.bytechef.automation.getting.started.dto.AutomationGettingStartedRunDTO;
+import com.bytechef.automation.getting.started.signal.AutomationGettingStartedSignalRecorder;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.Property;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -61,36 +66,49 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
     private static final String HTTP_CLIENT_GET = "get";
     private static final String LOGGER = "logger";
 
+    private static final List<String> SIGNAL_PROPERTY_KEYS = List.of(
+        AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY,
+        AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY,
+        AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY);
+
+    private final boolean aiHubAvailable;
     private final JobService jobService;
     private final PrincipalJobService principalJobService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
+    private final PropertyService propertyService;
     private final TaskExecutionService taskExecutionService;
+    private final AutomationGettingStartedSignalRecorder workflowCompletedSignalRecorder;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     @SuppressWarnings("PMD.ExcessiveParameterList")
     public AutomationGettingStartedFacadeImpl(
-        JobService jobService, PrincipalJobService principalJobService,
+        ApplicationProperties applicationProperties, JobService jobService, PrincipalJobService principalJobService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, TaskExecutionService taskExecutionService,
-        WorkflowService workflowService) {
+        ProjectWorkflowService projectWorkflowService, PropertyService propertyService,
+        TaskExecutionService taskExecutionService, WorkflowService workflowService) {
 
+        this.aiHubAvailable = isAiHubAvailable(applicationProperties);
         this.jobService = jobService;
         this.principalJobService = principalJobService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
+        this.propertyService = propertyService;
         this.taskExecutionService = taskExecutionService;
+        this.workflowCompletedSignalRecorder = new AutomationGettingStartedSignalRecorder(
+            AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY, propertyService);
         this.workflowService = workflowService;
     }
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'PROJECT_CREATE')")
+    @Transactional
     public AutomationGettingStartedDTO getAutomationGettingStarted(long workspaceId) {
         List<ProjectDeployment> projectDeployments = getProjectDeployments();
 
@@ -123,18 +141,73 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
         firstRun = hideRunDetailsOutsideWorkspace(firstRun, workspaceProjectDeploymentIds);
         lastFailedRun = hideRunDetailsOutsideWorkspace(lastFailedRun, workspaceProjectDeploymentIds);
 
+        Set<String> signalPropertyKeys = getSignalPropertyKeys();
+
+        boolean aiHubUsed = signalPropertyKeys.contains(AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY);
+        boolean mcpUsed = signalPropertyKeys.contains(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
+        boolean workflowCompleted = isWorkflowCompleted(firstRun != null, signalPropertyKeys);
+
         return new AutomationGettingStartedDTO(
-            firstRun != null, !projectDeployments.isEmpty(), firstRun,
-            hasTaskType(workflows, HTTP_CLIENT, HTTP_CLIENT_GET), lastFailedRun, isLive(projectDeployments),
-            hasTaskType(workflows, LOGGER, null), !projects.isEmpty(), published, !projectWorkflows.isEmpty());
+            aiHubAvailable, aiHubUsed, workflowCompleted || isAiTrackCompleted(signalPropertyKeys),
+            !projectDeployments.isEmpty(), firstRun, hasTaskType(workflows, HTTP_CLIENT, HTTP_CLIENT_GET),
+            lastFailedRun, isLive(projectDeployments), hasTaskType(workflows, LOGGER, null), mcpUsed,
+            !projects.isEmpty(), published, workflowCompleted, !projectWorkflows.isEmpty());
     }
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'PROJECT_CREATE')")
+    @Transactional
     public boolean isAutomationGettingStartedCompleted(long workspaceId) {
+        Set<String> signalPropertyKeys = getSignalPropertyKeys();
+
+        if (isAiTrackCompleted(signalPropertyKeys) ||
+            signalPropertyKeys.contains(AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY)) {
+
+            return true;
+        }
+
         List<Long> projectDeploymentIds = getProjectDeploymentIds(getProjectDeployments());
 
-        return fetchLatestRun(Job.Status.COMPLETED, projectDeploymentIds) != null;
+        return isWorkflowCompleted(
+            fetchLatestRun(Job.Status.COMPLETED, projectDeploymentIds) != null, signalPropertyKeys);
+    }
+
+    private static boolean isAiHubAvailable(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Copilot copilot = ai.getCopilot();
+        ApplicationProperties.Ai.Hub hub = ai.getHub();
+
+        return applicationProperties.getEdition() == ApplicationProperties.Edition.EE && copilot.isEnabled() &&
+            hub.isEnabled();
+    }
+
+    private boolean isAiTrackCompleted(Set<String> signalPropertyKeys) {
+        if (!signalPropertyKeys.contains(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY)) {
+            return false;
+        }
+
+        return !aiHubAvailable ||
+            signalPropertyKeys.contains(AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY);
+    }
+
+    private boolean isWorkflowCompleted(boolean firstRunExists, Set<String> signalPropertyKeys) {
+        if (firstRunExists) {
+            workflowCompletedSignalRecorder.record();
+
+            return true;
+        }
+
+        return signalPropertyKeys.contains(AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY);
+    }
+
+    private Set<String> getSignalPropertyKeys() {
+        List<Property> properties =
+            propertyService.getProperties(SIGNAL_PROPERTY_KEYS, Property.Scope.AUTOMATION, null);
+
+        return properties.stream()
+            .map(Property::getKey)
+            .collect(Collectors.toSet());
     }
 
     private @Nullable AutomationGettingStartedRunDTO fetchLatestRun(

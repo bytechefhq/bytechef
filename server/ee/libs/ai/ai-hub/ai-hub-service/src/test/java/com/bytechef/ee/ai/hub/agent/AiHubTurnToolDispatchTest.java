@@ -47,6 +47,7 @@ import com.bytechef.platform.ai.provider.catalog.CatalogChatModelFactory;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelWithApiKeyDTO;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -140,7 +141,8 @@ class AiHubTurnToolDispatchTest {
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             mock(AiHubChatTitleGenerator.class), inFlightAiHubRunRegistry, aiHubAgents,
             mock(AiHubToolApprovalService.class),
-            userService, mock(ProjectDeploymentFacade.class), mock(WebhookBridgeAgent.class));
+            userService, mock(ProjectDeploymentFacade.class), mock(PropertyService.class),
+            mock(WebhookBridgeAgent.class));
 
         aiHubApiController = new AiHubApiController(aiHubChatFacade);
     }

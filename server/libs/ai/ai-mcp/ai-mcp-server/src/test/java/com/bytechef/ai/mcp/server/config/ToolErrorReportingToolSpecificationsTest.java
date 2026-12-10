@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -85,7 +86,8 @@ class ToolErrorReportingToolSpecificationsTest {
 
         ManagementMcpServerConfiguration managementMcpServerConfiguration = new ManagementMcpServerConfiguration(
             List.of(() -> List.of(failingToolCallback)),
-            new DefaultListableBeanFactory().getBeanProvider(AgentToolCallbackContributor.class));
+            new DefaultListableBeanFactory().getBeanProvider(AgentToolCallbackContributor.class),
+            mock(PropertyService.class));
 
         ToolCallbackProvider toolCallbackProvider = managementMcpServerConfiguration.toolCallbackProvider();
 

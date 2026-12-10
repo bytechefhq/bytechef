@@ -9,6 +9,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     implementation(project(":server:libs:ai:ai-tool-api"))
+    implementation(project(":server:libs:automation:automation-getting-started:automation-getting-started-api"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:config:jackson-config"))

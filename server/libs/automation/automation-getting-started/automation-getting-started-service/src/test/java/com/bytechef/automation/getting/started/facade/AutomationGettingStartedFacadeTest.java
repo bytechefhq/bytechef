@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -41,14 +42,19 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.getting.started.constant.AutomationGettingStartedConstants;
 import com.bytechef.automation.getting.started.dto.AutomationGettingStartedDTO;
 import com.bytechef.automation.getting.started.dto.AutomationGettingStartedRunDTO;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.Property;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +71,7 @@ class AutomationGettingStartedFacadeTest {
     private static final long OTHER_WORKSPACE_ID = 2L;
     private static final long WORKSPACE_ID = 1L;
 
+    private ApplicationProperties applicationProperties;
     private AutomationGettingStartedFacadeImpl automationGettingStartedFacade;
     private JobService jobService;
     private PrincipalJobService principalJobService;
@@ -72,23 +79,128 @@ class AutomationGettingStartedFacadeTest {
     private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private ProjectService projectService;
     private ProjectWorkflowService projectWorkflowService;
+    private PropertyService propertyService;
     private TaskExecutionService taskExecutionService;
     private WorkflowService workflowService;
 
     @BeforeEach
     void beforeEach() {
+        applicationProperties = new ApplicationProperties();
         jobService = mock(JobService.class);
         principalJobService = mock(PrincipalJobService.class);
         projectDeploymentService = mock(ProjectDeploymentService.class);
         projectDeploymentWorkflowService = mock(ProjectDeploymentWorkflowService.class);
         projectService = mock(ProjectService.class);
         projectWorkflowService = mock(ProjectWorkflowService.class);
+        propertyService = mock(PropertyService.class);
         taskExecutionService = mock(TaskExecutionService.class);
         workflowService = mock(WorkflowService.class);
 
-        automationGettingStartedFacade = new AutomationGettingStartedFacadeImpl(
-            jobService, principalJobService, projectDeploymentService, projectDeploymentWorkflowService,
-            projectService, projectWorkflowService, taskExecutionService, workflowService);
+        automationGettingStartedFacade = createAutomationGettingStartedFacade();
+    }
+
+    @Test
+    void testFirstRunSavesTheWorkflowCompletedProperty() {
+        ProjectDeployment projectDeployment = deployment(10L, true);
+
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of(projectDeployment));
+        when(projectDeploymentService.fetchProjectDeployment(10L)).thenReturn(Optional.of(projectDeployment));
+
+        mockJobs(Job.Status.COMPLETED, 100L, 10L, null);
+        mockProjects(project(5L, false));
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.workflowCompleted()).isTrue();
+        assertThat(automationGettingStartedDTO.completed()).isTrue();
+
+        verify(propertyService).save(
+            eq(AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY), anyMap(),
+            eq(Property.Scope.AUTOMATION), eq(null));
+    }
+
+    @Test
+    void testSavedWorkflowCompletedPropertyCompletesWithoutRun() {
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of());
+
+        mockSignalProperties(AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY);
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.firstRun()).isNull();
+        assertThat(automationGettingStartedDTO.workflowCompleted()).isTrue();
+        assertThat(automationGettingStartedDTO.completed()).isTrue();
+        assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isTrue();
+
+        verify(propertyService, never()).save(any(), anyMap(), any(), any());
+    }
+
+    @Test
+    void testMcpUsedCompletesWhenTheAiHubIsUnavailable() {
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of());
+
+        mockSignalProperties(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.aiHubAvailable()).isFalse();
+        assertThat(automationGettingStartedDTO.mcpUsed()).isTrue();
+        assertThat(automationGettingStartedDTO.workflowCompleted()).isFalse();
+        assertThat(automationGettingStartedDTO.completed()).isTrue();
+        assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isTrue();
+
+        verifyNoInteractions(principalJobService);
+    }
+
+    @Test
+    void testAiTrackNeedsTheAiHubWhenItIsAvailable() {
+        enableAiHub();
+
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of());
+
+        mockSignalProperties(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.aiHubAvailable()).isTrue();
+        assertThat(automationGettingStartedDTO.aiHubUsed()).isFalse();
+        assertThat(automationGettingStartedDTO.completed()).isFalse();
+        assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isFalse();
+
+        mockSignalProperties(
+            AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY,
+            AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
+
+        automationGettingStartedDTO = automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.aiHubUsed()).isTrue();
+        assertThat(automationGettingStartedDTO.completed()).isTrue();
+        assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isTrue();
+    }
+
+    @Test
+    void testAiHubIsUnavailableInCommunityEdition() {
+        enableAiHub();
+
+        applicationProperties.setEdition(ApplicationProperties.Edition.CE);
+
+        automationGettingStartedFacade = createAutomationGettingStartedFacade();
+
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of());
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.aiHubAvailable()).isFalse();
     }
 
     @Test
@@ -560,6 +672,41 @@ class AutomationGettingStartedFacadeTest {
         when(projectWorkflowService.getProjectWorkflows(List.of(5L)))
             .thenReturn(List.of(firstProjectWorkflow, secondProjectWorkflow));
         when(workflowService.getWorkflows(anyList())).thenReturn(List.of(workflows));
+    }
+
+    private AutomationGettingStartedFacadeImpl createAutomationGettingStartedFacade() {
+        return new AutomationGettingStartedFacadeImpl(
+            applicationProperties, jobService, principalJobService, projectDeploymentService,
+            projectDeploymentWorkflowService, projectService, projectWorkflowService, propertyService,
+            taskExecutionService, workflowService);
+    }
+
+    private void enableAiHub() {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Copilot copilot = ai.getCopilot();
+        ApplicationProperties.Ai.Hub hub = ai.getHub();
+
+        copilot.setEnabled(true);
+        hub.setEnabled(true);
+
+        applicationProperties.setEdition(ApplicationProperties.Edition.EE);
+
+        automationGettingStartedFacade = createAutomationGettingStartedFacade();
+    }
+
+    private void mockSignalProperties(String... keys) {
+        List<Property> properties = new ArrayList<>();
+
+        for (String key : keys) {
+            Property property = mock(Property.class);
+
+            when(property.getKey()).thenReturn(key);
+
+            properties.add(property);
+        }
+
+        when(propertyService.getProperties(anyList(), eq(Property.Scope.AUTOMATION), eq(null))).thenReturn(properties);
     }
 
     private void mockProjects(Project... projects) {

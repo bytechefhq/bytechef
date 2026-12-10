@@ -31,6 +31,7 @@ import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.automation.configuration.tool.config.ProjectMcpContributorConfiguration;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -63,6 +64,7 @@ class ManagementMcpServerConfigurationIntTest {
 
     private final ApplicationContextRunner noContributorApplicationContextRunner = new ApplicationContextRunner()
         .withUserConfiguration(ManagementMcpServerConfiguration.class, JacksonConfiguration.class)
+        .withBean(PropertyService.class, () -> mock(PropertyService.class))
         .withBean(ObjectMapper.class, () -> JsonMapper.builder()
             .build())
         .withBean(XmlMapper.class, () -> XmlMapper.builder()
