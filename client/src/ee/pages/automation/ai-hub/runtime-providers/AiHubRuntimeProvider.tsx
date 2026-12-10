@@ -9,6 +9,7 @@ import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspace
 import {toToolApprovalConflictResolution} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import {AI_HUB_SUGGESTIONS} from '@/ee/pages/automation/ai-hub/messages/aiHubSuggestions';
 import {attachToInFlightRun} from '@/ee/pages/automation/ai-hub/runtime-providers/inFlightRunClient';
 import {
     aiHubRunStateStore,
@@ -1581,6 +1582,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         onNew,
         onReload,
         onRespondToToolApproval: resolveToolApproval,
+        suggestions: AI_HUB_SUGGESTIONS,
     });
 
     useEffect(() => {
