@@ -39,7 +39,9 @@ export function closeArtifactTab(artifact: AiHubChatArtifactI): void {
 
 export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
     if (isAiAgentArtifactType(artifact.type)) {
-        aiHubTabsStore.getState().openAiAgentTab({aiAgentId: artifact.artifactId, name: artifact.artifactName});
+        aiHubTabsStore
+            .getState()
+            .openAiAgentTab({aiAgentId: artifact.artifactId, name: artifact.artifactName}, {addToContext: false});
 
         return;
     }
