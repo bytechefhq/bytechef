@@ -6,6 +6,8 @@ query preBuiltProjectTemplates($query: String, $category: String) {
             key
             value {
                 connection {
+                    authorizationRequired
+                    componentName
                     version
                 }
                 icon
