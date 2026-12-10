@@ -10,6 +10,7 @@ import ModelPicker from '@/shared/components/ai/model-picker/ModelPicker';
 import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {findAvailableRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import CopilotPanelBoundary from '@/shared/components/copilot/CopilotPanelBoundary';
+import {getCopilotSuggestions} from '@/shared/components/copilot/copilotSuggestions';
 import {CopilotRuntimeProvider} from '@/shared/components/copilot/runtime-providers/CopilotRuntimeProvider';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {
@@ -20,7 +21,6 @@ import {
 } from '@/shared/components/copilot/stores/useCopilotStore';
 import {useAiDefaultModelQuery, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {type SuggestionConfig} from '@assistant-ui/react';
 import {MessageSquareXIcon, XIcon} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation} from 'react-router-dom';
@@ -28,29 +28,6 @@ import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
 const ANIMATION_DURATION_MS = 300;
-
-const COPILOT_SUGGESTIONS: SuggestionConfig[] = [
-    {
-        label: 'does end-to-end.',
-        prompt: 'Describe what this workflow does end-to-end.',
-        title: 'Describe what this workflow',
-    },
-    {
-        label: 'of this action are required?',
-        prompt: 'Which properties of this action are required?',
-        title: 'Which properties',
-    },
-    {
-        label: 'that can send an email',
-        prompt: 'Search for an action that can send an email',
-        title: 'Search for an action',
-    },
-    {
-        label: 'conditional branching in workflows?',
-        prompt: 'How do I implement conditional branching in workflows?',
-        title: 'How do I implement',
-    },
-];
 
 interface CopilotPanelProps {
     className?: string;
@@ -102,6 +79,8 @@ export const CopilotPanelContent = ({className, headerClassName, onClose, source
         {environment: String(catalogEnvironment)},
         {enabled: catalogEnvironment >= 0}
     );
+
+    const suggestions = getCopilotSuggestions(source ?? context?.source);
 
     const displayedModel = useMemo(() => {
         if (selectedLlmProvider != null && selectedLlmModel != null) {
@@ -210,7 +189,7 @@ export const CopilotPanelContent = ({className, headerClassName, onClose, source
                         description="The AI Copilot answers questions and builds workflows with a model from an AI provider. Enable a provider, such as OpenAI or Anthropic, for this environment to start chatting."
                     />
                 ) : (
-                    <CopilotRuntimeProvider source={source} suggestions={COPILOT_SUGGESTIONS}>
+                    <CopilotRuntimeProvider source={source} suggestions={suggestions}>
                         <Thread
                             composerActions={
                                 !source ? (
