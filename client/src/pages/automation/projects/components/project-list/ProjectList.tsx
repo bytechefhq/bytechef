@@ -6,10 +6,14 @@ import {ProjectGitConfigurationI} from '@/shared/edition/project-git/projectGitA
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {Project, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
-import {useCallback, useEffect, useRef} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
+import {twMerge} from 'tailwind-merge';
 
 import ProjectWorkflowList from '../project-workflow-list/ProjectWorkflowList';
+
+// How long a newly created project stays marked in the list before the mark fades out.
+const ARRIVAL_HIGHLIGHT_MS = 1600;
 
 interface OpenProjectI {
     expandedProjectDeploymentId?: number;
@@ -61,9 +65,12 @@ const ProjectList = ({
         (retainedOpenProjects) => getInitialOpenProjects(searchParams, location.state, retainedOpenProjects)
     );
 
+    const [arrivedProjectId, setArrivedProjectId] = useState<number | undefined>();
+
     const scrollToProjectIdRef = useRef<number | undefined>(
         searchParams.get('tab') === 'deployments' ? Number(searchParams.get('projectId')) || undefined : undefined
     );
+    const markedArrivalProjectIdRef = useRef<number | undefined>(undefined);
 
     const handleTabChange = useCallback(
         (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
@@ -113,6 +120,38 @@ const ProjectList = ({
         }
     }, [handleTabChange, newlyCreatedProjectId]);
 
+    // A project just made (here or from a template) may land anywhere in a long list, next to others with its name:
+    // bring it into view once it is listed and mark it briefly, so the builder sees which one is new.
+    useEffect(() => {
+        if (
+            !newlyCreatedProjectId ||
+            markedArrivalProjectIdRef.current === newlyCreatedProjectId ||
+            !projects.some((project) => project.id === newlyCreatedProjectId)
+        ) {
+            return;
+        }
+
+        markedArrivalProjectIdRef.current = newlyCreatedProjectId;
+
+        setArrivedProjectId(newlyCreatedProjectId);
+
+        const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+        document
+            .querySelector(`[data-project-id="${newlyCreatedProjectId}"]`)
+            ?.scrollIntoView({behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start'});
+    }, [newlyCreatedProjectId, projects]);
+
+    useEffect(() => {
+        if (arrivedProjectId === undefined) {
+            return;
+        }
+
+        const fadeTimeout = setTimeout(() => setArrivedProjectId(undefined), ARRIVAL_HIGHLIGHT_MS);
+
+        return () => clearTimeout(fadeTimeout);
+    }, [arrivedProjectId]);
+
     return (
         <div className="w-full divide-y divide-border/50 self-start p-4 pt-0 3xl:mx-auto 3xl:w-4/5">
             {projects.map((project) => {
@@ -121,7 +160,12 @@ const ProjectList = ({
 
                 return (
                     <Collapsible
-                        className="group/project mb-2 rounded border border-border/50"
+                        className={twMerge(
+                            'group/project mb-2 rounded border border-border/50 motion-safe:transition-[background-color,border-color] motion-safe:duration-700 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)]',
+                            project.id === arrivedProjectId &&
+                                'border-stroke-brand-secondary bg-surface-brand-secondary'
+                        )}
+                        data-arrived={project.id === arrivedProjectId || undefined}
                         data-project-id={project.id}
                         key={project.id}
                         onOpenChange={(open) => handleTabChange(project.id!, open ? 'workflows' : undefined)}
