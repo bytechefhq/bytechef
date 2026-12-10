@@ -66,19 +66,24 @@ beforeEach(() => {
     });
 });
 
-describe('useRecordReferencedArtifacts', () => {
-    it('records nothing while disabled, as for a workflow chat', () => {
-        aiHubTabsStore.setState({activeChatId: 10, openTabs: [workflowTab]});
+const renderRecorder = (queryClient = new QueryClient()) =>
+    renderHook(() => useRecordReferencedArtifacts(), {wrapper: wrap(queryClient)}).result;
 
-        renderHook(() => useRecordReferencedArtifacts(10, 1, false), {wrapper: wrap(new QueryClient())});
+describe('useRecordReferencedArtifacts', () => {
+    it('records nothing until it is called, however many tabs are open', () => {
+        aiHubTabsStore.setState({openTabs: [workflowTab]});
+
+        renderRecorder();
 
         expect(mutateSpy).not.toHaveBeenCalled();
     });
 
-    it('records an open workflow tab as a WORKFLOW reference with its project metadata', () => {
-        aiHubTabsStore.setState({activeChatId: 10, openTabs: [workflowTab]});
+    it('records an in-context workflow tab as a WORKFLOW reference with its project metadata', () => {
+        aiHubTabsStore.setState({openTabs: [workflowTab]});
 
-        renderHook(() => useRecordReferencedArtifacts(10, 1), {wrapper: wrap(new QueryClient())});
+        const result = renderRecorder();
+
+        act(() => result.current(10, 1));
 
         expect(mutateSpy).toHaveBeenCalledTimes(1);
         expect(mutateSpy).toHaveBeenCalledWith({
@@ -93,78 +98,47 @@ describe('useRecordReferencedArtifacts', () => {
         });
     });
 
-    it('records a tab once across re-renders', () => {
-        aiHubTabsStore.setState({activeChatId: 10, openTabs: [workflowTab]});
+    it('skips a tab removed from the context', () => {
+        aiHubTabsStore.setState({openTabs: [{...workflowTab, excludedFromContext: true}]});
 
-        const {rerender} = renderHook(() => useRecordReferencedArtifacts(10, 1), {
-            wrapper: wrap(new QueryClient()),
-        });
+        const result = renderRecorder();
 
-        act(() => {
-            aiHubTabsStore.setState({openTabs: [{...workflowTab}]});
-        });
+        act(() => result.current(10, 1));
 
-        rerender();
+        expect(mutateSpy).not.toHaveBeenCalled();
+    });
+
+    it('records a tab once per chat across sends', () => {
+        aiHubTabsStore.setState({openTabs: [workflowTab]});
+
+        const result = renderRecorder();
+
+        act(() => result.current(10, 1));
+        act(() => result.current(10, 1));
 
         expect(mutateSpy).toHaveBeenCalledTimes(1);
+
+        act(() => result.current(20, 1));
+
+        expect(mutateSpy).toHaveBeenCalledTimes(2);
+        expect(mutateSpy).toHaveBeenLastCalledWith({input: expect.objectContaining({chatId: '20'})});
     });
 
-    it('does not record on the home view', () => {
-        aiHubTabsStore.setState({activeChatId: undefined, openTabs: [workflowTab]});
+    it('records a tab added to the context after an earlier send', () => {
+        aiHubTabsStore.setState({openTabs: [workflowTab]});
 
-        renderHook(() => useRecordReferencedArtifacts(undefined, 1), {wrapper: wrap(new QueryClient())});
+        const result = renderRecorder();
 
-        expect(mutateSpy).not.toHaveBeenCalled();
-    });
+        act(() => result.current(10, 1));
 
-    it('does NOT record when the tabs store is still mirrored to a different chat', () => {
-        aiHubTabsStore.setState({activeChatId: 10, openTabs: [workflowTab]});
-
-        renderHook(() => useRecordReferencedArtifacts(20, 1), {wrapper: wrap(new QueryClient())});
-
-        expect(mutateSpy).not.toHaveBeenCalled();
-    });
-
-    it('records once the tabs store mirror catches up to the new chat', () => {
-        aiHubTabsStore.setState({activeChatId: 10, openTabs: [workflowTab]});
-
-        renderHook(() => useRecordReferencedArtifacts(20, 1), {wrapper: wrap(new QueryClient())});
-
-        act(() => {
-            aiHubTabsStore.setState({activeChatId: 20, openTabs: []});
+        aiHubTabsStore.setState({
+            openTabs: [workflowTab, {...workflowTab, id: 'tab-2', name: 'Other', projectId: '6', workflowId: 'wf-9'}],
         });
 
-        expect(mutateSpy).not.toHaveBeenCalled();
+        act(() => result.current(10, 1));
 
-        act(() => {
-            aiHubTabsStore.setState({
-                activeChatId: 20,
-                openTabs: [{...workflowTab, name: 'Other', projectId: '6', workflowId: 'wf-9'}],
-            });
-        });
-
-        expect(mutateSpy).toHaveBeenCalledTimes(1);
-        expect(mutateSpy).toHaveBeenCalledWith({
-            input: expect.objectContaining({artifactId: 'wf-9', chatId: '20'}),
-        });
-    });
-
-    it('does not record while the workspace id is unset and records once it is set', () => {
-        aiHubTabsStore.setState({activeChatId: 10, openTabs: [workflowTab]});
-
-        const {rerender} = renderHook(
-            ({workspaceId}: {workspaceId: number | undefined}) => useRecordReferencedArtifacts(10, workspaceId),
-            {initialProps: {workspaceId: undefined as number | undefined}, wrapper: wrap(new QueryClient())}
-        );
-
-        expect(mutateSpy).not.toHaveBeenCalled();
-
-        rerender({workspaceId: 1049});
-
-        expect(mutateSpy).toHaveBeenCalledTimes(1);
-        expect(mutateSpy).toHaveBeenCalledWith({
-            input: expect.objectContaining({chatId: '10', workspaceId: '1049'}),
-        });
+        expect(mutateSpy).toHaveBeenCalledTimes(2);
+        expect(mutateSpy).toHaveBeenLastCalledWith({input: expect.objectContaining({artifactId: 'wf-9'})});
     });
 
     it('invalidates the artifact queries after a successful record', () => {
@@ -172,7 +146,7 @@ describe('useRecordReferencedArtifacts', () => {
 
         const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-        renderHook(() => useRecordReferencedArtifacts(10, 1), {wrapper: wrap(queryClient)});
+        renderRecorder(queryClient);
 
         act(() => {
             capturedOptions.current?.onSuccess?.();

@@ -4,6 +4,7 @@ import {
     isWebhookBridgedChat,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
+import useRecordReferencedArtifacts from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
 import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {toToolApprovalConflictResolution} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
@@ -923,6 +924,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
     const createChatMutation = useCreateAiHubChatMutation();
     const generateChatTitleMutation = useGenerateAiHubChatTitle();
+    const recordReferencedArtifacts = useRecordReferencedArtifacts();
     const analytics = useAnalytics();
     const analyticsEnabled = useIsAnalyticsEnabled();
 
@@ -1221,6 +1223,16 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 workspaceId: currentWorkspaceId,
             })
         );
+
+        const turnChatId = aiHubChatsStore.getState().currentChatId;
+
+        if (
+            turnChatId != null &&
+            isWorkspaceIdKnown(currentWorkspaceId) &&
+            !isCachedWorkflowChat(queryClient, turnChatId)
+        ) {
+            recordReferencedArtifacts(turnChatId, currentWorkspaceId);
+        }
 
         addMessage(stampOptimisticTurnMarker({content: '', role: 'assistant'}, optimisticTurnMarker));
 

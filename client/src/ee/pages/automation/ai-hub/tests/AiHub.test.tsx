@@ -45,7 +45,6 @@ vi.mock('@/ee/pages/automation/ai-hub/chats/AiHubChatsSidebar', () => ({default:
 vi.mock('@/ee/pages/automation/ai-hub/hooks/useResetAiHubOnScopeChange', () => ({
     useResetAiHubOnScopeChange: () => {},
 }));
-vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts', () => ({default: () => {}}));
 vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat', () => ({
     useSwitchChat: () => switchChatMock,
 }));
