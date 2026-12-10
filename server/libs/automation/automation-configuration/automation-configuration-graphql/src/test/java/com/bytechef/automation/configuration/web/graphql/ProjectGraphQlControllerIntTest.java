@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
@@ -32,11 +33,14 @@ import com.bytechef.automation.configuration.web.graphql.config.AutomationConfig
 import com.bytechef.automation.configuration.web.graphql.config.AutomationConfigurationGraphQlTestConfiguration;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.service.CategoryService;
+import com.bytechef.platform.configuration.dto.WorkflowDTO;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -56,6 +60,7 @@ import org.springframework.test.context.ContextConfiguration;
         "spring.graphql.schema.locations=classpath*:/graphql/"
     })
 @AutomationConfigurationGraphQlConfigurationSharedMocks
+@ExtendWith(ObjectMapperSetupExtension.class)
 public class ProjectGraphQlControllerIntTest {
 
     @Autowired
@@ -236,7 +241,16 @@ public class ProjectGraphQlControllerIntTest {
             "Alice", "alice@example.com", "DEV", null, List.of("cat1"), List.of(), "PT Desc", true, "tpl-1",
             Instant.now(),
             new ProjectTemplateDTO.ProjectInfo("Proj One", "Proj Desc"), 1, "http://public-url",
-            List.of(new ProjectTemplateDTO.WorkflowInfo("wf-1", "WF Label", "WF Desc")));
+            List.of(
+                new ProjectTemplateDTO.WorkflowInfo(
+                    "wf-1", "WF Label", "WF Desc",
+                    new WorkflowDTO(
+                        new Workflow(
+                            """
+                                {"label": "WF Label", "tasks": [{"name": "logger_1", "type": "logger/v1/info"}]}
+                                """,
+                            Workflow.Format.JSON),
+                        List.of(), List.of()))));
 
         when(projectFacade.getProjectTemplate(eq("tpl-1"), eq(true))).thenReturn(dto);
 
@@ -250,10 +264,14 @@ public class ProjectGraphQlControllerIntTest {
                         featured
                         projectVersion
                         project { name }
+                        workflows { id workflow { label } }
                     }
                 }
                 """)
             .execute()
+            .path("projectTemplate.workflows[0].workflow.label")
+            .entity(String.class)
+            .isEqualTo("WF Label")
             .path("projectTemplate.id")
             .entity(String.class)
             .isEqualTo("tpl-1")

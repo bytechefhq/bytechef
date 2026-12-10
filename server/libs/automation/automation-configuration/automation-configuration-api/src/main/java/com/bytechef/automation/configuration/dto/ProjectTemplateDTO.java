@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.dto;
 
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.configuration.dto.WorkflowDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
@@ -37,6 +38,6 @@ public record ProjectTemplateDTO(
     public record ProjectInfo(String name, String description) {
     }
 
-    public record WorkflowInfo(String id, String label, String description) {
+    public record WorkflowInfo(String id, String label, String description, WorkflowDTO workflow) {
     }
 }
