@@ -48,7 +48,10 @@ public class GoogleChatUtils {
             if (body.get("spaces") instanceof List<?> spaces) {
                 for (Object space : spaces) {
                     if (space instanceof Map<?, ?> item) {
-                        options.add(option((String) item.get(DISPLAY_NAME), (String) item.get("name")));
+                        String name = (String) item.get("name");
+                        String displayName = (String) item.get(DISPLAY_NAME);
+
+                        options.add(option(displayName == null || displayName.isBlank() ? name : displayName, name));
                     }
                 }
             }

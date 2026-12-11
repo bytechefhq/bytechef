@@ -18,6 +18,7 @@ package com.bytechef.component.google.chat.util;
 
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.google.chat.constant.GoogleChatConstants.DISPLAY_NAME;
+import static com.bytechef.component.google.chat.constant.GoogleChatConstants.SPACE_TYPE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentCaptor.forClass;
@@ -97,5 +98,78 @@ class GoogleChatUtilsTest {
 
         assertEquals(ResponseType.JSON, responseType);
         assertEquals("/spaces", stringArgumentCaptor.getValue());
+    }
+
+    @Test
+    void testGetSpaceNameOptionsUsesNameForDirectMessageWithoutDisplayName(
+        Context mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+
+        when(mockedHttp.get(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.queryParameters(queryArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(
+                Map.of(
+                    "spaces",
+                    List.of(
+                        Map.of("name", "spaces/directMessage", SPACE_TYPE, "DIRECT_MESSAGE"),
+                        Map.of("name", "spaces/demo", DISPLAY_NAME, "Demo", SPACE_TYPE, "SPACE"))));
+
+        List<Option<String>> result = GoogleChatUtils.getSpaceNameOptions(
+            mockedParameters, mockedParameters, null, "", mockedContext);
+
+        List<Option<String>> expected = List.of(
+            option("spaces/directMessage", "spaces/directMessage"), option("Demo", "spaces/demo"));
+
+        assertEquals(expected, result);
+    }
+
+    @Test
+    void testGetSpaceNameOptionsUsesNameForBlankDisplayName(
+        Context mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+
+        when(mockedHttp.get(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.queryParameters(queryArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(
+                Map.of("spaces", List.of(Map.of("name", "spaces/groupChat", DISPLAY_NAME, " "))));
+
+        List<Option<String>> result = GoogleChatUtils.getSpaceNameOptions(
+            mockedParameters, mockedParameters, null, "", mockedContext);
+
+        assertEquals(List.of(option("spaces/groupChat", "spaces/groupChat")), result);
+    }
+
+    @Test
+    void testGetSpaceNameOptionsReadsEveryPage(
+        Context mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+
+        when(mockedHttp.get(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.queryParameters(queryArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(
+                Map.of(
+                    "spaces", List.of(Map.of("name", "spaces/demo", DISPLAY_NAME, "Demo")),
+                    "nextPageToken", "secondPage"),
+                Map.of("spaces", List.of(Map.of("name", "spaces/directMessage", SPACE_TYPE, "DIRECT_MESSAGE"))));
+
+        List<Option<String>> result = GoogleChatUtils.getSpaceNameOptions(
+            mockedParameters, mockedParameters, null, "", mockedContext);
+
+        List<Option<String>> expected = List.of(
+            option("Demo", "spaces/demo"), option("spaces/directMessage", "spaces/directMessage"));
+
+        assertEquals(expected, result);
+
+        List<Object[]> queries = queryArgumentCaptor.getAllValues();
+
+        assertEquals(2, queries.size());
+        assertEquals(Arrays.asList("pageSize", 1000, "pageToken", null), Arrays.asList(queries.get(0)));
+        assertEquals(Arrays.asList("pageSize", 1000, "pageToken", "secondPage"), Arrays.asList(queries.get(1)));
     }
 }
