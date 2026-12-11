@@ -29,6 +29,7 @@ import com.agui.core.agent.RunAgentParameters;
 import com.agui.core.event.RunErrorEvent;
 import com.agui.core.message.BaseMessage;
 import com.agui.server.LocalAgent;
+import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
@@ -48,7 +49,7 @@ class CopilotAiSkillGeneratorTest {
 
         CopilotAiSkillGeneratorImpl generator = new CopilotAiSkillGeneratorImpl(List.of(localAgent));
 
-        TenantContext.runWithTenantId("acme", () -> generator.generateAiSkill(1061L, "meeting notes"));
+        TenantContext.runWithTenantId("acme", () -> generator.generateAiSkill(1061L, "meeting notes", 1L));
 
         RunAgentParameters runAgentParameters = captureParameters(localAgent);
 
@@ -58,6 +59,7 @@ class CopilotAiSkillGeneratorTest {
         assertThat(stateMap).containsEntry("autonomous", true)
             .containsEntry("mode", "BUILD")
             .containsEntry("parameters", Map.of("intent", "create_skill", "skillId", "1061"))
+            .containsEntry(AgentStateConstants.STATE_ENVIRONMENT_ID, 1L)
             .containsEntry(CopilotConstants.STATE_TENANT_ID, "acme");
 
         List<BaseMessage> messages = runAgentParameters.getMessages();
@@ -73,7 +75,7 @@ class CopilotAiSkillGeneratorTest {
 
         CopilotAiSkillGeneratorImpl generator = new CopilotAiSkillGeneratorImpl(List.of(localAgent));
 
-        assertThatThrownBy(() -> generator.generateAiSkill(1061L, "meeting notes"))
+        assertThatThrownBy(() -> generator.generateAiSkill(1061L, "meeting notes", 1L))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("skillId=1061")
             .hasMessageContaining("No AI provider is enabled");
@@ -87,7 +89,7 @@ class CopilotAiSkillGeneratorTest {
 
         CopilotAiSkillGeneratorImpl generator = new CopilotAiSkillGeneratorImpl(List.of(localAgent));
 
-        assertThatThrownBy(() -> generator.generateAiSkill(1061L, "meeting notes"))
+        assertThatThrownBy(() -> generator.generateAiSkill(1061L, "meeting notes", 1L))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("skills_build");
     }

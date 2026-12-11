@@ -21,5 +21,5 @@ package com.bytechef.platform.ai.skill.generator;
  */
 public interface AiSkillGenerator {
 
-    void generateAiSkill(long aiSkillId, String brief);
+    void generateAiSkill(long aiSkillId, String brief, long environmentId);
 }

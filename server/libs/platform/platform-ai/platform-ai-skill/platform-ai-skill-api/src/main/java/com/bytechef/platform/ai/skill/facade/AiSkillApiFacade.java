@@ -43,7 +43,7 @@ public interface AiSkillApiFacade {
 
     AiSkill createAiSkillFromInstructions(String name, @Nullable String description, String instructions);
 
-    AiSkill createAiSkillWithAi(String brief);
+    AiSkill createAiSkillWithAi(String brief, long environmentId);
 
     void deleteAiSkill(long id);
 

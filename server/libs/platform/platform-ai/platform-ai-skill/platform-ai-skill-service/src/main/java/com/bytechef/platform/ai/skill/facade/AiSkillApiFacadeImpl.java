@@ -64,7 +64,7 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
     }
 
     @Override
-    public AiSkill createAiSkillWithAi(String brief) {
+    public AiSkill createAiSkillWithAi(String brief, long environmentId) {
         AiSkillGenerator aiSkillGenerator = aiSkillGeneratorProvider.getIfAvailable();
 
         if (aiSkillGenerator == null) {
@@ -83,7 +83,7 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
         long draftAiSkillId = Validate.notNull(draftAiSkill.getId(), "id");
 
         try {
-            aiSkillGenerator.generateAiSkill(draftAiSkillId, trimmedBrief);
+            aiSkillGenerator.generateAiSkill(draftAiSkillId, trimmedBrief, environmentId);
         } catch (RuntimeException runtimeException) {
             aiSkillFacade.deleteAiSkill(draftAiSkillId);
 
