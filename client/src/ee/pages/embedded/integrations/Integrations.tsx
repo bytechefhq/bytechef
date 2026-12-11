@@ -3,7 +3,13 @@ import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import {ButtonGroup} from '@/components/ui/button-group';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {EMBEDDED_INTEGRATIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import IntegrationDialog, {IntegrationUsageType} from '@/ee/pages/embedded/integrations/components/IntegrationDialog';
 import IntegrationsFilterTitle from '@/ee/pages/embedded/integrations/components/IntegrationsFilterTitle';
@@ -118,6 +124,8 @@ const Integrations = () => {
                                             New Integration
                                         </DropdownMenuItem>
 
+                                        <DropdownMenuSeparator />
+
                                         <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
                                             <CodeIcon className="mr-2 size-4" />
                                             New Code Integration
@@ -202,6 +210,8 @@ const Integrations = () => {
                                             <PlusIcon className="mr-2 size-4" />
                                             New Integration
                                         </DropdownMenuItem>
+
+                                        <DropdownMenuSeparator />
 
                                         <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
                                             <CodeIcon className="mr-2 size-4" />

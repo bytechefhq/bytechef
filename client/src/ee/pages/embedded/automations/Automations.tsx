@@ -3,7 +3,13 @@ import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import {ButtonGroup} from '@/components/ui/button-group';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import ProjectsFilterTitle from '@/pages/automation/projects/components/ProjectsFilterTitle';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
@@ -372,6 +378,8 @@ const Automations = () => {
                                             New Project
                                         </DropdownMenuItem>
 
+                                        <DropdownMenuSeparator />
+
                                         <DropdownMenuItem onClick={() => setShowCodeProjectDialog(true)}>
                                             <CodeIcon className="mr-2 size-4" />
                                             New Code Project
@@ -452,6 +460,8 @@ const Automations = () => {
                                             <PlusIcon className="mr-2 size-4" />
                                             New Project
                                         </DropdownMenuItem>
+
+                                        <DropdownMenuSeparator />
 
                                         <DropdownMenuItem onClick={() => setShowCodeProjectDialog(true)}>
                                             <CodeIcon className="mr-2 size-4" />
