@@ -17,27 +17,30 @@ interface AutomationAiTrackProps {
     aiHubAvailable: boolean;
     aiHubUsed: boolean;
     completed: boolean;
+    mcpAvailable: boolean;
     mcpUsed: boolean;
 }
 
-const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, completed, mcpUsed}: AutomationAiTrackProps) => {
+const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, completed, mcpAvailable, mcpUsed}: AutomationAiTrackProps) => {
     const [stepExpandedOverrides, setStepExpandedOverrides] = useState<Record<string, boolean>>({});
 
     const navigate = useNavigate();
 
-    const {data: canonicalUrlData} = useManagementMcpServerCanonicalUrlQuery();
+    const {data: canonicalUrlData} = useManagementMcpServerCanonicalUrlQuery(undefined, {enabled: mcpAvailable});
 
     const mcpServerUrl = canonicalUrlData?.managementMcpServerCanonicalUrl;
 
-    const stepStatuses = getAutomationAiTrackStepStatuses({aiHubUsed, mcpUsed});
+    const stepStatuses = getAutomationAiTrackStepStatuses({aiHubUsed, mcpAvailable, mcpUsed});
 
     const toggleStep = useCallback((stepId: string, expanded: boolean) => {
         setStepExpandedOverrides((previousOverrides) => ({...previousOverrides, [stepId]: !expanded}));
     }, []);
 
     const steps = useMemo<JourneyStepI[]>(() => {
-        const builtSteps: JourneyStepI[] = [
-            {
+        const builtSteps: JourneyStepI[] = [];
+
+        if (mcpAvailable) {
+            builtSteps.push({
                 action: mcpUsed && <StepDoneText text="Client connected" />,
                 content: (
                     <div className="space-y-3">
@@ -58,8 +61,8 @@ const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, completed, mcpUsed}: Auto
                 id: 'mcp',
                 label: 'Connect an AI client over MCP',
                 status: stepStatuses.mcp,
-            },
-        ];
+            });
+        }
 
         if (aiHubAvailable) {
             builtSteps.push({
@@ -88,6 +91,7 @@ const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, completed, mcpUsed}: Auto
         aiHubAvailable,
         aiHubUsed,
         completed,
+        mcpAvailable,
         mcpServerUrl,
         mcpUsed,
         navigate,

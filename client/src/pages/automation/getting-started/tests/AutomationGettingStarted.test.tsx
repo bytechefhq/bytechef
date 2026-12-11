@@ -86,6 +86,7 @@ const baseStatus: StatusType = {
     lastFailedRun: null,
     live: false,
     loggerAdded: false,
+    mcpAvailable: true,
     mcpUsed: false,
     projectCreated: false,
     published: false,
@@ -398,6 +399,27 @@ describe('AutomationGettingStarted', () => {
         expect(screen.getByText('Connect an AI client over MCP')).toBeInTheDocument();
         expect(screen.getByText('MCP connect panel http://localhost/api/management/mcp')).toBeInTheDocument();
         expect(screen.queryByText('Build with the AI Hub')).not.toBeInTheDocument();
+        expect(screen.getByRole('list', {name: 'Project setup'})).toBeInTheDocument();
+    });
+
+    it('shows only the AI Hub step when the MCP server is unavailable', () => {
+        mockPage({...baseStatus, aiHubAvailable: true, mcpAvailable: false}, 'createProject');
+
+        renderPage();
+
+        expect(screen.queryByText('Connect an AI client over MCP')).not.toBeInTheDocument();
+        expect(screen.getByText('Build with the AI Hub')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Open AI Hub'})).toBeInTheDocument();
+    });
+
+    it('hides the AI track when neither the MCP server nor the AI Hub is available', () => {
+        mockPage({...baseStatus, mcpAvailable: false}, 'createProject');
+
+        renderPage();
+
+        expect(screen.queryByRole('heading', {name: 'Build with AI'})).not.toBeInTheDocument();
+        expect(screen.queryByText('Connect an AI client over MCP')).not.toBeInTheDocument();
+        expect(screen.getByText('Build your first workflow step by step.')).toBeInTheDocument();
         expect(screen.getByRole('list', {name: 'Project setup'})).toBeInTheDocument();
     });
 
