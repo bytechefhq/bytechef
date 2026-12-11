@@ -252,6 +252,7 @@ const AiSkillDetailRoute = () => {
     const [isContentDirty, setIsContentDirty] = useState(false);
 
     const latestContentRef = useRef('');
+    const pendingPanelCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     const setCopilotPanelOpen = useCopilotPanelStore((state) => state.setCopilotPanelOpen);
     const setContext = useCopilotStore((state) => state.setContext);
@@ -327,7 +328,11 @@ const AiSkillDetailRoute = () => {
     }, [resetToolbar]);
 
     useEffect(() => {
-        return () => setCopilotPanelOpen(false);
+        clearTimeout(pendingPanelCloseTimeoutRef.current);
+
+        return () => {
+            pendingPanelCloseTimeoutRef.current = setTimeout(() => setCopilotPanelOpen(false), 0);
+        };
     }, [setCopilotPanelOpen]);
 
     if (!skill) {

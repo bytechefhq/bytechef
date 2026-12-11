@@ -2,8 +2,9 @@ import {FileTreeNodeI} from '@/pages/automation/ai/skills/hooks/useAiSkillDetail
 import useAiSkillDetailToolbarStore from '@/pages/automation/ai/skills/stores/useAiSkillDetailToolbarStore';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import * as graphql from '@/shared/middleware/graphql';
-import {act, render, screen} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {StrictMode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiSkillDetail from '../AiSkillDetail';
@@ -70,14 +71,38 @@ describe('AiSkillDetail', () => {
         aiSkillDetailHookMock.mockReset();
     });
 
-    it('closes the copilot panel when the detail view unmounts', () => {
+    it('closes the copilot panel when the detail view unmounts', async () => {
         const {unmount} = render(<AiSkillDetail />);
 
         useCopilotPanelStore.getState().setCopilotPanelOpen(true);
 
         unmount();
 
-        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
+        await waitFor(() => {
+            expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
+        });
+    });
+
+    it('keeps the copilot panel open through the StrictMode effect remount', () => {
+        vi.useFakeTimers();
+
+        try {
+            useCopilotPanelStore.getState().setCopilotPanelOpen(true);
+
+            render(
+                <StrictMode>
+                    <AiSkillDetail />
+                </StrictMode>
+            );
+
+            act(() => {
+                vi.runAllTimers();
+            });
+
+            expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('fetches the skill identified by the skillId prop instead of the route-driven store', () => {
