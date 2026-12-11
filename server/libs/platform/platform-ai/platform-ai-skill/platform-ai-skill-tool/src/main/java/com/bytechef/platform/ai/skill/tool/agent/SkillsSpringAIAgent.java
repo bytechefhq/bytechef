@@ -25,7 +25,6 @@ import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
 import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * @author Ivica Cardic
@@ -41,16 +40,12 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
             """;
 
     private static final String CREATE_SKILL_INSTRUCTION =
-        "The user created skill %1$s from the Create With AI dialog, and their first message is the brief for it. " +
-            "The skill already exists with a placeholder name and body: do not call createAiSkill. Build it now from " +
-            "the brief: write the complete SKILL.md with updateAiSkillContent(%1$s, \"SKILL.md\", ...), set a concise "
-            +
-            "name and description with updateAiSkill(%1$s, ...), and add bundled files with " +
-            "createAdditionalFilesInSkill(%1$s, ...) when the skill needs them. Ask a follow-up question only when the "
-            +
-            "brief is too vague to build anything. After that, keep helping the user refine skill %1$s.";
-
-    private static final Pattern SKILL_ID_PATTERN = Pattern.compile("^[0-9]{1,19}$");
+        "The user wrote a brief in the Create With AI dialog, and their first message is that brief. Create the " +
+            "skill right away with createAiSkill: a concise name, a description, the complete SKILL.md body, and " +
+            "bundled files when the skill needs them. Ask a follow-up question only when the brief is too vague to " +
+            "build anything. Once the skill is created, its details page opens and this conversation continues " +
+            "there: apply later changes to that skill with updateAiSkillContent and updateAiSkill, using the id " +
+            "createAiSkill returned, and do not create it again.";
 
     protected SkillsSpringAIAgent(Builder<SkillsSpringAIAgent> builder) throws AGUIException {
         super(builder);
@@ -79,12 +74,6 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
             return "";
         }
 
-        if (!(parameters.get("skillId") instanceof String skillId) || !SKILL_ID_PATTERN.matcher(skillId)
-            .matches()) {
-
-            return "";
-        }
-
-        return CREATE_SKILL_INSTRUCTION.formatted(skillId);
+        return CREATE_SKILL_INSTRUCTION;
     }
 }
