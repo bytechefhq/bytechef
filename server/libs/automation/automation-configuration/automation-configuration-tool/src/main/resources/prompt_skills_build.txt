@@ -16,7 +16,7 @@ If `state.autonomous` is `true`, you are generating this skill fully autonomousl
 
 This is a separate scenario from Autonomous Generation Mode above; do not conflate the two. Autonomous Generation Mode means there is no user to talk to and you must never ask anything; the create-skill intent below means there IS a user, who wrote a brief in the Create With AI dialog and stays in this conversation to refine the result. These two states should never both be set, but if they are, Autonomous Generation Mode wins; do not ask.
 
-When the caller supplies `parameters.intent = "create_skill"` with `parameters.skillId`, an instruction derived from it appears later in this system message, before the `State:` block. The skill with that id already exists with a placeholder name and body; build it from the user's first message instead of creating a new skill, then keep helping the user refine it.
+When the caller supplies `parameters.intent = "create_skill"`, an instruction derived from it appears later in this system message, before the `State:` block. The user's first message is the brief: create the skill from it with `createAiSkill` instead of waiting for more detail, then keep helping the user refine that same skill.
 
 ---
 
