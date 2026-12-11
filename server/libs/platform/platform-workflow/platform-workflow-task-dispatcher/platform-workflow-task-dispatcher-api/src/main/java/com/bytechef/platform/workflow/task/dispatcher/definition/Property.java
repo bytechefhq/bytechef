@@ -44,6 +44,7 @@ public interface Property extends BaseProperty {
         FORMULA_MODE,
         INTEGER,
         MULTI_SELECT,
+        NULL,
         NUMBER,
         OBJECT_BUILDER,
         PASSWORD,

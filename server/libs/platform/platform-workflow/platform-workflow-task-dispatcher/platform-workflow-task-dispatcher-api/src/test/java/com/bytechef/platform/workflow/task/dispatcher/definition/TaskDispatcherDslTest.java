@@ -17,6 +17,8 @@
 package com.bytechef.platform.workflow.task.dispatcher.definition;
 
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.dynamicProperties;
+import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.nullable;
+import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.object;
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.string;
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.taskDispatcher;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +28,8 @@ import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherD
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.ModifiableDynamicPropertiesProperty;
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.ModifiableProperty;
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.ModifiableTaskDispatcherDefinition;
+import com.bytechef.platform.workflow.task.dispatcher.domain.NullProperty;
+import com.bytechef.platform.workflow.task.dispatcher.domain.ObjectProperty;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +44,25 @@ class TaskDispatcherDslTest {
 
         assertThat(taskDispatcherDefinition.getProperties()).isEmpty();
         assertThat(taskDispatcherDefinition.getTaskProperties()).isEmpty();
+    }
+
+    @Test
+    void testNullablePropertyHasNullControlType() {
+        assertThat(nullable("lastName").getControlType()).isEqualTo(Property.ControlType.NULL);
+    }
+
+    @Test
+    void testNullablePropertyConvertsToPlatformNullProperty() {
+        com.bytechef.platform.workflow.task.dispatcher.domain.Property property =
+            com.bytechef.platform.workflow.task.dispatcher.domain.Property.toProperty(
+                object("item").properties(nullable("lastName")));
+
+        assertThat(property).isInstanceOf(ObjectProperty.class);
+        assertThat(((ObjectProperty) property).getProperties())
+            .singleElement()
+            .isInstanceOf(NullProperty.class)
+            .extracting(nullProperty -> ((NullProperty) nullProperty).getControlType())
+            .isEqualTo(Property.ControlType.NULL);
     }
 
     @Test

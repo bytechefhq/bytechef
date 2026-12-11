@@ -729,7 +729,7 @@ public final class TaskDispatcherDsl {
 
         @Override
         public ControlType getControlType() {
-            return null;
+            return ControlType.NULL;
         }
     }
 
