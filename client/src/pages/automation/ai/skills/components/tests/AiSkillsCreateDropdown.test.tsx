@@ -1,9 +1,21 @@
+import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, resetAll, screen} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiSkillsCreateDropdown from '../AiSkillsCreateDropdown';
+
+vi.mock('@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog', () => ({
+    default: ({onCreated}: {onCreated: (id: string, prompt: string) => void}) => (
+        <button
+            data-testid="create-with-ai-created"
+            onClick={() => onCreated('42', 'Summarize support tickets')}
+            type="button"
+        />
+    ),
+}));
 
 vi.mock('@/pages/automation/ai/skills/components/AiSkillUploadDialog', () => ({
     default: ({onCreated}: {onCreated: (id: string | null) => void}) => (
@@ -114,6 +126,29 @@ describe('AiSkillsCreateDropdown', () => {
         screen.getByTestId('write-created').click();
 
         expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    it('opens the skill created with AI and hands its prompt to Copilot', () => {
+        useCopilotStore.setState({messages: [{content: 'old', role: 'user'}]});
+
+        renderComponent();
+
+        screen.getByTestId('create-with-ai-created').click();
+
+        const {context, messages, pendingPrompt} = useCopilotStore.getState();
+
+        expect(navigateMock).toHaveBeenCalledWith('/settings/ai/skills/42');
+        expect(context).toEqual({
+            mode: MODE.BUILD,
+            parameters: {intent: 'create_skill', skillId: '42'},
+            source: Source.SKILLS,
+        });
+        expect(messages).toEqual([]);
+        expect(pendingPrompt).toBe('Summarize support tickets');
+        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
+
+        useCopilotStore.setState({pendingPrompt: undefined});
+        useCopilotPanelStore.getState().setCopilotPanelOpen(false);
     });
 
     it('renders a caller-supplied trigger instead of the default button', () => {

@@ -1,6 +1,6 @@
-import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AppendMessage, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
-import {act, render} from '@testing-library/react';
+import {act, render, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -257,6 +257,41 @@ describe('CopilotRuntimeProvider', () => {
                 'user: third',
             ]);
             expect(useCopilotStore.getState().messages.at(-1)?.id).toEqual(expect.any(String));
+        });
+    });
+
+    describe('with a pending prompt', () => {
+        beforeEach(() => {
+            agents.length = 0;
+
+            useCopilotStore.setState({
+                context: {mode: MODE.BUILD, parameters: {intent: 'create_skill', skillId: '7'}, source: Source.SKILLS},
+                conversationId: 'conversation-3',
+                messages: [],
+                pendingPrompt: 'Summarize support tickets',
+            });
+        });
+
+        afterEach(() => {
+            useCopilotStore.setState({pendingPrompt: undefined});
+        });
+
+        it('sends the pending prompt once as the first user message', async () => {
+            render(<CopilotRuntimeProvider source={Source.SKILLS}>child</CopilotRuntimeProvider>);
+
+            await waitFor(() => {
+                expect(getAgent().runAgent).toHaveBeenCalledTimes(1);
+            });
+
+            expect(getSentTexts()).toEqual(['user: Summarize support tickets']);
+            expect(useCopilotStore.getState().pendingPrompt).toBeUndefined();
+        });
+
+        it('leaves the pending prompt to the provider of the context source', () => {
+            render(<CopilotRuntimeProvider source={Source.WORKFLOW_EDITOR}>child</CopilotRuntimeProvider>);
+
+            expect(getAgent().runAgent).not.toHaveBeenCalled();
+            expect(useCopilotStore.getState().pendingPrompt).toBe('Summarize support tickets');
         });
     });
 });
