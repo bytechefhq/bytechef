@@ -39,16 +39,6 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
             - If state.workflowExecutionError is not empty, there is an error and you must instruct the user on how to fix it. The user can't modify the code, only the input parameters. If it's impossible to fix the error, instruct the user to raise an issue on our GitHub https://github.com/bytechefhq/bytechef/issues.
             """;
 
-    private static final String CREATE_SKILL_INSTRUCTION =
-        "The user wrote a brief in the Create With AI dialog, and their first message is that brief. A draft " +
-            "skill with id %s was already saved from it, with the brief as its placeholder name, description and " +
-            "SKILL.md body. Write that skill right away: give it a concise name " +
-            "and a description with updateAiSkill, the complete SKILL.md body with updateAiSkillContent, and bundled " +
-            "files with createAdditionalFilesInSkill when the skill needs them, always using id %s. Never call createAiSkill and "
-            +
-            "never ask a question before the skill is written: when the brief is short, vague, or unclear, pick the " +
-            "most plausible reading, write the skill for it, and say what you assumed.";
-
     protected SkillsSpringAIAgent(Builder<SkillsSpringAIAgent> builder) throws AGUIException {
         super(builder);
     }
@@ -64,24 +54,6 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
 
     @Override
     protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
-        return buildSystemMessage(state, contexts, createIntentMessage(state), ADDITIONAL_RULES);
-    }
-
-    private String createIntentMessage(State state) {
-        if (!(state.get("parameters") instanceof Map<?, ?> parameters)) {
-            return "";
-        }
-
-        if (!"create_skill".equals(parameters.get("intent")) || getAgentId().endsWith("_ask")) {
-            return "";
-        }
-
-        Object skillId = parameters.get("skillId");
-
-        if (skillId == null) {
-            return "";
-        }
-
-        return CREATE_SKILL_INSTRUCTION.formatted(skillId, skillId);
+        return buildSystemMessage(state, contexts, ADDITIONAL_RULES);
     }
 }

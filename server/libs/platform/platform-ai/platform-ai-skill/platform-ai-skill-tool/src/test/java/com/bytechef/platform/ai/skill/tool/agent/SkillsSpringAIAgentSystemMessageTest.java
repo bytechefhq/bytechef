@@ -42,7 +42,7 @@ class SkillsSpringAIAgentSystemMessageTest {
         SystemMessage systemMessage = newAgent().createSystemMessage(state, contexts);
 
         assertThat(systemMessage.getContent()).isEqualTo(
-            "%s%n%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
+            "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
                 "system prompt", SkillsSpringAIAgent.ADDITIONAL_RULES, state, join(contexts)));
         assertThat(systemMessage.getId()).isNotBlank();
     }
