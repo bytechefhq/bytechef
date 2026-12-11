@@ -10,7 +10,7 @@ import {
 } from '@/components/Dialog';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import {SparklesIcon} from 'lucide-react';
+import {Loader2Icon, SparklesIcon} from 'lucide-react';
 import {KeyboardEvent, useState} from 'react';
 
 interface AiSkillCreateWithAiDialogProps {
@@ -77,6 +77,7 @@ const AiSkillCreateWithAiDialog = ({
 
                         <Button
                             disabled={!trimmedPrompt || isCreating}
+                            icon={isCreating ? <Loader2Icon className="animate-spin" /> : undefined}
                             label={isCreating ? 'Writing skill...' : 'Create'}
                             onClick={handleCreate}
                         />

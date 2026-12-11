@@ -67,7 +67,10 @@ describe('AiSkillCreateWithAiDialog', () => {
 
         await user.type(screen.getByLabelText('Prompt'), 'pero peric');
 
-        expect(screen.getByRole('button', {name: 'Writing skill...'})).toBeDisabled();
+        const writingButton = screen.getByRole('button', {name: 'Writing skill...'});
+
+        expect(writingButton).toBeDisabled();
+        expect(writingButton.querySelector('.animate-spin')).not.toBeNull();
 
         await user.keyboard('{Meta>}{Enter}{/Meta}');
 
