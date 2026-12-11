@@ -1,7 +1,8 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import Projects from '@/pages/automation/projects/Projects';
-import {fireEvent, render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
+import {act, fireEvent, render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {type ComponentProps, isValidElement} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -10,6 +11,7 @@ const mockProjectsState = vi.hoisted(() => ({
     captureProjectImported: vi.fn(),
     edition: 'CE',
     navigate: vi.fn(),
+    projectDialogProps: [] as Array<{onSuccess?: (projectId: number | void) => void; triggerNode?: unknown}>,
     projects: [] as unknown[],
     workflowTemplatesEnabled: true,
 }));
@@ -118,6 +120,30 @@ vi.mock('@/pages/automation/projects/components/project-list/ProjectList', () =>
     ),
 }));
 
+vi.mock('@/pages/automation/projects/components/ProjectDialog', async () => {
+    const actual = await vi.importActual<typeof import('@/pages/automation/projects/components/ProjectDialog')>(
+        '@/pages/automation/projects/components/ProjectDialog'
+    );
+
+    const ActualProjectDialog = actual.default;
+
+    return {
+        default: (props: ComponentProps<typeof ActualProjectDialog>) => {
+            mockProjectsState.projectDialogProps.push(props);
+
+            return <ActualProjectDialog {...props} />;
+        },
+    };
+});
+
+vi.mock('@/pages/automation/projects/components/NewCodeWorkflowDialog', () => ({
+    default: () => <div data-testid="new-code-workflow-dialog" />,
+}));
+
+vi.mock('@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog', () => ({
+    default: ({title}: {title: string}) => <div data-testid="import-code-workflow-dialog">{title}</div>,
+}));
+
 vi.mock('sonner', () => ({toast: vi.fn()}));
 
 const createTestQueryClient = () =>
@@ -138,6 +164,7 @@ beforeEach(() => {
     mockProjectsState.captureProjectImported.mockClear();
     mockProjectsState.edition = 'CE';
     mockProjectsState.navigate.mockClear();
+    mockProjectsState.projectDialogProps = [];
     mockProjectsState.projects = [];
     mockProjectsState.workflowTemplatesEnabled = true;
 });
@@ -277,6 +304,27 @@ describe('Projects create menu', () => {
 
         expect(await screen.findByPlaceholderText('My CRM Project')).toBeInTheDocument();
     });
+
+    it('marks a project created from the New Project menu item as newly created', async () => {
+        mockProjectsState.projects = [{id: 1, name: 'Project'}];
+
+        renderProjects();
+
+        await userEvent.click(screen.getByRole('button', {name: 'More create options'}));
+
+        await screen.findByRole('menuitem', {name: 'New Project'});
+
+        const menuProjectDialogProps = mockProjectsState.projectDialogProps.filter(
+            (props) =>
+                isValidElement<{label?: string}>(props.triggerNode) && props.triggerNode.props.label === 'New Project'
+        );
+
+        act(() => {
+            menuProjectDialogProps[menuProjectDialogProps.length - 1].onSuccess?.(7);
+        });
+
+        expect(screen.getByTestId('project-list')).toHaveAttribute('data-newly-created-project-id', '7');
+    });
 });
 
 describe('Projects empty states', () => {
@@ -395,6 +443,30 @@ describe('Projects menus', () => {
             expect(clickSpy).toHaveBeenCalled();
 
             clickSpy.mockRestore();
+        });
+
+        it('should open the new code project dialog when New Code Project is clicked', async () => {
+            mockProjectsState.edition = 'EE';
+
+            renderProjects();
+
+            await openMenu();
+
+            await userEvent.click(screen.getByRole('menuitem', {name: 'New Code Project'}));
+
+            expect(screen.getByTestId('new-code-workflow-dialog')).toBeInTheDocument();
+        });
+
+        it('should open the import code project dialog when Import Code Project is clicked', async () => {
+            mockProjectsState.edition = 'EE';
+
+            renderProjects();
+
+            await openMenu();
+
+            await userEvent.click(screen.getByRole('menuitem', {name: 'Import Code Project'}));
+
+            expect(screen.getByTestId('import-code-workflow-dialog')).toHaveTextContent('Import Code Project');
         });
     });
 });
