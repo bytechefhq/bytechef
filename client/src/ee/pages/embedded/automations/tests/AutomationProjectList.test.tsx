@@ -399,7 +399,7 @@ describe('AutomationProjectList', () => {
     it('imports a workflow from the empty Workflows tab of a project', async () => {
         const user = userEvent.setup();
 
-        const projects = [makeProject({id: 'project-8', name: 'Empty Project'})];
+        const projects = [makeProject({configurationCount: 1, id: 'project-8', name: 'Empty Project'})];
 
         renderWithProviders(<AutomationProjectList {...defaultProps} projects={projects} />);
 
@@ -418,7 +418,24 @@ describe('AutomationProjectList', () => {
         const user = userEvent.setup();
 
         const projects = [
-            makeProject({id: 'draft', name: 'Draft Project'}),
+            makeProject({
+                id: 'draft',
+                name: 'Draft Project',
+                workflowTemplates: [
+                    {
+                        components: [],
+                        description: null,
+                        label: 'Sync',
+                        lastModifiedDate: null,
+                        multipleCopiesAllowed: false,
+                        permissionExpression: null,
+                        referencesAllowed: true,
+                        triggers: [],
+                        workflowId: 'draft-wf-1',
+                        workflowUuid: 'wf-uuid-1',
+                    },
+                ],
+            }),
             makeProject({
                 configurationCount: 1,
                 id: 'live',
@@ -430,7 +447,8 @@ describe('AutomationProjectList', () => {
 
         renderWithProviders(<AutomationProjectList {...defaultProps} projects={projects} />);
 
-        const [draftTrigger, liveTrigger] = screen.getAllByText('0 workflows');
+        const draftTrigger = screen.getByText('1 workflow');
+        const liveTrigger = screen.getByText('0 workflows');
 
         await user.click(draftTrigger);
         await user.click(screen.getByRole('tab', {name: 'Configurations'}));
@@ -445,6 +463,26 @@ describe('AutomationProjectList', () => {
         await user.click(liveTabs[liveTabs.length - 1]);
 
         expect(await screen.findByRole('button', {name: 'Create Configuration'})).toBeEnabled();
+    });
+
+    it('does not offer to expand a project without workflows or configurations, but still offers to import one', async () => {
+        const user = userEvent.setup();
+
+        const projects = [makeProject({id: 'project-9', name: 'Bare Project'})];
+
+        renderWithProviders(<AutomationProjectList {...defaultProps} projects={projects} />);
+
+        expect(screen.queryByRole('button', {name: 'Toggle project'})).not.toBeInTheDocument();
+
+        await user.click(screen.getByText('0 workflows'));
+
+        expect(screen.queryByText('No Workflows')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'More Project Actions'}));
+
+        await user.click(await screen.findByRole('menuitem', {name: 'Import Workflow'}));
+
+        expect(onImportWorkflow).toHaveBeenCalledWith('project-9');
     });
 
     it('opens the publish dialog from Publish on the Configurations tab of a draft project', async () => {

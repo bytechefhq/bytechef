@@ -64,6 +64,7 @@ import {
 import {MouseEvent, ReactNode, Suspense, lazy, useCallback, useRef, useState} from 'react';
 import {Link, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
+import {twMerge} from 'tailwind-merge';
 
 import TagList from '../../../../../shared/components/TagList';
 import ProjectDialog from '../ProjectDialog';
@@ -137,6 +138,7 @@ const ProjectListItem = ({
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const hasWorkflows = workflowCount > 0;
+    const expandable = hasWorkflows || deploymentCount !== 0;
     const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
     const showPublishedBadge = isPublished && !project.unpublishedChanges;
     const [isImportingN8nWorkflow, setIsImportingN8nWorkflow] = useState(false);
@@ -250,7 +252,7 @@ const ProjectListItem = ({
 
     const handleProjectListItemClick = useCallback(
         (event: MouseEvent) => {
-            if (showProjectDeploymentDialog) {
+            if (!expandable || showProjectDeploymentDialog) {
                 return;
             }
 
@@ -270,18 +272,21 @@ const ProjectListItem = ({
 
             onTabChange(activeTab ? undefined : 'workflows');
         },
-        [activeTab, onTabChange, showProjectDeploymentDialog]
+        [activeTab, expandable, onTabChange, showProjectDeploymentDialog]
     );
 
     return (
         <>
             <div
                 aria-label={`${project.name}_container`}
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                className={twMerge(
+                    'flex w-full items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover',
+                    expandable && 'cursor-pointer'
+                )}
                 onClick={(event) => handleProjectListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle project" />
+                <ListItemExpandButton hidden={!expandable} label="Toggle project" />
 
                 <div className="flex flex-1 items-center py-1 group-data-[state='open']/project:border-none">
                     <div
@@ -336,7 +341,10 @@ const ProjectListItem = ({
 
                         <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex min-h-6 items-center gap-2">
-                                <CollapsibleTrigger className="group mr-2 flex shrink-0 items-center text-xs font-semibold whitespace-nowrap text-muted-foreground">
+                                <CollapsibleTrigger
+                                    className="group mr-2 flex shrink-0 items-center text-xs font-semibold whitespace-nowrap text-muted-foreground"
+                                    disabled={!expandable}
+                                >
                                     <span className="mr-1">
                                         {workflowCount === 1 ? '1 workflow' : `${workflowCount} workflows`}
                                     </span>

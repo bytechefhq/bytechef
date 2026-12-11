@@ -36,7 +36,7 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
     return (
         <Collapsible className="w-full rounded-md px-2 py-1 hover:bg-surface-neutral-primary-hover">
             <div className="flex items-center justify-between">
-                <ListItemExpandButton label="Toggle API connector" />
+                <ListItemExpandButton hidden={!apiConnector.endpoints?.length} label="Toggle API connector" />
 
                 <div className="flex-1">
                     <div className="flex items-center justify-between">
@@ -69,7 +69,10 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
 
                     <div className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                         <div className="flex items-center">
-                            <CollapsibleTrigger className="group mr-4 flex text-xs font-semibold text-content-neutral-primary">
+                            <CollapsibleTrigger
+                                className="group mr-4 flex text-xs font-semibold text-content-neutral-primary"
+                                disabled={!apiConnector.endpoints?.length}
+                            >
                                 <span className="mr-1">
                                     {apiConnector.endpoints?.length === 1
                                         ? `1 endpoint`

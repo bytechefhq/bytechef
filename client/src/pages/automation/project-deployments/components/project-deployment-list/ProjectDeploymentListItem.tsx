@@ -22,6 +22,7 @@ import {useGetProjectVersionsQuery} from '@/shared/queries/automation/projectVer
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {useQueryClient} from '@tanstack/react-query';
 import {Suspense, lazy, useCallback, useRef, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import TagList from '../../../../../shared/components/TagList';
 import ProjectDeploymentDialog from '../project-deployment-dialog/ProjectDeploymentDialog';
@@ -125,6 +126,8 @@ const ProjectDeploymentListItem = ({
         workflowsCollapsibleTriggerRef.current?.click();
     }, []);
 
+    const workflowCount = projectDeployment.projectDeploymentWorkflows?.length ?? 0;
+
     const enabledProjectDeploymentWorkflows =
         projectDeployment.projectDeploymentWorkflows?.filter((workflow) => workflow.enabled) ?? [];
 
@@ -145,11 +148,14 @@ const ProjectDeploymentListItem = ({
     return (
         <>
             <div
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                className={twMerge(
+                    'flex w-full items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover',
+                    workflowCount > 0 && 'cursor-pointer'
+                )}
                 onClick={(event) => handleProjectDeploymentListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle deployment" />
+                <ListItemExpandButton hidden={workflowCount === 0} label="Toggle deployment" />
 
                 <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
                     <div className="flex-1">
@@ -173,12 +179,11 @@ const ProjectDeploymentListItem = ({
                             <div className="flex items-center">
                                 <CollapsibleTrigger
                                     className="group mr-4 flex text-xs font-semibold text-muted-foreground"
+                                    disabled={workflowCount === 0}
                                     ref={workflowsCollapsibleTriggerRef}
                                 >
                                     <span className="mr-1">
-                                        {projectDeployment.projectDeploymentWorkflows?.length === 1
-                                            ? `1 workflow`
-                                            : `${projectDeployment.projectDeploymentWorkflows?.length} workflows`}
+                                        {workflowCount === 1 ? `1 workflow` : `${workflowCount} workflows`}
                                     </span>
                                 </CollapsibleTrigger>
 

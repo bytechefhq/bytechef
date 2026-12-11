@@ -118,6 +118,22 @@ it('opens the workflows tab when a collapsed row is clicked', () => {
     expect(hoisted.navigate).not.toHaveBeenCalled();
 });
 
+it('does not offer to expand a project without workflows or deployments', () => {
+    renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []});
+
+    expect(screen.queryByRole('button', {name: 'Toggle project'})).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Orders_container'));
+
+    expect(onTabChange).not.toHaveBeenCalled();
+});
+
+it('offers to expand a project without workflows that still has deployments', () => {
+    renderProjectListItem(undefined, {projectWorkflowIds: []});
+
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+});
+
 it('collapses an open row when it is clicked', () => {
     renderProjectListItem('workflows');
 

@@ -289,7 +289,7 @@ const ConnectedUserSheetPanelIntegrationListItem = ({
                     onClick={handleRowClick}
                     role="presentation"
                 >
-                    <ListItemExpandButton disabled={workflowCount === 0} label="Toggle integration" />
+                    <ListItemExpandButton hidden={workflowCount === 0} label="Toggle integration" />
 
                     <CollapsibleTrigger className="min-w-0 flex-1 py-1" disabled={workflowCount === 0}>
                         <div className="flex min-w-0 items-center gap-x-3">

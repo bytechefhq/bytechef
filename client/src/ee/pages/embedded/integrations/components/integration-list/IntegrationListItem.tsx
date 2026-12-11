@@ -60,6 +60,7 @@ import {ChangeEvent, ReactNode, useCallback, useRef, useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
 import {Link, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
+import {twMerge} from 'tailwind-merge';
 
 interface IntegrationItemProps {
     activeTab?: IntegrationListItemTabType;
@@ -112,6 +113,7 @@ const IntegrationListItem = ({
     const isConfigurable = isIntegrationConfigurable(integration);
     const connectionOnly = isIntegrationConnectionOnly(integration);
     const defaultTab: IntegrationListItemTabType = connectionOnly ? 'actions' : 'workflows';
+    const expandable = connectionOnly || hasWorkflows || configurationCount !== 0;
 
     const createIntegrationWorkflowMutation = useCreateIntegrationWorkflowMutation({
         onSuccess: (integrationWorkflowId) => {
@@ -204,23 +206,26 @@ const IntegrationListItem = ({
                 'svg',
             ].join(', ');
 
-            if (target.closest(interactiveSelectors)) {
+            if (!expandable || target.closest(interactiveSelectors)) {
                 return;
             }
 
             onTabChange(activeTab ? undefined : defaultTab);
         },
-        [activeTab, defaultTab, onTabChange]
+        [activeTab, defaultTab, expandable, onTabChange]
     );
 
     return (
         <>
             <div
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                className={twMerge(
+                    'flex w-full items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover',
+                    expandable && 'cursor-pointer'
+                )}
                 onClick={(event) => handleIntegrationListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle integration" />
+                <ListItemExpandButton hidden={!expandable} label="Toggle integration" />
 
                 <div className="flex min-w-0 flex-1 flex-col items-stretch gap-y-2 py-1 group-data-[state='open']/integration:border-none sm:flex-row sm:items-center sm:gap-y-0">
                     <div className="min-w-0 flex-1">
@@ -275,7 +280,10 @@ const IntegrationListItem = ({
 
                         <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center gap-2">
-                                <CollapsibleTrigger className="group mr-2 flex items-center text-xs font-semibold text-muted-foreground">
+                                <CollapsibleTrigger
+                                    className="group mr-2 flex items-center text-xs font-semibold text-muted-foreground"
+                                    disabled={!expandable}
+                                >
                                     <span className="mr-1">
                                         {workflowCount === 1 ? '1 workflow' : `${workflowCount} workflows`}
                                     </span>
