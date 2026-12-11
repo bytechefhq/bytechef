@@ -500,6 +500,7 @@ const ConnectionRow = memo(
                                       }
                                     : undefined
                             }
+                            role="presentation"
                         >
                             <div className={CONNECTION_ROW_AREA_CLASS_NAMES.expand}>
                                 {isExpandable && <ListItemExpandButton className="mr-0" label={expandLabel} />}
