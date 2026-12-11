@@ -70,7 +70,6 @@ const ConnectionStatusLabel = ({health}: {health: ConnectionHealthI}) => {
         return (
             <span className="inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap text-content-destructive-primary">
                 <span className="sr-only">Status: </span>
-
                 <TriangleAlertIcon aria-hidden="true" className="size-4" />
                 Credentials invalid
             </span>
