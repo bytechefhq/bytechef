@@ -3,17 +3,23 @@ import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {type ReactNode} from 'react';
+import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useAiSkillCreateWithAi from '../useAiSkillCreateWithAi';
 
 const hoisted = vi.hoisted(() => ({
     mutate: vi.fn(),
+    mutationOptions: {current: undefined as {onError: (error: Error) => void} | undefined},
     navigate: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useCreateAiSkillFromInstructionsMutation: () => ({isPending: false, mutate: hoisted.mutate}),
+    useCreateAiSkillFromInstructionsMutation: (options: {onError: (error: Error) => void}) => {
+        hoisted.mutationOptions.current = options;
+
+        return {isPending: false, mutate: hoisted.mutate};
+    },
 }));
 
 vi.mock('react-router-dom', async (importOriginal) => ({
@@ -33,7 +39,11 @@ describe('useAiSkillCreateWithAi', () => {
     });
 
     afterEach(() => {
-        useCopilotStore.setState({globalPanelConversationToken: null, pendingPrompt: undefined});
+        useCopilotStore.setState({
+            globalPanelConversationToken: null,
+            keepConversationOnNavigation: false,
+            pendingPrompt: undefined,
+        });
         useCopilotPanelStore.getState().setCopilotPanelOpen(false);
     });
 
@@ -124,5 +134,36 @@ describe('useAiSkillCreateWithAi', () => {
         });
 
         expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
+    });
+
+    it('keeps an already open panel from resetting when it follows the navigation', () => {
+        useCopilotPanelStore.getState().setCopilotPanelOpen(true);
+
+        const {result} = renderCreateWithAi();
+
+        act(() => {
+            result.current.createWithAi('pero peric');
+        });
+
+        const [, {onSuccess}] = hoisted.mutate.mock.calls[0];
+
+        act(() => {
+            onSuccess({createAiSkillFromInstructions: {id: '1064'}});
+        });
+
+        expect(useCopilotStore.getState().keepConversationOnNavigation).toBe(true);
+    });
+
+    it('reports a failed draft save and leaves Copilot closed', () => {
+        renderCreateWithAi();
+
+        act(() => {
+            hoisted.mutationOptions.current?.onError(new Error('A skill with that name already exists'));
+        });
+
+        expect(toast.error).toHaveBeenCalledWith('Failed to create skill', {
+            description: 'A skill with that name already exists',
+        });
+        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
     });
 });
