@@ -20,7 +20,7 @@ const wrapper = ({children}: {children: ReactNode}) => (
     </MemoryRouter>
 );
 
-const baseContext = {mode: MODE.ASK, parameters: {intent: 'covering'}, source: Source.DATA_TABLE};
+const baseContext = {mode: MODE.ASK, parameters: {workflowId: 'covering'}, source: Source.DATA_TABLE};
 
 describe('CopilotPanelContent closeGlobalPanel', () => {
     beforeEach(() => {

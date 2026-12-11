@@ -148,7 +148,7 @@ describe('useOpenCopilot', () => {
             result.current({
                 composerPlaceholder: 'Describe what the workflow should do.',
                 mode: MODE.BUILD,
-                parameters: {intent: 'generate_workflow'},
+                parameters: {workflowId: 'workflow-1'},
                 source: Source.PROJECT,
             });
         });
@@ -168,7 +168,7 @@ describe('useOpenCopilot', () => {
         const {result} = renderHook(() => useOpenCopilot());
 
         act(() => {
-            result.current({mode: MODE.BUILD, parameters: {intent: 'previous'}, source: Source.DATA_TABLE});
+            result.current({mode: MODE.BUILD, parameters: {workflowId: 'previous'}, source: Source.DATA_TABLE});
         });
 
         hoisted.mockSetContext.mockClear();
@@ -183,7 +183,7 @@ describe('useOpenCopilot', () => {
             source: Source.PROJECT,
         });
         expect(hoisted.mockSetContext).not.toHaveBeenCalledWith(
-            expect.objectContaining({parameters: {intent: 'previous'}})
+            expect.objectContaining({parameters: {workflowId: 'previous'}})
         );
     });
 });
