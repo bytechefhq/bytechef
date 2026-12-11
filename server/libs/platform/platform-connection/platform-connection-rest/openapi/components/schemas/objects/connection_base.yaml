@@ -73,6 +73,12 @@ properties:
     type: "array"
     items:
       $ref: "../../../../../../platform-tag/platform-tag-rest/openapi/components/schemas/objects/tag.yaml"
+  workflowCount:
+    description: "How many workflows use the connection, through a deployment or the workflow editor. Only set\
+      \ when listing connections."
+    type: "integer"
+    format: "int32"
+    readOnly: true
   __version:
     type: "integer"
     format: "int32"
