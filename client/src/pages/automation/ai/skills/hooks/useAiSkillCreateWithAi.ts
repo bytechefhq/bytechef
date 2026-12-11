@@ -3,6 +3,7 @@ import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotP
 import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useCreateAiSkillWithAiMutation} from '@/shared/middleware/graphql';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -28,7 +29,7 @@ export default function useAiSkillCreateWithAi({onCreated}: UseAiSkillCreateWith
     const createWithAi = useCallback(
         (brief: string) => {
             createAiSkillWithAiMutation.mutate(
-                {brief},
+                {brief, environmentId: String(environmentStore.getState().currentEnvironmentId)},
                 {
                     onSuccess: (data) => {
                         const skillId = data.createAiSkillWithAi.id;
