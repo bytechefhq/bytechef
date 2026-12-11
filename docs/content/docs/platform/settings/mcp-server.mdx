@@ -239,6 +239,9 @@ Projects that belong to [Embedded](/platform/embedded/get-started) are out of re
 
 | Tool | Description |
 |---|---|
+| `checkWorkflow` | Check a saved workflow the way the workflow editor does and list every error and warning it would show |
+| `createProjectWorkflow` | Create a workflow in a project. Without a `definition` it is empty (a manual trigger and no tasks); with one, the definition is validated first and nothing is saved if it has errors |
+| `updateWorkflow` | Replace a workflow's definition, based on the `version` returned by `getWorkflow` or the previous update. The definition is validated first and nothing is saved if it has errors; a stale version is rejected |
 | `deleteWorkflow` | Delete a workflow |
 | `getWorkflow` | Get workflow details |
 | `listWorkflows` | List the workflows of a project; pass an optional `query` to keep only workflows whose name or description contains it |
