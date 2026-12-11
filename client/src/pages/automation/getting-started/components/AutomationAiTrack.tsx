@@ -16,10 +16,11 @@ const AUTOMATION_API_KEY_SOURCE =
 interface AutomationAiTrackProps {
     aiHubAvailable: boolean;
     aiHubUsed: boolean;
+    completed: boolean;
     mcpUsed: boolean;
 }
 
-const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, mcpUsed}: AutomationAiTrackProps) => {
+const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, completed, mcpUsed}: AutomationAiTrackProps) => {
     const [stepExpandedOverrides, setStepExpandedOverrides] = useState<Record<string, boolean>>({});
 
     const navigate = useNavigate();
@@ -74,7 +75,7 @@ const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, mcpUsed}: AutomationAiTra
         }
 
         return builtSteps.map((step) => {
-            const expanded = stepExpandedOverrides[step.id] ?? step.status !== 'complete';
+            const expanded = stepExpandedOverrides[step.id] ?? (!completed && step.status !== 'complete');
 
             return {
                 ...step,
@@ -83,7 +84,17 @@ const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, mcpUsed}: AutomationAiTra
                 onToggle: () => toggleStep(step.id, expanded),
             };
         });
-    }, [aiHubAvailable, aiHubUsed, mcpServerUrl, mcpUsed, navigate, stepExpandedOverrides, stepStatuses, toggleStep]);
+    }, [
+        aiHubAvailable,
+        aiHubUsed,
+        completed,
+        mcpServerUrl,
+        mcpUsed,
+        navigate,
+        stepExpandedOverrides,
+        stepStatuses,
+        toggleStep,
+    ]);
 
     return (
         <section aria-labelledby="automation-ai-track-title" className="space-y-3">

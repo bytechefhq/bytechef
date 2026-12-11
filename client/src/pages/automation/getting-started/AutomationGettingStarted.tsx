@@ -119,6 +119,7 @@ const AutomationGettingStarted = () => {
     };
 
     const completed = !!status?.completed;
+    const workflowCompleted = !!status?.workflowCompleted;
 
     const toggleStep = useCallback((stepId: string, expanded: boolean) => {
         setStepExpandedOverrides((previousOverrides) => ({...previousOverrides, [stepId]: !expanded}));
@@ -232,8 +233,11 @@ const AutomationGettingStarted = () => {
                     return step;
                 }
 
-                const expanded =
-                    stepExpandedOverrides[step.id] ?? (index === builtSteps.length - 1 || step.status !== 'complete');
+                const lastStep = index === builtSteps.length - 1;
+                const expandedByDefault = completed
+                    ? lastStep && workflowCompleted
+                    : lastStep || step.status !== 'complete';
+                const expanded = stepExpandedOverrides[step.id] ?? expandedByDefault;
 
                 return {
                     ...step,
@@ -242,7 +246,7 @@ const AutomationGettingStarted = () => {
                     onToggle: () => toggleStep(step.id, expanded),
                 };
             }),
-        [builtSteps, stepExpandedOverrides, toggleStep]
+        [builtSteps, completed, stepExpandedOverrides, toggleStep, workflowCompleted]
     );
 
     useEffect(() => {
@@ -285,6 +289,7 @@ const AutomationGettingStarted = () => {
                         <AutomationAiTrack
                             aiHubAvailable={status.aiHubAvailable}
                             aiHubUsed={status.aiHubUsed}
+                            completed={status.completed}
                             mcpUsed={status.mcpUsed}
                         />
                     )}

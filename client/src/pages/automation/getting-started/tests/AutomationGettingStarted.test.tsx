@@ -398,6 +398,7 @@ describe('AutomationGettingStarted', () => {
         expect(screen.getByText('Connect an AI client over MCP')).toBeInTheDocument();
         expect(screen.getByText('MCP connect panel http://localhost/api/management/mcp')).toBeInTheDocument();
         expect(screen.queryByText('Build with the AI Hub')).not.toBeInTheDocument();
+        expect(screen.getByRole('list', {name: 'Project setup'})).toBeInTheDocument();
     });
 
     it('ticks the MCP step and opens the AI Hub step once a client called a tool', () => {
@@ -409,6 +410,24 @@ describe('AutomationGettingStarted', () => {
         expect(screen.queryByText(/MCP connect panel/)).not.toBeInTheDocument();
         expect(screen.getByText('Build with the AI Hub')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Open AI Hub'})).toBeInTheDocument();
+    });
+
+    it('collapses every step of both tracks once the AI track completed Getting Started', () => {
+        mockPage({...baseStatus, completed: true, mcpUsed: true}, 'createProject');
+
+        renderPage();
+
+        expect(screen.queryByText(/MCP connect panel/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('list', {name: 'Project setup'})).not.toBeInTheDocument();
+    });
+
+    it('keeps the run result open but collapses the MCP step once a workflow run completed Getting Started', () => {
+        mockPage({...baseStatus, completed: true, firstRun, workflowCompleted: true}, 'live');
+
+        renderPage();
+
+        expect(screen.getByText('Run received')).toBeInTheDocument();
+        expect(screen.queryByText(/MCP connect panel/)).not.toBeInTheDocument();
     });
 
     it('shows the page as set up when the AI track completed Getting Started', () => {
