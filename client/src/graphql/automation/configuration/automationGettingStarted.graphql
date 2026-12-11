@@ -23,6 +23,7 @@ query automationGettingStarted($workspaceId: ID!) {
         }
         live
         loggerAdded
+        mcpAvailable
         mcpUsed
         projectCreated
         published
