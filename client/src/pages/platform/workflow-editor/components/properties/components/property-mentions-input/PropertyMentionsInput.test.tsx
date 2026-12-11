@@ -1,3 +1,4 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import PropertyMentionsInput from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/PropertyMentionsInput';
 
 // Must be declared before component imports so the mock is applied
@@ -115,25 +116,27 @@ describe('PropertyMentionsInput', () => {
         const mockFunction = vi.fn();
 
         render(
-            <WorkflowReadOnlyProvider
-                value={{
-                    useGetComponentDefinitionsQuery: {} as (
-                        request: GetComponentDefinitionsRequestI,
-                        enabled?: boolean
-                    ) => UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
-                }}
-            >
-                <PropertyMentionsInput
-                    controlType="TEXT"
-                    defaultValue=""
-                    handleInputTypeSwitchButtonClick={mockFunction}
-                    label="PropertyMentionsInput Label"
-                    leadingIcon="📄"
-                    placeholder=""
-                    type="STRING"
-                    value=""
-                />
-            </WorkflowReadOnlyProvider>
+            <TooltipProvider>
+                <WorkflowReadOnlyProvider
+                    value={{
+                        useGetComponentDefinitionsQuery: {} as (
+                            request: GetComponentDefinitionsRequestI,
+                            enabled?: boolean
+                        ) => UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
+                    }}
+                >
+                    <PropertyMentionsInput
+                        controlType="TEXT"
+                        defaultValue=""
+                        handleInputTypeSwitchButtonClick={mockFunction}
+                        label="PropertyMentionsInput Label"
+                        leadingIcon="📄"
+                        placeholder=""
+                        type="STRING"
+                        value=""
+                    />
+                </WorkflowReadOnlyProvider>
+            </TooltipProvider>
         );
 
         expect(screen.getByText('PropertyMentionsInput Label')).toBeInTheDocument();
@@ -178,54 +181,56 @@ describe('PropertyMentionsInput', () => {
         savePropertyMock.mockImplementation(() => undefined);
 
         const {unmount} = render(
-            <WorkflowEditorProvider
-                value={{
-                    ConnectionKeys: {
-                        connection: () => [],
-                        connectionTags: [],
-                        connections: [],
-                        filteredConnections: () => [],
-                    },
-                    cancelWorkflowQueries: () => {},
-                    deleteClusterElementParameterMutation: dummyMutation as unknown as UseMutationResult<
-                        DeleteClusterElementParameter200Response,
-                        Error,
-                        DeleteClusterElementParameterOperationRequest,
-                        unknown
-                    >,
-                    deleteWorkflowNodeParameterMutation: dummyMutation as unknown as UseMutationResult<
-                        DeleteClusterElementParameter200Response,
-                        Error,
-                        DeleteWorkflowNodeParameterRequest,
-                        unknown
-                    >,
-                    invalidateWorkflowQueries: () => {},
-                    platformType: PlatformType.Automation,
-                    updateClusterElementParameterMutation,
-                    updateWorkflowMutation: {} as unknown as UpdateWorkflowMutationType,
-                    updateWorkflowNodeParameterMutation,
-                    useCreateConnectionMutation: () =>
-                        ({}) as unknown as UseMutationResult<number, Error, ConnectionI, unknown>,
-                    useGetComponentDefinitionsQuery: () =>
-                        ({}) as UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
-                    useGetConnectionTagsQuery: () => ({}) as unknown as UseQueryResult<Tag[], Error>,
-                    useGetConnectionsQuery: () => ({}) as unknown as UseQueryResult<ConnectionI[], Error>,
-                    webhookTriggerTestApi: {
-                        startWebhookTriggerTest: async () => ({}),
-                        stopWebhookTriggerTest: async () => {},
-                    },
-                }}
-            >
-                <PropertyMentionsInput
-                    controlType="TEXT"
-                    label="Label"
-                    leadingIcon="📄"
-                    path="parameters.some.path"
-                    placeholder=""
-                    type="STRING"
-                    value=""
-                />
-            </WorkflowEditorProvider>
+            <TooltipProvider>
+                <WorkflowEditorProvider
+                    value={{
+                        ConnectionKeys: {
+                            connection: () => [],
+                            connectionTags: [],
+                            connections: [],
+                            filteredConnections: () => [],
+                        },
+                        cancelWorkflowQueries: () => {},
+                        deleteClusterElementParameterMutation: dummyMutation as unknown as UseMutationResult<
+                            DeleteClusterElementParameter200Response,
+                            Error,
+                            DeleteClusterElementParameterOperationRequest,
+                            unknown
+                        >,
+                        deleteWorkflowNodeParameterMutation: dummyMutation as unknown as UseMutationResult<
+                            DeleteClusterElementParameter200Response,
+                            Error,
+                            DeleteWorkflowNodeParameterRequest,
+                            unknown
+                        >,
+                        invalidateWorkflowQueries: () => {},
+                        platformType: PlatformType.Automation,
+                        updateClusterElementParameterMutation,
+                        updateWorkflowMutation: {} as unknown as UpdateWorkflowMutationType,
+                        updateWorkflowNodeParameterMutation,
+                        useCreateConnectionMutation: () =>
+                            ({}) as unknown as UseMutationResult<number, Error, ConnectionI, unknown>,
+                        useGetComponentDefinitionsQuery: () =>
+                            ({}) as UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
+                        useGetConnectionTagsQuery: () => ({}) as unknown as UseQueryResult<Tag[], Error>,
+                        useGetConnectionsQuery: () => ({}) as unknown as UseQueryResult<ConnectionI[], Error>,
+                        webhookTriggerTestApi: {
+                            startWebhookTriggerTest: async () => ({}),
+                            stopWebhookTriggerTest: async () => {},
+                        },
+                    }}
+                >
+                    <PropertyMentionsInput
+                        controlType="TEXT"
+                        label="Label"
+                        leadingIcon="📄"
+                        path="parameters.some.path"
+                        placeholder=""
+                        type="STRING"
+                        value=""
+                    />
+                </WorkflowEditorProvider>
+            </TooltipProvider>
         );
 
         const input = screen.getByRole('textbox', {name: 'Label'});
@@ -295,54 +300,56 @@ describe('PropertyMentionsInput', () => {
         savePropertyMock.mockImplementation(() => undefined);
 
         const {unmount} = render(
-            <WorkflowEditorProvider
-                value={{
-                    ConnectionKeys: {
-                        connection: () => [],
-                        connectionTags: [],
-                        connections: [],
-                        filteredConnections: () => [],
-                    },
-                    cancelWorkflowQueries: () => {},
-                    deleteClusterElementParameterMutation: dummyMutation as unknown as UseMutationResult<
-                        DeleteClusterElementParameter200Response,
-                        Error,
-                        DeleteClusterElementParameterOperationRequest,
-                        unknown
-                    >,
-                    deleteWorkflowNodeParameterMutation: dummyMutation as unknown as UseMutationResult<
-                        DeleteClusterElementParameter200Response,
-                        Error,
-                        DeleteWorkflowNodeParameterRequest,
-                        unknown
-                    >,
-                    invalidateWorkflowQueries: () => {},
-                    platformType: PlatformType.Automation,
-                    updateClusterElementParameterMutation,
-                    updateWorkflowMutation: {} as unknown as UpdateWorkflowMutationType,
-                    updateWorkflowNodeParameterMutation,
-                    useCreateConnectionMutation: () =>
-                        ({}) as unknown as UseMutationResult<number, Error, ConnectionI, unknown>,
-                    useGetComponentDefinitionsQuery: () =>
-                        ({}) as UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
-                    useGetConnectionTagsQuery: () => ({}) as unknown as UseQueryResult<Tag[], Error>,
-                    useGetConnectionsQuery: () => ({}) as unknown as UseQueryResult<ConnectionI[], Error>,
-                    webhookTriggerTestApi: {
-                        startWebhookTriggerTest: async () => ({}),
-                        stopWebhookTriggerTest: async () => {},
-                    },
-                }}
-            >
-                <PropertyMentionsInput
-                    controlType="TEXT"
-                    label="Label2"
-                    leadingIcon="📄"
-                    path="parameters.some.path"
-                    placeholder=""
-                    type="STRING"
-                    value=""
-                />
-            </WorkflowEditorProvider>
+            <TooltipProvider>
+                <WorkflowEditorProvider
+                    value={{
+                        ConnectionKeys: {
+                            connection: () => [],
+                            connectionTags: [],
+                            connections: [],
+                            filteredConnections: () => [],
+                        },
+                        cancelWorkflowQueries: () => {},
+                        deleteClusterElementParameterMutation: dummyMutation as unknown as UseMutationResult<
+                            DeleteClusterElementParameter200Response,
+                            Error,
+                            DeleteClusterElementParameterOperationRequest,
+                            unknown
+                        >,
+                        deleteWorkflowNodeParameterMutation: dummyMutation as unknown as UseMutationResult<
+                            DeleteClusterElementParameter200Response,
+                            Error,
+                            DeleteWorkflowNodeParameterRequest,
+                            unknown
+                        >,
+                        invalidateWorkflowQueries: () => {},
+                        platformType: PlatformType.Automation,
+                        updateClusterElementParameterMutation,
+                        updateWorkflowMutation: {} as unknown as UpdateWorkflowMutationType,
+                        updateWorkflowNodeParameterMutation,
+                        useCreateConnectionMutation: () =>
+                            ({}) as unknown as UseMutationResult<number, Error, ConnectionI, unknown>,
+                        useGetComponentDefinitionsQuery: () =>
+                            ({}) as UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
+                        useGetConnectionTagsQuery: () => ({}) as unknown as UseQueryResult<Tag[], Error>,
+                        useGetConnectionsQuery: () => ({}) as unknown as UseQueryResult<ConnectionI[], Error>,
+                        webhookTriggerTestApi: {
+                            startWebhookTriggerTest: async () => ({}),
+                            stopWebhookTriggerTest: async () => {},
+                        },
+                    }}
+                >
+                    <PropertyMentionsInput
+                        controlType="TEXT"
+                        label="Label2"
+                        leadingIcon="📄"
+                        path="parameters.some.path"
+                        placeholder=""
+                        type="STRING"
+                        value=""
+                    />
+                </WorkflowEditorProvider>
+            </TooltipProvider>
         );
 
         const input = screen.getByRole('textbox', {name: 'Label2'});
@@ -396,54 +403,56 @@ describe('PropertyMentionsInput', () => {
         const entityEncodedHtml = '&lt;strong&gt;foo&lt;/strong&gt;';
 
         render(
-            <WorkflowEditorProvider
-                value={{
-                    ConnectionKeys: {
-                        connection: () => [],
-                        connectionTags: [],
-                        connections: [],
-                        filteredConnections: () => [],
-                    },
-                    cancelWorkflowQueries: () => {},
-                    deleteClusterElementParameterMutation: dummyMutation as unknown as UseMutationResult<
-                        DeleteClusterElementParameter200Response,
-                        Error,
-                        DeleteClusterElementParameterOperationRequest,
-                        unknown
-                    >,
-                    deleteWorkflowNodeParameterMutation: dummyMutation as unknown as UseMutationResult<
-                        DeleteClusterElementParameter200Response,
-                        Error,
-                        DeleteWorkflowNodeParameterRequest,
-                        unknown
-                    >,
-                    invalidateWorkflowQueries: () => {},
-                    platformType: PlatformType.Automation,
-                    updateClusterElementParameterMutation,
-                    updateWorkflowMutation: {} as unknown as UpdateWorkflowMutationType,
-                    updateWorkflowNodeParameterMutation,
-                    useCreateConnectionMutation: () =>
-                        ({}) as unknown as UseMutationResult<number, Error, ConnectionI, unknown>,
-                    useGetComponentDefinitionsQuery: () =>
-                        ({}) as UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
-                    useGetConnectionTagsQuery: () => ({}) as unknown as UseQueryResult<Tag[], Error>,
-                    useGetConnectionsQuery: () => ({}) as unknown as UseQueryResult<ConnectionI[], Error>,
-                    webhookTriggerTestApi: {
-                        startWebhookTriggerTest: async () => ({}),
-                        stopWebhookTriggerTest: async () => {},
-                    },
-                }}
-            >
-                <PropertyMentionsInput
-                    controlType="RICH_TEXT"
-                    label="RICH_TEXT HTML Label"
-                    leadingIcon="📄"
-                    path="parameters.body"
-                    placeholder=""
-                    type="STRING"
-                    value={entityEncodedHtml}
-                />
-            </WorkflowEditorProvider>
+            <TooltipProvider>
+                <WorkflowEditorProvider
+                    value={{
+                        ConnectionKeys: {
+                            connection: () => [],
+                            connectionTags: [],
+                            connections: [],
+                            filteredConnections: () => [],
+                        },
+                        cancelWorkflowQueries: () => {},
+                        deleteClusterElementParameterMutation: dummyMutation as unknown as UseMutationResult<
+                            DeleteClusterElementParameter200Response,
+                            Error,
+                            DeleteClusterElementParameterOperationRequest,
+                            unknown
+                        >,
+                        deleteWorkflowNodeParameterMutation: dummyMutation as unknown as UseMutationResult<
+                            DeleteClusterElementParameter200Response,
+                            Error,
+                            DeleteWorkflowNodeParameterRequest,
+                            unknown
+                        >,
+                        invalidateWorkflowQueries: () => {},
+                        platformType: PlatformType.Automation,
+                        updateClusterElementParameterMutation,
+                        updateWorkflowMutation: {} as unknown as UpdateWorkflowMutationType,
+                        updateWorkflowNodeParameterMutation,
+                        useCreateConnectionMutation: () =>
+                            ({}) as unknown as UseMutationResult<number, Error, ConnectionI, unknown>,
+                        useGetComponentDefinitionsQuery: () =>
+                            ({}) as UseQueryResult<Array<ComponentDefinitionBasic>, Error>,
+                        useGetConnectionTagsQuery: () => ({}) as unknown as UseQueryResult<Tag[], Error>,
+                        useGetConnectionsQuery: () => ({}) as unknown as UseQueryResult<ConnectionI[], Error>,
+                        webhookTriggerTestApi: {
+                            startWebhookTriggerTest: async () => ({}),
+                            stopWebhookTriggerTest: async () => {},
+                        },
+                    }}
+                >
+                    <PropertyMentionsInput
+                        controlType="RICH_TEXT"
+                        label="RICH_TEXT HTML Label"
+                        leadingIcon="📄"
+                        path="parameters.body"
+                        placeholder=""
+                        type="STRING"
+                        value={entityEncodedHtml}
+                    />
+                </WorkflowEditorProvider>
+            </TooltipProvider>
         );
 
         await microtaskTick(2);
@@ -524,17 +533,19 @@ describe('PropertyMentionsInput', () => {
         for (const controlType of ['TEXT', 'TEXT_AREA'] as const) {
             for (const value of valuesToTest) {
                 const {unmount} = render(
-                    <WorkflowEditorProvider value={providerValue}>
-                        <PropertyMentionsInput
-                            controlType={controlType}
-                            label={`${controlType} Angle Label`}
-                            leadingIcon="📄"
-                            path="parameters.body"
-                            placeholder=""
-                            type="STRING"
-                            value={value}
-                        />
-                    </WorkflowEditorProvider>
+                    <TooltipProvider>
+                        <WorkflowEditorProvider value={providerValue}>
+                            <PropertyMentionsInput
+                                controlType={controlType}
+                                label={`${controlType} Angle Label`}
+                                leadingIcon="📄"
+                                path="parameters.body"
+                                placeholder=""
+                                type="STRING"
+                                value={value}
+                            />
+                        </WorkflowEditorProvider>
+                    </TooltipProvider>
                 );
 
                 await microtaskTick(2);

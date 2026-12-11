@@ -2,6 +2,7 @@ vi.mock('@/pages/platform/workflow-editor/utils/saveProperty', () => ({
     default: vi.fn(),
 }));
 
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {workflowEditorProviderTestValue} from '@/pages/platform/workflow-editor/providers/tests/workflowEditorProviderTestValue';
 import {WorkflowEditorProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
@@ -30,20 +31,22 @@ interface HarnessPropsI {
 }
 
 const Harness = ({focusRequest, isFormulaMode, onEditor, value}: HarnessPropsI) => (
-    <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
-        <PropertyMentionsInput
-            controlType="TEXT"
-            disableAutoSave
-            expressionEnabled
-            focusRequest={focusRequest}
-            isFormulaMode={isFormulaMode}
-            path="parameters.uri"
-            ref={onEditor}
-            setIsFormulaMode={vi.fn()}
-            type="STRING"
-            value={value}
-        />
-    </WorkflowEditorProvider>
+    <TooltipProvider>
+        <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
+            <PropertyMentionsInput
+                controlType="TEXT"
+                disableAutoSave
+                expressionEnabled
+                focusRequest={focusRequest}
+                isFormulaMode={isFormulaMode}
+                path="parameters.uri"
+                ref={onEditor}
+                setIsFormulaMode={vi.fn()}
+                type="STRING"
+                value={value}
+            />
+        </WorkflowEditorProvider>
+    </TooltipProvider>
 );
 
 beforeEach(() => {

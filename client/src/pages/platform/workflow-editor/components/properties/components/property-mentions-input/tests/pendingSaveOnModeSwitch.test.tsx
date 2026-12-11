@@ -2,6 +2,7 @@ vi.mock('@/pages/platform/workflow-editor/utils/saveProperty', () => ({
     default: vi.fn(),
 }));
 
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {workflowEditorProviderTestValue} from '@/pages/platform/workflow-editor/providers/tests/workflowEditorProviderTestValue';
 import {WorkflowEditorProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
@@ -46,20 +47,22 @@ const Harness = ({
     type,
     value,
 }: HarnessPropsI) => (
-    <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
-        <PropertyMentionsInput
-            cancelPendingSaveRef={cancelPendingSaveRef}
-            controlType={controlType}
-            expressionEnabled
-            focusRequest={focusRequest}
-            isFormulaMode={isFormulaMode}
-            path="parameters.field"
-            ref={onEditor}
-            setIsFormulaMode={vi.fn()}
-            type={type}
-            value={value}
-        />
-    </WorkflowEditorProvider>
+    <TooltipProvider>
+        <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
+            <PropertyMentionsInput
+                cancelPendingSaveRef={cancelPendingSaveRef}
+                controlType={controlType}
+                expressionEnabled
+                focusRequest={focusRequest}
+                isFormulaMode={isFormulaMode}
+                path="parameters.field"
+                ref={onEditor}
+                setIsFormulaMode={vi.fn()}
+                type={type}
+                value={value}
+            />
+        </WorkflowEditorProvider>
+    </TooltipProvider>
 );
 
 const savedValues = () => (saveProperty as unknown as Mock).mock.calls.map(([options]) => options.value);
