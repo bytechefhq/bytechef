@@ -40,6 +40,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
+import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
@@ -56,23 +57,27 @@ public class DataTableUpdateRecordsAction {
 
     private static final String UPDATED_COUNT = "updatedCount";
 
-    private final DataTableService dataTableService;
+    private final DataTableRowFacade dataTableRowFacade;
     private final DataTableRowService dataTableRowService;
+    private final DataTableService dataTableService;
     private final DataTableWorkspaceResolver dataTableWorkspaceResolver;
 
     @SuppressFBWarnings("EI")
     public static ModifiableActionDefinition of(
-        DataTableService dataTableService, DataTableRowService dataTableRowService,
-        DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+        DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
+        DataTableRowService dataTableRowService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
 
-        return new DataTableUpdateRecordsAction(dataTableService, dataTableRowService, dataTableWorkspaceResolver)
-            .build();
+        return new DataTableUpdateRecordsAction(
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver).build();
     }
 
-    private DataTableUpdateRecordsAction(DataTableService dataTableService, DataTableRowService dataTableRowService,
-        DataTableWorkspaceResolver dataTableWorkspaceResolver) {
-        this.dataTableService = dataTableService;
+    private DataTableUpdateRecordsAction(
+        DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
+        DataTableRowService dataTableRowService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+
+        this.dataTableRowFacade = dataTableRowFacade;
         this.dataTableRowService = dataTableRowService;
+        this.dataTableService = dataTableService;
         this.dataTableWorkspaceResolver = dataTableWorkspaceResolver;
     }
 
@@ -161,7 +166,7 @@ public class DataTableUpdateRecordsAction {
             throw new IllegalArgumentException("Update Records requires a value for at least one column");
         }
 
-        List<DataTableRow> updatedDataTableRows = dataTableRowService.updateRows(
+        List<DataTableRow> updatedDataTableRows = dataTableRowFacade.updateRows(
             dataTableId, conditions, values, environmentId);
 
         Map<String, Object> result = new HashMap<>();

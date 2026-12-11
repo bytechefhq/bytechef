@@ -28,4 +28,6 @@ public interface DataTableStorageService {
     long getTableBytes(long dataTableId, long environmentId);
 
     void checkLimit(long incomingBytes);
+
+    boolean isLimited();
 }
