@@ -20,6 +20,7 @@ import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowMcpTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +40,8 @@ import org.springframework.core.annotation.Order;
 @Configuration
 public class ProjectMcpContributorConfiguration {
 
+    private static final String CREATE_PROJECT_WORKFLOW_TOOL_NAME = "createProjectWorkflow";
+
     private static final Set<String> EXCLUDED_TOOL_NAMES = Set.of("getProjectStatus", "searchProjects");
 
     private static final Set<String> ENVIRONMENT_SCOPED_TOOL_NAMES = Set.of(
@@ -49,10 +52,13 @@ public class ProjectMcpContributorConfiguration {
     McpServerToolCallbackContributor projectMcpContributor(
         ObjectProvider<ProjectTools> projectToolsProvider,
         ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
+        ObjectProvider<ProjectWorkflowMcpTools> projectWorkflowMcpToolsProvider,
         ObjectProvider<WorkspaceTools> workspaceToolsProvider) {
 
         return () -> {
             List<Object> tools = new ArrayList<>();
+
+            ProjectWorkflowMcpTools projectWorkflowMcpTools = projectWorkflowMcpToolsProvider.getIfAvailable();
 
             projectToolsProvider.ifAvailable(tools::add);
             projectWorkflowLifecycleToolsProvider.ifAvailable(tools::add);
@@ -69,7 +75,9 @@ public class ProjectMcpContributorConfiguration {
 
                 String name = toolDefinition.name();
 
-                if (EXCLUDED_TOOL_NAMES.contains(name)) {
+                if (EXCLUDED_TOOL_NAMES.contains(name) ||
+                    (projectWorkflowMcpTools != null && CREATE_PROJECT_WORKFLOW_TOOL_NAME.equals(name))) {
+
                     continue;
                 }
 
@@ -77,6 +85,12 @@ public class ProjectMcpContributorConfiguration {
                     ENVIRONMENT_SCOPED_TOOL_NAMES.contains(name)
                         ? new EnvironmentScopedToolCallback(toolCallback)
                         : toolCallback);
+            }
+
+            if (projectWorkflowMcpTools != null) {
+                for (ToolCallback toolCallback : ToolCallbacks.from(projectWorkflowMcpTools)) {
+                    toolCallbacks.add(new EnvironmentScopedToolCallback(toolCallback));
+                }
             }
 
             return toolCallbacks;

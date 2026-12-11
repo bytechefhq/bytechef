@@ -103,6 +103,12 @@ public class ProjectWorkflowLifecycleTools {
         return delegate.createProjectWorkflow(projectId, emptyDefinition(name, description), toolContext);
     }
 
+    public ProjectWorkflowInfo createProjectWorkflowFromDefinition(
+        long projectId, String definition, ToolContext toolContext) {
+
+        return delegate.createProjectWorkflow(projectId, definition, toolContext);
+    }
+
     @Tool(
         description = "Replace the whole workflow definition. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and it must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version.")
     public WorkflowSaveInfo updateWorkflow(

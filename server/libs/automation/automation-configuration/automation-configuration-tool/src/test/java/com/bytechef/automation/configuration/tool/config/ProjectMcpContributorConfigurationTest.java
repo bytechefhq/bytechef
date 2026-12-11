@@ -23,9 +23,12 @@ import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowMcpTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
@@ -61,6 +64,25 @@ class ProjectMcpContributorConfigurationTest {
     }
 
     @Test
+    void testServesTheCreateProjectWorkflowThatTakesADefinition() {
+        List<ToolCallback> createToolCallbacks = createContributor(true).getToolCallbacks()
+            .stream()
+            .filter(toolCallback -> "createProjectWorkflow".equals(toolCallback.getToolDefinition()
+                .name()))
+            .toList();
+
+        assertThat(createToolCallbacks).hasSize(1);
+
+        String inputSchema = createToolCallbacks.getFirst()
+            .getToolDefinition()
+            .inputSchema();
+
+        assertThat(JsonUtils.readMap(inputSchema)).extractingByKey("properties")
+            .asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsKeys("projectId", "name", "description", "definition");
+    }
+
+    @Test
     void testContributesNothingWhenNoProjectToolBeanIsPresent() {
         assertThat(createContributor(false).getToolCallbacks()).isEmpty();
     }
@@ -72,12 +94,14 @@ class ProjectMcpContributorConfigurationTest {
             beanFactory.registerSingleton("projectTools", mock(ProjectTools.class));
             beanFactory.registerSingleton(
                 "projectWorkflowLifecycleTools", mock(ProjectWorkflowLifecycleTools.class));
+            beanFactory.registerSingleton("projectWorkflowMcpTools", mock(ProjectWorkflowMcpTools.class));
             beanFactory.registerSingleton("workspaceTools", mock(WorkspaceTools.class));
         }
 
         return configuration.projectMcpContributor(
             beanFactory.getBeanProvider(ProjectTools.class),
             beanFactory.getBeanProvider(ProjectWorkflowLifecycleTools.class),
+            beanFactory.getBeanProvider(ProjectWorkflowMcpTools.class),
             beanFactory.getBeanProvider(WorkspaceTools.class));
     }
 
