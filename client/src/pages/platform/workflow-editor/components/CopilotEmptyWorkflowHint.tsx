@@ -3,14 +3,14 @@ import useOpenCopilot from '@/shared/components/copilot/hooks/useOpenCopilot';
 import {MODE, Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {SparklesIcon, XIcon} from 'lucide-react';
-import {MouseEvent} from 'react';
+import {SyntheticEvent} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 import {useCopilotEmptyWorkflowHintStore} from '../stores/useCopilotEmptyWorkflowHintStore';
 
 const COMPOSER_PLACEHOLDER = 'Describe the workflow you want to build';
 
-const stopPropagation = (event: MouseEvent) => event.stopPropagation();
+const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
 
 const CopilotEmptyWorkflowHint = () => {
     const {available, dismissed, setDismissed} = useCopilotEmptyWorkflowHintStore(
@@ -34,6 +34,7 @@ const CopilotEmptyWorkflowHint = () => {
             onClick={stopPropagation}
             onContextMenu={stopPropagation}
             onDoubleClick={stopPropagation}
+            onKeyDown={stopPropagation}
             role="note"
         >
             <div className="flex items-start gap-2">
