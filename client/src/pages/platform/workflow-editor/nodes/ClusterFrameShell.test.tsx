@@ -343,12 +343,10 @@ describe('ClusterFrameShell', () => {
         expect(useWorkflowNodeDetailsPanelStore.getState().workflowNodeDetailsPanelOpen).toBe(false);
     });
 
-    it('opens Copilot through the fresh-context contract, tagging the agent this button was clicked on', async () => {
+    it('leaves Copilot to the workflow editor instead of offering it on the cluster frame', () => {
         applicationInfoStore.setState((state) => ({
             ai: {...state.ai, copilot: {enabled: true}},
         }));
-
-        const user = userEvent.setup();
 
         render(
             <TooltipProvider>
@@ -358,10 +356,6 @@ describe('ClusterFrameShell', () => {
             </TooltipProvider>
         );
 
-        await user.click(screen.getByLabelText('Open Copilot panel'));
-
-        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
-        expect(useCopilotStore.getState().context.source).toBe(Source.WORKFLOW_EDITOR);
-        expect(useCopilotStore.getState().context.parameters).toEqual({});
+        expect(screen.queryByLabelText('Open Copilot panel')).not.toBeInTheDocument();
     });
 });
