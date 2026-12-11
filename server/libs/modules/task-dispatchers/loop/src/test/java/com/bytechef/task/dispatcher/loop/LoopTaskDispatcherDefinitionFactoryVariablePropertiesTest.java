@@ -19,6 +19,7 @@ package com.bytechef.task.dispatcher.loop;
 import static com.bytechef.task.dispatcher.loop.constant.LoopTaskDispatcherConstants.INDEX;
 import static com.bytechef.task.dispatcher.loop.constant.LoopTaskDispatcherConstants.ITEM;
 import static com.bytechef.task.dispatcher.loop.constant.LoopTaskDispatcherConstants.ITEMS;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,9 +28,13 @@ import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import com.bytechef.definition.BaseProperty;
 import com.bytechef.definition.BaseProperty.BaseValueProperty;
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.ModifiableObjectProperty;
+import com.bytechef.platform.workflow.task.dispatcher.domain.Property;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Tests for {@link LoopTaskDispatcherDefinitionFactory#variableProperties(Map)}.
@@ -41,6 +46,7 @@ import org.junit.jupiter.api.Test;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class LoopTaskDispatcherDefinitionFactoryVariablePropertiesTest {
 
     @Test
@@ -77,6 +83,21 @@ class LoopTaskDispatcherDefinitionFactoryVariablePropertiesTest {
         assertTrue(sampleOutput.containsKey(ITEM), "Sample output should contain item key");
         assertTrue(sampleOutput.containsKey(INDEX), "Sample output should contain index key");
         assertEquals(0, sampleOutput.get(INDEX), "Index should be 0");
+    }
+
+    @Test
+    void testVariablePropertiesConvertsItemWithNullValueToPlatformProperty() {
+        Map<String, Object> sampleItem = new HashMap<>();
+
+        sampleItem.put("email", "user@example.com");
+        sampleItem.put("lastName", null);
+
+        OutputResponse outputResponse = LoopTaskDispatcherDefinitionFactory.variableProperties(
+            Map.of(ITEMS, List.of(sampleItem)));
+
+        ModifiableObjectProperty outputSchema = (ModifiableObjectProperty) outputResponse.getOutputSchema();
+
+        assertDoesNotThrow(() -> Property.toProperty(outputSchema));
     }
 
     @Test
