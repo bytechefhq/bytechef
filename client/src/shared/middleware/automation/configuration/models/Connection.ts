@@ -110,6 +110,10 @@ export interface Connection {
      */
     tags?: Array<Tag>;
     /**
+     * How many workflows use the connection, through a deployment or the workflow editor. Only set when listing connections.
+     */
+    readonly workflowCount?: number;
+    /**
      * 
      */
     version?: number;
@@ -159,6 +163,7 @@ export function ConnectionFromJSONTyped(json: any, ignoreDiscriminator: boolean)
         'name': json['name'],
         'parameters': json['parameters'],
         'tags': json['tags'] == null ? undefined : ((json['tags'] as Array<any>).map(TagFromJSON)),
+        'workflowCount': json['workflowCount'] == null ? undefined : json['workflowCount'],
         'version': json['__version'] == null ? undefined : json['__version'],
         'workspaceId': json['workspaceId'] == null ? undefined : json['workspaceId'],
     };
@@ -168,7 +173,7 @@ export function ConnectionToJSON(json: any): Connection {
     return ConnectionToJSONTyped(json, false);
 }
 
-export function ConnectionToJSONTyped(value?: Omit<Connection, 'active'|'authorizationParameters'|'connectionParameters'|'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'> | null, ignoreDiscriminator: boolean = false): any {
+export function ConnectionToJSONTyped(value?: Omit<Connection, 'active'|'authorizationParameters'|'connectionParameters'|'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'|'workflowCount'> | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }

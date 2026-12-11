@@ -24,6 +24,7 @@ Name | Type
 `name` | string
 `parameters` | { [key: string]: any; }
 `tags` | [Array&lt;Tag&gt;](Tag.md)
+`workflowCount` | number
 `version` | number
 
 ## Example
@@ -50,6 +51,7 @@ const example = {
   "name": null,
   "parameters": null,
   "tags": null,
+  "workflowCount": null,
   "version": null,
 } satisfies ConnectionBase
 
