@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {CopilotContextParametersType, Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {SparklesIcon} from 'lucide-react';
@@ -56,15 +57,21 @@ const ListItemDetailsSheet = ({
                                     <TooltipTrigger asChild>
                                         <Button
                                             aria-label="Open Copilot panel"
-                                            className="[&_svg]:size-5"
-                                            icon={<SparklesIcon />}
+                                            className="relative [&_svg]:size-5"
+                                            icon={
+                                                <>
+                                                    <SparklesIcon />
+
+                                                    <CopilotBetaTag />
+                                                </>
+                                            }
                                             onClick={handleCopilotClick}
                                             size="icon"
                                             variant="ghost"
                                         />
                                     </TooltipTrigger>
 
-                                    <TooltipContent>Open Copilot panel</TooltipContent>
+                                    <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
                                 </Tooltip>
                             )}
 
