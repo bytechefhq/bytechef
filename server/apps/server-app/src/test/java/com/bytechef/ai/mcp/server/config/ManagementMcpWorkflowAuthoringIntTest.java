@@ -269,6 +269,36 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
+    void testCreatesAWorkflowFromAValidatedDefinition() {
+        int workflowCount = countProjectWorkflows();
+
+        ToolResult invalidResult = callTool(
+            "createProjectWorkflow",
+            Map.of(
+                "projectId", projectId, "name", "Notify Slack", "definition", definition("slack/v1/doSomething")));
+
+        assertThat(invalidResult.error()).as(invalidResult.text())
+            .isTrue();
+        assertThat(invalidResult.text()).startsWith("Nothing was saved");
+        assertThat(countProjectWorkflows()).isEqualTo(workflowCount);
+
+        ToolResult validResult = callTool(
+            "createProjectWorkflow",
+            Map.of(
+                "projectId", projectId, "name", "Notify Slack",
+                "definition", definition("slack/v1/sendChannelMessage")));
+
+        assertThat(validResult.error()).as(validResult.text())
+            .isFalse();
+
+        String workflowId = (String) JsonUtils.readMap(validResult.text())
+            .get("workflow_id");
+
+        assertThat(getWorkflowTasks(workflowId)).hasSize(1);
+        assertThat(countProjectWorkflows()).isEqualTo(workflowCount + 1);
+    }
+
+    @Test
     void testLookupPropertyOptionsResolvesOptionsWithAConnectionOfTheCallersWorkspace() {
         doReturn(List.of(new Option(ComponentDsl.option("general", SLACK_CHANNEL_ID))))
             .when(actionDefinitionFacade)
@@ -414,6 +444,16 @@ class ManagementMcpWorkflowAuthoringIntTest {
             .isFalse();
 
         return JsonUtils.readMap(workflowResult.text());
+    }
+
+    private int countProjectWorkflows() {
+        ToolResult listResult = callTool("listWorkflows", Map.of("projectId", projectId));
+
+        assertThat(listResult.error()).as(listResult.text())
+            .isFalse();
+
+        return JsonUtils.readList(listResult.text())
+            .size();
     }
 
     private List<?> getWorkflowTasks(String workflowId) {
