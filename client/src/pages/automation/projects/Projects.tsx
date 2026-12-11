@@ -148,6 +148,54 @@ const Projects = () => {
 
     const isFirstRun = !isFiltered && projects?.length === 0;
 
+    const createMenuItems = (
+        <>
+            <ProjectDialog
+                onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
+                project={undefined}
+                triggerNode={
+                    <DropdownMenuItem
+                        icon={<PlusIcon />}
+                        label="New Project"
+                        onSelect={(event) => event.preventDefault()}
+                    />
+                }
+            />
+
+            {workflowTemplatesEnabled && (
+                <DropdownMenuItem
+                    icon={<LayoutTemplateIcon />}
+                    label="From Template"
+                    onClick={() => navigate(`templates`)}
+                />
+            )}
+
+            <DropdownMenuItem
+                icon={<UploadIcon />}
+                label="Import Project"
+                onClick={() => fileInputRef.current?.click()}
+            />
+
+            {isEnterpriseEdition && (
+                <>
+                    <DropdownMenuSeparator />
+
+                    <DropdownMenuItem
+                        icon={<CodeIcon />}
+                        label="New Code Project"
+                        onClick={() => setShowNewCodeWorkflowDialog(true)}
+                    />
+
+                    <DropdownMenuItem
+                        icon={<FileUpIcon />}
+                        label="Import Code Project"
+                        onClick={() => setShowImportCodeWorkflowDialog(true)}
+                    />
+                </>
+            )}
+        </>
+    );
+
     // A project template import hands over the project it created: open and mark it like a project made here, then
     // drop the navigation state so a reload doesn't replay the arrival.
     useEffect(() => {
@@ -199,53 +247,7 @@ const Projects = () => {
                                             </Button>
                                         </DropdownMenuTrigger>
 
-                                        <DropdownMenuContent align="end">
-                                            <ProjectDialog
-                                                onSuccess={(projectId) =>
-                                                    projectId && setNewlyCreatedProjectId(projectId)
-                                                }
-                                                project={undefined}
-                                                triggerNode={
-                                                    <DropdownMenuItem
-                                                        icon={<PlusIcon />}
-                                                        label="New Project"
-                                                        onSelect={(event) => event.preventDefault()}
-                                                    />
-                                                }
-                                            />
-
-                                            {workflowTemplatesEnabled && (
-                                                <DropdownMenuItem
-                                                    icon={<LayoutTemplateIcon />}
-                                                    label="From Template"
-                                                    onClick={() => navigate(`templates`)}
-                                                />
-                                            )}
-
-                                            <DropdownMenuItem
-                                                icon={<UploadIcon />}
-                                                label="Import Project"
-                                                onClick={() => fileInputRef.current?.click()}
-                                            />
-
-                                            {isEnterpriseEdition && (
-                                                <>
-                                                    <DropdownMenuSeparator />
-
-                                                    <DropdownMenuItem
-                                                        icon={<CodeIcon />}
-                                                        label="New Code Project"
-                                                        onClick={() => setShowNewCodeWorkflowDialog(true)}
-                                                    />
-
-                                                    <DropdownMenuItem
-                                                        icon={<FileUpIcon />}
-                                                        label="Import Code Project"
-                                                        onClick={() => setShowImportCodeWorkflowDialog(true)}
-                                                    />
-                                                </>
-                                            )}
-                                        </DropdownMenuContent>
+                                        <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
                                     </DropdownMenu>
                                 </ButtonGroup>
                             }
@@ -327,49 +329,7 @@ const Projects = () => {
                                     </DropdownMenuTrigger>
 
                                     <DropdownMenuContent align="start" alignOffset={alignOffset}>
-                                        <ProjectDialog
-                                            onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
-                                            project={undefined}
-                                            triggerNode={
-                                                <DropdownMenuItem
-                                                    icon={<PlusIcon />}
-                                                    label="New Project"
-                                                    onSelect={(event) => event.preventDefault()}
-                                                />
-                                            }
-                                        />
-
-                                        {workflowTemplatesEnabled && (
-                                            <DropdownMenuItem
-                                                icon={<LayoutTemplateIcon />}
-                                                label="From Template"
-                                                onClick={() => navigate(`templates`)}
-                                            />
-                                        )}
-
-                                        <DropdownMenuItem
-                                            icon={<UploadIcon />}
-                                            label="Import Project"
-                                            onClick={() => fileInputRef.current?.click()}
-                                        />
-
-                                        {isEnterpriseEdition && (
-                                            <>
-                                                <DropdownMenuSeparator />
-
-                                                <DropdownMenuItem
-                                                    icon={<CodeIcon />}
-                                                    label="New Code Project"
-                                                    onClick={() => setShowNewCodeWorkflowDialog(true)}
-                                                />
-
-                                                <DropdownMenuItem
-                                                    icon={<FileUpIcon />}
-                                                    label="Import Code Project"
-                                                    onClick={() => setShowImportCodeWorkflowDialog(true)}
-                                                />
-                                            </>
-                                        )}
+                                        {createMenuItems}
                                     </DropdownMenuContent>
                                 </DropdownMenu>
                             </ButtonGroup>

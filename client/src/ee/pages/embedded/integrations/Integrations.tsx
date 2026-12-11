@@ -95,6 +95,27 @@ const Integrations = () => {
 
     const isFirstRun = !hasActiveFilter && integrations?.length === 0;
 
+    const createMenuItems = (
+        <>
+            <DropdownMenuItem onClick={() => setShowIntegrationDialog(true)}>
+                <PlusIcon className="mr-2 size-4" />
+                New Integration
+            </DropdownMenuItem>
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
+                <CodeIcon className="mr-2 size-4" />
+                New Code Integration
+            </DropdownMenuItem>
+
+            <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
+                <FileUpIcon className="mr-2 size-4" />
+                Import Code Integration
+            </DropdownMenuItem>
+        </>
+    );
+
     return (
         <LayoutContainer
             header={
@@ -118,24 +139,7 @@ const Integrations = () => {
                                         </Button>
                                     </DropdownMenuTrigger>
 
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onClick={() => setShowIntegrationDialog(true)}>
-                                            <PlusIcon className="mr-2 size-4" />
-                                            New Integration
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuSeparator />
-
-                                        <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
-                                            <CodeIcon className="mr-2 size-4" />
-                                            New Code Integration
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
-                                            <FileUpIcon className="mr-2 size-4" />
-                                            Import Code Integration
-                                        </DropdownMenuItem>
-                                    </DropdownMenuContent>
+                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
                                 </DropdownMenu>
                             </ButtonGroup>
                         )
@@ -205,24 +209,7 @@ const Integrations = () => {
                                         </Button>
                                     </DropdownMenuTrigger>
 
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onClick={() => setShowIntegrationDialog(true)}>
-                                            <PlusIcon className="mr-2 size-4" />
-                                            New Integration
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuSeparator />
-
-                                        <DropdownMenuItem onClick={() => setShowNewCodeWorkflowDialog(true)}>
-                                            <CodeIcon className="mr-2 size-4" />
-                                            New Code Integration
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
-                                            <FileUpIcon className="mr-2 size-4" />
-                                            Import Code Integration
-                                        </DropdownMenuItem>
-                                    </DropdownMenuContent>
+                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
                                 </DropdownMenu>
                             </ButtonGroup>
                         }

@@ -354,6 +354,27 @@ const Automations = () => {
         setShowProjectDialog(true);
     };
 
+    const createMenuItems = (
+        <>
+            <DropdownMenuItem onClick={handleNewProject}>
+                <PlusIcon className="mr-2 size-4" />
+                New Project
+            </DropdownMenuItem>
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuItem onClick={() => setShowCodeProjectDialog(true)}>
+                <CodeIcon className="mr-2 size-4" />
+                New Code Project
+            </DropdownMenuItem>
+
+            <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
+                <FileUpIcon className="mr-2 size-4" />
+                Import Code Project
+            </DropdownMenuItem>
+        </>
+    );
+
     return (
         <LayoutContainer
             header={
@@ -372,24 +393,7 @@ const Automations = () => {
                                         </Button>
                                     </DropdownMenuTrigger>
 
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onClick={handleNewProject}>
-                                            <PlusIcon className="mr-2 size-4" />
-                                            New Project
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuSeparator />
-
-                                        <DropdownMenuItem onClick={() => setShowCodeProjectDialog(true)}>
-                                            <CodeIcon className="mr-2 size-4" />
-                                            New Code Project
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
-                                            <FileUpIcon className="mr-2 size-4" />
-                                            Import Code Project
-                                        </DropdownMenuItem>
-                                    </DropdownMenuContent>
+                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
                                 </DropdownMenu>
                             </ButtonGroup>
                         }
@@ -455,24 +459,7 @@ const Automations = () => {
                                         </Button>
                                     </DropdownMenuTrigger>
 
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onClick={handleNewProject}>
-                                            <PlusIcon className="mr-2 size-4" />
-                                            New Project
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuSeparator />
-
-                                        <DropdownMenuItem onClick={() => setShowCodeProjectDialog(true)}>
-                                            <CodeIcon className="mr-2 size-4" />
-                                            New Code Project
-                                        </DropdownMenuItem>
-
-                                        <DropdownMenuItem onClick={() => setShowImportCodeWorkflowDialog(true)}>
-                                            <FileUpIcon className="mr-2 size-4" />
-                                            Import Code Project
-                                        </DropdownMenuItem>
-                                    </DropdownMenuContent>
+                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
                                 </DropdownMenu>
                             </ButtonGroup>
                         }
