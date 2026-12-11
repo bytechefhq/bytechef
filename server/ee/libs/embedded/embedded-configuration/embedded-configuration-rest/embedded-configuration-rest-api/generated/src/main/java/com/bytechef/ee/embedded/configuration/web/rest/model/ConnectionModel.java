@@ -32,7 +32,7 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("Connection")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-13T19:43:07.740396+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-11T23:03:27.422121+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ConnectionModel {
 
   private @Nullable Boolean active;
@@ -70,6 +70,8 @@ public class ConnectionModel {
   private Map<String, Object> parameters = new HashMap<>();
 
   private List<@Valid TagModel> tags = new ArrayList<>();
+
+  private @Nullable Integer workflowCount;
 
   private @Nullable Integer version;
 
@@ -556,6 +558,27 @@ public class ConnectionModel {
     this.tags = tags;
   }
 
+  public ConnectionModel workflowCount(@Nullable Integer workflowCount) {
+    this.workflowCount = workflowCount;
+    return this;
+  }
+
+  /**
+   * How many workflows use the connection, through a deployment or the workflow editor. Only set when listing connections.
+   * @return workflowCount
+   */
+  
+  @Schema(name = "workflowCount", accessMode = Schema.AccessMode.READ_ONLY, description = "How many workflows use the connection, through a deployment or the workflow editor. Only set when listing connections.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("workflowCount")
+  public @Nullable Integer getWorkflowCount() {
+    return workflowCount;
+  }
+
+  @JsonProperty("workflowCount")
+  public void setWorkflowCount(@Nullable Integer workflowCount) {
+    this.workflowCount = workflowCount;
+  }
+
   public ConnectionModel version(@Nullable Integer version) {
     this.version = version;
     return this;
@@ -666,6 +689,7 @@ public class ConnectionModel {
         Objects.equals(this.name, connection.name) &&
         Objects.equals(this.parameters, connection.parameters) &&
         Objects.equals(this.tags, connection.tags) &&
+        Objects.equals(this.workflowCount, connection.workflowCount) &&
         Objects.equals(this.version, connection.version) &&
         Objects.equals(this.origin, connection.origin) &&
         Objects.equals(this.shared, connection.shared) &&
@@ -674,7 +698,7 @@ public class ConnectionModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(active, authorizationType, authorizationParameters, baseUri, componentName, connectionParameters, connectionVersion, createdBy, createdDate, credentialStatus, environmentId, id, lastModifiedBy, lastModifiedDate, name, parameters, tags, version, origin, shared, status);
+    return Objects.hash(active, authorizationType, authorizationParameters, baseUri, componentName, connectionParameters, connectionVersion, createdBy, createdDate, credentialStatus, environmentId, id, lastModifiedBy, lastModifiedDate, name, parameters, tags, workflowCount, version, origin, shared, status);
   }
 
   @Override
@@ -698,6 +722,7 @@ public class ConnectionModel {
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    parameters: ").append(toIndentedString(parameters)).append("\n");
     sb.append("    tags: ").append(toIndentedString(tags)).append("\n");
+    sb.append("    workflowCount: ").append(toIndentedString(workflowCount)).append("\n");
     sb.append("    version: ").append(toIndentedString(version)).append("\n");
     sb.append("    origin: ").append(toIndentedString(origin)).append("\n");
     sb.append("    shared: ").append(toIndentedString(shared)).append("\n");
