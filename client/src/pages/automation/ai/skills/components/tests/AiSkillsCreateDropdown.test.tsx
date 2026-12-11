@@ -1,13 +1,14 @@
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {render, resetAll, screen} from '@/shared/util/test-utils';
+import {act, render, resetAll, screen} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiSkillsCreateDropdown from '../AiSkillsCreateDropdown';
 
 vi.mock('@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog', () => ({
-    default: ({onSubmit}: {onSubmit: (prompt: string) => void}) => (
+    default: ({onSubmit, open}: {onSubmit: (prompt: string) => void; open: boolean}) => (
         <button
+            data-open={String(open)}
             data-testid="create-with-ai-submit"
             onClick={() => onSubmit('Summarize support tickets')}
             type="button"
@@ -16,18 +17,22 @@ vi.mock('@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog', () 
 }));
 
 vi.mock('@/pages/automation/ai/skills/hooks/useAiSkillCreateWithAi', () => ({
-    default: () => ({createWithAi: createWithAiMock, isCreating: false}),
+    default: (options: {onCreated: () => void}) => {
+        createWithAiOptions.current = options;
+
+        return {createWithAi: createWithAiMock, isCreating: false};
+    },
 }));
 
 vi.mock('@/pages/automation/ai/skills/components/AiSkillUploadDialog', () => ({
-    default: ({onCreated}: {onCreated: (id: string | null) => void}) => (
-        <button data-testid="upload-created" onClick={() => onCreated('99')} type="button" />
+    default: ({onCreated, open}: {onCreated: (id: string | null) => void; open: boolean}) => (
+        <button data-open={String(open)} data-testid="upload-created" onClick={() => onCreated('99')} type="button" />
     ),
 }));
 
 vi.mock('@/pages/automation/ai/skills/components/AiSkillWriteDialog', () => ({
-    default: ({onCreated}: {onCreated: (id: string | null) => void}) => (
-        <button data-testid="write-created" onClick={() => onCreated(null)} type="button" />
+    default: ({onCreated, open}: {onCreated: (id: string | null) => void; open: boolean}) => (
+        <button data-open={String(open)} data-testid="write-created" onClick={() => onCreated(null)} type="button" />
     ),
 }));
 
@@ -63,7 +68,11 @@ vi.mock('@/components/DropdownMenu/DropdownMenu', () => ({
     ),
 }));
 
-const {createWithAiMock, navigateMock} = vi.hoisted(() => ({createWithAiMock: vi.fn(), navigateMock: vi.fn()}));
+const {createWithAiMock, createWithAiOptions, navigateMock} = vi.hoisted(() => ({
+    createWithAiMock: vi.fn(),
+    createWithAiOptions: {current: undefined as {onCreated: () => void} | undefined},
+    navigateMock: vi.fn(),
+}));
 
 const renderComponent = (pathname = '/settings/ai/skills', trigger?: React.ReactNode) =>
     render(
@@ -137,6 +146,44 @@ describe('AiSkillsCreateDropdown', () => {
 
         expect(createWithAiMock).toHaveBeenCalledWith('Summarize support tickets');
         expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    it('opens each create dialog from its menu item', async () => {
+        applicationInfoStore.setState((state) => ({
+            ...state,
+            ai: {...state.ai, copilot: {enabled: true}},
+        }));
+
+        renderComponent();
+
+        const [createWithAiItem, uploadItem, writeItem] = screen.getAllByTestId('dropdown-item');
+
+        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'false');
+
+        act(() => createWithAiItem.click());
+        act(() => uploadItem.click());
+        act(() => writeItem.click());
+
+        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'true');
+        expect(screen.getByTestId('upload-created')).toHaveAttribute('data-open', 'true');
+        expect(screen.getByTestId('write-created')).toHaveAttribute('data-open', 'true');
+    });
+
+    it('closes the Create With AI dialog once the draft skill is saved', () => {
+        applicationInfoStore.setState((state) => ({
+            ...state,
+            ai: {...state.ai, copilot: {enabled: true}},
+        }));
+
+        renderComponent();
+
+        act(() => screen.getAllByTestId('dropdown-item')[0].click());
+
+        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'true');
+
+        act(() => createWithAiOptions.current?.onCreated());
+
+        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'false');
     });
 
     it('renders a caller-supplied trigger instead of the default button', () => {
