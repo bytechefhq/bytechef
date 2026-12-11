@@ -1,15 +1,6 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
-import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
-import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
-import {
-    MODE,
-    Source,
-    isWorkflowEditorSource,
-    useCopilotStore,
-} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
-import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {NodeDataType} from '@/shared/types';
 import {Handle, Position} from '@xyflow/react';
@@ -21,7 +12,6 @@ import {
     LockIcon,
     LockOpenIcon,
     PlayIcon,
-    SparklesIcon,
     ZapIcon,
 } from 'lucide-react';
 import {ReactNode, memo, useCallback} from 'react';
@@ -67,16 +57,12 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
     const setClusterFrameCollapsed = useClusterFrameCollapsedStore((state) => state.setClusterFrameCollapsed);
     const setTestingPanelOpen = useClusterElementsCanvasDialogStore((state) => state.setTestingPanelOpen);
     const setEvalsPanelOpen = useAiAgentEvalsStore((state) => state.setEvalsPanelOpen);
-    const setContext = useCopilotStore((state) => state.setContext);
-    const setCopilotPanelOpen = useCopilotPanelStore((state) => state.setCopilotPanelOpen);
-    const ai = useApplicationInfoStore((state) => state.ai);
     const ff_4553 = useFeatureFlagsStore()('ff-4553');
 
     const {updateWorkflowMutation} = useWorkflowEditor();
 
     const clusterFrame = data.clusterFrame;
     const isAiAgentClusterRoot = data.componentName === 'aiAgent';
-    const copilotEnabled = ai.copilot.enabled;
 
     const handleToggleLock = useCallback(() => {
         setClusterFrameLocked(nodeId, !locked);
@@ -143,19 +129,6 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
         setRootClusterElementNodeData(data);
         setTestingPanelOpen(true);
     }, [data, setRootClusterElementNodeData, setTestingPanelOpen]);
-
-    const handleOpenCopilot = useCallback(() => {
-        const {context: currentContext} = useCopilotStore.getState();
-
-        setContext({
-            ...currentContext,
-            mode: isWorkflowEditorSource(currentContext.source) ? currentContext.mode : MODE.ASK,
-            parameters: {},
-            source: Source.WORKFLOW_EDITOR,
-        });
-
-        setCopilotPanelOpen(true);
-    }, [setContext, setCopilotPanelOpen]);
 
     if (!clusterFrame) {
         return <>{children}</>;
@@ -238,25 +211,6 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
                                 </TooltipTrigger>
 
                                 <TooltipContent>Test agent</TooltipContent>
-                            </Tooltip>
-                        )}
-
-                        {copilotEnabled && (
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <button
-                                        aria-label="Open Copilot panel"
-                                        className={twMerge(HEADER_BUTTON_CLASSNAME, 'relative')}
-                                        onClick={handleOpenCopilot}
-                                        type="button"
-                                    >
-                                        <SparklesIcon className="size-3.5" />
-
-                                        <CopilotBetaTag className="-top-1.5 -right-2" />
-                                    </button>
-                                </TooltipTrigger>
-
-                                <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
                             </Tooltip>
                         )}
 
