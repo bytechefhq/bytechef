@@ -18,11 +18,19 @@ package com.bytechef.ee.platform.scheduler.aws;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +41,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
@@ -49,7 +58,11 @@ import software.amazon.awssdk.services.scheduler.model.CreateScheduleRequest;
 import software.amazon.awssdk.services.scheduler.model.CreateScheduleResponse;
 import software.amazon.awssdk.services.scheduler.model.DeleteScheduleRequest;
 import software.amazon.awssdk.services.scheduler.model.DeleteScheduleResponse;
+import software.amazon.awssdk.services.scheduler.model.GetScheduleRequest;
+import software.amazon.awssdk.services.scheduler.model.GetScheduleResponse;
 import software.amazon.awssdk.services.scheduler.model.ResourceNotFoundException;
+import software.amazon.awssdk.services.scheduler.model.Target;
+import software.amazon.awssdk.services.scheduler.model.ThrottlingException;
 import software.amazon.awssdk.services.scheduler.model.UpdateScheduleRequest;
 import software.amazon.awssdk.services.scheduler.model.UpdateScheduleResponse;
 
@@ -75,6 +88,10 @@ class AwsTriggerSchedulerTest {
 
     private static final String TEST_ACCOUNT_ID = "123456789012";
     private static final String TEST_REGION = "us-east-1";
+    private static final String FIRST_WORKFLOW_UUID = "11111111-1111-1111-1111-111111111111";
+    private static final String LEGACY_SCHEDULE_TRIGGER_NAME = "ScheduleTriggercHVibGljOjA6MTA1";
+    private static final String SCHEDULE_TRIGGER_NAME = "ScheduleTrigger_b96fbed6d55703fdcfd8221ad900322c";
+    private static final String SECOND_WORKFLOW_UUID = "22222222-2222-2222-2222-222222222222";
 
     private SchedulerClient mockSchedulerClient;
     private AwsTriggerScheduler awsTriggerScheduler;
@@ -109,6 +126,10 @@ class AwsTriggerSchedulerTest {
                 .build());
         when(mockSchedulerClient.updateSchedule(ArgumentMatchers.<Consumer<UpdateScheduleRequest.Builder>>any()))
             .thenReturn(UpdateScheduleResponse.builder()
+                .build());
+        when(mockSchedulerClient.getSchedule(ArgumentMatchers.<Consumer<GetScheduleRequest.Builder>>any()))
+            .thenThrow(ResourceNotFoundException.builder()
+                .message("Schedule not found")
                 .build());
     }
 
@@ -515,5 +536,359 @@ class AwsTriggerSchedulerTest {
 
         // Verify the scheduler client was called
         verify(mockSchedulerClient).createSchedule(ArgumentMatchers.<Consumer<CreateScheduleRequest.Builder>>any());
+    }
+
+    @Test
+    void testScheduleTriggersOfWorkflowsInOneDeploymentGetDifferentValidNames() {
+        WorkflowExecutionId firstWorkflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1050L, FIRST_WORKFLOW_UUID, "trigger_1");
+        WorkflowExecutionId secondWorkflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1051L, SECOND_WORKFLOW_UUID, "trigger_1");
+
+        awsTriggerScheduler.scheduleScheduleTrigger("0 */5 * ? * *", "UTC", Map.of(), firstWorkflowExecutionId);
+        awsTriggerScheduler.scheduleScheduleTrigger("0 */5 * ? * *", "UTC", Map.of(), secondWorkflowExecutionId);
+
+        List<CreateScheduleRequest> createScheduleRequests = captureCreateScheduleRequests(2);
+
+        CreateScheduleRequest firstCreateScheduleRequest = createScheduleRequests.get(0);
+        CreateScheduleRequest secondCreateScheduleRequest = createScheduleRequests.get(1);
+
+        String firstName = firstCreateScheduleRequest.name();
+        String secondName = secondCreateScheduleRequest.name();
+
+        assertNotEquals(firstName, secondName);
+        assertTrue(firstName.matches("ScheduleTrigger_[0-9a-f]{32}"), firstName);
+        assertTrue(secondName.matches("ScheduleTrigger_[0-9a-f]{32}"), secondName);
+    }
+
+    @Test
+    void testPollingAndWebhookRefreshNamesAreUniquePerWorkflowAndFitTheAwsLimit() {
+        WorkflowExecutionId firstWorkflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1050L, FIRST_WORKFLOW_UUID, "trigger_1");
+        WorkflowExecutionId secondWorkflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1050L, SECOND_WORKFLOW_UUID, "trigger_1");
+
+        awsTriggerScheduler.schedulePollingTrigger(firstWorkflowExecutionId);
+        awsTriggerScheduler.schedulePollingTrigger(secondWorkflowExecutionId);
+        awsTriggerScheduler.scheduleDynamicWebhookTriggerRefresh(
+            Instant.now(), "component", 1, firstWorkflowExecutionId, 1L);
+        awsTriggerScheduler.scheduleDynamicWebhookTriggerRefresh(
+            Instant.now(), "component", 1, secondWorkflowExecutionId, 1L);
+
+        List<CreateScheduleRequest> createScheduleRequests = captureCreateScheduleRequests(4);
+
+        List<String> names = createScheduleRequests.stream()
+            .map(CreateScheduleRequest::name)
+            .toList();
+
+        assertNotEquals(names.get(0), names.get(1));
+        assertNotEquals(names.get(2), names.get(3));
+
+        for (CreateScheduleRequest createScheduleRequest : createScheduleRequests) {
+            String name = createScheduleRequest.name();
+
+            assertTrue(name.length() <= 64, name);
+            assertTrue(name.matches("[0-9a-zA-Z-_.]+"), name);
+            assertNull(createScheduleRequest.clientToken());
+        }
+    }
+
+    @Test
+    void testCancelScheduleTriggerDeletesTheScheduleCreatedForTheSameWorkflow() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        awsTriggerScheduler.scheduleScheduleTrigger("0 */5 * ? * *", "UTC", Map.of(), workflowExecutionId);
+        awsTriggerScheduler.cancelScheduleTrigger(workflowExecutionId.toString());
+
+        assertCancelDeletesTheCreatedSchedule();
+    }
+
+    @Test
+    void testCancelPollingTriggerDeletesTheScheduleCreatedForTheSameWorkflow() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        awsTriggerScheduler.schedulePollingTrigger(workflowExecutionId);
+        awsTriggerScheduler.cancelPollingTrigger(workflowExecutionId.toString());
+
+        assertCancelDeletesTheCreatedSchedule();
+    }
+
+    @Test
+    void testCancelDynamicWebhookTriggerRefreshDeletesTheScheduleCreatedForTheSameWorkflow() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        awsTriggerScheduler.scheduleDynamicWebhookTriggerRefresh(
+            Instant.now(), "component", 1, workflowExecutionId, 1L);
+        awsTriggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString());
+
+        assertCancelDeletesTheCreatedSchedule();
+    }
+
+    @Test
+    void testCancelScheduleTriggerIgnoresAnAlreadyDeletedSchedule() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        when(mockSchedulerClient.deleteSchedule(ArgumentMatchers.<Consumer<DeleteScheduleRequest.Builder>>any()))
+            .thenThrow(ResourceNotFoundException.builder()
+                .message("Schedule not found")
+                .build());
+
+        assertDoesNotThrow(() -> awsTriggerScheduler.cancelScheduleTrigger(workflowExecutionId.toString()));
+    }
+
+    @Test
+    void testScheduleMethodsCreateTheScheduleWhenNoLegacyScheduleExists() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        awsTriggerScheduler.scheduleScheduleTrigger("0 */5 * ? * *", "UTC", Map.of(), workflowExecutionId);
+        awsTriggerScheduler.schedulePollingTrigger(workflowExecutionId);
+        awsTriggerScheduler.scheduleDynamicWebhookTriggerRefresh(
+            Instant.now(), "component", 1, workflowExecutionId, 1L);
+
+        captureCreateScheduleRequests(3);
+
+        verify(mockSchedulerClient, never())
+            .deleteSchedule(ArgumentMatchers.<Consumer<DeleteScheduleRequest.Builder>>any());
+    }
+
+    @Test
+    void testCancelScheduleTriggerDeletesLegacyScheduleTargetingTheSameWorkflow() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        stubLegacySchedule(workflowExecutionId + "_;_{}");
+
+        awsTriggerScheduler.cancelScheduleTrigger(workflowExecutionId.toString());
+
+        GetScheduleRequest getScheduleRequest = captureGetScheduleRequest();
+
+        assertEquals("ScheduleTrigger", getScheduleRequest.groupName());
+        assertEquals(LEGACY_SCHEDULE_TRIGGER_NAME, getScheduleRequest.name());
+
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(2);
+
+        DeleteScheduleRequest scheduleDeleteScheduleRequest = deleteScheduleRequests.get(0);
+        DeleteScheduleRequest legacyDeleteScheduleRequest = deleteScheduleRequests.get(1);
+
+        assertEquals(SCHEDULE_TRIGGER_NAME, scheduleDeleteScheduleRequest.name());
+        assertEquals(LEGACY_SCHEDULE_TRIGGER_NAME, legacyDeleteScheduleRequest.name());
+    }
+
+    @Test
+    void testCancelScheduleTriggerKeepsLegacyScheduleOfAnotherWorkflow() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+        WorkflowExecutionId otherWorkflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1050L, SECOND_WORKFLOW_UUID, "trigger_1");
+
+        stubLegacySchedule(otherWorkflowExecutionId + "_;_{}");
+
+        awsTriggerScheduler.cancelScheduleTrigger(workflowExecutionId.toString());
+
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(1);
+
+        DeleteScheduleRequest deleteScheduleRequest = deleteScheduleRequests.getFirst();
+
+        assertEquals(SCHEDULE_TRIGGER_NAME, deleteScheduleRequest.name());
+    }
+
+    @Test
+    void testCancelScheduleTriggerKeepsLegacyScheduleOfAWorkflowWhoseIdStartsWithThisId() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        stubLegacySchedule(workflowExecutionId + "MA_;_{}");
+
+        awsTriggerScheduler.cancelScheduleTrigger(workflowExecutionId.toString());
+
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(1);
+
+        DeleteScheduleRequest deleteScheduleRequest = deleteScheduleRequests.getFirst();
+
+        assertEquals(SCHEDULE_TRIGGER_NAME, deleteScheduleRequest.name());
+    }
+
+    @Test
+    void testScheduleScheduleTriggerRemovesLegacyScheduleAfterCreatingTheNewOne() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        stubLegacySchedule(workflowExecutionId + "_;_{}");
+
+        awsTriggerScheduler.scheduleScheduleTrigger("0 */5 * ? * *", "UTC", Map.of(), workflowExecutionId);
+
+        assertLegacyScheduleRemovedAfterCreate(SCHEDULE_TRIGGER_NAME, LEGACY_SCHEDULE_TRIGGER_NAME);
+    }
+
+    @Test
+    void testSchedulePollingTriggerRemovesLegacyPollingScheduleOfTheSameWorkflow() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        stubLegacySchedule(workflowExecutionId.toString());
+
+        awsTriggerScheduler.schedulePollingTrigger(workflowExecutionId);
+
+        assertLegacyScheduleRemovedAfterCreate(
+            "PollingTrigger_b96fbed6d55703fdcfd8221ad900322c", "PollingTriggercHVibGljOjA6MTA1");
+    }
+
+    @Test
+    void testScheduleDynamicWebhookTriggerRefreshRemovesLegacyRefreshScheduleOfTheSameWorkflow() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        stubLegacySchedule(workflowExecutionId + "_;_1");
+
+        awsTriggerScheduler.scheduleDynamicWebhookTriggerRefresh(
+            Instant.now(), "component", 1, workflowExecutionId, 1L);
+
+        assertLegacyScheduleRemovedAfterCreate(
+            "DynamicWebhookTriggerRefresh_b96fbed6d55703fdcfd8221ad900322c",
+            "DynamicWebhookTriggerRefreshcHVibGljOjA6MTA1");
+    }
+
+    @Test
+    void testScheduleScheduleTriggerFailsWhenTheLegacyScheduleCannotBeRead() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        doThrow(ThrottlingException.builder()
+            .message("Rate exceeded")
+            .build())
+                .when(mockSchedulerClient)
+                .getSchedule(ArgumentMatchers.<Consumer<GetScheduleRequest.Builder>>any());
+
+        assertThrows(
+            ThrottlingException.class,
+            () -> awsTriggerScheduler.scheduleScheduleTrigger(
+                "0 */5 * ? * *", "UTC", Map.of(), workflowExecutionId));
+
+        captureCreateScheduleRequests(1);
+    }
+
+    @Test
+    void testCancelScheduleTriggerStillDeletesLegacyScheduleWhenTheNewDeleteFails() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        stubLegacySchedule(workflowExecutionId + "_;_{}");
+
+        when(mockSchedulerClient.deleteSchedule(ArgumentMatchers.<Consumer<DeleteScheduleRequest.Builder>>any()))
+            .thenThrow(ThrottlingException.builder()
+                .message("Rate exceeded")
+                .build())
+            .thenReturn(DeleteScheduleResponse.builder()
+                .build());
+
+        assertThrows(
+            ThrottlingException.class,
+            () -> awsTriggerScheduler.cancelScheduleTrigger(workflowExecutionId.toString()));
+
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(2);
+
+        DeleteScheduleRequest legacyDeleteScheduleRequest = deleteScheduleRequests.get(1);
+
+        assertEquals(LEGACY_SCHEDULE_TRIGGER_NAME, legacyDeleteScheduleRequest.name());
+    }
+
+    @Test
+    void testCancelDynamicWebhookTriggerRefreshDoesNotThrowWhenTheDeleteFails() {
+        WorkflowExecutionId workflowExecutionId = getWorkflowExecutionId();
+
+        when(mockSchedulerClient.deleteSchedule(ArgumentMatchers.<Consumer<DeleteScheduleRequest.Builder>>any()))
+            .thenThrow(ThrottlingException.builder()
+                .message("Rate exceeded")
+                .build());
+
+        assertDoesNotThrow(
+            () -> awsTriggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString()));
+    }
+
+    private void assertCancelDeletesTheCreatedSchedule() {
+        List<CreateScheduleRequest> createScheduleRequests = captureCreateScheduleRequests(1);
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(1);
+
+        CreateScheduleRequest createScheduleRequest = createScheduleRequests.getFirst();
+        DeleteScheduleRequest deleteScheduleRequest = deleteScheduleRequests.getFirst();
+
+        assertEquals(createScheduleRequest.groupName(), deleteScheduleRequest.groupName());
+        assertEquals(createScheduleRequest.name(), deleteScheduleRequest.name());
+    }
+
+    private void assertLegacyScheduleRemovedAfterCreate(String scheduleName, String legacyScheduleName) {
+        InOrder inOrder = inOrder(mockSchedulerClient);
+
+        inOrder.verify(mockSchedulerClient)
+            .createSchedule(ArgumentMatchers.<Consumer<CreateScheduleRequest.Builder>>any());
+        inOrder.verify(mockSchedulerClient)
+            .deleteSchedule(ArgumentMatchers.<Consumer<DeleteScheduleRequest.Builder>>any());
+
+        List<CreateScheduleRequest> createScheduleRequests = captureCreateScheduleRequests(1);
+        List<DeleteScheduleRequest> deleteScheduleRequests = captureDeleteScheduleRequests(1);
+
+        CreateScheduleRequest createScheduleRequest = createScheduleRequests.getFirst();
+        DeleteScheduleRequest deleteScheduleRequest = deleteScheduleRequests.getFirst();
+
+        assertEquals(scheduleName, createScheduleRequest.name());
+        assertEquals(legacyScheduleName, deleteScheduleRequest.name());
+    }
+
+    private List<CreateScheduleRequest> captureCreateScheduleRequests(int count) {
+        ArgumentCaptor<Consumer<CreateScheduleRequest.Builder>> captor = ArgumentCaptor.captor();
+
+        verify(mockSchedulerClient, times(count)).createSchedule(captor.capture());
+
+        return captor.getAllValues()
+            .stream()
+            .map(consumer -> {
+                CreateScheduleRequest.Builder builder = CreateScheduleRequest.builder();
+
+                consumer.accept(builder);
+
+                return builder.build();
+            })
+            .toList();
+    }
+
+    private List<DeleteScheduleRequest> captureDeleteScheduleRequests(int count) {
+        ArgumentCaptor<Consumer<DeleteScheduleRequest.Builder>> captor = ArgumentCaptor.captor();
+
+        verify(mockSchedulerClient, times(count)).deleteSchedule(captor.capture());
+
+        return captor.getAllValues()
+            .stream()
+            .map(consumer -> {
+                DeleteScheduleRequest.Builder builder = DeleteScheduleRequest.builder();
+
+                consumer.accept(builder);
+
+                return builder.build();
+            })
+            .toList();
+    }
+
+    private GetScheduleRequest captureGetScheduleRequest() {
+        ArgumentCaptor<Consumer<GetScheduleRequest.Builder>> captor = ArgumentCaptor.captor();
+
+        verify(mockSchedulerClient).getSchedule(captor.capture());
+
+        GetScheduleRequest.Builder builder = GetScheduleRequest.builder();
+
+        Consumer<GetScheduleRequest.Builder> consumer = captor.getValue();
+
+        consumer.accept(builder);
+
+        return builder.build();
+    }
+
+    private static WorkflowExecutionId getWorkflowExecutionId() {
+        return WorkflowExecutionId.of(PlatformType.AUTOMATION, 1050L, FIRST_WORKFLOW_UUID, "trigger_1");
+    }
+
+    private void stubLegacySchedule(String targetInput) {
+        Target target = Target.builder()
+            .arn("arn:aws:sqs:us-east-1:123456789012:queue")
+            .roleArn("arn:aws:iam::123456789012:role/schedule-role")
+            .input(targetInput)
+            .build();
+
+        doReturn(GetScheduleResponse.builder()
+            .target(target)
+            .build())
+                .when(mockSchedulerClient)
+                .getSchedule(ArgumentMatchers.<Consumer<GetScheduleRequest.Builder>>any());
     }
 }

@@ -16,6 +16,7 @@ import static com.bytechef.ee.platform.scheduler.aws.constant.AwsTriggerSchedule
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.scheduler.aws.constant.AwsTriggerSchedulerConstants;
+import com.bytechef.ee.platform.scheduler.aws.util.AwsScheduleNameUtils;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -31,7 +32,9 @@ import software.amazon.awssdk.services.scheduler.SchedulerClient;
 import software.amazon.awssdk.services.scheduler.model.ActionAfterCompletion;
 import software.amazon.awssdk.services.scheduler.model.ConflictException;
 import software.amazon.awssdk.services.scheduler.model.FlexibleTimeWindowMode;
+import software.amazon.awssdk.services.scheduler.model.GetScheduleResponse;
 import software.amazon.awssdk.services.scheduler.model.ResourceNotFoundException;
+import software.amazon.awssdk.services.scheduler.model.SchedulerException;
 import software.amazon.awssdk.services.scheduler.model.Target;
 
 /**
@@ -69,21 +72,17 @@ public class AwsTriggerScheduler implements TriggerScheduler {
     @Override
     public void cancelDynamicWebhookTriggerRefresh(String workflowExecutionId) {
         try {
-            schedulerClient.deleteSchedule(request -> request.clientToken(workflowExecutionId.substring(16))
-                .groupName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH)
-                .name(DYNAMIC_WEBHOOK_TRIGGER_REFRESH + workflowExecutionId.substring(0, 16)));
-        } catch (RuntimeException e) {
-            if (log.isDebugEnabled()) {
-                log.debug("Dynamic Webhook Trigger Refresh not defined");
-            }
+            deleteSchedule(DYNAMIC_WEBHOOK_TRIGGER_REFRESH, workflowExecutionId);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Failed to delete dynamic webhook trigger refresh schedule for workflowExecutionId='{}'",
+                workflowExecutionId, exception);
         }
     }
 
     @Override
     public void cancelScheduleTrigger(String workflowExecutionId) {
-        schedulerClient.deleteSchedule(request -> request.clientToken(workflowExecutionId.substring(16))
-            .groupName(SCHEDULE_TRIGGER)
-            .name(SCHEDULE_TRIGGER + workflowExecutionId.substring(0, 16)));
+        deleteSchedule(SCHEDULE_TRIGGER, workflowExecutionId);
     }
 
     @Override
@@ -100,15 +99,7 @@ public class AwsTriggerScheduler implements TriggerScheduler {
 
     @Override
     public void cancelPollingTrigger(String workflowExecutionId) {
-        try {
-            schedulerClient.deleteSchedule(request -> request.clientToken(workflowExecutionId.substring(16))
-                .groupName(POLLING_TRIGGER)
-                .name(POLLING_TRIGGER + workflowExecutionId.substring(0, 16)));
-        } catch (ResourceNotFoundException e) {
-            if (log.isDebugEnabled()) {
-                log.debug("Polling trigger schedule already deleted: {}", workflowExecutionId);
-            }
-        }
+        deleteSchedule(POLLING_TRIGGER, workflowExecutionId);
     }
 
     @Override
@@ -117,8 +108,8 @@ public class AwsTriggerScheduler implements TriggerScheduler {
         WorkflowExecutionId workflowExecutionId, Long connectionId) {
 
         String workflowExecutionIdString = workflowExecutionId.toString();
-        String scheduleName = DYNAMIC_WEBHOOK_TRIGGER_REFRESH + workflowExecutionIdString.substring(0, 16);
-        String clientToken = workflowExecutionIdString.substring(16);
+        String scheduleName = AwsScheduleNameUtils.getScheduleName(
+            DYNAMIC_WEBHOOK_TRIGGER_REFRESH, workflowExecutionIdString);
 
         Target sqsTarget = Target.builder()
             .roleArn(roleArn)
@@ -127,27 +118,26 @@ public class AwsTriggerScheduler implements TriggerScheduler {
             .build();
 
         try {
-            schedulerClient.createSchedule(request -> request.clientToken(clientToken)
-                .groupName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH)
+            schedulerClient.createSchedule(request -> request.groupName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH)
                 .name(scheduleName)
                 .target(sqsTarget)
                 .flexibleTimeWindow(mode -> mode.mode(FlexibleTimeWindowMode.OFF))
                 .startDate(webhookExpirationDate));
         } catch (ConflictException e) {
-            schedulerClient.updateSchedule(request -> request.clientToken(clientToken)
-                .groupName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH)
+            schedulerClient.updateSchedule(request -> request.groupName(DYNAMIC_WEBHOOK_TRIGGER_REFRESH)
                 .name(scheduleName)
                 .target(sqsTarget)
                 .flexibleTimeWindow(mode -> mode.mode(FlexibleTimeWindowMode.OFF))
                 .startDate(webhookExpirationDate));
         }
+
+        deleteLegacySchedule(DYNAMIC_WEBHOOK_TRIGGER_REFRESH, workflowExecutionIdString);
     }
 
     @Override
     public void schedulePollingTrigger(WorkflowExecutionId workflowExecutionId) {
         String workflowExecutionIdString = workflowExecutionId.toString();
-        String scheduleName = POLLING_TRIGGER + workflowExecutionIdString.substring(0, 16);
-        String clientToken = workflowExecutionIdString.substring(16);
+        String scheduleName = AwsScheduleNameUtils.getScheduleName(POLLING_TRIGGER, workflowExecutionIdString);
 
         Target sqsTarget = Target.builder()
             .roleArn(roleArn)
@@ -156,22 +146,22 @@ public class AwsTriggerScheduler implements TriggerScheduler {
             .build();
 
         try {
-            schedulerClient.createSchedule(request -> request.clientToken(clientToken)
-                .groupName(POLLING_TRIGGER)
+            schedulerClient.createSchedule(request -> request.groupName(POLLING_TRIGGER)
                 .name(scheduleName)
                 .target(sqsTarget)
                 .flexibleTimeWindow(mode -> mode.mode(FlexibleTimeWindowMode.OFF))
                 .startDate(Instant.now())
                 .scheduleExpression("rate(%s minutes)".formatted(pollingTriggerCheckPeriod)));
         } catch (ConflictException e) {
-            schedulerClient.updateSchedule(request -> request.clientToken(clientToken)
-                .groupName(POLLING_TRIGGER)
+            schedulerClient.updateSchedule(request -> request.groupName(POLLING_TRIGGER)
                 .name(scheduleName)
                 .target(sqsTarget)
                 .flexibleTimeWindow(mode -> mode.mode(FlexibleTimeWindowMode.OFF))
                 .startDate(Instant.now())
                 .scheduleExpression("rate(%s minutes)".formatted(pollingTriggerCheckPeriod)));
         }
+
+        deleteLegacySchedule(POLLING_TRIGGER, workflowExecutionIdString);
     }
 
     @Override
@@ -209,8 +199,7 @@ public class AwsTriggerScheduler implements TriggerScheduler {
         String pattern, String zoneId, Map<String, Object> output, WorkflowExecutionId workflowExecutionId) {
 
         String workflowExecutionIdString = workflowExecutionId.toString();
-        String scheduleName = SCHEDULE_TRIGGER + workflowExecutionIdString.substring(0, 16);
-        String clientToken = workflowExecutionIdString.substring(16);
+        String scheduleName = AwsScheduleNameUtils.getScheduleName(SCHEDULE_TRIGGER, workflowExecutionIdString);
         String cronExpression = "cron(" + pattern.substring(2) + ")";
 
         Target sqsTarget = Target.builder()
@@ -222,8 +211,7 @@ public class AwsTriggerScheduler implements TriggerScheduler {
             .build();
 
         try {
-            schedulerClient.createSchedule(request -> request.clientToken(clientToken)
-                .groupName(SCHEDULE_TRIGGER)
+            schedulerClient.createSchedule(request -> request.groupName(SCHEDULE_TRIGGER)
                 .name(scheduleName)
                 .target(sqsTarget)
                 .flexibleTimeWindow(mode -> mode.mode(FlexibleTimeWindowMode.OFF))
@@ -231,14 +219,77 @@ public class AwsTriggerScheduler implements TriggerScheduler {
                 .startDate(Instant.now())
                 .scheduleExpression(cronExpression));
         } catch (ConflictException e) {
-            schedulerClient.updateSchedule(request -> request.clientToken(clientToken)
-                .groupName(SCHEDULE_TRIGGER)
+            schedulerClient.updateSchedule(request -> request.groupName(SCHEDULE_TRIGGER)
                 .name(scheduleName)
                 .target(sqsTarget)
                 .flexibleTimeWindow(mode -> mode.mode(FlexibleTimeWindowMode.OFF))
                 .scheduleExpressionTimezone(zoneId)
                 .startDate(Instant.now())
                 .scheduleExpression(cronExpression));
+        }
+
+        deleteLegacySchedule(SCHEDULE_TRIGGER, workflowExecutionIdString);
+    }
+
+    private void deleteSchedule(String groupName, String workflowExecutionId) {
+        SchedulerException deleteFailure = null;
+
+        try {
+            schedulerClient.deleteSchedule(request -> request.groupName(groupName)
+                .name(AwsScheduleNameUtils.getScheduleName(groupName, workflowExecutionId)));
+        } catch (ResourceNotFoundException exception) {
+            if (log.isDebugEnabled()) {
+                log.debug("{} schedule already deleted: {}", groupName, workflowExecutionId);
+            }
+        } catch (SchedulerException exception) {
+            deleteFailure = exception;
+        }
+
+        try {
+            deleteLegacySchedule(groupName, workflowExecutionId);
+        } catch (SchedulerException exception) {
+            if (deleteFailure == null) {
+                throw exception;
+            }
+
+            deleteFailure.addSuppressed(exception);
+        }
+
+        if (deleteFailure != null) {
+            throw deleteFailure;
+        }
+    }
+
+    private void deleteLegacySchedule(String groupName, String workflowExecutionId) {
+        String legacyScheduleName = AwsScheduleNameUtils.getLegacyScheduleName(groupName, workflowExecutionId);
+
+        try {
+            GetScheduleResponse getScheduleResponse = schedulerClient.getSchedule(
+                request -> request.groupName(groupName)
+                    .name(legacyScheduleName));
+
+            if (getScheduleResponse == null || getScheduleResponse.target() == null) {
+                return;
+            }
+
+            Target target = getScheduleResponse.target();
+
+            if (!isScheduleOfWorkflow(target.input(), workflowExecutionId)) {
+                return;
+            }
+
+            schedulerClient.deleteSchedule(request -> request.groupName(groupName)
+                .name(legacyScheduleName));
+        } catch (ResourceNotFoundException exception) {
+            if (log.isDebugEnabled()) {
+                log.debug("No legacy {} schedule to delete for {}", groupName, workflowExecutionId);
+            }
+        } catch (SchedulerException exception) {
+            log.error(
+                "Failed to delete legacy {} schedule {} for workflowExecutionId='{}'", groupName, legacyScheduleName,
+                workflowExecutionId, exception);
+
+            throw exception;
         }
     }
 
@@ -256,5 +307,14 @@ public class AwsTriggerScheduler implements TriggerScheduler {
 
     private static String getOneTimeTaskName(long jobId) {
         return ONE_TIME_TASK + "_resume_" + jobId;
+    }
+
+    private static boolean isScheduleOfWorkflow(String scheduleInput, String workflowExecutionId) {
+        if (scheduleInput == null) {
+            return false;
+        }
+
+        return scheduleInput.equals(workflowExecutionId) ||
+            scheduleInput.startsWith(workflowExecutionId + AwsTriggerSchedulerConstants.SPLITTER);
     }
 }
