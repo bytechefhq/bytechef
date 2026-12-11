@@ -173,4 +173,61 @@ describe('MCP_CONNECT_CLIENTS', () => {
             expect(collectTabText(manualTab), mode).toContain('.mcp.json');
         }
     });
+
+    it('adds the ByteChef plugin step to every Claude Code tab after the server step', () => {
+        const claudeCode = MCP_CONNECT_CLIENTS.find((client) => client.id === 'claude-code')!;
+
+        for (const mode of AUTH_MODES) {
+            for (const tab of claudeCode.getTabs({...createContext(mode), bytechefSkills: true})) {
+                const titles = tab.steps.map((step) => step.title);
+
+                const pluginStep = tab.steps.find((step) => step.title === 'Install the ByteChef plugin');
+
+                expect(pluginStep?.codeSnippet, `${mode} ${tab.id}`).toBe(
+                    '/plugin marketplace add bytechefhq/bytechef\n/plugin install bytechef@bytechef'
+                );
+                expect(titles.indexOf('Install the ByteChef plugin'), `${mode} ${tab.id}`).toBeGreaterThan(0);
+            }
+        }
+    });
+
+    it('adds the ByteChef skills step to every Codex CLI tab', () => {
+        const codexCli = MCP_CONNECT_CLIENTS.find((client) => client.id === 'codex-cli')!;
+
+        for (const mode of AUTH_MODES) {
+            for (const tab of codexCli.getTabs({...createContext(mode), bytechefSkills: true})) {
+                const skillsStep = tab.steps.find((step) => step.title === 'Install the ByteChef skills');
+
+                expect(skillsStep?.codeSnippet, `${mode} ${tab.id}`).toContain(
+                    'sparse-checkout set claude-code-plugin/bytechef/skills'
+                );
+                expect(skillsStep?.codeSnippet, `${mode} ${tab.id}`).toContain('~/.codex/skills/');
+            }
+        }
+    });
+
+    it('leaves the ByteChef skills out unless asked for', () => {
+        for (const client of MCP_CONNECT_CLIENTS) {
+            for (const mode of AUTH_MODES) {
+                const text = client.getTabs(createContext(mode)).map(collectTabText).join('\n');
+
+                expect(text, `${client.id} ${mode}`).not.toContain('ByteChef plugin');
+                expect(text, `${client.id} ${mode}`).not.toContain('ByteChef skills');
+            }
+        }
+    });
+
+    it('adds the ByteChef skills only to Claude Code and Codex CLI', () => {
+        const clientIds = MCP_CONNECT_CLIENTS.filter((client) =>
+            AUTH_MODES.some((mode) =>
+                client
+                    .getTabs({...createContext(mode), bytechefSkills: true})
+                    .map(collectTabText)
+                    .join('\n')
+                    .includes('Install the ByteChef')
+            )
+        ).map((client) => client.id);
+
+        expect(clientIds).toEqual(['claude-code', 'codex-cli']);
+    });
 });

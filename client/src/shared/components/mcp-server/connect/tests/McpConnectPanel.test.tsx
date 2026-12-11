@@ -64,6 +64,24 @@ describe('McpConnectPanel', () => {
         expect(screen.getByText('Sign in')).toBeInTheDocument();
     });
 
+    it('shows the ByteChef plugin step for Claude Code only when asked for', async () => {
+        const user = userEvent.setup();
+
+        const {unmount} = render(<McpConnectPanel mcpServerUrl={MCP_SERVER_URL} />);
+
+        await user.click(screen.getByRole('button', {name: /^Claude Code$/}));
+
+        expect(screen.queryByText('Install the ByteChef plugin')).not.toBeInTheDocument();
+
+        unmount();
+
+        render(<McpConnectPanel bytechefSkills mcpServerUrl={MCP_SERVER_URL} />);
+
+        await user.click(screen.getByRole('button', {name: /^Claude Code$/}));
+
+        expect(screen.getAllByText('Install the ByteChef plugin').length).toBeGreaterThan(0);
+    });
+
     it('never shows an API key when authentication is not required', () => {
         setAuthorizationServerEnabled(true);
 
