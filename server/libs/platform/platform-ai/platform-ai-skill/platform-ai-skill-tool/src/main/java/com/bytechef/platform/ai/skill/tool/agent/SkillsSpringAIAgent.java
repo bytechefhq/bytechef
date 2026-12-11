@@ -41,10 +41,11 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
 
     private static final String CREATE_SKILL_INSTRUCTION =
         "The user wrote a brief in the Create With AI dialog, and their first message is that brief. A draft " +
-            "skill with id %s was already saved from it and is open on the user's screen, with the brief as its " +
-            "placeholder name, description and SKILL.md body. Write that skill right away: give it a concise name " +
+            "skill with id %s was already saved from it, with the brief as its placeholder name, description and " +
+            "SKILL.md body. Write that skill right away: give it a concise name " +
             "and a description with updateAiSkill, the complete SKILL.md body with updateAiSkillContent, and bundled " +
-            "files with addFileToSkill when the skill needs them, always using id %s. Never call createAiSkill and " +
+            "files with createAdditionalFilesInSkill when the skill needs them, always using id %s. Never call createAiSkill and "
+            +
             "never ask a question before the skill is written: when the brief is short, vague, or unclear, pick the " +
             "most plausible reading, write the skill for it, and say what you assumed.";
 
