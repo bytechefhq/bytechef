@@ -110,6 +110,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-tool"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-tool"))
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-tool"))
+    implementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-execution:embedded-workflow-execution-tool"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-agent-api"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-a2a:automation-ai-a2a-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
