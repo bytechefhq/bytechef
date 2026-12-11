@@ -120,10 +120,19 @@ public class ConnectionApiController implements ConnectionApi {
 
         Set<Long> sharedConnectionIds = connectionFacade.getSharedConnectionIds();
 
+        List<ConnectionDTO> connectionDTOs = connectionFacade.getConnections(
+            componentName, connectionVersion, environmentId, tagId);
+
+        Map<Long, Integer> connectionWorkflowCounts = connectionFacade.getConnectionWorkflowCounts(
+            connectionDTOs.stream()
+                .map(ConnectionDTO::id)
+                .filter(Objects::nonNull)
+                .toList());
+
         return ResponseEntity.ok(
-            connectionFacade.getConnections(componentName, connectionVersion, environmentId, tagId)
-                .stream()
-                .map(connectionDTO -> toConnectionModel(connectionDTO, sharedConnectionIds))
+            connectionDTOs.stream()
+                .map(connectionDTO -> toConnectionModel(
+                    connectionDTO, sharedConnectionIds, connectionWorkflowCounts.getOrDefault(connectionDTO.id(), 0)))
                 .toList());
     }
 
@@ -200,6 +209,16 @@ public class ConnectionApiController implements ConnectionApi {
         }
 
         return ConnectionModel.OriginEnum.valueOf(connectionOrigin.name());
+    }
+
+    private ConnectionModel toConnectionModel(
+        ConnectionDTO connection, Set<Long> sharedConnectionIds, int workflowCount) {
+
+        ConnectionModel connectionModel = toConnectionModel(connection, sharedConnectionIds);
+
+        connectionModel.setWorkflowCount(workflowCount);
+
+        return connectionModel;
     }
 
     private ConnectionModel toConnectionModel(ConnectionDTO connection, Set<Long> sharedConnectionIds) {

@@ -27,6 +27,7 @@ public interface ConnectionMapper extends Converter<ConnectionDTO, ConnectionMod
     @Override
     @Mapping(target = "origin", ignore = true)
     @Mapping(target = "shared", ignore = true)
+    @Mapping(target = "workflowCount", ignore = true)
     ConnectionModel convert(ConnectionDTO connectionDTO);
 
     @InheritInverseConfiguration

@@ -233,6 +233,27 @@ class ConnectionApiControllerIntTest {
     }
 
     @Test
+    void testGetConnectionsCountsTheWorkflowsOfEveryConnection() {
+        ConnectionDTO connectionDTO = getConnection();
+
+        when(connectionFacade.getConnections((String) null, null, null, null))
+            .thenReturn(List.of(connectionDTO));
+        when(connectionFacade.getConnectionWorkflowCounts(List.of(connectionDTO.id())))
+            .thenReturn(Map.of(connectionDTO.id(), 2));
+
+        this.webTestClient
+            .get()
+            .uri("/internal/connections")
+            .accept(MediaType.APPLICATION_JSON)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody()
+            .jsonPath("$[0].workflowCount")
+            .isEqualTo(2);
+    }
+
+    @Test
     void testGetConnections() {
         ConnectionDTO connectionDTO = getConnection();
 
@@ -248,7 +269,8 @@ class ConnectionApiControllerIntTest {
             .isOk()
             .expectBodyList(ConnectionModel.class)
             .contains(Validate.notNull(connectionMapper.convert(connectionDTO), "connectionMapper")
-                .parameters(null))
+                .parameters(null)
+                .workflowCount(0))
             .hasSize(1);
 
         when(connectionFacade.getConnections("component1", null, null, null))

@@ -65,6 +65,11 @@ public class RemoteWorkspaceConnectionFacadeClient implements WorkspaceConnectio
     }
 
     @Override
+    public Map<Long, Integer> getConnectionWorkflowCounts(List<Long> connectionIds) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<ConnectionWorkflowDTO> getConnectionWorkflows(
         long connectionId) {
 

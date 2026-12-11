@@ -42,6 +42,8 @@ public interface WorkspaceConnectionFacade {
 
     List<Tag> getConnectionTags(long workspaceId);
 
+    Map<Long, Integer> getConnectionWorkflowCounts(List<Long> connectionIds);
+
     List<ConnectionWorkflowDTO> getConnectionWorkflows(long connectionId);
 
     void update(long connectionId, String name, List<Tag> tags, int version);

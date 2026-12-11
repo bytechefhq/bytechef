@@ -79,11 +79,19 @@ public class ConnectionApiController implements ConnectionApi {
     public ResponseEntity<List<ConnectionModel>> getWorkspaceConnections(
         Long id, String componentName, Integer connectionVersion, Long environmentId, Long tagId) {
 
+        List<ConnectionDTO> connectionDTOs = workspaceConnectionFacade.getConnections(
+            id, componentName, connectionVersion, environmentId, tagId);
+
+        Map<Long, Integer> connectionWorkflowCounts = workspaceConnectionFacade.getConnectionWorkflowCounts(
+            connectionDTOs.stream()
+                .filter(ConnectionDTO::active)
+                .map(ConnectionDTO::id)
+                .toList());
+
         return ResponseEntity.ok(
-            workspaceConnectionFacade
-                .getConnections(id, componentName, connectionVersion, environmentId, tagId)
-                .stream()
-                .map(this::toConnectionModel)
+            connectionDTOs.stream()
+                .map(connectionDTO -> toConnectionModel(
+                    connectionDTO, connectionWorkflowCounts.getOrDefault(connectionDTO.id(), 0)))
                 .toList());
     }
 
@@ -107,6 +115,14 @@ public class ConnectionApiController implements ConnectionApi {
 
         return ResponseEntity.noContent()
             .build();
+    }
+
+    private ConnectionModel toConnectionModel(ConnectionDTO connection, int workflowCount) {
+        ConnectionModel connectionModel = toConnectionModel(connection);
+
+        connectionModel.setWorkflowCount(workflowCount);
+
+        return connectionModel;
     }
 
     private ConnectionModel toConnectionModel(ConnectionDTO connection) {
