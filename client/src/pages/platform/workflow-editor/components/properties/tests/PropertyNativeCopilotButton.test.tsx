@@ -25,7 +25,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 type CopilotButtonPropsType = {
     dynamic: boolean;
-    getHasValue: () => boolean;
+    getCurrentValue: () => string;
     mode: PropertyCopilotMode;
     onApply: (value: string) => void;
     propertyPath: string;
@@ -78,13 +78,13 @@ describe('Copilot button on plain value fields', () => {
                 propertyType: 'INTEGER',
             })
         );
-        expect(copilotButtonProps!.getHasValue()).toBe(false);
+        expect(copilotButtonProps!.getCurrentValue()).toBe('');
 
         act(() => copilotButtonProps!.onApply('42'));
 
         await waitFor(() => expect(screen.getByRole('spinbutton')).toHaveValue(42));
 
-        expect(copilotButtonProps!.getHasValue()).toBe(true);
+        expect(copilotButtonProps!.getCurrentValue()).toBe('42');
     });
 
     it('is not offered on AI Agent tool fields', async () => {

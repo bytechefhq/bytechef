@@ -49,7 +49,7 @@ import {
     PROPERTY_MENTION_LABEL_CLASS,
     PROPERTY_MENTION_ROOT_CLASS,
     buildPropertyMentionsContent,
-    replaceMentionNodesInHtmlWithVariables,
+    serializePropertyMentionsHtml,
 } from './propertyMentionDom';
 import {isSuggestionPopupActive} from './suggestionPopupUtils';
 import {useEvaluatorFunctionDefinitions} from './useEvaluatorFunctionDefinitions';
@@ -438,19 +438,7 @@ const PropertyMentionsInputEditor = forwardRef<Editor, PropertyMentionsInputEdit
             ({editor}: {editor: Editor}) => {
                 setIsLocalUpdate(true);
 
-                let value = editor.getHTML();
-
-                value = value.replace(/\r\n/g, '\n');
-
-                const paragraphMatchRegex = /<p>(.*?)<\/p>/g;
-
-                const matchedParagraphs = value.match(paragraphMatchRegex);
-
-                if (matchedParagraphs) {
-                    value = matchedParagraphs.map((match) => match.replace(/<\/?p>/g, '')).join('\n');
-                }
-
-                value = replaceMentionNodesInHtmlWithVariables(value);
+                const value = serializePropertyMentionsHtml(editor.getHTML());
 
                 const valueChanged = value !== editorValue;
 

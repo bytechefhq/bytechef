@@ -25,7 +25,10 @@ import PropertyJsonSchemaBuilder from '@/pages/platform/workflow-editor/componen
 import PropertyMentionsInput from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/PropertyMentionsInput';
 import {reconstructControlledExpressionValue} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/controlledExpressionValue';
 import {getMentionsInputPlaceholder} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/mentionsInputPlaceholder';
-import {buildPropertyMentionsContent} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionDom';
+import {
+    buildPropertyMentionsContent,
+    getPropertyMentionsStoredValue,
+} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionDom';
 import PropertyScriptCodeEditor from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/PropertyScriptCodeEditor';
 import getControlledToolFieldState from '@/pages/platform/workflow-editor/components/properties/getControlledToolFieldState';
 import getPropertyInputPlaceholder from '@/pages/platform/workflow-editor/components/properties/getPropertyInputPlaceholder';
@@ -418,9 +421,12 @@ const Property = ({
         [controlType, editorRef, setIsFormulaMode]
     );
 
-    const getCopilotHasValue = useCallback(
-        () => (editorRef.current?.state.doc.textContent.trim().length ?? 0) > 0,
-        [editorRef]
+    const getCopilotCurrentValue = useCallback(
+        () =>
+            editorRef.current
+                ? getPropertyMentionsStoredValue(editorRef.current.getHTML(), {controlType, isFormulaMode})
+                : '',
+        [controlType, editorRef, isFormulaMode]
     );
 
     const handleInputCopilotApply = useCallback(
@@ -428,7 +434,7 @@ const Property = ({
         [handleInputChange]
     );
 
-    const getInputCopilotHasValue = useCallback(() => String(inputValue ?? '').trim().length > 0, [inputValue]);
+    const getInputCopilotCurrentValue = useCallback(() => String(inputValue ?? ''), [inputValue]);
 
     if (hidden && !control) {
         return <></>;
@@ -493,7 +499,7 @@ const Property = ({
                                         anchorRef={propertyCopilotAnchorRef}
                                         dynamic={mentionInput}
                                         environmentId={currentEnvironmentId}
-                                        getHasValue={getCopilotHasValue}
+                                        getCurrentValue={getCopilotCurrentValue}
                                         mode={isFormulaMode ? PropertyCopilotMode.Formula : PropertyCopilotMode.Text}
                                         onApply={handleCopilotApply}
                                         propertyPath={calculatedPath ?? name ?? ''}
@@ -1212,7 +1218,7 @@ const Property = ({
                                                 anchorRef={propertyCopilotAnchorRef}
                                                 dynamic={false}
                                                 environmentId={currentEnvironmentId}
-                                                getHasValue={getInputCopilotHasValue}
+                                                getCurrentValue={getInputCopilotCurrentValue}
                                                 mode={PropertyCopilotMode.Text}
                                                 onApply={handleInputCopilotApply}
                                                 propertyPath={calculatedPath}

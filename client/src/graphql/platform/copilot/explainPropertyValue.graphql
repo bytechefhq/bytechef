@@ -1,0 +1,6 @@
+mutation explainPropertyValue($input: ExplainPropertyValueInput!) {
+    explainPropertyValue(input: $input) {
+        explanation
+        error
+    }
+}

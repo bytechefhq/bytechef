@@ -29,7 +29,7 @@ import PropertyMentionsInput from '../PropertyMentionsInput';
 
 type CopilotButtonPropsType = {
     dynamic: boolean;
-    getHasValue: () => boolean;
+    getCurrentValue: () => string;
     mode: PropertyCopilotMode;
     onApply: (value: string) => void;
     propertyPath: string;
@@ -113,13 +113,13 @@ describe('Copilot in the formula editor popover', () => {
                 workflowNodeName: 'test_1',
             })
         );
-        expect(copilotButtonProps!.getHasValue()).toBe(false);
+        expect(copilotButtonProps!.getCurrentValue()).toBe('');
 
         act(() => copilotButtonProps!.onApply('=1 + 2'));
 
         await waitFor(() => expect(getPopoverEditor().getText()).toBe('1 + 2'), WAIT_OPTIONS);
 
-        expect(copilotButtonProps!.getHasValue()).toBe(true);
+        expect(copilotButtonProps!.getCurrentValue()).toBe('=1 + 2');
     });
 
     it('stays open while the Copilot panel is used and closes once focus moves elsewhere', async () => {
