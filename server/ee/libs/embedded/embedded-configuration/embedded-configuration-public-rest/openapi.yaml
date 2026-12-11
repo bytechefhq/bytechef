@@ -746,6 +746,45 @@ paths:
                   - $ref: "#/components/schemas/MissingInputError"
       security:
         - jwtBearerAuth: [ ]
+  /automation/workflows/{workflowUuid}/executions:
+    get:
+      description: "Get the runs of a workflow of the current connected user, newest first."
+      summary: "Get the runs of a workflow"
+      tags:
+        - "connected-user-project-workflow"
+      operationId: "getFrontendProjectWorkflowExecutions"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "workflowUuid"
+          description: "The workflow uuid."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "page"
+          description: "The zero-based page number."
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            default: 0
+            minimum: 0
+      responses:
+        "200":
+          description: "A page of runs."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectedUserWorkflowExecutionPage"
+        "404":
+          description: "The workflow does not exist or belongs to another user."
+      security:
+        - jwtBearerAuth: [ ]
   /automation/workflows/{workflowUuid}/mcp/enable:
     post:
       description: "Turn on the workflow's availability to AI agents on every MCP server that offers it to the user."
@@ -2401,6 +2440,46 @@ components:
         label:
           description: "The label of the workflow."
           type: "string"
+    ConnectedUserWorkflowExecution:
+      description: "A run of a workflow."
+      type: "object"
+      properties:
+        id:
+          description: "The id of the run."
+          type: "integer"
+          format: "int64"
+        status:
+          description: "The status of the run."
+          type: "string"
+        startDate:
+          description: "When the run started."
+          type: "string"
+          format: "date-time"
+        endDate:
+          description: "When the run ended."
+          type: "string"
+          format: "date-time"
+        error:
+          description: "Why the run failed, without technical details. Null when it did not fail."
+          type: "string"
+      required:
+        - "id"
+        - "status"
+    ConnectedUserWorkflowExecutionPage:
+      description: "A page of runs of a workflow."
+      type: "object"
+      properties:
+        content:
+          description: "The runs of the page, newest first."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ConnectedUserWorkflowExecution"
+        totalPages:
+          description: "The number of pages."
+          type: "integer"
+      required:
+        - "content"
+        - "totalPages"
     EnableConnectedUserWorkflowResponse:
       description: "The outcome of enabling a workflow."
       type: "object"
