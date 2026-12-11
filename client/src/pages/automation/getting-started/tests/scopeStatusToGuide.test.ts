@@ -21,6 +21,7 @@ const tenantStatus: AutomationGettingStartedStatusType = {
     lastFailedRun: failedRun,
     live: true,
     loggerAdded: true,
+    mcpAvailable: true,
     mcpUsed: false,
     projectCreated: true,
     published: true,

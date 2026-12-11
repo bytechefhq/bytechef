@@ -19,6 +19,7 @@ const emptyStatus = {
     lastFailedRun: null,
     live: false,
     loggerAdded: false,
+    mcpAvailable: true,
     mcpUsed: false,
     projectCreated: false,
     published: false,

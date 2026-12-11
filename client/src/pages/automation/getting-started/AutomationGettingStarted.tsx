@@ -56,6 +56,8 @@ const COPY_VALUES: Record<string, string> = {
 
 const INTRO = 'Build with AI, or build a workflow step by step. Either path completes Getting Started.';
 
+const WORKFLOW_ONLY_INTRO = 'Build your first workflow step by step.';
+
 const WORKFLOW_TRACK_INTRO = 'Build a workflow that fetches a random quote and logs it. No connections needed.';
 
 const AutomationGettingStarted = () => {
@@ -118,6 +120,7 @@ const AutomationGettingStarted = () => {
         void queryClient.invalidateQueries({queryKey: ['automationGettingStarted']});
     };
 
+    const aiTrackAvailable = !!status && (status.aiHubAvailable || status.mcpAvailable);
     const completed = !!status?.completed;
     const workflowCompleted = !!status?.workflowCompleted;
 
@@ -276,7 +279,7 @@ const AutomationGettingStarted = () => {
                 header={
                     <Header
                         centerTitle
-                        description={INTRO}
+                        description={aiTrackAvailable ? INTRO : WORKFLOW_ONLY_INTRO}
                         position="main"
                         right={status && !completed && <AutomationGettingStartedDismissButton />}
                         title={completed ? "You're set up" : 'Getting Started'}
@@ -284,12 +287,13 @@ const AutomationGettingStarted = () => {
                 }
                 leftSidebarOpen={false}
             >
-                <div className="mx-auto w-full max-w-3xl space-y-6 p-4">
-                    {status && (
+                <div className="mx-auto w-full max-w-4xl space-y-6 p-4">
+                    {status && aiTrackAvailable && (
                         <AutomationAiTrack
                             aiHubAvailable={status.aiHubAvailable}
                             aiHubUsed={status.aiHubUsed}
                             completed={status.completed}
+                            mcpAvailable={status.mcpAvailable}
                             mcpUsed={status.mcpUsed}
                         />
                     )}
