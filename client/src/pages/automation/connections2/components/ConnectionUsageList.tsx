@@ -62,7 +62,8 @@ const ConnectionUsageList = ({
             <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary px-3 py-2.5">
                 <p className="flex items-center gap-2 text-sm text-content-neutral-secondary" role="status">
                     <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-                    Loading the workflows that use {connectionName}…
+
+                    <span>Loading the workflows that use {connectionName}…</span>
                 </p>
             </div>
         );
