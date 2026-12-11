@@ -133,6 +133,10 @@ Inline generators reference earlier-step outputs (data pills such as `${nodeName
 
 For example, on a number field, the **Formula** generator can turn the description "the order total plus 20% VAT" into a formula such as `=${trigger_1.body.total} * 1.2`, provided the trigger output has a `total` field.
 
+When the field already has a value, the **Value** and **Formula** generators treat your description as a change to it. For example, "round it to two decimals" turns `=${trigger_1.body.total} * 1.2` into `=round(${trigger_1.body.total} * 1.2, 2)`, and the parts you did not mention stay as they are. **Replace** then swaps in the edited version.
+
+On a field that holds a formula, the prompt box also offers **Explain**. Copilot describes in plain language what the formula computes and which step outputs it uses. If the formula fails to evaluate against the sample outputs of earlier steps, the explanation shows the error and why it happens, and **Fix** generates a corrected formula for you to review and apply.
+
 The Sample Output editor opens Copilot as a full-height sidebar next to the editor instead of a one-shot prompt. You can refine the sample in conversation (for example, "add a nested address object" or "make it an array of five items"), and each reply updates the sample output in place.
 
 ---
