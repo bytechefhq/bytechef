@@ -158,7 +158,7 @@ class PropertyCopilotFacadeTest {
 
     private static PropertyCopilotRequest request(String workflowId) {
         return new PropertyCopilotRequest(
-            "greet", PropertyCopilotMode.TEXT, workflowId, "n1", "p", "STRING", true, 0);
+            "greet", PropertyCopilotMode.TEXT, workflowId, "n1", "p", "STRING", true, 0, null);
     }
 
     @Configuration
