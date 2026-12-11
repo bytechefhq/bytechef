@@ -201,6 +201,102 @@ class TriggerCoordinatorTest {
     }
 
     @Test
+    void testOnTriggerListenerEventSkipsDisabledWorkflowWithoutCancellingTrigger() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubWorkflowTrigger(1L, "schedule/v1/interval");
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(1L, "workflow-uuid"))
+            .thenReturn(false);
+
+        triggerCoordinator.onTriggerListenerEvent(
+            new TriggerListenerEvent(
+                new TriggerListenerEvent.ListenerParameters(workflowExecutionId, Instant.now(), "output")));
+
+        verify(triggerScheduler, never()).cancelScheduleTrigger(anyString());
+        verifyNoInteractions(triggerExecutionService, triggerCompletionHandler, triggerFileStorage);
+    }
+
+    @Test
+    void testOnTriggerListenerEventRunsEnabledWorkflow() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubWorkflowTrigger(1L, "schedule/v1/interval");
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(1L, "workflow-uuid"))
+            .thenReturn(true);
+        when(triggerExecutionService.create(any(TriggerExecution.class)))
+            .thenAnswer(invocation -> {
+                TriggerExecution triggerExecution = invocation.getArgument(0);
+
+                triggerExecution.setId(10L);
+
+                return triggerExecution;
+            });
+
+        triggerCoordinator.onTriggerListenerEvent(
+            new TriggerListenerEvent(
+                new TriggerListenerEvent.ListenerParameters(workflowExecutionId, Instant.now(), "output")));
+
+        verify(triggerCompletionHandler).handle(any(TriggerExecution.class));
+        verify(triggerScheduler, never()).cancelScheduleTrigger(anyString());
+    }
+
+    @Test
+    void testOnTriggerPollEventSkipsDisabledWorkflowWithoutCancellingTrigger() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubWorkflowTrigger(1L, "gmail/v1/newEmailPolling");
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(1L, "workflow-uuid"))
+            .thenReturn(false);
+
+        triggerCoordinator.onTriggerPollEvent(new TriggerPollEvent(workflowExecutionId));
+
+        verify(triggerScheduler, never()).cancelPollingTrigger(anyString());
+        verifyNoInteractions(triggerDispatcher, triggerExecutionService);
+    }
+
+    @Test
+    void testOnTriggerPollEventDispatchesEnabledWorkflow() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubWorkflowTrigger(1L, "gmail/v1/newEmailPolling");
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(1L, "workflow-uuid"))
+            .thenReturn(true);
+        when(jobPrincipalAccessor.getInputMap(1L, "workflow-uuid"))
+            .thenReturn(Map.of());
+        when(evaluator.evaluate(anyMap(), anyMap()))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+        when(triggerExecutionService.create(any(TriggerExecution.class)))
+            .thenAnswer(invocation -> {
+                TriggerExecution triggerExecution = invocation.getArgument(0);
+
+                triggerExecution.setId(10L);
+
+                return triggerExecution;
+            });
+
+        triggerCoordinator.onTriggerPollEvent(new TriggerPollEvent(workflowExecutionId));
+
+        verify(triggerDispatcher).dispatch(any(TriggerExecution.class));
+        verify(triggerScheduler, never()).cancelPollingTrigger(anyString());
+    }
+
+    @Test
     void testOnTriggerWebhookEventCancelsOrphanedTriggerOnIllegalArgumentException() {
         TenantContext.setCurrentTenantId("test-tenant");
 
@@ -331,13 +427,16 @@ class TriggerCoordinatorTest {
     }
 
     private void stubWebhookWorkflowTrigger() {
+        stubWorkflowTrigger(1L, "webhook/v1/autoRespondWithHTTP200");
+    }
+
+    private void stubWorkflowTrigger(long jobPrincipalId, String triggerType) {
         Workflow workflow = mock(Workflow.class);
-        WorkflowTrigger workflowTrigger = new WorkflowTrigger(
-            Map.of("name", "trigger1", "type", "webhook/v1/autoRespondWithHTTP200"));
+        WorkflowTrigger workflowTrigger = new WorkflowTrigger(Map.of("name", "trigger1", "type", triggerType));
 
         when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.AUTOMATION))
             .thenReturn(jobPrincipalAccessor);
-        when(jobPrincipalAccessor.getWorkflowId(1L, "workflow-uuid"))
+        when(jobPrincipalAccessor.getWorkflowId(jobPrincipalId, "workflow-uuid"))
             .thenReturn("workflow-id");
         when(workflowService.getWorkflow("workflow-id"))
             .thenReturn(workflow);

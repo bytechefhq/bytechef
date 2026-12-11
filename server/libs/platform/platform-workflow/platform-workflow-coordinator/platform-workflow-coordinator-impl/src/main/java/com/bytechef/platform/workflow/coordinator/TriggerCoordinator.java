@@ -149,11 +149,21 @@ public class TriggerCoordinator {
 
         TenantContext.runWithTenantId(workflowExecutionId.getTenantId(), () -> {
             try {
+                WorkflowTrigger workflowTrigger = getWorkflowTrigger(workflowExecutionId);
+
+                if (isWorkflowDisabled(workflowExecutionId)) {
+                    log.warn(
+                        "Skipping listener event of disabled workflow for workflowExecutionId='{}'",
+                        workflowExecutionId);
+
+                    return;
+                }
+
                 TriggerExecution triggerExecution = TriggerExecution.builder()
                     .startDate(triggerListenerEvent.getExecutionDate())
                     .endDate(triggerListenerEvent.getExecutionDate())
                     .workflowExecutionId(workflowExecutionId)
-                    .workflowTrigger(getWorkflowTrigger(workflowExecutionId))
+                    .workflowTrigger(workflowTrigger)
                     .build();
 
                 triggerExecution = triggerExecutionService.create(triggerExecution);
@@ -189,9 +199,17 @@ public class TriggerCoordinator {
 
         TenantContext.runWithTenantId(workflowExecutionId.getTenantId(), () -> {
             try {
+                WorkflowTrigger workflowTrigger = getWorkflowTrigger(workflowExecutionId);
+
+                if (isWorkflowDisabled(workflowExecutionId)) {
+                    log.warn("Skipping poll of disabled workflow for workflowExecutionId='{}'", workflowExecutionId);
+
+                    return;
+                }
+
                 TriggerExecution triggerExecution = TriggerExecution.builder()
                     .workflowExecutionId(workflowExecutionId)
-                    .workflowTrigger(getWorkflowTrigger(workflowExecutionId))
+                    .workflowTrigger(workflowTrigger)
                     .build();
 
                 dispatch(triggerExecution);
@@ -324,6 +342,14 @@ public class TriggerCoordinator {
         return CollectionUtils.getFirst(
             WorkflowTrigger.of(workflow),
             workflowTrigger -> Objects.equals(workflowTrigger.getName(), workflowExecutionId.getTriggerName()));
+    }
+
+    private boolean isWorkflowDisabled(WorkflowExecutionId workflowExecutionId) {
+        JobPrincipalAccessor jobPrincipalAccessor =
+            jobPrincipalAccessorRegistry.getJobPrincipalAccessor(workflowExecutionId.getType());
+
+        return !jobPrincipalAccessor.isWorkflowEnabled(
+            workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
     }
 
     private String getWorkflowId(WorkflowExecutionId workflowExecutionId) {
