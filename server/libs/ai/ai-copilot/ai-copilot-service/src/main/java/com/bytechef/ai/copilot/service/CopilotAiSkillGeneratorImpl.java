@@ -17,6 +17,7 @@
 package com.bytechef.ai.copilot.service;
 
 import com.agui.server.LocalAgent;
+import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.util.Mode;
@@ -56,7 +57,7 @@ public class CopilotAiSkillGeneratorImpl implements AiSkillGenerator {
     }
 
     @Override
-    public void generateAiSkill(long aiSkillId, String brief) {
+    public void generateAiSkill(long aiSkillId, String brief, long environmentId) {
         String agentId = Source.agentId(SKILLS_AGENT_NAME, Mode.BUILD);
 
         LocalAgent localAgent = localAgentMap.get(agentId);
@@ -70,6 +71,7 @@ public class CopilotAiSkillGeneratorImpl implements AiSkillGenerator {
         stateMap.put("autonomous", true);
         stateMap.put("mode", Mode.BUILD.name());
         stateMap.put("parameters", Map.of("intent", CREATE_SKILL_INTENT, "skillId", String.valueOf(aiSkillId)));
+        stateMap.put(AgentStateConstants.STATE_ENVIRONMENT_ID, environmentId);
         stateMap.put(CopilotConstants.STATE_TENANT_ID, TenantContext.getCurrentTenantId());
 
         Authentication authentication = SecurityContextHolder.getContext()

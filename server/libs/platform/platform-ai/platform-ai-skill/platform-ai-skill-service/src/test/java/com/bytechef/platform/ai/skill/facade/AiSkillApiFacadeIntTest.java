@@ -197,11 +197,11 @@ class AiSkillApiFacadeIntTest {
 
             return null;
         }).when(aiSkillGenerator)
-            .generateAiSkill(anyLong(), eq("meeting notes"));
+            .generateAiSkill(anyLong(), eq("meeting notes"), eq(1L));
 
-        AiSkill aiSkill = aiSkillApiFacade.createAiSkillWithAi("  meeting notes  ");
+        AiSkill aiSkill = aiSkillApiFacade.createAiSkillWithAi("  meeting notes  ", 1L);
 
-        verify(aiSkillGenerator).generateAiSkill(aiSkill.getId(), "meeting notes");
+        verify(aiSkillGenerator).generateAiSkill(aiSkill.getId(), "meeting notes", 1L);
 
         assertThat(aiSkill.getName()).isEqualTo("meeting-notes");
         assertThat(aiSkill.getDescription()).isEqualTo("Summarizes meeting notes");
@@ -213,9 +213,9 @@ class AiSkillApiFacadeIntTest {
         authenticate("alice");
 
         doThrow(new IllegalStateException("Skill generation failed")).when(aiSkillGenerator)
-            .generateAiSkill(anyLong(), eq("meeting notes"));
+            .generateAiSkill(anyLong(), eq("meeting notes"), eq(1L));
 
-        assertThatThrownBy(() -> aiSkillApiFacade.createAiSkillWithAi("meeting notes"))
+        assertThatThrownBy(() -> aiSkillApiFacade.createAiSkillWithAi("meeting notes", 1L))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("Skill generation failed");
 
@@ -226,7 +226,7 @@ class AiSkillApiFacadeIntTest {
     void testCreateAiSkillWithAiRejectsABlankBrief() {
         authenticate("alice");
 
-        assertThatThrownBy(() -> aiSkillApiFacade.createAiSkillWithAi("   "))
+        assertThatThrownBy(() -> aiSkillApiFacade.createAiSkillWithAi("   ", 1L))
             .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(aiSkillGenerator);
