@@ -201,14 +201,11 @@ const getReconnectedMessage = (inUse: boolean, connectionWorkflows?: ConnectionW
  * was looking, and names what runs again. It is a status message, so a screen reader hears the fix as well.
  */
 const ConnectionReconnectedLine = ({connectionWorkflows, inUse}: ConnectionReconnectedLineProps) => (
-    <p
-        className="flex items-center gap-2 pr-3 pb-3 pl-12 text-sm text-content-success-primary motion-safe:animate-in motion-safe:duration-500 motion-safe:fade-in motion-safe:slide-in-from-top-1"
-        role="status"
-    >
+    <output className="flex items-center gap-2 pr-3 pb-3 pl-12 text-sm text-content-success-primary motion-safe:animate-in motion-safe:duration-500 motion-safe:fade-in motion-safe:slide-in-from-top-1">
         <CircleCheckIcon aria-hidden="true" className="size-4 flex-none" />
 
         <span className="min-w-0">{getReconnectedMessage(inUse, connectionWorkflows)}</span>
-    </p>
+    </output>
 );
 
 interface DisconnectFromAllDescriptionProps {
@@ -503,7 +500,6 @@ const ConnectionRow = memo(
                                       }
                                     : undefined
                             }
-                            role="presentation"
                         >
                             <div className={CONNECTION_ROW_AREA_CLASS_NAMES.expand}>
                                 {isExpandable && <ListItemExpandButton className="mr-0" label={expandLabel} />}

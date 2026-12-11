@@ -60,11 +60,11 @@ const ConnectionUsageList = ({
     if (isLoading) {
         return (
             <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary px-3 py-2.5">
-                <p className="flex items-center gap-2 text-sm text-content-neutral-secondary" role="status">
+                <output className="flex items-center gap-2 text-sm text-content-neutral-secondary">
                     <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
 
                     <span>Loading the workflows that use {connectionName}…</span>
-                </p>
+                </output>
             </div>
         );
     }
@@ -96,12 +96,12 @@ const ConnectionUsageList = ({
 
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <span
+                        <button
                             className="cursor-help rounded text-xs text-content-neutral-secondary tabular-nums underline decoration-stroke-neutral-secondary decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none"
-                            tabIndex={0}
+                            type="button"
                         >
                             {getUsageSummary(workflows)}
-                        </span>
+                        </button>
                     </TooltipTrigger>
 
                     <TooltipContent className="max-w-72">{USAGE_SUMMARY_DESCRIPTION}</TooltipContent>
