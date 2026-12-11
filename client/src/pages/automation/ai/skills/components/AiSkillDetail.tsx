@@ -11,7 +11,9 @@ import useAiSkillDetail, {
     isMarkdownPath,
 } from '@/pages/automation/ai/skills/hooks/useAiSkillDetail';
 import useAiSkillDetailToolbarStore from '@/pages/automation/ai/skills/stores/useAiSkillDetailToolbarStore';
+import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
 import parseFrontmatter from '@/pages/automation/ai/skills/utils/parseFrontmatter';
+import useOpenCopilot from '@/shared/components/copilot/hooks/useOpenCopilot';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useAiSkillFileContentQuery, useAiSkillFilePathsQuery, useAiSkillQuery} from '@/shared/middleware/graphql';
@@ -19,6 +21,7 @@ import {EditorContent, useEditor} from '@tiptap/react';
 import {StarterKit} from '@tiptap/starter-kit';
 import {FileIcon, FileTextIcon, FolderIcon, PlusIcon, TrashIcon} from 'lucide-react';
 import {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
+import {useParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 import {Markdown} from 'tiptap-markdown';
 
@@ -265,6 +268,13 @@ const AiSkillDetailRoute = () => {
     const viewMode = useAiSkillDetailToolbarStore((state) => state.viewMode);
     const resetToolbar = useAiSkillDetailToolbarStore((state) => state.resetToolbar);
 
+    const copilotPendingSkillId = useAiSkillsStore((state) => state.copilotPendingSkillId);
+    const setCopilotPendingSkillId = useAiSkillsStore((state) => state.setCopilotPendingSkillId);
+
+    const {skillId: routeSkillId} = useParams<{skillId?: string}>();
+
+    const openCopilot = useOpenCopilot();
+
     const {
         editorLanguage,
         fileContent,
@@ -334,6 +344,16 @@ const AiSkillDetailRoute = () => {
             pendingPanelCloseTimeoutRef.current = setTimeout(() => setCopilotPanelOpen(false), 0);
         };
     }, [setCopilotPanelOpen]);
+
+    useEffect(() => {
+        if (copilotPendingSkillId == null || copilotPendingSkillId !== routeSkillId) {
+            return;
+        }
+
+        setCopilotPendingSkillId(null);
+
+        openCopilot({mode: MODE.BUILD, source: Source.SKILLS});
+    }, [copilotPendingSkillId, openCopilot, routeSkillId, setCopilotPendingSkillId]);
 
     if (!skill) {
         return (

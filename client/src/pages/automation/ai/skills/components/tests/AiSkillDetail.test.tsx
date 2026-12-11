@@ -1,11 +1,14 @@
 import {FileTreeNodeI} from '@/pages/automation/ai/skills/hooks/useAiSkillDetail';
 import useAiSkillDetailToolbarStore from '@/pages/automation/ai/skills/stores/useAiSkillDetailToolbarStore';
+import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import * as graphql from '@/shared/middleware/graphql';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {StrictMode} from 'react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiSkillDetail from '../AiSkillDetail';
 
@@ -103,6 +106,46 @@ describe('AiSkillDetail', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    describe('after Create With AI wrote a skill', () => {
+        const renderDetailRoute = (skillId: string) =>
+            render(
+                <StrictMode>
+                    <MemoryRouter initialEntries={[`/settings/ai/skills/${skillId}`]}>
+                        <Routes>
+                            <Route element={<AiSkillDetail />} path="/settings/ai/skills/:skillId" />
+                        </Routes>
+                    </MemoryRouter>
+                </StrictMode>
+            );
+
+        afterEach(() => {
+            useAiSkillsStore.setState({copilotPendingSkillId: null});
+            useCopilotStore.setState({globalPanelConversationToken: null});
+        });
+
+        it('opens Copilot on the mounted page of the skill Copilot just wrote', () => {
+            useAiSkillsStore.setState({copilotPendingSkillId: '1068'});
+
+            renderDetailRoute('1068');
+
+            const {context, pendingPrompt} = useCopilotStore.getState();
+
+            expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
+            expect(context).toEqual({mode: MODE.BUILD, parameters: {}, source: Source.SKILLS});
+            expect(pendingPrompt).toBeUndefined();
+            expect(useAiSkillsStore.getState().copilotPendingSkillId).toBeNull();
+        });
+
+        it('leaves Copilot closed on another skill page', () => {
+            useAiSkillsStore.setState({copilotPendingSkillId: '1068'});
+
+            renderDetailRoute('7');
+
+            expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
+            expect(useAiSkillsStore.getState().copilotPendingSkillId).toBe('1068');
+        });
     });
 
     it('fetches the skill identified by the skillId prop instead of the route-driven store', () => {

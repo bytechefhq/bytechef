@@ -1,15 +1,12 @@
-import createDraftSkillName from '@/pages/automation/ai/skills/utils/createDraftSkillName';
-import useOpenCopilot from '@/shared/components/copilot/hooks/useOpenCopilot';
+import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
-import {useCreateAiSkillFromInstructionsMutation} from '@/shared/middleware/graphql';
+import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {useCreateAiSkillWithAiMutation} from '@/shared/middleware/graphql';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {toast} from 'sonner';
-
-const MAX_DESCRIPTION_LENGTH = 1024;
 
 interface UseAiSkillCreateWithAiOptionsI {
     onCreated?: () => void;
@@ -18,11 +15,9 @@ interface UseAiSkillCreateWithAiOptionsI {
 export default function useAiSkillCreateWithAi({onCreated}: UseAiSkillCreateWithAiOptionsI = {}) {
     const navigate = useNavigate();
 
-    const openCopilot = useOpenCopilot();
-
     const queryClient = useQueryClient();
 
-    const createDraftSkillMutation = useCreateAiSkillFromInstructionsMutation({
+    const createAiSkillWithAiMutation = useCreateAiSkillWithAiMutation({
         onError: (error: Error) => {
             toast.error('Failed to create skill', {
                 description: error.message,
@@ -32,15 +27,11 @@ export default function useAiSkillCreateWithAi({onCreated}: UseAiSkillCreateWith
 
     const createWithAi = useCallback(
         (brief: string) => {
-            createDraftSkillMutation.mutate(
-                {
-                    description: brief.slice(0, MAX_DESCRIPTION_LENGTH),
-                    instructions: brief,
-                    name: createDraftSkillName(brief, Date.now().toString(36)),
-                },
+            createAiSkillWithAiMutation.mutate(
+                {brief},
                 {
                     onSuccess: (data) => {
-                        const skillId = data.createAiSkillFromInstructions.id;
+                        const skillId = data.createAiSkillWithAi.id;
 
                         void queryClient.invalidateQueries({queryKey: ['aiSkills']});
 
@@ -50,21 +41,15 @@ export default function useAiSkillCreateWithAi({onCreated}: UseAiSkillCreateWith
                             useCopilotStore.getState().setKeepConversationOnNavigation(true);
                         }
 
-                        void Promise.resolve(navigate(`${AI_SKILLS_SETTINGS_PATH}/${skillId}`)).then(() => {
-                            openCopilot({
-                                mode: MODE.BUILD,
-                                parameters: {intent: 'create_skill', skillId},
-                                source: Source.SKILLS,
-                            });
+                        useAiSkillsStore.getState().setCopilotPendingSkillId(skillId);
 
-                            useCopilotStore.getState().setPendingPrompt(brief);
-                        });
+                        void navigate(`${AI_SKILLS_SETTINGS_PATH}/${skillId}`);
                     },
                 }
             );
         },
-        [createDraftSkillMutation, navigate, onCreated, openCopilot, queryClient]
+        [createAiSkillWithAiMutation, navigate, onCreated, queryClient]
     );
 
-    return {createWithAi, isCreating: createDraftSkillMutation.isPending};
+    return {createWithAi, isCreating: createAiSkillWithAiMutation.isPending};
 }
