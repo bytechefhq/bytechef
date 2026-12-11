@@ -165,9 +165,17 @@ public class ProjectDeploymentWorkflowServiceImpl implements ProjectDeploymentWo
     public ProjectDeploymentWorkflow getProjectDeploymentWorkflow(long projectDeploymentId, String workflowId) {
         Assert.notNull(workflowId, "'workflowId' must not be null");
 
-        return OptionalUtils.get(
+        Optional<ProjectDeploymentWorkflow> projectDeploymentWorkflow =
             projectDeploymentWorkflowRepository.findByProjectDeploymentIdAndWorkflowId(
-                projectDeploymentId, workflowId));
+                projectDeploymentId, workflowId);
+
+        if (projectDeploymentWorkflow.isEmpty()) {
+            projectDeploymentWorkflow =
+                projectDeploymentWorkflowRepository.findByProjectDeploymentIdAndWorkflowUuidOfWorkflowId(
+                    projectDeploymentId, workflowId);
+        }
+
+        return OptionalUtils.get(projectDeploymentWorkflow);
     }
 
     @Override

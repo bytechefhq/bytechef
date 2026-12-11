@@ -19,6 +19,7 @@ import com.bytechef.ee.embedded.configuration.facade.ConnectedUserConnectionFaca
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserIntegrationFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserIntegrationInstanceFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacade;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowExecutionFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowReferenceFacade;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowService;
@@ -43,7 +44,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @MockitoBean(types = {
-    ClusterElementDefinitionService.class, ComponentDefinitionService.class,
+    ConnectedUserWorkflowExecutionFacade.class, ClusterElementDefinitionService.class, ComponentDefinitionService.class,
     ConnectedUserComponentInputFacade.class, ConnectedUserWorkflowReferenceFacade.class,
     ConnectedUserConnectionFacade.class,
     ConnectedUserIntegrationFacade.class,

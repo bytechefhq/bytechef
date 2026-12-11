@@ -26,6 +26,8 @@ src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/Comp
 src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ComponentPropertyGroupModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ComponentPropertyModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ConnectedUserProjectWorkflowModel.java
+src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ConnectedUserWorkflowExecutionModel.java
+src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ConnectedUserWorkflowExecutionPageModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ConnectionConfigModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ConnectionInUseErrorModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/public_/web/rest/model/ConnectionModel.java

@@ -26,6 +26,7 @@ import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkfl
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacade;
+import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.definition.WorkflowNodeType;
@@ -78,6 +79,7 @@ class ConnectedUserProjectWorkflowManager {
     private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationFacade workflowTestConfigurationFacade;
+    private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkflowValidatorFacade workflowValidatorFacade;
 
     @SuppressFBWarnings("EI")
@@ -88,6 +90,7 @@ class ConnectedUserProjectWorkflowManager {
         ConnectionService connectionService, ProjectService projectService, ProjectWorkflowFacade projectWorkflowFacade,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
         WorkflowTestConfigurationFacade workflowTestConfigurationFacade,
+        WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkflowValidatorFacade workflowValidatorFacade) {
         this.connectedUserConnectionMembership = connectedUserConnectionMembership;
         this.connectUserProjectService = connectUserProjectService;
@@ -98,6 +101,7 @@ class ConnectedUserProjectWorkflowManager {
         this.projectWorkflowService = projectWorkflowService;
         this.workflowService = workflowService;
         this.workflowTestConfigurationFacade = workflowTestConfigurationFacade;
+        this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowValidatorFacade = workflowValidatorFacade;
     }
 
@@ -142,6 +146,20 @@ class ConnectedUserProjectWorkflowManager {
         Workflow oldWorkflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
 
         workflowService.update(projectWorkflow.getWorkflowId(), definition, oldWorkflow.getVersion());
+    }
+
+    public void bindWorkflowNodeConnections(String externalUserId, String workflowUuid, Environment environment) {
+        ConnectedUserProject connectedUserProject = getOrCreateConnectedUserProject(externalUserId, environment);
+
+        ProjectWorkflow projectWorkflow = projectWorkflowService.getLastProjectWorkflow(
+            connectedUserProject.getProjectId(), workflowUuid);
+
+        Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+
+        List<Connection> connections = getEntitledConnections(connectedUserProject.getConnectedUserId(), environment);
+
+        checkWorkflowNodeConnections(
+            JsonUtils.readMap(workflow.getDefinition()), connections, projectWorkflow, environment.ordinal());
     }
 
     public Set<Long> getEntitledConnectionIds(long connectedUserId, Environment environment) {
@@ -190,12 +208,32 @@ class ConnectedUserProjectWorkflowManager {
         long environmentId) {
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(map);
 
-        connections.stream()
-            .filter(connection -> Objects.equals(connection.getComponentName(), workflowNodeType.name()))
-            .findFirst()
-            .ifPresent(connection -> workflowTestConfigurationFacade.saveWorkflowTestConfigurationConnection(
-                projectWorkflow.getWorkflowId(), workflowNodeName, workflowNodeType.name(),
-                connection.getId(), environmentId));
+        String componentName = workflowNodeType.name();
+
+        List<Long> componentConnectionIds = connections.stream()
+            .filter(connection -> Objects.equals(connection.getComponentName(), componentName))
+            .map(Connection::getId)
+            .toList();
+
+        String workflowId = projectWorkflow.getWorkflowId();
+
+        Optional<Long> boundConnectionIdOptional =
+            workflowTestConfigurationService.fetchWorkflowTestConfigurationConnectionId(
+                workflowId, workflowNodeName, environmentId);
+
+        if (boundConnectionIdOptional.isPresent() &&
+            componentConnectionIds.contains(boundConnectionIdOptional.get())) {
+
+            return;
+        }
+
+        if (!componentConnectionIds.isEmpty()) {
+            workflowTestConfigurationFacade.saveWorkflowTestConfigurationConnection(
+                workflowId, workflowNodeName, componentName, componentConnectionIds.getFirst(), environmentId);
+        } else if (boundConnectionIdOptional.isPresent()) {
+            workflowTestConfigurationService.deleteWorkflowTestConfigurationConnection(
+                workflowId, workflowNodeName, componentName, environmentId);
+        }
     }
 
     private void checkWorkflowNodeConnections(

@@ -29,6 +29,11 @@ import {
     ConnectedUserProjectWorkflowToJSON,
 } from '../models/ConnectedUserProjectWorkflow.js';
 import {
+    type ConnectedUserWorkflowExecutionPage,
+    ConnectedUserWorkflowExecutionPageFromJSON,
+    ConnectedUserWorkflowExecutionPageToJSON,
+} from '../models/ConnectedUserWorkflowExecutionPage.js';
+import {
     type CreateFrontendProjectWorkflowFromPromptRequest,
     CreateFrontendProjectWorkflowFromPromptRequestFromJSON,
     CreateFrontendProjectWorkflowFromPromptRequestToJSON,
@@ -296,6 +301,21 @@ export interface GetFrontendProjectWorkflowRequest {
      * The environment.
      */
     xEnvironment?: Environment;
+}
+
+export interface GetFrontendProjectWorkflowExecutionsRequest {
+    /**
+     * The workflow uuid.
+     */
+    workflowUuid: string;
+    /**
+     * The environment.
+     */
+    xEnvironment?: Environment;
+    /**
+     * The zero-based page number.
+     */
+    page?: number;
 }
 
 export interface GetFrontendProjectWorkflowsRequest {
@@ -1581,6 +1601,69 @@ export class ConnectedUserProjectWorkflowApi extends runtime.BaseAPI {
      */
     async getFrontendProjectWorkflow(requestParameters: GetFrontendProjectWorkflowRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ConnectedUserProjectWorkflow> {
         const response = await this.getFrontendProjectWorkflowRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for getFrontendProjectWorkflowExecutions without sending the request
+     */
+    async getFrontendProjectWorkflowExecutionsRequestOpts(requestParameters: GetFrontendProjectWorkflowExecutionsRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['workflowUuid'] == null) {
+            throw new runtime.RequiredError(
+                'workflowUuid',
+                'Required parameter "workflowUuid" was null or undefined when calling getFrontendProjectWorkflowExecutions().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['page'] != null) {
+            queryParameters['page'] = requestParameters['page'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (requestParameters['xEnvironment'] != null) {
+            headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);
+        }
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("jwtBearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/automation/workflows/{workflowUuid}/executions`;
+        urlPath = urlPath.replace('{workflowUuid}', encodeURIComponent(String(requestParameters['workflowUuid'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Get the runs of a workflow of the current connected user, newest first.
+     * Get the runs of a workflow
+     */
+    async getFrontendProjectWorkflowExecutionsRaw(requestParameters: GetFrontendProjectWorkflowExecutionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ConnectedUserWorkflowExecutionPage>> {
+        const requestOptions = await this.getFrontendProjectWorkflowExecutionsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ConnectedUserWorkflowExecutionPageFromJSON(jsonValue));
+    }
+
+    /**
+     * Get the runs of a workflow of the current connected user, newest first.
+     * Get the runs of a workflow
+     */
+    async getFrontendProjectWorkflowExecutions(requestParameters: GetFrontendProjectWorkflowExecutionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ConnectedUserWorkflowExecutionPage> {
+        const response = await this.getFrontendProjectWorkflowExecutionsRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
