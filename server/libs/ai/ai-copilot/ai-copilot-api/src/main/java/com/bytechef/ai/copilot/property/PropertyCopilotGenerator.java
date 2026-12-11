@@ -21,5 +21,7 @@ package com.bytechef.ai.copilot.property;
  */
 public interface PropertyCopilotGenerator {
 
+    PropertyCopilotExplanation explain(PropertyCopilotRequest request);
+
     PropertyCopilotResult generate(PropertyCopilotRequest request);
 }

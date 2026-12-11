@@ -22,7 +22,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -310,6 +312,164 @@ class PropertyCopilotGeneratorTest {
         }
     }
 
+    @Nested
+    class CurrentValueTest {
+
+        @Test
+        void testFormulaModeSendsTheCurrentValueAndItsErrorToTheModel() {
+            givenModelReplies("=round(${trigger_1.total} * 1.2, 2)");
+
+            when(evaluator.evaluate(eq(Map.of("value", "=${trigger_1.total} *")), any(), eq(false)))
+                .thenThrow(new IllegalArgumentException("Unexpected end of expression"));
+            when(evaluator.evaluate(eq(Map.of("value", "=round(${trigger_1.total} * 1.2, 2)")), any(), eq(false)))
+                .thenReturn(Map.of("value", "12.0"));
+
+            PropertyCopilotResult result = generator.generate(
+                formulaRequest("fix it", "=${trigger_1.total} *"));
+
+            assertThat(result).isEqualTo(PropertyCopilotResult.valid("=round(${trigger_1.total} * 1.2, 2)"));
+
+            String prompt = capturePromptText();
+
+            assertThat(prompt).contains("Current value of the target property:\n=${trigger_1.total} *");
+            assertThat(prompt).contains("Evaluating the current value fails with: Unexpected end of expression");
+            assertThat(prompt).contains("modify it and keep every part the request does not mention");
+        }
+
+        @Test
+        void testFormulaModeOmitsTheErrorWhenTheCurrentValueEvaluates() {
+            givenModelReplies("=${trigger_1.total} * 1.2");
+
+            when(evaluator.evaluate(any(), any(), eq(false))).thenReturn(Map.of("value", "12.0"));
+
+            generator.generate(formulaRequest("add VAT", "=${trigger_1.total}"));
+
+            String prompt = capturePromptText();
+
+            assertThat(prompt).contains("Current value of the target property:\n=${trigger_1.total}");
+            assertThat(prompt).doesNotContain("fails with");
+        }
+
+        @Test
+        void testTextModeSendsTheCurrentValueWithoutEvaluatingIt() {
+            givenModelReplies("Hello Ada and Bob");
+
+            generator.generate(new PropertyCopilotRequest(
+                "add Bob", PropertyCopilotMode.TEXT, "wf1", "node2", "message", "STRING", false, 0, "Hello Ada"));
+
+            assertThat(capturePromptText()).contains("Current value of the target property:\nHello Ada");
+            verify(evaluator, never()).evaluate(any(), any(), eq(false));
+        }
+
+        @Test
+        void testBlankCurrentValueIsIgnored() {
+            givenModelReplies("=upperCase(${trigger_1.city})");
+
+            when(evaluator.evaluate(any(), any(), eq(false))).thenReturn(Map.of("value", "PARIS"));
+
+            generator.generate(formulaRequest("uppercase city", "  "));
+
+            assertThat(capturePromptText()).doesNotContain("Current value of the target property");
+        }
+    }
+
+    @Nested
+    class ExplainTest {
+
+        @Test
+        void testExplainReturnsTheExplanationWithoutAnErrorForAValidFormula() {
+            givenModelReplies("It adds 20% VAT to the order total.");
+
+            when(evaluator.evaluate(any(), any(), eq(false))).thenReturn(Map.of("value", "12.0"));
+
+            PropertyCopilotExplanation explanation = generator.explain(
+                formulaRequest("", "=${trigger_1.total} * 1.2"));
+
+            assertThat(explanation).isEqualTo(
+                new PropertyCopilotExplanation("It adds 20% VAT to the order total.", null));
+            assertThat(capturePromptText()).contains("explain what the formula computes")
+                .doesNotContain("fails with");
+        }
+
+        @Test
+        void testExplainReturnsTheEvaluationErrorAndAsksHowToFixIt() {
+            givenModelReplies("The expression ends with a dangling operator.");
+
+            when(evaluator.evaluate(any(), any(), eq(false)))
+                .thenThrow(new IllegalArgumentException("Unexpected end of expression"));
+
+            PropertyCopilotExplanation explanation = generator.explain(formulaRequest("", "${trigger_1.total} *"));
+
+            assertThat(explanation.error()).isEqualTo("Unexpected end of expression");
+            assertThat(explanation.explanation()).isEqualTo("The expression ends with a dangling operator.");
+
+            String prompt = capturePromptText();
+
+            assertThat(prompt).contains("fails with: Unexpected end of expression");
+            assertThat(prompt).contains("why it fails, and how to fix it");
+            verify(evaluator).evaluate(eq(Map.of("value", "=${trigger_1.total} *")), any(), eq(false));
+        }
+
+        @Test
+        void testExplainFallsBackToAGenericErrorWhenTheEvaluatorGivesNoMessage() {
+            givenModelReplies("It is broken.");
+
+            when(evaluator.evaluate(any(), any(), eq(false))).thenThrow(new IllegalArgumentException());
+
+            PropertyCopilotExplanation explanation = generator.explain(formulaRequest("", "=bogus("));
+
+            assertThat(explanation.error()).isEqualTo("The formula could not be evaluated.");
+        }
+
+        @Test
+        void testExplainReplacesAnEmptyModelReply() {
+            givenModelReplies("");
+
+            when(evaluator.evaluate(any(), any(), eq(false))).thenReturn(Map.of("value", "x"));
+
+            PropertyCopilotExplanation explanation = generator.explain(formulaRequest("", "=${a}"));
+
+            assertThat(explanation.explanation()).contains("returned no explanation");
+        }
+
+        @Test
+        void testExplainRequiresAValue() {
+            assertThatThrownBy(() -> generator.explain(formulaRequest("", " ")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A value to explain is required");
+        }
+
+        @Test
+        void testExplainBindsTheRequestEnvironment() {
+            AtomicReference<Environment> observedEnvironment = new AtomicReference<>();
+
+            when(evaluator.evaluate(any(), any(), eq(false))).thenReturn(Map.of("value", "x"));
+            when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+                observedEnvironment.set(EnvironmentContext.getCurrentEnvironment());
+
+                return buildChatResponse("explained");
+            });
+
+            generator.explain(new PropertyCopilotRequest(
+                "", PropertyCopilotMode.FORMULA, "wf1", "node2", "city", "STRING", true,
+                Environment.STAGING.ordinal(), "=${a}"));
+
+            assertThat(observedEnvironment.get()).isEqualTo(Environment.STAGING);
+            assertThat(EnvironmentContext.fetchCurrentEnvironment()).isNull();
+        }
+    }
+
+    private String capturePromptText() {
+        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+
+        verify(chatModel, atLeastOnce()).call(promptCaptor.capture());
+
+        Prompt prompt = promptCaptor.getAllValues()
+            .getFirst();
+
+        return prompt.getContents();
+    }
+
     private void givenModelReplies(String firstReply, String... nextReplies) {
         ChatResponse[] nextResponses = new ChatResponse[nextReplies.length];
 
@@ -329,6 +489,11 @@ class PropertyCopilotGeneratorTest {
     private static PropertyCopilotRequest textRequest(long environmentId) {
         return new PropertyCopilotRequest(
             "value", PropertyCopilotMode.TEXT, "wf1", "node2", "message", "STRING", true, environmentId);
+    }
+
+    private static PropertyCopilotRequest formulaRequest(String prompt, String currentValue) {
+        return new PropertyCopilotRequest(
+            prompt, PropertyCopilotMode.FORMULA, "wf1", "node2", "city", "STRING", true, 0, currentValue);
     }
 
     private static PropertyCopilotRequest formulaRequest() {

@@ -33,6 +33,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -58,6 +59,8 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
 
     private static final Pattern DATA_PILL_PATTERN = Pattern.compile("\\$\\{[^}]+}");
 
+    private static final String EMPTY_EXPLANATION_MESSAGE =
+        "The AI model returned no explanation; please try again.";
     private static final String EMPTY_VALUE_MESSAGE = "The AI model returned no value; please try again.";
 
     private final Evaluator evaluator;
@@ -82,7 +85,20 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
     }
 
     @Override
+    public PropertyCopilotExplanation explain(PropertyCopilotRequest request) {
+        if (!request.hasCurrentValue()) {
+            throw new IllegalArgumentException("A value to explain is required");
+        }
+
+        return withEnvironment(request, this::doExplain);
+    }
+
+    @Override
     public PropertyCopilotResult generate(PropertyCopilotRequest request) {
+        return withEnvironment(request, this::doGenerate);
+    }
+
+    private <T> T withEnvironment(PropertyCopilotRequest request, Function<PropertyCopilotRequest, T> action) {
         long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(request.environmentId());
 
         if (effectiveEnvironmentId != request.environmentId()) {
@@ -94,7 +110,7 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
         EnvironmentContext.set(Math.toIntExact(request.environmentId()));
 
         try {
-            return doGenerate(request);
+            return action.apply(request);
         } finally {
             if (previousEnvironment == null) {
                 EnvironmentContext.clear();
@@ -104,18 +120,38 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
         }
     }
 
+    private PropertyCopilotExplanation doExplain(PropertyCopilotRequest request) {
+        ChatModel chatModel = resolveChatModel(request.environmentId());
+
+        Map<String, ?> context = getSampleOutputs(request);
+
+        String error = findFormulaError(toFormula(Objects.requireNonNull(request.currentValue())), context);
+
+        String prompt = promptBuilder.buildExplanation(
+            request, buildAvailableOutputs(request), buildFunctionCatalog(), error);
+
+        String explanation = clean(call(chatModel, prompt));
+
+        record(request, error == null ? "explained" : "explained_error");
+
+        return new PropertyCopilotExplanation(explanation.isEmpty() ? EMPTY_EXPLANATION_MESSAGE : explanation, error);
+    }
+
     private PropertyCopilotResult doGenerate(PropertyCopilotRequest request) {
         ChatModel chatModel = resolveChatModel(request.environmentId());
 
         String availableOutputs = buildAvailableOutputs(request);
-        String functionCatalog =
-            request.mode() == PropertyCopilotMode.FORMULA ? buildFunctionCatalog() : "";
-
-        String prompt = promptBuilder.build(request, availableOutputs, functionCatalog);
 
         if (request.mode() != PropertyCopilotMode.FORMULA) {
-            return generateText(chatModel, request, prompt);
+            return generateText(chatModel, request, promptBuilder.build(request, availableOutputs, "", null));
         }
+
+        Map<String, ?> context = getSampleOutputs(request);
+
+        String currentValueError = request.hasCurrentValue()
+            ? findFormulaError(toFormula(Objects.requireNonNull(request.currentValue())), context) : null;
+
+        String prompt = promptBuilder.build(request, availableOutputs, buildFunctionCatalog(), currentValueError);
 
         String value = clean(call(chatModel, prompt));
 
@@ -124,9 +160,6 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
         }
 
         value = toFormula(value);
-
-        Map<String, ?> context = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
-            request.workflowId(), request.workflowNodeName(), request.environmentId());
 
         if (isValidFormula(value, context)) {
             record(request, "success");
@@ -162,8 +195,7 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
             return emptyValue(request);
         }
 
-        Map<String, ?> context = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
-            request.workflowId(), request.workflowNodeName(), request.environmentId());
+        Map<String, ?> context = getSampleOutputs(request);
 
         if (!hasUnresolvedPills(value, context)) {
             record(request, "success");
@@ -273,19 +305,32 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
     }
 
     private boolean isValidFormula(String value, Map<String, ?> context) {
+        return findFormulaError(value, context) == null;
+    }
+
+    private @Nullable String findFormulaError(String value, Map<String, ?> context) {
         try {
             evaluator.evaluate(Map.of("value", value), context, false);
 
-            return true;
+            return null;
         } catch (IllegalArgumentException | ExpressionException exception) {
-            log.debug("Generated formula '{}' is invalid: {}", value, exception.getMessage());
+            log.debug("Formula '{}' is invalid: {}", value, exception.getMessage());
 
-            return false;
+            String message = exception.getMessage();
+
+            return message == null || message.isBlank() ? "The formula could not be evaluated." : message;
         }
     }
 
+    private Map<String, ?> getSampleOutputs(PropertyCopilotRequest request) {
+        return workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
+            request.workflowId(), request.workflowNodeName(), request.environmentId());
+    }
+
     private static String toFormula(String value) {
-        return value.startsWith("=") ? value : "=" + value;
+        String strippedValue = value.strip();
+
+        return strippedValue.startsWith("=") ? strippedValue : "=" + strippedValue;
     }
 
     private static String clean(@Nullable String text) {

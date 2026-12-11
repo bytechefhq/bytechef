@@ -18,6 +18,7 @@ package com.bytechef.ai.copilot.web.graphql;
 
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.copilot.facade.PropertyCopilotFacade;
+import com.bytechef.ai.copilot.property.PropertyCopilotExplanation;
 import com.bytechef.ai.copilot.property.PropertyCopilotMode;
 import com.bytechef.ai.copilot.property.PropertyCopilotRequest;
 import com.bytechef.ai.copilot.property.PropertyCopilotResult;
@@ -43,10 +44,27 @@ public class PropertyCopilotGraphQlController {
     }
 
     @MutationMapping
+    public ExplainPropertyValuePayload explainPropertyValue(@Argument ExplainPropertyValueInput input) {
+        PropertyCopilotRequest request = new PropertyCopilotRequest(
+            "", PropertyCopilotMode.FORMULA, input.workflowId(), input.workflowNodeName(), input.propertyPath(),
+            input.propertyType(), true, input.environmentId(), input.value());
+
+        PropertyCopilotExplanation explanation;
+
+        try {
+            explanation = propertyCopilotFacade.explainPropertyValue(request);
+        } catch (ChatModelUnavailableException exception) {
+            throw new GraphQlBadRequestException(exception.getMessage(), exception);
+        }
+
+        return new ExplainPropertyValuePayload(explanation.explanation(), explanation.error());
+    }
+
+    @MutationMapping
     public GeneratePropertyValuePayload generatePropertyValue(@Argument GeneratePropertyValueInput input) {
         PropertyCopilotRequest request = new PropertyCopilotRequest(
             input.prompt(), input.mode(), input.workflowId(), input.workflowNodeName(), input.propertyPath(),
-            input.propertyType(), input.dynamic(), input.environmentId());
+            input.propertyType(), input.dynamic(), input.environmentId(), input.currentValue());
 
         PropertyCopilotResult result;
 
@@ -60,9 +78,19 @@ public class PropertyCopilotGraphQlController {
     }
 
     @SuppressFBWarnings("EI")
+    public record ExplainPropertyValueInput(
+        String value, String workflowId, String workflowNodeName, String propertyPath, String propertyType,
+        long environmentId) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record ExplainPropertyValuePayload(String explanation, String error) {
+    }
+
+    @SuppressFBWarnings("EI")
     public record GeneratePropertyValueInput(
         String prompt, PropertyCopilotMode mode, String workflowId, String workflowNodeName, String propertyPath,
-        String propertyType, boolean dynamic, long environmentId) {
+        String propertyType, boolean dynamic, long environmentId, String currentValue) {
     }
 
     @SuppressFBWarnings("EI")

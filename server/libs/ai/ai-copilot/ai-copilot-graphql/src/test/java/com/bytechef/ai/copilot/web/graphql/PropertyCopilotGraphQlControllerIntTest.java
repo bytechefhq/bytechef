@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.copilot.facade.PropertyCopilotFacade;
+import com.bytechef.ai.copilot.property.PropertyCopilotExplanation;
 import com.bytechef.ai.copilot.property.PropertyCopilotMode;
 import com.bytechef.ai.copilot.property.PropertyCopilotRequest;
 import com.bytechef.ai.copilot.property.PropertyCopilotResult;
@@ -92,5 +93,83 @@ class PropertyCopilotGraphQlControllerIntTest {
         assertThat(requestArgumentCaptor.getValue()).isEqualTo(
             new PropertyCopilotRequest(
                 "greet", PropertyCopilotMode.TEXT, "wf1", "n1", "p", "STRING", true, 0));
+    }
+
+    @Test
+    void testGeneratePropertyValuePassesTheCurrentValue() {
+        when(propertyCopilotFacade.generatePropertyValue(any()))
+            .thenReturn(new PropertyCopilotResult("=${a} * 2", true, null));
+
+        graphQlTester
+            .document(
+                """
+                    mutation {
+                        generatePropertyValue(input: {
+                            prompt: "double it"
+                            mode: FORMULA
+                            workflowId: "wf1"
+                            workflowNodeName: "n1"
+                            propertyPath: "p"
+                            dynamic: true
+                            environmentId: 0
+                            currentValue: "=${a}"
+                        }) {
+                            value
+                        }
+                    }
+                    """)
+            .execute()
+            .path("generatePropertyValue.value")
+            .entity(String.class)
+            .isEqualTo("=${a} * 2");
+
+        ArgumentCaptor<PropertyCopilotRequest> requestArgumentCaptor =
+            ArgumentCaptor.forClass(PropertyCopilotRequest.class);
+
+        verify(propertyCopilotFacade).generatePropertyValue(requestArgumentCaptor.capture());
+
+        assertThat(requestArgumentCaptor.getValue()).isEqualTo(
+            new PropertyCopilotRequest(
+                "double it", PropertyCopilotMode.FORMULA, "wf1", "n1", "p", null, true, 0, "=${a}"));
+    }
+
+    @Test
+    void testExplainPropertyValueDelegatesToTheGuardedFacade() {
+        when(propertyCopilotFacade.explainPropertyValue(any()))
+            .thenReturn(new PropertyCopilotExplanation("It is incomplete.", "Unexpected end of expression"));
+
+        graphQlTester
+            .document(
+                """
+                    mutation {
+                        explainPropertyValue(input: {
+                            value: "=${a} *"
+                            workflowId: "wf1"
+                            workflowNodeName: "n1"
+                            propertyPath: "p"
+                            propertyType: "NUMBER"
+                            environmentId: 1
+                        }) {
+                            explanation
+                            error
+                        }
+                    }
+                    """)
+            .execute()
+            .path("explainPropertyValue.explanation")
+            .entity(String.class)
+            .isEqualTo("It is incomplete.")
+            .path("explainPropertyValue.error")
+            .entity(String.class)
+            .isEqualTo("Unexpected end of expression");
+
+        ArgumentCaptor<PropertyCopilotRequest> requestArgumentCaptor =
+            ArgumentCaptor.forClass(PropertyCopilotRequest.class);
+
+        verify(propertyCopilotFacade).explainPropertyValue(requestArgumentCaptor.capture());
+
+        assertThat(requestArgumentCaptor.getValue()).isEqualTo(
+            new PropertyCopilotRequest(
+                "", PropertyCopilotMode.FORMULA, "wf1", "n1", "p", "NUMBER", true, 1, "=${a} *"));
     }
 }

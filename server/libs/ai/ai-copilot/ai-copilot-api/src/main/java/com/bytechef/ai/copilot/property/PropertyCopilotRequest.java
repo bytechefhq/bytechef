@@ -30,7 +30,16 @@ public record PropertyCopilotRequest(
     String propertyPath,
     @Nullable String propertyType,
     boolean dynamic,
-    long environmentId) {
+    long environmentId,
+    @Nullable String currentValue) {
+
+    public PropertyCopilotRequest(
+        String prompt, PropertyCopilotMode mode, String workflowId, String workflowNodeName, String propertyPath,
+        @Nullable String propertyType, boolean dynamic, long environmentId) {
+
+        this(
+            prompt, mode, workflowId, workflowNodeName, propertyPath, propertyType, dynamic, environmentId, null);
+    }
 
     public PropertyCopilotRequest {
         Objects.requireNonNull(prompt, "prompt");
@@ -42,6 +51,11 @@ public record PropertyCopilotRequest(
 
     public PropertyCopilotRequest withEnvironmentId(long environmentId) {
         return new PropertyCopilotRequest(
-            prompt, mode, workflowId, workflowNodeName, propertyPath, propertyType, dynamic, environmentId);
+            prompt, mode, workflowId, workflowNodeName, propertyPath, propertyType, dynamic, environmentId,
+            currentValue);
+    }
+
+    public boolean hasCurrentValue() {
+        return currentValue != null && !currentValue.isBlank();
     }
 }

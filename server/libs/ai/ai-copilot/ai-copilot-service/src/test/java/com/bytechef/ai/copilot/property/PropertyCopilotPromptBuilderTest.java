@@ -83,4 +83,42 @@ class PropertyCopilotPromptBuilderTest {
         assertThat(prompt).contains("=");
         assertThat(prompt).contains("trigger_1");
     }
+
+    @Test
+    void testBuildWithoutCurrentValueOmitsTheCurrentValueSection() {
+        PropertyCopilotRequest request = new PropertyCopilotRequest(
+            "greet", PropertyCopilotMode.TEXT, "wf1", "n1", "greeting", "STRING", true, 0);
+
+        String prompt = promptBuilder.build(request, "", "");
+
+        assertThat(prompt).doesNotContain("Current value of the target property");
+    }
+
+    @Test
+    void testBuildExplanationForAValidFormulaAsksWhatItComputes() {
+        PropertyCopilotRequest request = new PropertyCopilotRequest(
+            "", PropertyCopilotMode.FORMULA, "wf1", "n1", "total", "NUMBER", true, 0, "=${trigger_1.total} * 1.2");
+
+        String prompt = promptBuilder.buildExplanation(request, "trigger_1: {\"total\":10}\n", "- round: rounds\n",
+            null);
+
+        assertThat(prompt).contains("Target property: total (type NUMBER)")
+            .contains("Formula:\n=${trigger_1.total} * 1.2")
+            .contains("trigger_1: {\"total\":10}")
+            .contains("- round: rounds")
+            .contains("explain what the formula computes")
+            .doesNotContain("fails with");
+    }
+
+    @Test
+    void testBuildExplanationForABrokenFormulaIncludesTheError() {
+        PropertyCopilotRequest request = new PropertyCopilotRequest(
+            "", PropertyCopilotMode.FORMULA, "wf1", "n1", "total", null, true, 0, "=${trigger_1.total} *");
+
+        String prompt = promptBuilder.buildExplanation(request, "", "", "Unexpected end of expression");
+
+        assertThat(prompt).contains("Target property: total\n")
+            .contains("fails with: Unexpected end of expression")
+            .contains("why it fails, and how to fix it");
+    }
 }
