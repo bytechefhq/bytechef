@@ -80,7 +80,8 @@
     "triggerName": "newWorkflowCall",
     "triggerParameters": {
       "inputSchema": "{\"type\":\"object\",\"properties\":{\"conversationId\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}},\"required\":[\"conversationId\",\"message\"]}"
-    }
+    },
+    "typingIndicatorName": null
   } ],
   "clusterElements": [ {
     "name": "callWorkflow",
