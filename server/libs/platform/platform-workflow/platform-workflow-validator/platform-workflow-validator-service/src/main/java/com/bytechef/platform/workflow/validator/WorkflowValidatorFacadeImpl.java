@@ -167,7 +167,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             new HashMap<>(), errors, warnings);
 
         appendMissingDefinitions(workflow, errors);
-        appendUnknownFunctions(workflow, errors);
+        appendFormulaErrors(workflow, errors);
 
         if (workflowId != null) {
             appendMissingConnections(workflow, workflowId, environmentId, errors);
@@ -330,28 +330,28 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
         }
     }
 
-    private void appendUnknownFunctions(String workflow, StringBuilder errors) {
+    private void appendFormulaErrors(String workflow, StringBuilder errors) {
         try {
             JsonNode workflowJsonNode = JsonUtils.readTree(workflow);
 
-            appendNodesUnknownFunctions(workflowJsonNode.get("triggers"), errors);
-            appendNodesUnknownFunctions(workflowJsonNode.get("tasks"), errors);
+            appendNodesFormulaErrors(workflowJsonNode.get("triggers"), errors);
+            appendNodesFormulaErrors(workflowJsonNode.get("tasks"), errors);
         } catch (Exception e) {
-            log.debug("Failed to check the formula functions of the workflow", e);
+            log.debug("Failed to check the formulas of the workflow", e);
         }
     }
 
-    private void appendNodesUnknownFunctions(@Nullable JsonNode nodesJsonNode, StringBuilder errors) {
+    private void appendNodesFormulaErrors(@Nullable JsonNode nodesJsonNode, StringBuilder errors) {
         if (nodesJsonNode == null || !nodesJsonNode.isArray()) {
             return;
         }
 
         for (JsonNode nodeJsonNode : nodesJsonNode) {
-            appendNodeUnknownFunctions(nodeJsonNode, errors);
+            appendNodeFormulaErrors(nodeJsonNode, errors);
         }
     }
 
-    private void appendNodeUnknownFunctions(JsonNode nodeJsonNode, StringBuilder errors) {
+    private void appendNodeFormulaErrors(JsonNode nodeJsonNode, StringBuilder errors) {
         if (!nodeJsonNode.isObject() || !nodeJsonNode.has("name")) {
             return;
         }
@@ -359,13 +359,13 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
         JsonNode nameJsonNode = nodeJsonNode.get("name");
         JsonNode parametersJsonNode = nodeJsonNode.get("parameters");
 
-        appendUnknownFunctions(parametersJsonNode, "", nameJsonNode.asString(), errors);
+        appendFormulaErrors(parametersJsonNode, "", nameJsonNode.asString(), errors);
 
         WorkflowValidator.forEachNestedTask(
-            parametersJsonNode, nestedTaskJsonNode -> appendNodeUnknownFunctions(nestedTaskJsonNode, errors));
+            parametersJsonNode, nestedTaskJsonNode -> appendNodeFormulaErrors(nestedTaskJsonNode, errors));
     }
 
-    private void appendUnknownFunctions(
+    private void appendFormulaErrors(
         @Nullable JsonNode jsonNode, String propertyPath, String nodeName, StringBuilder errors) {
 
         if (jsonNode == null) {
@@ -380,15 +380,23 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             for (Map.Entry<String, JsonNode> entry : jsonNode.properties()) {
                 String fieldName = entry.getKey();
 
-                appendUnknownFunctions(
+                appendFormulaErrors(
                     entry.getValue(), propertyPath.isEmpty() ? fieldName : propertyPath + "." + fieldName, nodeName,
                     errors);
             }
         } else if (jsonNode.isArray()) {
             for (int index = 0; index < jsonNode.size(); index++) {
-                appendUnknownFunctions(jsonNode.get(index), propertyPath + "[" + index + "]", nodeName, errors);
+                appendFormulaErrors(jsonNode.get(index), propertyPath + "[" + index + "]", nodeName, errors);
             }
         } else if (jsonNode.isString()) {
+            String formulaSyntaxError = evaluator.findFormulaSyntaxError(jsonNode.asString());
+
+            if (formulaSyntaxError != null) {
+                StringUtils.appendWithNewline(
+                    "[" + nodeName + "] " + ValidationErrorUtils.invalidFormula(propertyPath, formulaSyntaxError),
+                    errors);
+            }
+
             List<String> unknownFunctionNames = evaluator.getUnknownFunctionNames(jsonNode.asString());
 
             if (!unknownFunctionNames.isEmpty()) {

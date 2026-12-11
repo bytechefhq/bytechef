@@ -57,6 +57,10 @@ public interface Evaluator {
         return evaluate(map, context);
     }
 
+    default @Nullable String findFormulaSyntaxError(String expression) {
+        return null;
+    }
+
     default List<String> getUnknownFunctionNames(String expression) {
         return List.of();
     }
