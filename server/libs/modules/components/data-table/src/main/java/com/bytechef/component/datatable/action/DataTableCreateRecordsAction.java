@@ -37,6 +37,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -51,23 +52,27 @@ import java.util.Objects;
  */
 public class DataTableCreateRecordsAction {
 
-    private final DataTableService dataTableService;
+    private final DataTableRowFacade dataTableRowFacade;
     private final DataTableRowService dataTableRowService;
+    private final DataTableService dataTableService;
     private final DataTableWorkspaceResolver dataTableWorkspaceResolver;
 
     @SuppressFBWarnings("EI")
     public static ModifiableActionDefinition of(
-        DataTableService dataTableService, DataTableRowService dataTableRowService,
-        DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+        DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
+        DataTableRowService dataTableRowService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
 
-        return new DataTableCreateRecordsAction(dataTableService, dataTableRowService, dataTableWorkspaceResolver)
-            .build();
+        return new DataTableCreateRecordsAction(
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver).build();
     }
 
-    private DataTableCreateRecordsAction(DataTableService dataTableService, DataTableRowService dataTableRowService,
-        DataTableWorkspaceResolver dataTableWorkspaceResolver) {
-        this.dataTableService = dataTableService;
+    private DataTableCreateRecordsAction(
+        DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
+        DataTableRowService dataTableRowService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+
+        this.dataTableRowFacade = dataTableRowFacade;
         this.dataTableRowService = dataTableRowService;
+        this.dataTableService = dataTableService;
         this.dataTableWorkspaceResolver = dataTableWorkspaceResolver;
     }
 
@@ -154,7 +159,7 @@ public class DataTableCreateRecordsAction {
             rowValues.add((Map<String, Object>) map);
         }
 
-        List<DataTableRow> createdDataTableRows = dataTableRowService.insertRows(
+        List<DataTableRow> createdDataTableRows = dataTableRowFacade.insertRows(
             dataTableId, rowValues, Objects.requireNonNull(actionContextAware.getEnvironmentId()));
 
         return DataTableUtils.flattenRows(createdDataTableRows);

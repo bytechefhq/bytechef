@@ -19,6 +19,7 @@ package com.bytechef.platform.data.table.execution.facade;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
 import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -74,6 +76,19 @@ public class DataTableRowFacadeImpl implements DataTableRowFacade {
     }
 
     @Override
+    public List<DataTableRow> insertRows(long dataTableId, List<Map<String, Object>> rowValues, long environmentId) {
+        long estimatedBytes = 0;
+
+        for (Map<String, Object> values : rowValues) {
+            estimatedBytes += getEstimatedRowBytes(values, null);
+        }
+
+        dataTableStorageService.checkLimit(estimatedBytes);
+
+        return dataTableRowService.insertRows(dataTableId, rowValues, environmentId);
+    }
+
+    @Override
     public List<DataTableRow> insertRows(
         long dataTableId, List<NewRow> newRows, CreateStrategy createStrategy, long environmentId) {
 
@@ -109,13 +124,7 @@ public class DataTableRowFacadeImpl implements DataTableRowFacade {
                 throw dataTableStorageLimitExceededException;
             }
 
-            Map<String, Object> currentValues = new HashMap<>();
-
-            for (String columnName : values.keySet()) {
-                currentValues.put(columnName, getValue(currentDataTableRow.values(), columnName));
-            }
-
-            long growthBytes = incomingBytes - getEstimatedValuesBytes(currentValues);
+            long growthBytes = incomingBytes - getEstimatedCurrentValuesBytes(currentDataTableRow, values.keySet());
 
             if (growthBytes > 0) {
                 dataTableStorageService.checkLimit(growthBytes);
@@ -126,10 +135,53 @@ public class DataTableRowFacadeImpl implements DataTableRowFacade {
     }
 
     @Override
+    public List<DataTableRow> updateRows(
+        long dataTableId, DataTableRowConditions conditions, Map<String, Object> values, long environmentId) {
+
+        long matchingRowCount = dataTableRowService.countRows(dataTableId, conditions, environmentId);
+
+        if (matchingRowCount == 0) {
+            return dataTableRowService.updateRows(dataTableId, conditions, values, environmentId);
+        }
+
+        long rowIncomingBytes = getEstimatedValuesBytes(values);
+
+        try {
+            dataTableStorageService.checkLimit(rowIncomingBytes * matchingRowCount);
+        } catch (DataTableStorageLimitExceededException dataTableStorageLimitExceededException) {
+            List<DataTableRow> currentDataTableRows = dataTableRowService.findRows(
+                dataTableId, conditions, List.of(), (int) Math.min(matchingRowCount, Integer.MAX_VALUE), 0,
+                environmentId);
+
+            long growthBytes = 0;
+
+            for (DataTableRow currentDataTableRow : currentDataTableRows) {
+                growthBytes += rowIncomingBytes - getEstimatedCurrentValuesBytes(currentDataTableRow, values.keySet());
+            }
+
+            if (growthBytes > 0) {
+                dataTableStorageService.checkLimit(growthBytes);
+            }
+        }
+
+        return dataTableRowService.updateRows(dataTableId, conditions, values, environmentId);
+    }
+
+    @Override
     public UpsertResult upsertRow(long dataTableId, String externalId, Map<String, Object> values, long environmentId) {
         dataTableStorageService.checkLimit(getEstimatedRowBytes(values, externalId));
 
         return dataTableRowService.upsertRow(dataTableId, externalId, values, environmentId);
+    }
+
+    private static long getEstimatedCurrentValuesBytes(DataTableRow dataTableRow, Set<String> columnNames) {
+        Map<String, Object> currentValues = new HashMap<>();
+
+        for (String columnName : columnNames) {
+            currentValues.put(columnName, getValue(dataTableRow.values(), columnName));
+        }
+
+        return getEstimatedValuesBytes(currentValues);
     }
 
     private static long getEstimatedRowBytes(Map<String, Object> values, @Nullable String externalId) {

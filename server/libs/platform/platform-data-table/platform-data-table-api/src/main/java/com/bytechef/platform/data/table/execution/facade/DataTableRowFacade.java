@@ -18,6 +18,7 @@ package com.bytechef.platform.data.table.execution.facade;
 
 import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
@@ -37,6 +38,8 @@ public interface DataTableRowFacade {
     DataTableRow
         insertRow(long dataTableId, Map<String, Object> values, @Nullable String externalId, long environmentId);
 
+    List<DataTableRow> insertRows(long dataTableId, List<Map<String, Object>> rowValues, long environmentId);
+
     List<DataTableRow> insertRows(
         long dataTableId, List<NewRow> newRows, CreateStrategy createStrategy, long environmentId);
 
@@ -45,6 +48,9 @@ public interface DataTableRowFacade {
     DataTableRow updateRow(
         long dataTableId, long id, Map<String, Object> values, @Nullable ExternalIdPatch externalIdPatch,
         long environmentId);
+
+    List<DataTableRow> updateRows(
+        long dataTableId, DataTableRowConditions conditions, Map<String, Object> values, long environmentId);
 
     UpsertResult upsertRow(long dataTableId, String externalId, Map<String, Object> values, long environmentId);
 }
