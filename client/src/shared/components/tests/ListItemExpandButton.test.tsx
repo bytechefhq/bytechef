@@ -3,11 +3,19 @@ import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {describe, expect, it, vi} from 'vitest';
 
-const renderInRow = ({disabled, onRowClick = vi.fn()}: {disabled?: boolean; onRowClick?: () => void}) =>
+const renderInRow = ({
+    disabled,
+    hidden,
+    onRowClick = vi.fn(),
+}: {
+    disabled?: boolean;
+    hidden?: boolean;
+    onRowClick?: () => void;
+}) =>
     render(
         <Collapsible>
             <div onClick={onRowClick} role="presentation">
-                <ListItemExpandButton disabled={disabled} label="Toggle project" />
+                <ListItemExpandButton disabled={disabled} hidden={hidden} label="Toggle project" />
             </div>
 
             <CollapsibleContent>Project workflows</CollapsibleContent>
@@ -53,5 +61,12 @@ describe('ListItemExpandButton', () => {
         await userEvent.click(expandButton);
 
         expect(screen.queryByText('Project workflows')).not.toBeInTheDocument();
+    });
+
+    it('renders only an empty slot of its size when the list item has nothing to expand', () => {
+        renderInRow({hidden: true});
+
+        expect(screen.queryByRole('button', {name: 'Toggle project'})).not.toBeInTheDocument();
+        expect(screen.getByTestId('list-item-expand-placeholder')).toHaveAttribute('aria-hidden', 'true');
     });
 });

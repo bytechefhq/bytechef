@@ -117,6 +117,8 @@ const AutomationProjectListItem = ({
         [onUpdateTags, project.id]
     );
 
+    const expandable = project.workflowTemplates.length > 0 || project.configurationCount > 0;
+
     const lastPublishedDate = project.lastPublishedDate ? new Date(project.lastPublishedDate) : undefined;
 
     const handleProjectListItemClick = useCallback((event: MouseEvent) => {
@@ -141,11 +143,14 @@ const AutomationProjectListItem = ({
         <>
             <div
                 aria-label={`${project.name}_container`}
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                className={twMerge(
+                    'flex w-full items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover',
+                    expandable && 'cursor-pointer'
+                )}
                 onClick={(event) => handleProjectListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle project" />
+                <ListItemExpandButton hidden={!expandable} label="Toggle project" />
 
                 <div className="flex min-w-0 flex-1 flex-col items-stretch gap-y-2 py-1 group-data-[state='open']:border-none sm:flex-row sm:items-center sm:gap-y-0">
                     <div aria-label={project.name} className="min-w-0 flex-1" data-testid="project-item">
@@ -195,6 +200,7 @@ const AutomationProjectListItem = ({
                             <div className="flex items-center gap-2">
                                 <CollapsibleTrigger
                                     className="group flex items-center text-xs font-semibold text-muted-foreground"
+                                    disabled={!expandable}
                                     ref={workflowsCollapsibleTriggerRef}
                                 >
                                     <div className="mr-1">

@@ -24,17 +24,17 @@ const projectDeployment: ProjectDeployment = {
     environmentId: 0,
     id: 42,
     name: 'My Project Deployment',
-    projectDeploymentWorkflows: [],
+    projectDeploymentWorkflows: [{enabled: true, workflowId: 'workflow-1'}],
     projectId: 7,
     projectVersion: 1,
     tags: [],
 };
 
-const renderItem = () =>
+const renderItem = (renderedProjectDeployment: ProjectDeployment = projectDeployment) =>
     render(
         <TooltipProvider>
             <Collapsible>
-                <ProjectDeploymentListItem projectDeployment={projectDeployment} />
+                <ProjectDeploymentListItem projectDeployment={renderedProjectDeployment} />
             </Collapsible>
         </TooltipProvider>
     );
@@ -53,7 +53,7 @@ const openMenu = async () => {
     await userEvent.keyboard('{ArrowDown}');
 };
 
-const getWorkflowsTrigger = () => screen.getByRole('button', {hidden: true, name: /workflows/});
+const getWorkflowsTrigger = () => screen.getByRole('button', {hidden: true, name: /workflow/});
 
 describe('ProjectDeploymentListItem row click', () => {
     beforeEach(() => {
@@ -87,6 +87,16 @@ describe('ProjectDeploymentListItem row click', () => {
         await openMenu();
 
         await userEvent.click(screen.getByRole('menu'));
+
+        expect(getWorkflowsTrigger()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('should not offer to expand a deployment without workflows, nor expand it on a row click', async () => {
+        renderItem({...projectDeployment, projectDeploymentWorkflows: []});
+
+        expect(screen.queryByRole('button', {name: 'Toggle deployment'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByText('My Project Deployment'));
 
         expect(getWorkflowsTrigger()).toHaveAttribute('aria-expanded', 'false');
     });

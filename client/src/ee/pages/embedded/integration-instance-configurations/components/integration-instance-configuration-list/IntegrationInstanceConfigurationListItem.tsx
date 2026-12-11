@@ -208,7 +208,7 @@ const IntegrationInstanceConfigurationListItem = ({
                 onClick={(event) => handleIntegrationInstanceConfigurationListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton disabled={workflowCount === 0} label="Toggle instance configuration" />
+                <ListItemExpandButton hidden={workflowCount === 0} label="Toggle instance configuration" />
 
                 <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
                     <div className="flex-1">

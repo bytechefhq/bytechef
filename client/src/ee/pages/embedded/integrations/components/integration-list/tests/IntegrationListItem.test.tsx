@@ -352,6 +352,22 @@ describe('IntegrationListItem', () => {
             expect(hoisted.onTabChange).toHaveBeenCalledWith('workflows');
         });
 
+        it('should not offer to expand an integration whose workflows were all removed and that has no configurations', async () => {
+            renderItem({developmentConfigurationCount: 0, integrationWorkflowIds: [], unpublishedChanges: true});
+
+            expect(screen.queryByRole('button', {name: 'Toggle integration'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByText('Mailchimp'));
+
+            expect(hoisted.onTabChange).not.toHaveBeenCalled();
+        });
+
+        it('should offer to expand a connection-only integration, which lists its actions', () => {
+            renderItem({integrationWorkflowIds: [], lastPublishedDate: undefined});
+
+            expect(screen.getByRole('button', {name: 'Toggle integration'})).toBeInTheDocument();
+        });
+
         it('should open the actions tab when a collapsed connection-only row is clicked', async () => {
             renderItem({integrationWorkflowIds: [], lastPublishedDate: undefined});
 

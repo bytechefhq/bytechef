@@ -38,6 +38,7 @@ import {
     UsersIcon,
 } from 'lucide-react';
 import {MouseEvent, Suspense, lazy, useCallback, useRef, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import AutomationProjectConfigurationMoveUsersDialog from './AutomationProjectConfigurationMoveUsersDialog';
 import AutomationProjectConfigurationWorkflowList from './AutomationProjectConfigurationWorkflowList';
@@ -152,13 +153,19 @@ const AutomationProjectConfigurationListItem = ({
     }, []);
 
     return (
-        <Collapsible className={divided ? undefined : 'rounded border border-border/50'} defaultOpen>
+        <Collapsible
+            className={divided ? undefined : 'rounded border border-border/50'}
+            defaultOpen={workflowCount > 0}
+        >
             <div
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                className={twMerge(
+                    'flex w-full items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover',
+                    workflowCount > 0 && 'cursor-pointer'
+                )}
                 onClick={handleConfigurationListItemClick}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle configuration" />
+                <ListItemExpandButton hidden={workflowCount === 0} label="Toggle configuration" />
 
                 <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">

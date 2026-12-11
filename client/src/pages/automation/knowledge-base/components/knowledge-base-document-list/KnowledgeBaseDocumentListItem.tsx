@@ -49,13 +49,16 @@ const KnowledgeBaseDocumentListItem = ({document, remainingTags, tags}: Knowledg
                     <div className="mt-1 flex min-h-6 items-center gap-4">
                         <CollapsibleTrigger
                             className="group flex items-center text-xs font-semibold text-muted-foreground"
+                            disabled={chunkCount === 0}
                             ref={chunksCollapsibleTriggerRef}
                         >
                             <span className="mr-1">
                                 {chunkCount === 1 ? `${chunkCount} chunk` : `${chunkCount} chunks`}
                             </span>
 
-                            <ChevronDownIcon className="size-4 duration-300 group-data-[state=open]:rotate-180" />
+                            {chunkCount > 0 && (
+                                <ChevronDownIcon className="size-4 duration-300 group-data-[state=open]:rotate-180" />
+                            )}
                         </CollapsibleTrigger>
 
                         {document.createdDate && (
