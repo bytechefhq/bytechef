@@ -59,6 +59,8 @@ import org.junit.jupiter.api.Test;
  */
 class WorkflowCallAiAgentToolTest {
 
+    private static final String CALLER_WORKFLOW_ID = "caller-workflow-1";
+
     interface TestAgentContext extends ActionContext, ActionContextAware {
     }
 
@@ -67,14 +69,14 @@ class WorkflowCallAiAgentToolTest {
         CallableAiAgentDataSource callableAgentDataSource = mock(CallableAiAgentDataSource.class);
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
 
-        when(callableAgentDataSource.resolveAgent("agent-uuid-1", false))
+        when(callableAgentDataSource.resolveAgent("agent-uuid-1", CALLER_WORKFLOW_ID, false))
             .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
         when(subflowResolver.resolveSubflow("workflow-uuid-1", "newWorkflowCall", false))
             .thenReturn(new Subflow("wf-99", "newWorkflowCall"));
 
         AtomicReference<ActionContext.Suspend> suspendRef = new AtomicReference<>();
 
-        TestAgentContext agentContext = mock(TestAgentContext.class);
+        TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getSuspend()).thenAnswer(invocation -> suspendRef.get());
 
@@ -126,12 +128,12 @@ class WorkflowCallAiAgentToolTest {
         CallableAiAgentDataSource callableAgentDataSource = mock(CallableAiAgentDataSource.class);
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
 
-        when(callableAgentDataSource.resolveAgent("agent-uuid-1", false))
+        when(callableAgentDataSource.resolveAgent("agent-uuid-1", CALLER_WORKFLOW_ID, false))
             .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
         when(subflowResolver.resolveSubflow("workflow-uuid-1", "newWorkflowCall", false))
             .thenReturn(new Subflow("wf-99", "newWorkflowCall"));
 
-        TestAgentContext agentContext = mock(TestAgentContext.class);
+        TestAgentContext agentContext = mockAgentContext();
 
         AtomicReference<ActionContext.Suspend> suspendRef = new AtomicReference<>();
 
@@ -174,7 +176,7 @@ class WorkflowCallAiAgentToolTest {
         CallableAiAgentDataSource callableAgentDataSource = mock(CallableAiAgentDataSource.class);
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
 
-        TestAgentContext agentContext = mock(TestAgentContext.class);
+        TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getSuspend()).thenReturn(new ActionContext.Suspend(Map.of(), null));
 
@@ -217,10 +219,10 @@ class WorkflowCallAiAgentToolTest {
         CallableAiAgentDataSource callableAgentDataSource = mock(CallableAiAgentDataSource.class);
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
 
-        when(callableAgentDataSource.resolveAgent("missing-agent-uuid", false))
+        when(callableAgentDataSource.resolveAgent("missing-agent-uuid", CALLER_WORKFLOW_ID, false))
             .thenThrow(new IllegalArgumentException("agent has no published version"));
 
-        TestAgentContext agentContext = mock(TestAgentContext.class);
+        TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getSuspend()).thenReturn(null);
 
@@ -254,12 +256,12 @@ class WorkflowCallAiAgentToolTest {
         CallableAiAgentDataSource callableAgentDataSource = mock(CallableAiAgentDataSource.class);
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
 
-        when(callableAgentDataSource.resolveAgent("agent-uuid-1", false))
+        when(callableAgentDataSource.resolveAgent("agent-uuid-1", CALLER_WORKFLOW_ID, false))
             .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
         when(subflowResolver.resolveSubflow("workflow-uuid-1", "newWorkflowCall", false))
             .thenThrow(new IllegalStateException("no callable trigger found"));
 
-        TestAgentContext agentContext = mock(TestAgentContext.class);
+        TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getSuspend()).thenReturn(null);
 
@@ -294,14 +296,14 @@ class WorkflowCallAiAgentToolTest {
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
         SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
 
-        when(callableAgentDataSource.resolveAgent("agent-uuid-1", true))
+        when(callableAgentDataSource.resolveAgent("agent-uuid-1", CALLER_WORKFLOW_ID, true))
             .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
         when(subflowSyncExecutor.execute(
             "workflow-uuid-1", "newWorkflowCall",
             Map.of("attachments", List.of(), "message", "hi", "conversationId", "conv-1"), true, 7L))
                 .thenReturn(Map.of("answer", "done"));
 
-        TestAgentContext agentContext = mock(TestAgentContext.class);
+        TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getJobId()).thenReturn(7L);
 
@@ -328,7 +330,7 @@ class WorkflowCallAiAgentToolTest {
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
         SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
 
-        when(callableAgentDataSource.resolveAgent("agent-uuid-1", false))
+        when(callableAgentDataSource.resolveAgent("agent-uuid-1", CALLER_WORKFLOW_ID, false))
             .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
         when(subflowSyncExecutor.isSyncJob(42L)).thenReturn(true);
         when(subflowSyncExecutor.execute(
@@ -337,7 +339,7 @@ class WorkflowCallAiAgentToolTest {
             eq(false), eq(42L)))
                 .thenReturn(Map.of("answer", "done"));
 
-        TestAgentContext agentContext = mock(TestAgentContext.class);
+        TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getJobId()).thenReturn(42L);
 
@@ -354,6 +356,14 @@ class WorkflowCallAiAgentToolTest {
         assertEquals(Map.of("answer", "done"), result);
         verify(agentContext, never()).suspend(any());
         verify(subflowResolver, never()).resolveSubflow(any(), any(), anyBoolean());
+    }
+
+    private static TestAgentContext mockAgentContext() {
+        TestAgentContext agentContext = mock(TestAgentContext.class);
+
+        when(agentContext.getWorkflowId()).thenReturn(CALLER_WORKFLOW_ID);
+
+        return agentContext;
     }
 
     private static ToolFunction getToolFunction(
