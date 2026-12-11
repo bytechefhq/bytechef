@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.facade;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.atlas.execution.domain.Job;
@@ -84,6 +85,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -898,16 +900,33 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 oldProjectDeploymentWorkflow.setWorkflowId(projectDeploymentWorkflow.getWorkflowId());
 
                 if (projectDeploymentWorkflow.isEnabled()) {
+                    ProjectDeploymentWorkflow disabledProjectDeploymentWorkflow = null;
+
                     if (projectDeployment.isEnabled() && wasEnabled) {
-                        doEnableProjectDeploymentWorkflow(
-                            projectDeployment.getId(), oldWorkflowId, false);
+                        disabledProjectDeploymentWorkflow =
+                            projectDeploymentWorkflowService.getProjectDeploymentWorkflow(
+                                projectDeployment.getId(), oldWorkflowId);
+
+                        disableWorkflowTriggers(disabledProjectDeploymentWorkflow);
+
+                        if (!canKeepRunningJobs(oldWorkflowId, projectDeploymentWorkflow.getWorkflowId())) {
+                            stopRunningJobs(disabledProjectDeploymentWorkflow);
+                        }
                     }
 
                     projectDeploymentWorkflowService.update(oldProjectDeploymentWorkflow);
 
                     if (projectDeployment.isEnabled()) {
-                        doEnableProjectDeploymentWorkflow(
-                            projectDeployment.getId(), projectDeploymentWorkflow.getWorkflowId(), true);
+                        try {
+                            doEnableProjectDeploymentWorkflow(
+                                projectDeployment.getId(), projectDeploymentWorkflow.getWorkflowId(), true);
+                        } catch (RuntimeException runtimeException) {
+                            if (disabledProjectDeploymentWorkflow != null) {
+                                restoreWorkflowTriggers(disabledProjectDeploymentWorkflow, runtimeException);
+                            }
+
+                            throw runtimeException;
+                        }
                     }
                 } else {
                     if (wasEnabled) {
@@ -1111,6 +1130,55 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         return projectDeploymentWorkflow;
     }
 
+    private void restoreWorkflowTriggers(
+        ProjectDeploymentWorkflow projectDeploymentWorkflow, RuntimeException runtimeException) {
+
+        try {
+            enableWorkflowTriggers(projectDeploymentWorkflow);
+        } catch (RuntimeException restoreRuntimeException) {
+            runtimeException.addSuppressed(restoreRuntimeException);
+
+            log.error(
+                "Unable to restore the triggers of workflow id={} in project deployment id={}",
+                projectDeploymentWorkflow.getWorkflowId(), projectDeploymentWorkflow.getProjectDeploymentId(),
+                restoreRuntimeException);
+        }
+    }
+
+    private boolean canKeepRunningJobs(String oldWorkflowId, String workflowId) {
+        if (Objects.equals(oldWorkflowId, workflowId)) {
+            return true;
+        }
+
+        ProjectWorkflow oldProjectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(oldWorkflowId);
+        ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+
+        if (projectWorkflow.getProjectVersion() < oldProjectWorkflow.getProjectVersion()) {
+            return false;
+        }
+
+        Set<WorkflowNodeConnection> workflowNodeConnections = getWorkflowNodeConnections(workflowId);
+
+        return workflowNodeConnections.containsAll(getWorkflowNodeConnections(oldWorkflowId));
+    }
+
+    private Set<WorkflowNodeConnection> getWorkflowNodeConnections(String workflowId) {
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.of(workflow);
+        List<WorkflowTask> workflowTasks = workflow.getTasks(true);
+
+        return Stream.concat(
+            workflowTriggers.stream()
+                .flatMap(workflowTrigger -> CollectionUtils.stream(
+                    componentConnectionFacade.getComponentConnections(workflowTrigger))),
+            workflowTasks.stream()
+                .flatMap(workflowTask -> CollectionUtils.stream(
+                    componentConnectionFacade.getComponentConnections(workflowTask))))
+            .map(WorkflowNodeConnection::of)
+            .collect(Collectors.toSet());
+    }
+
     private void enableWorkflowTriggers(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
         Workflow workflow = workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
 
@@ -1142,7 +1210,15 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
     private void stopRunningJobs(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
         List<Long> principalIds = List.of(projectDeploymentWorkflow.getProjectDeploymentId());
-        List<String> workflowIds = List.of(projectDeploymentWorkflow.getWorkflowId());
+
+        ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(
+            projectDeploymentWorkflow.getWorkflowId());
+
+        List<String> workflowIds = projectWorkflowService
+            .getProjectWorkflows(projectWorkflow.getProjectId(), projectWorkflow.getUuidAsString())
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
 
         int pageNumber = 0;
 
@@ -1384,5 +1460,15 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     private record TriggerDefinitionKey(String name, int version, String operation) {
+    }
+
+    private record WorkflowNodeConnection(
+        String workflowNodeName, String key, String componentName, int componentVersion) {
+
+        private static WorkflowNodeConnection of(ComponentConnection componentConnection) {
+            return new WorkflowNodeConnection(
+                componentConnection.workflowNodeName(), componentConnection.key(), componentConnection.componentName(),
+                componentConnection.componentVersion());
+        }
     }
 }

@@ -47,6 +47,20 @@ public interface ProjectDeploymentWorkflowRepository extends ListCrudRepository<
         findByProjectDeploymentIdAndWorkflowId(long projectDeploymentId, String workflowId);
 
     @Query("""
+            SELECT project_deployment_workflow.* FROM project_deployment_workflow
+            JOIN project_workflow deployed_project_workflow
+                ON deployed_project_workflow.workflow_id = project_deployment_workflow.workflow_id
+            JOIN project_workflow requested_project_workflow
+                ON requested_project_workflow.uuid = deployed_project_workflow.uuid
+                AND requested_project_workflow.project_id = deployed_project_workflow.project_id
+                AND requested_project_workflow.project_version < deployed_project_workflow.project_version
+            WHERE project_deployment_workflow.project_deployment_id = :projectDeploymentId
+            AND requested_project_workflow.workflow_id = :workflowId
+        """)
+    Optional<ProjectDeploymentWorkflow> findByProjectDeploymentIdAndWorkflowUuidOfEarlierWorkflowId(
+        @Param("projectDeploymentId") long projectDeploymentId, @Param("workflowId") String workflowId);
+
+    @Query("""
             SELECT COUNT(*) connectionCount FROM project_deployment_workflow_connection
             WHERE connection_id = :connectionId
         """)
