@@ -113,6 +113,27 @@ class WorkflowNodeOutputFacadeIntTest {
         }
         """;
 
+    private static final String NESTED_DISPATCHERS_WORKFLOW = """
+        {
+            "tasks": [
+                {"name": "action1", "type": "component/v1/action1", "parameters": {}},
+                {"name": "condition1", "type": "condition/v1", "parameters": {
+                    "rawExpression": true,
+                    "expression": "=size(${action1}) > 0",
+                    "caseTrue": [
+                        {"name": "loop1", "type": "loop/v1", "parameters": {
+                            "items": "${action1}",
+                            "iteratee": [
+                                {"name": "action2", "type": "component/v1/action2", "parameters": {}}
+                            ]
+                        }}
+                    ]
+                }},
+                {"name": "action3", "type": "component/v1/action3", "parameters": {}}
+            ]
+        }
+        """;
+
     @Autowired
     private ActionDefinitionFacade actionDefinitionFacade;
 
@@ -586,6 +607,94 @@ class WorkflowNodeOutputFacadeIntTest {
         // action3's predecessors. Without the per-call sample output cache, action3's walk would recompute action2's
         // predecessors and fetch action1 a fourth time.
         verify(actionDefinitionService, times(3)).getActionDefinition("component", 1, "action1");
+    }
+
+    @Test
+    void testDynamicOutputOfANodeBeforeNestedDispatchersRunsOnceForATaskInside() {
+        String workflowId = createWorkflow(NESTED_DISPATCHERS_WORKFLOW);
+
+        stubDynamicAction("action1");
+        stubDispatcherWithDynamicOutput("condition");
+        stubDispatcherWithDynamicOutput("loop");
+
+        when(actionDefinitionFacade.executeOutput(eq("component"), eq(1), eq("action1"), anyMap(), anyMap(),
+            eq(workflowId)))
+                .thenReturn(new OutputResponse(null, List.of(Map.of("email", "a@b.c")), null));
+
+        Map<String, ?> sampleOutputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
+            workflowId, "action2", ENVIRONMENT_ID);
+
+        assertThat(sampleOutputs).containsKey("action1");
+
+        verify(actionDefinitionFacade, times(1)).executeOutput(
+            eq("component"), eq(1), eq("action1"), anyMap(), anyMap(), eq(workflowId));
+    }
+
+    @Test
+    void testDynamicOutputOfANodeBeforeADispatcherRunsOnceWhenTheDispatcherResolvesItsLastTask() {
+        String workflowId = createWorkflow(NESTED_DISPATCHERS_WORKFLOW);
+
+        stubDynamicAction("action1");
+        stubDynamicAction("action3");
+        stubDispatcherWithDynamicOutput("condition");
+        stubDispatcherWithDynamicOutput("loop");
+
+        when(actionDefinitionFacade.executeOutput(eq("component"), eq(1), eq("action1"), anyMap(), anyMap(),
+            eq(workflowId)))
+                .thenReturn(new OutputResponse(null, List.of(Map.of("email", "a@b.c")), null));
+
+        when(taskDispatcherDefinitionService.executeOutput(eq("condition"), eq(1), anyMap()))
+            .thenAnswer(invocation -> {
+                workflowNodeOutputFacade.getWorkflowNodeOutput(workflowId, "loop1", ENVIRONMENT_ID);
+
+                return null;
+            });
+
+        workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(workflowId, "action3", ENVIRONMENT_ID);
+
+        verify(actionDefinitionFacade, times(1)).executeOutput(
+            eq("component"), eq(1), eq("action1"), anyMap(), anyMap(), eq(workflowId));
+    }
+
+    @Test
+    void testFailingDynamicOutputOfANodeBeforeNestedDispatchersRunsOnceAndIsSkipped() {
+        String workflowId = createWorkflow(NESTED_DISPATCHERS_WORKFLOW);
+
+        stubDynamicAction("action1");
+        stubDispatcherWithDynamicOutput("condition");
+        stubDispatcherWithDynamicOutput("loop");
+
+        when(actionDefinitionFacade.executeOutput(eq("component"), eq(1), eq("action1"), anyMap(), anyMap(),
+            eq(workflowId)))
+                .thenThrow(new IllegalStateException("connection refused"));
+
+        Map<String, ?> sampleOutputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
+            workflowId, "action2", ENVIRONMENT_ID);
+
+        assertThat(sampleOutputs).doesNotContainKey("action1");
+
+        verify(actionDefinitionFacade, times(1)).executeOutput(
+            eq("component"), eq(1), eq("action1"), anyMap(), anyMap(), eq(workflowId));
+    }
+
+    @Test
+    void testDynamicOutputIsResolvedAgainOnTheNextRequest() {
+        String workflowId = createWorkflow(tasksDefinition("action1", "action2"));
+
+        stubDynamicAction("action1");
+
+        when(actionDefinitionFacade.executeOutput(eq("component"), eq(1), eq("action1"), anyMap(), anyMap(),
+            eq(workflowId)))
+                .thenReturn(new OutputResponse(null, Map.of("key", "first"), null))
+                .thenReturn(new OutputResponse(null, Map.of("key", "second"), null));
+
+        WorkflowNodeOutputDTO firstWorkflowNodeOutputDTO = workflowNodeOutputFacade.getWorkflowNodeOutput(
+            workflowId, "action1", ENVIRONMENT_ID);
+        WorkflowNodeOutputDTO secondWorkflowNodeOutputDTO = workflowNodeOutputFacade.getWorkflowNodeOutput(
+            workflowId, "action1", ENVIRONMENT_ID);
+
+        assertThat(firstWorkflowNodeOutputDTO.getSampleOutput()).isEqualTo(Map.of("key", "first"));
+        assertThat(secondWorkflowNodeOutputDTO.getSampleOutput()).isEqualTo(Map.of("key", "second"));
     }
 
     @Test
@@ -1212,6 +1321,12 @@ class WorkflowNodeOutputFacadeIntTest {
         when(taskDispatcherDefinitionService.getTaskDispatcherDefinition("loop", 1))
             .thenReturn(taskDispatcherDefinition);
         when(taskDispatcherDefinition.getOutputResponse()).thenReturn(mock(OutputResponse.class));
+    }
+
+    private void stubDispatcherWithDynamicOutput(String dispatcherName) {
+        when(taskDispatcherDefinitionService.getTaskDispatcherDefinition(dispatcherName, 1))
+            .thenReturn(mock(TaskDispatcherDefinition.class));
+        when(taskDispatcherDefinitionService.isDynamicOutputDefined(dispatcherName, 1)).thenReturn(true);
     }
 
     private void stubDynamicAction(String actionName) {
