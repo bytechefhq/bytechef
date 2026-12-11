@@ -103,18 +103,20 @@ const microtaskTick = async (times = 1) => {
 const renderEditor = (props: Partial<React.ComponentProps<typeof PropertyMentionsInput>> = {}) =>
     render(
         <TooltipProvider>
-            <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                <PropertyMentionsInput
-                    controlType="TEXT"
-                    label="Editor"
-                    leadingIcon="📄"
-                    path="parameters.field"
-                    placeholder=""
-                    type="STRING"
-                    value=""
-                    {...props}
-                />
-            </WorkflowEditorProvider>
+            <TooltipProvider>
+                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                    <PropertyMentionsInput
+                        controlType="TEXT"
+                        label="Editor"
+                        leadingIcon="📄"
+                        path="parameters.field"
+                        placeholder=""
+                        type="STRING"
+                        value=""
+                        {...props}
+                    />
+                </WorkflowEditorProvider>
+            </TooltipProvider>
         </TooltipProvider>
     );
 
@@ -177,17 +179,19 @@ describe('PropertyMentionsInputEditor', () => {
     describe('value sync effect', () => {
         it('should update editor content when value prop changes externally', async () => {
             const {rerender} = render(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="SyncEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="initial"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="SyncEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="initial"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -195,17 +199,19 @@ describe('PropertyMentionsInputEditor', () => {
             expect(screen.getByRole('textbox', {name: 'SyncEditor'}).textContent).toBe('initial');
 
             rerender(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="SyncEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="updated"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="SyncEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="updated"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -215,17 +221,19 @@ describe('PropertyMentionsInputEditor', () => {
 
         it('should strip = prefix when value prop changes to an expression', async () => {
             const {rerender} = render(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="ExprEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="plain"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="ExprEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="plain"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -233,17 +241,19 @@ describe('PropertyMentionsInputEditor', () => {
             expect(screen.getByRole('textbox', {name: 'ExprEditor'}).textContent).toBe('plain');
 
             rerender(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="ExprEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="=someExpression"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="ExprEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="=someExpression"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -255,17 +265,19 @@ describe('PropertyMentionsInputEditor', () => {
     describe('focus guard — prevents value overwrite during typing', () => {
         it('should not overwrite editor content with stale value prop while focused', async () => {
             const {rerender} = render(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="FocusGuard"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="initial"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="FocusGuard"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="initial"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -286,17 +298,19 @@ describe('PropertyMentionsInputEditor', () => {
 
             // Simulate server response arriving with the old saved value
             rerender(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="FocusGuard"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="initial"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="FocusGuard"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="initial"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -307,17 +321,19 @@ describe('PropertyMentionsInputEditor', () => {
 
         it('should sync value prop after editor loses focus', async () => {
             const {rerender} = render(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="BlurSync"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="before"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="BlurSync"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="before"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -339,17 +355,19 @@ describe('PropertyMentionsInputEditor', () => {
 
             // Now rerender with a new external value — should sync because editor is blurred
             rerender(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="BlurSync"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="after"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="BlurSync"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="after"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -359,17 +377,19 @@ describe('PropertyMentionsInputEditor', () => {
 
         it('should allow external sync when editor was never focused', async () => {
             const {rerender} = render(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="NoFocus"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="original"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="NoFocus"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="original"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -378,17 +398,19 @@ describe('PropertyMentionsInputEditor', () => {
 
             // Rerender with new value without ever focusing the editor
             rerender(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        label="NoFocus"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="externally updated"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            label="NoFocus"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="externally updated"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -631,18 +653,20 @@ describe('PropertyMentionsInputEditor', () => {
 
         it('should strip = from value when formula mode value changes externally', async () => {
             const {rerender} = render(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        isFormulaMode={true}
-                        label="FormulaEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="=1 + 2"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            isFormulaMode={true}
+                            label="FormulaEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="=1 + 2"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -650,18 +674,20 @@ describe('PropertyMentionsInputEditor', () => {
             expect(screen.getByRole('textbox', {name: 'FormulaEditor'}).textContent).toBe('1 + 2');
 
             rerender(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        isFormulaMode={true}
-                        label="FormulaEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        placeholder=""
-                        type="STRING"
-                        value="=3 + 4"
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            isFormulaMode={true}
+                            label="FormulaEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            placeholder=""
+                            type="STRING"
+                            value="=3 + 4"
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -719,17 +745,19 @@ describe('PropertyMentionsInputEditor', () => {
         // toggling formula mode has to swap it without the editor being rebuilt.
         it('should swap the placeholder when formula mode is switched on', async () => {
             const {container, rerender} = render(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        isFormulaMode={false}
-                        label="FormulaEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        type="STRING"
-                        value=""
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            isFormulaMode={false}
+                            label="FormulaEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            type="STRING"
+                            value=""
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);
@@ -740,17 +768,19 @@ describe('PropertyMentionsInputEditor', () => {
             );
 
             rerender(
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        isFormulaMode={true}
-                        label="FormulaEditor"
-                        leadingIcon="📄"
-                        path="parameters.field"
-                        type="STRING"
-                        value=""
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            isFormulaMode={true}
+                            label="FormulaEditor"
+                            leadingIcon="📄"
+                            path="parameters.field"
+                            type="STRING"
+                            value=""
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
 
             await microtaskTick(2);

@@ -2,6 +2,7 @@ vi.mock('@/pages/platform/workflow-editor/utils/saveProperty', () => ({
     default: vi.fn(),
 }));
 
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {workflowEditorProviderTestValue} from '@/pages/platform/workflow-editor/providers/tests/workflowEditorProviderTestValue';
 import {WorkflowEditorProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
@@ -20,21 +21,23 @@ const Wrapper = ({autoFocus, isFromAi}: {autoFocus?: boolean; isFromAi?: boolean
     const [isFormulaMode, setIsFormulaMode] = useState(false);
 
     return (
-        <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
-            <PropertyMentionsInput
-                autoFocus={autoFocus}
-                controlType="TEXT"
-                isFormulaMode={isFormulaMode}
-                isFromAi={isFromAi}
-                label="Editor"
-                leadingIcon="📄"
-                path="parameters.uri"
-                placeholder="https://example.com/index.html"
-                setIsFormulaMode={setIsFormulaMode}
-                type="STRING"
-                value=""
-            />
-        </WorkflowEditorProvider>
+        <TooltipProvider>
+            <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
+                <PropertyMentionsInput
+                    autoFocus={autoFocus}
+                    controlType="TEXT"
+                    isFormulaMode={isFormulaMode}
+                    isFromAi={isFromAi}
+                    label="Editor"
+                    leadingIcon="📄"
+                    path="parameters.uri"
+                    placeholder="https://example.com/index.html"
+                    setIsFormulaMode={setIsFormulaMode}
+                    type="STRING"
+                    value=""
+                />
+            </WorkflowEditorProvider>
+        </TooltipProvider>
     );
 };
 
@@ -92,22 +95,24 @@ describe('PropertyMentionsInput', () => {
             const [isFormulaMode, setIsFormulaMode] = useState(false);
 
             return (
-                <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
-                    <PropertyMentionsInput
-                        controlType="TEXT"
-                        isFormulaMode={isFormulaMode}
-                        label="Editor"
-                        leadingIcon="📄"
-                        path="parameters.uri"
-                        placeholder=""
-                        ref={(instance) => {
-                            editor = instance;
-                        }}
-                        setIsFormulaMode={setIsFormulaMode}
-                        type="STRING"
-                        value=""
-                    />
-                </WorkflowEditorProvider>
+                <TooltipProvider>
+                    <WorkflowEditorProvider value={workflowEditorProviderTestValue as never}>
+                        <PropertyMentionsInput
+                            controlType="TEXT"
+                            isFormulaMode={isFormulaMode}
+                            label="Editor"
+                            leadingIcon="📄"
+                            path="parameters.uri"
+                            placeholder=""
+                            ref={(instance) => {
+                                editor = instance;
+                            }}
+                            setIsFormulaMode={setIsFormulaMode}
+                            type="STRING"
+                            value=""
+                        />
+                    </WorkflowEditorProvider>
+                </TooltipProvider>
             );
         };
 

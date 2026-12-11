@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle, SheetTrigger} from '@/components/ui/sheet';
 import PropertyMentionsInputEditor from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/PropertyMentionsInputEditor';
 import {
@@ -46,9 +47,15 @@ const PropertyMentionsInputEditorSheet = ({
             }
         }}
     >
-        <SheetTrigger asChild>
-            <Button icon={<MaximizeIcon />} size="iconXs" variant="secondary" />
-        </SheetTrigger>
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <SheetTrigger asChild>
+                    <Button aria-label="Open editor" icon={<MaximizeIcon />} size="iconXs" variant="secondary" />
+                </SheetTrigger>
+            </TooltipTrigger>
+
+            <TooltipContent>Open editor</TooltipContent>
+        </Tooltip>
 
         <SheetContent
             className="top-3 right-4 bottom-4 flex h-auto w-11/12 flex-col gap-0 rounded-md bg-surface-neutral-secondary p-0 sm:max-w-(--breakpoint-md)"

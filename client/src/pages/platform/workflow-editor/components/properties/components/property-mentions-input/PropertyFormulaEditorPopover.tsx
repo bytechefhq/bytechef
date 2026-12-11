@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import PropertyCopilotButton from '@/pages/platform/workflow-editor/components/properties/components/property-copilot/PropertyCopilotButton';
 import ExpressionHelpNote from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/ExpressionHelpNote';
@@ -154,23 +155,27 @@ const PropertyFormulaEditorPopover = ({
 
     return (
         <Popover onOpenChange={handleOpenChange} open={open}>
-            <PopoverTrigger asChild>
-                <Button
-                    aria-label="Open formula editor"
-                    className="-my-0.5"
-                    icon={<MaximizeIcon />}
-                    size="iconXs"
-                    title="Open formula editor"
-                    variant="secondary"
-                />
-            </PopoverTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                        <Button
+                            aria-label="Open formula editor"
+                            className="-my-0.5"
+                            icon={<MaximizeIcon />}
+                            size="iconXs"
+                            variant="secondary"
+                        />
+                    </PopoverTrigger>
+                </TooltipTrigger>
+
+                <TooltipContent>Open formula editor</TooltipContent>
+            </Tooltip>
 
             <PopoverAnchor className="pointer-events-none absolute inset-0" ref={anchorRef} />
 
             <PopoverContent
                 align="start"
-                alignOffset={-12}
-                className="flex w-[calc(var(--radix-popover-trigger-width)+1.5rem)] min-w-80 flex-col gap-2 p-3"
+                className="flex w-[var(--radix-popover-trigger-width)] min-w-80 flex-col gap-2 p-3"
                 onEscapeKeyDown={handleEscapeKeyDown}
                 onFocusOutside={keepOpenForDataPillPanel}
                 onOpenAutoFocus={(event) => event.preventDefault()}
