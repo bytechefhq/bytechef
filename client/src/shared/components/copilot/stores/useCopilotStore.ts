@@ -51,7 +51,6 @@ export interface ScriptCodeEditorCopilotParametersI {
 
 export interface IntentCopilotParametersI {
     intent: string;
-    skillId?: string;
 }
 
 export interface WorkflowCodeEditorCopilotParametersI {
@@ -123,6 +122,9 @@ interface CopilotStateI {
     pendingPrompt: string | undefined;
     setPendingPrompt: (pendingPrompt: string | undefined) => void;
     takePendingPrompt: () => string | undefined;
+
+    keepConversationOnNavigation: boolean;
+    setKeepConversationOnNavigation: (keepConversationOnNavigation: boolean) => void;
 
     setWorkflowExecutionError: (
         workflowExecutionError:
@@ -198,6 +200,9 @@ export const useCopilotStore = create<CopilotStateI>()(
 
             return pendingPrompt;
         },
+
+        keepConversationOnNavigation: false,
+        setKeepConversationOnNavigation: (keepConversationOnNavigation) => set({keepConversationOnNavigation}),
 
         setWorkflowExecutionError: (error) =>
             set((state) => {

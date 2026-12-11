@@ -135,6 +135,14 @@ export const CopilotPanelContent = ({className, headerClassName, onClose, source
 
         previousPathnameRef.current = location.pathname;
 
+        const {keepConversationOnNavigation, setKeepConversationOnNavigation} = useCopilotStore.getState();
+
+        if (keepConversationOnNavigation) {
+            setKeepConversationOnNavigation(false);
+
+            return;
+        }
+
         generateConversationId();
         resetMessages();
 

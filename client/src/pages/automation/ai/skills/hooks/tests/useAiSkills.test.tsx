@@ -1,6 +1,7 @@
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import useCopilotStateContributorRegistry from '@/shared/components/copilot/stores/useCopilotStateContributorRegistry';
-import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import useCopilotToolResultHandlerRegistry from '@/shared/components/copilot/stores/useCopilotToolResultHandlerRegistry';
 import {createTestQueryClientWrapper, renderHook, resetAll} from '@/shared/util/test-utils';
 import {ReactNode} from 'react';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
@@ -157,5 +158,48 @@ describe('useAiSkills', () => {
         unmount();
 
         expect(useCopilotStateContributorRegistry.getState().contributors).toHaveLength(0);
+    });
+
+    describe('when the Skills Copilot creates a skill', () => {
+        beforeEach(() => {
+            useCopilotStore.setState({
+                context: {mode: MODE.BUILD, parameters: {intent: 'create_skill'}, source: Source.SKILLS},
+                keepConversationOnNavigation: false,
+            });
+        });
+
+        afterEach(() => {
+            useCopilotStore.setState({keepConversationOnNavigation: false});
+        });
+
+        it('opens the created skill and keeps the conversation across the navigation', () => {
+            renderAiSkills();
+
+            useCopilotToolResultHandlerRegistry.getState().runFor('createAiSkill', JSON.stringify({id: 1060}));
+
+            expect(navigateMock).toHaveBeenCalledWith(`${LIST_PATH}/1060`);
+            expect(useCopilotStore.getState().keepConversationOnNavigation).toBe(true);
+        });
+
+        it('stays put when the tool reports an error', () => {
+            renderAiSkills();
+
+            useCopilotToolResultHandlerRegistry
+                .getState()
+                .runFor('createAiSkill', JSON.stringify({error: 'A skill with this name already exists'}));
+
+            expect(navigateMock).not.toHaveBeenCalled();
+            expect(useCopilotStore.getState().keepConversationOnNavigation).toBe(false);
+        });
+
+        it('ignores a skill created by another Copilot surface', () => {
+            useCopilotStore.setState({context: {mode: MODE.BUILD, parameters: {}, source: Source.MCP_SERVER}});
+
+            renderAiSkills();
+
+            useCopilotToolResultHandlerRegistry.getState().runFor('createAiSkill', JSON.stringify({id: 1060}));
+
+            expect(navigateMock).not.toHaveBeenCalled();
+        });
     });
 });

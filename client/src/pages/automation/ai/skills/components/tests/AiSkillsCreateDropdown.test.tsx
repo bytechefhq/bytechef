@@ -8,10 +8,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import AiSkillsCreateDropdown from '../AiSkillsCreateDropdown';
 
 vi.mock('@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog', () => ({
-    default: ({onCreated}: {onCreated: (id: string, prompt: string) => void}) => (
+    default: ({onSubmit}: {onSubmit: (prompt: string) => void}) => (
         <button
-            data-testid="create-with-ai-created"
-            onClick={() => onCreated('42', 'Summarize support tickets')}
+            data-testid="create-with-ai-submit"
+            onClick={() => onSubmit('Summarize support tickets')}
             type="button"
         />
     ),
@@ -128,26 +128,26 @@ describe('AiSkillsCreateDropdown', () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    it('opens the skill created with AI and hands its prompt to Copilot', () => {
+    it('hands the Create With AI prompt to Copilot without saving a skill itself', () => {
         useCopilotStore.setState({messages: [{content: 'old', role: 'user'}]});
 
         renderComponent();
 
-        screen.getByTestId('create-with-ai-created').click();
+        screen.getByTestId('create-with-ai-submit').click();
 
         const {context, messages, pendingPrompt} = useCopilotStore.getState();
 
-        expect(navigateMock).toHaveBeenCalledWith('/settings/ai/skills/42');
+        expect(navigateMock).not.toHaveBeenCalled();
         expect(context).toEqual({
             mode: MODE.BUILD,
-            parameters: {intent: 'create_skill', skillId: '42'},
+            parameters: {intent: 'create_skill'},
             source: Source.SKILLS,
         });
         expect(messages).toEqual([]);
         expect(pendingPrompt).toBe('Summarize support tickets');
         expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
 
-        useCopilotStore.setState({pendingPrompt: undefined});
+        useCopilotStore.setState({globalPanelConversationToken: null, pendingPrompt: undefined});
         useCopilotPanelStore.getState().setCopilotPanelOpen(false);
     });
 

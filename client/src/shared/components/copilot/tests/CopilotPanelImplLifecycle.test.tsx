@@ -216,6 +216,21 @@ describe('CopilotPanelImpl', () => {
         expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
     });
 
+    it('keeps the conversation and the global panel once when asked to before the route changes', async () => {
+        const user = userEvent.setup();
+
+        useCopilotStore.setState({keepConversationOnNavigation: true});
+
+        renderInRouter(<CopilotPanelContent />);
+
+        await user.click(screen.getByRole('button', {name: 'go /other'}));
+
+        expect(useCopilotStore.getState().messages).not.toHaveLength(0);
+        expect(useCopilotStore.getState().conversationId).toBe('conversation-1');
+        expect(useCopilotStore.getState().keepConversationOnNavigation).toBe(false);
+        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
+    });
+
     it('keeps a panel that has its own onClose open when the route changes', async () => {
         const user = userEvent.setup();
 

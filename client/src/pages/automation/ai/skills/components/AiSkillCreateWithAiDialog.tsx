@@ -10,26 +10,32 @@ import {
 } from '@/components/Dialog';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import useAiSkillCreateWithAiForm from '@/pages/automation/ai/skills/hooks/useAiSkillCreateWithAiForm';
 import {SparklesIcon} from 'lucide-react';
-import {KeyboardEvent} from 'react';
+import {KeyboardEvent, useState} from 'react';
 
 interface AiSkillCreateWithAiDialogProps {
-    onCreated: (createdSkillId: string, prompt: string) => void;
     onOpenChange: (open: boolean) => void;
+    onSubmit: (prompt: string) => void;
     open: boolean;
 }
 
-const AiSkillCreateWithAiDialog = ({onCreated, onOpenChange, open}: AiSkillCreateWithAiDialogProps) => {
-    const {canCreate, handleCreate, isPending, prompt, setPrompt} = useAiSkillCreateWithAiForm({
-        onSuccess: (createdSkillId, submittedPrompt) => {
-            onOpenChange(false);
-            onCreated(createdSkillId, submittedPrompt);
-        },
-    });
+const AiSkillCreateWithAiDialog = ({onOpenChange, onSubmit, open}: AiSkillCreateWithAiDialogProps) => {
+    const [prompt, setPrompt] = useState('');
+
+    const trimmedPrompt = prompt.trim();
+
+    const handleCreate = () => {
+        if (!trimmedPrompt) {
+            return;
+        }
+
+        setPrompt('');
+        onOpenChange(false);
+        onSubmit(trimmedPrompt);
+    };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canCreate) {
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
 
             handleCreate();
@@ -41,7 +47,7 @@ const AiSkillCreateWithAiDialog = ({onCreated, onOpenChange, open}: AiSkillCreat
             <DialogContent size="md">
                 <DialogMain>
                     <DialogHeader
-                        description="Describe what the skill should do. Copilot builds it and stays open so you can keep refining it."
+                        description="Describe what the skill should do. Copilot creates it, opens it, and stays open so you can keep refining it."
                         icon={<SparklesIcon />}
                         title="Create Skill With AI"
                     />
@@ -65,11 +71,7 @@ const AiSkillCreateWithAiDialog = ({onCreated, onOpenChange, open}: AiSkillCreat
                     <DialogFooter>
                         <DialogCancelButton />
 
-                        <Button
-                            disabled={!canCreate}
-                            label={isPending ? 'Creating...' : 'Create'}
-                            onClick={handleCreate}
-                        />
+                        <Button disabled={!trimmedPrompt} label="Create" onClick={handleCreate} />
                     </DialogFooter>
                 </DialogMain>
             </DialogContent>
