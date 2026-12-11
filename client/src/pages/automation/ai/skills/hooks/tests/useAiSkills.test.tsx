@@ -163,7 +163,7 @@ describe('useAiSkills', () => {
     describe('when the Skills Copilot creates a skill', () => {
         beforeEach(() => {
             useCopilotStore.setState({
-                context: {mode: MODE.BUILD, parameters: {intent: 'create_skill'}, source: Source.SKILLS},
+                context: {mode: MODE.BUILD, parameters: {}, source: Source.SKILLS},
                 keepConversationOnNavigation: false,
             });
         });
