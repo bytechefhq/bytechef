@@ -38,12 +38,17 @@
     }
 
     .tiptap {
+        @apply flow-root;
+
         /* placeholder */
         p.is-editor-empty:first-child::before {
             @apply content-[attr(data-placeholder)];
             @apply text-foreground/40;
-            @apply absolute;
-            @apply h-0;
+            @apply float-left;
+            @apply -mr-[100%];
+            @apply w-full;
+            @apply break-normal;
+            @apply [overflow-wrap:anywhere];
             @apply pointer-events-none;
         }
     }
