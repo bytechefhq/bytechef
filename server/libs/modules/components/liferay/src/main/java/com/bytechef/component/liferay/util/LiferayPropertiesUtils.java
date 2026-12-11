@@ -30,15 +30,19 @@ import static com.bytechef.component.liferay.constant.LiferayConstants.PATH;
 import static com.bytechef.component.liferay.constant.LiferayConstants.QUERY;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ComponentDsl.ModifiableArrayProperty;
+import com.bytechef.component.definition.ComponentDsl.ModifiableObjectProperty;
 import com.bytechef.component.definition.ComponentDsl.ModifiableValueProperty;
 import com.bytechef.component.definition.Context.Http.ResponseType;
 import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.TypeReference;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * @author Marija Horvat
@@ -62,66 +66,27 @@ public class LiferayPropertiesUtils {
 
         List<Map<String, Object>> result = new ArrayList<>();
 
-        if (schema.containsKey("$ref")) {
-            String ref = (String) schema.get("$ref");
+        Map<?, ?> resolvedSchema = resolveSchema(schema, specification, new HashSet<>());
 
-            String component = ref.replace("#/components/schemas/", "");
-
-            if (specification.get("components") instanceof Map<?, ?> components &&
-                components.get("schemas") instanceof Map<?, ?> schemas &&
-                schemas.get(component) instanceof Map<?, ?> referencedSchema) {
-
-                return extractPropertiesFromSchema(referencedSchema, specification);
-            }
-        }
-
-        if (!(schema.get("properties") instanceof Map<?, ?> props)) {
+        if (!(resolvedSchema.get("properties") instanceof Map<?, ?> schemaProperties)) {
             return result;
         }
 
-        for (Map.Entry<?, ?> entry : props.entrySet()) {
-            String key = String.valueOf(entry.getKey());
-            Object value = entry.getValue();
+        List<?> requiredNames = resolvedSchema.get("required") instanceof List<?> list ? list : List.of();
 
-            if (!(value instanceof Map<?, ?> propertySchema)) {
+        for (Map.Entry<?, ?> entry : schemaProperties.entrySet()) {
+            String name = String.valueOf(entry.getKey());
+
+            if (!(entry.getValue() instanceof Map<?, ?> propertySchema) || isReadOnly(propertySchema)) {
                 continue;
-            }
-
-            Object readOnly = propertySchema.get("readOnly");
-
-            if (Boolean.TRUE.equals(readOnly)) {
-                continue;
-            }
-
-            String type = (String) propertySchema.get("type");
-
-            if ("object".equals(type) && propertySchema.containsKey("properties")) {
-                result.addAll(extractPropertiesFromSchema(propertySchema, specification));
-
-                continue;
-            }
-
-            if (propertySchema.containsKey("$ref")) {
-                String ref = (String) propertySchema.get("$ref");
-
-                String component = ref.replace("#/components/schemas/", "");
-
-                if (specification.get("components") instanceof Map<?, ?> components &&
-                    components.get("schemas") instanceof Map<?, ?> schemas &&
-                    schemas.get(component) instanceof Map<?, ?> nestedSchema) {
-
-                    result.addAll(extractPropertiesFromSchema(nestedSchema, specification));
-
-                    continue;
-                }
             }
 
             Map<String, Object> field = new HashMap<>();
 
-            field.put("name", key);
-            field.put("schema", Map.of("type", type != null ? type : "string"));
-            field.put("in", "body");
-            field.put("required", true);
+            field.put("name", name);
+            field.put("schema", propertySchema);
+            field.put("in", BODY);
+            field.put("required", requiredNames.contains(name));
 
             result.add(field);
         }
@@ -130,8 +95,8 @@ public class LiferayPropertiesUtils {
     }
 
     private static ModifiableValueProperty<?, ?> createProperty(
-        Map<String, ?> parameterMap, List<String> bodyParameters, List<String> headerParameters,
-        List<String> pathParameters, List<String> queryParameters) {
+        Map<String, ?> parameterMap, Map<String, ?> specification, List<String> bodyParameters,
+        List<String> headerParameters, List<String> pathParameters, List<String> queryParameters) {
 
         String in = (String) parameterMap.get("in");
         String name = (String) parameterMap.get("name");
@@ -148,44 +113,135 @@ public class LiferayPropertiesUtils {
             default -> throw new IllegalArgumentException("Unknown parameter type: " + in);
         }
 
-        Object schemaObj = parameterMap.get("schema");
-
-        if (!(schemaObj instanceof Map<?, ?> schema)) {
+        if (!(parameterMap.get("schema") instanceof Map<?, ?> schema)) {
             return null;
         }
 
-        String type = (String) schema.get("type");
+        ModifiableValueProperty<?, ?> property = createSchemaProperty(name, schema, specification, new HashSet<>());
+
+        if (property == null) {
+            return null;
+        }
+
+        return property.required(Boolean.TRUE.equals(parameterMap.get("required")));
+    }
+
+    /**
+     * Converts an OpenAPI schema to a property, keeping the structure of the schema: an object schema becomes an object
+     * property with its own nested properties, so its value is sent as a nested JSON object (for example a picklist
+     * field as <code>"tipMjesta": {"key": "value"}</code>).
+     *
+     * @param name               the property name, or {@code null} for the items of an array
+     * @param schema             the schema of the property, possibly a <code>$ref</code>
+     * @param specification      the OpenAPI specification the references are resolved against
+     * @param resolvedReferences the references resolved on the way to this schema; a schema that refers back to one of
+     *                           them is not expanded again
+     * @return the property, or {@code null} for a type that is not supported
+     */
+    private static ModifiableValueProperty<?, ?> createSchemaProperty(
+        String name, Map<?, ?> schema, Map<String, ?> specification, Set<String> resolvedReferences) {
+
+        Set<String> references = new HashSet<>(resolvedReferences);
+
+        Map<?, ?> resolvedSchema = resolveSchema(schema, specification, references);
+
+        String type = (String) resolvedSchema.get("type");
 
         if (type == null) {
-            return null;
+            type = resolvedSchema.containsKey("properties") || resolvedSchema.containsKey("$ref")
+                ? "object" : "string";
         }
 
-        boolean required = parameterMap.get("required") != null;
-
-        return switch (type) {
-            case "boolean" -> bool(name)
-                .label(name)
-                .required(required);
-            case "string" -> string(name)
-                .label(name)
-                .required(required);
-            case "number" -> number(name)
-                .label(name)
-                .required(required);
-            case "integer" -> integer(name)
-                .label(name)
-                .required(required);
-            case "object" -> object(name)
-                .label(name)
-                .required(required);
-            case "array" -> array(name)
-                .label(name)
-                .items(
-                    string()
-                        .options())
-                .required(required);
+        ModifiableValueProperty<?, ?> property = switch (type) {
+            case "boolean" -> name == null ? bool() : bool(name);
+            case "string" -> name == null ? string() : string(name);
+            case "number" -> name == null ? number() : number(name);
+            case "integer" -> name == null ? integer() : integer(name);
+            case "object" -> createObjectProperty(name, resolvedSchema, specification, references);
+            case "array" -> createArrayProperty(name, resolvedSchema, specification, references);
             default -> null;
         };
+
+        if (property != null && name != null) {
+            property.label(name);
+        }
+
+        return property;
+    }
+
+    private static ModifiableArrayProperty createArrayProperty(
+        String name, Map<?, ?> schema, Map<String, ?> specification, Set<String> resolvedReferences) {
+
+        ModifiableArrayProperty arrayProperty = name == null ? array() : array(name);
+
+        ModifiableValueProperty<?, ?> itemProperty = null;
+
+        if (schema.get("items") instanceof Map<?, ?> itemsSchema) {
+            itemProperty = createSchemaProperty(null, itemsSchema, specification, resolvedReferences);
+        }
+
+        return arrayProperty.items(itemProperty == null ? string() : itemProperty);
+    }
+
+    private static ModifiableObjectProperty createObjectProperty(
+        String name, Map<?, ?> schema, Map<String, ?> specification, Set<String> resolvedReferences) {
+
+        ModifiableObjectProperty objectProperty = name == null ? object() : object(name);
+
+        if (!(schema.get("properties") instanceof Map<?, ?> schemaProperties)) {
+            return objectProperty;
+        }
+
+        List<?> requiredNames = schema.get("required") instanceof List<?> list ? list : List.of();
+        List<ModifiableValueProperty<?, ?>> nestedProperties = new ArrayList<>();
+
+        for (Map.Entry<?, ?> entry : schemaProperties.entrySet()) {
+            String nestedName = String.valueOf(entry.getKey());
+
+            if (!(entry.getValue() instanceof Map<?, ?> nestedSchema) || isReadOnly(nestedSchema)) {
+                continue;
+            }
+
+            ModifiableValueProperty<?, ?> nestedProperty = createSchemaProperty(
+                nestedName, nestedSchema, specification, resolvedReferences);
+
+            if (nestedProperty != null) {
+                nestedProperties.add(nestedProperty.required(requiredNames.contains(nestedName)));
+            }
+        }
+
+        return objectProperty.properties(nestedProperties);
+    }
+
+    private static boolean isReadOnly(Map<?, ?> schema) {
+        return Boolean.TRUE.equals(schema.get("readOnly"));
+    }
+
+    /**
+     * Follows a <code>$ref</code> to the schema it names. A reference that is missing from the specification, or that
+     * was already resolved on the way to this schema (a schema that contains itself), is returned as it is, so the
+     * caller treats it as an object without known properties instead of expanding it forever.
+     */
+    private static Map<?, ?> resolveSchema(
+        Map<?, ?> schema, Map<String, ?> specification, Set<String> resolvedReferences) {
+
+        Map<?, ?> resolvedSchema = schema;
+
+        while (resolvedSchema.get("$ref") instanceof String reference) {
+            String schemaName = reference.replace("#/components/schemas/", "");
+
+            if (!resolvedReferences.add(schemaName) ||
+                !(specification.get("components") instanceof Map<?, ?> components) ||
+                !(components.get("schemas") instanceof Map<?, ?> schemas) ||
+                !(schemas.get(schemaName) instanceof Map<?, ?> referencedSchema)) {
+
+                break;
+            }
+
+            resolvedSchema = referencedSchema;
+        }
+
+        return resolvedSchema;
     }
 
     private static ModifiableValueProperty<?, ?> createHiddenProperty(
@@ -274,7 +330,7 @@ public class LiferayPropertiesUtils {
 
         List<Property.ValueProperty<?>> properties = new ArrayList<>(parameters.stream()
             .map(parameterMap -> createProperty(
-                parameterMap, bodyParameters, headerParameters, pathParameters, queryParameters))
+                parameterMap, body, bodyParameters, headerParameters, pathParameters, queryParameters))
             .filter(Objects::nonNull)
             .toList());
 

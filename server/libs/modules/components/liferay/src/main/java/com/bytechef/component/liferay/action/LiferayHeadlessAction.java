@@ -185,8 +185,8 @@ public class LiferayHeadlessAction {
             return Body.of((List<?>) properties.get(BODY));
         }
 
-        if (parameterNames == null) {
-            return Body.of();
+        if (parameterNames == null || parameterNames.isEmpty()) {
+            return null;
         }
 
         return Body.of(parameterNames
