@@ -5,6 +5,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
+import AiSkillCreateWithAiDialog from '@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog';
 import AiSkillUploadDialog from '@/pages/automation/ai/skills/components/AiSkillUploadDialog';
 import AiSkillWriteDialog from '@/pages/automation/ai/skills/components/AiSkillWriteDialog';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
@@ -20,6 +21,7 @@ interface AiSkillsCreateDropdownProps {
 }
 
 const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => {
+    const [showCreateWithAiDialog, setShowCreateWithAiDialog] = useState(false);
     const [showUploadDialog, setShowUploadDialog] = useState(false);
     const [showWriteDialog, setShowWriteDialog] = useState(false);
 
@@ -34,17 +36,21 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
         }
     };
 
-    const handleCreateWithAi = () => {
-        const {generateConversationId, resetMessages, setContext} = useCopilotStore.getState();
+    const handleCreatedWithAi = (createdSkillId: string, prompt: string) => {
+        const {generateConversationId, resetMessages, setContext, setPendingPrompt} = useCopilotStore.getState();
 
         resetMessages();
         generateConversationId();
 
         setContext({
             mode: MODE.BUILD,
-            parameters: {intent: 'create_skill'},
+            parameters: {intent: 'create_skill', skillId: createdSkillId},
             source: Source.SKILLS,
         });
+
+        setPendingPrompt(prompt);
+
+        void navigate(`${AI_SKILLS_SETTINGS_PATH}/${createdSkillId}`);
 
         setCopilotPanelOpen(true);
     };
@@ -65,7 +71,7 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
                     {copilotEnabled && (
                         <DropdownMenuItem
                             className="flex flex-col items-start gap-0.5 p-3"
-                            onClick={handleCreateWithAi}
+                            onClick={() => setShowCreateWithAiDialog(true)}
                         >
                             <div className="flex items-center gap-2 font-medium">
                                 <SparklesIcon className="size-4" />
@@ -73,7 +79,7 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
                             </div>
 
                             <span className="ml-6 text-xs text-content-neutral-secondary">
-                                Let AI generate a skill for you.
+                                Describe the skill and let Copilot build it.
                             </span>
                         </DropdownMenuItem>
                     )}
@@ -107,6 +113,12 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
+
+            <AiSkillCreateWithAiDialog
+                onCreated={handleCreatedWithAi}
+                onOpenChange={setShowCreateWithAiDialog}
+                open={showCreateWithAiDialog}
+            />
 
             <AiSkillUploadDialog onCreated={handleCreated} onOpenChange={setShowUploadDialog} open={showUploadDialog} />
 

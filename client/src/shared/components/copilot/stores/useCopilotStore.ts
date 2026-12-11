@@ -51,6 +51,7 @@ export interface ScriptCodeEditorCopilotParametersI {
 
 export interface IntentCopilotParametersI {
     intent: string;
+    skillId?: string;
 }
 
 export interface WorkflowCodeEditorCopilotParametersI {
@@ -119,6 +120,10 @@ interface CopilotStateI {
     composerPlaceholder: string | undefined;
     setComposerPlaceholder: (composerPlaceholder: string | undefined) => void;
 
+    pendingPrompt: string | undefined;
+    setPendingPrompt: (pendingPrompt: string | undefined) => void;
+    takePendingPrompt: () => string | undefined;
+
     setWorkflowExecutionError: (
         workflowExecutionError:
             | {
@@ -151,7 +156,7 @@ interface CopilotStateI {
 }
 
 export const useCopilotStore = create<CopilotStateI>()(
-    devtools((set) => ({
+    devtools((set, get) => ({
         conversationId: generateRandomId(),
         generateConversationId: () => {
             // New conversation = reset the picker too. The picker is "per conversation" by design, so a
@@ -181,6 +186,18 @@ export const useCopilotStore = create<CopilotStateI>()(
 
         composerPlaceholder: undefined,
         setComposerPlaceholder: (composerPlaceholder) => set({composerPlaceholder}),
+
+        pendingPrompt: undefined,
+        setPendingPrompt: (pendingPrompt) => set({pendingPrompt}),
+        takePendingPrompt: () => {
+            const {pendingPrompt} = get();
+
+            if (pendingPrompt !== undefined) {
+                set({pendingPrompt: undefined});
+            }
+
+            return pendingPrompt;
+        },
 
         setWorkflowExecutionError: (error) =>
             set((state) => {

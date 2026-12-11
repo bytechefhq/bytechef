@@ -54,6 +54,7 @@ export function CopilotRuntimeProvider({
         conversationId,
         editUserMessage,
         messages,
+        pendingPrompt,
         selectedLlmModel,
         selectedLlmProvider,
     } = useCopilotStore(
@@ -64,6 +65,7 @@ export function CopilotRuntimeProvider({
             conversationId: state.conversationId,
             editUserMessage: state.editUserMessage,
             messages: state.messages,
+            pendingPrompt: state.pendingPrompt,
             selectedLlmModel: state.selectedLlmModel,
             selectedLlmProvider: state.selectedLlmProvider,
         }))
@@ -253,8 +255,10 @@ export function CopilotRuntimeProvider({
             return;
         }
 
-        const input = message.content[0].text;
+        await sendUserMessage(message.content[0].text);
+    };
 
+    const sendUserMessage = async (input: string) => {
         try {
             addMessage({content: input, id: getRandomId(), role: 'user'});
 
@@ -358,6 +362,19 @@ export function CopilotRuntimeProvider({
             }
         };
     }, [agent]);
+
+    useEffect(() => {
+        if (!agent || isRunning || pendingPrompt === undefined || sourceKey !== context?.source) {
+            return;
+        }
+
+        const prompt = useCopilotStore.getState().takePendingPrompt();
+
+        if (prompt) {
+            void sendUserMessage(prompt);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [agent, context?.source, isRunning, pendingPrompt, sourceKey]);
 
     return (
         <AssistantRuntimeProvider config={AuiConfig({suggestions: Suggestions(suggestions ?? [])})} runtime={runtime}>

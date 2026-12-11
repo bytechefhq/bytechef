@@ -266,4 +266,18 @@ describe('useCopilotStore', () => {
             expect(useCopilotStore.getState().globalPanelConversationToken).toBeNull();
         });
     });
+
+    describe('pendingPrompt', () => {
+        afterEach(() => {
+            useCopilotStore.setState({pendingPrompt: undefined});
+        });
+
+        it('hands the pending prompt out once and then clears it', () => {
+            useCopilotStore.getState().setPendingPrompt('Summarize support tickets');
+
+            expect(useCopilotStore.getState().takePendingPrompt()).toBe('Summarize support tickets');
+            expect(useCopilotStore.getState().takePendingPrompt()).toBeUndefined();
+            expect(useCopilotStore.getState().pendingPrompt).toBeUndefined();
+        });
+    });
 });
