@@ -4,6 +4,7 @@ import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/s
 import {VALUE_PROPERTY_CONTROL_TYPES} from '@/shared/constants';
 import {ControlType, ObjectProperty, PropertyType} from '@/shared/middleware/platform/configuration';
 import {ArrayPropertyType, NodeDataType, PropertyAllType} from '@/shared/types';
+import {generateUuid} from '@/shared/util/random-utils';
 import {Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState} from 'react';
 
 import useWorkflowDataStore from '../../../stores/useWorkflowDataStore';
@@ -167,7 +168,7 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
                 controlType,
                 custom: true,
                 expressionEnabled: matchingItem?.expressionEnabled ?? true,
-                key: crypto.randomUUID(),
+                key: generateUuid(),
                 label: `${matchingItem?.label ?? 'Item'} ${arrayItems.length.toString()}`,
                 name: `${matchingItem?.label ?? name}__${arrayItems.length.toString()}`,
                 path: newItemPath,
@@ -324,7 +325,7 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
 
                         return {
                             ...parameterItemWithType,
-                            key: parameterItemWithType.key ?? crypto.randomUUID(),
+                            key: parameterItemWithType.key ?? generateUuid(),
                         };
                     }
 
@@ -350,7 +351,7 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
                     ...matchingItem,
                     custom: true,
                     expressionEnabled: true,
-                    key: crypto.randomUUID(),
+                    key: generateUuid(),
                     name: index.toString(),
                     properties: subProperties,
                 };
@@ -385,7 +386,7 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
                     ...items[0],
                     custom: true,
                     expressionEnabled: true,
-                    key: crypto.randomUUID(),
+                    key: generateUuid(),
                     name: index.toString(),
                     properties: subProperties,
                 };
@@ -438,7 +439,7 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
                     custom: true,
                     defaultValue: parameterItemValue,
                     expressionEnabled: matchingItem?.expressionEnabled ?? true,
-                    key: crypto.randomUUID(),
+                    key: generateUuid(),
                     label,
                     name: index.toString(),
                     path: subPropertyPath,
@@ -465,7 +466,7 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
                                 custom: true,
                                 defaultValue: subPropertyParameterValue,
                                 expressionEnabled: true,
-                                key: crypto.randomUUID(),
+                                key: generateUuid(),
                                 label: decodedKey,
                                 name: key,
                                 path: `${subPropertyPath}.${key}`,
@@ -647,7 +648,7 @@ export function useArrayPropertyItem({
                 return {
                     ...remainingItem,
                     defaultValue: nextDefaultValue,
-                    key: crypto.randomUUID(),
+                    key: generateUuid(),
                     name: newIndex.toString(),
                     path: `${basePath}[${newIndex}]`,
                 };

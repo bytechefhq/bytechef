@@ -1,3 +1,5 @@
+import {generateUuid} from '@/shared/util/random-utils';
+
 export function generateMessageId(): string {
-    return crypto.randomUUID();
+    return generateUuid();
 }

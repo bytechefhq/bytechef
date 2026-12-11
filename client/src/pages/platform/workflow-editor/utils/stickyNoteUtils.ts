@@ -1,4 +1,5 @@
 import {UpdateWorkflowMutationType, WorkflowStickyNoteType} from '@/shared/types';
+import {generateUuid} from '@/shared/util/random-utils';
 import {Node} from '@xyflow/react';
 
 import useLayoutDirectionStore from '../stores/useLayoutDirectionStore';
@@ -216,7 +217,7 @@ export function createStickyNote(position: {x: number; y: number}): WorkflowStic
     return {
         color: 'yellow',
         content: '',
-        id: `stickyNote_${crypto.randomUUID()}`,
+        id: `stickyNote_${generateUuid()}`,
         position,
         size: {height: STICKY_NOTE_DEFAULT_HEIGHT, width: STICKY_NOTE_DEFAULT_WIDTH},
     };
