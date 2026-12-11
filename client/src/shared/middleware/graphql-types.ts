@@ -2859,6 +2859,7 @@ export type MutationCreateAiSkillFromInstructionsArgs = {
 
 export type MutationCreateAiSkillWithAiArgs = {
   brief: Scalars['String']['input'];
+  environmentId: Scalars['ID']['input'];
 };
 
 
