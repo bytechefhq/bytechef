@@ -1,7 +1,3 @@
-/** Internal type. DO NOT USE DIRECTLY. */
-type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
-/** Internal type. DO NOT USE DIRECTLY. */
-export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 import type * as Types from './graphql-types';
 
 import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
@@ -10,6 +6,10 @@ import { fetcher } from './graphqlFetcher';
 export * from './graphql-types';
 import type {KnowledgeBaseDocument as KnowledgeBaseDocumentSchemaType} from './graphql-types';
 export type KnowledgeBaseDocument = KnowledgeBaseDocumentSchemaType;
+/** Internal type. DO NOT USE DIRECTLY. */
+type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
+/** Internal type. DO NOT USE DIRECTLY. */
+export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 export type AiAgentEvalResultQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -3153,6 +3153,13 @@ export type WorkflowNodeScriptInputQueryVariables = Exact<{
 
 
 export type WorkflowNodeScriptInputQuery = { workflowNodeScriptInput: any };
+
+export type ExplainPropertyValueMutationVariables = Exact<{
+  input: Types.ExplainPropertyValueInput;
+}>;
+
+
+export type ExplainPropertyValueMutation = { explainPropertyValue: { explanation: string, error: string | null } };
 
 export type GeneratePropertyValueMutationVariables = Exact<{
   input: Types.GeneratePropertyValueInput;
@@ -14923,6 +14930,28 @@ export const useWorkflowNodeScriptInputQuery = <
       {
     queryKey: ['workflowNodeScriptInput', variables],
     queryFn: fetcher<WorkflowNodeScriptInputQuery, WorkflowNodeScriptInputQueryVariables>(WorkflowNodeScriptInputDocument, variables),
+    ...options
+  }
+    )};
+
+export const ExplainPropertyValueDocument = new TypedDocumentString(`
+    mutation explainPropertyValue($input: ExplainPropertyValueInput!) {
+  explainPropertyValue(input: $input) {
+    explanation
+    error
+  }
+}
+    `);
+
+export const useExplainPropertyValueMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<ExplainPropertyValueMutation, TError, ExplainPropertyValueMutationVariables, TContext>) => {
+    
+    return useMutation<ExplainPropertyValueMutation, TError, ExplainPropertyValueMutationVariables, TContext>(
+      {
+    mutationKey: ['explainPropertyValue'],
+    mutationFn: (variables?: ExplainPropertyValueMutationVariables) => fetcher<ExplainPropertyValueMutation, ExplainPropertyValueMutationVariables>(ExplainPropertyValueDocument, variables)(),
     ...options
   }
     )};

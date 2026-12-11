@@ -1742,6 +1742,21 @@ export type ExecutionError = {
   stackTrace?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
 };
 
+export type ExplainPropertyValueInput = {
+  environmentId: Scalars['Int']['input'];
+  propertyPath: Scalars['String']['input'];
+  propertyType?: InputMaybe<Scalars['String']['input']>;
+  value: Scalars['String']['input'];
+  workflowId: Scalars['ID']['input'];
+  workflowNodeName: Scalars['String']['input'];
+};
+
+export type ExplainPropertyValuePayload = {
+  __typename?: 'ExplainPropertyValuePayload';
+  error?: Maybe<Scalars['String']['output']>;
+  explanation: Scalars['String']['output'];
+};
+
 export type ExternalInvocationLogPageType = {
   __typename?: 'ExternalInvocationLogPageType';
   content: Array<ExternalInvocationLogType>;
@@ -1817,6 +1832,7 @@ export type GenerateFromDocumentationInput = {
 };
 
 export type GeneratePropertyValueInput = {
+  currentValue?: InputMaybe<Scalars['String']['input']>;
   dynamic: Scalars['Boolean']['input'];
   environmentId: Scalars['Int']['input'];
   mode: PropertyCopilotMode;
@@ -2542,6 +2558,7 @@ export type Mutation = {
   enableCustomComponent: Scalars['Boolean']['output'];
   enableTriggerSubscription?: Maybe<Scalars['Boolean']['output']>;
   enableWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
+  explainPropertyValue: ExplainPropertyValuePayload;
   exportSharedProject?: Maybe<Scalars['Boolean']['output']>;
   exportSharedWorkflow: Scalars['Boolean']['output'];
   /**
@@ -3346,6 +3363,11 @@ export type MutationEnableWebSearchProviderArgs = {
   enabled: Scalars['Boolean']['input'];
   environment: Scalars['ID']['input'];
   name: Scalars['String']['input'];
+};
+
+
+export type MutationExplainPropertyValueArgs = {
+  input: ExplainPropertyValueInput;
 };
 
 
