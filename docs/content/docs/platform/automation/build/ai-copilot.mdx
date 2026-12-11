@@ -34,6 +34,7 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | Surface | What it helps with |
 |---|---|
 | **Workflow editor** | Understand, design, and build the current workflow |
+| **Workflow code editor** | Explain, validate, and write the workflow's JSON or YAML definition - the Copilot button sits in the [code editor](/platform/automation/build/workflows/workflows#code-editor)'s header, and Build mode applies the new definition to the editor for you to review and save |
 | **Code Editor** (Script component) | Generate and explain code blocks in JavaScript and Python |
 | **Cluster Elements** (AI Agent component, vector database components) | Generate full element configurations from scratch |
 | **JSON Schema builder** | Describe or change the schema of a structured property, such as an AI action's Response Schema - the Copilot button sits in the builder's header, and Build mode applies the new schema to the builder |
@@ -43,7 +44,7 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | **Skills** | Explain, audit, and edit AI Skills - opens as a side panel for the open skill. To create a skill from a prompt, use **Create Skill → Create With AI** (see [Generating a workflow or skill from a prompt](#generating-a-workflow-or-skill-from-a-prompt)) |
 | **Automation listing pages** - Projects, Project Deployments, MCP Servers, API Collections, Data Tables, Knowledge Bases, Context Stores, Skills, Files, Workflow Executions | A sparkle button in the page header opens a Copilot panel scoped to that page - Ask mode lists and reads the page's items, Build mode creates and modifies them. On Skills, this listing-page panel is in addition to the per-skill side panel described above |
 
-An empty conversation shows starter suggestions written for the surface it is on: the workflow editor suggests describing the workflow or finding an action, a workflow execution suggests finding why it failed, the JSON Schema builder suggests reviewing or extending the schema, the Code Editor suggests explaining or debugging the script, and Skills suggest summarizing or reviewing a skill. Surfaces without suggestions of their own show none. Click a suggestion to send it as your first message.
+An empty conversation shows starter suggestions written for the surface it is on: the workflow editor suggests describing the workflow or finding an action, the workflow code editor suggests explaining or validating the definition, a workflow execution suggests finding why it failed, the JSON Schema builder suggests reviewing or extending the schema, the Code Editor suggests explaining or debugging the script, and Skills suggest summarizing or reviewing a skill. Surfaces without suggestions of their own show none. Click a suggestion to send it as your first message.
 
 Copilot has no code-workflow-aware assistant yet; see [Code Workflows](/platform/automation/build/workflows/code-workflows#copilot).
 
