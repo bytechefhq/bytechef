@@ -150,7 +150,6 @@ const ConnectionListItem = memo(({componentDefinitions, connection, remainingTag
                               connectionWorkflow.workflowUuid ?? undefined
                           )
                     : undefined,
-                openLabel: 'Open in project',
                 parentName: connectionWorkflow.projectName,
                 usage: connectionWorkflow.usage,
                 version: connectionWorkflow.projectVersion,
