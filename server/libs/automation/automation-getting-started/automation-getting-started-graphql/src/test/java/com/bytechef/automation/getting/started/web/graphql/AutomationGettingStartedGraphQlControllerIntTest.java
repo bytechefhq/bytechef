@@ -58,7 +58,7 @@ class AutomationGettingStartedGraphQlControllerIntTest {
                 true, false, false, true,
                 new AutomationGettingStartedRunDTO(1L, Job.Status.COMPLETED, RUN_DATE, null, 11L, true), true,
                 new AutomationGettingStartedRunDTO(2L, Job.Status.FAILED, RUN_DATE, "boom", 12L, null), false, false,
-                true, true, true, false, true));
+                true, true, true, true, false, true));
 
         graphQlTester
             .document("""
@@ -87,6 +87,7 @@ class AutomationGettingStartedGraphQlControllerIntTest {
                         }
                         live
                         loggerAdded
+                        mcpAvailable
                         mcpUsed
                         projectCreated
                         published
@@ -105,6 +106,9 @@ class AutomationGettingStartedGraphQlControllerIntTest {
             .path("automationGettingStarted.completed")
             .entity(Boolean.class)
             .isEqualTo(false)
+            .path("automationGettingStarted.mcpAvailable")
+            .entity(Boolean.class)
+            .isEqualTo(true)
             .path("automationGettingStarted.mcpUsed")
             .entity(Boolean.class)
             .isEqualTo(true)
@@ -164,7 +168,8 @@ class AutomationGettingStartedGraphQlControllerIntTest {
         when(automationGettingStartedFacade.getAutomationGettingStarted(5L))
             .thenReturn(
                 new AutomationGettingStartedDTO(
-                    false, false, false, false, null, false, null, false, false, false, false, false, false, false));
+                    false, false, false, false, null, false, null, false, false, false, false, false, false, false,
+                    false));
 
         graphQlTester
             .document("""

@@ -68,11 +68,14 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
 
     private static final List<String> SIGNAL_PROPERTY_KEYS = List.of(
         AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY,
+        AutomationGettingStartedConstants.COMPLETED_PROPERTY_KEY,
         AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY,
         AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY);
 
     private final boolean aiHubAvailable;
+    private final AutomationGettingStartedSignalRecorder completedSignalRecorder;
     private final JobService jobService;
+    private final boolean mcpAvailable;
     private final PrincipalJobService principalJobService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -93,7 +96,10 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
         TaskExecutionService taskExecutionService, WorkflowService workflowService) {
 
         this.aiHubAvailable = isAiHubAvailable(applicationProperties);
+        this.completedSignalRecorder = new AutomationGettingStartedSignalRecorder(
+            AutomationGettingStartedConstants.COMPLETED_PROPERTY_KEY, propertyService);
         this.jobService = jobService;
+        this.mcpAvailable = isMcpAvailable(applicationProperties);
         this.principalJobService = principalJobService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
@@ -145,13 +151,15 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
 
         boolean aiHubUsed = signalPropertyKeys.contains(AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY);
         boolean mcpUsed = signalPropertyKeys.contains(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
-        boolean workflowCompleted = isWorkflowCompleted(firstRun != null, signalPropertyKeys);
+        boolean workflowCompleted = evaluateWorkflowCompleted(firstRun != null, signalPropertyKeys);
+
+        boolean completed = evaluateCompleted(workflowCompleted, signalPropertyKeys);
 
         return new AutomationGettingStartedDTO(
-            aiHubAvailable, aiHubUsed, workflowCompleted || isAiTrackCompleted(signalPropertyKeys),
-            !projectDeployments.isEmpty(), firstRun, hasTaskType(workflows, HTTP_CLIENT, HTTP_CLIENT_GET),
-            lastFailedRun, isLive(projectDeployments), hasTaskType(workflows, LOGGER, null), mcpUsed,
-            !projects.isEmpty(), published, workflowCompleted, !projectWorkflows.isEmpty());
+            aiHubAvailable, aiHubUsed, completed, !projectDeployments.isEmpty(), firstRun,
+            hasTaskType(workflows, HTTP_CLIENT, HTTP_CLIENT_GET), lastFailedRun, isLive(projectDeployments),
+            hasTaskType(workflows, LOGGER, null), mcpAvailable, mcpUsed, !projects.isEmpty(), published,
+            workflowCompleted, !projectWorkflows.isEmpty());
     }
 
     @Override
@@ -160,16 +168,19 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
     public boolean isAutomationGettingStartedCompleted(long workspaceId) {
         Set<String> signalPropertyKeys = getSignalPropertyKeys();
 
-        if (isAiTrackCompleted(signalPropertyKeys) ||
-            signalPropertyKeys.contains(AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY)) {
+        boolean workflowCompletedSaved =
+            signalPropertyKeys.contains(AutomationGettingStartedConstants.WORKFLOW_COMPLETED_PROPERTY_KEY);
 
+        if (evaluateCompleted(workflowCompletedSaved, signalPropertyKeys)) {
             return true;
         }
 
         List<Long> projectDeploymentIds = getProjectDeploymentIds(getProjectDeployments());
 
-        return isWorkflowCompleted(
+        boolean workflowCompleted = evaluateWorkflowCompleted(
             fetchLatestRun(Job.Status.COMPLETED, projectDeploymentIds) != null, signalPropertyKeys);
+
+        return evaluateCompleted(workflowCompleted, signalPropertyKeys);
     }
 
     private static boolean isAiHubAvailable(ApplicationProperties applicationProperties) {
@@ -182,8 +193,22 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
             hub.isEnabled();
     }
 
+    private static boolean isMcpAvailable(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Mcp mcp = ai.getMcp();
+
+        ApplicationProperties.Ai.Mcp.Server server = mcp.getServer();
+
+        return server.isEnabled();
+    }
+
     private boolean isAiTrackCompleted(Set<String> signalPropertyKeys) {
-        if (!signalPropertyKeys.contains(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY)) {
+        if (!mcpAvailable && !aiHubAvailable) {
+            return false;
+        }
+
+        if (mcpAvailable && !signalPropertyKeys.contains(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY)) {
             return false;
         }
 
@@ -191,7 +216,21 @@ public class AutomationGettingStartedFacadeImpl implements AutomationGettingStar
             signalPropertyKeys.contains(AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY);
     }
 
-    private boolean isWorkflowCompleted(boolean firstRunExists, Set<String> signalPropertyKeys) {
+    private boolean evaluateCompleted(boolean workflowCompleted, Set<String> signalPropertyKeys) {
+        if (signalPropertyKeys.contains(AutomationGettingStartedConstants.COMPLETED_PROPERTY_KEY)) {
+            return true;
+        }
+
+        if (workflowCompleted || isAiTrackCompleted(signalPropertyKeys)) {
+            completedSignalRecorder.record();
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private boolean evaluateWorkflowCompleted(boolean firstRunExists, Set<String> signalPropertyKeys) {
         if (firstRunExists) {
             workflowCompletedSignalRecorder.record();
 

@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 public record AutomationGettingStartedDTO(
     boolean aiHubAvailable, boolean aiHubUsed, boolean completed, boolean deployed,
     @Nullable AutomationGettingStartedRunDTO firstRun, boolean httpClientAdded,
-    @Nullable AutomationGettingStartedRunDTO lastFailedRun, boolean live, boolean loggerAdded, boolean mcpUsed,
+    @Nullable AutomationGettingStartedRunDTO lastFailedRun, boolean live, boolean loggerAdded, boolean mcpAvailable,
+    boolean mcpUsed,
     boolean projectCreated, boolean published, boolean workflowCompleted, boolean workflowCreated) {
 }
