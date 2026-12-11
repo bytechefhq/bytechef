@@ -39,6 +39,7 @@ class SkillsSpringAIAgentTest {
         SystemMessage systemMessage = buildAgent().createSystemMessage(createSkillState(), List.of());
 
         assertThat(systemMessage.getContent()).contains(CREATE_INSTRUCTION)
+            .contains("Never ask a question before the skill exists")
             .contains("do not create it again");
     }
 
