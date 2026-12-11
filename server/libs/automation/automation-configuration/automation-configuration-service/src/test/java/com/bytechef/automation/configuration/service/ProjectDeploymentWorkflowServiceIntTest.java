@@ -23,10 +23,12 @@ import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationS
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.repository.CategoryRepository;
@@ -34,6 +36,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,9 +68,13 @@ class ProjectDeploymentWorkflowServiceIntTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private ProjectWorkflowRepository projectWorkflowRepository;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     private ProjectDeployment otherProjectDeployment;
+    private Project project;
     private ProjectDeployment projectDeployment;
 
     @BeforeEach
@@ -75,7 +82,7 @@ class ProjectDeploymentWorkflowServiceIntTest {
         Category category = categoryRepository.save(new Category("project-deployment-workflow"));
         Workspace workspace = workspaceRepository.save(new Workspace("project-deployment-workflow"));
 
-        Project project = projectRepository.save(
+        project = projectRepository.save(
             Project.builder()
                 .categoryId(category.getId())
                 .name("project-deployment-workflow")
@@ -90,6 +97,7 @@ class ProjectDeploymentWorkflowServiceIntTest {
     void afterEach() {
         projectDeploymentWorkflowRepository.deleteAll();
         projectDeploymentRepository.deleteAll();
+        projectWorkflowRepository.deleteAll();
         projectRepository.deleteAll();
         workspaceRepository.deleteAll();
         categoryRepository.deleteAll();
@@ -126,6 +134,27 @@ class ProjectDeploymentWorkflowServiceIntTest {
                 .isEqualTo(projectDeploymentWorkflow);
         assertThat(
             projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(projectDeployment.getId(), "missing"))
+                .isEmpty();
+    }
+
+    @Test
+    void testGetProjectDeploymentWorkflowOfAnEarlierVersionResolvesTheRedeployedRow() {
+        UUID workflowUuid = UUID.randomUUID();
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, "workflow-v1", workflowUuid));
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 2, "workflow-v2", workflowUuid));
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(projectDeployment, "workflow-v2", Map.of()));
+
+        projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(otherProjectDeployment, "workflow-v2", Map.of()));
+
+        assertThat(
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeployment.getId(), "workflow-v1"))
+                .isEqualTo(projectDeploymentWorkflow);
+        assertThat(
+            projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(projectDeployment.getId(), "workflow-v1"))
                 .isEmpty();
     }
 
