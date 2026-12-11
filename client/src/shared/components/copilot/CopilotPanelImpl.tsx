@@ -279,7 +279,7 @@ const CopilotPanel = ({className, headerClassName, onClose, open, source}: Copil
             <div
                 className={twMerge(
                     'overflow-hidden',
-                    !isSlideAnimation && 'h-full transition-[width] duration-300 ease-in-out',
+                    !isSlideAnimation && 'h-full shrink-0 transition-[width] duration-300 ease-in-out',
                     !isSlideAnimation && (isVisible ? 'w-[450px]' : 'w-0')
                 )}
             >
