@@ -92,7 +92,7 @@ class PropertyCopilotGraphQlControllerIntTest {
 
         assertThat(requestArgumentCaptor.getValue()).isEqualTo(
             new PropertyCopilotRequest(
-                "greet", PropertyCopilotMode.TEXT, "wf1", "n1", "p", "STRING", true, 0));
+                "greet", PropertyCopilotMode.TEXT, "wf1", "n1", "p", "STRING", true, 0, null));
     }
 
     @Test

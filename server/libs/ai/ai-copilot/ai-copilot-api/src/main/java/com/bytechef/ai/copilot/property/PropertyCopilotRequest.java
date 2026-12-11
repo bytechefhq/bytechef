@@ -33,14 +33,6 @@ public record PropertyCopilotRequest(
     long environmentId,
     @Nullable String currentValue) {
 
-    public PropertyCopilotRequest(
-        String prompt, PropertyCopilotMode mode, String workflowId, String workflowNodeName, String propertyPath,
-        @Nullable String propertyType, boolean dynamic, long environmentId) {
-
-        this(
-            prompt, mode, workflowId, workflowNodeName, propertyPath, propertyType, dynamic, environmentId, null);
-    }
-
     public PropertyCopilotRequest {
         Objects.requireNonNull(prompt, "prompt");
         Objects.requireNonNull(mode, "mode");
