@@ -17,6 +17,7 @@
 package com.bytechef.platform.scheduler.jobrunr;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -238,9 +239,9 @@ class JobRunrTriggerSchedulerIntTest {
     void testScheduleScheduleTriggerRefusesCronFeaturesJobRunrOssDoesNotHave() {
         WorkflowExecutionId workflowExecutionId = workflowExecutionId("last-day");
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(
+        assertThatThrownBy(
             () -> triggerScheduler.scheduleScheduleTrigger("0 0 0 L * ?", "UTC", Map.of(), workflowExecutionId))
-            .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(storageProvider.getRecurringJobs()).isEmpty();
     }
@@ -408,9 +409,11 @@ class JobRunrTriggerSchedulerIntTest {
         triggerScheduler.cancelDynamicWebhookTriggerRefresh(withConnection.toString());
         triggerScheduler.cancelDynamicWebhookTriggerRefresh(withoutConnection.toString());
 
-        assertThat(storageProvider.getJobList(StateName.SCHEDULED, org.jobrunr.storage.Paging.AmountBasedList
-            .ascOnUpdatedAt(1000))).noneMatch(scheduledJob -> scheduledJob.getJobName()
-                .startsWith("Dynamic webhook refresh"));
+        for (WorkflowExecutionId workflowExecutionId : List.of(withConnection, withoutConnection)) {
+            UUID jobId = JobRunrIds.jobId("dynamic-webhook-trigger-refresh:" + workflowExecutionId, 0);
+
+            assertThatThrownBy(() -> storageProvider.getJobById(jobId)).isInstanceOf(JobNotFoundException.class);
+        }
     }
 
     @Test
@@ -428,12 +431,15 @@ class JobRunrTriggerSchedulerIntTest {
         triggerScheduler.scheduleDynamicWebhookTriggerRefresh(
             Instant.now(), "testComponent", 1, workflowExecutionId, 456L);
 
+        UUID jobId = JobRunrIds.jobId("dynamic-webhook-trigger-refresh:" + workflowExecutionId, 0);
+
         await().atMost(Duration.ofSeconds(30))
-            .until(() -> !tenantIds.isEmpty());
+            .until(() -> !tenantIds.isEmpty() && getJobState(jobId) != StateName.PROCESSING);
 
         triggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString());
 
         assertThat(tenantIds.getFirst()).isEqualTo("tenant_a");
+        assertThatThrownBy(() -> storageProvider.getJobById(jobId)).isInstanceOf(JobNotFoundException.class);
     }
 
     /**
@@ -639,6 +645,12 @@ class JobRunrTriggerSchedulerIntTest {
         }
 
         return null;
+    }
+
+    private StateName getJobState(UUID jobId) {
+        Job job = storageProvider.getJobById(jobId);
+
+        return job.getState();
     }
 
     private Job getOneTimeTaskJob(long jobId) {
