@@ -312,15 +312,21 @@ describe('ConnectionListItem', () => {
         });
     });
 
-    it('should not load the workflows until the Workflows section is opened', async () => {
+    it('should load the workflows of an active connection up front and say how many use it', () => {
         renderConnectionListItem(activeConnection);
 
-        expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: false});
-        expect(screen.queryByTestId('connection-workflows-list')).not.toBeInTheDocument();
-
-        await openWorkflows();
-
         expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: true});
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 2 workflows');
+        expect(screen.getByRole('button', {name: 'Workflows'})).toBeInTheDocument();
+        expect(screen.queryByTestId('connection-workflows-list')).not.toBeInTheDocument();
+    });
+
+    it('should not load the workflows of an inactive connection nor offer to expand it', () => {
+        renderConnectionListItem(inactiveConnection);
+
+        expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: false});
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Not used by any workflow');
+        expect(screen.queryByRole('button', {name: 'Workflows'})).not.toBeInTheDocument();
     });
 
     it('should list each workflow with its project, version and usage', async () => {
@@ -371,17 +377,18 @@ describe('ConnectionListItem', () => {
         expect(within(rows[1]).queryByRole('button', {name: 'Route tickets'})).not.toBeInTheDocument();
     });
 
-    it('should say so when no workflow uses the connection', async () => {
+    it('should not offer to expand an active connection whose workflow list is empty', () => {
         const connectionWorkflows = hoisted.connectionWorkflows;
 
         hoisted.connectionWorkflows = [];
 
         try {
-            renderConnectionListItem(inactiveConnection);
+            renderConnectionListItem(activeConnection);
 
-            await openWorkflows();
-
-            expect(screen.getByText('No workflow uses this connection.')).toBeInTheDocument();
+            expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent(
+                'Not used by any workflow'
+            );
+            expect(screen.queryByRole('button', {name: 'Workflows'})).not.toBeInTheDocument();
         } finally {
             hoisted.connectionWorkflows = connectionWorkflows;
         }
