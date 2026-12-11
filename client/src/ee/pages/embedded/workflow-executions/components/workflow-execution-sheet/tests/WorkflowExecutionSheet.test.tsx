@@ -1,11 +1,22 @@
-import {render} from '@testing-library/react';
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {fireEvent, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useWorkflowExecutionSheetStore from '../../../stores/useWorkflowExecutionSheetStore';
 import WorkflowExecutionSheet from '../WorkflowExecutionSheet';
 
-const {queryState} = vi.hoisted(() => ({
+const {applicationInfoState, queryState} = vi.hoisted(() => ({
+    applicationInfoState: {copilotEnabled: false},
     queryState: {workflowExecution: undefined as unknown},
+}));
+
+vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) =>
+        selector({ai: {copilot: {enabled: applicationInfoState.copilotEnabled}}}),
+}));
+
+vi.mock('@/shared/components/copilot/CopilotPanel', () => ({
+    default: ({open}: {open: boolean}) => (open ? <div>Copilot panel</div> : null),
 }));
 
 vi.mock('@/ee/shared/queries/embedded/workflowExecutions.queries', () => ({
@@ -21,11 +32,16 @@ vi.mock('../WorkflowExecutionDetail', () => ({
 const renderSheet = (workflowExecution: object) => {
     queryState.workflowExecution = workflowExecution;
 
-    return render(<WorkflowExecutionSheet />);
+    return render(
+        <TooltipProvider>
+            <WorkflowExecutionSheet />
+        </TooltipProvider>
+    );
 };
 
 describe('embedded WorkflowExecutionSheet', () => {
     beforeEach(() => {
+        applicationInfoState.copilotEnabled = false;
         queryState.workflowExecution = undefined;
 
         useWorkflowExecutionSheetStore.setState({workflowExecutionId: 1, workflowExecutionSheetOpen: true});
@@ -55,5 +71,22 @@ describe('embedded WorkflowExecutionSheet', () => {
 
         expect(document.querySelector('header')).toHaveTextContent('HubSpot /Sync contacts');
         expect(document.querySelector('header')).not.toHaveTextContent('/ V');
+    });
+
+    it('hides the Copilot button while the Copilot is disabled', () => {
+        renderSheet({id: 1, integration: {name: 'HubSpot'}, job: {id: '1'}, workflow: {label: 'Sync contacts'}});
+
+        expect(screen.queryByRole('button', {name: 'Open Copilot panel'})).not.toBeInTheDocument();
+    });
+
+    it('opens the Copilot panel beside the execution', () => {
+        applicationInfoState.copilotEnabled = true;
+
+        renderSheet({id: 1, integration: {name: 'HubSpot'}, job: {id: '1'}, workflow: {label: 'Sync contacts'}});
+
+        fireEvent.click(screen.getByRole('button', {name: 'Open Copilot panel'}));
+
+        expect(screen.getByText('Copilot panel')).toBeInTheDocument();
+        expect(screen.getByText('Execution details 1')).toBeInTheDocument();
     });
 });
