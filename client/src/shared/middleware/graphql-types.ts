@@ -672,6 +672,7 @@ export type AutomationGettingStarted = {
   lastFailedRun?: Maybe<AutomationGettingStartedRun>;
   live: Scalars['Boolean']['output'];
   loggerAdded: Scalars['Boolean']['output'];
+  mcpAvailable: Scalars['Boolean']['output'];
   mcpUsed: Scalars['Boolean']['output'];
   projectCreated: Scalars['Boolean']['output'];
   published: Scalars['Boolean']['output'];
