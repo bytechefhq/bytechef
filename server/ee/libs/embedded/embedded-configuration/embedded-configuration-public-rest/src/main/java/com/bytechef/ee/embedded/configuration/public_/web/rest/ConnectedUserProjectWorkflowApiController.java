@@ -7,10 +7,13 @@
 
 package com.bytechef.ee.embedded.configuration.public_.web.rest;
 
+import com.bytechef.atlas.configuration.exception.WorkflowErrorType;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.ee.embedded.ai.mcp.facade.McpAutomationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserProjectWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowExecutionDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowExecutionPageDTO;
 import com.bytechef.ee.embedded.configuration.exception.AutomationTemplateNotVisibleException;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowNotCopyableException;
 import com.bytechef.ee.embedded.configuration.exception.ConnectionNotEntitledException;
@@ -20,10 +23,13 @@ import com.bytechef.ee.embedded.configuration.exception.MissingInputException;
 import com.bytechef.ee.embedded.configuration.exception.ProvidedValueLockedException;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserComponentInputFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacade;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowExecutionFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowReferenceFacade;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.AutomationComponentInputOptionsRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.ConnectedUserProjectWorkflowModel;
+import com.bytechef.ee.embedded.configuration.public_.web.rest.model.ConnectedUserWorkflowExecutionModel;
+import com.bytechef.ee.embedded.configuration.public_.web.rest.model.ConnectedUserWorkflowExecutionPageModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.CreateFrontendProjectWorkflowFromPromptRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.CreateFrontendProjectWorkflowRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.EnableConnectedUserWorkflowResponseModel;
@@ -33,12 +39,16 @@ import com.bytechef.ee.embedded.configuration.public_.web.rest.model.ProvisionWo
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.PublishFrontendProjectWorkflowRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.UpdateFrontendWorkflowConfigurationConnectionRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.UpdateWorkflowInputsRequestModel;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,6 +78,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ConnectedUserProjectWorkflowApiController implements ConnectedUserProjectWorkflowApi {
     private static final Logger log = LoggerFactory.getLogger(ConnectedUserProjectWorkflowApiController.class);
 
+    private final ConnectedUserWorkflowExecutionFacade connectedUserWorkflowExecutionFacade;
     private final ConnectedUserComponentInputFacade connectedUserComponentInputFacade;
     private final ConnectedUserWorkflowReferenceFacade connectedUserWorkflowReferenceFacade;
     private final ConnectedUserProjectFacade connectedUserProjectFacade;
@@ -77,10 +88,12 @@ public class ConnectedUserProjectWorkflowApiController implements ConnectedUserP
 
     @SuppressFBWarnings("EI")
     public ConnectedUserProjectWorkflowApiController(
+        ConnectedUserWorkflowExecutionFacade connectedUserWorkflowExecutionFacade,
         ConnectedUserComponentInputFacade connectedUserComponentInputFacade,
         ConnectedUserWorkflowReferenceFacade connectedUserWorkflowReferenceFacade,
         ConnectedUserProjectFacade connectedUserProjectFacade, ConversionService conversionService,
         EnvironmentService environmentService, McpAutomationWorkflowFacade mcpAutomationWorkflowFacade) {
+        this.connectedUserWorkflowExecutionFacade = connectedUserWorkflowExecutionFacade;
         this.connectedUserComponentInputFacade = connectedUserComponentInputFacade;
         this.connectedUserWorkflowReferenceFacade = connectedUserWorkflowReferenceFacade;
         this.connectedUserProjectFacade = connectedUserProjectFacade;
@@ -181,6 +194,37 @@ public class ConnectedUserProjectWorkflowApiController implements ConnectedUserP
 
         return ResponseEntity.noContent()
             .build();
+    }
+
+    @Override
+    @CrossOrigin
+    public ResponseEntity<ConnectedUserWorkflowExecutionPageModel> getFrontendProjectWorkflowExecutions(
+        String workflowUuid, EnvironmentModel xEnvironment, Integer page) {
+
+        ConnectedUserWorkflowExecutionPageDTO workflowExecutionPageDTO;
+
+        try {
+            workflowExecutionPageDTO = connectedUserWorkflowExecutionFacade.getWorkflowExecutions(
+                OptionalUtils.get(SecurityUtils.fetchCurrentUserLogin(), "User not found"),
+                getEnvironment(xEnvironment), workflowUuid, page == null ? 0 : page);
+        } catch (ConfigurationException configurationException) {
+            if (configurationException.getErrorKey() != WorkflowErrorType.WORKFLOW_NOT_FOUND.getErrorKey()) {
+                throw configurationException;
+            }
+
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .build();
+        }
+
+        List<ConnectedUserWorkflowExecutionDTO> workflowExecutionDTOs = workflowExecutionPageDTO.content();
+
+        List<ConnectedUserWorkflowExecutionModel> executionModels = workflowExecutionDTOs.stream()
+            .map(ConnectedUserProjectWorkflowApiController::toWorkflowExecutionModel)
+            .toList();
+
+        return ResponseEntity.ok(
+            new ConnectedUserWorkflowExecutionPageModel(executionModels,
+                workflowExecutionPageDTO.totalPages()));
     }
 
     @Override
@@ -625,6 +669,23 @@ public class ConnectedUserProjectWorkflowApiController implements ConnectedUserP
             .map(
                 connectedUserProjectWorkflowDTO -> toModel(connectedUserProjectWorkflowDTO, mcpEnabledByAutomationUuid))
             .toList();
+    }
+
+    private static ConnectedUserWorkflowExecutionModel toWorkflowExecutionModel(
+        ConnectedUserWorkflowExecutionDTO workflowExecutionDTO) {
+
+        ConnectedUserWorkflowExecutionModel executionModel = new ConnectedUserWorkflowExecutionModel(
+            workflowExecutionDTO.id(), workflowExecutionDTO.status());
+
+        executionModel.setStartDate(toOffsetDateTime(workflowExecutionDTO.startDate()));
+        executionModel.setEndDate(toOffsetDateTime(workflowExecutionDTO.endDate()));
+        executionModel.setError(workflowExecutionDTO.error());
+
+        return executionModel;
+    }
+
+    private static @Nullable OffsetDateTime toOffsetDateTime(@Nullable Instant instant) {
+        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
     }
 
     private static ResponseEntity<String> workflowUuidResponse(String workflowUuid) {
