@@ -89,6 +89,10 @@ class ValidationErrorUtils {
         return "Property '" + propertyPath + "' calls an unknown function: " + String.join(", ", functionNames);
     }
 
+    public static String invalidFormula(String propertyPath, String syntaxError) {
+        return "Property '" + propertyPath + "' has an invalid formula: " + syntaxError;
+    }
+
     public static String missingConnection(String componentTitle) {
         return "Missing required connection: " + componentTitle;
     }

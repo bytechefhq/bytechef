@@ -86,12 +86,15 @@ public class SpelEvaluator implements Evaluator {
         "(?<![\\w.#])(" + EvaluatorFunctionName.EXISTS + "|" + EvaluatorFunctionName.GET_OR_DEFAULT +
             ")\\(\\s*\\$\\{([^}]*)}(?=\\s*[,)])");
     private static final String DATA_PILL_PATH_VARIABLE_PREFIX = "dataPillPath";
+    private static final String FORBIDDEN_FORMULA_CONSTRUCT_MESSAGE =
+        "Formulas cannot use type references, constructors or method calls on a value";
     private static final String FORMULA_PREFIX = "=";
     private static final Pattern FORMULA_EXPRESSION_PATTERN =
         Pattern.compile(
             "^(?!.*\\bT\\s*\\()(?!.*\\.\\s*\\w+\\s*\\()(?!.*\\bnew\\s+[\\w.]+(?:<[^>]*>)?\\s*[\\[(]).*$");
     private static final Pattern INVALID_ACCESSOR_PATTERN = Pattern.compile(
         "\\$\\{(?!(?!T\\()" + DataPillPath.PATH_REGEX + "})");
+    private static final Pattern SPEL_MESSAGE_CODE_PATTERN = Pattern.compile("^EL\\d+E:\\s*");
 
     private final ExpressionParser expressionParser = new SpelExpressionParser();
 
@@ -170,6 +173,39 @@ public class SpelEvaluator implements Evaluator {
     @Override
     public Map<String, @Nullable Object> evaluate(Map<String, ?> map, Map<String, ?> context, boolean lenient) {
         return evaluateInternal(map, context, lenient);
+    }
+
+    @Override
+    public @Nullable String findFormulaSyntaxError(String expression) {
+        String trimmedExpression = expression.trim();
+
+        if (!trimmedExpression.startsWith(FORMULA_PREFIX) || trimmedExpression.equals(FORMULA_PREFIX)) {
+            return null;
+        }
+
+        String formula = replaceDataPillPathArguments(trimmedExpression, new HashMap<>());
+
+        formula = formula.replaceAll("\\$\\{([^}]*)}", "$1");
+
+        if (!validateFormulaExpression(formula)) {
+            return FORBIDDEN_FORMULA_CONSTRUCT_MESSAGE;
+        }
+
+        try {
+            expressionParser.parseExpression(formula.substring(1));
+
+            return null;
+        } catch (ParseException parseException) {
+            String simpleMessage = parseException.getSimpleMessage();
+
+            if (simpleMessage == null || simpleMessage.isBlank()) {
+                return "The formula cannot be parsed";
+            }
+
+            Matcher messageCodeMatcher = SPEL_MESSAGE_CODE_PATTERN.matcher(simpleMessage);
+
+            return messageCodeMatcher.replaceFirst("");
+        }
     }
 
     @Override

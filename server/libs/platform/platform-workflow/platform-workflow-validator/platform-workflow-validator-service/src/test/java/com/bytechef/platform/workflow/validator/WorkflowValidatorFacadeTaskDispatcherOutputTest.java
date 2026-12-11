@@ -20,6 +20,7 @@ import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDisp
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.object;
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.string;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -282,6 +283,49 @@ class WorkflowValidatorFacadeTaskDispatcherOutputTest {
                     "name": "logger_1",
                     "type": "logger/v1/info",
                     "parameters": {"text": "intgetOrDefault(1, 0)"}
+                }
+            ]
+        }
+        """;
+
+    private static final String INVALID_FORMULA_WORKFLOW = """
+        {
+            "label": "workflow1",
+            "description": "",
+            "triggers": [],
+            "tasks": [
+                {
+                    "label": "Var",
+                    "name": "var_1",
+                    "type": "var/v1/set",
+                    "parameters": {"type": "NUMBER", "value": "=(1 + 2"}
+                },
+                {
+                    "label": "Map",
+                    "name": "map_1",
+                    "type": "map/v1",
+                    "parameters": {
+                        "items": ["ee"],
+                        "iteratee": [
+                            {
+                                "label": "Var",
+                                "name": "var_2",
+                                "type": "var/v1/set",
+                                "parameters": {"type": "STRING", "value": "=new java.util.Date()"}
+                            }
+                        ]
+                    }
+                },
+                {
+                    "label": "Logger",
+                    "name": "logger_1",
+                    "type": "logger/v1/info",
+                    "parameters": {
+                        "text": "Total: ${var_1} *",
+                        "formula": "=getOrDefault(${var_1}, 0) * 1.2",
+                        "literal": "='a * ('",
+                        "empty": "="
+                    }
                 }
             ]
         }
@@ -693,6 +737,30 @@ class WorkflowValidatorFacadeTaskDispatcherOutputTest {
                     "var_2", "value", WorkflowIssueKind.OTHER, WorkflowIssueSeverity.ERROR,
                     "Property 'value' calls an unknown function: lenght")),
             result.nodeIssues());
+    }
+
+    @Test
+    void aFormulaThatDoesNotParseIsAnErrorOnItsOwnNode() {
+        WorkflowValidationResult result = workflowValidatorFacade.validateWorkflow(INVALID_FORMULA_WORKFLOW, 3L);
+
+        List<String> errors = result.errors();
+
+        assertEquals(2, errors.size(), errors.toString());
+
+        String firstError = errors.getFirst();
+
+        assertTrue(firstError.startsWith("[var_1] Property 'value' has an invalid formula: "), firstError);
+        assertEquals(
+            "[var_2] Property 'value' has an invalid formula: Formulas cannot use type references, constructors or " +
+                "method calls on a value",
+            errors.get(1));
+
+        List<NodeValidationIssue> nodeIssues = result.nodeIssues();
+
+        assertEquals(List.of("var_1", "var_2"), nodeIssues.stream()
+            .filter(nodeIssue -> nodeIssue.severity() == WorkflowIssueSeverity.ERROR)
+            .map(NodeValidationIssue::nodeName)
+            .toList());
     }
 
     private void stubComponent(String name, String title, boolean connectionRequired) {

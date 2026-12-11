@@ -538,6 +538,53 @@ class SpelEvaluatorTest {
         assertEquals(List.of(), EVALUATOR.getUnknownFunctionNames(expression));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=getOrDefault(${attempt}, 0) + 1", "=exists(${judge.answers[0]['first name']})", "=${score} >= 80",
+        "=concat(${firstName}, ' ', ${lastName})", "='a * ('", "=", "  =  ", "Total: ${total} *", "plain text",
+        "=intgetOrDefault(1, 0)",
+        "=parseDate(${dbDate}, \"yyyy-MM-dd'T'HH:mm:ss.SSSX\") > parseDate(${restDate}, 'yyyy')"
+    })
+    void testFindFormulaSyntaxErrorIsNullForValidFormulasAndNonFormulas(String expression) {
+        assertNull(EVALUATOR.findFormulaSyntaxError(expression));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=${total} *", "=concat(${a}", "=(1 + 2", "=1 +* 2"
+    })
+    void testFindFormulaSyntaxErrorReportsTheParserMessage(String expression) {
+        String syntaxError = EVALUATOR.findFormulaSyntaxError(expression);
+
+        assertNotNull(syntaxError);
+        assertFalse(syntaxError.startsWith("EL"), syntaxError);
+        assertFalse(syntaxError.isBlank());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=T(java.lang.Runtime)", "=new java.util.Date()", "=${name}.toUpperCase()"
+    })
+    void testFindFormulaSyntaxErrorRejectsForbiddenConstructs(String expression) {
+        assertEquals(
+            "Formulas cannot use type references, constructors or method calls on a value",
+            EVALUATOR.findFormulaSyntaxError(expression));
+    }
+
+    @Test
+    void testFindFormulaSyntaxErrorAgreesWithEvaluation() {
+        for (String expression : List.of("=${total} *", "=new java.util.Date()")) {
+            assertNotNull(EVALUATOR.findFormulaSyntaxError(expression));
+            assertThrowsExactly(
+                ExpressionEvaluationException.class,
+                () -> EVALUATOR.evaluate(Map.of("value", expression), Map.of("total", 1)));
+        }
+
+        assertNull(EVALUATOR.findFormulaSyntaxError("=${total} * 2"));
+        assertEquals(2,
+            MapUtils.get(EVALUATOR.evaluate(Map.of("value", "=${total} * 2"), Map.of("total", 1)), "value"));
+    }
+
     @Test
     void testGetUnknownFunctionNamesKnowsBuilderRegisteredFunctions() {
         Evaluator evaluator = SpelEvaluator.builder()
