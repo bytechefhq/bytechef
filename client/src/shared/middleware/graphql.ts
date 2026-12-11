@@ -482,6 +482,7 @@ export type CreateAiSkillFromInstructionsMutation = { createAiSkillFromInstructi
 
 export type CreateAiSkillWithAiMutationVariables = Exact<{
   brief: string;
+  environmentId: string | number;
 }>;
 
 
@@ -5112,8 +5113,8 @@ export const useCreateAiSkillFromInstructionsMutation = <
     )};
 
 export const CreateAiSkillWithAiDocument = new TypedDocumentString(`
-    mutation createAiSkillWithAi($brief: String!) {
-  createAiSkillWithAi(brief: $brief) {
+    mutation createAiSkillWithAi($brief: String!, $environmentId: ID!) {
+  createAiSkillWithAi(brief: $brief, environmentId: $environmentId) {
     id
     name
     description
