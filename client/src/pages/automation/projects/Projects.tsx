@@ -3,6 +3,7 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import EmptyState from '@/components/EmptyState/EmptyState';
@@ -229,6 +230,8 @@ const Projects = () => {
 
                                             {isEnterpriseEdition && (
                                                 <>
+                                                    <DropdownMenuSeparator />
+
                                                     <DropdownMenuItem
                                                         icon={<CodeIcon />}
                                                         label="New Code Project"
@@ -352,6 +355,8 @@ const Projects = () => {
 
                                         {isEnterpriseEdition && (
                                             <>
+                                                <DropdownMenuSeparator />
+
                                                 <DropdownMenuItem
                                                     icon={<CodeIcon />}
                                                     label="New Code Project"
