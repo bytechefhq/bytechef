@@ -19,111 +19,86 @@ package com.bytechef.ai.copilot.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.agui.core.agent.AgentSubscriber;
-import com.agui.core.agent.RunAgentParameters;
-import com.agui.core.event.RunErrorEvent;
-import com.agui.core.message.BaseMessage;
-import com.agui.server.LocalAgent;
-import com.bytechef.ai.agent.AgentStateConstants;
-import com.bytechef.ai.copilot.constant.CopilotConstants;
-import com.bytechef.tenant.TenantContext;
+import com.bytechef.ai.agent.ChatModelUnavailableException;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.copilot.CopilotGenerationException;
 import java.util.List;
-import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
 
 /**
  * @author Ivica Cardic
  */
 class CopilotAiSkillGeneratorTest {
 
-    @Test
-    void testGenerateAiSkillRunsTheSkillsBuildAgentAutonomouslyOnTheDraft() {
-        LocalAgent localAgent = newAgent(null);
+    private static final String SKILL_MD = """
+        ---
+        name: meeting-notes
+        description: Summarizes meeting notes
+        ---
 
-        CopilotAiSkillGeneratorImpl generator = new CopilotAiSkillGeneratorImpl(List.of(localAgent));
+        # Meeting Notes
+        """;
 
-        TenantContext.runWithTenantId("acme", () -> generator.generateAiSkill(1061L, "meeting notes", 1L));
-
-        RunAgentParameters runAgentParameters = captureParameters(localAgent);
-
-        Map<String, Object> stateMap = runAgentParameters.getState()
-            .getState();
-
-        assertThat(stateMap).containsEntry("autonomous", true)
-            .containsEntry("mode", "BUILD")
-            .containsEntry("parameters", Map.of("intent", "create_skill", "skillId", "1061"))
-            .containsEntry(AgentStateConstants.STATE_ENVIRONMENT_ID, 1L)
-            .containsEntry(CopilotConstants.STATE_TENANT_ID, "acme");
-
-        List<BaseMessage> messages = runAgentParameters.getMessages();
-
-        assertThat(messages).singleElement()
-            .extracting(BaseMessage::getContent)
-            .isEqualTo("meeting notes");
-    }
+    private final ChatModel chatModel = mock(ChatModel.class);
+    private final OverrideChatClientResolver overrideChatClientResolver = mock(OverrideChatClientResolver.class);
+    private final CopilotAiSkillGeneratorImpl generator = new CopilotAiSkillGeneratorImpl(overrideChatClientResolver);
 
     @Test
-    void testGenerateAiSkillFailsWhenTheRunEndsWithARunError() {
-        LocalAgent localAgent = newAgent("No AI provider is enabled");
+    void testGenerateAiSkillInstructionsAsksTheEnvironmentModelToWriteTheBriefAsASkill() {
+        when(overrideChatClientResolver.resolveDefaultChatModel(1)).thenReturn(chatModel);
+        when(chatModel.call(any(Prompt.class))).thenReturn(response(SKILL_MD));
 
-        CopilotAiSkillGeneratorImpl generator = new CopilotAiSkillGeneratorImpl(List.of(localAgent));
+        assertThat(generator.generateAiSkillInstructions("meeting notes", 1L)).isEqualTo(SKILL_MD.strip());
 
-        assertThatThrownBy(() -> generator.generateAiSkill(1061L, "meeting notes", 1L))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("skillId=1061")
-            .hasMessageContaining("No AI provider is enabled");
+        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+
+        verify(chatModel).call(promptCaptor.capture());
+
+        List<Message> messages = promptCaptor.getValue()
+            .getInstructions();
+
+        assertThat(messages).extracting(Message::getMessageType)
+            .containsExactly(MessageType.SYSTEM, MessageType.USER);
+        assertThat(messages).extracting(Message::getText)
+            .containsExactly(CopilotAiSkillGeneratorImpl.SYSTEM_PROMPT, "meeting notes");
     }
 
     @Test
-    void testGenerateAiSkillFailsWithoutTheSkillsBuildAgent() {
-        LocalAgent localAgent = mock(LocalAgent.class);
+    void testGenerateAiSkillInstructionsUnwrapsACodeFence() {
+        when(overrideChatClientResolver.resolveDefaultChatModel(1)).thenReturn(chatModel);
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("```markdown\n" + SKILL_MD + "```\n"));
 
-        when(localAgent.getAgentId()).thenReturn("skills_ask");
-
-        CopilotAiSkillGeneratorImpl generator = new CopilotAiSkillGeneratorImpl(List.of(localAgent));
-
-        assertThatThrownBy(() -> generator.generateAiSkill(1061L, "meeting notes", 1L))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("skills_build");
+        assertThat(generator.generateAiSkillInstructions("meeting notes", 1L)).isEqualTo(SKILL_MD.strip());
     }
 
-    private static LocalAgent newAgent(@Nullable String runError) {
-        LocalAgent localAgent = mock(LocalAgent.class);
+    @Test
+    void testGenerateAiSkillInstructionsFailsWhenTheModelReturnsNoSkill() {
+        when(overrideChatClientResolver.resolveDefaultChatModel(1)).thenReturn(chatModel);
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("I need more details first."));
 
-        when(localAgent.getAgentId()).thenReturn("skills_build");
-
-        doAnswer(invocation -> {
-            AgentSubscriber subscriber = invocation.getArgument(1);
-
-            if (runError != null) {
-                RunErrorEvent runErrorEvent = new RunErrorEvent();
-
-                runErrorEvent.setError(runError);
-
-                subscriber.onRunErrorEvent(runErrorEvent);
-            }
-
-            subscriber.onRunFinalized(null);
-
-            return null;
-        }).when(localAgent)
-            .runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class));
-
-        return localAgent;
+        assertThatThrownBy(() -> generator.generateAiSkillInstructions("meeting notes", 1L))
+            .isInstanceOf(CopilotGenerationException.class);
     }
 
-    private static RunAgentParameters captureParameters(LocalAgent localAgent) {
-        ArgumentCaptor<RunAgentParameters> parametersCaptor = ArgumentCaptor.forClass(RunAgentParameters.class);
+    @Test
+    void testGenerateAiSkillInstructionsFailsWithoutAnEnabledModel() {
+        assertThatThrownBy(() -> generator.generateAiSkillInstructions("meeting notes", 1L))
+            .isInstanceOf(ChatModelUnavailableException.class);
+    }
 
-        verify(localAgent).runAgent(parametersCaptor.capture(), any(AgentSubscriber.class));
-
-        return parametersCaptor.getValue();
+    private static ChatResponse response(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
     }
 }

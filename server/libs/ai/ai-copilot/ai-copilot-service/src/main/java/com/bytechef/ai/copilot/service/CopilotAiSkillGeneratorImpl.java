@@ -16,23 +16,23 @@
 
 package com.bytechef.ai.copilot.service;
 
-import com.agui.server.LocalAgent;
-import com.bytechef.ai.agent.AgentStateConstants;
+import com.bytechef.ai.agent.ChatModelUnavailableException;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.copilot.CopilotGenerationException;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
-import com.bytechef.ai.copilot.constant.CopilotConstants;
-import com.bytechef.ai.copilot.util.Mode;
-import com.bytechef.ai.copilot.util.Source;
 import com.bytechef.platform.ai.skill.generator.AiSkillGenerator;
-import com.bytechef.tenant.TenantContext;
+import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,54 +40,80 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnCopilot
+@SuppressFBWarnings("EI")
 public class CopilotAiSkillGeneratorImpl implements AiSkillGenerator {
 
-    private static final Logger log = LoggerFactory.getLogger(CopilotAiSkillGeneratorImpl.class);
+    private static final Pattern FENCED_BLOCK_PATTERN = Pattern.compile(
+        "^```[a-zA-Z]*\\R(.*)\\R```$", Pattern.DOTALL);
 
-    private static final String CREATE_SKILL_INTENT = "create_skill";
-    private static final long DEFAULT_TIMEOUT_MINUTES = 5;
-    private static final String SKILLS_AGENT_NAME = "SKILLS";
+    static final String SYSTEM_PROMPT = """
+        You write Agent Skills. A skill is a SKILL.md file that teaches an AI agent how to handle one kind of request.
+        Turn the user's brief into a complete SKILL.md. When the brief is short or unclear, choose the most plausible
+        reading and write the skill for it.
 
-    private final Map<String, LocalAgent> localAgentMap;
+        Reply with the SKILL.md content only, nothing before or after it, not wrapped in a code fence. It starts with
+        YAML frontmatter:
 
-    @SuppressFBWarnings("EI")
-    public CopilotAiSkillGeneratorImpl(List<LocalAgent> localAgents) {
-        this.localAgentMap = localAgents.stream()
-            .collect(Collectors.toMap(LocalAgent::getAgentId, localAgent -> localAgent));
+        ---
+        name: <kebab-case-name>
+        description: <what the skill does and when to use it>
+        ---
+
+        Rules:
+        - name: 1-64 characters, lowercase ASCII letters and digits separated by single hyphens.
+        - description: at most 1024 characters on one line, imperative. Say what the skill does AND when to use it,
+          listing the words or situations that should trigger it. Err toward triggering.
+        - After the frontmatter, a Markdown body with a "# <Title>" heading and these sections: "## Instructions"
+          (numbered, concrete steps), "## Examples" (at least one input and the expected output), and "## Edge Cases".
+          Add "## Decision Logic" or "## Output Format" when the task needs them.
+        - Write the body for an agent, not for a person: direct instructions, no marketing language.
+        """;
+
+    private final OverrideChatClientResolver overrideChatClientResolver;
+
+    public CopilotAiSkillGeneratorImpl(OverrideChatClientResolver overrideChatClientResolver) {
+        this.overrideChatClientResolver = overrideChatClientResolver;
     }
 
     @Override
-    public void generateAiSkill(long aiSkillId, String brief, long environmentId) {
-        String agentId = Source.agentId(SKILLS_AGENT_NAME, Mode.BUILD);
+    public String generateAiSkillInstructions(String brief, long environmentId) {
+        int environment = Math.toIntExact(PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId));
 
-        LocalAgent localAgent = localAgentMap.get(agentId);
+        ChatModel chatModel = overrideChatClientResolver.resolveDefaultChatModel(environment);
 
-        if (localAgent == null) {
-            throw new IllegalStateException("Skills BUILD agent not available: " + agentId);
+        if (chatModel == null) {
+            throw ChatModelUnavailableException.noProviderEnabled(environment);
         }
 
-        Map<String, Object> stateMap = new HashMap<>();
+        ChatResponse chatResponse = chatModel.call(
+            new Prompt(new SystemMessage(SYSTEM_PROMPT), new UserMessage(brief)));
 
-        stateMap.put("autonomous", true);
-        stateMap.put("mode", Mode.BUILD.name());
-        stateMap.put("parameters", Map.of("intent", CREATE_SKILL_INTENT, "skillId", String.valueOf(aiSkillId)));
-        stateMap.put(AgentStateConstants.STATE_ENVIRONMENT_ID, environmentId);
-        stateMap.put(CopilotConstants.STATE_TENANT_ID, TenantContext.getCurrentTenantId());
+        Generation generation = Objects.requireNonNull(chatResponse.getResult(), "generation is required");
 
-        Authentication authentication = SecurityContextHolder.getContext()
-            .getAuthentication();
+        String instructions = clean(generation.getOutput()
+            .getText());
 
-        if (authentication != null) {
-            stateMap.put(CopilotConstants.STATE_AUTHENTICATION, authentication);
+        if (!instructions.startsWith("---")) {
+            throw new CopilotGenerationException("The AI model did not return a skill; please try again.");
         }
 
-        try {
-            CopilotAgentRunner.runToCompletion(
-                localAgent, stateMap, brief, DEFAULT_TIMEOUT_MINUTES, "Skill generation for skillId=" + aiSkillId);
-        } catch (IllegalStateException illegalStateException) {
-            log.error("Skill generation failed for skillId={}", aiSkillId, illegalStateException);
+        return instructions;
+    }
 
-            throw illegalStateException;
+    static String clean(@Nullable String text) {
+        if (text == null) {
+            return "";
         }
+
+        String strippedText = text.strip();
+
+        Matcher matcher = FENCED_BLOCK_PATTERN.matcher(strippedText);
+
+        if (matcher.matches()) {
+            return matcher.group(1)
+                .strip();
+        }
+
+        return strippedText;
     }
 }

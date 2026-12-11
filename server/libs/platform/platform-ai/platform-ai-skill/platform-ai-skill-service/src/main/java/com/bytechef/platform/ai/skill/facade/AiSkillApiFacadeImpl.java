@@ -24,9 +24,7 @@ import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -43,7 +41,7 @@ import org.springframework.stereotype.Service;
 class AiSkillApiFacadeImpl implements AiSkillApiFacade {
 
     private static final int MAX_DESCRIPTION_LENGTH = 1024;
-    private static final int MAX_DRAFT_SLUG_LENGTH = 40;
+    private static final int MAX_FALLBACK_NAME_LENGTH = 40;
 
     private final AiSkillFacade aiSkillFacade;
     private final ObjectProvider<AiSkillGenerator> aiSkillGeneratorProvider;
@@ -77,20 +75,10 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
             throw new IllegalArgumentException("The skill brief must not be blank");
         }
 
-        AiSkill draftAiSkill = aiSkillFacade.createAiSkillFromInstructions(
-            createDraftName(trimmedBrief), StringUtils.truncate(trimmedBrief, MAX_DESCRIPTION_LENGTH), trimmedBrief);
+        String instructions = aiSkillGenerator.generateAiSkillInstructions(trimmedBrief, environmentId);
 
-        long draftAiSkillId = Validate.notNull(draftAiSkill.getId(), "id");
-
-        try {
-            aiSkillGenerator.generateAiSkill(draftAiSkillId, trimmedBrief, environmentId);
-        } catch (RuntimeException runtimeException) {
-            aiSkillFacade.deleteAiSkill(draftAiSkillId);
-
-            throw runtimeException;
-        }
-
-        return aiSkillFacade.getAiSkill(draftAiSkillId);
+        return aiSkillFacade.createAiSkillFromInstructions(
+            createFallbackName(trimmedBrief), StringUtils.truncate(trimmedBrief, MAX_DESCRIPTION_LENGTH), instructions);
     }
 
     @Override
@@ -203,16 +191,14 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
      * must equal the skill's {@code createdBy}. Fails closed (throws {@code AccessDeniedException}) when there is no
      * authenticated user or the skill has no recorded owner.
      */
-    static String createDraftName(String brief) {
+    static String createFallbackName(String brief) {
         String lowerCaseBrief = brief.toLowerCase(Locale.ROOT);
 
         String slug = StringUtils.strip(lowerCaseBrief.replaceAll("[^a-z0-9]+", "-"), "-");
 
-        slug = StringUtils.stripEnd(StringUtils.truncate(slug, MAX_DRAFT_SLUG_LENGTH), "-");
+        slug = StringUtils.stripEnd(StringUtils.truncate(slug, MAX_FALLBACK_NAME_LENGTH), "-");
 
-        String suffix = StringUtils.left(StringUtils.remove(String.valueOf(UUID.randomUUID()), '-'), 8);
-
-        return (slug.isEmpty() ? "new-skill" : slug) + "-" + suffix;
+        return slug.isEmpty() ? "new-skill" : slug;
     }
 
     private void checkOwnerOrAdmin(long id) {
