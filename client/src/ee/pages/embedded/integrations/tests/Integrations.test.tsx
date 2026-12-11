@@ -88,6 +88,14 @@ vi.mock('@/ee/pages/embedded/integrations/components/IntegrationDialog', () => (
     default: () => <div data-testid="integration-dialog" />,
 }));
 
+vi.mock('@/ee/pages/embedded/integrations/components/NewIntegrationCodeWorkflowDialog', () => ({
+    default: () => <div data-testid="new-integration-code-workflow-dialog" />,
+}));
+
+vi.mock('@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog', () => ({
+    default: ({title}: {title: string}) => <div data-testid="import-code-workflow-dialog">{title}</div>,
+}));
+
 const renderIntegrations = (initialEntry = '/embedded/integrations') =>
     render(
         <MemoryRouter initialEntries={[initialEntry]}>
@@ -154,5 +162,44 @@ describe('Integrations', () => {
         expect(screen.getByTestId('integration-list')).toHaveTextContent('Slack');
         expect(screen.getByRole('button', {name: 'Create Integration'})).toHaveTextContent('New Integration');
         expect(screen.queryByText('Create your first integration')).not.toBeInTheDocument();
+    });
+
+    describe.each([
+        ['empty state', []],
+        ['header', [{id: 1, name: 'Slack'}]],
+    ])('%s create menu', (_name, integrations) => {
+        beforeEach(() => {
+            hoisted.integrations = integrations;
+        });
+
+        const openMenu = async () => {
+            await userEvent.click(document.querySelector('[aria-haspopup="menu"]')!);
+        };
+
+        it('lists the code integration actions after New Integration', async () => {
+            renderIntegrations();
+
+            await openMenu();
+
+            expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent?.trim())).toEqual([
+                'New Integration',
+                'New Code Integration',
+                'Import Code Integration',
+            ]);
+        });
+
+        it.each([
+            ['New Integration', 'integration-dialog'],
+            ['New Code Integration', 'new-integration-code-workflow-dialog'],
+            ['Import Code Integration', 'import-code-workflow-dialog'],
+        ])('opens the matching dialog when %s is clicked', async (label, dialogTestId) => {
+            renderIntegrations();
+
+            await openMenu();
+
+            await userEvent.click(screen.getByRole('menuitem', {name: label}));
+
+            expect(screen.getByTestId(dialogTestId)).toBeInTheDocument();
+        });
     });
 });
