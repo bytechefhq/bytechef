@@ -50,15 +50,15 @@ export default function useAiSkillCreateWithAi({onCreated}: UseAiSkillCreateWith
                             useCopilotStore.getState().setKeepConversationOnNavigation(true);
                         }
 
-                        void navigate(`${AI_SKILLS_SETTINGS_PATH}/${skillId}`);
+                        void Promise.resolve(navigate(`${AI_SKILLS_SETTINGS_PATH}/${skillId}`)).then(() => {
+                            openCopilot({
+                                mode: MODE.BUILD,
+                                parameters: {intent: 'create_skill', skillId},
+                                source: Source.SKILLS,
+                            });
 
-                        openCopilot({
-                            mode: MODE.BUILD,
-                            parameters: {intent: 'create_skill', skillId},
-                            source: Source.SKILLS,
+                            useCopilotStore.getState().setPendingPrompt(brief);
                         });
-
-                        useCopilotStore.getState().setPendingPrompt(brief);
                     },
                 }
             );
