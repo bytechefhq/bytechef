@@ -27,6 +27,7 @@ import static com.bytechef.component.liferay.constant.LiferayConstants.PROPERTIE
 import static com.bytechef.component.liferay.constant.LiferayConstants.QUERY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.Mockito.when;
 
@@ -113,5 +114,74 @@ class LiferayHeadlessActionTest {
         assertEquals(expectedHeader, headersArgumentCaptor.getValue());
         Map<String, Object> expectedQuery = Map.of("queryValue", List.of("query-test"));
         assertEquals(expectedQuery, queryArgumentCaptor.getValue());
+    }
+
+    @Test
+    void testPerformSendsNestedObjectBodyField(
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+
+        Parameters inputParameters = MockParametersFactory.create(Map.of(
+            APPLICATION, "c/counterfeitcirculationplaces",
+            ENDPOINT, "PUT /by-external-reference-code/{externalReferenceCode}",
+            PROPERTIES, Map.of(
+                "externalReferenceCode", "PLACE_1",
+                "naziv", "Banka",
+                "tipMjesta", Map.of("key", "A"),
+                HIDDEN_PROPERTIES, Map.of(
+                    PATH, List.of("externalReferenceCode"),
+                    HEADER, List.of(),
+                    QUERY, List.of(),
+                    BODY, List.of("naziv", "tipMjesta", "keywords")))));
+
+        when(mockedHttp.put(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.headers(headersArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.queryParameters(queryArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.body(bodyArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedResponse.getBody())
+            .thenReturn(Map.of());
+
+        LiferayHeadlessAction.perform(inputParameters, connectionParameters, mockedContext);
+
+        assertEquals(
+            "http://localhost:8080/o/c/counterfeitcirculationplaces/by-external-reference-code/PLACE_1",
+            stringArgumentCaptor.getValue());
+        assertEquals(
+            Body.of(Map.of("naziv", "Banka", "tipMjesta", Map.of("key", "A")), Http.BodyContentType.JSON),
+            bodyArgumentCaptor.getValue());
+    }
+
+    @Test
+    void testPerformSendsNoBodyWhenEndpointHasNoBodyFields(
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+
+        Parameters inputParameters = MockParametersFactory.create(Map.of(
+            APPLICATION, "c/counterfeitcirculationplaces",
+            ENDPOINT, "GET /by-external-reference-code/{externalReferenceCode}",
+            PROPERTIES, Map.of(
+                "externalReferenceCode", "PLACE_1",
+                HIDDEN_PROPERTIES, Map.of(
+                    PATH, List.of("externalReferenceCode"),
+                    HEADER, List.of(),
+                    QUERY, List.of(),
+                    BODY, List.of()))));
+
+        when(mockedHttp.get(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.headers(headersArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.queryParameters(queryArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.body(bodyArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedResponse.getBody())
+            .thenReturn(Map.of());
+
+        LiferayHeadlessAction.perform(inputParameters, connectionParameters, mockedContext);
+
+        assertNull(bodyArgumentCaptor.getValue());
     }
 }
