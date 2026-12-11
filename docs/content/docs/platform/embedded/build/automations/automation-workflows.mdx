@@ -204,7 +204,7 @@ Your app can send `EMBED_INIT` again at any time, for example after refreshing t
 
 ### What the connected user sees
 
-The builder renders the same canvas as the standard automation editor, with two deliberate differences: the AI copilot and the workflow-inputs panel are hidden. The header contains:
+The builder renders the same canvas as the standard automation editor, without the workflow-inputs panel. The header contains:
 
 | Control | Description |
 |---|---|
@@ -213,6 +213,8 @@ The builder renders the same canvas as the standard automation editor, with two 
 | **Output** (chevron) | Toggles the test-execution output panel. |
 | **Test / Chat** | Runs the workflow (**Chat** for chat-trigger workflows, **Test** otherwise); becomes **Stop** while running. |
 | **Publish** | Publishes the connected user's workflow. |
+
+When the [AI Copilot](/platform/automation/build/ai-copilot) is enabled on your ByteChef instance, the right sidebar also has a **Copilot** item. It opens the Copilot panel beside the canvas, which shrinks to make room, so the panel also fits a narrow embed. The user can ask about the workflow in **Ask** mode or have it built and changed in **Build** mode. The Copilot runs as the connected user, under their embed token: it works only on the open workflow in their own project and environment, and uses the AI provider you configured. After each Build turn the canvas refreshes with the changes.
 
 Connections created or picked here belong to the connected user. New connections are created against that user's identity. Connection creation is offered unless the user's JWT sets the `connectionDialogAllowed` claim to `false`; the server then also rejects creating a connection with `403`, so the user can only pick existing connections. See [Generate a JWT](/platform/embedded/get-started/quick-start#5-generate-a-jwt-for-an-end-user).
 
