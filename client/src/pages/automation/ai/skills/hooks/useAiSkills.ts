@@ -1,14 +1,20 @@
 import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
 import invalidateSkillQueries from '@/pages/automation/ai/skills/utils/invalidateSkillQueries';
+import {parseJson} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import useCopilotStateContributorRegistry from '@/shared/components/copilot/stores/useCopilotStateContributorRegistry';
-import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import useCopilotToolResultHandlerRegistry from '@/shared/components/copilot/stores/useCopilotToolResultHandlerRegistry';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
 
 type AiSkillsRouteType = 'detail' | 'list';
+
+interface CreatedAiSkillI {
+    id?: number | string;
+}
 
 const determineRoute = (skillId: string | undefined): AiSkillsRouteType => {
     return skillId ? 'detail' : 'list';
@@ -45,6 +51,21 @@ export default function useAiSkills() {
             invalidateSkillQueries(queryClient);
         });
     }, [queryClient, registerPostTurn]);
+
+    useEffect(() => {
+        return useCopilotToolResultHandlerRegistry.getState().register('createAiSkill', (content) => {
+            const createdSkill = parseJson<CreatedAiSkillI>(content, 'createAiSkill result');
+            const createdSkillId = createdSkill?.id;
+
+            if (createdSkillId == null || useCopilotStore.getState().context.source !== Source.SKILLS) {
+                return;
+            }
+
+            useCopilotStore.getState().setKeepConversationOnNavigation(true);
+
+            void navigate(`${AI_SKILLS_SETTINGS_PATH}/${createdSkillId}`);
+        });
+    }, [navigate]);
 
     useEffect(() => {
         return useCopilotStateContributorRegistry.getState().register(() => {

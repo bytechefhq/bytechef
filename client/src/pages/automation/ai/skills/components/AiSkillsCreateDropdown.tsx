@@ -8,7 +8,7 @@ import {
 import AiSkillCreateWithAiDialog from '@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog';
 import AiSkillUploadDialog from '@/pages/automation/ai/skills/components/AiSkillUploadDialog';
 import AiSkillWriteDialog from '@/pages/automation/ai/skills/components/AiSkillWriteDialog';
-import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
+import useOpenCopilot from '@/shared/components/copilot/hooks/useOpenCopilot';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -26,9 +26,10 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
     const [showWriteDialog, setShowWriteDialog] = useState(false);
 
     const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
-    const setCopilotPanelOpen = useCopilotPanelStore((state) => state.setCopilotPanelOpen);
 
     const navigate = useNavigate();
+
+    const openCopilot = useOpenCopilot();
 
     const handleCreated = (createdSkillId: string | null) => {
         if (createdSkillId) {
@@ -36,23 +37,10 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
         }
     };
 
-    const handleCreatedWithAi = (createdSkillId: string, prompt: string) => {
-        const {generateConversationId, resetMessages, setContext, setPendingPrompt} = useCopilotStore.getState();
+    const handleCreateWithAi = (prompt: string) => {
+        openCopilot({mode: MODE.BUILD, parameters: {intent: 'create_skill'}, source: Source.SKILLS});
 
-        resetMessages();
-        generateConversationId();
-
-        setContext({
-            mode: MODE.BUILD,
-            parameters: {intent: 'create_skill', skillId: createdSkillId},
-            source: Source.SKILLS,
-        });
-
-        setPendingPrompt(prompt);
-
-        void navigate(`${AI_SKILLS_SETTINGS_PATH}/${createdSkillId}`);
-
-        setCopilotPanelOpen(true);
+        useCopilotStore.getState().setPendingPrompt(prompt);
     };
 
     return (
@@ -79,7 +67,7 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
                             </div>
 
                             <span className="ml-6 text-xs text-content-neutral-secondary">
-                                Describe the skill and let Copilot build it.
+                                Describe the skill and let Copilot create it.
                             </span>
                         </DropdownMenuItem>
                     )}
@@ -115,8 +103,8 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
             </DropdownMenu>
 
             <AiSkillCreateWithAiDialog
-                onCreated={handleCreatedWithAi}
                 onOpenChange={setShowCreateWithAiDialog}
+                onSubmit={handleCreateWithAi}
                 open={showCreateWithAiDialog}
             />
 
