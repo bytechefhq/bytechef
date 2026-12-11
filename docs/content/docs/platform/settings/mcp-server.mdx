@@ -248,6 +248,24 @@ Projects that belong to [Embedded](/platform/embedded/get-started) are out of re
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
 
+### Workflow authoring
+
+A coding agent can author a workflow itself with these tools, without an AI model on the ByteChef server. The server's instructions describe the order: read the build instructions, look up components, create the workflow from its definition with `createProjectWorkflow`, then bind connections and publish.
+
+| Tool | Description |
+|---|---|
+| `getWorkflowBuildInstructions` | The workflow definition format and how to build a workflow |
+| `getClusterElementsInstructions`, `getScriptCodeInstructions`, `getTaskDispatcherBuildInstructions` | How to configure cluster elements, write Script component code, and use task dispatchers such as conditions and loops |
+| `searchComponents`, `getComponent`, `listComponents` | Find components and read what they offer |
+| `searchActions`, `getAction`, `getActionDefinition`, `listActions` | Find actions and read their properties and a definition template |
+| `searchTriggers`, `getTrigger`, `getTriggerDefinition`, `listTriggers` | Find triggers and read their properties and a definition template |
+| `searchClusterElements`, `getClusterElement` | Find cluster elements, such as an AI Agent's model or tools, and read their properties |
+| `getProperties`, `getOutputProperty` | Read the properties or the output of an action, trigger or cluster element |
+| `searchTasks`, `listTasks`, `getTask`, `getTaskProperties`, `getTaskOutputProperty`, `getTaskDefinition` | The same lookups across actions, triggers and task dispatchers |
+| `listConnections` | List a workspace's connections in the current environment, optionally for one component |
+| `lookupPropertyOptions` | Get the real options of a dynamic property, such as a Slack channel, using one of the workspace's connections |
+| `searchDocs` | Search the ByteChef documentation; available when the environment has a default embedding model |
+
 ### Workspace resources
 
 | Group | Tools |
@@ -263,7 +281,7 @@ Some capabilities are exposed as a single delegate tool that takes a natural-lan
 
 | Tool | Description |
 |---|---|
-| `buildWorkflow` | Designs, edits, debugs or explains a workflow. Give it a `projectId` to create a new workflow or a `workflowId` to change one. It looks up components, actions, triggers, task dispatchers, cluster elements and script code itself, so the server has no separate tools for them |
+| `buildWorkflow` | Designs, edits, debugs or explains a workflow. Give it a `projectId` to create a new workflow or a `workflowId` to change one. It needs an AI provider enabled on the server, and looks up components, actions, triggers, task dispatchers, cluster elements and script code itself |
 | `importWorkflow` | Converts a workflow definition from another tool (n8n, Make, Zapier, Workato, …) into a ByteChef workflow. Give it a `projectId` to create a new workflow or a `workflowId` to convert into an existing one, never both |
 | `authorSkill` | Lists, explains, creates or updates skills |
 | `debugWorkflowExecution` | Inspects or diagnoses a past workflow run and fixes the underlying workflow |

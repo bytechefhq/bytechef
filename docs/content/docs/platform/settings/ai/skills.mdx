@@ -29,7 +29,7 @@ Open a skill, switch between a rendered **Preview** and the raw **Source**, edit
 
 ### Create skills
 
-Write instructions directly or upload existing documentation files. Generating a skill with the AI Copilot is [coming soon](#create-with-ai).
+Write instructions directly, upload existing documentation files, or [generate a skill with the AI Copilot](#create-with-ai).
 
 ---
 
@@ -67,7 +67,7 @@ Click any skill to open the **detail view**. The detail view contains:
 
 - A **Files** tree on the left showing every file and folder in the skill archive. The **Add file** button adds a file by **File Path** (for example `scripts/extract.py`), and each file has a remove action that asks for confirmation.
 - A content viewer and editor on the right, with syntax highlighting for code files and a rendered preview for `.md` files. Markdown files show their YAML frontmatter as a metadata table above the rendered body.
-- A page-header toolbar with the **Preview / Source** toggle, **Save**, **Open Copilot** *(coming soon)*, and a **⋮** menu containing **Download Skill** and **Delete Skill**.
+- A page-header toolbar with the **Preview / Source** toggle, **Save**, **Open Copilot**, and a **⋮** menu containing **Download Skill** and **Delete Skill**.
 
 ![Skill detail view showing file tree, rendered markdown, and the page-header toolbar](skills/skills-detail-view.png)
 
@@ -148,19 +148,15 @@ If you upload a single file from the **detail view**, ByteChef navigates straigh
 
 ### Create With AI
 
-> **Coming soon.** Create With AI depends on the AI Copilot, which is on the upcoming release track and not yet available in the latest released version of ByteChef.
+Choose **Create With AI** to describe the skill in a prompt and let the AI Copilot write it. Click **Create** (or press Ctrl/Cmd+Enter): the default AI model writes a complete `SKILL.md` - frontmatter `name` and `description`, then instructions, examples, and edge cases - from your description, and ByteChef saves it as a new skill.
 
-Let the AI Copilot generate a skill for you through a conversational interface. Selecting this option opens the Copilot panel - pre-scoped to creating a skill - where you describe the domain knowledge you want to capture and the Copilot iterates with you, validates the SKILL.md format, and creates the skill via the `createAiSkill` tool when you're satisfied.
+ByteChef then opens the new skill's detail view with the [Skills Copilot](#the-skills-copilot) panel open in **Build mode**, so you can refine the skill in conversation.
 
-The Copilot runs in **Build mode** here - it has write access to skills. The list refreshes automatically after each assistant turn so newly-created skills appear without a manual reload.
-
-> **Note** - *Create With AI* requires the Copilot to be enabled in your deployment. See [AI Copilot](/platform/automation/build/ai-copilot) for setup.
+> **Note** - *Create With AI* appears only when the AI Copilot is enabled in your deployment, and needs an enabled [AI provider](/platform/settings/ai/ai-providers). See [AI Copilot](/platform/automation/build/ai-copilot) for setup.
 
 ---
 
 ## The Skills Copilot
-
-> **Coming soon.** The Skills Copilot depends on the AI Copilot, which is on the upcoming release track and not yet available in the latest released version of ByteChef.
 
 The same AI Copilot you use in the workflow editor is available on the Skills page, with a Skills-specific toolset and a split between **Ask** and **Build** agents.
 
@@ -177,7 +173,7 @@ Ask mode refuses mutations and directs you to BUILD mode when you ask it to chan
 
 ### Build Mode
 
-Full read/write. The Build agent has the entire Skills toolset - create, update content, update metadata, delete - plus the read methods. Build mode is what powers **Create With AI** and what opens when you click the **Open Copilot** button from a skill's detail page.
+Full read/write. The Build agent has the entire Skills toolset - create, update content, update metadata, delete - plus the read methods. Build mode is what opens when you click the **Open Copilot** button from a skill's detail page, and after **Create With AI** writes a new skill.
 
 Both agents are **context-aware**: when you have a skill open in the detail view, the client injects `currentSelectedSkillId` and `currentSelectedSkillName` into every chat turn. Saying "explain this skill" or "tighten the description" works without naming the skill - the Copilot resolves "this" against the currently-viewed skill.
 

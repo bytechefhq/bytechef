@@ -78,6 +78,8 @@ Voice - the microphone button in the composer starts a spoken interaction instea
 
 - **Checking workflows** - before calling a workflow ready, the assistant checks it the way the editor does and reports any errors left, such as a missing connection or a data table that does not exist. When you ask it to create a workflow and a similar one already exists, it asks whether to build a new one or update that one.
 - **Debugging executions** - in both Ask and Build mode the assistant can list your workflow runs and read one in full, including each step's input, output and error. Ask it to "debug the latest failed execution of this workflow" and it explains what failed and suggests a fix. It changes nothing until you confirm, and only Build mode can apply the fix.
+- **Knowledge bases** - the assistant can list your [knowledge bases](/platform/automation/data/knowledge-base) and search them in both Ask and Build mode. Build mode can also create, clone and delete a knowledge base and add or remove its documents.
+- **Skills** - in Build mode the assistant can explain, create and update your [skills](/platform/settings/ai/skills).
 - **Web search** - when an admin enabled a provider on [Settings → AI → Web Search](/platform/settings/ai/web-search), the assistant can search the web and read pages, in both Ask and Build mode. It uses this for facts outside your workspace, such as how a third-party API works, and never for questions about your own projects and workflows. Without an enabled provider it has no web search.
 
 {/* @coming-soon Memories and skills come with later AI Hub phases.
@@ -92,8 +94,8 @@ Voice - the microphone button in the composer starts a spoken interaction instea
 
 The AI Hub runs an **Ask** agent and a **Build** agent. Ask reads your workspace - projects, workflows, connections,
 executions - and never changes anything. Build can also create and change projects, deployments and connections, and
-it authors workflow content only through `buildWorkflow` and `importWorkflow`, the same workflow builder the Copilot and
-the management MCP server use. Tools that change your workspace can require your approval first (see **Tool
+it authors workflow content only through `buildWorkflow` and `importWorkflow`, the same workflow builder the Copilot uses
+and the management MCP server offers. Tools that change your workspace can require your approval first (see **Tool
 approvals** in the AI Hub settings).
 
 {/* @coming-soon Connectors, custom MCP servers and the tiered tool catalog come with later AI Hub phases.
