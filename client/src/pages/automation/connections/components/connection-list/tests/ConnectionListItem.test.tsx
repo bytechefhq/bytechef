@@ -115,9 +115,10 @@ const inactiveConnection: Connection = {
     id: 7,
     name: 'My Slack',
     parameters: {},
+    workflowCount: 0,
 };
 
-const activeConnection: Connection = {...inactiveConnection, active: true};
+const activeConnection: Connection = {...inactiveConnection, active: true, workflowCount: 2};
 
 const renderConnectionListItem = (connection: Connection) =>
     render(
@@ -312,19 +313,26 @@ describe('ConnectionListItem', () => {
         });
     });
 
-    it('should load the workflows of an active connection up front and say how many use it', () => {
+    it('should not load the workflows until the Workflows section is opened', async () => {
         renderConnectionListItem(activeConnection);
 
-        expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: true});
-        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 2 workflows');
-        expect(screen.getByRole('button', {name: 'Workflows'})).toBeInTheDocument();
+        expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: false});
         expect(screen.queryByTestId('connection-workflows-list')).not.toBeInTheDocument();
+
+        await openWorkflows();
+
+        expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: true});
     });
 
-    it('should not load the workflows of an inactive connection nor offer to expand it', () => {
+    it('should say how many workflows use the connection, as the server counted them', () => {
+        renderConnectionListItem({...activeConnection, workflowCount: 5});
+
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 5 workflows');
+    });
+
+    it('should not offer to expand a connection that no workflow uses', () => {
         renderConnectionListItem(inactiveConnection);
 
-        expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: false});
         expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Not used by any workflow');
         expect(screen.queryByRole('button', {name: 'Workflows'})).not.toBeInTheDocument();
     });
@@ -375,23 +383,6 @@ describe('ConnectionListItem', () => {
         const rows = within(screen.getByTestId('connection-workflows-list')).getAllByRole('listitem');
 
         expect(within(rows[1]).queryByRole('button', {name: 'Route tickets'})).not.toBeInTheDocument();
-    });
-
-    it('should not offer to expand an active connection whose workflow list is empty', () => {
-        const connectionWorkflows = hoisted.connectionWorkflows;
-
-        hoisted.connectionWorkflows = [];
-
-        try {
-            renderConnectionListItem(activeConnection);
-
-            expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent(
-                'Not used by any workflow'
-            );
-            expect(screen.queryByRole('button', {name: 'Workflows'})).not.toBeInTheDocument();
-        } finally {
-            hoisted.connectionWorkflows = connectionWorkflows;
-        }
     });
 
     it('should not offer Disconnect on a workflow to a user who is not a tenant admin', async () => {

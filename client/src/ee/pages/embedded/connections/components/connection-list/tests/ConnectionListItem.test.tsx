@@ -96,13 +96,14 @@ const connection: Connection = {
     id: 7,
     name: 'My Slack',
     parameters: {},
+    workflowCount: 2,
 };
 
-const renderConnectionListItem = () =>
+const renderConnectionListItem = (renderedConnection: Connection = connection) =>
     render(
         <TooltipProvider>
             <ul>
-                <ConnectionListItem componentDefinitions={[]} connection={connection} />
+                <ConnectionListItem componentDefinitions={[]} connection={renderedConnection} />
             </ul>
         </TooltipProvider>
     );
@@ -197,27 +198,17 @@ describe('ConnectionListItem', () => {
         expect(screen.queryByRole('button', {name: 'Workflow actions'})).not.toBeInTheDocument();
     });
 
-    it('says how many workflows use the connection before the list is opened', () => {
-        renderConnectionListItem();
+    it('says how many workflows use the connection, as the server counted them, before the list is opened', () => {
+        renderConnectionListItem({...connection, workflowCount: 5});
 
-        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 2 workflows');
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 5 workflows');
         expect(screen.queryByTestId('connection-workflows-list')).not.toBeInTheDocument();
     });
 
     it('does not offer to expand a connection that no workflow uses', () => {
-        const integrationConnectionWorkflows = hoisted.integrationConnectionWorkflows;
+        renderConnectionListItem({...connection, workflowCount: 0});
 
-        hoisted.integrationConnectionWorkflows = [];
-
-        try {
-            renderConnectionListItem();
-
-            expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent(
-                'Not used by any workflow'
-            );
-            expect(screen.queryByRole('button', {name: 'Workflows'})).not.toBeInTheDocument();
-        } finally {
-            hoisted.integrationConnectionWorkflows = integrationConnectionWorkflows;
-        }
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Not used by any workflow');
+        expect(screen.queryByRole('button', {name: 'Workflows'})).not.toBeInTheDocument();
     });
 });
