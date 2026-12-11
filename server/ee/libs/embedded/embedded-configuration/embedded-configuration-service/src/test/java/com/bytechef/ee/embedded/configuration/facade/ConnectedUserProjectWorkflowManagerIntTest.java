@@ -15,14 +15,18 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.copilot.service.CopilotWorkflowGenerator;
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.embedded.ai.mcp.facade.McpAutomationRowFacade;
 import com.bytechef.ee.embedded.ai.mcp.facade.McpIntegrationInstanceRowFacade;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationComponentService;
@@ -74,6 +78,7 @@ import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefi
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CompletableFuture;
@@ -154,7 +159,16 @@ class ConnectedUserProjectWorkflowManagerIntTest {
     private ProjectService projectService;
 
     @Autowired
+    private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private WorkflowService workflowService;
+
+    @Autowired
     private WorkflowTestConfigurationFacade workflowTestConfigurationFacade;
+
+    @Autowired
+    private WorkflowTestConfigurationService workflowTestConfigurationService;
 
     @Test
     void testCreateProjectWorkflowDoesNotBindAnotherConnectedUsersConnection() {
@@ -233,6 +247,174 @@ class ConnectedUserProjectWorkflowManagerIntTest {
     }
 
     @Test
+    void testBindWorkflowNodeConnectionsBindsANodeAddedAfterCreate() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        long ownConnectionId = createOwnConnection(externalUserId, componentName);
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), eq(componentName), eq(ownConnectionId),
+            eq((long) Environment.PRODUCTION.ordinal()));
+    }
+
+    @Test
+    void testBindWorkflowNodeConnectionsKeepsAnEntitledConnectionAlreadyBound() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        long boundConnectionId = createOwnConnection(externalUserId, componentName);
+
+        addOwnConnection(externalUserId, componentName);
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        when(workflowTestConfigurationService.fetchWorkflowTestConfigurationConnectionId(
+            anyString(), eq("sendResult_1"), anyLong())).thenReturn(Optional.of(boundConnectionId));
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade, never()).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), anyString(), anyLong(), anyLong());
+        verify(workflowTestConfigurationService, never()).deleteWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), anyString(), anyLong());
+    }
+
+    @Test
+    void testBindWorkflowNodeConnectionsRebindsANodeBoundToAnotherUsersConnection() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        long ownConnectionId = createOwnConnection(externalUserId, componentName);
+
+        long otherUserConnectionId = createOtherUsersConnection(componentName);
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        when(workflowTestConfigurationService.fetchWorkflowTestConfigurationConnectionId(
+            anyString(), eq("sendResult_1"), anyLong())).thenReturn(Optional.of(otherUserConnectionId));
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), eq(componentName), eq(ownConnectionId),
+            eq((long) Environment.PRODUCTION.ordinal()));
+    }
+
+    @Test
+    void testBindWorkflowNodeConnectionsRebindsANodeBoundToADeletedConnection() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        long ownConnectionId = createOwnConnection(externalUserId, componentName);
+
+        long deletedConnectionId = createConnection(componentName, Environment.PRODUCTION);
+
+        connectionService.delete(deletedConnectionId);
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        when(workflowTestConfigurationService.fetchWorkflowTestConfigurationConnectionId(
+            anyString(), eq("sendResult_1"), anyLong())).thenReturn(Optional.of(deletedConnectionId));
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), eq(componentName), eq(ownConnectionId),
+            eq((long) Environment.PRODUCTION.ordinal()));
+    }
+
+    @Test
+    void testBindWorkflowNodeConnectionsUnbindsAForeignConnectionWithoutAnEntitledReplacement() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        connectedUserService.createConnectedUser(externalUserId, Environment.PRODUCTION);
+
+        long otherUserConnectionId = createOtherUsersConnection(componentName);
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        when(workflowTestConfigurationService.fetchWorkflowTestConfigurationConnectionId(
+            anyString(), eq("sendResult_1"), anyLong())).thenReturn(Optional.of(otherUserConnectionId));
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade, never()).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), anyString(), anyLong(), anyLong());
+        verify(workflowTestConfigurationService).deleteWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), eq(componentName), eq((long) Environment.PRODUCTION.ordinal()));
+    }
+
+    @Test
+    void testBindWorkflowNodeConnectionsUnbindsAConnectionOfAnotherComponentWithoutAnEntitledReplacement() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        long otherComponentConnectionId = createOwnConnection(externalUserId, createComponentName());
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        when(workflowTestConfigurationService.fetchWorkflowTestConfigurationConnectionId(
+            anyString(), eq("sendResult_1"), anyLong())).thenReturn(Optional.of(otherComponentConnectionId));
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade, never()).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), anyString(), anyLong(), anyLong());
+        verify(workflowTestConfigurationService).deleteWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), eq(componentName), eq((long) Environment.PRODUCTION.ordinal()));
+    }
+
+    @Test
+    void testBindWorkflowNodeConnectionsRebindsANodeBoundToAConnectionOfAnotherComponent() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        long ownConnectionId = createOwnConnection(externalUserId, componentName);
+
+        long otherComponentConnectionId = createConnection(createComponentName(), Environment.PRODUCTION);
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        when(workflowTestConfigurationService.fetchWorkflowTestConfigurationConnectionId(
+            anyString(), eq("sendResult_1"), anyLong())).thenReturn(Optional.of(otherComponentConnectionId));
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), eq(componentName), eq(ownConnectionId),
+            eq((long) Environment.PRODUCTION.ordinal()));
+    }
+
+    @Test
+    void testBindWorkflowNodeConnectionsLeavesANodeWithoutAnEntitledConnectionUnbound() {
+        String componentName = createComponentName();
+        String externalUserId = "user-" + UUID.randomUUID();
+
+        createOwnConnection(externalUserId, createComponentName());
+
+        String workflowUuid = createWorkflowWithTaskAddedAfterCreate(externalUserId, componentName);
+
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(
+            externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowTestConfigurationFacade, never()).saveWorkflowTestConfigurationConnection(
+            anyString(), eq("sendResult_1"), anyString(), anyLong(), anyLong());
+    }
+
+    @Test
     void testConcurrentFirstGetOrCreateConnectedUserProjectCreatesOneProject() throws Exception {
         String externalUserId = "project-workflow-manager-user-" + UUID.randomUUID();
 
@@ -263,6 +445,60 @@ class ConnectedUserProjectWorkflowManagerIntTest {
 
         assertThat(connectedUserProjects).hasSize(1);
         assertThat(secondConnectedUserProject.getId()).isEqualTo(firstConnectedUserProject.getId());
+    }
+
+    private long createOwnConnection(String externalUserId, String componentName) {
+        ConnectedUser connectedUser = connectedUserService.createConnectedUser(externalUserId, Environment.PRODUCTION);
+
+        long ownConnectionId = createConnection(componentName, Environment.PRODUCTION);
+
+        connectedUserConnectionService.create(connectedUser.getId(), ownConnectionId, null);
+
+        return ownConnectionId;
+    }
+
+    private void addOwnConnection(String externalUserId, String componentName) {
+        ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, Environment.PRODUCTION);
+
+        long connectionId = createConnection(componentName, Environment.PRODUCTION);
+
+        connectedUserConnectionService.create(connectedUser.getId(), connectionId, null);
+    }
+
+    private long createOtherUsersConnection(String componentName) {
+        ConnectedUser otherConnectedUser = connectedUserService.createConnectedUser(
+            "other-user-" + UUID.randomUUID(), Environment.PRODUCTION);
+
+        long otherConnectionId = createConnection(componentName, Environment.PRODUCTION);
+
+        connectedUserConnectionService.create(otherConnectedUser.getId(), otherConnectionId, null);
+
+        return otherConnectionId;
+    }
+
+    private String createWorkflowWithTaskAddedAfterCreate(String externalUserId, String componentName) {
+        String workflowUuid = connectedUserProjectWorkflowManager.createProjectWorkflow(
+            externalUserId, createDefinition(createComponentName()), Environment.PRODUCTION);
+
+        String workflowId = projectWorkflowService.getLastWorkflowId(workflowUuid);
+
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        workflowService.update(workflowId, createDefinitionWithTask(componentName), workflow.getVersion());
+
+        return workflowUuid;
+    }
+
+    private static String createDefinitionWithTask(String componentName) {
+        return """
+            {
+                "label": "Workflow",
+                "description": "",
+                "triggers": [],
+                "tasks": [{"label": "Send", "name": "sendResult_1", "parameters": {}, "type": "COMPONENT_NAME/v1/send"}]
+            }
+            """
+            .replace("COMPONENT_NAME", componentName);
     }
 
     private static String createComponentName() {

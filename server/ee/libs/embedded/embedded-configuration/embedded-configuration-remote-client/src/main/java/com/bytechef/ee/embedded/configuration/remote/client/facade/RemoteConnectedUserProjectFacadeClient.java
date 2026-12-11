@@ -44,6 +44,11 @@ public class RemoteConnectedUserProjectFacadeClient implements ConnectedUserProj
     }
 
     @Override
+    public void bindWorkflowNodeConnections(String externalUserId, String workflowUuid, Environment environment) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public String copyWorkflowTemplate(String externalUserId, String workflowUuid, Environment environment) {
         return loadBalancedRestClient.post(
             uriBuilder -> uriBuilder
