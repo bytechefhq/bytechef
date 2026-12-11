@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.copilot.facade;
 
+import com.bytechef.ai.copilot.property.PropertyCopilotExplanation;
 import com.bytechef.ai.copilot.property.PropertyCopilotGenerator;
 import com.bytechef.ai.copilot.property.PropertyCopilotRequest;
 import com.bytechef.ai.copilot.property.PropertyCopilotResult;
@@ -41,11 +42,21 @@ class PropertyCopilotFacadeImpl implements PropertyCopilotFacade {
 
     @Override
     @PreAuthorize("hasPermission(#request.workflowId, 'Workflow', 'WORKFLOW_VIEW')")
+    public PropertyCopilotExplanation explainPropertyValue(PropertyCopilotRequest request) {
+        return getPropertyCopilotGenerator().explain(request);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#request.workflowId, 'Workflow', 'WORKFLOW_VIEW')")
     public PropertyCopilotResult generatePropertyValue(PropertyCopilotRequest request) {
+        return getPropertyCopilotGenerator().generate(request);
+    }
+
+    private PropertyCopilotGenerator getPropertyCopilotGenerator() {
         if (propertyCopilotGenerator == null) {
             throw new IllegalStateException("Property Copilot is not enabled");
         }
 
-        return propertyCopilotGenerator.generate(request);
+        return propertyCopilotGenerator;
     }
 }

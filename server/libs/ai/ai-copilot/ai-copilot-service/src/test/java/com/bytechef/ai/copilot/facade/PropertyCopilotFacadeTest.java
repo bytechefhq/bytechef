@@ -26,6 +26,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.copilot.property.PropertyCopilotExplanation;
 import com.bytechef.ai.copilot.property.PropertyCopilotGenerator;
 import com.bytechef.ai.copilot.property.PropertyCopilotMode;
 import com.bytechef.ai.copilot.property.PropertyCopilotRequest;
@@ -113,6 +114,38 @@ class PropertyCopilotFacadeTest {
         PropertyCopilotFacade facade = new PropertyCopilotFacadeImpl(Optional.empty());
 
         assertThatThrownBy(() -> facade.generatePropertyValue(request("wf1")))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Property Copilot is not enabled");
+    }
+
+    @Test
+    void testExplainChecksWorkflowViewOnTheRequestedWorkflow() {
+        givenPermission("wf1", true);
+
+        when(propertyCopilotGenerator.explain(any())).thenReturn(new PropertyCopilotExplanation("Adds VAT.", null));
+
+        PropertyCopilotExplanation explanation = propertyCopilotFacade.explainPropertyValue(request("wf1"));
+
+        assertThat(explanation.explanation()).isEqualTo("Adds VAT.");
+        verify(permissionEvaluator).hasPermission(any(Authentication.class), eq("wf1"), eq("Workflow"),
+            eq("WORKFLOW_VIEW"));
+    }
+
+    @Test
+    void testExplainDeniedWhenUserLacksWorkflowView() {
+        givenPermission("wf1", false);
+
+        assertThatThrownBy(() -> propertyCopilotFacade.explainPropertyValue(request("wf1")))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(propertyCopilotGenerator, never()).explain(any());
+    }
+
+    @Test
+    void testExplainRejectedWhenGeneratorIsNotWired() {
+        PropertyCopilotFacade facade = new PropertyCopilotFacadeImpl(Optional.empty());
+
+        assertThatThrownBy(() -> facade.explainPropertyValue(request("wf1")))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("Property Copilot is not enabled");
     }

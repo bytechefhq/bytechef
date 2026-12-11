@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.copilot.facade;
 
+import com.bytechef.ai.copilot.property.PropertyCopilotExplanation;
 import com.bytechef.ai.copilot.property.PropertyCopilotRequest;
 import com.bytechef.ai.copilot.property.PropertyCopilotResult;
 
@@ -23,6 +24,8 @@ import com.bytechef.ai.copilot.property.PropertyCopilotResult;
  * @author Ivica Cardic
  */
 public interface PropertyCopilotFacade {
+
+    PropertyCopilotExplanation explainPropertyValue(PropertyCopilotRequest request);
 
     PropertyCopilotResult generatePropertyValue(PropertyCopilotRequest request);
 }

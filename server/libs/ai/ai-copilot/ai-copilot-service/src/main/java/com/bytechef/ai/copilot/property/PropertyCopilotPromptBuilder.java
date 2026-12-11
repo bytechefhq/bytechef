@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.copilot.property;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,6 +30,13 @@ public class PropertyCopilotPromptBuilder {
             "available previous step outputs.";
 
     public String build(PropertyCopilotRequest request, String availableOutputs, String functionCatalog) {
+        return build(request, availableOutputs, functionCatalog, null);
+    }
+
+    public String build(
+        PropertyCopilotRequest request, String availableOutputs, String functionCatalog,
+        @Nullable String currentValueError) {
+
         StringBuilder builder = new StringBuilder();
 
         String prompt = request.prompt();
@@ -51,7 +59,11 @@ public class PropertyCopilotPromptBuilder {
                 .append(")");
         }
 
-        builder.append("\n\nAvailable previous step outputs (reference these as ${nodeName.path}):\n")
+        builder.append("\n\n");
+
+        appendCurrentValue(builder, request, currentValueError);
+
+        builder.append("Available previous step outputs (reference these as ${nodeName.path}):\n")
             .append(availableOutputs)
             .append("\n");
 
@@ -77,5 +89,74 @@ public class PropertyCopilotPromptBuilder {
         }
 
         return builder.toString();
+    }
+
+    public String buildExplanation(
+        PropertyCopilotRequest request, String availableOutputs, String functionCatalog, @Nullable String error) {
+
+        StringBuilder builder = new StringBuilder();
+
+        builder.append("You explain a workflow formula to a non-technical user.\n\n");
+        builder.append("Target property: ")
+            .append(request.propertyPath());
+
+        if (request.propertyType() != null) {
+            builder.append(" (type ")
+                .append(request.propertyType())
+                .append(")");
+        }
+
+        builder.append("\n\nFormula:\n")
+            .append(request.currentValue())
+            .append("\n\n");
+
+        if (error != null) {
+            builder.append("Evaluating the formula against the sample outputs fails with: ")
+                .append(error)
+                .append("\n\n");
+        }
+
+        builder.append("Available previous step outputs (formulas reference these as ${nodeName.path}):\n")
+            .append(availableOutputs)
+            .append("\n");
+        builder.append("Available functions:\n")
+            .append(functionCatalog)
+            .append("\n");
+
+        if (error == null) {
+            builder.append(
+                "In two to four short sentences of plain language, explain what the formula computes and which " +
+                    "step outputs it uses.");
+        } else {
+            builder.append(
+                "In two to four short sentences of plain language, explain what the formula is meant to compute, " +
+                    "why it fails, and how to fix it.");
+        }
+
+        builder.append(" No code fences, no headings.");
+
+        return builder.toString();
+    }
+
+    private static void appendCurrentValue(
+        StringBuilder builder, PropertyCopilotRequest request, @Nullable String currentValueError) {
+
+        if (!request.hasCurrentValue()) {
+            return;
+        }
+
+        builder.append("Current value of the target property:\n")
+            .append(request.currentValue())
+            .append("\n\n");
+
+        if (currentValueError != null) {
+            builder.append("Evaluating the current value fails with: ")
+                .append(currentValueError)
+                .append("\nThe result must not have this problem.\n\n");
+        }
+
+        builder.append(
+            "If the user's request asks to change, fix or extend the current value, modify it and keep every " +
+                "part the request does not mention. Otherwise replace it.\n\n");
     }
 }

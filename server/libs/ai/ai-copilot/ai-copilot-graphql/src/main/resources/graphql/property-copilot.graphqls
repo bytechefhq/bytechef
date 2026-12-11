@@ -1,4 +1,5 @@
 extend type Mutation {
+    explainPropertyValue(input: ExplainPropertyValueInput!): ExplainPropertyValuePayload!
     generatePropertyValue(input: GeneratePropertyValueInput!): GeneratePropertyValuePayload!
 }
 
@@ -16,6 +17,21 @@ input GeneratePropertyValueInput {
     propertyType: String
     dynamic: Boolean!
     environmentId: Int!
+    currentValue: String
+}
+
+input ExplainPropertyValueInput {
+    value: String!
+    workflowId: ID!
+    workflowNodeName: String!
+    propertyPath: String!
+    propertyType: String
+    environmentId: Int!
+}
+
+type ExplainPropertyValuePayload {
+    explanation: String!
+    error: String
 }
 
 type GeneratePropertyValuePayload {
