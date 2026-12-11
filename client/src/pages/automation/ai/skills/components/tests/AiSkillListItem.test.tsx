@@ -60,6 +60,15 @@ describe('AiSkillListItem', () => {
         expect(screen.getByText('Runbook for billing')).toBeInTheDocument();
     });
 
+    it('keeps the full description in a hover title while the row shows a shortened line', () => {
+        renderListItem();
+
+        const description = screen.getByText('Runbook for billing');
+
+        expect(description).toHaveAttribute('title', 'Runbook for billing');
+        expect(description).toHaveClass('line-clamp-1', 'max-w-2xl');
+    });
+
     it('renders with the design-system DropdownMenu', async () => {
         renderListItem();
 
