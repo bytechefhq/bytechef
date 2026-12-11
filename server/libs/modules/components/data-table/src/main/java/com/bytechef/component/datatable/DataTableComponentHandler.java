@@ -86,13 +86,13 @@ public class DataTableComponentHandler implements ComponentHandler {
             DataTableWorkspaceResolver dataTableWorkspaceResolver) {
 
             ActionDefinition createRecordsAction = DataTableCreateRecordsAction.of(
-                dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+                dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition deleteRecordsAction = DataTableDeleteRecordsAction.of(
                 dataTableService, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition updateRecordAction = DataTableUpdateRecordAction.of(
                 dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition updateRecordsAction = DataTableUpdateRecordsAction.of(
-                dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+                dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition getRecordAction = DataTableGetRecordAction.of(
                 dataTableService, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition findRecordsAction = DataTableFindRecordsAction.of(

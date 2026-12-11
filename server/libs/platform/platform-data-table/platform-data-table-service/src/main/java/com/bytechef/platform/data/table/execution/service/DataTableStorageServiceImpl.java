@@ -88,6 +88,11 @@ public class DataTableStorageServiceImpl implements DataTableStorageService {
         }
     }
 
+    @Override
+    public boolean isLimited() {
+        return getMaxSizeBytes() > 0;
+    }
+
     private long getMaxSizeBytes() {
         return applicationProperties.getDataTable()
             .getMaxSizeBytes();
