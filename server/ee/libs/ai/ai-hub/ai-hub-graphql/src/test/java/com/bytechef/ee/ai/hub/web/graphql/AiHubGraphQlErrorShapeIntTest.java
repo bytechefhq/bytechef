@@ -37,6 +37,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.security.web.expression.PlatformUserSecurity;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -110,6 +111,9 @@ class AiHubGraphQlErrorShapeIntTest {
 
     @MockitoBean
     private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @MockitoBean
+    private PropertyService propertyService;
 
     @MockitoBean
     private WebhookBridgeAgent webhookBridgeAgent;
