@@ -348,6 +348,29 @@ public class WorkspaceConnectionFacadeIntTest {
     }
 
     @Test
+    public void testGetConnectionWorkflowCountsCountsWhatTheWorkflowListShows() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO projectDeploymentDTO =
+            projectDeploymentFacadeHelper.createProjectDeployment(workspace.getId(), projectDTO);
+
+        long connectionId = 4242L;
+        long unusedConnectionId = 4343L;
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = saveProjectDeploymentWorkflowConnections(
+            projectDeploymentDTO.id(), List.of(connectionId));
+
+        saveWorkflowTestConfiguration(projectDeploymentWorkflow.getWorkflowId(), connectionId);
+        saveWorkflowTestConfiguration("workflow-outside-any-project", connectionId);
+
+        Map<Long, Integer> connectionWorkflowCounts = workspaceConnectionFacade.getConnectionWorkflowCounts(
+            List.of(connectionId, unusedConnectionId));
+
+        assertThat(connectionWorkflowCounts).containsExactlyInAnyOrderEntriesOf(
+            Map.of(connectionId, 2, unusedConnectionId, 0));
+    }
+
+    @Test
     public void testDisconnectConnectionFromOneDeploymentWorkflowKeepsEveryOtherUse() {
         ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
 

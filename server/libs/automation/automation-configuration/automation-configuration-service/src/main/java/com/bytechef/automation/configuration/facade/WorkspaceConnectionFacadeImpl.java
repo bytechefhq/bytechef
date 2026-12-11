@@ -47,6 +47,7 @@ import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -193,16 +194,88 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, Integer> getConnectionWorkflowCounts(List<Long> connectionIds) {
+        Map<Long, Integer> connectionWorkflowCounts = new HashMap<>();
+
+        for (Long connectionId : connectionIds) {
+            List<ConnectionWorkflowDTO> connectionWorkflowDTOs = getConnectionWorkflowDTOs(connectionId);
+
+            connectionWorkflowCounts.put(connectionId, connectionWorkflowDTOs.size());
+        }
+
+        return connectionWorkflowCounts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     @PreAuthorize("hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')")
     public List<ConnectionWorkflowDTO> getConnectionWorkflows(long connectionId) {
         requireAutomationConnection(connectionId);
 
+        List<ConnectionWorkflowDTO> connectionWorkflowDTOs = getConnectionWorkflowDTOs(connectionId);
+
+        connectionWorkflowDTOs.sort(
+            Comparator.comparing(ConnectionWorkflowDTO::projectName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(ConnectionWorkflowDTO::workflowName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(ConnectionWorkflowDTO::projectVersion, Comparator.reverseOrder())
+                .thenComparing(ConnectionWorkflowDTO::usage));
+
+        return connectionWorkflowDTOs;
+    }
+
+    @Override
+    public void update(long connectionId, String name, List<Tag> tags, int version) {
+        requireAutomationConnection(connectionId);
+
+        connectionFacade.update(connectionId, name, tags, version);
+    }
+
+    @Override
+    public void update(
+        long connectionId, String name, Map<String, ?> connectionParameters, List<Tag> tags, int version) {
+
+        requireAutomationConnection(connectionId);
+
+        connectionFacade.update(connectionId, name, connectionParameters, tags, version);
+    }
+
+    @Override
+    public void updateConnectionTags(long connectionId, List<Tag> tags) {
+        requireAutomationConnection(connectionId);
+
+        connectionFacade.update(connectionId, tags);
+    }
+
+    @Override
+    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_CREDENTIALS_UPDATED, data = {
+        @AuditData(key = "connectionId", value = "#connectionId")
+    })
+    @PreAuthorize("isTenantAdmin() or isResourceOwner(#connectionId, 'Connection')")
+    public void updateConnectionCredentials(long connectionId, Map<String, ?> parameters, int version) {
+        requireAutomationConnection(connectionId);
+
+        connectionFacade.updateCredentials(connectionId, parameters, version);
+    }
+
+    private static @Nullable String getWorkflowUuid(@Nullable ProjectWorkflow projectWorkflow) {
+        if (projectWorkflow == null) {
+            return null;
+        }
+
+        return projectWorkflow.getUuidAsString();
+    }
+
+    private List<ConnectionWorkflowDTO> getConnectionWorkflowDTOs(long connectionId) {
         List<ConnectionWorkflowDTO> connectionWorkflowDTOs = new ArrayList<>();
 
         List<ProjectDeploymentWorkflow> projectDeploymentWorkflows =
             projectDeploymentWorkflowService.getConnectionProjectDeploymentWorkflows(connectionId);
         List<WorkflowTestConfiguration> workflowTestConfigurations =
             workflowTestConfigurationService.getConnectionWorkflowTestConfigurations(connectionId);
+
+        if (projectDeploymentWorkflows.isEmpty() && workflowTestConfigurations.isEmpty()) {
+            return connectionWorkflowDTOs;
+        }
 
         List<String> workflowIds = new ArrayList<>(
             CollectionUtils.map(projectDeploymentWorkflows, ProjectDeploymentWorkflow::getWorkflowId));
@@ -271,55 +344,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
                     getWorkflowUuid(projectWorkflow)));
         }
 
-        connectionWorkflowDTOs.sort(
-            Comparator.comparing(ConnectionWorkflowDTO::projectName, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(ConnectionWorkflowDTO::workflowName, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(ConnectionWorkflowDTO::projectVersion, Comparator.reverseOrder())
-                .thenComparing(ConnectionWorkflowDTO::usage));
-
         return connectionWorkflowDTOs;
-    }
-
-    @Override
-    public void update(long connectionId, String name, List<Tag> tags, int version) {
-        requireAutomationConnection(connectionId);
-
-        connectionFacade.update(connectionId, name, tags, version);
-    }
-
-    @Override
-    public void update(
-        long connectionId, String name, Map<String, ?> connectionParameters, List<Tag> tags, int version) {
-
-        requireAutomationConnection(connectionId);
-
-        connectionFacade.update(connectionId, name, connectionParameters, tags, version);
-    }
-
-    @Override
-    public void updateConnectionTags(long connectionId, List<Tag> tags) {
-        requireAutomationConnection(connectionId);
-
-        connectionFacade.update(connectionId, tags);
-    }
-
-    @Override
-    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_CREDENTIALS_UPDATED, data = {
-        @AuditData(key = "connectionId", value = "#connectionId")
-    })
-    @PreAuthorize("isTenantAdmin() or isResourceOwner(#connectionId, 'Connection')")
-    public void updateConnectionCredentials(long connectionId, Map<String, ?> parameters, int version) {
-        requireAutomationConnection(connectionId);
-
-        connectionFacade.updateCredentials(connectionId, parameters, version);
-    }
-
-    private static @Nullable String getWorkflowUuid(@Nullable ProjectWorkflow projectWorkflow) {
-        if (projectWorkflow == null) {
-            return null;
-        }
-
-        return projectWorkflow.getUuidAsString();
     }
 
     private Map<Long, Project> getProjectMap(List<Long> projectIds) {

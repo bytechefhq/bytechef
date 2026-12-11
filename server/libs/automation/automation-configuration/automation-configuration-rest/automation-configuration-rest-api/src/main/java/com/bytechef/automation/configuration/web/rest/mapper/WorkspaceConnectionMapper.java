@@ -30,6 +30,7 @@ import org.springframework.core.convert.converter.Converter;
 public interface WorkspaceConnectionMapper extends Converter<ConnectionDTO, ConnectionModel> {
 
     @Override
+    @Mapping(target = "workflowCount", ignore = true)
     @Mapping(target = "workspaceId", ignore = true)
     ConnectionModel convert(ConnectionDTO connectionDTO);
 }

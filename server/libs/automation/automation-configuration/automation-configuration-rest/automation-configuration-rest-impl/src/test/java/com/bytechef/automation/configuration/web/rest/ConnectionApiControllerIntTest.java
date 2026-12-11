@@ -163,6 +163,35 @@ class ConnectionApiControllerIntTest {
     }
 
     @Test
+    void testGetWorkspaceConnectionsCountsTheWorkflowsOfActiveConnectionsOnly() {
+        ConnectionDTO activeConnectionDTO = ConnectionDTO.builder(createConnectionDTO())
+            .active(true)
+            .build();
+        ConnectionDTO inactiveConnectionDTO = ConnectionDTO.builder(createConnectionDTO())
+            .id(2L)
+            .build();
+
+        when(workspaceConnectionFacade.getConnections(5L, null, null, null, null))
+            .thenReturn(List.of(activeConnectionDTO, inactiveConnectionDTO));
+        when(workspaceConnectionFacade.getConnectionWorkflowCounts(List.of(1L)))
+            .thenReturn(Map.of(1L, 3));
+
+        webTestClient.get()
+            .uri("/internal/workspaces/5/connections")
+            .accept(MediaType.APPLICATION_JSON)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody()
+            .jsonPath("$[0].workflowCount")
+            .isEqualTo(3)
+            .jsonPath("$[1].workflowCount")
+            .isEqualTo(0);
+
+        verify(workspaceConnectionFacade).getConnectionWorkflowCounts(List.of(1L));
+    }
+
+    @Test
     void testUpdateConnectionWithoutParametersKeepsTheConnectionProperties() {
         webTestClient.patch()
             .uri("/internal/connections/1")

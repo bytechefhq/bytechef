@@ -203,94 +203,26 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, Integer> getConnectionWorkflowCounts(List<Long> connectionIds) {
+        Map<Long, Integer> connectionWorkflowCounts = new HashMap<>();
+
+        for (Long connectionId : connectionIds) {
+            List<IntegrationConnectionWorkflowDTO> integrationConnectionWorkflowDTOs =
+                getIntegrationConnectionWorkflowDTOs(connectionId);
+
+            connectionWorkflowCounts.put(connectionId, integrationConnectionWorkflowDTOs.size());
+        }
+
+        return connectionWorkflowCounts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<IntegrationConnectionWorkflowDTO> getConnectionWorkflows(long id) {
         requireAdminConnection(id);
 
-        List<IntegrationInstanceConfigurationWorkflow> integrationInstanceConfigurationWorkflows =
-            integrationInstanceConfigurationWorkflowService.getConnectionIntegrationInstanceConfigurationWorkflows(id);
-        List<WorkflowTestConfiguration> workflowTestConfigurations =
-            workflowTestConfigurationService.getConnectionWorkflowTestConfigurations(id);
-        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows =
-            projectDeploymentWorkflowService.getConnectionProjectDeploymentWorkflows(id);
-
-        List<String> integrationCandidateWorkflowIds = new ArrayList<>(
-            CollectionUtils.map(
-                integrationInstanceConfigurationWorkflows, IntegrationInstanceConfigurationWorkflow::getWorkflowId));
-
-        integrationCandidateWorkflowIds.addAll(
-            CollectionUtils.map(workflowTestConfigurations, WorkflowTestConfiguration::getWorkflowId));
-
-        Map<String, IntegrationWorkflow> integrationWorkflowMap = getIntegrationWorkflowMap(
-            integrationCandidateWorkflowIds);
-        Map<Long, IntegrationInstanceConfiguration> integrationInstanceConfigurationMap =
-            getIntegrationInstanceConfigurationMap(
-                CollectionUtils.map(
-                    integrationInstanceConfigurationWorkflows,
-                    IntegrationInstanceConfigurationWorkflow::getIntegrationInstanceConfigurationId));
-
-        List<IntegrationRow> integrationRows = new ArrayList<>();
-        List<ConnectedUserRow> connectedUserRows = new ArrayList<>();
-
-        for (IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow : integrationInstanceConfigurationWorkflows) {
-            IntegrationInstanceConfiguration integrationInstanceConfiguration = integrationInstanceConfigurationMap.get(
-                integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId());
-
-            if (integrationInstanceConfiguration == null) {
-                continue;
-            }
-
-            IntegrationWorkflow integrationWorkflow = integrationWorkflowMap.get(
-                integrationInstanceConfigurationWorkflow.getWorkflowId());
-
-            integrationRows.add(
-                new IntegrationRow(
-                    Validate.notNull(integrationInstanceConfigurationWorkflow.getId(), "id"),
-                    integrationInstanceConfiguration.getIntegrationId(),
-                    integrationInstanceConfiguration.getIntegrationVersion(),
-                    IntegrationConnectionWorkflowDTO.Usage.DEPLOYMENT,
-                    integrationInstanceConfigurationWorkflow.getWorkflowId(),
-                    integrationWorkflow == null ? null : integrationWorkflow.getUuidAsString()));
-        }
-
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
-            connectedUserRows.add(
-                new ConnectedUserRow(
-                    Validate.notNull(projectDeploymentWorkflow.getId(), "id"),
-                    IntegrationConnectionWorkflowDTO.Usage.DEPLOYMENT, projectDeploymentWorkflow.getWorkflowId()));
-        }
-
-        for (WorkflowTestConfiguration workflowTestConfiguration : workflowTestConfigurations) {
-            long workflowTestConfigurationId = Validate.notNull(workflowTestConfiguration.getId(), "id");
-
-            IntegrationWorkflow integrationWorkflow = integrationWorkflowMap.get(
-                workflowTestConfiguration.getWorkflowId());
-
-            if (integrationWorkflow == null) {
-                connectedUserRows.add(
-                    new ConnectedUserRow(
-                        workflowTestConfigurationId, IntegrationConnectionWorkflowDTO.Usage.EDITOR,
-                        workflowTestConfiguration.getWorkflowId()));
-
-                continue;
-            }
-
-            integrationRows.add(
-                new IntegrationRow(
-                    workflowTestConfigurationId, integrationWorkflow.getIntegrationId(),
-                    integrationWorkflow.getIntegrationVersion(), IntegrationConnectionWorkflowDTO.Usage.EDITOR,
-                    workflowTestConfiguration.getWorkflowId(), integrationWorkflow.getUuidAsString()));
-        }
-
-        List<String> workflowIds = new ArrayList<>(CollectionUtils.map(integrationRows, IntegrationRow::workflowId));
-
-        workflowIds.addAll(CollectionUtils.map(connectedUserRows, ConnectedUserRow::workflowId));
-
-        Map<String, Workflow> workflowMap = getWorkflowMap(workflowIds);
-
-        List<IntegrationConnectionWorkflowDTO> integrationConnectionWorkflowDTOs = new ArrayList<>(
-            toIntegrationConnectionWorkflowDTOs(integrationRows, workflowMap));
-
-        integrationConnectionWorkflowDTOs.addAll(toConnectedUserConnectionWorkflowDTOs(connectedUserRows, workflowMap));
+        List<IntegrationConnectionWorkflowDTO> integrationConnectionWorkflowDTOs =
+            getIntegrationConnectionWorkflowDTOs(id);
 
         integrationConnectionWorkflowDTOs.sort(
             Comparator.comparing(IntegrationConnectionWorkflowDTO::parentType)
@@ -383,6 +315,102 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         }
 
         return connectedUser.getExternalId();
+    }
+
+    private List<IntegrationConnectionWorkflowDTO> getIntegrationConnectionWorkflowDTOs(long id) {
+        List<IntegrationInstanceConfigurationWorkflow> integrationInstanceConfigurationWorkflows =
+            integrationInstanceConfigurationWorkflowService.getConnectionIntegrationInstanceConfigurationWorkflows(id);
+        List<WorkflowTestConfiguration> workflowTestConfigurations =
+            workflowTestConfigurationService.getConnectionWorkflowTestConfigurations(id);
+        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows =
+            projectDeploymentWorkflowService.getConnectionProjectDeploymentWorkflows(id);
+
+        if (integrationInstanceConfigurationWorkflows.isEmpty() && workflowTestConfigurations.isEmpty() &&
+            projectDeploymentWorkflows.isEmpty()) {
+
+            return new ArrayList<>();
+        }
+
+        List<String> integrationCandidateWorkflowIds = new ArrayList<>(
+            CollectionUtils.map(
+                integrationInstanceConfigurationWorkflows, IntegrationInstanceConfigurationWorkflow::getWorkflowId));
+
+        integrationCandidateWorkflowIds.addAll(
+            CollectionUtils.map(workflowTestConfigurations, WorkflowTestConfiguration::getWorkflowId));
+
+        Map<String, IntegrationWorkflow> integrationWorkflowMap = getIntegrationWorkflowMap(
+            integrationCandidateWorkflowIds);
+        Map<Long, IntegrationInstanceConfiguration> integrationInstanceConfigurationMap =
+            getIntegrationInstanceConfigurationMap(
+                CollectionUtils.map(
+                    integrationInstanceConfigurationWorkflows,
+                    IntegrationInstanceConfigurationWorkflow::getIntegrationInstanceConfigurationId));
+
+        List<IntegrationRow> integrationRows = new ArrayList<>();
+        List<ConnectedUserRow> connectedUserRows = new ArrayList<>();
+
+        for (IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow : integrationInstanceConfigurationWorkflows) {
+            IntegrationInstanceConfiguration integrationInstanceConfiguration = integrationInstanceConfigurationMap.get(
+                integrationInstanceConfigurationWorkflow.getIntegrationInstanceConfigurationId());
+
+            if (integrationInstanceConfiguration == null) {
+                continue;
+            }
+
+            IntegrationWorkflow integrationWorkflow = integrationWorkflowMap.get(
+                integrationInstanceConfigurationWorkflow.getWorkflowId());
+
+            integrationRows.add(
+                new IntegrationRow(
+                    Validate.notNull(integrationInstanceConfigurationWorkflow.getId(), "id"),
+                    integrationInstanceConfiguration.getIntegrationId(),
+                    integrationInstanceConfiguration.getIntegrationVersion(),
+                    IntegrationConnectionWorkflowDTO.Usage.DEPLOYMENT,
+                    integrationInstanceConfigurationWorkflow.getWorkflowId(),
+                    integrationWorkflow == null ? null : integrationWorkflow.getUuidAsString()));
+        }
+
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
+            connectedUserRows.add(
+                new ConnectedUserRow(
+                    Validate.notNull(projectDeploymentWorkflow.getId(), "id"),
+                    IntegrationConnectionWorkflowDTO.Usage.DEPLOYMENT, projectDeploymentWorkflow.getWorkflowId()));
+        }
+
+        for (WorkflowTestConfiguration workflowTestConfiguration : workflowTestConfigurations) {
+            long workflowTestConfigurationId = Validate.notNull(workflowTestConfiguration.getId(), "id");
+
+            IntegrationWorkflow integrationWorkflow = integrationWorkflowMap.get(
+                workflowTestConfiguration.getWorkflowId());
+
+            if (integrationWorkflow == null) {
+                connectedUserRows.add(
+                    new ConnectedUserRow(
+                        workflowTestConfigurationId, IntegrationConnectionWorkflowDTO.Usage.EDITOR,
+                        workflowTestConfiguration.getWorkflowId()));
+
+                continue;
+            }
+
+            integrationRows.add(
+                new IntegrationRow(
+                    workflowTestConfigurationId, integrationWorkflow.getIntegrationId(),
+                    integrationWorkflow.getIntegrationVersion(), IntegrationConnectionWorkflowDTO.Usage.EDITOR,
+                    workflowTestConfiguration.getWorkflowId(), integrationWorkflow.getUuidAsString()));
+        }
+
+        List<String> workflowIds = new ArrayList<>(CollectionUtils.map(integrationRows, IntegrationRow::workflowId));
+
+        workflowIds.addAll(CollectionUtils.map(connectedUserRows, ConnectedUserRow::workflowId));
+
+        Map<String, Workflow> workflowMap = getWorkflowMap(workflowIds);
+
+        List<IntegrationConnectionWorkflowDTO> integrationConnectionWorkflowDTOs = new ArrayList<>(
+            toIntegrationConnectionWorkflowDTOs(integrationRows, workflowMap));
+
+        integrationConnectionWorkflowDTOs.addAll(toConnectedUserConnectionWorkflowDTOs(connectedUserRows, workflowMap));
+
+        return integrationConnectionWorkflowDTOs;
     }
 
     private Map<Long, IntegrationInstanceConfiguration> getIntegrationInstanceConfigurationMap(

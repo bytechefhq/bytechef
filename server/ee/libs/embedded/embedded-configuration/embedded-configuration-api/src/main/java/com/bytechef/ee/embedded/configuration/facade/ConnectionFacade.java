@@ -34,6 +34,8 @@ public interface ConnectionFacade {
 
     List<Tag> getConnectionTags();
 
+    Map<Long, Integer> getConnectionWorkflowCounts(List<Long> connectionIds);
+
     List<IntegrationConnectionWorkflowDTO> getConnectionWorkflows(long id);
 
     Set<Long> getSharedConnectionIds();
