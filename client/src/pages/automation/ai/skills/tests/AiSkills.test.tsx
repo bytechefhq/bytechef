@@ -35,10 +35,6 @@ vi.mock('@/pages/automation/ai/skills/utils/invalidateSkillQueries', () => ({
     default: invalidateSkillQueriesMock,
 }));
 
-vi.mock('@/shared/components/copilot/CopilotButton', () => ({
-    default: () => <button type="button">Copilot</button>,
-}));
-
 vi.mock('react-router-dom', async (importOriginal) => ({
     ...(await importOriginal<typeof import('react-router-dom')>()),
     useNavigate: () => navigateMock,
