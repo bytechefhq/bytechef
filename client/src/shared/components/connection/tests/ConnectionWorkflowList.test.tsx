@@ -14,10 +14,10 @@ const connectionWorkflows: ConnectionWorkflowI[] = [
     },
 ];
 
-const renderList = () =>
+const renderList = (workflows: ConnectionWorkflowI[] = connectionWorkflows) =>
     render(
         <TooltipProvider>
-            <ConnectionWorkflowList connectionWorkflows={connectionWorkflows} isLoading={false} />
+            <ConnectionWorkflowList connectionWorkflows={workflows} isLoading={false} />
         </TooltipProvider>
     );
 
@@ -57,5 +57,24 @@ describe('ConnectionWorkflowList', () => {
         await userEvent.hover(screen.getByText('Sync leads from the CRM into the warehouse every night'));
 
         expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    it('opens the workflow when its name is clicked', async () => {
+        const onOpenClick = vi.fn();
+
+        renderList([{...connectionWorkflows[0], onOpenClick}]);
+
+        await userEvent.click(
+            screen.getByRole('button', {name: 'Sync leads from the CRM into the warehouse every night'})
+        );
+
+        expect(onOpenClick).toHaveBeenCalledTimes(1);
+        expect(screen.getAllByRole('button')).toHaveLength(1);
+    });
+
+    it('shows the name as plain text when the workflow cannot be opened', () => {
+        renderList();
+
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 });

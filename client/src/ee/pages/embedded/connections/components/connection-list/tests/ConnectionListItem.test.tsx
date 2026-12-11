@@ -187,9 +187,9 @@ describe('ConnectionListItem', () => {
         expect(rows[1]).toHaveTextContent('Route invoice emails');
         expect(rows[1]).toHaveTextContent('Jane Doe');
         expect(within(rows[1]).getByRole('img', {name: 'Connected user'})).toBeInTheDocument();
-        expect(within(rows[1]).queryByRole('button', {name: 'Open in integration'})).not.toBeInTheDocument();
+        expect(within(rows[1]).queryByRole('button', {name: 'Route invoice emails'})).not.toBeInTheDocument();
 
-        await userEvent.click(within(rows[0]).getByRole('button', {name: 'Open in integration'}));
+        await userEvent.click(within(rows[0]).getByRole('button', {name: 'Push contacts'}));
 
         expect(hoisted.openIntegrationWorkflow).toHaveBeenCalledWith(5, 'uuid-3');
         expect(rows[1]).not.toHaveTextContent('V4');

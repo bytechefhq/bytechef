@@ -7,7 +7,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import OpenInButton from '@/shared/components/OpenInButton';
 import {EllipsisVerticalIcon, Link2OffIcon, Loader2Icon, UserIcon} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
@@ -15,7 +14,6 @@ import {twMerge} from 'tailwind-merge';
 export interface ConnectionWorkflowI {
     id: string;
     onOpenClick?: () => void;
-    openLabel?: string;
     parentConnectedUser?: boolean;
     parentName: string;
     usage: 'DEPLOYMENT' | 'EDITOR';
@@ -82,14 +80,17 @@ const ConnectionWorkflowListContent = ({
                     className="col-span-full grid min-h-11 grid-cols-subgrid items-center border-b border-border/50 py-1 text-sm last:border-b-0"
                     key={`${connectionWorkflow.usage}-${connectionWorkflow.id}`}
                 >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                        <TruncatedText className="font-medium" text={connectionWorkflow.workflowName} />
-
-                        {connectionWorkflow.onOpenClick && (
-                            <OpenInButton
-                                label={connectionWorkflow.openLabel || 'Open workflow'}
+                    <div className="flex min-w-0 items-center">
+                        {connectionWorkflow.onOpenClick ? (
+                            <button
+                                className="flex min-w-0 text-left font-medium underline-offset-4 hover:underline focus-visible:underline"
                                 onClick={connectionWorkflow.onOpenClick}
-                            />
+                                type="button"
+                            >
+                                <TruncatedText text={connectionWorkflow.workflowName} />
+                            </button>
+                        ) : (
+                            <TruncatedText className="font-medium" text={connectionWorkflow.workflowName} />
                         )}
                     </div>
 

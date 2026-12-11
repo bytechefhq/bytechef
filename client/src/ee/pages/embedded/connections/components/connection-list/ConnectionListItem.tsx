@@ -93,7 +93,6 @@ const ConnectionListItem = ({badges, componentDefinitions, connection, remaining
                         !parentConnectedUser && workflowUuid
                             ? () => void openIntegrationWorkflow(Number(connectionWorkflow.parentId), workflowUuid)
                             : undefined,
-                    openLabel: 'Open in integration',
                     parentConnectedUser,
                     parentName: connectionWorkflow.parentName,
                     usage: connectionWorkflow.usage,

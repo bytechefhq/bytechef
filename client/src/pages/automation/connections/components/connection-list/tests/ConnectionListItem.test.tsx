@@ -349,14 +349,14 @@ describe('ConnectionListItem', () => {
         expect(screen.getByRole('heading', {name: 'Workflows'})).toBeInTheDocument();
     });
 
-    it('should open the workflow in its project from the row link', async () => {
+    it('should open the workflow in its project from its name', async () => {
         renderConnectionListItem(activeConnection);
 
         await openWorkflows();
 
         const rows = within(screen.getByTestId('connection-workflows-list')).getAllByRole('listitem');
 
-        await userEvent.click(within(rows[0]).getByRole('button', {name: 'Open in project'}));
+        await userEvent.click(within(rows[0]).getByRole('button', {name: 'Sync leads'}));
 
         expect(hoisted.openProjectWorkflow).toHaveBeenCalledWith(3, 'uuid-1');
     });
@@ -368,7 +368,7 @@ describe('ConnectionListItem', () => {
 
         const rows = within(screen.getByTestId('connection-workflows-list')).getAllByRole('listitem');
 
-        expect(within(rows[1]).queryByRole('button', {name: 'Open in project'})).not.toBeInTheDocument();
+        expect(within(rows[1]).queryByRole('button', {name: 'Route tickets'})).not.toBeInTheDocument();
     });
 
     it('should say so when no workflow uses the connection', async () => {
