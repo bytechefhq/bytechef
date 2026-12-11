@@ -18,13 +18,9 @@ package com.bytechef.platform.ai.skill.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.ai.skill.config.AiSkillIntTestConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
@@ -187,33 +183,32 @@ class AiSkillApiFacadeIntTest {
     }
 
     @Test
-    void testCreateAiSkillWithAiReturnsTheSkillTheGeneratorWrote() {
+    void testCreateAiSkillWithAiSavesTheSkillTheGeneratorWrote() {
         authenticate("alice");
 
-        doAnswer(invocation -> {
-            long aiSkillId = invocation.getArgument(0);
+        when(aiSkillGenerator.generateAiSkillInstructions("meeting notes", 1L)).thenReturn("""
+            ---
+            name: meeting-notes
+            description: Summarizes meeting notes
+            ---
 
-            aiSkillFacade.updateAiSkill(aiSkillId, "meeting-notes", "Summarizes meeting notes");
-
-            return null;
-        }).when(aiSkillGenerator)
-            .generateAiSkill(anyLong(), eq("meeting notes"), eq(1L));
+            # Meeting Notes
+            """);
 
         AiSkill aiSkill = aiSkillApiFacade.createAiSkillWithAi("  meeting notes  ", 1L);
-
-        verify(aiSkillGenerator).generateAiSkill(aiSkill.getId(), "meeting notes", 1L);
 
         assertThat(aiSkill.getName()).isEqualTo("meeting-notes");
         assertThat(aiSkill.getDescription()).isEqualTo("Summarizes meeting notes");
         assertThat(aiSkill.getCreatedBy()).isEqualTo("alice");
+        assertThat(aiSkillFacade.getAiSkillFileContent(aiSkill.getId(), "SKILL.md")).contains("# Meeting Notes");
     }
 
     @Test
-    void testCreateAiSkillWithAiDeletesTheDraftWhenGenerationFails() {
+    void testCreateAiSkillWithAiSavesNothingWhenGenerationFails() {
         authenticate("alice");
 
-        doThrow(new IllegalStateException("Skill generation failed")).when(aiSkillGenerator)
-            .generateAiSkill(anyLong(), eq("meeting notes"), eq(1L));
+        when(aiSkillGenerator.generateAiSkillInstructions("meeting notes", 1L))
+            .thenThrow(new IllegalStateException("Skill generation failed"));
 
         assertThatThrownBy(() -> aiSkillApiFacade.createAiSkillWithAi("meeting notes", 1L))
             .isInstanceOf(IllegalStateException.class)
@@ -234,12 +229,12 @@ class AiSkillApiFacadeIntTest {
     }
 
     @Test
-    void testDraftNameIsAValidSkillNameDerivedFromTheBrief() {
-        assertThat(AiSkillApiFacadeImpl.createDraftName("Pero Perić!")).matches("pero-peri-[a-z0-9]{8}");
-        assertThat(AiSkillApiFacadeImpl.createDraftName("!!! ???")).matches("new-skill-[a-z0-9]{8}");
-        assertThat(AiSkillApiFacadeImpl.createDraftName(
+    void testFallbackNameIsAValidSkillNameDerivedFromTheBrief() {
+        assertThat(AiSkillApiFacadeImpl.createFallbackName("Pero Perić!")).isEqualTo("pero-peri");
+        assertThat(AiSkillApiFacadeImpl.createFallbackName("!!! ???")).isEqualTo("new-skill");
+        assertThat(AiSkillApiFacadeImpl.createFallbackName(
             "summarize every support ticket thread into a short status update"))
-                .matches("summarize-every-support-ticket-thread-in-[a-z0-9]{8}");
+                .isEqualTo("summarize-every-support-ticket-thread-in");
     }
 
     private AiSkill createSkillAs(String login, String name) {
