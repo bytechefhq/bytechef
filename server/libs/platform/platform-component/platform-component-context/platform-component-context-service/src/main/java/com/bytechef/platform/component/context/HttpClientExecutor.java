@@ -65,7 +65,9 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,6 +75,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
@@ -91,6 +95,17 @@ class HttpClientExecutor {
 
     private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(4);
     private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofMinutes(5);
+    private static final String MASK = "***";
+    private static final int MAX_LOGGED_BODY_LENGTH = 32_768;
+    private static final String SENSITIVE_KEY_WORDS =
+        "password|passwd|passphrase|secret|token|api[_-]?key|authorization|credential|cookie";
+    private static final Pattern SENSITIVE_FORM_PAIR_PATTERN = Pattern.compile(
+        "(?i)((?:^|(?<=[&?\\s]))[^=&\\s\"<>]*(?:" + SENSITIVE_KEY_WORDS + ")[^=&\\s\"<>]*=)[^&\\s]*");
+    private static final Pattern SENSITIVE_JSON_PAIR_PATTERN = Pattern.compile(
+        "(?i)(\"[^\"\\\\]*(?:" + SENSITIVE_KEY_WORDS + ")[^\"\\\\]*\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"");
+    private static final Pattern SENSITIVE_KEY_PATTERN = Pattern.compile("(?i)" + SENSITIVE_KEY_WORDS);
+    private static final Pattern SENSITIVE_XML_ELEMENT_PATTERN = Pattern.compile(
+        "(?i)(<([\\w:.-]*(?:" + SENSITIVE_KEY_WORDS + ")[\\w:.-]*)(?=[\\s>])[^>]*>)[^<]*(</\\2>)");
 
     private final ApplicationContext applicationContext;
     private final TempFileStorage tempFileStorage;
@@ -120,7 +135,13 @@ class HttpClientExecutor {
 
             context.log(log -> log.debug(
                 "uri: {}, requestMethod: {}, headers: {}, queryParameters: {}, responseType: {}",
-                httpRequest.uri(), requestMethod, headers, queryParameters, configuration.getResponseType()));
+                describeUri(httpRequest.uri()), requestMethod, maskSensitiveEntries(headers),
+                maskSensitiveEntries(queryParameters), configuration.getResponseType()));
+
+            if (body != null) {
+                context.log(log -> log.trace(
+                    "bodyContentType: {}, body: {}", body.getContentType(), describeBody(body)));
+            }
 
             httpResponse = httpClient.send(httpRequest, createResponseBodyHandler(configuration));
 
@@ -152,6 +173,64 @@ class HttpClientExecutor {
         }
 
         return bodyPublisher;
+    }
+
+    /**
+     * Renders a request body for the execution log in the form it is sent to the target service, with the values of
+     * credential-like keys (see {@link #SENSITIVE_KEY_WORDS}) replaced by {@link #MASK}. Structured bodies (JSON, XML,
+     * form URL encoded, form data) are masked by key before they are serialized; a body that is already text is masked
+     * on a best-effort basis by pattern. Files are named instead of being read, because their content is binary and can
+     * be large.
+     *
+     * @param body the request body
+     * @return the loggable body, cut to {@link #MAX_LOGGED_BODY_LENGTH} characters
+     */
+    String describeBody(Body body) {
+        Object content = body.getContent();
+        Http.BodyContentType bodyContentType = body.getContentType();
+        String description;
+
+        if (content == null) {
+            description = "";
+        } else if (bodyContentType == Http.BodyContentType.BINARY && content instanceof FileEntry fileEntry) {
+            description = describeFileEntry(fileEntry);
+        } else if (bodyContentType == Http.BodyContentType.FORM_DATA) {
+            Map<String, Object> parts = new LinkedHashMap<>();
+
+            for (Map.Entry<?, ?> parameter : maskSensitiveEntries((Map<?, ?>) content).entrySet()) {
+                Object value = parameter.getValue();
+
+                parts.put(
+                    String.valueOf(parameter.getKey()),
+                    value instanceof FileEntry fileEntry ? describeFileEntry(fileEntry) : value);
+            }
+
+            description = JsonUtils.write(parts);
+        } else if (bodyContentType == Http.BodyContentType.FORM_URL_ENCODED) {
+            FormBodyPublisher formBodyPublisher = createFormBodyPublisher(maskSensitiveEntries((Map<?, ?>) content));
+
+            description = formBodyPublisher.encodedString();
+        } else if (bodyContentType == Http.BodyContentType.JSON) {
+            description = JsonUtils.write(maskSensitiveValues(content));
+        } else if (bodyContentType == Http.BodyContentType.XML) {
+            description = XmlUtils.write(maskSensitiveValues(content));
+        } else {
+            String text = content.toString();
+
+            // Cut before masking, so the cost of the patterns does not grow with the size of the body
+
+            if (text.length() > MAX_LOGGED_BODY_LENGTH) {
+                return truncate(maskSensitiveText(text.substring(0, MAX_LOGGED_BODY_LENGTH)), text.length());
+            }
+
+            description = maskSensitiveText(text);
+        }
+
+        if (description.length() > MAX_LOGGED_BODY_LENGTH) {
+            return truncate(description.substring(0, MAX_LOGGED_BODY_LENGTH), description.length());
+        }
+
+        return description;
     }
 
     HttpClient createHttpClient(
@@ -396,13 +475,80 @@ class HttpClientExecutor {
     }
 
     private BodyPublisher getFormUrlEncodedBodyPublisher(Body body) {
-        Map<?, ?> bodyParameters = (Map<?, ?>) body.getContent();
+        return createFormBodyPublisher((Map<?, ?>) body.getContent());
+    }
 
+    private FormBodyPublisher createFormBodyPublisher(Map<?, ?> bodyParameters) {
         FormBodyPublisher.Builder builder = FormBodyPublisher.newBuilder();
 
         processParameters("", bodyParameters, builder);
 
         return builder.build();
+    }
+
+    private static String maskSensitiveText(String text) {
+        Matcher jsonPairMatcher = SENSITIVE_JSON_PAIR_PATTERN.matcher(text);
+
+        String maskedText = jsonPairMatcher.replaceAll("$1\"" + Matcher.quoteReplacement(MASK) + "\"");
+
+        Matcher xmlElementMatcher = SENSITIVE_XML_ELEMENT_PATTERN.matcher(maskedText);
+
+        maskedText = xmlElementMatcher.replaceAll("$1" + Matcher.quoteReplacement(MASK) + "$3");
+
+        Matcher formPairMatcher = SENSITIVE_FORM_PAIR_PATTERN.matcher(maskedText);
+
+        return formPairMatcher.replaceAll("$1" + Matcher.quoteReplacement(MASK));
+    }
+
+    private static Map<Object, Object> maskSensitiveEntries(Map<?, ?> map) {
+        Map<Object, Object> maskedMap = new LinkedHashMap<>();
+
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            Object entryValue = entry.getValue();
+            Matcher sensitiveKeyMatcher = SENSITIVE_KEY_PATTERN.matcher(String.valueOf(entry.getKey()));
+
+            maskedMap.put(
+                entry.getKey(),
+                entryValue != null && sensitiveKeyMatcher.find() ? MASK : maskSensitiveValues(entryValue));
+        }
+
+        return maskedMap;
+    }
+
+    private static @Nullable Object maskSensitiveValues(@Nullable Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return maskSensitiveEntries(map);
+        }
+
+        if (value instanceof List<?> list) {
+            List<Object> maskedList = new ArrayList<>();
+
+            for (Object item : list) {
+                maskedList.add(maskSensitiveValues(item));
+            }
+
+            return maskedList;
+        }
+
+        return value;
+    }
+
+    /**
+     * Renders a request URI for the execution log with the values of credential-like query parameters masked, as the
+     * authorization of a connection can add its key or token to the query.
+     */
+    private static String describeUri(URI uri) {
+        Matcher formPairMatcher = SENSITIVE_FORM_PAIR_PATTERN.matcher(uri.toString());
+
+        return formPairMatcher.replaceAll("$1" + Matcher.quoteReplacement(MASK));
+    }
+
+    private static String truncate(String description, int totalLength) {
+        return description + "... (truncated, " + totalLength + " characters in total)";
+    }
+
+    private static String describeFileEntry(FileEntry fileEntry) {
+        return "<file: " + fileEntry.getName() + ", mimeType: " + fileEntry.getMimeType() + ">";
     }
 
     private void processParameters(String prefix, Map<?, ?> parameters, FormBodyPublisher.Builder builder) {
