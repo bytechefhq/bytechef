@@ -61,8 +61,9 @@ public class CopilotAiSkillGeneratorImpl implements AiSkillGenerator {
 
         Rules:
         - name: 1-64 characters, lowercase ASCII letters and digits separated by single hyphens.
-        - description: at most 1024 characters on one line, imperative. Say what the skill does AND when to use it,
-          listing the words or situations that should trigger it. Err toward triggering.
+        - description: one or two sentences on one line, at most 200 characters, imperative. Say what the skill does
+          AND when to use it, naming the main trigger words. Never list every phrasing; put example phrasings in the
+          body instead.
         - After the frontmatter, a Markdown body with a "# <Title>" heading and these sections: "## Instructions"
           (numbered, concrete steps), "## Examples" (at least one input and the expected output), and "## Edge Cases".
           Add "## Decision Logic" or "## Output Format" when the task needs them.
