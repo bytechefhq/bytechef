@@ -29,7 +29,7 @@ Open a skill, switch between a rendered **Preview** and the raw **Source**, edit
 
 ### Create skills
 
-Write instructions directly or upload existing documentation files. Generating a skill with the AI Copilot is [coming soon](#create-with-ai).
+Write instructions directly, upload existing documentation files, or [generate a skill with the AI Copilot](#create-with-ai).
 
 ---
 
@@ -67,7 +67,7 @@ Click any skill to open the **detail view**. The detail view contains:
 
 - A **Files** tree on the left showing every file and folder in the skill archive. The **Add file** button adds a file by **File Path** (for example `scripts/extract.py`), and each file has a remove action that asks for confirmation.
 - A content viewer and editor on the right, with syntax highlighting for code files and a rendered preview for `.md` files. Markdown files show their YAML frontmatter as a metadata table above the rendered body.
-- A page-header toolbar with the **Preview / Source** toggle, **Save**, **Open Copilot** *(coming soon)*, and a **⋮** menu containing **Download Skill** and **Delete Skill**.
+- A page-header toolbar with the **Preview / Source** toggle, **Save**, **Open Copilot**, and a **⋮** menu containing **Download Skill** and **Delete Skill**.
 
 ![Skill detail view showing file tree, rendered markdown, and the page-header toolbar](skills/skills-detail-view.png)
 
@@ -148,19 +148,15 @@ If you upload a single file from the **detail view**, ByteChef navigates straigh
 
 ### Create With AI
 
-> **Coming soon.** Create With AI depends on the AI Copilot, which is on the upcoming release track and not yet available in the latest released version of ByteChef.
-
 Let the AI Copilot build a skill with you through a conversation. Selecting this option opens a composer in place of the skill list, at `/settings/ai/skills/new`. Describe the domain knowledge you want to capture; the Copilot asks about anything it still needs, drafts the skill for you to review, and creates it via the `createAiSkill` tool when you're satisfied.
 
 The Copilot runs in **Build mode** here - it has write access to skills. Once the reply that created the skill finishes, ByteChef saves it, refreshes the list and opens the new skill's detail page in the same place. The Copilot side panel stays closed, and a conversation you had open in it is left as it was.
 
-> **Note** - *Create With AI* requires the Copilot to be enabled in your deployment. See [AI Copilot](/platform/automation/build/ai-copilot) for setup.
+> **Note** - *Create With AI* appears only when the AI Copilot is enabled in your deployment, and needs an enabled [AI provider](/platform/settings/ai/ai-providers). See [AI Copilot](/platform/automation/build/ai-copilot) for setup.
 
 ---
 
 ## The Skills Copilot
-
-> **Coming soon.** The Skills Copilot depends on the AI Copilot, which is on the upcoming release track and not yet available in the latest released version of ByteChef.
 
 The same AI Copilot you use in the workflow editor is available on the Skills page, with a Skills-specific toolset and a split between **Ask** and **Build** agents.
 
