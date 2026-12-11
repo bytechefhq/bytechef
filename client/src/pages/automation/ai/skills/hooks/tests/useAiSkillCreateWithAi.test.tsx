@@ -1,6 +1,7 @@
 import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook} from '@testing-library/react';
 import {type ReactNode} from 'react';
@@ -36,6 +37,8 @@ describe('useAiSkillCreateWithAi', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        environmentStore.setState({currentEnvironmentId: 2});
+
         queryClient = new QueryClient();
     });
 
@@ -68,7 +71,7 @@ describe('useAiSkillCreateWithAi', () => {
             result.current.createWithAi('pero peric');
         });
 
-        expect(hoisted.mutate).toHaveBeenCalledWith({brief: 'pero peric'}, expect.anything());
+        expect(hoisted.mutate).toHaveBeenCalledWith({brief: 'pero peric', environmentId: '2'}, expect.anything());
         expect(hoisted.navigate).not.toHaveBeenCalled();
         expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
     });
