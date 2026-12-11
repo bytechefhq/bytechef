@@ -8,6 +8,7 @@ package com.bytechef.ee.embedded.configuration.public_.web.rest;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.AutomationComponentInputOptionsRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.CodeWorkflowNotCopyableErrorModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.ConnectedUserProjectWorkflowModel;
+import com.bytechef.ee.embedded.configuration.public_.web.rest.model.ConnectedUserWorkflowExecutionPageModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.CreateFrontendProjectWorkflowFromPromptRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.CreateFrontendProjectWorkflowRequestModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.DisableFrontendProjectWorkflow409ResponseModel;
@@ -49,7 +50,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-20T21:37:42.770599+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-04T08:02:08.654334+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "connected-user-project-workflow", description = "The Embedded Connected User Project Workflow Public API")
 public interface ConnectedUserProjectWorkflowApi {
@@ -751,6 +752,56 @@ public interface ConnectedUserProjectWorkflowApi {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"createdDate\" : \"2000-01-23T04:56:07.000+00:00\", \"description\" : \"description\", \"definition\" : \"definition\", \"lastModifiedDate\" : \"2000-01-23T04:56:07.000+00:00\", \"enabled\" : true, \"label\" : \"label\", \"workflowUuid\" : \"workflowUuid\", \"workflowVersion\" : 0, \"kind\" : \"COPY\", \"automationUuid\" : \"automationUuid\", \"copiedFromWorkflowUuid\" : \"copiedFromWorkflowUuid\", \"dangling\" : true, \"components\" : [ { \"name\" : \"name\", \"title\" : \"title\", \"icon\" : \"icon\", \"connectionRequired\" : true, \"integrationId\" : 6, \"provided\" : true }, { \"name\" : \"name\", \"title\" : \"title\", \"icon\" : \"icon\", \"connectionRequired\" : true, \"integrationId\" : 6, \"provided\" : true } ], \"inputs\" : [ { \"name\" : \"name\", \"label\" : \"label\", \"type\" : \"type\", \"required\" : true, \"componentReference\" : { \"componentName\" : \"componentName\", \"componentVersion\" : 1, \"groupName\" : \"groupName\", \"group\" : { \"name\" : \"name\", \"label\" : \"label\", \"properties\" : [ { \"name\" : \"name\", \"label\" : \"label\", \"type\" : \"STRING\", \"controlType\" : \"controlType\", \"required\" : true, \"options\" : [ { \"label\" : \"label\", \"value\" : \"value\" }, { \"label\" : \"label\", \"value\" : \"value\" } ], \"dynamicOptions\" : true, \"optionsLookupDependsOn\" : [ \"optionsLookupDependsOn\", \"optionsLookupDependsOn\" ] }, { \"name\" : \"name\", \"label\" : \"label\", \"type\" : \"STRING\", \"controlType\" : \"controlType\", \"required\" : true, \"options\" : [ { \"label\" : \"label\", \"value\" : \"value\" }, { \"label\" : \"label\", \"value\" : \"value\" } ], \"dynamicOptions\" : true, \"optionsLookupDependsOn\" : [ \"optionsLookupDependsOn\", \"optionsLookupDependsOn\" ] } ] } } }, { \"name\" : \"name\", \"label\" : \"label\", \"type\" : \"type\", \"required\" : true, \"componentReference\" : { \"componentName\" : \"componentName\", \"componentVersion\" : 1, \"groupName\" : \"groupName\", \"group\" : { \"name\" : \"name\", \"label\" : \"label\", \"properties\" : [ { \"name\" : \"name\", \"label\" : \"label\", \"type\" : \"STRING\", \"controlType\" : \"controlType\", \"required\" : true, \"options\" : [ { \"label\" : \"label\", \"value\" : \"value\" }, { \"label\" : \"label\", \"value\" : \"value\" } ], \"dynamicOptions\" : true, \"optionsLookupDependsOn\" : [ \"optionsLookupDependsOn\", \"optionsLookupDependsOn\" ] }, { \"name\" : \"name\", \"label\" : \"label\", \"type\" : \"STRING\", \"controlType\" : \"controlType\", \"required\" : true, \"options\" : [ { \"label\" : \"label\", \"value\" : \"value\" }, { \"label\" : \"label\", \"value\" : \"value\" } ], \"dynamicOptions\" : true, \"optionsLookupDependsOn\" : [ \"optionsLookupDependsOn\", \"optionsLookupDependsOn\" ] } ] } } } ], \"inputValues\" : { \"key\" : \"\" }, \"connections\" : { \"key\" : 6 }, \"attentionReason\" : \"attentionReason\", \"mcpEnabled\" : true, \"toolOnly\" : true, \"staticWebhookUrl\" : \"staticWebhookUrl\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
+    String PATH_GET_FRONTEND_PROJECT_WORKFLOW_EXECUTIONS = "/automation/workflows/{workflowUuid}/executions";
+    /**
+     * GET /automation/workflows/{workflowUuid}/executions : Get the runs of a workflow
+     * Get the runs of a workflow of the current connected user, newest first.
+     *
+     * @param workflowUuid The workflow uuid. (required)
+     * @param xEnvironment The environment. (optional)
+     * @param page The zero-based page number. (optional, default to 0)
+     * @return A page of runs. (status code 200)
+     *         or The workflow does not exist or belongs to another user. (status code 404)
+     */
+    @Operation(
+        operationId = "getFrontendProjectWorkflowExecutions",
+        summary = "Get the runs of a workflow",
+        description = "Get the runs of a workflow of the current connected user, newest first.",
+        tags = { "connected-user-project-workflow" },
+        responses = {
+            @ApiResponse(responseCode = "200", description = "A page of runs.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ConnectedUserWorkflowExecutionPageModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "The workflow does not exist or belongs to another user.")
+        },
+        security = {
+            @SecurityRequirement(name = "jwtBearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = ConnectedUserProjectWorkflowApi.PATH_GET_FRONTEND_PROJECT_WORKFLOW_EXECUTIONS,
+        produces = { "application/json" }
+    )
+    default ResponseEntity<ConnectedUserWorkflowExecutionPageModel> getFrontendProjectWorkflowExecutions(
+        @Parameter(name = "workflowUuid", description = "The workflow uuid.", required = true, in = ParameterIn.PATH) @PathVariable("workflowUuid") String workflowUuid,
+        @Parameter(name = "X-Environment", description = "The environment.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment,
+        @Min(value = 0) @Parameter(name = "page", description = "The zero-based page number.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "page", required = false, defaultValue = "0") Integer page
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"content\" : [ { \"id\" : 0, \"status\" : \"status\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : \"error\" }, { \"id\" : 0, \"status\" : \"status\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : \"error\" } ], \"totalPages\" : 6 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }

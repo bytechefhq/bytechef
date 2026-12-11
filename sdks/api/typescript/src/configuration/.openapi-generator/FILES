@@ -28,6 +28,8 @@ docs/ComponentPropertyGroup.md
 docs/ConnectedUserApi.md
 docs/ConnectedUserProjectWorkflow.md
 docs/ConnectedUserProjectWorkflowApi.md
+docs/ConnectedUserWorkflowExecution.md
+docs/ConnectedUserWorkflowExecutionPage.md
 docs/Connection.md
 docs/ConnectionApi.md
 docs/ConnectionConfig.md
@@ -87,6 +89,8 @@ models/ComponentInputReference.ts
 models/ComponentProperty.ts
 models/ComponentPropertyGroup.ts
 models/ConnectedUserProjectWorkflow.ts
+models/ConnectedUserWorkflowExecution.ts
+models/ConnectedUserWorkflowExecutionPage.ts
 models/Connection.ts
 models/ConnectionConfig.ts
 models/ConnectionInUseError.ts
