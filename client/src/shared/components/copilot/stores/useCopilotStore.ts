@@ -49,10 +49,6 @@ export interface ScriptCodeEditorCopilotParametersI {
     language: string;
 }
 
-export interface IntentCopilotParametersI {
-    intent: string;
-}
-
 export interface WorkflowCodeEditorCopilotParametersI {
     format: string;
 }
@@ -80,7 +76,6 @@ export type CopilotContextParametersType =
     | Record<string, never>
     | McpServerCopilotParametersI
     | ScriptCodeEditorCopilotParametersI
-    | IntentCopilotParametersI
     | WorkflowCodeEditorCopilotParametersI
     | WorkflowEditorCopilotParametersI
     | WorkflowExecutionCopilotParametersI

@@ -11,8 +11,8 @@ Modules: `server/ee/libs/ai/ai-hub/{ai-hub-api,ai-hub-service,ai-hub-rest,ai-hub
 Every hub bean is `@ConditionalOnAiHub`, which is `bytechef.ai.hub.enabled` AND `bytechef.ai.copilot.enabled`. The
 one exception is the `AiHubJdbcRepositoryConfiguration` auto-configuration, which only enables the hub's Spring Data
 JDBC repositories. The
-`buildWorkflow` and `importWorkflow` delegates come from the Copilot's sub-agents, so `AiHubConfiguration`
-(`requireBuildWorkflow`) fails startup if BUILD has no `buildWorkflow`. Turn dispatch is also
+sub-agent tools (`buildWorkflow`, `importWorkflow`, `authorSkill`, `debugWorkflowExecution`) come from the Copilot's
+agent tool catalog, so `AiHubConfiguration` (`requireAgentToolCallbacks`) fails startup if BUILD gets none. Turn dispatch is also
 `@ConditionalOnEEVersion` and `@ConditionalOnCoordinator`.
 
 `info.ai.hub.enabled` in `application.yml` mirrors only `bytechef.ai.hub.enabled`; the client applies the same AND
@@ -41,12 +41,14 @@ The client records a `WORKFLOW` reference through `useRecordReferencedArtifacts`
 
 ## Tool sets and the three doors
 
-`AiHubConfiguration` builds two `AiHubSpringAIAgent` beans, `ai_hub_ask` and `ai_hub_build`, with explicit tool
-lists (never a sweep of every `ToolCallback` bean). ASK is read only: `ReadProjectTools`,
-`ReadProjectWorkflowTools`, `WorkflowExecutionTools`, deployment reads, read pickers, `openWorkflowTab`,
-`openWorkflowChatTab`. BUILD adds
-`ProjectTools`, `ProjectWorkflowLifecycleTools`, deployment writes, write pickers, the workflow chat tools
-`listChatWorkflows` and `createWorkflowChat`, and `buildWorkflow` / `importWorkflow`.
+`AiHubConfiguration` builds two `AiHubSpringAIAgent` beans, `ai_hub_ask` and `ai_hub_build`. Their tools come
+from the `AgentToolCallbackContributor` beans for the scopes `AI_HUB_ASK` and `AI_HUB` (never a sweep of every
+`ToolCallback` bean), plus the hub's own tab and chat tools. ASK is read only: `ReadProjectTools`,
+`ReadProjectWorkflowTools`, `WorkflowExecutionTools`, deployment reads, knowledge base reads, the task dispatcher
+lookups (`TaskDispatcherTools`), read pickers, `openWorkflowTab`, `openWorkflowChatTab`. BUILD adds `ProjectTools`,
+`ProjectWorkflowLifecycleTools` without `updateWorkflow`, deployment writes, knowledge base writes, write pickers,
+the workflow chat tools `listChatWorkflows` and `createWorkflowChat`, and the catalog's sub-agent tools for scope
+`AI_HUB`: `buildWorkflow`, `importWorkflow`, `authorSkill` and `debugWorkflowExecution`.
 Both modes also get, per turn, the Brave and Firecrawl tools of the web search providers enabled for the verified
 environment (`WebSearchToolCallbackProvider` through `additionalToolCallbacks`). They are read only, skip the
 approval gate and are not pinned, so an approval never resumes one.
@@ -58,8 +60,8 @@ Copilot's `PersistedWorkflowChecker` (the editor's validation) on a saved workfl
 check as `getWorkflow`. The prompts require it before calling a workflow ready.
 `SearchDocsTools.searchDocs` (`platform-ai-tool`, contributed by `SearchDocsAgentToolCallbackContributorConfiguration`)
 queries the Copilot's docs index (`copilotPgVectorStore`, `category == 'docs'`, top 4) in both modes, only when the agent asks for it, instead of a `QuestionAnswerAdvisor` that would add docs to every turn.
-It fails with a message when the verified environment has no default embedding model. The Copilot's `debugWorkflowExecution` specialist is not given to the hub: it holds raw
-`ProjectWorkflowTools`, which the parity contract below forbids. A fix goes through `buildWorkflow`.
+It fails with a message when the verified environment has no default embedding model. BUILD's
+`debugWorkflowExecution` diagnoses a past run and fixes the workflow; skills are written only through `authorSkill`.
 A turn needs the workspace scope `AI_HUB_VIEW` for ASK and `AI_HUB_BUILD` for BUILD. The checks run in
 `@PreAuthorize` on the facade methods: `hasPermission` on the `Workspace`, `AiHubChat` or `AiHubChatThread` target,
 plus `isResourceOwner` for a chat. The controllers carry no security checks. Workspace and thread gates also require
@@ -72,9 +74,12 @@ The hub depends on automation only through `-api` modules and on no Embedded mod
 `ProjectWorkflowService` (`automation-configuration-api`); the sub-agent workspace wrapper comes from
 `WorkspaceScopedToolCallbackFactory` (`ai-tool-api`).
 
-Parity contract: the Copilot, the Hub and the management MCP server (`ManagementMcpServerConfiguration`) author
-workflow content only through the same `buildWorkflow` / `importWorkflow` specialist. No door holds raw
-`ProjectWorkflowTools.updateWorkflow`; `WorkflowContentSinglePathTest` in `server-app` enforces it.
+Parity contract: no door injects raw `ProjectWorkflowTools`; `WorkflowContentSinglePathTest` in `server-app`
+enforces it for the management MCP server, its contributors and `AiHubConfiguration`. The Hub writes workflow content
+only through `buildWorkflow` / `importWorkflow`: its `createProjectWorkflow` creates an empty workflow and it gets no
+`updateWorkflow`. The management MCP server also offers the same specialists, and lets a coding agent author directly
+through `createProjectWorkflow` with a `definition` (`ProjectWorkflowMcpTools`) and `updateWorkflow`; both go
+through `ProjectWorkflowTools`' validating save, so a definition with errors is never stored.
 
 Workflow chats: `AiHubChatFacadeImpl.startTurn` sends a turn on a `WORKFLOW_CHAT` chat to `WebhookBridgeAgent`, which
 runs the chat's workflow through its webhook trigger instead of an LLM; every other turn goes to the LLM agent. A
@@ -225,6 +230,6 @@ Not on this line; each is a later phase with its own design, to be ported from `
 - Auto-memory: `2026-06-02-ai-hub-auto-memory-resource-fork-design.md`.
 - Task templates and agents: `2026-08-12-ai-hub-task-templates-and-agents-design.md`.
 - Embedded automation hub: `2026-08-17-embedded-automation-hub-design.md`.
-- Files, data tables, knowledge bases, skills, custom components, code workflows, MCP servers, connectors: phase
+- Files, data tables, the skill picker, custom components, code workflows, MCP servers, connectors: phase
   specs `2026-04-23-ai-hub-phase2-design.md` to `phase6.1`, `2026-07-17-custom-component-ai-hub-tools-sp-b-design.md`
   and `2026-07-18-code-workflow-ai-hub-copilot-cc-a-design.md`.

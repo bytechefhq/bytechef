@@ -133,7 +133,7 @@ describe('CopilotButton', () => {
     it('should forward parameters in ASK mode by default', async () => {
         render(
             <TooltipProvider>
-                <CopilotButton parameters={{intent: 'configure_mcp_server'}} source={Source.MCP_SERVER} />
+                <CopilotButton parameters={{mcpServerId: 'mcp-server-1'}} source={Source.MCP_SERVER} />
             </TooltipProvider>
         );
 
@@ -141,7 +141,7 @@ describe('CopilotButton', () => {
 
         expect(hoisted.mockSetContext).toHaveBeenCalledWith({
             mode: MODE.ASK,
-            parameters: {intent: 'configure_mcp_server'},
+            parameters: {mcpServerId: 'mcp-server-1'},
             source: Source.MCP_SERVER,
         });
     });

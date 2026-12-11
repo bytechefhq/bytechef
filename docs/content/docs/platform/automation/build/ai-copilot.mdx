@@ -40,16 +40,12 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | **JSON Schema builder** | Describe or change the schema of a structured property, such as an AI action's Response Schema - the Copilot button sits in the builder's header, and Build mode applies the new schema to the builder |
 | **Sample output** (a node's **Upload Sample Output Data** dialog) | Describe or change a step's sample output - the Copilot button sits in the dialog header, and Build mode applies the new JSON to the editor before you click **Upload** |
 | **Workflow execution** | Analyze a finished or failed execution and debug errors |
-| **Evals** (AI Agent editor) | Explain and edit an agent's evaluation scenarios, judges, and tests - the Copilot button sits in the **Evals** panel header, beside the agent editor's own |
 | **Skills** | Explain, audit, and edit AI Skills - opens as a side panel for the open skill. To create a skill from a prompt, use **Create Skill → Create With AI** (see [Generating a workflow or skill from a prompt](#generating-a-workflow-or-skill-from-a-prompt)) |
 | **MCP server** | Configure the server and its tools - the Copilot button sits in the header of the panel that opens when you click a server on the MCP Servers page, and Copilot works on that server |
-| **Automation listing pages** - Projects, Project Deployments, API Collections, Data Tables, Knowledge Bases, Context Stores, Files, Workflow Executions | A sparkle button in the page header opens a Copilot panel scoped to that page - Ask mode lists and reads the page's items, Build mode creates and modifies them. |
 
-An empty conversation shows starter suggestions written for the surface it is on: the workflow editor suggests describing the workflow or finding an action, the workflow code editor suggests explaining or validating the definition, a workflow execution suggests finding why it failed, the JSON Schema builder suggests reviewing or extending the schema, the Code Editor suggests explaining or debugging the script, and Skills suggest summarizing or reviewing a skill. Surfaces without suggestions of their own show none. Click a suggestion to send it as your first message.
+An empty conversation shows starter suggestions written for the surface it is on: the workflow editor suggests describing the workflow or finding an action, the workflow code editor suggests explaining or validating the definition, a workflow execution suggests finding why it failed, the JSON Schema builder suggests reviewing or extending the schema, the Code Editor suggests explaining or debugging the script, an MCP server suggests naming and describing its tools, Sample output suggests generating a realistic sample, and Skills suggest summarizing or reviewing a skill. Surfaces without suggestions of their own show none. Click a suggestion to send it as your first message.
 
 Copilot has no code-workflow-aware assistant yet; see [Code Workflows](/platform/automation/build/workflows/code-workflows#copilot).
-
-On listing pages, opening Copilot while another Copilot conversation is open (for example, from a workflow editor) keeps the earlier conversation. Closing the listing-page panel returns you to it. Navigating to a different page closes the panel.
 
 In the [embedded](/platform/embedded/get-started) product, the **integration workflow editor** has an integration-scoped Copilot panel, and the **workflow executions** sheet has an execution-analysis Copilot. These match the workflow editor and workflow execution surfaces described above.
 
@@ -95,14 +91,12 @@ You answer inline in the chat, and Copilot continues with your choice.
 
 ## Generating a workflow or skill from a prompt
 
-Two menu items open a Copilot conversation pre-scoped to a specific build task, instead of the general-purpose panel you get from a surface's sparkle button.
-
 | What | How to open | What it does |
 |---|---|---|
-| **Workflow** | In a project's workflow list (from the project list or project details), **Create Workflow → Generate with AI** | Opens the Copilot panel in **Build mode**, pre-scoped to generating a new workflow - trigger, actions, and data flow - in that project from your description |
-| **Skill** | On the Skills page, **Create Skill → Create With AI** | Opens a dialog where you describe the skill. **Create** sends your description to the Copilot panel in **Build mode**, which creates the skill - its name, description, `SKILL.md`, and any bundled files - and then opens its details page with the conversation still open |
+| **Workflow** | Open a new, empty workflow in the editor and click **Build with Copilot** in the hint below **Add first step** | Opens the Copilot panel in **Build mode**, ready for you to describe the workflow - trigger, actions, and data flow - that Copilot builds in the editor. Close the hint with its **X** if you don't need it |
+| **Skill** | On the Skills page, **Create Skill → Create With AI** | Opens a dialog where you describe the skill. **Create** writes the skill's `SKILL.md` - name, description, and instructions - from your description, saves it, and opens its details page with the Copilot panel open in **Build mode** |
 
-Both open a regular Build-mode conversation, so you can keep refining the workflow or skill in the same conversation. Configure connections and other details afterward, as with any other workflow or skill.
+Either way you continue in a regular Build-mode conversation, so you can keep refining the workflow or skill there. Configure connections and other details afterward, as with any other workflow or skill.
 
 A description that names the trigger, the systems, the fields and the conditions gives the best first draft. For example:
 
