@@ -368,11 +368,15 @@ export function CopilotRuntimeProvider({
             return;
         }
 
-        const prompt = useCopilotStore.getState().takePendingPrompt();
+        const timeoutId = setTimeout(() => {
+            const prompt = useCopilotStore.getState().takePendingPrompt();
 
-        if (prompt) {
-            void sendUserMessage(prompt);
-        }
+            if (prompt) {
+                void sendUserMessage(prompt);
+            }
+        }, 0);
+
+        return () => clearTimeout(timeoutId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [agent, context?.source, isRunning, pendingPrompt, sourceKey]);
 

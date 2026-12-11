@@ -1,7 +1,7 @@
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AppendMessage, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
 import {act, render, waitFor} from '@testing-library/react';
-import {ReactNode} from 'react';
+import {ReactNode, StrictMode} from 'react';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -284,6 +284,27 @@ describe('CopilotRuntimeProvider', () => {
             });
 
             expect(getSentTexts()).toEqual(['user: Summarize support tickets']);
+            expect(useCopilotStore.getState().pendingPrompt).toBeUndefined();
+        });
+
+        it('sends the pending prompt after the StrictMode effect remount instead of on the aborted first mount', async () => {
+            render(
+                <StrictMode>
+                    <CopilotRuntimeProvider source={Source.SKILLS}>child</CopilotRuntimeProvider>
+                </StrictMode>
+            );
+
+            await waitFor(() => {
+                expect(agents.filter((agent) => agent.runAgent.mock.calls.length > 0)).toHaveLength(1);
+            });
+
+            const runningAgent = agents.find((agent) => agent.runAgent.mock.calls.length > 0)!;
+            const [runOrder] = runningAgent.runAgent.mock.invocationCallOrder;
+
+            expect(runningAgent.runAgent).toHaveBeenCalledTimes(1);
+            expect(runningAgent.abortRun.mock.invocationCallOrder.every((abortOrder) => abortOrder < runOrder)).toBe(
+                true
+            );
             expect(useCopilotStore.getState().pendingPrompt).toBeUndefined();
         });
 
