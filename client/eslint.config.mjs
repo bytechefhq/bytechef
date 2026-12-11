@@ -87,14 +87,12 @@ export default [
             ],
             '@typescript-eslint/no-restricted-imports': ['warn', restrictedImports],
 
-            // Browsers expose crypto.randomUUID only in a secure context, so it is undefined on plain-HTTP installs
-            'no-restricted-properties': [
+            'no-restricted-syntax': [
                 'error',
                 {
                     message:
                         'Use generateUuid from @/shared/util/random-utils, which also works outside a secure context.',
-                    object: 'crypto',
-                    property: 'randomUUID',
+                    selector: "MemberExpression[property.name='randomUUID']",
                 },
             ],
 
@@ -251,7 +249,7 @@ export default [
     {
         files: ['src/shared/util/random-utils.ts'],
         rules: {
-            'no-restricted-properties': 'off',
+            'no-restricted-syntax': 'off',
         },
     },
 
