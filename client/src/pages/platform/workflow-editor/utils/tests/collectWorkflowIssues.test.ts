@@ -1,7 +1,7 @@
 import {WorkflowTask, WorkflowTrigger} from '@/shared/middleware/platform/configuration';
 import {describe, expect, it} from 'vitest';
 
-import collectWorkflowIssues from './collectWorkflowIssues';
+import collectWorkflowIssues from '../collectWorkflowIssues';
 
 const task = (name: string, parameters: Record<string, unknown> = {}): WorkflowTask =>
     ({name, parameters, type: 'example/v1/action'}) as WorkflowTask;
@@ -303,6 +303,25 @@ describe('collectWorkflowIssues', () => {
                 },
                 task('logger_1', {text: '${action_1.body}'}),
                 {...task('action_2', {value: '${action_1.body}'}), disabled: true},
+            ],
+            triggers: [],
+        });
+
+        expect(issues).toEqual([]);
+    });
+
+    it('does not report broken references or task order on a disabled task or a task inside a disabled dispatcher', () => {
+        const issues = collectWorkflowIssues({
+            tasks: [
+                {...task('action_1', {value: '${missing_1.body}'}), disabled: true},
+                {
+                    ...task('loop_1', {
+                        items: '${missing_2}',
+                        iteratee: [task('action_2', {value: '${action_3.body}'})],
+                    }),
+                    disabled: true,
+                },
+                task('action_3'),
             ],
             triggers: [],
         });

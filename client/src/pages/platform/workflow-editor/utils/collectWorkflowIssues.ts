@@ -151,6 +151,7 @@ export default function collectWorkflowIssues({
 
     const taskNames = new Set(allTasks.map((currentTask) => currentTask.name));
     const availableTaskNamesByTaskName = getAvailableTaskNamesByTaskName(tasks);
+    const disabledTaskNames = getEffectivelyDisabledTaskNames(tasks);
 
     const knownNames = new Set<string>([
         ...triggers.map((currentTrigger) => currentTrigger.name),
@@ -167,6 +168,10 @@ export default function collectWorkflowIssues({
     }));
 
     for (const currentTask of allTasks) {
+        if (disabledTaskNames.has(currentTask.name)) {
+            continue;
+        }
+
         const expressions: Array<string> = [];
         const reportedExpressions = new Set<string>();
 
@@ -218,8 +223,6 @@ export default function collectWorkflowIssues({
             });
         }
     }
-
-    const disabledTaskNames = getEffectivelyDisabledTaskNames(tasks);
 
     if (disabledTaskNames.size > 0) {
         for (const currentTask of allTasks) {
