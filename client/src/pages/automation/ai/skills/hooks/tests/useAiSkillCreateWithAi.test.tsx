@@ -1,7 +1,7 @@
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, renderHook} from '@testing-library/react';
+import {act, renderHook, waitFor} from '@testing-library/react';
 import {type ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -64,7 +64,7 @@ describe('useAiSkillCreateWithAi', () => {
         expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
     });
 
-    it('opens the saved skill, then Copilot with the brief and the draft skill id', () => {
+    it('opens the saved skill, then Copilot with the brief and the draft skill id', async () => {
         const onCreated = vi.fn();
 
         const {result} = renderCreateWithAi(onCreated);
@@ -79,16 +79,50 @@ describe('useAiSkillCreateWithAi', () => {
             onSuccess({createAiSkillFromInstructions: {id: '1062'}});
         });
 
-        const {context, pendingPrompt} = useCopilotStore.getState();
-
         expect(onCreated).toHaveBeenCalled();
         expect(hoisted.navigate).toHaveBeenCalledWith('/settings/ai/skills/1062');
+
+        await waitFor(() => {
+            expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
+        });
+
+        const {context, pendingPrompt} = useCopilotStore.getState();
+
         expect(context).toEqual({
             mode: MODE.BUILD,
             parameters: {intent: 'create_skill', skillId: '1062'},
             source: Source.SKILLS,
         });
         expect(pendingPrompt).toBe('pero peric');
+    });
+
+    it('opens Copilot only after the navigation to the saved skill has finished', async () => {
+        let finishNavigation: () => void = () => {};
+
+        hoisted.navigate.mockReturnValueOnce(
+            new Promise<void>((resolve) => {
+                finishNavigation = resolve;
+            })
+        );
+
+        const {result} = renderCreateWithAi();
+
+        act(() => {
+            result.current.createWithAi('pero peric');
+        });
+
+        const [, {onSuccess}] = hoisted.mutate.mock.calls[0];
+
+        act(() => {
+            onSuccess({createAiSkillFromInstructions: {id: '1063'}});
+        });
+
+        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(false);
+
+        await act(async () => {
+            finishNavigation();
+        });
+
         expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
     });
 });
