@@ -443,6 +443,84 @@ class WorkflowValidatorFacadeIntTest {
     }
 
     @Test
+    void testValidateWorkflowDoesNotReportDisabledTask() {
+        when(actionDefinitionService.getActionDefinition("viber", 1, "sendTextMessage"))
+            .thenReturn(mock(ActionDefinition.class));
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
+            workflowValidatorFacade.validateWorkflow(
+                """
+                    {
+                        "tasks": [
+                            {
+                                "name": "viber_1", "type": "viber/v1/sendTextMessage", "parameters": {},
+                                "disabled": true
+                            },
+                            {"name": "viber_2", "type": "viber/v1/sendTextMessage", "parameters": {}}
+                        ]
+                    }
+                    """);
+
+        assertThat(workflowValidationResult.nodeIssues())
+            .noneMatch(nodeValidationIssue -> "viber_1".equals(nodeValidationIssue.nodeName()))
+            .anyMatch(nodeValidationIssue -> "viber_2".equals(nodeValidationIssue.nodeName()));
+        assertThat(workflowValidationResult.errors())
+            .noneMatch(error -> error.startsWith("[viber_1] "));
+    }
+
+    @Test
+    void testValidateWorkflowDoesNotReportTaskInsideDisabledTaskDispatcher() {
+        when(taskDispatcherDefinitionService.getTaskDispatcherDefinition("loop", 1))
+            .thenReturn(mock(TaskDispatcherDefinition.class));
+        when(actionDefinitionService.getActionDefinition("viber", 1, "sendTextMessage"))
+            .thenReturn(mock(ActionDefinition.class));
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
+            workflowValidatorFacade.validateWorkflow(
+                """
+                    {
+                        "tasks": [
+                            {
+                                "name": "loop_1",
+                                "type": "loop/v1",
+                                "disabled": true,
+                                "parameters": {
+                                    "items": [],
+                                    "iteratee": [
+                                        {"name": "viber_1", "type": "viber/v1/sendTextMessage", "parameters": {}}
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                    """);
+
+        assertThat(workflowValidationResult.nodeIssues())
+            .noneMatch(nodeValidationIssue -> "viber_1".equals(nodeValidationIssue.nodeName()));
+    }
+
+    @Test
+    void testValidateWorkflowStillReportsDuplicateNodeNameOfDisabledTask() {
+        when(actionDefinitionService.getActionDefinition("var", 1, "set")).thenReturn(mock(ActionDefinition.class));
+        when(componentDefinitionService.hasComponentDefinition("var", 1)).thenReturn(true);
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
+            workflowValidatorFacade.validateWorkflow(
+                """
+                    {
+                        "tasks": [
+                            {"name": "var_1", "type": "var/v1/set", "parameters": {}, "disabled": true},
+                            {"name": "var_1", "type": "var/v1/set", "parameters": {}}
+                        ]
+                    }
+                    """);
+
+        assertThat(workflowValidationResult.nodeIssues())
+            .anyMatch(nodeValidationIssue -> nodeValidationIssue.kind() == WorkflowIssueKind.DUPLICATE_NODE_NAME &&
+                "var_1".equals(nodeValidationIssue.nodeName()));
+    }
+
+    @Test
     void testValidateWorkflowDoesNotReportNodesWhoseDefinitionsExist() {
         when(actionDefinitionService.getActionDefinition("var", 1, "set")).thenReturn(mock(ActionDefinition.class));
         when(componentDefinitionService.hasComponentDefinition("var", 1)).thenReturn(true);

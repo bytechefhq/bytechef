@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.validator;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.StringUtils;
@@ -173,16 +174,22 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             appendMissingConnections(workflow, workflowId, environmentId, errors);
         }
 
+        Set<String> disabledNodeLinePrefixes = getDisabledTaskNames(workflow).stream()
+            .map(disabledTaskName -> "[" + disabledTaskName + "] ")
+            .collect(Collectors.toSet());
+
         String errorsString = errors.toString();
 
         List<String> errorList = Arrays.stream(errorsString.split("\n"))
             .filter(line -> !line.isBlank())
+            .filter(line -> !isDisabledNodeLine(line, disabledNodeLinePrefixes))
             .toList();
 
         String warningsString = warnings.toString();
 
         List<String> warningList = Arrays.stream(warningsString.split("\n"))
             .filter(line -> !line.isBlank())
+            .filter(line -> !isDisabledNodeLine(line, disabledNodeLinePrefixes))
             .toList();
 
         return new WorkflowValidationResult(
@@ -199,6 +206,25 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
         return validateWorkflow(workflow.getDefinition(), workflowId, environmentId);
+    }
+
+    private static List<String> getDisabledTaskNames(String workflow) {
+        try {
+            Workflow parsedWorkflow = new Workflow(workflow, Workflow.Format.JSON);
+
+            return WorkflowTaskUtils.getDisabledTaskNames(parsedWorkflow.getTasks());
+        } catch (RuntimeException runtimeException) {
+            if (log.isDebugEnabled()) {
+                log.debug("Disabled tasks of the workflow could not be read: {}", runtimeException.getMessage());
+            }
+
+            return List.of();
+        }
+    }
+
+    private static boolean isDisabledNodeLine(String line, Set<String> disabledNodeLinePrefixes) {
+        return disabledNodeLinePrefixes.stream()
+            .anyMatch(line::startsWith);
     }
 
     static WorkflowValidator.ResourceReferenceProvider createResourceReferenceProvider(
