@@ -14,23 +14,27 @@ import {SparklesIcon} from 'lucide-react';
 import {KeyboardEvent, useState} from 'react';
 
 interface AiSkillCreateWithAiDialogProps {
+    isCreating?: boolean;
     onOpenChange: (open: boolean) => void;
     onSubmit: (prompt: string) => void;
     open: boolean;
 }
 
-const AiSkillCreateWithAiDialog = ({onOpenChange, onSubmit, open}: AiSkillCreateWithAiDialogProps) => {
+const AiSkillCreateWithAiDialog = ({
+    isCreating = false,
+    onOpenChange,
+    onSubmit,
+    open,
+}: AiSkillCreateWithAiDialogProps) => {
     const [prompt, setPrompt] = useState('');
 
     const trimmedPrompt = prompt.trim();
 
     const handleCreate = () => {
-        if (!trimmedPrompt) {
+        if (!trimmedPrompt || isCreating) {
             return;
         }
 
-        setPrompt('');
-        onOpenChange(false);
         onSubmit(trimmedPrompt);
     };
 
@@ -47,7 +51,7 @@ const AiSkillCreateWithAiDialog = ({onOpenChange, onSubmit, open}: AiSkillCreate
             <DialogContent size="md">
                 <DialogMain>
                     <DialogHeader
-                        description="Describe what the skill should do. Copilot creates it, opens it, and stays open so you can keep refining it."
+                        description="Describe what the skill should do. The skill is saved and opened, and Copilot writes it there so you can keep refining it."
                         icon={<SparklesIcon />}
                         title="Create Skill With AI"
                     />
@@ -71,7 +75,11 @@ const AiSkillCreateWithAiDialog = ({onOpenChange, onSubmit, open}: AiSkillCreate
                     <DialogFooter>
                         <DialogCancelButton />
 
-                        <Button disabled={!trimmedPrompt} label="Create" onClick={handleCreate} />
+                        <Button
+                            disabled={!trimmedPrompt || isCreating}
+                            label={isCreating ? 'Creating...' : 'Create'}
+                            onClick={handleCreate}
+                        />
                     </DialogFooter>
                 </DialogMain>
             </DialogContent>

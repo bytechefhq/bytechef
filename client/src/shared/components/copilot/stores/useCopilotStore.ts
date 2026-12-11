@@ -51,6 +51,7 @@ export interface ScriptCodeEditorCopilotParametersI {
 
 export interface IntentCopilotParametersI {
     intent: string;
+    skillId?: string;
 }
 
 export interface WorkflowCodeEditorCopilotParametersI {
