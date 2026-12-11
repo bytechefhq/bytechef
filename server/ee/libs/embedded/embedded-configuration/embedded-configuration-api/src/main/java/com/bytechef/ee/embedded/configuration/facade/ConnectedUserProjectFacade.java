@@ -26,6 +26,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ConnectedUserProjectFacade {
 
+    void bindWorkflowNodeConnections(String externalUserId, String workflowUuid, Environment environment);
+
     String copyWorkflowTemplate(String externalUserId, String workflowUuid, Environment environment);
 
     String createProjectWorkflow(
