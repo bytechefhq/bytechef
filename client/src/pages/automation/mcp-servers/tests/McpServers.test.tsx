@@ -51,10 +51,6 @@ vi.mock('@/shared/layout/Header', () => ({
     default: ({right}: {right?: ReactNode}) => <header>{right}</header>,
 }));
 
-vi.mock('@/shared/components/copilot/CopilotButton', () => ({
-    default: () => null,
-}));
-
 vi.mock('../components/McpServerDialog', () => ({
     default: () => null,
 }));

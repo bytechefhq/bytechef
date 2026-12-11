@@ -6,7 +6,6 @@ import PageLoader from '@/components/PageLoader';
 import {MCP_SERVERS_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
-import CopilotButton from '@/shared/components/copilot/CopilotButton';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
@@ -82,8 +81,6 @@ const McpServers = () => {
                     right={
                         (validMcpServers.length > 0 || !(mcpServersIsLoading || tagsIsLoading)) && (
                             <div className="flex items-center gap-1">
-                                <CopilotButton source={Source.MCP_SERVER} />
-
                                 {validMcpServers.length > 0 && (
                                     <McpServerDialog
                                         mcpServer={undefined}
