@@ -1,5 +1,6 @@
 import {
     buildPropertyMentionsContent,
+    getPropertyMentionsStoredValue,
     replaceMentionNodesInHtmlWithVariables,
 } from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionDom';
 import {describe, expect, it} from 'vitest';
@@ -72,5 +73,34 @@ describe('replaceMentionNodesInHtmlWithVariables', () => {
         const html = '<p>plain text</p>';
 
         expect(replaceMentionNodesInHtmlWithVariables(html)).toBe(html);
+    });
+});
+
+describe('getPropertyMentionsStoredValue', () => {
+    const mentionHtml = '<span data-type="mention" data-id="trigger_1.total"><span class="chip">total</span></span>';
+
+    it('turns paragraphs into lines and mention nodes into data pills', () => {
+        expect(
+            getPropertyMentionsStoredValue(`<p>Total: ${mentionHtml}</p><p>Thanks &amp; bye</p>`, {
+                controlType: 'TEXT',
+            })
+        ).toBe('Total: ${trigger_1.total}\nThanks & bye');
+    });
+
+    it('prefixes a formula with = once', () => {
+        expect(
+            getPropertyMentionsStoredValue(`<p>${mentionHtml} * 2</p>`, {controlType: 'TEXT', isFormulaMode: true})
+        ).toBe('=${trigger_1.total} * 2');
+        expect(getPropertyMentionsStoredValue('<p>=1 + 2</p>', {isFormulaMode: true})).toBe('=1 + 2');
+    });
+
+    it('returns an empty formula as empty instead of a bare =', () => {
+        expect(getPropertyMentionsStoredValue('<p></p>', {isFormulaMode: true})).toBe('');
+    });
+
+    it('keeps rich text markup', () => {
+        expect(getPropertyMentionsStoredValue('<p><strong>Hi</strong></p>', {controlType: 'RICH_TEXT'})).toBe(
+            '<strong>Hi</strong>'
+        );
     });
 });

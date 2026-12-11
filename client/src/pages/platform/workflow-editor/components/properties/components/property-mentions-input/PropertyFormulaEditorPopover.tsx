@@ -4,7 +4,10 @@ import {Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger} fr
 import PropertyCopilotButton from '@/pages/platform/workflow-editor/components/properties/components/property-copilot/PropertyCopilotButton';
 import ExpressionHelpNote from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/ExpressionHelpNote';
 import PropertyMentionsInputEditor from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/PropertyMentionsInputEditor';
-import {buildPropertyMentionsContent} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionDom';
+import {
+    buildPropertyMentionsContent,
+    getPropertyMentionsStoredValue,
+} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionDom';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {CLUSTER_ELEMENT_TYPE_TOOLS} from '@/shared/constants';
 import {PropertyCopilotMode} from '@/shared/middleware/graphql-types';
@@ -117,7 +120,10 @@ const PropertyFormulaEditorPopover = ({
         });
     };
 
-    const getCopilotHasValue = () => (editorRef.current?.state.doc.textContent.trim().length ?? 0) > 0;
+    const getCopilotCurrentValue = () =>
+        editorRef.current
+            ? getPropertyMentionsStoredValue(editorRef.current.getHTML(), {controlType, isFormulaMode: true})
+            : '';
 
     const handleEscapeKeyDown = (event: KeyboardEvent) => {
         if (editorRef.current?.storage.MentionStorage?.suggestionOpen) {
@@ -192,7 +198,7 @@ const PropertyFormulaEditorPopover = ({
                             anchorRef={copilotAnchorRef}
                             dynamic
                             environmentId={currentEnvironmentId}
-                            getHasValue={getCopilotHasValue}
+                            getCurrentValue={getCopilotCurrentValue}
                             mode={PropertyCopilotMode.Formula}
                             onApply={handleCopilotApply}
                             propertyPath={path}

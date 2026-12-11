@@ -113,3 +113,32 @@ export function replaceMentionNodesInHtmlWithVariables(html: string): string {
 
     return root.innerHTML;
 }
+
+export function serializePropertyMentionsHtml(html: string): string {
+    let value = html.replace(/\r\n/g, '\n');
+
+    const matchedParagraphs = value.match(/<p>(.*?)<\/p>/g);
+
+    if (matchedParagraphs) {
+        value = matchedParagraphs.map((match) => match.replace(/<\/?p>/g, '')).join('\n');
+    }
+
+    return replaceMentionNodesInHtmlWithVariables(value);
+}
+
+export function getPropertyMentionsStoredValue(
+    html: string,
+    {controlType, isFormulaMode}: {controlType?: string; isFormulaMode?: boolean}
+): string {
+    let value = serializePropertyMentionsHtml(html);
+
+    if (controlType !== 'RICH_TEXT') {
+        value = decode(sanitizeHtml(value, {allowedTags: []}));
+    }
+
+    if (isFormulaMode && value.trim() !== '' && !value.startsWith('=')) {
+        value = `=${value}`;
+    }
+
+    return value;
+}

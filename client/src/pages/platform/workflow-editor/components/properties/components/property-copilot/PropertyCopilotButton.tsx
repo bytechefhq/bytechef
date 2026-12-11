@@ -7,15 +7,18 @@ import {SparklesIcon} from 'lucide-react';
 import {RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 
-import PropertyCopilotPopover from './PropertyCopilotPopover';
+import PropertyCopilotPopover, {PropertyCopilotExplanationType} from './PropertyCopilotPopover';
+import {useExplainPropertyValue} from './useExplainPropertyValue';
 import {useGeneratePropertyValue} from './useGeneratePropertyValue';
+
+const FIX_PROMPT = 'Fix the formula so that it evaluates without errors.';
 
 interface PropertyCopilotButtonPropsI {
     anchorRef?: RefObject<HTMLDivElement | null>;
     disabled?: boolean;
     dynamic: boolean;
     environmentId: number;
-    getHasValue: () => boolean;
+    getCurrentValue: () => string;
     mode: PropertyCopilotMode;
     onApply: (value: string) => void;
     propertyPath: string;
@@ -29,7 +32,7 @@ const PropertyCopilotButton = ({
     disabled = false,
     dynamic,
     environmentId,
-    getHasValue,
+    getCurrentValue,
     mode,
     onApply,
     propertyPath,
@@ -38,9 +41,10 @@ const PropertyCopilotButton = ({
     workflowNodeName,
 }: PropertyCopilotButtonPropsI) => {
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+    const [currentValue, setCurrentValue] = useState('');
     const [error, setError] = useState<string | null>(null);
+    const [explanation, setExplanation] = useState<PropertyCopilotExplanationType | null>(null);
     const [generatedValue, setGeneratedValue] = useState<string | null>(null);
-    const [hasValue, setHasValue] = useState(false);
     const [open, setOpen] = useState(false);
 
     const generationRequestRef = useRef(0);
@@ -49,18 +53,22 @@ const PropertyCopilotButton = ({
 
     const ai = useApplicationInfoStore((state) => state.ai);
 
+    const {explain, isPending: isExplainPending} = useExplainPropertyValue();
+
     const {generate, isPending} = useGeneratePropertyValue();
 
     const {hasEnabledAiProvider, isPending: isAiProviderCheckPending} = useHasEnabledAiProvider();
 
     const aiProviderMissing = !isAiProviderCheckPending && !hasEnabledAiProvider;
     const buttonDisabled = disabled || aiProviderMissing;
+    const hasCurrentValue = currentValue.trim().length > 0;
 
     const close = useCallback(() => {
         generationRequestRef.current += 1;
 
         setOpen(false);
         setError(null);
+        setExplanation(null);
         setGeneratedValue(null);
     }, []);
 
@@ -110,15 +118,24 @@ const PropertyCopilotButton = ({
         return null;
     }
 
-    const handleGenerate = async (prompt: string) => {
+    const startRequest = () => {
         generationRequestRef.current += 1;
-
-        const generationRequest = generationRequestRef.current;
 
         setError(null);
 
+        return generationRequestRef.current;
+    };
+
+    const handleGenerate = async (prompt: string) => {
+        const generationRequest = startRequest();
+
+        const latestValue = getCurrentValue();
+
+        setCurrentValue(latestValue);
+
         try {
             const result = await generate({
+                currentValue: latestValue.trim() ? latestValue : undefined,
                 dynamic,
                 environmentId,
                 mode,
@@ -134,7 +151,7 @@ const PropertyCopilotButton = ({
             }
 
             setGeneratedValue(result.value);
-            setHasValue(getHasValue());
+            setCurrentValue(getCurrentValue());
 
             if (!result.valid) {
                 setError(result.message ?? 'The generated value could not be validated.');
@@ -146,6 +163,44 @@ const PropertyCopilotButton = ({
 
             setGeneratedValue(null);
             setError(generateError instanceof Error ? generateError.message : 'Generation failed.');
+        }
+    };
+
+    const handleExplain = async () => {
+        const explainRequest = startRequest();
+
+        const latestValue = getCurrentValue();
+
+        setCurrentValue(latestValue);
+
+        if (!latestValue.trim()) {
+            setExplanation(null);
+
+            return;
+        }
+
+        try {
+            const result = await explain({
+                environmentId,
+                propertyPath,
+                propertyType,
+                value: latestValue,
+                workflowId,
+                workflowNodeName,
+            });
+
+            if (explainRequest !== generationRequestRef.current) {
+                return;
+            }
+
+            setExplanation({error: result.error ?? null, text: result.explanation});
+        } catch (explainError) {
+            if (explainRequest !== generationRequestRef.current) {
+                return;
+            }
+
+            setExplanation(null);
+            setError(explainError instanceof Error ? explainError.message : 'Explanation failed.');
         }
     };
 
@@ -162,10 +217,15 @@ const PropertyCopilotButton = ({
             ref={panelRef}
         >
             <PropertyCopilotPopover
+                canExplain={mode === PropertyCopilotMode.Formula && hasCurrentValue}
                 error={error}
+                explainPending={isExplainPending}
+                explanation={explanation}
                 generatedValue={generatedValue}
-                hasValue={hasValue}
+                hasValue={hasCurrentValue}
                 onApply={handleApply}
+                onExplain={handleExplain}
+                onFix={() => handleGenerate(FIX_PROMPT)}
                 onGenerate={handleGenerate}
                 pending={isPending}
             />
@@ -185,6 +245,7 @@ const PropertyCopilotButton = ({
                                 if (open) {
                                     close();
                                 } else {
+                                    setCurrentValue(getCurrentValue());
                                     setOpen(true);
                                 }
                             }}

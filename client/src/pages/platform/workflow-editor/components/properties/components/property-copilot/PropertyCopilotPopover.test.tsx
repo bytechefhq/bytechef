@@ -68,4 +68,29 @@ describe('PropertyCopilotPopover', () => {
 
         expect(screen.getByRole('button', {name: /regenerate/i})).toBeInTheDocument();
     });
+
+    it('shows a busy Explain button while an explanation is pending', () => {
+        render(<PropertyCopilotPopover {...baseProps} canExplain explainPending onExplain={vi.fn()} />);
+
+        expect(screen.getByRole('button', {name: /explain/i})).toBeDisabled();
+    });
+
+    it('hides Explain when the popover cannot explain', () => {
+        render(<PropertyCopilotPopover {...baseProps} onExplain={vi.fn()} />);
+
+        expect(screen.queryByRole('button', {name: /explain/i})).not.toBeInTheDocument();
+    });
+
+    it('shows an error without a Fix button when no fix handler is given', () => {
+        render(<PropertyCopilotPopover {...baseProps} explanation={{error: 'Broken', text: 'It is broken.'}} />);
+
+        expect(screen.getByText('Broken')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /fix/i})).not.toBeInTheDocument();
+    });
+
+    it('asks for a change to the current value when the field has one', () => {
+        render(<PropertyCopilotPopover {...baseProps} hasValue />);
+
+        expect(screen.getByPlaceholderText(/describe a change to the current value/i)).toBeInTheDocument();
+    });
 });

@@ -5,6 +5,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import PropertyCopilotButton from './PropertyCopilotButton';
 
+const explainMock = vi.fn();
 const generateMock = vi.fn();
 const copilotEnabledMock = vi.fn();
 const hasEnabledAiProviderMock = vi.fn();
@@ -20,6 +21,10 @@ const createDeferredResult = () => {
 
     return {promise, resolveResult};
 };
+
+vi.mock('./useExplainPropertyValue', () => ({
+    useExplainPropertyValue: () => ({explain: explainMock, isPending: false}),
+}));
 
 vi.mock('./useGeneratePropertyValue', () => ({
     useGeneratePropertyValue: () => ({generate: generateMock, isPending: false}),
@@ -42,6 +47,7 @@ vi.mock('@/components/Tooltip/Tooltip', () => ({
 
 describe('PropertyCopilotButton', () => {
     beforeEach(() => {
+        explainMock.mockReset();
         generateMock.mockReset();
         copilotEnabledMock.mockReset().mockReturnValue(true);
         hasEnabledAiProviderMock.mockReset().mockReturnValue({hasEnabledAiProvider: true, isPending: false});
@@ -50,7 +56,7 @@ describe('PropertyCopilotButton', () => {
     const baseProps = {
         dynamic: true,
         environmentId: 0,
-        getHasValue: () => false,
+        getCurrentValue: () => '',
         mode: PropertyCopilotMode.Text,
         onApply: vi.fn(),
         propertyPath: 'p',
@@ -115,7 +121,7 @@ describe('PropertyCopilotButton', () => {
     it('offers Replace when the field already has a value', async () => {
         generateMock.mockResolvedValue({message: null, valid: true, value: 'new value'});
 
-        render(<PropertyCopilotButton {...baseProps} getHasValue={() => true} />);
+        render(<PropertyCopilotButton {...baseProps} getCurrentValue={() => 'Hello'} />);
 
         fireEvent.click(screen.getByLabelText(/copilot/i));
         fireEvent.change(screen.getByPlaceholderText(/describe/i), {target: {value: 'greet'}});
@@ -325,5 +331,191 @@ describe('PropertyCopilotButton', () => {
 
         unmount();
         anchor.remove();
+    });
+
+    describe('with a current value', () => {
+        const formulaProps = {
+            ...baseProps,
+            getCurrentValue: () => '=${trigger_1.total} *',
+            mode: PropertyCopilotMode.Formula,
+            propertyType: 'NUMBER',
+        };
+
+        it('sends the current value so Copilot edits it instead of starting over', async () => {
+            generateMock.mockResolvedValue({message: null, valid: true, value: '=${trigger_1.total} * 2'});
+
+            render(<PropertyCopilotButton {...formulaProps} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+
+            const promptInput = screen.getByPlaceholderText(/describe a change to the current value/i);
+
+            fireEvent.change(promptInput, {target: {value: 'double it'}});
+            fireEvent.click(screen.getByRole('button', {name: /generate/i}));
+
+            await waitFor(() =>
+                expect(generateMock).toHaveBeenCalledWith(
+                    expect.objectContaining({currentValue: '=${trigger_1.total} *', prompt: 'double it'})
+                )
+            );
+        });
+
+        it('sends no current value for an empty field', async () => {
+            generateMock.mockResolvedValue({message: null, valid: true, value: 'x'});
+
+            render(<PropertyCopilotButton {...baseProps} getCurrentValue={() => '   '} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+            fireEvent.click(screen.getByRole('button', {name: /generate/i}));
+
+            await waitFor(() =>
+                expect(generateMock).toHaveBeenCalledWith(expect.objectContaining({currentValue: undefined}))
+            );
+            expect(screen.queryByRole('button', {name: /explain/i})).not.toBeInTheDocument();
+        });
+
+        it('offers Explain only for a formula', () => {
+            render(<PropertyCopilotButton {...baseProps} getCurrentValue={() => 'Hello'} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+
+            expect(screen.queryByRole('button', {name: /explain/i})).not.toBeInTheDocument();
+        });
+
+        it('explains a working formula without offering a fix', async () => {
+            explainMock.mockResolvedValue({error: null, explanation: 'It doubles the order total.'});
+
+            render(<PropertyCopilotButton {...formulaProps} getCurrentValue={() => '=${trigger_1.total} * 2'} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+            fireEvent.click(screen.getByRole('button', {name: /explain/i}));
+
+            await waitFor(() => expect(screen.getByText('It doubles the order total.')).toBeInTheDocument());
+            expect(explainMock).toHaveBeenCalledWith({
+                environmentId: 0,
+                propertyPath: 'p',
+                propertyType: 'NUMBER',
+                value: '=${trigger_1.total} * 2',
+                workflowId: 'wf1',
+                workflowNodeName: 'n1',
+            });
+            expect(screen.queryByRole('button', {name: /fix/i})).not.toBeInTheDocument();
+        });
+
+        it('shows why a broken formula fails and fixes it on request', async () => {
+            explainMock.mockResolvedValue({
+                error: 'Unexpected end of expression',
+                explanation: 'The formula ends with a dangling operator.',
+            });
+            generateMock.mockResolvedValue({message: null, valid: true, value: '=${trigger_1.total} * 2'});
+
+            const onApply = vi.fn();
+
+            render(<PropertyCopilotButton {...formulaProps} onApply={onApply} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+            fireEvent.click(screen.getByRole('button', {name: /explain/i}));
+
+            await waitFor(() => expect(screen.getByText('Unexpected end of expression')).toBeInTheDocument());
+            expect(screen.getByText('The formula ends with a dangling operator.')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', {name: /fix/i}));
+
+            await waitFor(() =>
+                expect(generateMock).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        currentValue: '=${trigger_1.total} *',
+                        mode: PropertyCopilotMode.Formula,
+                        prompt: 'Fix the formula so that it evaluates without errors.',
+                    })
+                )
+            );
+
+            fireEvent.click(await screen.findByRole('button', {name: /replace/i}));
+
+            expect(onApply).toHaveBeenCalledWith('=${trigger_1.total} * 2');
+        });
+
+        it('shows the message when explaining fails', async () => {
+            explainMock.mockRejectedValue(new Error('No AI provider is enabled'));
+
+            render(<PropertyCopilotButton {...formulaProps} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+            fireEvent.click(screen.getByRole('button', {name: /explain/i}));
+
+            await waitFor(() => expect(screen.getByText('No AI provider is enabled')).toBeInTheDocument());
+        });
+
+        it('falls back to a generic message for a non-Error explain failure', async () => {
+            explainMock.mockRejectedValue('boom');
+
+            render(<PropertyCopilotButton {...formulaProps} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+            fireEvent.click(screen.getByRole('button', {name: /explain/i}));
+
+            await waitFor(() => expect(screen.getByText('Explanation failed.')).toBeInTheDocument());
+        });
+
+        it('does not call the server when the formula was cleared before Explain', () => {
+            let currentValue = '=${a}';
+
+            render(<PropertyCopilotButton {...formulaProps} getCurrentValue={() => currentValue} />);
+
+            fireEvent.click(screen.getByLabelText(/copilot/i));
+
+            currentValue = '';
+
+            fireEvent.click(screen.getByRole('button', {name: /explain/i}));
+
+            expect(explainMock).not.toHaveBeenCalled();
+        });
+
+        it('ignores an explain failure that arrives after the popover was closed', async () => {
+            let rejectExplanation: (reason: Error) => void = () => {};
+
+            explainMock.mockReturnValue(
+                new Promise((_resolve, reject) => {
+                    rejectExplanation = reject;
+                })
+            );
+
+            render(<PropertyCopilotButton {...formulaProps} />);
+
+            const copilotButton = screen.getByLabelText(/copilot/i);
+
+            fireEvent.click(copilotButton);
+            fireEvent.click(screen.getByRole('button', {name: /explain/i}));
+            fireEvent.click(copilotButton);
+            fireEvent.click(copilotButton);
+
+            await act(async () => rejectExplanation(new Error('late failure')));
+
+            expect(screen.queryByText('late failure')).not.toBeInTheDocument();
+        });
+
+        it('ignores an explanation that arrives after the popover was closed', async () => {
+            let resolveExplanation: (value: {error: null; explanation: string}) => void = () => {};
+
+            explainMock.mockReturnValue(
+                new Promise((resolve) => {
+                    resolveExplanation = resolve;
+                })
+            );
+
+            render(<PropertyCopilotButton {...formulaProps} />);
+
+            const copilotButton = screen.getByLabelText(/copilot/i);
+
+            fireEvent.click(copilotButton);
+            fireEvent.click(screen.getByRole('button', {name: /explain/i}));
+            fireEvent.click(copilotButton);
+            fireEvent.click(copilotButton);
+
+            await act(async () => resolveExplanation({error: null, explanation: 'late'}));
+
+            expect(screen.queryByText('late')).not.toBeInTheDocument();
+        });
     });
 });
