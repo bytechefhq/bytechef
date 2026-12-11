@@ -65,6 +65,7 @@ import com.bytechef.automation.configuration.repository.ProjectWorkflowRepositor
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
@@ -150,6 +151,9 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Autowired
     private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @Autowired
+    private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
 
     @Autowired
     private ProjectWorkflowFacade projectWorkflowFacade;
@@ -663,7 +667,7 @@ public class ProjectDeploymentFacadeIntTest {
         when(
             principalJobService.getJobIds(
                 eq(Job.Status.STARTED), eq(null), eq(null), eq(List.of(deploymentId)), eq(PlatformType.AUTOMATION),
-                eq(List.of(workflowId)), eq(false), eq(0)))
+                argThat(workflowIds -> workflowIds.contains(workflowId)), eq(false), eq(0)))
                     .thenReturn(new PageImpl<>(runningJobIds, PageRequest.of(0, 20), runningJobIds.size()));
 
         // When - Disable the workflow
@@ -1382,6 +1386,31 @@ public class ProjectDeploymentFacadeIntTest {
         workspaceConnectionService.create(connectionId, workspaceId);
     }
 
+    private void updateProjectDeploymentVersion(
+        ProjectDeploymentDTO projectDeploymentDTO, ProjectDTO projectDTO, int projectVersion,
+        ProjectWorkflow projectWorkflow) {
+
+        ProjectDeploymentWorkflowDTO enabledWorkflowDTO = new ProjectDeploymentWorkflowDTO(
+            List.of(), null, null, Map.of(), true, null, null, null, null, null, null, null, null, 0,
+            projectWorkflow.getWorkflowId(), projectWorkflow.getUuidAsString());
+
+        ProjectDeploymentDTO currentDeployment = projectDeploymentFacade.getProjectDeployment(
+            projectDeploymentDTO.id());
+
+        ProjectDeploymentDTO updateDTO = ProjectDeploymentDTO.builder()
+            .id(projectDeploymentDTO.id())
+            .projectId(projectDTO.id())
+            .name(projectDeploymentDTO.name())
+            .enabled(true)
+            .environment(projectDeploymentDTO.environment())
+            .projectVersion(projectVersion)
+            .projectDeploymentWorkflows(List.of(enabledWorkflowDTO))
+            .version(currentDeployment.version())
+            .build();
+
+        projectDeploymentFacade.updateProjectDeployment(updateDTO);
+    }
+
     private void updateProjectDeploymentWorkflowConnection(long projectDeploymentId, long connectionId) {
         ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository
             .findAllByProjectDeploymentId(projectDeploymentId)
@@ -1726,6 +1755,345 @@ public class ProjectDeploymentFacadeIntTest {
         verify(triggerLifecycleFacade, atLeastOnce()).executeTriggerDisable(any(), any(), any(), any(), any());
         verify(triggerLifecycleFacade, atLeastOnce()).executeTriggerEnable(
             any(), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    public void testUpdateProjectVersionWithWorkflowStillEnabledKeepsRunningJobs() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacadeHelper.createProjectDeploymentWithTriggers(
+            workspace.getId(), projectDTO);
+
+        long deploymentId = projectDeploymentDTO.id();
+
+        projectDeploymentFacade.enableProjectDeployment(deploymentId, true);
+
+        String v1WorkflowId = projectDeploymentDTO.projectDeploymentWorkflows()
+            .getFirst()
+            .workflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(deploymentId, v1WorkflowId, true);
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        List<ProjectWorkflow> v2ProjectWorkflows = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 2);
+
+        ProjectWorkflow v2ProjectWorkflow = v2ProjectWorkflows.getFirst();
+
+        List<Long> runningJobIds = List.of(101L);
+
+        when(
+            principalJobService.getJobIds(
+                eq(Job.Status.STARTED), eq(null), eq(null), eq(List.of(deploymentId)), eq(PlatformType.AUTOMATION),
+                eq(List.of(v1WorkflowId)), eq(false), eq(0)))
+                    .thenReturn(new PageImpl<>(runningJobIds, PageRequest.of(0, 20), runningJobIds.size()));
+
+        ProjectDeploymentWorkflowDTO enabledWorkflowDTO = new ProjectDeploymentWorkflowDTO(
+            List.of(), null, null, Map.of(), true, null, null, null, null, null, null, null, null, 0,
+            v2ProjectWorkflow.getWorkflowId(), v2ProjectWorkflow.getUuidAsString());
+
+        ProjectDeploymentDTO currentDeployment = projectDeploymentFacade.getProjectDeployment(deploymentId);
+
+        ProjectDeploymentDTO updateDTO = ProjectDeploymentDTO.builder()
+            .id(deploymentId)
+            .projectId(projectDTO.id())
+            .name(projectDeploymentDTO.name())
+            .enabled(true)
+            .environment(projectDeploymentDTO.environment())
+            .projectVersion(2)
+            .projectDeploymentWorkflows(List.of(enabledWorkflowDTO))
+            .version(currentDeployment.version())
+            .build();
+
+        projectDeploymentFacade.updateProjectDeployment(updateDTO);
+
+        verify(jobFacade, never()).stopJob(anyLong());
+
+        ProjectDeploymentWorkflow runningJobProjectDeploymentWorkflow =
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflow(deploymentId, v1WorkflowId);
+
+        assertThat(runningJobProjectDeploymentWorkflow.getWorkflowId()).isEqualTo(v2ProjectWorkflow.getWorkflowId());
+    }
+
+    @Test
+    public void testUpdateProjectVersionStopsRunningJobsWhenTheNewVersionRemovesAConnectedStep() {
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenAnswer(invocation -> {
+                WorkflowTrigger workflowTrigger = invocation.getArgument(0);
+
+                return List.of(
+                    new ComponentConnection("schedule", 1, workflowTrigger.getName(), "connection", false));
+            });
+
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacadeHelper.createProjectDeploymentWithTriggers(
+            workspace.getId(), projectDTO);
+
+        long deploymentId = projectDeploymentDTO.id();
+
+        projectDeploymentFacade.enableProjectDeployment(deploymentId, true);
+
+        String v1WorkflowId = projectDeploymentDTO.projectDeploymentWorkflows()
+            .getFirst()
+            .workflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(deploymentId, v1WorkflowId, true);
+
+        ProjectWorkflow draftProjectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 2)
+            .getFirst();
+
+        Workflow draftWorkflow = workflowRepository.findById(draftProjectWorkflow.getWorkflowId())
+            .orElseThrow();
+
+        projectWorkflowFacade.updateWorkflow(
+            draftWorkflow.getId(),
+            "{\"label\": \"Test Workflow\", \"description\": \"Test Description\", " +
+                "\"triggers\": [{\"label\": \"Schedule\", \"name\": \"trigger_2\", " +
+                "\"type\": \"schedule/v1/schedule\"}], \"tasks\": []}",
+            draftWorkflow.getVersion());
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        ProjectWorkflow v2ProjectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 2)
+            .getFirst();
+
+        List<Long> runningJobIds = List.of(101L);
+
+        when(
+            principalJobService.getJobIds(
+                eq(Job.Status.STARTED), eq(null), eq(null), eq(List.of(deploymentId)), eq(PlatformType.AUTOMATION),
+                argThat(workflowIds -> workflowIds.contains(v1WorkflowId)), eq(false), eq(0)))
+                    .thenReturn(new PageImpl<>(runningJobIds, PageRequest.of(0, 20), runningJobIds.size()));
+
+        updateProjectDeploymentVersion(projectDeploymentDTO, projectDTO, 2, v2ProjectWorkflow);
+
+        verify(jobFacade).stopJob(101L);
+    }
+
+    @Test
+    public void testUpdateProjectVersionToAnEarlierVersionStopsRunningJobs() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacadeHelper.createProjectDeploymentWithTriggers(
+            workspace.getId(), projectDTO);
+
+        long deploymentId = projectDeploymentDTO.id();
+
+        projectDeploymentFacade.enableProjectDeployment(deploymentId, true);
+
+        String v1WorkflowId = projectDeploymentDTO.projectDeploymentWorkflows()
+            .getFirst()
+            .workflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(deploymentId, v1WorkflowId, true);
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        ProjectWorkflow v1ProjectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 1)
+            .getFirst();
+        ProjectWorkflow v2ProjectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 2)
+            .getFirst();
+
+        updateProjectDeploymentVersion(projectDeploymentDTO, projectDTO, 2, v2ProjectWorkflow);
+
+        verify(jobFacade, never()).stopJob(anyLong());
+
+        List<Long> runningJobIds = List.of(202L);
+
+        when(
+            principalJobService.getJobIds(
+                eq(Job.Status.STARTED), eq(null), eq(null), eq(List.of(deploymentId)), eq(PlatformType.AUTOMATION),
+                argThat(workflowIds -> workflowIds.contains(v2ProjectWorkflow.getWorkflowId())), eq(false), eq(0)))
+                    .thenReturn(new PageImpl<>(runningJobIds, PageRequest.of(0, 20), runningJobIds.size()));
+
+        updateProjectDeploymentVersion(projectDeploymentDTO, projectDTO, 1, v1ProjectWorkflow);
+
+        verify(jobFacade).stopJob(202L);
+    }
+
+    @Test
+    public void testUpdateProjectVersionRestoresTheOldTriggersWhenTheNewOnesFail() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacadeHelper.createProjectDeploymentWithTriggers(
+            workspace.getId(), projectDTO);
+
+        long deploymentId = projectDeploymentDTO.id();
+
+        projectDeploymentFacade.enableProjectDeployment(deploymentId, true);
+
+        String v1WorkflowId = projectDeploymentDTO.projectDeploymentWorkflows()
+            .getFirst()
+            .workflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(deploymentId, v1WorkflowId, true);
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        List<ProjectWorkflow> v2ProjectWorkflows = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 2);
+
+        ProjectWorkflow v2ProjectWorkflow = v2ProjectWorkflows.getFirst();
+
+        String v2WorkflowId = v2ProjectWorkflow.getWorkflowId();
+
+        reset(triggerLifecycleFacade);
+
+        doThrow(new IllegalStateException("Trigger registration failed"))
+            .when(triggerLifecycleFacade)
+            .executeTriggerEnable(eq(v2WorkflowId), any(), any(), any(), any(), any(), anyLong());
+
+        ProjectDeploymentWorkflowDTO enabledWorkflowDTO = new ProjectDeploymentWorkflowDTO(
+            List.of(), null, null, Map.of(), true, null, null, null, null, null, null, null, null, 0,
+            v2WorkflowId, v2ProjectWorkflow.getUuidAsString());
+
+        ProjectDeploymentDTO currentDeployment = projectDeploymentFacade.getProjectDeployment(deploymentId);
+
+        ProjectDeploymentDTO updateDTO = ProjectDeploymentDTO.builder()
+            .id(deploymentId)
+            .projectId(projectDTO.id())
+            .name(projectDeploymentDTO.name())
+            .enabled(true)
+            .environment(projectDeploymentDTO.environment())
+            .projectVersion(2)
+            .projectDeploymentWorkflows(List.of(enabledWorkflowDTO))
+            .version(currentDeployment.version())
+            .build();
+
+        assertThatThrownBy(() -> projectDeploymentFacade.updateProjectDeployment(updateDTO))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Trigger registration failed");
+
+        InOrder inOrder = inOrder(triggerLifecycleFacade);
+
+        inOrder.verify(triggerLifecycleFacade)
+            .executeTriggerDisable(eq(v1WorkflowId), any(), any(), any(), any());
+        inOrder.verify(triggerLifecycleFacade)
+            .executeTriggerEnable(eq(v2WorkflowId), any(), any(), any(), any(), any(), anyLong());
+        inOrder.verify(triggerLifecycleFacade)
+            .executeTriggerEnable(eq(v1WorkflowId), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    public void testDisablingWorkflowAfterAVersionChangeStopsJobsOfTheEarlierVersion() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacadeHelper.createProjectDeploymentWithTriggers(
+            workspace.getId(), projectDTO);
+
+        long deploymentId = projectDeploymentDTO.id();
+
+        projectDeploymentFacade.enableProjectDeployment(deploymentId, true);
+
+        String v1WorkflowId = projectDeploymentDTO.projectDeploymentWorkflows()
+            .getFirst()
+            .workflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(deploymentId, v1WorkflowId, true);
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        List<ProjectWorkflow> v2ProjectWorkflows = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 2);
+
+        ProjectWorkflow v2ProjectWorkflow = v2ProjectWorkflows.getFirst();
+
+        String v2WorkflowId = v2ProjectWorkflow.getWorkflowId();
+
+        ProjectDeploymentWorkflowDTO enabledWorkflowDTO = new ProjectDeploymentWorkflowDTO(
+            List.of(), null, null, Map.of(), true, null, null, null, null, null, null, null, null, 0,
+            v2WorkflowId, v2ProjectWorkflow.getUuidAsString());
+
+        ProjectDeploymentDTO currentDeployment = projectDeploymentFacade.getProjectDeployment(deploymentId);
+
+        ProjectDeploymentDTO updateDTO = ProjectDeploymentDTO.builder()
+            .id(deploymentId)
+            .projectId(projectDTO.id())
+            .name(projectDeploymentDTO.name())
+            .enabled(true)
+            .environment(projectDeploymentDTO.environment())
+            .projectVersion(2)
+            .projectDeploymentWorkflows(List.of(enabledWorkflowDTO))
+            .version(currentDeployment.version())
+            .build();
+
+        projectDeploymentFacade.updateProjectDeployment(updateDTO);
+
+        List<Long> runningJobIds = List.of(101L, 202L);
+
+        when(
+            principalJobService.getJobIds(
+                eq(Job.Status.STARTED), eq(null), eq(null), eq(List.of(deploymentId)), eq(PlatformType.AUTOMATION),
+                argThat(workflowIds -> workflowIds.containsAll(List.of(v1WorkflowId, v2WorkflowId))), eq(false),
+                eq(0)))
+                    .thenReturn(new PageImpl<>(runningJobIds, PageRequest.of(0, 20), runningJobIds.size()));
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(deploymentId, v2WorkflowId, false);
+
+        verify(jobFacade).stopJob(101L);
+        verify(jobFacade).stopJob(202L);
+    }
+
+    @Test
+    public void testUpdateProjectVersionWithWorkflowDisabledStopsRunningJobs() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacadeHelper.createProjectDeploymentWithTriggers(
+            workspace.getId(), projectDTO);
+
+        long deploymentId = projectDeploymentDTO.id();
+
+        projectDeploymentFacade.enableProjectDeployment(deploymentId, true);
+
+        String v1WorkflowId = projectDeploymentDTO.projectDeploymentWorkflows()
+            .getFirst()
+            .workflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(deploymentId, v1WorkflowId, true);
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        List<ProjectWorkflow> v2ProjectWorkflows = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 2);
+
+        ProjectWorkflow v2ProjectWorkflow = v2ProjectWorkflows.getFirst();
+
+        List<Long> runningJobIds = List.of(101L);
+
+        when(
+            principalJobService.getJobIds(
+                eq(Job.Status.STARTED), eq(null), eq(null), eq(List.of(deploymentId)), eq(PlatformType.AUTOMATION),
+                argThat(
+                    workflowIds -> workflowIds.containsAll(List.of(v1WorkflowId, v2ProjectWorkflow.getWorkflowId()))),
+                eq(false), eq(0)))
+                    .thenReturn(new PageImpl<>(runningJobIds, PageRequest.of(0, 20), runningJobIds.size()));
+
+        ProjectDeploymentWorkflowDTO disabledWorkflowDTO = new ProjectDeploymentWorkflowDTO(
+            List.of(), null, null, Map.of(), false, null, null, null, null, null, null, null, null, 0,
+            v2ProjectWorkflow.getWorkflowId(), v2ProjectWorkflow.getUuidAsString());
+
+        ProjectDeploymentDTO currentDeployment = projectDeploymentFacade.getProjectDeployment(deploymentId);
+
+        ProjectDeploymentDTO updateDTO = ProjectDeploymentDTO.builder()
+            .id(deploymentId)
+            .projectId(projectDTO.id())
+            .name(projectDeploymentDTO.name())
+            .enabled(true)
+            .environment(projectDeploymentDTO.environment())
+            .projectVersion(2)
+            .projectDeploymentWorkflows(List.of(disabledWorkflowDTO))
+            .version(currentDeployment.version())
+            .build();
+
+        projectDeploymentFacade.updateProjectDeployment(updateDTO);
+
+        verify(jobFacade).stopJob(101L);
     }
 
     @Test
