@@ -74,7 +74,7 @@ The hub and the builder it opens use the same token. To give the hub and a separ
 |---|---|
 | `automations` | The **Automations** tab: the template catalog and the user's automations. |
 | `connections` | The **Connections** tab. |
-| `newWorkflow` | The **New Automation** button, which creates a blank automation and opens it in the builder, and the **My Automations** section for automations that do not come from a template. |
+| `newWorkflow` | The **New Automation** button, which creates a blank automation and opens it in the builder, the **Create with AI** button (shown only when the AI Copilot is enabled), and the **My Automations** section for automations that do not come from a template. |
 
 The tab bar appears only when both `automations` and `connections` are on. If a user lands on a disabled tab, the hub redirects to the first enabled one. With both off, it shows that no sections are enabled.
 
@@ -104,7 +104,9 @@ When it finishes the user sees "Your automation is running". With `editWorkflowA
 
 ### The builder
 
-**Customize**, **Edit workflow**, and **New Automation** open the embedded [workflow builder](/platform/embedded/build/automations/automation-workflows) inside the hub, with a back arrow to the catalog. The builder honors the hub's [connection creation](#connection-creation) setting and `includeComponents`. Users publish from the builder header before they can enable the automation.
+**Customize**, **Edit workflow**, **New Automation**, and **Create with AI** open the embedded [workflow builder](/platform/embedded/build/automations/automation-workflows) inside the hub, with a back arrow to the catalog. The builder honors the hub's [connection creation](#connection-creation) setting and `includeComponents`. Users publish from the builder header before they can enable the automation.
+
+**Create with AI** asks the user to describe the automation. **Create** makes a blank automation, opens it in the builder with the [Copilot](/platform/embedded/build/automations/automation-workflows#what-the-connected-user-sees) panel in **Build** mode, and sends the description, so the Copilot builds the workflow and the user can keep refining it in the chat.
 
 The builder opens only what a user may edit: a copy of a template needs `editWorkflowAllowed`, a blank automation needs `editWorkflowAllowed` or `tabs.newWorkflow`, and a reference never opens. Otherwise the hub returns to the catalog.
 
