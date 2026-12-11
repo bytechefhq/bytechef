@@ -114,6 +114,7 @@ public class PerplexityChatAction {
                 OpenAIOkHttpClient.builder()
                     .apiKey(connectionParameters.getString(TOKEN))
                     .baseUrl("https://api.perplexity.ai")
+                    .putHeader("X-Pplx-Integration", "bytechef")
                     .timeout(Duration.ofMinutes(5))
                     .build())
             .options(

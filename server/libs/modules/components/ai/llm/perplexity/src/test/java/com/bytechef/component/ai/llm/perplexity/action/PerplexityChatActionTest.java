@@ -81,6 +81,8 @@ class PerplexityChatActionTest {
             .thenReturn(mockedClientBuilder);
         when(mockedClientBuilder.baseUrl(stringArgumentCaptor.capture()))
             .thenReturn(mockedClientBuilder);
+        when(mockedClientBuilder.putHeader(stringArgumentCaptor.capture(), stringArgumentCaptor.capture()))
+            .thenReturn(mockedClientBuilder);
         when(mockedClientBuilder.timeout(durationArgumentCaptor.capture()))
             .thenReturn(mockedClientBuilder);
         when(mockedClientBuilder.build())
@@ -89,7 +91,9 @@ class PerplexityChatActionTest {
 
     @AfterEach
     void afterEach() {
-        assertEquals(List.of("TOKEN", "https://api.perplexity.ai"), stringArgumentCaptor.getAllValues());
+        assertEquals(
+            List.of("TOKEN", "https://api.perplexity.ai", "X-Pplx-Integration", "bytechef"),
+            stringArgumentCaptor.getAllValues());
         assertEquals(Duration.ofMinutes(5), durationArgumentCaptor.getValue());
 
         openAIOkHttpClientMockedStatic.close();
