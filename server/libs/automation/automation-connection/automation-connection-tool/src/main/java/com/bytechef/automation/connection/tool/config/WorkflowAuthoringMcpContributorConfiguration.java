@@ -164,14 +164,15 @@ public class WorkflowAuthoringMcpContributorConfiguration {
                     + "(pass the connectionId of one of the workspace's connections when the component needs one)");
         }
 
-        steps.add("createProjectWorkflow to create an empty workflow in a project");
+        steps.add(
+            "createProjectWorkflow with the complete definition to create the workflow in a project; it is the "
+                + "authoritative check, so errors block the save: fix every reported error and call it again");
 
-        steps.add("getWorkflow for the current version");
+        steps.add("getWorkflow for the current version of a saved workflow");
 
         steps.add(
-            "updateWorkflow to save the definition; it is the authoritative check, so errors block the save: fix "
-                + "every reported error and save again; warnings such as a missing connection are fixed after "
-                + "saving");
+            "updateWorkflow to save a changed definition, with the same checks; warnings such as a missing "
+                + "connection are fixed after saving");
 
         if (names.contains("listConnections") && names.contains("saveWorkflowTestConnection")) {
             steps.add("listConnections and saveWorkflowTestConnection to bind a connection to the workflow");

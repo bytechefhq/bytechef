@@ -206,6 +206,16 @@ class WorkflowAuthoringMcpContributorTest {
     }
 
     @Test
+    void testCreatesTheWorkflowFromItsDefinitionInOneCall() {
+        String instructions = WorkflowAuthoringMcpContributorConfiguration.authoringInstructions(
+            authoringLoopToolNames());
+
+        assertThat(instructions)
+            .contains("createProjectWorkflow with the complete definition")
+            .doesNotContain("empty workflow");
+    }
+
+    @Test
     void testNamesLookupPropertyOptionsBeforeCreatingTheWorkflowWhenRegistered() {
         Set<String> toolNames = authoringLoopToolNames();
 
