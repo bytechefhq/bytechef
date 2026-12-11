@@ -20,6 +20,7 @@ public enum EmbeddedCopilotSource implements Source {
 
     WORKFLOW_EDITOR_EMBEDDED(EmbeddedCopilotWorkflowOwners.INTEGRATION, false, null),
     CODE_WORKFLOW_EMBEDDED(EmbeddedCopilotWorkflowOwners.INTEGRATION, false, null),
+    WORKFLOW_EXECUTION_EMBEDDED(EmbeddedCopilotWorkflowOwners.INTEGRATION, false, null),
     WORKFLOW_EDITOR_EMBEDDED_AUTOMATION(EmbeddedCopilotWorkflowOwners.AUTOMATION_PROJECT, false, "WORKFLOW_EDITOR"),
     CODE_WORKFLOW_EMBEDDED_AUTOMATION(EmbeddedCopilotWorkflowOwners.AUTOMATION_PROJECT, false, null);
 

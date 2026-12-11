@@ -1,0 +1,5 @@
+Embedded integration workflow executions: each run belongs to one connected user's integration instance in one
+environment. Find a run with listIntegrationWorkflowExecutions, then read it with getIntegrationWorkflowExecution to
+see the input, output and error of every task. Both are read-only; a run of another environment is reported as not
+found. Fix a workflow with the integration workflow tools: the change reaches every connected user once the
+integration is published.
