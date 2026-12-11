@@ -87,6 +87,17 @@ export default [
             ],
             '@typescript-eslint/no-restricted-imports': ['warn', restrictedImports],
 
+            // Browsers expose crypto.randomUUID only in a secure context, so it is undefined on plain-HTTP installs
+            'no-restricted-properties': [
+                'error',
+                {
+                    message:
+                        'Use generateUuid from @/shared/util/random-utils, which also works outside a secure context.',
+                    object: 'crypto',
+                    property: 'randomUUID',
+                },
+            ],
+
             // Custom ByteChef plugin rules
             'bytechef/empty-line-between-elements': 'error',
             'bytechef/group-imports': 'error',
@@ -234,6 +245,13 @@ export default [
         ],
         rules: {
             '@typescript-eslint/no-restricted-imports': 'off',
+        },
+    },
+
+    {
+        files: ['src/shared/util/random-utils.ts'],
+        rules: {
+            'no-restricted-properties': 'off',
         },
     },
 

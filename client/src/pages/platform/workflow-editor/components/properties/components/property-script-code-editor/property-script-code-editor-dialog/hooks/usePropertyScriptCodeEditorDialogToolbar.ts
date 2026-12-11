@@ -10,6 +10,7 @@ import {
 } from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {generateUuid} from '@/shared/util/random-utils';
 import {useCallback, useRef} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -90,7 +91,7 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
     }, [language, setContext, setConversationToken, setCopilotPanelOpen]);
 
     const handleRunClick = useCallback(() => {
-        const executionId = crypto.randomUUID();
+        const executionId = generateUuid();
 
         scriptExecutionIdRef.current = executionId;
 
