@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.user.remote.client.service;
 
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.service.UserService;
@@ -81,6 +82,12 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public Optional<User> fetchCurrentUser() {
+        Optional<String> currentUserLoginOptional = SecurityUtils.fetchCurrentUserLogin();
+
+        if (currentUserLoginOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
         throw new UnsupportedOperationException();
     }
 

@@ -128,7 +128,8 @@ public class WorkflowCallAiAgentTool {
                 ResolvedAiAgent resolvedAgent;
 
                 try {
-                    resolvedAgent = subflowAiAgentDataSource.resolveAgent(agentUuid, true);
+                    resolvedAgent = subflowAiAgentDataSource.resolveAgent(
+                        agentUuid, SubflowToolSupport.findCallerWorkflowId(context, "callAiAgent"), true);
                 } catch (RuntimeException exception) {
                     log.warn("Agent resolution failed for agentUuid={}: {}", agentUuid, exception.getMessage());
 
@@ -153,7 +154,8 @@ public class WorkflowCallAiAgentTool {
             ResolvedAiAgent resolvedAgent;
 
             try {
-                resolvedAgent = subflowAiAgentDataSource.resolveAgent(agentUuid, false);
+                resolvedAgent = subflowAiAgentDataSource.resolveAgent(
+                    agentUuid, actionContextAware.getWorkflowId(), false);
             } catch (RuntimeException exception) {
                 log.warn(
                     "Agent resolution failed for agentUuid={} (jobId={}): {}",
@@ -180,7 +182,8 @@ public class WorkflowCallAiAgentTool {
                 return ERROR_RESOLVE_FAILED_PREFIX + exception.getMessage();
             }
 
-            return SubflowToolSupport.suspendForSubflow(actionContextAware, subflow, inputs);
+            return SubflowToolSupport.suspendForSubflow(
+                actionContextAware, subflow, inputs, subflowSyncExecutor.getMaxParallelAgentSubflows(), TOOL_LABEL);
         };
     }
 
