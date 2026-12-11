@@ -48,7 +48,10 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                     <div className="text-sm font-semibold">{skill.name}</div>
 
                     {skill.description && (
-                        <div className="mt-1 line-clamp-1 text-xs text-content-neutral-secondary">
+                        <div
+                            className="mt-1 line-clamp-1 max-w-2xl text-xs text-content-neutral-secondary"
+                            title={skill.description}
+                        >
                             {skill.description}
                         </div>
                     )}
