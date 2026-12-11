@@ -85,6 +85,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-remote-rest"))
 
     implementation(project(":server:ee:libs:modules:components:app-event"))
+    implementation(project(":server:ee:libs:modules:components:connected-user-workflow"))
 
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
     testImplementation(project(":server:libs:test:test-int-support"))
