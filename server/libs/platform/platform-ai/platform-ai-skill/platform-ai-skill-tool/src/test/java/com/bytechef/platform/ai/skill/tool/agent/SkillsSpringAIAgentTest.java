@@ -32,15 +32,28 @@ import org.springframework.ai.chat.model.ChatModel;
  */
 class SkillsSpringAIAgentTest {
 
-    private static final String CREATE_INSTRUCTION = "Create the skill right away with createAiSkill";
+    private static final String CREATE_INSTRUCTION = "A draft skill with id 1061 was already saved";
 
     @Test
     void testSystemMessageCarriesCreateSkillIntent() throws AGUIException {
         SystemMessage systemMessage = buildAgent().createSystemMessage(createSkillState(), List.of());
 
         assertThat(systemMessage.getContent()).contains(CREATE_INSTRUCTION)
-            .contains("Never ask a question before the skill exists")
-            .contains("do not create it again");
+            .contains("always using id 1061")
+            .contains("Never call createAiSkill")
+            .contains("never ask a question before the skill is written")
+            .doesNotContain("%s");
+    }
+
+    @Test
+    void testSystemMessageOmitsCreateInstructionWithoutDraftSkillId() throws AGUIException {
+        State state = new State();
+
+        state.set("parameters", Map.of("intent", "create_skill"));
+
+        SystemMessage systemMessage = buildAgent().createSystemMessage(state, List.of());
+
+        assertThat(systemMessage.getContent()).doesNotContain(CREATE_INSTRUCTION);
     }
 
     @Test
@@ -91,7 +104,7 @@ class SkillsSpringAIAgentTest {
     private static State createSkillState() {
         State state = new State();
 
-        state.set("parameters", Map.of("intent", "create_skill"));
+        state.set("parameters", Map.of("intent", "create_skill", "skillId", "1061"));
 
         return state;
     }
