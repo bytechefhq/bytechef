@@ -24,10 +24,13 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableComponentDefinit
 import com.bytechef.component.definition.ComponentDsl.ModifiableConnectionDefinition;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentication;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
 import com.bytechef.ee.embedded.execution.config.EmbeddedExecutionIntTestConfiguration;
 import com.bytechef.ee.embedded.execution.config.EmbeddedExecutionIntTestSupport;
 import com.bytechef.ee.embedded.execution.constant.EmbeddedToolConstants;
 import com.bytechef.ee.embedded.execution.facade.dto.ToolDTO;
+import com.bytechef.ee.embedded.security.web.authentication.EmbeddedApiKeyAuthenticationToken;
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
 import com.bytechef.platform.ai.tool.util.ToolPropertyUtils;
@@ -45,6 +48,8 @@ import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +57,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
 
 /**
  * @version ee
@@ -84,6 +92,8 @@ class ToolFacadeIntTest {
 
     @AfterEach
     void afterEach() {
+        SecurityContextHolder.clearContext();
+
         embeddedExecutionIntTestSupport.deleteAll();
     }
 
@@ -112,6 +122,40 @@ class ToolFacadeIntTest {
         assertEquals("user-1", passed.get(EmbeddedToolConstants.EXTERNAL_USER_ID));
         assertEquals("PRODUCTION", passed.get(EmbeddedToolConstants.ENVIRONMENT));
         assertEquals("hi", passed.get("text"));
+    }
+
+    @Test
+    void testExecuteToolRunsWithTheCallersAuthentication() {
+        long connectedUserId = embeddedExecutionIntTestSupport.createConnectedUser("user-1", Environment.PRODUCTION);
+
+        embeddedExecutionIntTestSupport.createIntegrationInstance(connectedUserId, "slack", Environment.PRODUCTION, 7L);
+
+        User user = new User("user-1", "", List.of());
+
+        EmbeddedApiKeyAuthenticationToken authenticationToken = new EmbeddedApiKeyAuthenticationToken(
+            Environment.PRODUCTION.ordinal(), connectedUserId, user, true);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(authenticationToken);
+
+        AtomicReference<Optional<ConnectedUserAuthentication>> capturedAuthenticationReference =
+            new AtomicReference<>();
+
+        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq("send"), any(), eq(7L)))
+            .thenAnswer(invocation -> {
+                capturedAuthenticationReference.set(ConnectedUserAuthentications.fetchCurrent());
+
+                return "ok";
+            });
+
+        toolFacade.executeTool("user-1", "slack_send", Map.of(), null, Environment.PRODUCTION);
+
+        Optional<ConnectedUserAuthentication> capturedAuthentication = capturedAuthenticationReference.get();
+
+        assertThat(capturedAuthentication).hasValueSatisfying(
+            connectedUserAuthentication -> assertThat(connectedUserAuthentication.connectedUserId())
+                .isEqualTo(connectedUserId));
     }
 
     @Test
@@ -256,11 +300,95 @@ class ToolFacadeIntTest {
         assertFalse(parameters.contains("toolDescription"), parameters);
     }
 
+    @Test
+    void testGetToolsListsANamedConnectionFreeComponentWithoutAnInstance() {
+        stubConnectedUserWorkflowTool(null);
+
+        Map<String, List<ToolDTO>> tools = toolFacade.getTools(
+            "user-1", List.of(), List.of("connectedUserWorkflow"), List.of(), Environment.PRODUCTION);
+
+        assertThat(tools).containsOnlyKeys("connectedUserWorkflow");
+        assertThat(tools.get("connectedUserWorkflow")).hasSize(1);
+    }
+
+    @Test
+    void testGetToolsDoesNotListAConnectionFreeComponentThatIsNotNamed() {
+        stubConnectedUserWorkflowTool(null);
+
+        Map<String, List<ToolDTO>> tools = toolFacade.getTools(
+            "user-1", List.of(), List.of(), List.of(), Environment.PRODUCTION);
+
+        assertThat(tools).doesNotContainKey("connectedUserWorkflow");
+    }
+
+    @Test
+    void testGetToolsDoesNotListANamedComponentThatRequiresAConnectionWithoutAnInstance() {
+        stubConnectedUserWorkflowTool(connection(true));
+
+        Map<String, List<ToolDTO>> tools = toolFacade.getTools(
+            "user-1", List.of(), List.of("connectedUserWorkflow"), List.of(), Environment.PRODUCTION);
+
+        assertThat(tools).isEmpty();
+    }
+
+    @Test
+    void testGetToolsSkipsAnUnknownNamedComponent() {
+        stubConnectedUserWorkflowTool(null);
+
+        Map<String, List<ToolDTO>> tools = toolFacade.getTools(
+            "user-1", List.of(), List.of("typo", "connectedUserWorkflow"), List.of(), Environment.PRODUCTION);
+
+        assertThat(tools).containsOnlyKeys("connectedUserWorkflow");
+    }
+
+    @Test
+    void testGetToolsListsAnInstanceBackedAndANamedConnectionFreeComponentOnce() {
+        stubConnectedUserSlackIntegration(List.of());
+        stubConnectedUserWorkflowComponent(null);
+
+        Map<String, List<ToolDTO>> tools = toolFacade.getTools(
+            "user-1", List.of(), List.of("slack", "connectedUserWorkflow"), List.of(), Environment.PRODUCTION);
+
+        assertThat(tools).containsOnlyKeys("slack", "connectedUserWorkflow");
+        assertThat(tools.get("slack")).hasSize(1);
+        assertThat(tools.get("connectedUserWorkflow")).hasSize(1);
+    }
+
     private List<ExternalInvocationLog> getExternalInvocationLogs(long connectedUserId) {
         return externalInvocationLogService
             .getExternalInvocationLogs(
                 PlatformType.EMBEDDED, null, null, null, null, null, connectedUserId, null, null, null, 0)
             .getContent();
+    }
+
+    private void stubConnectedUserWorkflowTool(@Nullable ModifiableConnectionDefinition connectionDefinition) {
+        embeddedExecutionIntTestSupport.createConnectedUser("user-1", Environment.PRODUCTION);
+
+        stubConnectedUserWorkflowComponent(connectionDefinition);
+    }
+
+    private void stubConnectedUserWorkflowComponent(@Nullable ModifiableConnectionDefinition connectionDefinition) {
+        ModifiableComponentDefinition modifiableComponentDefinition = ComponentDsl.component("connectedUserWorkflow");
+
+        if (connectionDefinition != null) {
+            modifiableComponentDefinition.connection(connectionDefinition);
+        }
+
+        ComponentDefinition componentDefinition = new ComponentDefinition(modifiableComponentDefinition);
+
+        when(componentDefinitionService.fetchComponentDefinition("connectedUserWorkflow", null))
+            .thenReturn(Optional.of(componentDefinition));
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("connectedUserWorkflow");
+        when(clusterElementDefinition.getName()).thenReturn("listWorkflows");
+        when(clusterElementDefinition.getDescription()).thenReturn("Lists workflows.");
+        when(clusterElementDefinition.getProperties()).thenReturn(List.of());
+        when(
+            clusterElementDefinitionService.getClusterElementDefinitions(
+                "connectedUserWorkflow", componentDefinition.getVersion(), BaseToolFunction.TOOLS))
+                    .thenReturn(List.of(clusterElementDefinition));
     }
 
     private void stubComponentDefinition(@Nullable ModifiableConnectionDefinition connectionDefinition) {

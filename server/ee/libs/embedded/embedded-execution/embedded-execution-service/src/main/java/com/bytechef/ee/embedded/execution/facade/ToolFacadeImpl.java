@@ -41,8 +41,10 @@ import edu.umd.cs.findbugs.annotations.Nullable;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /**
@@ -92,23 +94,10 @@ public class ToolFacadeImpl implements ToolFacade {
 
         ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, environment);
 
-        List<Long> integrationInstanceConfigurationIds = integrationInstanceService
-            .getConnectedUserIntegrationInstances(connectedUser.getId(), environment)
-            .stream()
-            .map(IntegrationInstance::getIntegrationInstanceConfigurationId)
-            .toList();
+        List<ComponentDefinition> toolComponentDefinitions = getToolComponentDefinitions(
+            connectedUser, componentNames, environment);
 
-        List<Long> integrationIds = integrationInstanceConfigurationService
-            .getIntegrationInstanceConfigurations(integrationInstanceConfigurationIds)
-            .stream()
-            .map(IntegrationInstanceConfiguration::getIntegrationId)
-            .toList();
-
-        return integrationService.getIntegrations(integrationIds)
-            .stream()
-            .map(Integration::getComponentName)
-            .filter(componentName -> filterByComponentNames(componentNames, componentName))
-            .map(componentName -> componentDefinitionService.getComponentDefinition(componentName, null))
+        return toolComponentDefinitions.stream()
             .filter(componentDefinition -> filterByCategoryNames(categoryNames, componentDefinition))
             .flatMap(componentDefinition -> CollectionUtils.stream(
                 clusterElementDefinitionService.getClusterElementDefinitions(
@@ -169,6 +158,41 @@ public class ToolFacadeImpl implements ToolFacade {
         }
 
         return externalInvocationRecorder.record(eventBuilder, execution);
+    }
+
+    private List<ComponentDefinition> getToolComponentDefinitions(
+        ConnectedUser connectedUser, List<String> componentNames, Environment environment) {
+
+        List<Long> integrationInstanceConfigurationIds = integrationInstanceService
+            .getConnectedUserIntegrationInstances(connectedUser.getId(), environment)
+            .stream()
+            .map(IntegrationInstance::getIntegrationInstanceConfigurationId)
+            .toList();
+
+        List<Long> integrationIds = integrationInstanceConfigurationService
+            .getIntegrationInstanceConfigurations(integrationInstanceConfigurationIds)
+            .stream()
+            .map(IntegrationInstanceConfiguration::getIntegrationId)
+            .toList();
+
+        List<String> instanceComponentNames = integrationService.getIntegrations(integrationIds)
+            .stream()
+            .map(Integration::getComponentName)
+            .filter(componentName -> filterByComponentNames(componentNames, componentName))
+            .toList();
+
+        Stream<ComponentDefinition> instanceComponentDefinitions = instanceComponentNames.stream()
+            .map(componentName -> componentDefinitionService.getComponentDefinition(componentName, null));
+
+        Stream<ComponentDefinition> connectionFreeComponentDefinitions = componentNames.stream()
+            .filter(componentName -> !instanceComponentNames.contains(componentName))
+            .distinct()
+            .map(componentName -> componentDefinitionService.fetchComponentDefinition(componentName, null))
+            .flatMap(Optional::stream)
+            .filter(componentDefinition -> !componentDefinition.isConnectionRequired());
+
+        return Stream.concat(instanceComponentDefinitions, connectionFreeComponentDefinitions)
+            .toList();
     }
 
     private boolean isConnectionRequired(String componentName) {
