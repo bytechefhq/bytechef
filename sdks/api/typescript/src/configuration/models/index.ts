@@ -15,6 +15,8 @@ export * from './ComponentInputReference.js';
 export * from './ComponentProperty.js';
 export * from './ComponentPropertyGroup.js';
 export * from './ConnectedUserProjectWorkflow.js';
+export * from './ConnectedUserWorkflowExecution.js';
+export * from './ConnectedUserWorkflowExecutionPage.js';
 export * from './Connection.js';
 export * from './ConnectionConfig.js';
 export * from './ConnectionInUseError.js';
