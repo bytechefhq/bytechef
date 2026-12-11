@@ -27,10 +27,6 @@ vi.mock('../WorkflowExecutionDetail', () => ({default: () => <div>Execution deta
 
 vi.mock('@/shared/components/copilot/CopilotPanel', () => ({default: () => null}));
 
-vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
-    useFeatureFlagsStore: () => () => false,
-}));
-
 const renderSheet = (workflowExecution: object) => {
     sheetState.workflowExecution = workflowExecution as WorkflowExecution;
 
@@ -48,9 +44,15 @@ describe('WorkflowExecutionSheet', () => {
         sheetState.workflowExecutionLoading = false;
     });
 
-    it('hides the Copilot button while its feature flag is off, even when the Copilot is enabled', () => {
+    it('shows the Copilot button when the Copilot is enabled', () => {
         sheetState.copilotEnabled = true;
 
+        renderSheet({job: {id: '5'}, project: {name: 'Sales'}, workflow: {label: 'Order intake'}});
+
+        expect(document.querySelector('svg.lucide-sparkles')).not.toBeNull();
+    });
+
+    it('hides the Copilot button when the Copilot is disabled', () => {
         renderSheet({job: {id: '5'}, project: {name: 'Sales'}, workflow: {label: 'Order intake'}});
 
         expect(document.querySelector('svg.lucide-sparkles')).toBeNull();
