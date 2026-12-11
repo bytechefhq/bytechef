@@ -25,6 +25,7 @@ import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
 import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * @author Ivica Cardic
@@ -38,6 +39,18 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
             - The assistant must not produce visual representations of any kind, including diagrams, charts, UI sketches, images, or pseudo-visuals.
             - If state.workflowExecutionError is not empty, there is an error and you must instruct the user on how to fix it. The user can't modify the code, only the input parameters. If it's impossible to fix the error, instruct the user to raise an issue on our GitHub https://github.com/bytechefhq/bytechef/issues.
             """;
+
+    private static final String CREATE_SKILL_INSTRUCTION =
+        "The user created skill %1$s from the Create With AI dialog, and their first message is the brief for it. " +
+            "The skill already exists with a placeholder name and body: do not call createAiSkill. Build it now from " +
+            "the brief: write the complete SKILL.md with updateAiSkillContent(%1$s, \"SKILL.md\", ...), set a concise "
+            +
+            "name and description with updateAiSkill(%1$s, ...), and add bundled files with " +
+            "createAdditionalFilesInSkill(%1$s, ...) when the skill needs them. Ask a follow-up question only when the "
+            +
+            "brief is too vague to build anything. After that, keep helping the user refine skill %1$s.";
+
+    private static final Pattern SKILL_ID_PATTERN = Pattern.compile("^[0-9]{1,19}$");
 
     protected SkillsSpringAIAgent(Builder<SkillsSpringAIAgent> builder) throws AGUIException {
         super(builder);
@@ -62,13 +75,16 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
             return "";
         }
 
-        StringBuilder message = new StringBuilder();
-
-        if ("create_skill".equals(parameters.get("intent")) && !getAgentId().endsWith("_ask")) {
-            message.append(
-                "The user opened this conversation to create a new skill. Do not wait for a detailed brief; open by asking what the skill should do, then build it.");
+        if (!"create_skill".equals(parameters.get("intent")) || getAgentId().endsWith("_ask")) {
+            return "";
         }
 
-        return message.toString();
+        if (!(parameters.get("skillId") instanceof String skillId) || !SKILL_ID_PATTERN.matcher(skillId)
+            .matches()) {
+
+            return "";
+        }
+
+        return CREATE_SKILL_INSTRUCTION.formatted(skillId);
     }
 }
