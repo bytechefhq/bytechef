@@ -13,6 +13,7 @@ interface McpConnectPanelPropsI {
     apiKeyAlternative?: string;
     apiKeySource?: string;
     authenticationRequired?: boolean;
+    bytechefSkills?: boolean;
     mcpServerUrl: string;
     onRefresh?: () => void;
     sensitive?: boolean;
@@ -22,6 +23,7 @@ const McpConnectPanel = ({
     apiKeyAlternative,
     apiKeySource = DEFAULT_API_KEY_SOURCE,
     authenticationRequired = true,
+    bytechefSkills = false,
     mcpServerUrl,
     onRefresh,
     sensitive = true,
@@ -87,6 +89,7 @@ const McpConnectPanel = ({
                     <McpConnectClientDetail
                         apiKeyAlternative={apiKeyAlternative}
                         apiKeySource={apiKeySource}
+                        bytechefSkills={bytechefSkills}
                         client={selectedClient}
                         mcpServerUrl={mcpServerUrl}
                         mode={mode}

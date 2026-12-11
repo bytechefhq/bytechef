@@ -51,6 +51,7 @@ const AutomationAiTrack = ({aiHubAvailable, aiHubUsed, completed, mcpAvailable, 
                         {mcpServerUrl && (
                             <McpConnectPanel
                                 apiKeySource={AUTOMATION_API_KEY_SOURCE}
+                                bytechefSkills
                                 mcpServerUrl={mcpServerUrl}
                                 sensitive={false}
                             />

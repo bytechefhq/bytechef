@@ -14,6 +14,7 @@ const THEN_TRY_PROMPT = 'What ByteChef tools do you have? List a few things you 
 interface McpConnectClientDetailPropsI {
     apiKeyAlternative?: string;
     apiKeySource: string;
+    bytechefSkills?: boolean;
     client: McpConnectClientI;
     mcpServerUrl: string;
     mode: McpConnectAuthModeType;
@@ -63,6 +64,7 @@ const McpConnectTabContent = ({mcpServerUrl, onRefresh, sensitive, tab}: McpConn
 const McpConnectClientDetail = ({
     apiKeyAlternative,
     apiKeySource,
+    bytechefSkills = false,
     client,
     mcpServerUrl,
     mode,
@@ -70,8 +72,8 @@ const McpConnectClientDetail = ({
     sensitive = true,
 }: McpConnectClientDetailPropsI) => {
     const tabs = useMemo(
-        () => client.getTabs({apiKeyAlternative, apiKeySource, mode, url: mcpServerUrl}),
-        [apiKeyAlternative, apiKeySource, client, mcpServerUrl, mode]
+        () => client.getTabs({apiKeyAlternative, apiKeySource, bytechefSkills, mode, url: mcpServerUrl}),
+        [apiKeyAlternative, apiKeySource, bytechefSkills, client, mcpServerUrl, mode]
     );
 
     const Logo = client.logo;

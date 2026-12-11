@@ -13,6 +13,30 @@ export const CHATGPT_API_KEY_NOTICE =
 
 const BEARER_HEADER_VALUE = `Bearer ${MCP_API_KEY_PLACEHOLDER}`;
 
+const BYTECHEF_SKILLS_REPOSITORY = 'bytechefhq/bytechef';
+
+const BYTECHEF_SKILLS_PATH = 'claude-code-plugin/bytechef/skills';
+
+const CLAUDE_CODE_PLUGIN_STEP: McpConnectStepI = {
+    codeSnippet: `/plugin marketplace add ${BYTECHEF_SKILLS_REPOSITORY}\n/plugin install bytechef@bytechef`,
+    description:
+        'In Claude Code, run these to install the ByteChef skills. They teach Claude Code how to build, connect and publish workflows with these tools.',
+    title: 'Install the ByteChef plugin',
+};
+
+const CODEX_SKILLS_STEP: McpConnectStepI = {
+    codeSnippet: [
+        'rm -rf /tmp/bytechef-skills',
+        `git clone --depth 1 --filter=blob:none --sparse https://github.com/${BYTECHEF_SKILLS_REPOSITORY} /tmp/bytechef-skills`,
+        `git -C /tmp/bytechef-skills sparse-checkout set ${BYTECHEF_SKILLS_PATH}`,
+        'mkdir -p ~/.codex/skills',
+        `cp -R /tmp/bytechef-skills/${BYTECHEF_SKILLS_PATH}/. ~/.codex/skills/`,
+    ].join('\n'),
+    description:
+        'Run this in your terminal to install the ByteChef skills. They teach Codex how to build, connect and publish workflows with these tools.',
+    title: 'Install the ByteChef skills',
+};
+
 export interface McpConnectStepI {
     action?: {href: string; label: string};
     apiKeyNote?: string[];
@@ -32,6 +56,7 @@ export interface McpConnectTabI {
 export interface McpConnectContextI {
     apiKeyAlternative?: string;
     apiKeySource: string;
+    bytechefSkills?: boolean;
     mode: McpConnectAuthModeType;
     url: string;
 }
@@ -125,14 +150,17 @@ const getClaudeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
 };
 
 const getClaudeCodeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
-    const {mode, url} = context;
+    const {bytechefSkills, mode, url} = context;
 
     const addCommand = `claude mcp add --transport http bytechef ${url}`;
+
+    const pluginSteps = bytechefSkills ? [CLAUDE_CODE_PLUGIN_STEP] : [];
 
     if (mode === 'URL_ONLY') {
         return [
             oneClickTab([
                 {codeSnippet: addCommand, description: 'Run this in your terminal.', title: 'Add the server'},
+                ...pluginSteps,
             ]),
         ];
     }
@@ -152,6 +180,7 @@ const getClaudeCodeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
             description: 'Or share it with your team: add this to .mcp.json in your project.',
             title: 'Or add it to .mcp.json',
         },
+        ...pluginSteps,
     ]);
 
     if (mode === 'API_KEY') {
@@ -161,6 +190,7 @@ const getClaudeCodeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
     return [
         oneClickTab([
             {codeSnippet: addCommand, description: 'Run this in your terminal.', title: 'Add the server'},
+            ...pluginSteps,
             {
                 description: 'In Claude Code, run /mcp, select bytechef and choose Authenticate to sign in.',
                 title: 'Sign in',
@@ -293,7 +323,9 @@ const getChatGptTabs = ({mode, url}: McpConnectContextI): McpConnectTabI[] => {
 };
 
 const getCodexCliTabs = (context: McpConnectContextI): McpConnectTabI[] => {
-    const {mode, url} = context;
+    const {bytechefSkills, mode, url} = context;
+
+    const skillsSteps = bytechefSkills ? [CODEX_SKILLS_STEP] : [];
 
     const addStep: McpConnectStepI = {
         codeSnippet: `codex mcp add bytechef --url ${url}`,
@@ -302,7 +334,7 @@ const getCodexCliTabs = (context: McpConnectContextI): McpConnectTabI[] => {
     };
 
     if (mode === 'URL_ONLY') {
-        return [oneClickTab([addStep])];
+        return [oneClickTab([addStep, ...skillsSteps])];
     }
 
     const manual = manualTab([
@@ -317,6 +349,7 @@ const getCodexCliTabs = (context: McpConnectContextI): McpConnectTabI[] => {
             description: 'Set BYTECHEF_API_KEY before starting Codex.',
             title: 'Set your API key',
         },
+        ...skillsSteps,
     ]);
 
     if (mode === 'API_KEY') {
@@ -326,6 +359,7 @@ const getCodexCliTabs = (context: McpConnectContextI): McpConnectTabI[] => {
     return [
         oneClickTab([
             addStep,
+            ...skillsSteps,
             {
                 codeSnippet: 'codex mcp login bytechef',
                 description: 'Run this to sign in to ByteChef.',

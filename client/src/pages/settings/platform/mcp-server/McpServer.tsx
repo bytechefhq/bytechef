@@ -58,6 +58,7 @@ const McpServer = () => {
                     <McpConnectPanel
                         apiKeyAlternative={embedded ? undefined : ADMIN_SCRIPT_API_KEY_ALTERNATIVE}
                         apiKeySource={embedded ? ADMIN_API_KEY_SOURCE : AUTOMATION_API_KEY_SOURCE}
+                        bytechefSkills={!embedded}
                         mcpServerUrl={canonicalUrlData.managementMcpServerCanonicalUrl}
                         sensitive={false}
                     />
