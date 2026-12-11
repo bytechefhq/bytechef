@@ -51,7 +51,7 @@ const AiSkillCreateWithAiDialog = ({
             <DialogContent size="md">
                 <DialogMain>
                     <DialogHeader
-                        description="Describe what the skill should do. The skill is saved and opened, and Copilot writes it there so you can keep refining it."
+                        description="Describe what the skill should do. Copilot writes and saves it, then opens it with Copilot ready for refinements."
                         icon={<SparklesIcon />}
                         title="Create Skill With AI"
                     />
@@ -77,7 +77,7 @@ const AiSkillCreateWithAiDialog = ({
 
                         <Button
                             disabled={!trimmedPrompt || isCreating}
-                            label={isCreating ? 'Creating...' : 'Create'}
+                            label={isCreating ? 'Writing skill...' : 'Create'}
                             onClick={handleCreate}
                         />
                     </DialogFooter>
