@@ -1,5 +1,3 @@
-import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, resetAll, screen} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
@@ -15,6 +13,10 @@ vi.mock('@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog', () 
             type="button"
         />
     ),
+}));
+
+vi.mock('@/pages/automation/ai/skills/hooks/useAiSkillCreateWithAi', () => ({
+    default: () => ({createWithAi: createWithAiMock, isCreating: false}),
 }));
 
 vi.mock('@/pages/automation/ai/skills/components/AiSkillUploadDialog', () => ({
@@ -61,7 +63,7 @@ vi.mock('@/components/DropdownMenu/DropdownMenu', () => ({
     ),
 }));
 
-const {navigateMock} = vi.hoisted(() => ({navigateMock: vi.fn()}));
+const {createWithAiMock, navigateMock} = vi.hoisted(() => ({createWithAiMock: vi.fn(), navigateMock: vi.fn()}));
 
 const renderComponent = (pathname = '/settings/ai/skills', trigger?: React.ReactNode) =>
     render(
@@ -128,27 +130,13 @@ describe('AiSkillsCreateDropdown', () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    it('hands the Create With AI prompt to Copilot without saving a skill itself', () => {
-        useCopilotStore.setState({messages: [{content: 'old', role: 'user'}]});
-
+    it('hands the Create With AI brief to the create-then-open flow', () => {
         renderComponent();
 
         screen.getByTestId('create-with-ai-submit').click();
 
-        const {context, messages, pendingPrompt} = useCopilotStore.getState();
-
+        expect(createWithAiMock).toHaveBeenCalledWith('Summarize support tickets');
         expect(navigateMock).not.toHaveBeenCalled();
-        expect(context).toEqual({
-            mode: MODE.BUILD,
-            parameters: {intent: 'create_skill'},
-            source: Source.SKILLS,
-        });
-        expect(messages).toEqual([]);
-        expect(pendingPrompt).toBe('Summarize support tickets');
-        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
-
-        useCopilotStore.setState({globalPanelConversationToken: null, pendingPrompt: undefined});
-        useCopilotPanelStore.getState().setCopilotPanelOpen(false);
     });
 
     it('renders a caller-supplied trigger instead of the default button', () => {
