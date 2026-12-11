@@ -62,7 +62,7 @@ Ask focused questions (1–2 at a time, skip what the user already answered):
 | Field | Required | Rules |
 |---|---|---|
 | `name` | Yes | 1–64 chars. Letters (a-z, A-Z), digits (0-9), with single hyphens (-) or single spaces as separators. No leading, trailing, or consecutive separators. Must match directory name. |
-| `description` | Yes | One or two sentences, at most 200 chars (hard limit 1024). What it does AND when to use it, naming the main trigger words. Imperative phrasing. |
+| `description` | Yes | 1–1024 chars. What it does AND when to use it. Imperative phrasing. List trigger keywords explicitly. |
 | `license` | No | License name or path to bundled license file. |
 | `compatibility` | No | 1–500 chars. Only if the skill requires specific tools, runtimes, or network access. |
 | `metadata` | No | Arbitrary key-value pairs (author, version, etc.). |
@@ -72,7 +72,7 @@ Ask focused questions (1–2 at a time, skip what the user already answered):
 ```markdown
 ---
 name: <kebab-case-identifier>
-description: <Imperative, at most 200 chars. "Does X. Use when the user mentions Y or Z.">
+description: <Imperative. "Use when working with X, or when the user mentions Y or Z." Err toward triggering.>
 ---
 
 # [Skill Title]
@@ -104,7 +104,7 @@ description: <Imperative, at most 200 chars. "Does X. Use when the user mentions
 **Key rules:**
 - Use imperative form ("Extract the fields", not "You should extract")
 - Keep SKILL.md under 500 lines. Move large reference content to `references/` with conditional load instructions
-- `description` is the primary trigger — say when to use the skill there, briefly; keep longer guidance and example phrasings in the body
+- `description` is the primary trigger — put all "when to use" guidance there, not in the body
 - Focus on what the agent *wouldn't* know on its own; omit background the agent already has
 - Provide defaults, not menus — pick a default approach and mention alternatives briefly
 
@@ -162,5 +162,5 @@ Apply GraalVM Runtime Constraints above and any additional rules from `getScript
 - NEVER include YAML frontmatter when calling `createAiSkill`
 - NEVER write scripts that use async, fetch, require, or file I/O
 - NEVER rewrite the whole skill when a targeted edit was requested
-- Keep `description` to one or two sentences (at most 200 chars) with imperative phrasing and the main trigger words; never list every phrasing
+- Keep `description` under 1024 chars with imperative phrasing and explicit trigger keywords
 - Keep SKILL.md under 500 lines; large reference content goes in `references/`
