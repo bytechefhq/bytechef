@@ -15,8 +15,6 @@ import useAiSkillsTagFilterGroups from '@/pages/automation/ai/skills/hooks/useAi
 import useAiSkillDetailToolbarStore from '@/pages/automation/ai/skills/stores/useAiSkillDetailToolbarStore';
 import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
 import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
-import CopilotButton from '@/shared/components/copilot/CopilotButton';
-import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import FilterBadges from '@/shared/components/filters/FilterBadges';
 import FilterMenu, {hasActiveFilters} from '@/shared/components/filters/FilterMenu';
 import Header from '@/shared/layout/Header';
@@ -76,8 +74,6 @@ const AiSkills = () => {
                 )}
 
                 {showSearchAndCreate && <FilterMenu groups={tagFilterGroups} title="Filter Skills" />}
-
-                <CopilotButton source={Source.SKILLS} />
 
                 {showSearchAndCreate && <AiSkillsCreateDropdown />}
             </div>
