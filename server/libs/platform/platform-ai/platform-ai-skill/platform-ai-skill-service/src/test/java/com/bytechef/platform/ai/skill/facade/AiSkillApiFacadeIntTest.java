@@ -18,10 +18,17 @@ package com.bytechef.platform.ai.skill.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.bytechef.platform.ai.skill.config.AiSkillIntTestConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.generator.AiSkillGenerator;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -37,6 +44,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
@@ -54,6 +62,9 @@ class AiSkillApiFacadeIntTest {
 
     @MockitoSpyBean
     private AiSkillFacade aiSkillFacade;
+
+    @MockitoBean
+    private AiSkillGenerator aiSkillGenerator;
 
     @Autowired
     private AiSkillRepository aiSkillRepository;
@@ -173,6 +184,62 @@ class AiSkillApiFacadeIntTest {
         authenticate("root", "ROLE_ADMIN");
 
         assertThat(aiSkillApiFacade.getAiSkills()).hasSize(2);
+    }
+
+    @Test
+    void testCreateAiSkillWithAiReturnsTheSkillTheGeneratorWrote() {
+        authenticate("alice");
+
+        doAnswer(invocation -> {
+            long aiSkillId = invocation.getArgument(0);
+
+            aiSkillFacade.updateAiSkill(aiSkillId, "meeting-notes", "Summarizes meeting notes");
+
+            return null;
+        }).when(aiSkillGenerator)
+            .generateAiSkill(anyLong(), eq("meeting notes"));
+
+        AiSkill aiSkill = aiSkillApiFacade.createAiSkillWithAi("  meeting notes  ");
+
+        verify(aiSkillGenerator).generateAiSkill(aiSkill.getId(), "meeting notes");
+
+        assertThat(aiSkill.getName()).isEqualTo("meeting-notes");
+        assertThat(aiSkill.getDescription()).isEqualTo("Summarizes meeting notes");
+        assertThat(aiSkill.getCreatedBy()).isEqualTo("alice");
+    }
+
+    @Test
+    void testCreateAiSkillWithAiDeletesTheDraftWhenGenerationFails() {
+        authenticate("alice");
+
+        doThrow(new IllegalStateException("Skill generation failed")).when(aiSkillGenerator)
+            .generateAiSkill(anyLong(), eq("meeting notes"));
+
+        assertThatThrownBy(() -> aiSkillApiFacade.createAiSkillWithAi("meeting notes"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Skill generation failed");
+
+        assertThat(aiSkillRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void testCreateAiSkillWithAiRejectsABlankBrief() {
+        authenticate("alice");
+
+        assertThatThrownBy(() -> aiSkillApiFacade.createAiSkillWithAi("   "))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(aiSkillGenerator);
+        assertThat(aiSkillRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void testDraftNameIsAValidSkillNameDerivedFromTheBrief() {
+        assertThat(AiSkillApiFacadeImpl.createDraftName("Pero Perić!")).matches("pero-peri-[a-z0-9]{8}");
+        assertThat(AiSkillApiFacadeImpl.createDraftName("!!! ???")).matches("new-skill-[a-z0-9]{8}");
+        assertThat(AiSkillApiFacadeImpl.createDraftName(
+            "summarize every support ticket thread into a short status update"))
+                .matches("summarize-every-support-ticket-thread-in-[a-z0-9]{8}");
     }
 
     private AiSkill createSkillAs(String login, String name) {

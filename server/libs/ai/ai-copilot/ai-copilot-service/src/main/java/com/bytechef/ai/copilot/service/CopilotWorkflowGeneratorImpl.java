@@ -16,13 +16,6 @@
 
 package com.bytechef.ai.copilot.service;
 
-import com.agui.core.agent.AgentSubscriber;
-import com.agui.core.agent.AgentSubscriberParams;
-import com.agui.core.agent.RunAgentParameters;
-import com.agui.core.event.RunErrorEvent;
-import com.agui.core.message.BaseMessage;
-import com.agui.core.message.UserMessage;
-import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
@@ -36,10 +29,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -109,69 +98,14 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
             stateMap.put(AllowedComponentNamesUtils.TOOL_CONTEXT_ALLOWED_COMPONENT_NAMES_KEY, allowedComponentNames);
         }
 
-        State state = new State(stateMap);
-
-        UserMessage userMessage = new UserMessage();
-
-        UUID uuid = UUID.randomUUID();
-
-        userMessage.setId(uuid.toString());
-
-        userMessage.setContent(prompt);
-
-        RunAgentParameters parameters = RunAgentParameters.builder()
-            .threadId(uuid.toString())
-            .runId(uuid.toString())
-            .messages(List.<BaseMessage>of(userMessage))
-            .state(state)
-            .build();
-
-        CountDownLatch latch = new CountDownLatch(1);
-        AtomicReference<Throwable> errorRef = new AtomicReference<>();
-
-        localAgent.runAgent(parameters, new AgentSubscriber() {
-
-            @Override
-            public void onRunErrorEvent(RunErrorEvent runErrorEvent) {
-                errorRef.compareAndSet(null, new IllegalStateException(runErrorEvent.getError()));
-
-                latch.countDown();
-            }
-
-            @Override
-            public void onRunFinalized(AgentSubscriberParams params) {
-                latch.countDown();
-            }
-
-            @Override
-            public void onRunFailed(AgentSubscriberParams params, Throwable throwable) {
-                errorRef.compareAndSet(null, throwable);
-
-                latch.countDown();
-            }
-        });
-
         try {
-            if (!latch.await(DEFAULT_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
-                throw new IllegalStateException(
-                    "Workflow generation timed out after " + DEFAULT_TIMEOUT_MINUTES + " minutes for workflowId="
-                        + workflowId);
-            }
-        } catch (InterruptedException interruptedException) {
-            Thread.currentThread()
-                .interrupt();
+            CopilotAgentRunner.runToCompletion(
+                localAgent, stateMap, prompt, DEFAULT_TIMEOUT_MINUTES,
+                "Workflow generation for workflowId=" + workflowId);
+        } catch (IllegalStateException illegalStateException) {
+            log.error("Workflow generation failed for workflowId={}", workflowId, illegalStateException);
 
-            throw new IllegalStateException("Workflow generation was interrupted for workflowId=" + workflowId,
-                interruptedException);
-        }
-
-        Throwable error = errorRef.get();
-
-        if (error != null) {
-            log.error("Workflow generation failed for workflowId={}", workflowId, error);
-
-            throw new IllegalStateException(
-                "Workflow generation failed: " + error.getMessage(), error);
+            throw illegalStateException;
         }
     }
 }
