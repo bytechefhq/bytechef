@@ -174,6 +174,45 @@ describe('ConnectionListItemLayout', () => {
         expect(onOpenChange).not.toHaveBeenCalled();
     });
 
+    it('says how many workflows use the connection, in the singular for one', () => {
+        const {unmount} = renderLayout({workflowCount: 1});
+
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 1 workflow');
+
+        unmount();
+
+        renderLayout({workflowCount: 3});
+
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 3 workflows');
+    });
+
+    it('shows no workflow count while it is not known', () => {
+        renderLayout();
+
+        expect(screen.queryByTestId('connection-list-item-workflow-count')).not.toBeInTheDocument();
+    });
+
+    it('hides the expand button and keeps the row closed when no workflow uses the connection', async () => {
+        const onOpenChange = vi.fn();
+
+        renderLayout({
+            expandLabel: 'Workflows',
+            expandableContent: <div>workflow list</div>,
+            onOpenChange,
+            open: true,
+            workflowCount: 0,
+        });
+
+        expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Not used by any workflow');
+        expect(screen.queryByRole('button', {name: 'Workflows'})).not.toBeInTheDocument();
+        expect(screen.getByTestId('list-item-expand-placeholder')).toBeInTheDocument();
+        expect(screen.queryByText('workflow list')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByText('My Connection'));
+
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
     it('does not make the row clickable without expandable content', async () => {
         const onOpenChange = vi.fn();
 

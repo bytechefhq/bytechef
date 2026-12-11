@@ -48,7 +48,7 @@ const ConnectionListItem = ({badges, componentDefinitions, connection, remaining
     const {data: connectionWorkflowsData, isLoading: connectionWorkflowsLoading} =
         useIntegrationConnectionWorkflowsQuery(
             {connectionId: String(connection.id)},
-            {enabled: workflowsOpen && connection.id !== undefined}
+            {enabled: connection.id !== undefined}
         );
 
     const queryClient = useQueryClient();
@@ -176,6 +176,7 @@ const ConnectionListItem = ({badges, componentDefinitions, connection, remaining
                     />
                 )
             }
+            workflowCount={connectionWorkflows?.length}
         >
             <AlertDialog
                 description="This action cannot be undone. This will permanently delete the connection."

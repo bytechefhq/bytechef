@@ -29,7 +29,13 @@ interface ConnectionListItemLayoutProps {
     onOpenChange?: (open: boolean) => void;
     open?: boolean;
     tagList?: ReactNode;
+    workflowCount?: number;
 }
+
+const getWorkflowCountLabel = (workflowCount: number) =>
+    workflowCount === 0
+        ? 'Not used by any workflow'
+        : `Used by ${workflowCount} ${workflowCount === 1 ? 'workflow' : 'workflows'}`;
 
 const ConnectionListItemLayout = ({
     active,
@@ -47,16 +53,17 @@ const ConnectionListItemLayout = ({
     onOpenChange,
     open,
     tagList,
+    workflowCount,
 }: ConnectionListItemLayoutProps) => (
     <li className="mb-2 rounded border border-border/50" key={id}>
-        <Collapsible onOpenChange={onOpenChange} open={open}>
+        <Collapsible onOpenChange={onOpenChange} open={workflowCount !== 0 && open}>
             <div
                 className={twMerge(
                     'group flex items-center rounded-md bg-surface-neutral-primary px-3 hover:bg-surface-neutral-primary-hover',
-                    expandableContent && 'cursor-pointer'
+                    expandableContent && workflowCount !== 0 && 'cursor-pointer'
                 )}
                 onClick={
-                    expandableContent && onOpenChange
+                    expandableContent && workflowCount !== 0 && onOpenChange
                         ? (event) => {
                               if (isCollapsibleRowClick(event, INTERACTIVE_SELECTORS)) {
                                   onOpenChange(!open);
@@ -66,7 +73,7 @@ const ConnectionListItemLayout = ({
                 }
                 role="presentation"
             >
-                {expandableContent && <ListItemExpandButton label={expandLabel} />}
+                {expandableContent && <ListItemExpandButton hidden={workflowCount === 0} label={expandLabel} />}
 
                 <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">
@@ -86,13 +93,26 @@ const ConnectionListItemLayout = ({
                             </div>
                         </div>
 
-                        {tagList && (
-                            <div
-                                className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between"
-                                data-interactive
-                                data-testid="connection-list-item-tags"
-                            >
-                                <div className="flex items-center">{tagList}</div>
+                        {(workflowCount !== undefined || tagList) && (
+                            <div className="mt-1 flex min-h-6 items-center gap-2">
+                                {workflowCount !== undefined && (
+                                    <span
+                                        className="mr-2 shrink-0 text-xs font-semibold whitespace-nowrap text-muted-foreground"
+                                        data-testid="connection-list-item-workflow-count"
+                                    >
+                                        {getWorkflowCountLabel(workflowCount)}
+                                    </span>
+                                )}
+
+                                {tagList && (
+                                    <div
+                                        className="flex items-center"
+                                        data-interactive
+                                        data-testid="connection-list-item-tags"
+                                    >
+                                        {tagList}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -155,7 +175,7 @@ const ConnectionListItemLayout = ({
                 </div>
             </div>
 
-            {expandableContent && (
+            {expandableContent && workflowCount !== 0 && (
                 <CollapsibleContent className="mt-1 mr-3 mb-3 ml-11">{expandableContent}</CollapsibleContent>
             )}
         </Collapsible>

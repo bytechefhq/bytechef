@@ -51,7 +51,7 @@ const ConnectionListItem = memo(({componentDefinitions, connection, remainingTag
 
     const {data: connectionWorkflowsData, isLoading: connectionWorkflowsLoading} = useConnectionWorkflowsQuery(
         {connectionId: String(connection.id)},
-        {enabled: workflowsOpen && connection.id !== undefined}
+        {enabled: connection.active === true && connection.id !== undefined}
     );
 
     const deleteConnectionMutation = useDeleteConnectionMutation({
@@ -158,6 +158,8 @@ const ConnectionListItem = memo(({componentDefinitions, connection, remainingTag
         [connectionWorkflowsData, openProjectWorkflow]
     );
 
+    const workflowCount = connection.active === true ? connectionWorkflows?.length : 0;
+
     const canReplaceCredentials =
         isTenantAdmin || (!!connection.createdBy && connection.createdBy === currentUserLogin);
 
@@ -248,6 +250,7 @@ const ConnectionListItem = memo(({componentDefinitions, connection, remainingTag
                     />
                 )
             }
+            workflowCount={workflowCount}
         >
             <AlertDialog
                 description="This action cannot be undone. This will permanently delete the connection."
