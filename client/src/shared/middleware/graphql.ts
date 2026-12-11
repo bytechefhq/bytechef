@@ -480,6 +480,13 @@ export type CreateAiSkillFromInstructionsMutationVariables = Exact<{
 
 export type CreateAiSkillFromInstructionsMutation = { createAiSkillFromInstructions: { id: string, name: string, description: string | null, createdDate: any, lastModifiedDate: any } };
 
+export type CreateAiSkillWithAiMutationVariables = Exact<{
+  brief: string;
+}>;
+
+
+export type CreateAiSkillWithAiMutation = { createAiSkillWithAi: { id: string, name: string, description: string | null, createdDate: any, lastModifiedDate: any } };
+
 export type DeleteAiSkillMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -5100,6 +5107,31 @@ export const useCreateAiSkillFromInstructionsMutation = <
       {
     mutationKey: ['createAiSkillFromInstructions'],
     mutationFn: (variables?: CreateAiSkillFromInstructionsMutationVariables) => fetcher<CreateAiSkillFromInstructionsMutation, CreateAiSkillFromInstructionsMutationVariables>(CreateAiSkillFromInstructionsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const CreateAiSkillWithAiDocument = new TypedDocumentString(`
+    mutation createAiSkillWithAi($brief: String!) {
+  createAiSkillWithAi(brief: $brief) {
+    id
+    name
+    description
+    createdDate
+    lastModifiedDate
+  }
+}
+    `);
+
+export const useCreateAiSkillWithAiMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateAiSkillWithAiMutation, TError, CreateAiSkillWithAiMutationVariables, TContext>) => {
+    
+    return useMutation<CreateAiSkillWithAiMutation, TError, CreateAiSkillWithAiMutationVariables, TContext>(
+      {
+    mutationKey: ['createAiSkillWithAi'],
+    mutationFn: (variables?: CreateAiSkillWithAiMutationVariables) => fetcher<CreateAiSkillWithAiMutation, CreateAiSkillWithAiMutationVariables>(CreateAiSkillWithAiDocument, variables)(),
     ...options
   }
     )};

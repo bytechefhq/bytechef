@@ -1,0 +1,9 @@
+mutation createAiSkillWithAi($brief: String!) {
+    createAiSkillWithAi(brief: $brief) {
+        id
+        name
+        description
+        createdDate
+        lastModifiedDate
+    }
+}
