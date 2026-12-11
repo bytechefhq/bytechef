@@ -173,7 +173,8 @@ public class WorkflowCallAiAgentTool {
                 return ERROR_RESOLVE_FAILED_PREFIX + exception.getMessage();
             }
 
-            return SubflowToolSupport.suspendForSubflow(actionContextAware, subflow, inputs);
+            return SubflowToolSupport.suspendForSubflow(
+                actionContextAware, subflow, inputs, subflowSyncExecutor.getMaxParallelAgentSubflows(), TOOL_LABEL);
         };
     }
 
