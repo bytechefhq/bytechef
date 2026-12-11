@@ -265,7 +265,7 @@ describe('CopilotRuntimeProvider', () => {
             agents.length = 0;
 
             useCopilotStore.setState({
-                context: {mode: MODE.BUILD, parameters: {intent: 'create_skill'}, source: Source.SKILLS},
+                context: {mode: MODE.BUILD, parameters: {}, source: Source.SKILLS},
                 conversationId: 'conversation-3',
                 messages: [],
                 pendingPrompt: 'Summarize support tickets',
