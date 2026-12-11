@@ -110,6 +110,10 @@ export interface ConnectionBase {
      */
     tags?: Array<Tag>;
     /**
+     * How many workflows use the connection, through a deployment or the workflow editor. Only set when listing connections.
+     */
+    readonly workflowCount?: number;
+    /**
      * 
      */
     version?: number;
@@ -155,6 +159,7 @@ export function ConnectionBaseFromJSONTyped(json: any, ignoreDiscriminator: bool
         'name': json['name'],
         'parameters': json['parameters'],
         'tags': json['tags'] == null ? undefined : ((json['tags'] as Array<any>).map(TagFromJSON)),
+        'workflowCount': json['workflowCount'] == null ? undefined : json['workflowCount'],
         'version': json['__version'] == null ? undefined : json['__version'],
     };
 }
@@ -163,7 +168,7 @@ export function ConnectionBaseToJSON(json: any): ConnectionBase {
     return ConnectionBaseToJSONTyped(json, false);
 }
 
-export function ConnectionBaseToJSONTyped(value?: Omit<ConnectionBase, 'active'|'authorizationParameters'|'connectionParameters'|'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'> | null, ignoreDiscriminator: boolean = false): any {
+export function ConnectionBaseToJSONTyped(value?: Omit<ConnectionBase, 'active'|'authorizationParameters'|'connectionParameters'|'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'|'workflowCount'> | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }

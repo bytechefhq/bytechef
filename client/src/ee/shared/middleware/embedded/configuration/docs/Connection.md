@@ -23,6 +23,7 @@ Name | Type
 `name` | string
 `parameters` | { [key: string]: any; }
 `tags` | [Array&lt;Tag&gt;](Tag.md)
+`workflowCount` | number
 `version` | number
 `origin` | string
 `shared` | boolean
@@ -52,6 +53,7 @@ const example = {
   "name": null,
   "parameters": null,
   "tags": null,
+  "workflowCount": null,
   "version": null,
   "origin": null,
   "shared": null,
