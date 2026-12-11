@@ -19,6 +19,7 @@ package com.bytechef.ee.embedded.configuration.config;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -94,7 +95,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     McpIntegrationInstanceWorkflowService.class, McpAutomationRowFacade.class, McpIntegrationInstanceRowFacade.class,
     McpServerService.class,
     McpToolService.class, OAuth2Service.class,
-    TaskDispatcherDefinitionService.class, TriggerDefinitionService.class, TriggerExecutionService.class,
+    TaskDispatcherDefinitionService.class, TaskExecutionService.class, TriggerDefinitionService.class,
+    TriggerExecutionService.class,
     TriggerLifecycleFacade.class,
     ComponentConnectionFacade.class, WorkflowFacade.class, WorkflowNodeParameterFacade.class,
     WorkflowNodeTestOutputService.class, WorkflowTestConfigurationService.class, OAuth2ParametersFacade.class,

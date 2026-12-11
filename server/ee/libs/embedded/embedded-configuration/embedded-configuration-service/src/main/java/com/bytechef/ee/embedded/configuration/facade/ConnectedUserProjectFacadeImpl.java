@@ -120,6 +120,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacade {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectedUserProjectFacadeImpl.class);
+    private static final String CONNECTED_USER_WORKFLOW_COMPONENT_NAME = "connectedUserWorkflow";
     private static final String NEW_WORKFLOW_LABEL = "New Workflow";
 
     private final AutomationProjectConfigurationResolver automationProjectConfigurationResolver;
@@ -220,6 +221,11 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         this.workflowService = workflowService;
         this.workflowTestConfigurationFacade = workflowTestConfigurationFacade;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+    }
+
+    @Override
+    public void bindWorkflowNodeConnections(String externalUserId, String workflowUuid, Environment environment) {
+        connectedUserProjectWorkflowManager.bindWorkflowNodeConnections(externalUserId, workflowUuid, environment);
     }
 
     @Override
@@ -738,7 +744,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         } else {
             projectDeploymentFacade.updateProjectDeployment(
                 connectedUserProject.getProjectId(), newProjectVersion - 1, workflowUuid, connections,
-                environmentId);
+                (long) environment.ordinal());
         }
 
         connectedUserProjectWorkflowService.incrementWorkflowVersion(
@@ -776,8 +782,14 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         ProjectDeploymentWorkflow projectDeploymentWorkflow =
             projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentId, workflowId);
 
-        projectDeploymentWorkflow.setInputs(
-            InternalOnlyInputUtils.removeInternalOnlyInputs(workflowService.getWorkflow(workflowId), inputs));
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        Map<String, Object> mergedInputs = new LinkedHashMap<>(
+            InternalOnlyInputUtils.retainInternalOnlyInputs(workflow, projectDeploymentWorkflow.getInputs()));
+
+        mergedInputs.putAll(InternalOnlyInputUtils.removeInternalOnlyInputs(workflow, inputs));
+
+        projectDeploymentWorkflow.setInputs(mergedInputs);
 
         projectDeploymentWorkflowService.update(projectDeploymentWorkflow);
     }
@@ -1483,6 +1495,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             .filter(componentDefinition -> !componentDefinition.isConnectionRequired())
             .map(ComponentDefinition::getName)
             .forEach(allowedComponentNames::add);
+
+        allowedComponentNames.remove(CONNECTED_USER_WORKFLOW_COMPONENT_NAME);
 
         return allowedComponentNames;
     }
