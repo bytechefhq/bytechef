@@ -22,6 +22,7 @@ package com.bytechef.automation.getting.started.constant;
 public final class AutomationGettingStartedConstants {
 
     public static final String AI_HUB_USED_PROPERTY_KEY = "automation.getting-started.ai-hub-used";
+    public static final String COMPLETED_PROPERTY_KEY = "automation.getting-started.completed";
     public static final String MCP_USED_PROPERTY_KEY = "automation.getting-started.mcp-used";
     public static final String WORKFLOW_COMPLETED_PROPERTY_KEY = "automation.getting-started.workflow-completed";
 

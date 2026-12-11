@@ -86,6 +86,9 @@ class AutomationGettingStartedFacadeTest {
     @BeforeEach
     void beforeEach() {
         applicationProperties = new ApplicationProperties();
+
+        setMcpServerEnabled(true);
+
         jobService = mock(JobService.class);
         principalJobService = mock(PrincipalJobService.class);
         projectDeploymentService = mock(ProjectDeploymentService.class);
@@ -184,6 +187,77 @@ class AutomationGettingStartedFacadeTest {
         assertThat(automationGettingStartedDTO.aiHubUsed()).isTrue();
         assertThat(automationGettingStartedDTO.completed()).isTrue();
         assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isTrue();
+    }
+
+    @Test
+    void testCompletionSurvivesEnablingTheAiHub() {
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of());
+
+        mockSignalProperties(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
+
+        when(propertyService.getProperties(
+            List.of(AutomationGettingStartedConstants.COMPLETED_PROPERTY_KEY), Property.Scope.AUTOMATION, null))
+                .thenReturn(List.of());
+
+        assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isTrue();
+
+        verify(propertyService).save(
+            eq(AutomationGettingStartedConstants.COMPLETED_PROPERTY_KEY), anyMap(), eq(Property.Scope.AUTOMATION),
+            eq(null));
+
+        enableAiHub();
+
+        mockSignalProperties(
+            AutomationGettingStartedConstants.COMPLETED_PROPERTY_KEY,
+            AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.aiHubAvailable()).isTrue();
+        assertThat(automationGettingStartedDTO.aiHubUsed()).isFalse();
+        assertThat(automationGettingStartedDTO.completed()).isTrue();
+        assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isTrue();
+    }
+
+    @Test
+    void testAiTrackWithoutAnyAvailableStepNeverCompletes() {
+        setMcpServerEnabled(false);
+
+        automationGettingStartedFacade = createAutomationGettingStartedFacade();
+
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of());
+
+        mockSignalProperties(AutomationGettingStartedConstants.MCP_USED_PROPERTY_KEY);
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.mcpAvailable()).isFalse();
+        assertThat(automationGettingStartedDTO.completed()).isFalse();
+        assertThat(automationGettingStartedFacade.isAutomationGettingStartedCompleted(WORKSPACE_ID)).isFalse();
+
+        verify(propertyService, never()).save(any(), anyMap(), any(), any());
+    }
+
+    @Test
+    void testAiHubAloneCompletesTheAiTrackWhenMcpIsUnavailable() {
+        setMcpServerEnabled(false);
+
+        enableAiHub();
+
+        when(projectDeploymentService.getProjectDeployments(false, Environment.DEVELOPMENT, null, null, null))
+            .thenReturn(List.of());
+
+        mockSignalProperties(AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY);
+
+        AutomationGettingStartedDTO automationGettingStartedDTO =
+            automationGettingStartedFacade.getAutomationGettingStarted(WORKSPACE_ID);
+
+        assertThat(automationGettingStartedDTO.mcpAvailable()).isFalse();
+        assertThat(automationGettingStartedDTO.completed()).isTrue();
     }
 
     @Test
@@ -693,6 +767,16 @@ class AutomationGettingStartedFacadeTest {
         applicationProperties.setEdition(ApplicationProperties.Edition.EE);
 
         automationGettingStartedFacade = createAutomationGettingStartedFacade();
+    }
+
+    private void setMcpServerEnabled(boolean enabled) {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Mcp mcp = ai.getMcp();
+
+        ApplicationProperties.Ai.Mcp.Server server = mcp.getServer();
+
+        server.setEnabled(enabled);
     }
 
     private void mockSignalProperties(String... keys) {
