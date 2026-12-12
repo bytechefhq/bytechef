@@ -25,6 +25,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.domain.OutputResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -104,6 +105,10 @@ public interface ClusterElementDefinitionService extends OperationDefinitionServ
     Object executeApprovalChannel(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         String formUrl, @Nullable ComponentConnection componentConnection, ActionContextAware actionContext);
+
+    Duration executeTypingIndicator(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable ComponentConnection componentConnection, ActionContextAware actionContext);
 
     String executeWorkflowNodeDescription(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters);

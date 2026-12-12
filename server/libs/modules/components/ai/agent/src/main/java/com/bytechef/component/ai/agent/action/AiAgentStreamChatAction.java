@@ -127,7 +127,9 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
             return null;
         }
 
-        return stream(chatClientRequestSpec, sseTransport, turnTextSeparator, inputParameters, context);
+        return stream(
+            chatClientRequestSpec, sseTransport, turnTextSeparator, inputParameters,
+            () -> startTypingIndicators(connectionParameters, extensions, context), context);
     }
 
     protected SseEmitterHandler perform(
@@ -141,18 +143,21 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
             inputParameters, connectionParameters, extensions,
             createToolExecutionListener(sseTransport, turnTextSeparator, context), context);
 
-        return stream(chatClientRequestSpec, sseTransport, turnTextSeparator, inputParameters, context);
+        return stream(
+            chatClientRequestSpec, sseTransport, turnTextSeparator, inputParameters,
+            () -> startTypingIndicators(connectionParameters, extensions, context), context);
     }
 
     private static SseEmitterHandler stream(
         ChatClientRequestSpec chatClientRequestSpec, SseTransport sseTransport, TurnTextSeparator turnTextSeparator,
-        Parameters inputParameters, ActionContext context) {
+        Parameters inputParameters, Supplier<TypingIndicatorRefresher> typingIndicatorRefresherSupplier,
+        ActionContext context) {
 
         chatClientRequestSpec.toolContext(new AiAgentToolContext(context, sseTransport).toMap());
 
         AtomicReference<Map<String, Object>> guardrailMetadataReference = new AtomicReference<>(Map.of());
 
-        Flux<Object> contentFlux = withExecutionContext(
+        Flux<Object> responseFlux = withExecutionContext(
             chatClientRequestSpec.stream()
                 .chatResponse()
                 .doOnNext(chatResponse -> {
@@ -163,6 +168,9 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
                     }
                 })
                 .concatMap(chatResponse -> Flux.fromIterable(toSseEvents(chatResponse, turnTextSeparator, context))));
+
+        Flux<Object> contentFlux = Flux.using(
+            typingIndicatorRefresherSupplier::get, typingIndicatorRefresher -> responseFlux);
 
         return createSseHandler(
             contentFlux, sseTransport,

@@ -37,6 +37,7 @@ final class ComponentDefinitionMixIns {
         ActionDefinition.class, ActionDefinitionMixIn.class,
         AgentChannelComponentDefinition.class, AgentChannelComponentDefinitionMixIn.class,
         AgentChannelDefinition.class, AgentChannelDefinitionMixIn.class,
+        AgentReplyDefinition.class, AgentReplyDefinitionMixIn.class,
         AgentRequestDefinition.class, AgentRequestDefinitionMixIn.class,
         TriggerDefinition.class, TriggerDefinitionMixIn.class);
 
@@ -71,7 +72,19 @@ final class ComponentDefinitionMixIns {
         TriggerDefinition getTrigger();
     }
 
+    private interface AgentReplyDefinitionMixIn {
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        Optional<String> getThreadIdProperty();
+    }
+
     private interface AgentRequestDefinitionMixIn {
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        Optional<String> getMessageIdPath();
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        Optional<String> getThreadIdPath();
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
         Optional<String> getUnverifiedPathsReason();

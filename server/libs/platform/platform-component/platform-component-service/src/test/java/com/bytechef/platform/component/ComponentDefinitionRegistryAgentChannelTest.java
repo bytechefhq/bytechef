@@ -31,9 +31,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.definition.AgentChannelDefinition;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.ai.agent.TypingIndicatorFunction;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -115,6 +117,32 @@ class ComponentDefinitionRegistryAgentChannelTest {
         assertThatThrownBy(registry::getAgentChannelDefinitions)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("newAiAgentMessage");
+    }
+
+    @Test
+    void testAgentChannelReferencingUndeclaredTypingIndicatorFailsFast() {
+        ComponentDefinitionRegistry registry = registry(
+            handler(component("acme").triggers(TRIGGER)
+                .agentChannels(agentChannel("acme", TRIGGER).typingIndicator("typing"))));
+
+        assertThatThrownBy(registry::getAgentChannelDefinitions)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("typing indicator 'typing'");
+    }
+
+    @Test
+    void testAgentChannelCarriesItsTypingIndicator() {
+        ComponentDefinitionRegistry registry = registry(
+            handler(component("acme").triggers(TRIGGER)
+                .clusterElements(
+                    ComponentDsl.<TypingIndicatorFunction>clusterElement("typing")
+                        .type(TypingIndicatorFunction.TYPING_INDICATORS)
+                        .object(() -> (inputParameters, connectionParameters, context) -> null))
+                .agentChannels(agentChannel("acme", TRIGGER).typingIndicator("typing"))));
+
+        assertThat(registry.fetchAgentChannelDefinition("acme"))
+            .map(com.bytechef.platform.component.domain.AgentChannelDefinition::getTypingIndicatorName)
+            .contains("typing");
     }
 
     private static ComponentHandler handler(ComponentDefinition componentDefinition) {

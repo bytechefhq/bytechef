@@ -34,6 +34,7 @@ public class AgentChannelDefinition {
     private int componentVersion;
     private String conversationIdPath;
     private @Nullable String description;
+    private @Nullable String messageIdPath;
     private String messagePath;
     private String name;
     private @Nullable String replyActionName;
@@ -42,9 +43,12 @@ public class AgentChannelDefinition {
     private @Nullable String replyMessageProperty;
     private Map<String, String> replyChannelParameters;
     private Map<String, Object> replyFixedParameters;
+    private @Nullable String replyThreadIdProperty;
+    private @Nullable String threadIdPath;
     private @Nullable String title;
     private String triggerName;
     private Map<String, Object> triggerParameters;
+    private @Nullable String typingIndicatorName;
 
     private AgentChannelDefinition() {
     }
@@ -66,6 +70,8 @@ public class AgentChannelDefinition {
         this.triggerName = agentChannelDefinition.getTriggerName();
         this.triggerParameters = Collections.unmodifiableMap(
             new LinkedHashMap<>(agentChannelDefinition.getTriggerParameters()));
+        this.typingIndicatorName = agentChannelDefinition.getTypingIndicatorName()
+            .orElse(null);
 
         com.bytechef.component.definition.AgentRequestDefinition agentRequestDefinition = agentChannelDefinition
             .getTrigger()
@@ -75,7 +81,11 @@ public class AgentChannelDefinition {
         this.attachmentsPath = agentRequestDefinition.getAttachmentsPath()
             .orElse(null);
         this.conversationIdPath = agentRequestDefinition.getConversationIdPath();
+        this.messageIdPath = agentRequestDefinition.getMessageIdPath()
+            .orElse(null);
         this.messagePath = agentRequestDefinition.getMessagePath();
+        this.threadIdPath = agentRequestDefinition.getThreadIdPath()
+            .orElse(null);
 
         Optional<com.bytechef.component.definition.AgentReplyDefinition> agentReplyDefinition =
             agentChannelDefinition.getReplyAction()
@@ -90,6 +100,10 @@ public class AgentChannelDefinition {
         this.replyMessageProperty = agentReplyDefinition
             .map(com.bytechef.component.definition.AgentReplyDefinition::getMessageProperty)
             .orElse(null);
+        this.replyThreadIdProperty = agentReplyDefinition
+            .flatMap(com.bytechef.component.definition.AgentReplyDefinition::getThreadIdProperty)
+            .orElse(null);
+
         Map<String, String> channelParameters = agentReplyDefinition
             .map(com.bytechef.component.definition.AgentReplyDefinition::getChannelParameters)
             .orElseGet(Map::of);
@@ -126,6 +140,11 @@ public class AgentChannelDefinition {
     @Nullable
     public String getDescription() {
         return description;
+    }
+
+    @Nullable
+    public String getMessageIdPath() {
+        return messageIdPath;
     }
 
     public String getMessagePath() {
@@ -165,6 +184,16 @@ public class AgentChannelDefinition {
     }
 
     @Nullable
+    public String getReplyThreadIdProperty() {
+        return replyThreadIdProperty;
+    }
+
+    @Nullable
+    public String getThreadIdPath() {
+        return threadIdPath;
+    }
+
+    @Nullable
     public String getTitle() {
         return title;
     }
@@ -175,6 +204,11 @@ public class AgentChannelDefinition {
 
     public Map<String, Object> getTriggerParameters() {
         return triggerParameters;
+    }
+
+    @Nullable
+    public String getTypingIndicatorName() {
+        return typingIndicatorName;
     }
 
     @Override
@@ -192,22 +226,28 @@ public class AgentChannelDefinition {
             Objects.equals(attachmentsPath, that.attachmentsPath) && Objects.equals(componentName, that.componentName)
             &&
             Objects.equals(conversationIdPath, that.conversationIdPath) &&
-            Objects.equals(description, that.description) && Objects.equals(messagePath, that.messagePath) &&
+            Objects.equals(description, that.description) && Objects.equals(messageIdPath, that.messageIdPath) &&
+            Objects.equals(messagePath, that.messagePath) &&
             Objects.equals(name, that.name) && Objects.equals(replyActionName, that.replyActionName) &&
             Objects.equals(replyAttachmentsProperty, that.replyAttachmentsProperty) &&
             Objects.equals(replyConversationIdProperty, that.replyConversationIdProperty) &&
             Objects.equals(replyMessageProperty, that.replyMessageProperty) &&
             Objects.equals(replyChannelParameters, that.replyChannelParameters) &&
             Objects.equals(replyFixedParameters, that.replyFixedParameters) && Objects.equals(title, that.title) &&
-            Objects.equals(triggerName, that.triggerName) && Objects.equals(triggerParameters, that.triggerParameters);
+            Objects.equals(replyThreadIdProperty, that.replyThreadIdProperty) &&
+            Objects.equals(threadIdPath, that.threadIdPath) && Objects.equals(triggerName, that.triggerName) &&
+            Objects.equals(triggerParameters, that.triggerParameters) &&
+            Objects.equals(typingIndicatorName, that.typingIndicatorName);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(
             approvalChannelName, attachmentsPath, componentName, componentVersion, conversationIdPath, description,
-            messagePath, name, replyActionName, replyAttachmentsProperty, replyConversationIdProperty,
-            replyMessageProperty, replyChannelParameters, replyFixedParameters, title, triggerName, triggerParameters);
+            messageIdPath, messagePath, name, replyActionName, replyAttachmentsProperty, replyConversationIdProperty,
+            replyMessageProperty, replyChannelParameters, replyFixedParameters, replyThreadIdProperty, threadIdPath,
+            title,
+            triggerName, triggerParameters, typingIndicatorName);
     }
 
     @Override
@@ -222,11 +262,15 @@ public class AgentChannelDefinition {
             ", replyActionName='" + replyActionName + '\'' +
             ", approvalChannelName='" + approvalChannelName + '\'' +
             ", conversationIdPath='" + conversationIdPath + '\'' +
+            ", typingIndicatorName='" + typingIndicatorName + '\'' +
+            ", messageIdPath='" + messageIdPath + '\'' +
             ", messagePath='" + messagePath + '\'' +
             ", attachmentsPath='" + attachmentsPath + '\'' +
             ", replyMessageProperty='" + replyMessageProperty + '\'' +
             ", replyConversationIdProperty='" + replyConversationIdProperty + '\'' +
             ", replyAttachmentsProperty='" + replyAttachmentsProperty + '\'' +
+            ", replyThreadIdProperty='" + replyThreadIdProperty + '\'' +
+            ", threadIdPath='" + threadIdPath + '\'' +
             ", replyChannelParameters=" + replyChannelParameters +
             ", replyFixedParameters=" + replyFixedParameters +
             ", triggerParameters=" + triggerParameters +
