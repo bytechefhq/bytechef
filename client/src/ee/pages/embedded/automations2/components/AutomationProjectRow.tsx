@@ -7,6 +7,7 @@ import {
     type AutomationProjectListItemActionsPropsI,
     useAutomationProjectListItemActions,
 } from '@/ee/pages/embedded/automations/components/automation-project-list/useAutomationProjectListItemActions';
+import IntegrationRowDateCell from '@/ee/pages/embedded/integrations2/components/IntegrationRowDateCell';
 import {
     INTEGRATION_ROW_AREA_CLASS_NAMES,
     INTEGRATION_ROW_GRID_CLASS_NAME,
@@ -24,17 +25,12 @@ import {
     AutomationProjectsQuery,
 } from '@/shared/middleware/graphql';
 import getCodeWorkflowLanguageLabel from '@/shared/util/codeWorkflowLanguage-utils';
-import {format} from 'date-fns';
 import {useMemo} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 import {type AutomationProjectListEntryI} from '../utils/automationProjectListEntries';
 
 const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', 'textarea', '[role="dialog"]'];
-
-const DATE_FORMAT = 'MMM d, yyyy';
-
-const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 type AutomationProjectType = AutomationProjectsQuery['automationProjects'][number];
 type AutomationProjectConfigurationType =
@@ -243,26 +239,7 @@ const AutomationProjectRow = ({
                             )}
                         </div>
 
-                        <div className={INTEGRATION_ROW_AREA_CLASS_NAMES.date}>
-                            {date ? (
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <span
-                                            className="cursor-default text-sm whitespace-nowrap text-content-neutral-secondary tabular-nums"
-                                            data-interactive
-                                        >
-                                            <span className="sr-only">{dateLabel} </span>
-
-                                            {format(date, DATE_FORMAT)}
-                                        </span>
-                                    </TooltipTrigger>
-
-                                    <TooltipContent>{`${dateLabel} ${format(date, DATE_TIME_FORMAT)}`}</TooltipContent>
-                                </Tooltip>
-                            ) : (
-                                <span className="text-sm text-content-neutral-secondary">—</span>
-                            )}
-                        </div>
+                        <IntegrationRowDateCell date={date} dateLabel={dateLabel} />
 
                         <div className={INTEGRATION_ROW_AREA_CLASS_NAMES.menu}>{menu}</div>
                     </div>

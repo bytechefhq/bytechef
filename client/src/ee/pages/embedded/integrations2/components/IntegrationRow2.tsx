@@ -11,7 +11,6 @@ import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
 import getCodeWorkflowLanguageLabel, {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
-import {format} from 'date-fns';
 import {ComponentIcon} from 'lucide-react';
 import {ReactNode} from 'react';
 import InlineSVG from 'react-inlinesvg';
@@ -19,13 +18,10 @@ import {Link, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import {getIntegrationPublishState} from '../utils/integrationStatus';
+import IntegrationRowDateCell from './IntegrationRowDateCell';
 import {INTEGRATION_ROW_AREA_CLASS_NAMES, INTEGRATION_ROW_GRID_CLASS_NAME} from './integrationRowGrid';
 
 const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', 'textarea', '[role="dialog"]'];
-
-const DATE_FORMAT = 'MMM d, yyyy';
-
-const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 export type IntegrationRowDateKindType = 'modified' | 'published';
 
@@ -213,26 +209,7 @@ const IntegrationRow2 = ({
                             )}
                         </div>
 
-                        <div className={INTEGRATION_ROW_AREA_CLASS_NAMES.date}>
-                            {date ? (
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <span
-                                            className="cursor-default text-sm whitespace-nowrap text-content-neutral-secondary tabular-nums"
-                                            data-interactive
-                                        >
-                                            <span className="sr-only">{dateLabel} </span>
-
-                                            {format(date, DATE_FORMAT)}
-                                        </span>
-                                    </TooltipTrigger>
-
-                                    <TooltipContent>{`${dateLabel} ${format(date, DATE_TIME_FORMAT)}`}</TooltipContent>
-                                </Tooltip>
-                            ) : (
-                                <span className="text-sm text-content-neutral-secondary">—</span>
-                            )}
-                        </div>
+                        <IntegrationRowDateCell date={date} dateLabel={dateLabel} />
 
                         <div className={INTEGRATION_ROW_AREA_CLASS_NAMES.menu}>{menu}</div>
                     </div>
