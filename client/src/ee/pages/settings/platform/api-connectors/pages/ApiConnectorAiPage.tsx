@@ -1,5 +1,6 @@
 import LoadingIcon from '@/components/LoadingIcon';
 
+import ApiConnectorGenerationErrorAlert from '../components/wizard/ApiConnectorGenerationErrorAlert';
 import ApiConnectorWizardDocUrlStep from '../components/wizard/ApiConnectorWizardDocUrlStep';
 import ApiConnectorWizardEndpointSelectionStep from '../components/wizard/ApiConnectorWizardEndpointSelectionStep';
 import ApiConnectorWizardLayout from '../components/wizard/ApiConnectorWizardLayout';
@@ -35,7 +36,13 @@ const ApiConnectorAiPage = () => {
                 </div>
             )}
 
-            {currentStep === 0 && !isProcessing && <ApiConnectorWizardDocUrlStep />}
+            {currentStep === 0 && !isProcessing && (
+                <div className="flex flex-col gap-4">
+                    <ApiConnectorGenerationErrorAlert />
+
+                    <ApiConnectorWizardDocUrlStep />
+                </div>
+            )}
 
             {currentStep === 1 && <ApiConnectorWizardEndpointSelectionStep />}
 
