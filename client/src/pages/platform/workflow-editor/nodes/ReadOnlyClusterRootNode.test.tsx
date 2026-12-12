@@ -68,4 +68,21 @@ describe('ReadOnlyClusterRootNode', () => {
 
         expect(getCard()).not.toHaveClass('opacity-50');
     });
+
+    it('labels a DataStream root as beta', () => {
+        render(
+            <ReadOnlyClusterRootNode
+                data={{...BASE_DATA, componentName: 'dataStream', label: 'Data Stream'}}
+                id="dataStream_1"
+            />
+        );
+
+        expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+
+    it('does not label other roots as beta', () => {
+        render(<ReadOnlyClusterRootNode data={BASE_DATA} id="aiAgent_1" />);
+
+        expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+    });
 });

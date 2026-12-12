@@ -8,6 +8,7 @@ import {getDataPillIconSource} from '@/pages/platform/workflow-editor/components
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {getNodeLabel} from '@/pages/platform/workflow-editor/utils/getNodeLabel';
 import renderDataPillsInNodeDescription from '@/pages/platform/workflow-editor/utils/renderDataPillsInNodeDescription';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {CONDITION_CASE_FALSE, CONDITION_CASE_TRUE, NODE_WIDTH} from '@/shared/constants';
 import {useGetClusterElementDefinitionQuery} from '@/shared/queries/platform/clusterElementDefinitions.queries';
 import {useGetWorkflowNodeDescriptionQuery} from '@/shared/queries/platform/workflowNodeDescriptions.queries';
@@ -43,6 +44,7 @@ import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClas
 import {GRAPH_MEMBER_BOX_WIDTH} from '../utils/graph/graphFrameGeometry';
 import handleDeleteTask from '../utils/handleDeleteTask';
 import handleDeleteTrigger from '../utils/handleDeleteTrigger';
+import isBetaComponent from '../utils/isBetaComponent';
 import isTriggerEnabled from '../utils/isTriggerEnabled';
 import pasteNode from '../utils/pasteNode';
 import removeWorkflowNodePosition from '../utils/removeWorkflowNodePosition';
@@ -447,6 +449,8 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                             >
                                 {nodeLabel}
                             </span>
+
+                            {isBetaComponent(data.componentName) && <BetaBadge />}
 
                             {data.disabled && <DisabledNodeBadge trigger={!!data.trigger} />}
 

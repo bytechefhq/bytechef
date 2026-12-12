@@ -743,4 +743,24 @@ describe('WorkflowNode graph transition handles', () => {
         expect(container.querySelector('[data-handleid="loop_1-graph-transition-source"]')).not.toBeNull();
         expect(container.querySelector('[data-handleid="loop_1-graph-transition-target"]')).not.toBeNull();
     });
+
+    it('labels a DataStream node as beta', () => {
+        renderNode(
+            {
+                componentName: 'dataStream',
+                label: 'Data Stream',
+                name: 'dataStream_1',
+                workflowNodeName: 'dataStream_1',
+            } as unknown as NodeDataType,
+            'dataStream_1'
+        );
+
+        expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+
+    it('does not label other nodes as beta', () => {
+        renderNode();
+
+        expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+    });
 });
