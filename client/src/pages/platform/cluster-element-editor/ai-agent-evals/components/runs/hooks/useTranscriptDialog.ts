@@ -10,8 +10,8 @@ interface TranscriptMessageI {
 
 interface TranscriptToolCallI {
     input?: string;
-    name: string;
     output?: string;
+    toolName: string;
 }
 
 interface TranscriptDataI {

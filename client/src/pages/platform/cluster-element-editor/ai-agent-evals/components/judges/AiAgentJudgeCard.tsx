@@ -6,6 +6,10 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    isMustNotContain,
+    isMustNotMatch,
+} from '@/pages/platform/cluster-element-editor/ai-agent-evals/utils/judgeConfigurationUtils';
 import {AiAgentJudgeType, type AiAgentJudgesQuery} from '@/shared/middleware/graphql';
 import {EllipsisVerticalIcon, PencilIcon, ScaleIcon, TrashIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
@@ -46,14 +50,14 @@ function getConfigurationSummary(type: AiAgentJudgeType, configuration: Record<s
     switch (type) {
         case AiAgentJudgeType.ContainsText: {
             const text = String(configuration.text ?? '');
-            const mustNotContain = configuration.mustNotContain === true;
+            const mustNotContain = isMustNotContain(configuration);
 
             return mustNotContain ? `Must not contain: "${text}"` : `Must contain: "${text}"`;
         }
 
         case AiAgentJudgeType.RegexMatch: {
             const pattern = String(configuration.pattern ?? '');
-            const mustNotMatch = configuration.mustNotMatch === true;
+            const mustNotMatch = isMustNotMatch(configuration);
 
             return mustNotMatch ? `Must not match: ${pattern}` : `Must match: ${pattern}`;
         }
