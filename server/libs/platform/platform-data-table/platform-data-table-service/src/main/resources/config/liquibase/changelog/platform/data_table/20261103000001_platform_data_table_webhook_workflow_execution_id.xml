@@ -21,9 +21,40 @@
     </changeSet>
 
     <changeSet id="20261103000001-3" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <or>
+                <not>
+                    <dbms type="postgresql"/>
+                </not>
+                <sqlCheck expectedResult="1">
+                    SELECT COUNT(*) WHERE current_setting('server_version_num')::integer &gt;= 150000
+                </sqlCheck>
+            </or>
+        </preConditions>
+
         <sql>
             DELETE FROM data_table_webhook
             WHERE workflow_execution_id IS NULL OR NOT regexp_like(workflow_execution_id, '^[A-Za-z0-9+/=]+$')
+        </sql>
+
+        <sql>
+            DELETE FROM data_table_webhook
+            WHERE id NOT IN (
+                SELECT MAX(id) FROM data_table_webhook
+                GROUP BY data_table_id, type, workflow_execution_id, environment)
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261103000001-5" author="Ivica Cardic" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) WHERE current_setting('server_version_num')::integer &lt; 150000
+            </sqlCheck>
+        </preConditions>
+
+        <sql>
+            DELETE FROM data_table_webhook
+            WHERE workflow_execution_id IS NULL OR workflow_execution_id !~ '^[A-Za-z0-9+/=]+$'
         </sql>
 
         <sql>
