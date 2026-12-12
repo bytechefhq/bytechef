@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
+import ApiPlatformLeftSidebarHeader from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarHeader';
 import ApiPlatformLeftSidebarNav from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarNav';
 import {Type} from '@/ee/pages/automation/api-platform/api-collections/ApiCollections';
 import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog';
@@ -190,7 +191,7 @@ const ApiCollections2 = () => {
                     tagsIsLoading={tagsIsLoading}
                 />
             }
-            leftSidebarHeader={<Header position="sidebar" title="API Collections" />}
+            leftSidebarHeader={<ApiPlatformLeftSidebarHeader />}
             leftSidebarHidden={isFirstRun}
             leftSidebarWidth="64"
         >

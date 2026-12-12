@@ -108,15 +108,19 @@ vi.mock('@/shared/layout/LayoutContainer', () => ({
         children,
         header,
         leftSidebarBody,
+        leftSidebarHeader,
         leftSidebarHidden,
     }: {
         children: ReactNode;
         header: ReactNode;
         leftSidebarBody?: ReactNode;
+        leftSidebarHeader?: ReactNode;
         leftSidebarHidden?: boolean;
     }) => (
         <div data-left-sidebar-hidden={String(!!leftSidebarHidden)} data-testid="layout-container">
             {header}
+
+            {leftSidebarHeader}
 
             {leftSidebarBody}
 
@@ -197,6 +201,12 @@ describe('ApiCollections2', () => {
         renderPage();
 
         expect(hoisted.sidebarListPath).toBe('api-collections2');
+    });
+
+    it('marks the API Platform as beta in the sidebar header', () => {
+        renderPage();
+
+        expect(screen.getByText('Beta')).toBeInTheDocument();
     });
 
     it('titles the page with the project chosen in the sidebar', () => {
