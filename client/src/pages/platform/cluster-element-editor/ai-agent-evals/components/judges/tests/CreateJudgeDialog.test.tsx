@@ -61,7 +61,7 @@ describe('CreateJudgeDialog', () => {
             expect(screen.getByRole('button', {name: 'Create'})).toBeDisabled();
         });
 
-        it('should enable the primary action once a name is entered', async () => {
+        it('should enable the primary action once the name and rule are entered', async () => {
             const user = userEvent.setup();
 
             render(
@@ -71,6 +71,10 @@ describe('CreateJudgeDialog', () => {
             );
 
             await user.type(screen.getByLabelText(/Name/), 'My judge');
+
+            expect(screen.getByRole('button', {name: 'Create'})).toBeDisabled();
+
+            await user.type(screen.getByLabelText(/Evaluation Rule/), 'Is polite');
 
             expect(screen.getByRole('button', {name: 'Create'})).toBeEnabled();
         });
@@ -160,6 +164,7 @@ describe('CreateJudgeDialog', () => {
             );
 
             await user.type(screen.getByLabelText(/Name/), 'My judge');
+            await user.type(screen.getByLabelText(/Evaluation Rule/), 'Is polite');
             await user.click(screen.getByRole('button', {name: 'Create'}));
 
             expect(onCreate).toHaveBeenCalledWith('My judge', expect.anything(), expect.anything());

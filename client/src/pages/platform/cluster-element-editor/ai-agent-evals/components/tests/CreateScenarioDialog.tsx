@@ -6,7 +6,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {AiAgentScenarioType} from '@/shared/middleware/graphql';
 import {InfoIcon} from 'lucide-react';
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 interface CreateScenarioDialogProps {
@@ -59,8 +59,16 @@ const CreateScenarioDialog = ({agentEvalTestId, editData, onClose, onCreate, onU
 
     const isEditing = !!editData;
 
-    const handleSubmit = () => {
+    const isSubmittable = useMemo(() => {
         if (!name.trim()) {
+            return false;
+        }
+
+        return scenarioType === AiAgentScenarioType.SingleTurn ? !!userMessage.trim() : !!personaPrompt.trim();
+    }, [name, personaPrompt, scenarioType, userMessage]);
+
+    const handleSubmit = () => {
+        if (!isSubmittable) {
             return;
         }
 
@@ -332,7 +340,11 @@ const CreateScenarioDialog = ({agentEvalTestId, editData, onClose, onCreate, onU
                     <DialogFooter>
                         <Button label="Cancel" onClick={onClose} variant="outline" />
 
-                        <Button disabled={!name.trim()} label={isEditing ? 'Save' : 'Create'} onClick={handleSubmit} />
+                        <Button
+                            disabled={!isSubmittable}
+                            label={isEditing ? 'Save' : 'Create'}
+                            onClick={handleSubmit}
+                        />
                     </DialogFooter>
                 </DialogMain>
             </DialogContent>

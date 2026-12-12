@@ -130,6 +130,24 @@ describe('useClusterElementsCanvasDialog', () => {
             });
         });
 
+        it('keeps the evals copilot when the evals panel is open', () => {
+            const evalsContext = {
+                mode: MODE.BUILD,
+                parameters: {workflowId: 'w1', workflowNodeName: 'aiAgent_1'},
+                source: Source.AI_AGENT_EVAL,
+            };
+
+            useAiAgentEvalsStore.setState({evalsPanelOpen: true});
+            useCopilotStore.setState({context: evalsContext});
+
+            const {result} = renderHook(() => useClusterElementsCanvasDialog({onOpenChange: vi.fn()}));
+
+            act(() => result.current.handleCopilotClick());
+
+            expect(useCopilotStore.getState().context).toEqual(evalsContext);
+            expect(useClusterElementsCanvasDialogStore.getState().copilotPanelOpen).toBe(true);
+        });
+
         it('keeps the conversation when the copilot closes', () => {
             const {result} = renderHook(() => useClusterElementsCanvasDialog({onOpenChange: vi.fn()}));
 

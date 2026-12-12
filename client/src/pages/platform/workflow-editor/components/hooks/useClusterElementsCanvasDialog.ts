@@ -129,6 +129,12 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
     );
 
     const handleCopilotClick = useCallback(() => {
+        if (useAiAgentEvalsStore.getState().evalsPanelOpen) {
+            setCopilotPanelOpen(true);
+
+            return;
+        }
+
         const {context: currentContext} = useCopilotStore.getState();
 
         setContext({

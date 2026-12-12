@@ -32,6 +32,7 @@ export enum Source {
     KNOWLEDGE_BASE = 'KNOWLEDGE_BASE',
     DATA_TABLE = 'DATA_TABLE',
     AI_AGENT = 'AI_AGENT',
+    AI_AGENT_EVAL = 'AI_AGENT_EVAL',
     DEPLOYMENT = 'DEPLOYMENT',
     PROJECT = 'PROJECT',
     PROJECT_DEPLOYMENT = 'PROJECT_DEPLOYMENT',
@@ -51,6 +52,11 @@ export const isConnectedUserSource = (source: Source | undefined) => source === 
 
 export interface AiAgentCopilotParametersI {
     aiAgentId?: string;
+}
+
+export interface AiAgentEvalCopilotParametersI {
+    workflowId: string;
+    workflowNodeName: string;
 }
 
 export interface ApiCollectionCopilotParametersI {
@@ -133,6 +139,7 @@ export interface WorkflowNodeCopilotParametersI {
 export type CopilotContextParametersType =
     | Record<string, never>
     | AiAgentCopilotParametersI
+    | AiAgentEvalCopilotParametersI
     | ApiCollectionCopilotParametersI
     | ApiConnectorCopilotParametersI
     | AssetFileCopilotParametersI

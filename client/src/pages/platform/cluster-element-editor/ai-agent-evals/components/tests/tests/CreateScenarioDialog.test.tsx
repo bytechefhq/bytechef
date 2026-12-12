@@ -64,6 +64,30 @@ describe('CreateScenarioDialog', () => {
 
             expect(screen.getByRole('button', {name: 'Create'})).toBeDisabled();
         });
+
+        it('should keep the primary action disabled until a single-turn scenario has a user message', async () => {
+            const user = userEvent.setup();
+
+            render(
+                <TooltipHarness>
+                    <CreateScenarioDialog agentEvalTestId="t1" onClose={onClose} onCreate={onCreate} />
+                </TooltipHarness>
+            );
+
+            await user.type(screen.getByLabelText(/^Name/), 'Greeting');
+
+            expect(screen.getByRole('button', {name: 'Create'})).toBeDisabled();
+
+            await user.type(screen.getByLabelText(/User Message/), 'Hi');
+            await user.click(screen.getByRole('button', {name: 'Create'}));
+
+            expect(onCreate).toHaveBeenCalledWith(
+                't1',
+                'Greeting',
+                AiAgentScenarioType.SingleTurn,
+                expect.objectContaining({userMessage: 'Hi'})
+            );
+        });
     });
 
     describe('edit mode', () => {
