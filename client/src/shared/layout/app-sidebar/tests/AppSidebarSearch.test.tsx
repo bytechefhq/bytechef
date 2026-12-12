@@ -48,20 +48,20 @@ describe('AppSidebarSearch', () => {
     });
 
     describe('expanded', () => {
-        it('shows the label, the Preview badge and the shortcut', () => {
+        it('shows the label, the Beta badge and the shortcut', () => {
             renderSearch();
 
-            const button = screen.getByRole('button', {name: 'Search Preview'});
+            const button = screen.getByRole('button', {name: 'Search Beta'});
 
             expect(button).toHaveTextContent('Search');
-            expect(button).toHaveTextContent('Preview');
+            expect(button).toHaveTextContent('Beta');
             expect(button).toHaveTextContent('⌘ K');
         });
 
         it('opens the command bar on click', async () => {
             renderSearch();
 
-            await userEvent.click(screen.getByRole('button', {name: 'Search Preview'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Search Beta'}));
 
             expect(useCommandBarStore.getState().open).toBe(true);
         });
@@ -69,7 +69,7 @@ describe('AppSidebarSearch', () => {
         it('announces the shortcut and the dialog on macOS', () => {
             renderSearch();
 
-            const button = screen.getByRole('button', {name: 'Search Preview'});
+            const button = screen.getByRole('button', {name: 'Search Beta'});
 
             expect(button).toHaveAttribute('aria-keyshortcuts', 'Meta+K');
             expect(button).toHaveAttribute('aria-haspopup', 'dialog');
@@ -81,7 +81,7 @@ describe('AppSidebarSearch', () => {
 
             renderSearch();
 
-            const button = screen.getByRole('button', {name: 'Search Preview'});
+            const button = screen.getByRole('button', {name: 'Search Beta'});
 
             expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+K');
             expect(button).toHaveTextContent('Ctrl+K');
@@ -89,32 +89,32 @@ describe('AppSidebarSearch', () => {
     });
 
     describe('minimized', () => {
-        it('keeps the Preview badge on the icon, without the visible label and shortcut', () => {
+        it('keeps the Beta badge on the icon, without the visible label and shortcut', () => {
             renderSearch(false);
 
-            const button = screen.getByRole('button', {name: 'Search Preview'});
+            const button = screen.getByRole('button', {name: 'Search Beta'});
 
-            expect(button).toContainElement(screen.getByText('Preview'));
-            expect(button.textContent).toBe('Preview');
+            expect(button).toContainElement(screen.getByText('Beta'));
+            expect(button.textContent).toBe('Beta');
         });
 
         it('opens the command bar on click', async () => {
             renderSearch(false);
 
-            await userEvent.click(screen.getByRole('button', {name: 'Search Preview'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Search Beta'}));
 
             expect(useCommandBarStore.getState().open).toBe(true);
         });
 
-        it('shows the label, the Preview badge and the shortcut in the tooltip', async () => {
+        it('shows the label, the Beta badge and the shortcut in the tooltip', async () => {
             renderSearch(false);
 
-            await userEvent.hover(screen.getByRole('button', {name: 'Search Preview'}));
+            await userEvent.hover(screen.getByRole('button', {name: 'Search Beta'}));
 
             const tooltip = await screen.findByRole('tooltip');
 
             expect(tooltip).toHaveTextContent('Search');
-            expect(tooltip).toHaveTextContent('Preview');
+            expect(tooltip).toHaveTextContent('Beta');
             expect(tooltip).toHaveTextContent('⌘ K');
         });
     });
@@ -129,7 +129,7 @@ describe('AppSidebarSearch', () => {
 
             expect(screen.getByTestId('sheet-state')).toHaveTextContent('open');
 
-            await userEvent.click(screen.getByRole('button', {name: 'Search Preview'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Search Beta'}));
 
             expect(screen.getByTestId('sheet-state')).toHaveTextContent('closed');
             expect(useCommandBarStore.getState().open).toBe(true);
