@@ -56,7 +56,10 @@ import {useShallow} from 'zustand/react/shallow';
 
 import ProjectDeploymentDialogBasicStep from './ProjectDeploymentDialogBasicStep';
 import ProjectDeploymentDialogWorkflowsStep from './ProjectDeploymentDialogWorkflowsStep';
-import getWorkflowComponentConnections, {buildDeploymentWorkflows} from './projectDeploymentDialog-utils';
+import getWorkflowComponentConnections, {
+    buildDeploymentWorkflows,
+    getWorkflowInputs,
+} from './projectDeploymentDialog-utils';
 
 interface ProjectDeploymentDialogStepContentProps {
     basicStepContent: ReactNode;
@@ -628,9 +631,29 @@ const ProjectDeploymentDialog = ({
                     );
                 });
 
+            const newProjectDeploymentWorkflowInputs: Record<string, unknown> = {
+                ...(projectDeploymentWorkflow?.inputs ?? {}),
+            };
+
+            for (const workflowInput of getWorkflowInputs(workflow, workflows)) {
+                if (!workflowInput.name || !workflowInput.subflowWorkflowUuid || !workflowInput.subflowInputName) {
+                    continue;
+                }
+
+                const storedSubflowInputs = findStoredProjectDeploymentWorkflow(
+                    workflowInput.subflowWorkflowUuid
+                )?.inputs;
+
+                if (storedSubflowInputs && workflowInput.subflowInputName in storedSubflowInputs) {
+                    newProjectDeploymentWorkflowInputs[workflowInput.name] =
+                        storedSubflowInputs[workflowInput.subflowInputName];
+                }
+            }
+
             return {
                 ...(projectDeploymentWorkflow ?? {}),
                 connections: newProjectDeploymentWorkflowConnections,
+                inputs: newProjectDeploymentWorkflowInputs,
                 version: undefined,
                 workflowId: workflow.id!,
             };

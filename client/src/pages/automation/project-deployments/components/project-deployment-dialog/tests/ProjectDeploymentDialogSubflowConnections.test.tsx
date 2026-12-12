@@ -141,6 +141,30 @@ const parentWithoutOwnConnectionsWorkflow = {
     tasks: parentWorkflow.tasks?.filter((task) => task.type.startsWith('subflow')),
 } as Workflow;
 
+const subflowSharingParentNodeNameWorkflow = {
+    ...subflowWorkflow,
+    tasks: [
+        {
+            connections: [
+                {
+                    componentName: 'googleMail',
+                    componentVersion: 1,
+                    key: 'googleMail',
+                    required: true,
+                    workflowNodeName: 'googleMail_1',
+                },
+            ],
+            name: 'googleMail_1',
+            type: 'googleMail/v1/sendEmail',
+        },
+    ],
+} as Workflow;
+
+const subflowWithInputWorkflow = {
+    ...subflowWorkflow,
+    inputs: [{label: 'Amount', name: 'amount', required: true, type: 'string'}],
+} as Workflow;
+
 const parentProjectDeploymentWorkflow: ProjectDeploymentWorkflow = {
     connections: [{connectionId: 7, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_1'}],
     enabled: true,
@@ -263,6 +287,66 @@ describe('ProjectDeploymentDialog subflow connections', () => {
                 enabled: true,
             })
         );
+    });
+
+    it("keeps a subflow's stored inputs when the project version changes", async () => {
+        hoisted.workflows = [parentWorkflow, subflowWithInputWorkflow];
+
+        await renderChangeProjectVersion([
+            {...parentProjectDeploymentWorkflow, inputs: {}},
+            {
+                connections: [{connectionId: 9, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_2'}],
+                enabled: true,
+                inputs: {amount: '42'},
+                workflowId: 'subflow-v1',
+                workflowUuid: 'subflow-uuid',
+            },
+        ]);
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+        const submittedSubflowWorkflow = await getSubmittedWorkflow('subflow-v2');
+
+        expect(submittedSubflowWorkflow).toEqual(expect.objectContaining({enabled: true, inputs: {amount: '42'}}));
+    });
+
+    it('keeps the parent and the subflow connections apart when their nodes share a name', async () => {
+        hoisted.workflows = [parentWorkflow, subflowSharingParentNodeNameWorkflow];
+
+        await renderChangeProjectVersionWithSubflowConnections([
+            {connectionId: 9, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_1'},
+        ]);
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+        expect((await getSubmittedWorkflow('parent-v2'))?.connections).toEqual([
+            {connectionId: 7, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_1'},
+        ]);
+        expect((await getSubmittedWorkflow('subflow-v2'))?.connections).toEqual([
+            {connectionId: 9, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_1'},
+        ]);
+    });
+
+    it("does not give a newly called subflow the parent's connection when their nodes share a name", async () => {
+        hoisted.workflows = [parentWorkflow, subflowSharingParentNodeNameWorkflow];
+
+        await renderChangeProjectVersion([parentProjectDeploymentWorkflow]);
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+        expect((await getSubmittedWorkflow('subflow-v2'))?.connections).toEqual([]);
+    });
+
+    it('clears a grouped connection when the parent and the subflow hold different stored connections', async () => {
+        await renderChangeProjectVersionWithSubflowConnections([
+            {connectionId: 9, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_2'},
+        ]);
+
+        await userEvent.click(await screen.findByRole('switch', {name: 'Group Connections'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect((await getSubmittedWorkflow('parent-v2'))?.connections).toEqual([]);
+        expect((await getSubmittedWorkflow('subflow-v2'))?.connections).toEqual([]);
     });
 
     it('offers Group Connections when only a newly called subflow has connections', async () => {
