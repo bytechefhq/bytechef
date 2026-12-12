@@ -8,18 +8,20 @@ const NAVIGATION = [
     {href: '/embedded/mcp-servers', icon: SquareIcon, name: 'MCP Servers'},
     {href: '/embedded/connections', icon: SquareIcon, name: 'Connections'},
     {href: '/embedded/automations', icon: SquareIcon, name: 'Automations'},
-    {href: '/embedded/app-events', icon: ZapIcon, name: 'App Events'},
+    {href: '/embedded/app-events', icon: SquareIcon, name: 'App Events'},
+    {href: '/embedded/getting-started', icon: ZapIcon, name: 'Getting Started'},
 ];
 
 describe('toRedesignedEmbeddedNavigation', () => {
-    it('opens the redesigned Integrations, Configurations, MCP Servers, Connections and Automations pages when the redesigned lists are on', () => {
+    it('opens the redesigned Integrations, Configurations, MCP Servers, Connections, Automations and App Events pages when the redesigned lists are on', () => {
         expect(toRedesignedEmbeddedNavigation(NAVIGATION, true).map((navItem) => navItem.href)).toEqual([
             '/embedded/integrations2',
             '/embedded/configurations2',
             '/embedded/mcp-servers2',
             '/embedded/connections2',
             '/embedded/automations2',
-            '/embedded/app-events',
+            '/embedded/app-events2',
+            '/embedded/getting-started',
         ]);
     });
 

@@ -18,6 +18,7 @@ const ListPageSkeleton = ({list, sidebarSections, title}: ListPageSkeletonProps)
             <LeftSidebarNav body={null} key={sidebarSection} loading title={sidebarSection} />
         ))}
         leftSidebarHeader={<Header position="sidebar" title={title} />}
+        leftSidebarHidden={sidebarSections.length === 0}
         leftSidebarWidth="64"
     >
         <div className="contents" data-testid="list-page-skeleton">

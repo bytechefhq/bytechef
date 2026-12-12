@@ -35,4 +35,11 @@ describe('ListPageSkeleton', () => {
         expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
         expect(within(screen.getByTestId('list-page-skeleton')).getByLabelText('Loading projects')).toBeInTheDocument();
     });
+
+    it('leaves the sidebar out for a page without one', () => {
+        renderSkeleton([]);
+
+        expect(screen.queryByText('Projects')).not.toBeInTheDocument();
+        expect(within(screen.getByTestId('list-page-skeleton')).getByLabelText('Loading projects')).toBeInTheDocument();
+    });
 });

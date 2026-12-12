@@ -14,7 +14,7 @@ import {LeftSidebarNav, LeftSidebarNavItem} from '@/shared/layout/LeftSidebarNav
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ZapIcon} from 'lucide-react';
 
-const APP_EVENT_STEPS = [
+export const APP_EVENT_STEPS = [
     {id: 'createAppEvent', label: 'Create an app event', status: 'current' as const},
     {id: 'startWorkflow', label: 'Start a workflow on it', status: 'upcoming' as const},
     {id: 'fireFromProduct', label: 'Fire it from your product', status: 'upcoming' as const},
