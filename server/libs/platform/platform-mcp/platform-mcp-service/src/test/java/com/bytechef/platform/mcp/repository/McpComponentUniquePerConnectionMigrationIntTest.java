@@ -57,6 +57,8 @@ class McpComponentUniquePerConnectionMigrationIntTest {
             "connection_id BIGINT, component_name VARCHAR(256) NOT NULL, component_version INT NOT NULL, " +
             "CONSTRAINT uk_mcp_component_name_version_server UNIQUE (component_name, component_version, " +
             "mcp_server_id))";
+    private static final String RELEASED_CHANGELOG_FILE =
+        "liquibase/released/20261129000001_platform_mcp_component_unique_per_connection.xml";
     private static final String RELEASED_CHECKSUM = "9:c6736605faf9916a5b901152f423fa84";
 
     private static final String POSTGRESQL_14 = "postgres:14-alpine";
@@ -96,7 +98,7 @@ class McpComponentUniquePerConnectionMigrationIntTest {
 
         execute(CREATE_MCP_COMPONENT_TABLE_SQL);
 
-        runChangelog();
+        runChangelog(CHANGELOG_FILE);
 
         insertMcpComponent(null);
 
@@ -114,7 +116,7 @@ class McpComponentUniquePerConnectionMigrationIntTest {
 
         execute(CREATE_MCP_COMPONENT_TABLE_SQL);
 
-        runChangelog();
+        runChangelog(CHANGELOG_FILE);
 
         insertMcpComponent(null);
         insertMcpComponent(1050L);
@@ -127,22 +129,41 @@ class McpComponentUniquePerConnectionMigrationIntTest {
             .hasMessageContaining(CONSTRAINT_NAME);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-        POSTGRESQL_14, POSTGRESQL_16
-    })
-    void testADatabaseThatStoppedAfterTheOldConstraintWasDroppedFinishesTheUpgrade(String image) throws Exception {
-        connectToPostgreSQL(image);
+    @Test
+    void testAPostgreSQL14DatabaseThatFailedOnTheReleasedChangesetFinishesTheUpgrade() throws Exception {
+        connectToPostgreSQL(POSTGRESQL_14);
 
         execute(CREATE_MCP_COMPONENT_TABLE_SQL);
 
-        runChangelog();
+        assertThatThrownBy(() -> runChangelog(RELEASED_CHANGELOG_FILE))
+            .rootCause()
+            .hasMessageContaining("syntax error at or near \"NULLS\"");
 
-        execute("DELETE FROM databasechangelog WHERE id <> '20261129000001-1'");
-        execute("ALTER TABLE mcp_component DROP CONSTRAINT IF EXISTS " + CONSTRAINT_NAME);
-        execute("DROP INDEX IF EXISTS " + CONSTRAINT_NAME);
+        runChangelog(CHANGELOG_FILE);
 
-        runChangelog();
+        assertThat(selectExecType("20261129000001-1")).isEqualTo("EXECUTED");
+        assertThat(selectExecType("20261129000001-2")).isEqualTo("MARK_RAN");
+        assertThat(selectExecType("20261129000001-4")).isEqualTo("EXECUTED");
+
+        insertMcpComponent(null);
+
+        assertThatThrownBy(() -> insertMcpComponent(null))
+            .isInstanceOf(SQLException.class)
+            .hasMessageContaining(CONSTRAINT_NAME);
+    }
+
+    @Test
+    void testAPostgreSQL15DatabaseThatRanTheReleasedChangesetKeepsTheConstraint() throws Exception {
+        connectToPostgreSQL(POSTGRESQL_16);
+
+        execute(CREATE_MCP_COMPONENT_TABLE_SQL);
+
+        runChangelog(RELEASED_CHANGELOG_FILE);
+        runChangelog(CHANGELOG_FILE);
+
+        assertThat(selectExecType("20261129000001-2")).isEqualTo("EXECUTED");
+        assertThat(selectExecType("20261129000001-4")).isEqualTo("MARK_RAN");
+        assertThat(countUniqueConstraints()).isEqualTo(1);
 
         insertMcpComponent(null);
 
@@ -157,10 +178,11 @@ class McpComponentUniquePerConnectionMigrationIntTest {
 
         execute(CREATE_MCP_COMPONENT_TABLE_SQL);
 
-        runChangelog();
+        runChangelog(CHANGELOG_FILE);
 
         assertThat(selectExecType("20261129000001-2")).isEqualTo("MARK_RAN");
         assertThat(selectExecType("20261129000001-4")).isEqualTo("EXECUTED");
+        assertThat(countUniqueConstraints()).isZero();
     }
 
     @Test
@@ -169,10 +191,11 @@ class McpComponentUniquePerConnectionMigrationIntTest {
 
         execute(CREATE_MCP_COMPONENT_TABLE_SQL);
 
-        runChangelog();
+        runChangelog(CHANGELOG_FILE);
 
         assertThat(selectExecType("20261129000001-2")).isEqualTo("EXECUTED");
         assertThat(selectExecType("20261129000001-4")).isEqualTo("MARK_RAN");
+        assertThat(countUniqueConstraints()).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -184,7 +207,7 @@ class McpComponentUniquePerConnectionMigrationIntTest {
 
         execute(CREATE_MCP_COMPONENT_TABLE_SQL);
 
-        runChangelog();
+        runChangelog(CHANGELOG_FILE);
 
         assertThat(selectChecksum("20261129000001-2")).isEqualTo(RELEASED_CHECKSUM);
     }
@@ -197,6 +220,22 @@ class McpComponentUniquePerConnectionMigrationIntTest {
 
         execute("DROP SCHEMA public CASCADE");
         execute("CREATE SCHEMA public");
+    }
+
+    private int countUniqueConstraints() throws SQLException {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(
+            "SELECT COUNT(*) FROM pg_constraint WHERE conname = ? AND contype = 'u'")) {
+
+            preparedStatement.setString(1, CONSTRAINT_NAME);
+
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalStateException("No count returned");
+                }
+
+                return resultSet.getInt(1);
+            }
+        }
     }
 
     private int countMcpComponents() throws SQLException {
@@ -232,13 +271,13 @@ class McpComponentUniquePerConnectionMigrationIntTest {
         }
     }
 
-    private void runChangelog() throws LiquibaseException {
+    private void runChangelog(String changelogFile) throws LiquibaseException {
         Database database = DatabaseFactory.getInstance()
             .findCorrectDatabaseImplementation(new JdbcConnection(connection));
 
         new CommandScope(UpdateCommandStep.COMMAND_NAME)
             .addArgumentValue(DbUrlConnectionArgumentsCommandStep.DATABASE_ARG, database)
-            .addArgumentValue(UpdateCommandStep.CHANGELOG_FILE_ARG, CHANGELOG_FILE)
+            .addArgumentValue(UpdateCommandStep.CHANGELOG_FILE_ARG, changelogFile)
             .execute();
     }
 
