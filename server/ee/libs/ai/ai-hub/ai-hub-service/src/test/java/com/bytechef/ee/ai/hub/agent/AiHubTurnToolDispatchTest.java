@@ -154,8 +154,7 @@ class AiHubTurnToolDispatchTest {
 
         assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
         assertThat(sentToolNames())
-            .contains("createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab")
-            .doesNotContain("deleteProject");
+            .contains("createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab", "deleteProject");
         verify(catalogChatModelFactory).createChatModel(Provider.ANTHROPIC, DEFAULT_MODEL, "anthropic-key", null);
     }
 
@@ -179,8 +178,7 @@ class AiHubTurnToolDispatchTest {
 
         assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
         assertThat(sentToolNames())
-            .contains("createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab")
-            .doesNotContain("deleteProject");
+            .contains("createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab", "deleteProject");
         verify(catalogChatModelFactory).createChatModel(Provider.OPEN_AI, SELECTED_MODEL, "open-ai-key", null);
     }
 

@@ -189,7 +189,7 @@ class PinnedToolSearchToolCallingAdvisorTest {
 
                 return Map.of("searchProjects", toolCallback("searchProjects"));
             },
-            () -> {});
+            List::of, environment -> true);
 
         assertThat(catalogResolutions).hasValue(0);
 
@@ -218,7 +218,8 @@ class PinnedToolSearchToolCallingAdvisorTest {
 
         PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = new PinnedToolSearchToolCallingAdvisor(
             toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID,
-            () -> Map.of("slack_sendMessage", wrappedCallback), () -> {});
+            () -> Map.of("slack_sendMessage", wrappedCallback), List::of,
+            environment -> true);
 
         UnaryOperator<ToolCallback> toolCallbackDecorator =
             toolCallback -> new AgUiFunctionToolCallback(toolCallback, mock(AgUiToolCallListener.class));
@@ -246,8 +247,8 @@ class PinnedToolSearchToolCallingAdvisorTest {
         AtomicInteger warmUps = new AtomicInteger();
 
         PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = new PinnedToolSearchToolCallingAdvisor(
-            toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, Map::of,
-            warmUps::incrementAndGet);
+            toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, Map::of, List::of,
+            environment -> warmUps.incrementAndGet() > 0);
 
         assertThat(warmUps).hasValue(0);
 
@@ -358,10 +359,66 @@ class PinnedToolSearchToolCallingAdvisorTest {
         ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) afterBeforeCall.prompt()
             .getOptions();
 
-        assertThat(toolNames(afterBeforeCall)).containsExactly("askUserQuestion");
+        assertThat(toolNames(afterBeforeCall)).containsExactly("askUserQuestion", "listComponents");
         assertThat(toolCallingChatOptions.getToolContext())
             .extractingByKey(RunCatalogToolCallingManager.RUN_CATALOG_TOOL_CALLBACKS_KEY)
             .isEqualTo(Map.of("listComponents", catalogTool));
+    }
+
+    @Test
+    void testCatalogToolsAreSentDirectlyWhenTheEnvironmentCannotSearchOnCallPath() {
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = createProductionSearchAdvisor();
+
+        ChatClientRequest request = createRequestWithEnvironment(
+            Environment.DEVELOPMENT.ordinal(), toolCallback("askUserQuestion"));
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoop(request, null);
+        ChatClientRequest afterBeforeCall = pinnedToolSearchToolCallingAdvisor.doBeforeCall(afterInitialize, null);
+
+        assertThat(toolNames(afterBeforeCall)).containsExactly("askUserQuestion", "listDataTables");
+        verifyNoInteractions(toolIndex);
+    }
+
+    @Test
+    void testCatalogToolsAreSentDirectlyWhenTheEnvironmentCannotSearchOnStreamPath() {
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = createProductionSearchAdvisor();
+
+        ChatClientRequest request = createRequestWithEnvironment(
+            Environment.DEVELOPMENT.ordinal(), toolCallback("askUserQuestion"));
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoopStream(request, null);
+        ChatClientRequest afterBeforeStream = pinnedToolSearchToolCallingAdvisor.doBeforeStream(afterInitialize, null);
+
+        assertThat(toolNames(afterBeforeStream)).containsExactly("askUserQuestion", "listDataTables");
+        verifyNoInteractions(toolIndex);
+    }
+
+    @Test
+    void testCatalogToolsAreNotSentDirectlyWhenTheEnvironmentCanSearch() {
+        when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
+
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor = createProductionSearchAdvisor();
+
+        ChatClientRequest request = createRequestWithEnvironment(
+            Environment.PRODUCTION.ordinal(), toolCallback("askUserQuestion"));
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoop(request, null);
+        ChatClientRequest afterBeforeCall = pinnedToolSearchToolCallingAdvisor.doBeforeCall(afterInitialize, null);
+
+        assertThat(toolNames(afterBeforeCall))
+            .contains("toolSearchTool", "askUserQuestion")
+            .doesNotContain("listDataTables", "slack_sendMessage");
+    }
+
+    private PinnedToolSearchToolCallingAdvisor createProductionSearchAdvisor() {
+        Map<String, ToolCallback> catalogToolCallbacks = new LinkedHashMap<>();
+
+        catalogToolCallbacks.put("listDataTables", toolCallback("listDataTables"));
+        catalogToolCallbacks.put("slack_sendMessage", toolCallback("slack_sendMessage"));
+
+        return new PinnedToolSearchToolCallingAdvisor(
+            toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, () -> catalogToolCallbacks,
+            () -> List.of("listDataTables"), environment -> environment == Environment.PRODUCTION);
     }
 
     private PinnedToolSearchToolCallingAdvisor createAdvisor(List<ToolCallback> catalogToolCallbacks) {
@@ -372,7 +429,8 @@ class PinnedToolSearchToolCallingAdvisorTest {
                 toolCallback -> toolCallback, (first, second) -> first, LinkedHashMap::new));
 
         return new PinnedToolSearchToolCallingAdvisor(
-            toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, () -> catalogToolCallbacksByName, () -> {});
+            toolCallingManager, toolIndex, 5, ChatMemory.CONVERSATION_ID, () -> catalogToolCallbacksByName,
+            () -> List.copyOf(catalogToolCallbacksByName.keySet()), environment -> true);
     }
 
     private static ChatClientRequest createRequest(ToolCallback... toolCallbacks) {

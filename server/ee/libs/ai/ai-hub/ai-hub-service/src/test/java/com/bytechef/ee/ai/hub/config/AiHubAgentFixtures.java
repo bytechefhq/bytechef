@@ -143,6 +143,7 @@ public final class AiHubAgentFixtures {
 
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
+    private boolean toolSearchAvailable;
 
     @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
@@ -181,6 +182,12 @@ public final class AiHubAgentFixtures {
 
     public static AiHubAgentFixtures withBuildWorkflow() {
         return new AiHubAgentFixtures(Set.of("buildWorkflow", "importWorkflow"));
+    }
+
+    public AiHubAgentFixtures withToolSearch() {
+        toolSearchAvailable = true;
+
+        return this;
     }
 
     public AiHubSpringAIAgent askAgent() throws AGUIException {
@@ -295,8 +302,9 @@ public final class AiHubAgentFixtures {
     }
 
     @SuppressWarnings("unchecked")
-    private static ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchAdvisorProvider() {
-        return mock(ObjectProvider.class);
+    private ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchAdvisorProvider() {
+        return toolSearchAvailable ? availableProvider(mock(ToolSearchToolCallingAdvisor.class))
+            : mock(ObjectProvider.class);
     }
 
     private static ToolCallback stubToolCallback(String name) {
