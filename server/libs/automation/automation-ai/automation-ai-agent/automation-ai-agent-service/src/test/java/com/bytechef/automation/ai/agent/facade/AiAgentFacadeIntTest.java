@@ -30,8 +30,10 @@ import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentVersionDTO;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
+import com.bytechef.automation.ai.agent.event.AiAgentProjectPublishPreListener;
 import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.repository.AiAgentChannelRepository;
 import com.bytechef.automation.ai.agent.repository.AiAgentElementRepository;
@@ -95,6 +97,9 @@ class AiAgentFacadeIntTest {
 
     @Autowired
     private AiAgentFacade agentFacade;
+
+    @Autowired
+    private AiAgentProjectPublishPreListener aiAgentProjectPublishPreListener;
 
     @Autowired
     private ProjectOwnershipService projectOwnershipService;
@@ -781,6 +786,27 @@ class AiAgentFacadeIntTest {
             .hasMessage("Agent 'No Model' has no model selected.")
             .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                 .isEqualTo(AiAgentErrorType.MODEL_MISSING.getErrorKey()));
+    }
+
+    @Test
+    void testProjectPublishPreListenerPreparesAProjectWithAgents() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("No Model", null, workspaceId, null);
+
+        assertThatThrownBy(() -> aiAgentProjectPublishPreListener.onBeforePublishProject(agentDTO.projectId()))
+            .isInstanceOf(ConfigurationException.class)
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.MODEL_MISSING.getErrorKey()));
+    }
+
+    @Test
+    void testProjectPublishPreListenerSkipsAProjectWithoutAgents() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("No Model", null, workspaceId, null);
+
+        agentFacade.deleteAgent(agentDTO.agent()
+            .getId());
+
+        assertThatCode(() -> aiAgentProjectPublishPreListener.onBeforePublishProject(agentDTO.projectId()))
+            .doesNotThrowAnyException();
     }
 
     @Test
@@ -2039,6 +2065,52 @@ class AiAgentFacadeIntTest {
         assertThat(agentFacade.getAgentDeployments(workspaceId))
             .singleElement()
             .satisfies(agentDeploymentDTO -> assertThat(agentDeploymentDTO.workflows()).hasSize(1));
+    }
+
+    @Test
+    void testGetAgentDeploymentsListsEveryDeploymentInOneEnvironmentThatContainsTheAgent() {
+        AiAgent agent = createAgent();
+
+        long projectId = agentService.getProjectId(agent);
+
+        Project project = projectService.getProject(projectId);
+
+        Workflow userWorkflow = workflowService.create(
+            "{\"label\":\"Unrelated\",\"tasks\":[]}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        projectWorkflowService.addWorkflow(projectId, project.getLastProjectVersion(), userWorkflow.getId());
+
+        String agentWorkflowId = draftWorkflowId(agent);
+
+        long disabledAgentDeploymentId = deploy(projectId, agentWorkflowId, true, false);
+        long enabledAgentDeploymentId = deploy(projectId, agentWorkflowId, true, true);
+
+        deploy(projectId, userWorkflow.getId(), true, true);
+
+        stubNonWebhookTriggerDefinitions();
+
+        assertThat(agentFacade.getAgentDeployments(workspaceId))
+            .extracting(AiAgentDeploymentDTO::id)
+            .containsExactly(disabledAgentDeploymentId, enabledAgentDeploymentId);
+    }
+
+    @Test
+    void testDeleteAgentIsRefusedWhenEnabledInASecondDeploymentOfTheSameEnvironment() {
+        AiAgent agent = createAgent();
+
+        long projectId = agentService.getProjectId(agent);
+
+        String agentWorkflowId = draftWorkflowId(agent);
+
+        deploy(projectId, agentWorkflowId, true, false);
+        deploy(projectId, agentWorkflowId, true, true);
+
+        assertThatThrownBy(() -> agentFacade.deleteAgent(agent.getId()))
+            .isInstanceOf(ConfigurationException.class)
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.AGENT_HAS_DEPLOYMENTS.getErrorKey()));
+
+        assertThat(agentRepository.findById(agent.getId())).isPresent();
     }
 
     private void stubNonWebhookTriggerDefinitions() {
