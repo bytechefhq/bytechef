@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="00000000000001" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="ai_agent"/>
+            </not>
+        </preConditions>
+
+        <createTable tableName="ai_agent">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(1024)"/>
+            <column name="instructions" type="TEXT"/>
+            <column name="workspace_id" type="BIGINT"/>
+            <column name="project_workflow_uuid" type="${uuid_type}">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_ai_agent_project_workflow_uuid"/>
+            </column>
+            <column name="uuid" type="${uuid_type}">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_ai_agent_uuid"/>
+            </column>
+            <column name="settings" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="ai_agent" columnNames="workspace_id, name"
+                             constraintName="uk_ai_agent_workspace_id_name"/>
+
+        <sql>
+            ALTER TABLE ai_agent
+            ADD CONSTRAINT ck_ai_agent_name_slug
+            CHECK (name ~ '^[a-z0-9_-]{1,64}$')
+        </sql>
+
+        <createTable tableName="ai_agent_channel">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="agent_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_ai_agent_channel_agent" references="ai_agent(id)" deleteCascade="true"/>
+            </column>
+            <column name="channel_type" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="node_name" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="position" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="parameters" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="connection_id" type="BIGINT"/>
+        </createTable>
+
+        <createTable tableName="ai_agent_element">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="agent_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_ai_agent_element_agent" references="ai_agent(id)" deleteCascade="true"/>
+            </column>
+            <column name="kind" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="node_name" type="VARCHAR(512)"/>
+            <column name="reference_id" type="BIGINT"/>
+            <column name="parameters" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="connection_id" type="BIGINT"/>
+            <column name="position" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="ai_agent_channel" columnNames="agent_id, node_name"
+                             constraintName="uk_ai_agent_channel_agent_id_node_name"/>
+
+        <addUniqueConstraint tableName="ai_agent_element" columnNames="agent_id, node_name"
+                             constraintName="uk_ai_agent_element_agent_id_node_name"/>
+
+        <createTable tableName="ai_agent_version">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="project_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_version" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_workflow_uuid" type="${uuid_type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="definition" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="ai_agent_version" columnNames="project_workflow_uuid, project_version"
+                             constraintName="uk_ai_agent_version_project_workflow_uuid_project_version"/>
+
+        <createIndex tableName="ai_agent_version" indexName="idx_ai_agent_version_project_id_project_version">
+            <column name="project_id"/>
+            <column name="project_version"/>
+        </createIndex>
+
+        <createIndex tableName="ai_agent_channel" indexName="idx_ai_agent_channel_agent_id">
+            <column name="agent_id"/>
+        </createIndex>
+
+        <createIndex tableName="ai_agent_element" indexName="idx_ai_agent_element_agent_id">
+            <column name="agent_id"/>
+        </createIndex>
+
+        <rollback>
+            <sql>ALTER TABLE ai_agent DROP CONSTRAINT IF EXISTS ck_ai_agent_name_slug;</sql>
+            <dropTable tableName="ai_agent_version"/>
+            <dropTable tableName="ai_agent_element"/>
+            <dropTable tableName="ai_agent_channel"/>
+            <dropTable tableName="ai_agent"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
