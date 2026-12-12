@@ -572,6 +572,25 @@ describe('CommandBarDialog', () => {
         expect(screen.getByText('Run workflow').closest('[cmdk-item]')).toHaveTextContent('⌘ ↵');
     });
 
+    it('shortens the subtitle before the title, and neither pushes the shortcut out', () => {
+        registerCommands([
+            {
+                actions: [{to: '/copy', type: 'navigate'}],
+                id: 'copy',
+                shortcut: {chords: ['d']},
+                subtitle: 'A long node description',
+                title: 'Copy node',
+            },
+        ]);
+
+        renderDialog();
+
+        expect(screen.getByText('A long node description')).toHaveClass('min-w-0', 'shrink-99999', 'truncate');
+        expect(screen.getByText('Copy node')).toHaveClass('min-w-0', 'truncate');
+        expect(screen.getByText('Copy node')).not.toHaveClass('shrink-0');
+        expect(screen.getByText('D')).toHaveClass('shrink-0');
+    });
+
     it('shows no shortcut for a command without one', () => {
         registerCommands([{actions: [{to: '/run', type: 'navigate'}], id: 'run', title: 'Run workflow'}]);
 
