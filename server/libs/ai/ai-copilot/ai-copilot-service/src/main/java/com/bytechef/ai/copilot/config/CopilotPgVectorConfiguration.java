@@ -25,6 +25,7 @@ import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.BatchingStrategy;
@@ -152,8 +153,12 @@ public class CopilotPgVectorConfiguration {
 
         Provider provider = queryEmbeddingProvider(applicationProperties.getAi());
 
-        return environment -> aiProviderFacade.fetchUserCredentials(provider.getKey(), environment)
-            .isPresent();
+        return environment -> {
+            Optional<CopilotQueryEmbeddingModel.Credentials> credentials = CopilotQueryEmbeddingModel.fetchCredentials(
+                aiProviderFacade, provider, environment);
+
+            return credentials.isPresent();
+        };
     }
 
     @Bean(defaultCandidate = false)
@@ -168,14 +173,14 @@ public class CopilotPgVectorConfiguration {
         if (provider == Provider.OLLAMA) {
             return new CopilotQueryEmbeddingModel(
                 aiProviderFacade, provider,
-                userCredentials -> ollamaEmbeddingModel(ai, userCredentials.apiKey(), userCredentials.url()),
+                credentials -> ollamaEmbeddingModel(ai, credentials.apiKey(), credentials.url()),
                 properties.getDimensions());
         }
 
         String model = openAiEmbeddingModelName(ai);
 
         return new CopilotQueryEmbeddingModel(
-            aiProviderFacade, provider, userCredentials -> openAiEmbeddingModel(userCredentials.apiKey(), model),
+            aiProviderFacade, provider, credentials -> openAiEmbeddingModel(credentials.apiKey(), model),
             properties.getDimensions());
     }
 
