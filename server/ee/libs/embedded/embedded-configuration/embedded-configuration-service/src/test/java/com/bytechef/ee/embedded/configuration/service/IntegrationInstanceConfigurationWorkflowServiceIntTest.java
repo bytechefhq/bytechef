@@ -113,6 +113,22 @@ class IntegrationInstanceConfigurationWorkflowServiceIntTest {
         assertThat(integrationInstanceConfigurationWorkflowConnection.getWorkflowNodeName()).isEqualTo("airtable_1");
     }
 
+    @Test
+    void testIsIntegrationInstanceWorkflowEnabledReturnsFalseForAWorkflowMissingFromTheConfiguration() {
+        long integrationInstanceConfigurationId = createConfiguration();
+
+        createWorkflow(integrationInstanceConfigurationId, "workflow-1", List.of());
+
+        assertThat(
+            integrationInstanceConfigurationWorkflowService.isIntegrationInstanceWorkflowEnabled(
+                integrationInstanceConfigurationId, "workflow-1"))
+                    .isTrue();
+        assertThat(
+            integrationInstanceConfigurationWorkflowService.isIntegrationInstanceWorkflowEnabled(
+                integrationInstanceConfigurationId, "workflow-2"))
+                    .isFalse();
+    }
+
     private long createConfiguration() {
         Integration integration = new Integration();
 

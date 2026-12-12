@@ -156,10 +156,12 @@ public class IntegrationInstanceConfigurationWorkflowServiceImpl
     @Override
     @Transactional(readOnly = true)
     public boolean isIntegrationInstanceWorkflowEnabled(long integrationInstanceConfigurationId, String workflowId) {
-        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
-            getIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationId, workflowId);
+        Assert.notNull(workflowId, "'workflowId' must not be null");
 
-        return integrationInstanceConfigurationWorkflow.isEnabled();
+        return integrationInstanceConfigurationWorkflowRepository
+            .findByIntegrationInstanceConfigurationIdAndWorkflowId(integrationInstanceConfigurationId, workflowId)
+            .map(IntegrationInstanceConfigurationWorkflow::isEnabled)
+            .orElse(false);
     }
 
     @Override
