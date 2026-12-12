@@ -1,7 +1,6 @@
 import {Input} from '@/components/Input/Input';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useMemo} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -22,10 +21,6 @@ const WorkflowNodesSidebar = ({
         data.componentDefinitions
     );
 
-    const getFeatureFlag = useFeatureFlagsStore();
-
-    const ff_797 = getFeatureFlag('ff-797');
-
     const knowledgeBaseEnabled = useApplicationInfoStore((state) => state.ai.knowledgeBase.enabled);
 
     const filteredActionComponentDefinitions = useMemo(() => {
@@ -35,14 +30,10 @@ const WorkflowNodesSidebar = ({
 
         const actionComponents = componentsWithActions
             .filter(({actionsCount}) => actionsCount && actionsCount > 0)
-            .filter(
-                ({name}) =>
-                    ((!ff_797 && name !== 'dataStream') || ff_797) &&
-                    ((!knowledgeBaseEnabled && name !== 'knowledgeBase') || knowledgeBaseEnabled)
-            );
+            .filter(({name}) => (!knowledgeBaseEnabled && name !== 'knowledgeBase') || knowledgeBaseEnabled);
 
         return actionComponents;
-    }, [componentsWithActions, ff_797, knowledgeBaseEnabled]);
+    }, [componentsWithActions, knowledgeBaseEnabled]);
 
     const filteredTaskDispatcherDefinitions = useMemo(
         () =>

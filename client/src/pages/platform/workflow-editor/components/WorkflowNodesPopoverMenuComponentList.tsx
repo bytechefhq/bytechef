@@ -5,7 +5,6 @@ import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWor
 import {TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {ComponentDefinitionWithActionsProps} from '@/shared/queries/platform/componentDefinitionsGraphQL.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {ClickedDefinitionType, NodeDataType, UpdateWorkflowMutationType} from '@/shared/types';
 import {Node} from '@xyflow/react';
 import {memo, useMemo} from 'react';
@@ -70,10 +69,6 @@ const WorkflowNodesPopoverMenuComponentList = memo(
         const {componentsWithActions, filter, isSearchFetching, setFilter, trimmedFilter} =
             useFilteredComponentDefinitions(componentDefinitions);
 
-        const getFeatureFlag = useFeatureFlagsStore();
-
-        const ff_797 = getFeatureFlag('ff-797');
-
         const knowledgeBaseEnabled = useApplicationInfoStore((state) => state.ai.knowledgeBase.enabled);
 
         const filteredActionComponentDefinitions = useMemo(() => {
@@ -83,11 +78,7 @@ const WorkflowNodesPopoverMenuComponentList = memo(
 
             let actionComponents = componentsWithActions
                 .filter(({actionsCount}) => actionsCount && actionsCount > 0)
-                .filter(
-                    ({name}) =>
-                        ((!ff_797 && name !== 'dataStream') || ff_797) &&
-                        ((!knowledgeBaseEnabled && name !== 'knowledgeBase') || knowledgeBaseEnabled)
-                );
+                .filter(({name}) => (!knowledgeBaseEnabled && name !== 'knowledgeBase') || knowledgeBaseEnabled);
 
             if (clusterElementType) {
                 actionComponents = actionComponents.filter((component) =>
@@ -96,7 +87,7 @@ const WorkflowNodesPopoverMenuComponentList = memo(
             }
 
             return actionComponents;
-        }, [componentsWithActions, clusterElementType, ff_797, knowledgeBaseEnabled]);
+        }, [componentsWithActions, clusterElementType, knowledgeBaseEnabled]);
 
         const filteredTaskDispatcherDefinitions = useMemo(
             () =>
