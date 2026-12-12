@@ -40,6 +40,8 @@ import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables.PendingWebhookEnable;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.domain.TriggerState;
 import com.bytechef.platform.workflow.execution.repository.TriggerStateRepository;
@@ -70,6 +72,9 @@ class TriggerLifecycleFacadeIntTest {
 
     @Autowired
     private CacheManager cacheManager;
+
+    @MockitoBean
+    private JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
 
     @MockitoBean
     private TriggerDefinitionFacade triggerDefinitionFacade;
@@ -106,7 +111,7 @@ class TriggerLifecycleFacadeIntTest {
 
         verify(triggerDefinitionFacade).executeWebhookDisable(
             "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(),
-            Map.of("webhookId", "hook-1"), 7L);
+            Map.of("webhookId", "hook-1"), 7L, 1L);
 
         assertThat(triggerStateRepository.count()).isZero();
     }
@@ -131,7 +136,7 @@ class TriggerLifecycleFacadeIntTest {
 
         verify(triggerDefinitionFacade).executeWebhookDisable(
             "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(),
-            Map.of("webhookId", "hook-1"), 7L);
+            Map.of("webhookId", "hook-1"), 7L, 1L);
         verify(triggerScheduler).cancelDynamicWebhookTriggerRefresh(WORKFLOW_EXECUTION_ID.toString());
 
         assertThat(triggerStateFacade.fetchValue(WORKFLOW_EXECUTION_ID)).isEmpty();
@@ -167,7 +172,7 @@ class TriggerLifecycleFacadeIntTest {
         assertThatThrownBy(this::executeTriggerEnable).isSameAs(saveFailure);
 
         verify(triggerDefinitionFacade).executeWebhookDisable(
-            "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(), Map.of(), 7L);
+            "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(), Map.of(), 7L, 1L);
     }
 
     @Test
@@ -199,7 +204,8 @@ class TriggerLifecycleFacadeIntTest {
 
         doThrow(disableFailure)
             .when(triggerDefinitionFacade)
-            .executeWebhookDisable(anyString(), anyInt(), anyString(), anyMap(), anyString(), anyMap(), any());
+            .executeWebhookDisable(
+                anyString(), anyInt(), anyString(), anyMap(), anyString(), anyMap(), any(), anyLong());
 
         assertThatThrownBy(this::executeTriggerEnable)
             .isSameAs(saveFailure)
@@ -232,12 +238,18 @@ class TriggerLifecycleFacadeIntTest {
 
         mockTriggerDefinition(TriggerType.DYNAMIC_WEBHOOK);
 
+        JobPrincipalAccessor jobPrincipalAccessor = mock(JobPrincipalAccessor.class);
+
+        when(jobPrincipalAccessor.getEnvironmentId(1L)).thenReturn(2L);
+        when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.EMBEDDED))
+            .thenReturn(jobPrincipalAccessor);
+
         triggerLifecycleFacade.executeTriggerDisable(
             "workflow-1", WORKFLOW_EXECUTION_ID, WORKFLOW_NODE_TYPE, Map.of("channel", "#ops"), 7L);
 
         verify(triggerDefinitionFacade).executeWebhookDisable(
             "slack", 1, "newMessage", Map.of("channel", "#ops"), WORKFLOW_EXECUTION_ID.toString(),
-            Map.of("webhookId", "hook-1"), 7L);
+            Map.of("webhookId", "hook-1"), 7L, 2L);
         verify(triggerScheduler).cancelDynamicWebhookTriggerRefresh(WORKFLOW_EXECUTION_ID.toString());
 
         assertThat(triggerStateRepository.count()).isZero();

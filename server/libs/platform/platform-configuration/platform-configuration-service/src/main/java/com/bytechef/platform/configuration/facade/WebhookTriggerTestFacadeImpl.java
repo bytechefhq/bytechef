@@ -143,7 +143,7 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
         return triggerDefinitionFacade.executeWebhookValidate(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
             getTriggerParameters(workflowId, workflowTrigger, environmentId), webhookRequest,
-            getConnectionId(workflowId, workflowTrigger, environmentId));
+            getConnectionId(workflowId, workflowTrigger, environmentId), environmentId, workflowExecutionId.getType());
     }
 
     @Override
@@ -164,7 +164,7 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
         return triggerDefinitionFacade.executeWebhookValidateOnEnable(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
             getTriggerParameters(workflowId, workflowTrigger, environmentId), webhookRequest,
-            getConnectionId(workflowId, workflowTrigger, environmentId));
+            getConnectionId(workflowId, workflowTrigger, environmentId), environmentId, workflowExecutionId.getType());
     }
 
     private @Nullable Long getConnectionId(String workflowId, WorkflowTrigger workflowTrigger, long environmentId) {
@@ -212,7 +212,8 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
             }
         } else {
             try {
-                executeTriggerDisable(workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId);
+                executeTriggerDisable(
+                    workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId, environmentId);
             } catch (Exception e) {
                 if (log.isTraceEnabled()) {
                     log.trace("Failed to disable trigger for workflowId={}, type={}", workflowId, type, e);
@@ -227,7 +228,7 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
 
     private void executeTriggerDisable(
         WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
-        Map<String, ?> triggerParameters, Long connectionId) {
+        Map<String, ?> triggerParameters, Long connectionId, long environmentId) {
 
         TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
             triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
@@ -240,12 +241,13 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
                 triggerDefinitionFacade.executeWebhookDisable(
                     triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                     triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                    cache.get(workflowExecutionId.toString(), (Callable<Map<String, ?>>) Map::of), connectionId);
+                    cache.get(workflowExecutionId.toString(), (Callable<Map<String, ?>>) Map::of), connectionId,
+                    environmentId);
             }
             case LISTENER -> triggerDefinitionFacade.executeListenerDisable(
                 triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                 triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                connectionId);
+                connectionId, environmentId);
             default -> {
             }
         }
@@ -282,7 +284,7 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
             case LISTENER -> triggerDefinitionFacade.executeListenerEnable(
                 triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                 triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                connectionId);
+                connectionId, environmentId);
             default -> {
             }
         }

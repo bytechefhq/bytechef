@@ -148,7 +148,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             }
 
             return clusterElementDefinitionService.executeTool(
-                componentName, componentVersion, clusterElementName, toolParameters, componentConnection,
+                componentName, componentVersion, clusterElementName, toolParameters, componentConnection, null, null,
                 context.isEditorEnvironment());
         };
     }
@@ -181,7 +181,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
 
             return clusterElementDefinitionService.executeTool(
                 componentName, componentVersion, clusterElementName, toolParameters, extensions, componentConnections,
-                context.isEditorEnvironment());
+                null, null, context.isEditorEnvironment());
         };
     }
 

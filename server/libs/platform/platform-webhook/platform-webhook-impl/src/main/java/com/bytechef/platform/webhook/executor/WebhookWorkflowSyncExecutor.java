@@ -146,7 +146,8 @@ public class WebhookWorkflowSyncExecutor {
         return triggerDefinitionFacade.executeWebhookValidate(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
             triggerExecution.getParameters(), webhookRequest,
-            CollectionUtils.findFirstOrElse(connectionIdMap.values(), null));
+            CollectionUtils.findFirstOrElse(connectionIdMap.values(), null), getEnvironmentId(workflowExecutionId),
+            workflowExecutionId.getType());
     }
 
     public WebhookValidateResponse validateOnEnable(
@@ -161,16 +162,18 @@ public class WebhookWorkflowSyncExecutor {
         return triggerDefinitionFacade.executeWebhookValidateOnEnable(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
             triggerExecution.getParameters(), webhookRequest,
-            CollectionUtils.findFirstOrElse(connectIdMap.values(), null));
+            CollectionUtils.findFirstOrElse(connectIdMap.values(), null), getEnvironmentId(workflowExecutionId),
+            workflowExecutionId.getType());
     }
 
     public WebhookValidateResponse validateOnEnable(
-        PendingWebhookEnable pendingWebhookEnable, WebhookRequest webhookRequest) {
+        WorkflowExecutionId workflowExecutionId, PendingWebhookEnable pendingWebhookEnable,
+        WebhookRequest webhookRequest) {
 
         return triggerDefinitionFacade.executeWebhookValidateOnEnable(
             pendingWebhookEnable.componentName(), pendingWebhookEnable.componentVersion(),
             pendingWebhookEnable.triggerName(), pendingWebhookEnable.triggerParameters(), webhookRequest,
-            pendingWebhookEnable.connectionId());
+            pendingWebhookEnable.connectionId(), getEnvironmentId(workflowExecutionId), workflowExecutionId.getType());
     }
 
     private WorkflowNodeType getComponentOperation(WorkflowExecutionId workflowExecutionId, String workflowId) {
@@ -179,6 +182,13 @@ public class WebhookWorkflowSyncExecutor {
         WorkflowTrigger workflowTrigger = WorkflowTrigger.of(workflowExecutionId.getTriggerName(), workflow);
 
         return WorkflowNodeType.ofType(workflowTrigger.getType());
+    }
+
+    private long getEnvironmentId(WorkflowExecutionId workflowExecutionId) {
+        JobPrincipalAccessor jobPrincipalAccessor =
+            jobPrincipalAccessorRegistry.getJobPrincipalAccessor(workflowExecutionId.getType());
+
+        return jobPrincipalAccessor.getEnvironmentId(workflowExecutionId.getJobPrincipalId());
     }
 
     private Map<String, ?> getInputMap(WorkflowExecutionId workflowExecutionId) {

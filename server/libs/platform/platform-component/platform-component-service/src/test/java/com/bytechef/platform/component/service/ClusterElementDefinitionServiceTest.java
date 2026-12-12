@@ -65,6 +65,7 @@ import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderF
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.ValueProperty;
+import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -330,7 +331,8 @@ class ClusterElementDefinitionServiceTest {
         ClusterElementContext clusterElementContext = mock(ClusterElementContext.class);
 
         when(contextFactory.createClusterElementContext(
-            eq(COMPONENT_NAME), eq(COMPONENT_VERSION), eq(clusterElementName), isNull(), anyBoolean()))
+            eq(COMPONENT_NAME), eq(COMPONENT_VERSION), eq(clusterElementName), isNull(), eq(4L),
+            eq(PlatformType.EMBEDDED), anyBoolean()))
                 .thenReturn(clusterElementContext);
 
         Map<String, ?> inputParameters = Map.of("userPrompt", "hi");
@@ -339,7 +341,8 @@ class ClusterElementDefinitionServiceTest {
 
         Object result = clusterElementDefinitionService.executeTool(
             COMPONENT_NAME, COMPONENT_VERSION, clusterElementName, inputParameters, extensions, componentConnections,
-            true);
+            4L,
+            PlatformType.EMBEDDED, true);
 
         assertSame(expectedResult, result);
 
@@ -522,7 +525,7 @@ class ClusterElementDefinitionServiceTest {
         mockToolCallbackProviderFunction(toolCallbackProvider);
 
         clusterElementDefinitionService.executeTool(
-            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, true);
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, null, null, true);
 
         assertEquals(List.of("definitionsRead", "closed"), toolCallbackProvider.events);
     }
@@ -534,7 +537,7 @@ class ClusterElementDefinitionServiceTest {
         mockToolCallbackProviderFunction(toolCallbackProvider);
 
         Object result = clusterElementDefinitionService.executeTool(
-            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, true);
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, null, null, true);
 
         assertEquals(
             List.of(Map.of("name", "notion-search", "description", "Searches", "inputSchema", "{}")), result);
@@ -548,7 +551,7 @@ class ClusterElementDefinitionServiceTest {
         mockToolCallbackProviderFunction(toolCallbackProvider);
 
         Object result = clusterElementDefinitionService.executeTool(
-            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, true);
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, null, null, true);
 
         assertEquals(
             List.of(Map.of("name", "notion-search", "description", "Searches", "inputSchema", "{}")), result);

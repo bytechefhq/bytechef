@@ -196,7 +196,8 @@ class WebhookTriggerTestFacadeIntTest {
         webhookTriggerTestFacade.validateOnEnable(workflowExecutionId, webhookRequest, ENVIRONMENT_ID);
 
         verify(triggerDefinitionFacade).executeWebhookValidateOnEnable(
-            eq("webhook"), eq(1), eq("autoRespondWithHTTP200"), anyMap(), eq(webhookRequest), eq(CONNECTION_ID));
+            eq("webhook"), eq(1), eq("autoRespondWithHTTP200"), anyMap(), eq(webhookRequest), eq(CONNECTION_ID),
+            eq(ENVIRONMENT_ID), eq(PlatformType.AUTOMATION));
 
         assertThat(webhookTriggerTestFacade.isWorkflowEnabled(workflowExecutionId)).isTrue();
     }
@@ -212,7 +213,8 @@ class WebhookTriggerTestFacadeIntTest {
         WebhookValidateResponse badRequestResponse = WebhookValidateResponse.badRequest();
 
         when(triggerDefinitionFacade.executeWebhookValidate(
-            eq("webhook"), eq(1), eq("autoRespondWithHTTP200"), anyMap(), eq(webhookRequest), eq(CONNECTION_ID)))
+            eq("webhook"), eq(1), eq("autoRespondWithHTTP200"), anyMap(), eq(webhookRequest), eq(CONNECTION_ID),
+            eq(ENVIRONMENT_ID), eq(PlatformType.AUTOMATION)))
                 .thenReturn(badRequestResponse);
 
         assertThat(webhookTriggerTestFacade.validate(workflowExecutionId, webhookRequest, ENVIRONMENT_ID))

@@ -157,7 +157,8 @@ public class ToolFacadeImpl implements ToolFacade {
             .integrationInstanceId(connectedUserConnection.integrationInstanceId());
 
         Supplier<Object> execution = () -> clusterElementDefinitionFacade.executeTool(
-            result.componentName(), result.clusterElementName(), parameters, connectionId);
+            result.componentName(), result.clusterElementName(), parameters, connectionId, environment.ordinal(),
+            PlatformType.EMBEDDED);
 
         if (connectionId == null && isConnectionRequired(result.componentName())) {
             externalInvocationRecorder.record(

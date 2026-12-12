@@ -582,7 +582,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
                     ToolParameterDefaultsUtils.mergeParameters(
                         ToolParameterDefaultsUtils.removeClearedDefaults(propertyDefaults, parameters),
                         MapUtils.concat(request, resolvedParameters)),
-                    connectionId));
+                    connectionId, mcpServer.getEnvironmentId(), PlatformType.AUTOMATION));
         };
     }
 

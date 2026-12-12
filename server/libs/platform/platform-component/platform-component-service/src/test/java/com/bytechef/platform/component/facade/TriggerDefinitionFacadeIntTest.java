@@ -27,6 +27,7 @@ import com.bytechef.platform.component.config.ComponentRegistryConfigurationShar
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +45,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 @ComponentRegistryConfigurationSharedMocks
 class TriggerDefinitionFacadeIntTest {
 
-    private static final String WORKFLOW_EXECUTION_ID = "workflowExecutionId";
+    private static final String WORKFLOW_EXECUTION_ID = String.valueOf(
+        WorkflowExecutionId.of(PlatformType.AUTOMATION, 1L, "workflowUuid", "newEvent"));
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -73,7 +75,7 @@ class TriggerDefinitionFacadeIntTest {
     void testPerformDynamicWebhookDisable() {
         triggerDefinitionFacade.executeWebhookDisable(
             COMPONENT_NAME, 1, "newEvent", Map.of(), WORKFLOW_EXECUTION_ID, Map.of("subscription", "sub1"),
-            connection.getId());
+            connection.getId(), 0L);
 
         assertThat(facadeTestComponentHandler.getInvocations()).containsExactly("webhookDisable:sub1@C1");
     }
@@ -93,7 +95,8 @@ class TriggerDefinitionFacadeIntTest {
     @Test
     void testPerformDynamicWebhookRefresh() {
         WebhookEnableOutput webhookEnableOutput = triggerDefinitionFacade.executeDynamicWebhookRefresh(
-            COMPONENT_NAME, 1, "newEvent", Map.of("subscription", "sub1"), connection.getId());
+            COMPONENT_NAME, 1, "newEvent", Map.of("subscription", "sub1"), connection.getId(), WORKFLOW_EXECUTION_ID,
+            0L);
 
         Map<String, Object> parameters = Map.copyOf(webhookEnableOutput.parameters());
 
@@ -103,7 +106,7 @@ class TriggerDefinitionFacadeIntTest {
     @Test
     void testPerformListenerDisable() {
         triggerDefinitionFacade.executeListenerDisable(
-            COMPONENT_NAME, 1, "listen", Map.of(), WORKFLOW_EXECUTION_ID, connection.getId());
+            COMPONENT_NAME, 1, "listen", Map.of(), WORKFLOW_EXECUTION_ID, connection.getId(), 0L);
 
         assertThat(facadeTestComponentHandler.getInvocations())
             .containsExactly("listenerDisable:" + WORKFLOW_EXECUTION_ID + "@C1");
@@ -112,7 +115,7 @@ class TriggerDefinitionFacadeIntTest {
     @Test
     void testPerformListenerEnable() {
         triggerDefinitionFacade.executeListenerEnable(
-            COMPONENT_NAME, 1, "listen", Map.of(), WORKFLOW_EXECUTION_ID, connection.getId());
+            COMPONENT_NAME, 1, "listen", Map.of(), WORKFLOW_EXECUTION_ID, connection.getId(), 0L);
 
         assertThat(facadeTestComponentHandler.getInvocations())
             .containsExactly("listenerEnable:" + WORKFLOW_EXECUTION_ID + "@C1");
@@ -121,7 +124,7 @@ class TriggerDefinitionFacadeIntTest {
     @Test
     void testPerformListenerEnableWithoutConnection() {
         triggerDefinitionFacade.executeListenerEnable(
-            COMPONENT_NAME, 1, "listen", Map.of(), WORKFLOW_EXECUTION_ID, null);
+            COMPONENT_NAME, 1, "listen", Map.of(), WORKFLOW_EXECUTION_ID, null, 0L);
 
         assertThat(facadeTestComponentHandler.getInvocations())
             .containsExactly("listenerEnable:" + WORKFLOW_EXECUTION_ID + "@none");

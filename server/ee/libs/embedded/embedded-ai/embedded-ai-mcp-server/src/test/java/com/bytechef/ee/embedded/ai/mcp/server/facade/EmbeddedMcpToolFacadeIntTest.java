@@ -324,16 +324,18 @@ class EmbeddedMcpToolFacadeIntTest {
             .getMcpServer(anyLong());
         when(componentDefinitionService.getComponentDefinition("httpClient", 1))
             .thenReturn(mock(ComponentDefinition.class));
-        when(clusterElementDefinitionFacade.executeTool(eq("httpClient"), eq(1), eq("post"), any(), isNull()))
-            .thenAnswer(invocation -> {
-                executedSkippingChecks[0] = AutomationAuthorizationContext.isSkipChecks();
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenAnswer(invocation -> {
+                    executedSkippingChecks[0] = AutomationAuthorizationContext.isSkipChecks();
 
-                return Map.of("ok", true);
-            });
+                    return Map.of("ok", true);
+                });
 
         functionToolCallback.call("{}");
 
-        verify(clusterElementDefinitionFacade).executeTool(eq("httpClient"), eq(1), eq("post"), any(), isNull());
+        verify(clusterElementDefinitionFacade).executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED));
 
         assertThat(executedSkippingChecks[0]).isFalse();
         assertThat(AutomationAuthorizationContext.isSkipChecks()).isFalse();
@@ -353,7 +355,8 @@ class EmbeddedMcpToolFacadeIntTest {
             .hasStackTraceContaining("The httpClient tool requires a connected user");
 
         verify(jwtTokenService, never()).generateJwtToken(any(), anyLong(), anyInt(), any());
-        verify(clusterElementDefinitionFacade, never()).executeTool(any(), anyInt(), any(), any(), any());
+        verify(clusterElementDefinitionFacade, never()).executeTool(
+            any(), anyInt(), any(), any(), any(), anyLong(), any());
 
         assertThat(getExternalInvocationEvents()).isEmpty();
     }
@@ -365,12 +368,14 @@ class EmbeddedMcpToolFacadeIntTest {
 
         when(componentDefinitionService.getComponentDefinition("httpClient", 1))
             .thenReturn(mock(ComponentDefinition.class));
-        when(clusterElementDefinitionFacade.executeTool(eq("httpClient"), eq(1), eq("post"), any(), isNull()))
-            .thenReturn(Map.of("ok", true));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenReturn(Map.of("ok", true));
 
         functionToolCallback.call("{}");
 
-        verify(clusterElementDefinitionFacade).executeTool(eq("httpClient"), eq(1), eq("post"), any(), isNull());
+        verify(clusterElementDefinitionFacade).executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED));
     }
 
     @Test
@@ -803,13 +808,14 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(functionToolCallback).isNotNull();
 
-        when(clusterElementDefinitionFacade.executeTool(eq("httpClient"), eq(1), eq("post"), any(), any()))
-            .thenReturn(Map.of("ok", true));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), any(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenReturn(Map.of("ok", true));
 
         functionToolCallback.call("{}");
 
         verify(clusterElementDefinitionFacade).executeTool(
-            eq("httpClient"), eq(1), eq("post"), any(), eq(ownConnectionId));
+            eq("httpClient"), eq(1), eq("post"), any(), eq(ownConnectionId), anyLong(), eq(PlatformType.EMBEDDED));
     }
 
     @Test
@@ -840,7 +846,8 @@ class EmbeddedMcpToolFacadeIntTest {
 
         verify(jwtTokenService).generateJwtToken(
             eq(CONNECTED_EXTERNAL_USER_ID), eq(boundIntegrationId), anyInt(), any());
-        verify(clusterElementDefinitionFacade, never()).executeTool(any(), anyInt(), any(), any(), any());
+        verify(clusterElementDefinitionFacade, never()).executeTool(
+            any(), anyInt(), any(), any(), any(), anyLong(), any());
     }
 
     @Test
@@ -949,8 +956,9 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(functionToolCallback).isNotNull();
 
-        when(clusterElementDefinitionFacade.executeTool(eq("httpClient"), eq(1), eq("post"), any(), any()))
-            .thenReturn(Map.of("ok", true));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), any(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenReturn(Map.of("ok", true));
 
         functionToolCallback.call("{}");
 
@@ -981,8 +989,9 @@ class EmbeddedMcpToolFacadeIntTest {
 
         when(componentDefinitionService.getComponentDefinition("httpClient", 1))
             .thenReturn(mock(ComponentDefinition.class));
-        when(clusterElementDefinitionFacade.executeTool(eq("httpClient"), eq(1), eq("post"), any(), isNull()))
-            .thenThrow(new IllegalArgumentException("Bad request"));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenThrow(new IllegalArgumentException("Bad request"));
 
         assertThatThrownBy(() -> functionToolCallback.call("{}"))
             .hasStackTraceContaining("Bad request");
@@ -1142,7 +1151,8 @@ class EmbeddedMcpToolFacadeIntTest {
         ArgumentCaptor<Map<String, Object>> parametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
 
         verify(clusterElementDefinitionFacade).executeTool(
-            eq("httpClient"), eq(1), eq("post"), parametersArgumentCaptor.capture(), isNull());
+            eq("httpClient"), eq(1), eq("post"), parametersArgumentCaptor.capture(), isNull(), anyLong(),
+            eq(PlatformType.EMBEDDED));
 
         return parametersArgumentCaptor.getValue();
     }

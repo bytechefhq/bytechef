@@ -47,6 +47,11 @@ public interface ContextFactory {
         @Nullable ComponentConnection componentConnection, boolean editorEnvironment,
         ClusterElementResolverFunction clusterElementResolverFunction);
 
+    ClusterElementContext createClusterElementContext(
+        String componentName, int componentVersion, String clusterElementName,
+        @Nullable ComponentConnection componentConnection, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment);
+
     TriggerContext createTriggerContext(
         String componentName, int componentVersion, String triggerName, @Nullable Long jobPrincipalId,
         @Nullable String workflowUuid, @Nullable ComponentConnection componentConnection, @Nullable Long environmentId,

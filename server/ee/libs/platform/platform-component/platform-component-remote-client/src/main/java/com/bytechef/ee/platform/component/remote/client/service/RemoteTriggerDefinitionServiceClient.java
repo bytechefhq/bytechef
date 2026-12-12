@@ -49,7 +49,8 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
     @Override
     public void executeWebhookDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Map<String, ?> outputParameters, ComponentConnection componentConnection) {
+        String workflowExecutionId, Map<String, ?> outputParameters, ComponentConnection componentConnection,
+        long environmentId) {
 
         throw new UnsupportedOperationException();
     }
@@ -74,7 +75,7 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
     @Override
     public WebhookEnableOutput executeDynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName, ComponentConnection componentConnection,
-        Map<String, ?> outputParameters) {
+        Map<String, ?> outputParameters, String workflowExecutionId, long environmentId) {
 
         throw new UnsupportedOperationException();
     }
@@ -82,7 +83,7 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
     @Override
     public void executeListenerDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, ComponentConnection componentConnection) {
+        String workflowExecutionId, ComponentConnection componentConnection, long environmentId) {
 
         throw new UnsupportedOperationException();
     }
@@ -90,7 +91,7 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
     @Override
     public void executeListenerEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, ComponentConnection componentConnection) {
+        String workflowExecutionId, ComponentConnection componentConnection, long environmentId) {
 
         throw new UnsupportedOperationException();
     }
@@ -122,7 +123,8 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
     @Override
     public WebhookValidateResponse executeWebhookValidate(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, ComponentConnection componentConnection) {
+        WebhookRequest webhookRequest, ComponentConnection componentConnection, Long environmentId,
+        PlatformType type) {
 
         throw new UnsupportedOperationException();
     }
@@ -130,7 +132,8 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
     @Override
     public WebhookValidateResponse executeWebhookValidateOnEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, ComponentConnection componentConnection) {
+        WebhookRequest webhookRequest, ComponentConnection componentConnection, Long environmentId,
+        PlatformType type) {
 
         throw new UnsupportedOperationException();
     }

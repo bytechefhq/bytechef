@@ -26,6 +26,8 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +44,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
     private static final Logger log = LoggerFactory.getLogger(TriggerLifecycleFacadeImpl.class);
 
+    private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final PendingWebhookEnables pendingWebhookEnables;
     private final TriggerScheduler triggerScheduler;
     private final TriggerDefinitionFacade triggerDefinitionFacade;
@@ -50,9 +53,11 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
     @SuppressFBWarnings("EI")
     public TriggerLifecycleFacadeImpl(
-        CacheManager cacheManager, TriggerScheduler triggerScheduler, TriggerDefinitionFacade triggerDefinitionFacade,
+        CacheManager cacheManager, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
+        TriggerScheduler triggerScheduler, TriggerDefinitionFacade triggerDefinitionFacade,
         TriggerDefinitionService triggerDefinitionService, TriggerStateFacade triggerStateFacade) {
 
+        this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
         this.pendingWebhookEnables = new PendingWebhookEnables(cacheManager);
         this.triggerScheduler = triggerScheduler;
         this.triggerDefinitionFacade = triggerDefinitionFacade;
@@ -81,7 +86,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
                     triggerDefinitionFacade.executeWebhookDisable(
                         triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                         triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                        parameters, connectionId);
+                        parameters, connectionId, getEnvironmentId(workflowExecutionId));
 
                     triggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString());
                     triggerStateFacade.delete(workflowExecutionId);
@@ -89,7 +94,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
                 case LISTENER -> triggerDefinitionFacade.executeListenerDisable(
                     triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                     triggerWorkflowNodeType.operation(), triggerParameters,
-                    workflowExecutionId.toString(), connectionId);
+                    workflowExecutionId.toString(), connectionId, getEnvironmentId(workflowExecutionId));
                 case POLLING -> triggerScheduler.cancelPollingTrigger(workflowExecutionId.toString());
                 default -> {
                 }
@@ -137,7 +142,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
                     } catch (RuntimeException exception) {
                         rollbackWebhookEnable(
                             triggerDefinition, workflowExecutionId, triggerWorkflowNodeType, triggerParameters,
-                            connectionId, output, stateSaved, exception);
+                            connectionId, environmentId, output, stateSaved, exception);
 
                         throw exception;
                     }
@@ -146,7 +151,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
             case LISTENER -> triggerDefinitionFacade.executeListenerEnable(
                 triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                 triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                connectionId);
+                connectionId, environmentId);
             case POLLING -> triggerScheduler.schedulePollingTrigger(workflowExecutionId);
             default -> {
             }
@@ -176,10 +181,17 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
         }
     }
 
+    private long getEnvironmentId(WorkflowExecutionId workflowExecutionId) {
+        JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(
+            workflowExecutionId.getType());
+
+        return jobPrincipalAccessor.getEnvironmentId(workflowExecutionId.getJobPrincipalId());
+    }
+
     private void rollbackWebhookEnable(
         TriggerDefinition triggerDefinition, WorkflowExecutionId workflowExecutionId,
         WorkflowNodeType triggerWorkflowNodeType, Map<String, ?> triggerParameters, Long connectionId,
-        WebhookEnableOutput output, boolean stateSaved, RuntimeException enableFailure) {
+        long environmentId, WebhookEnableOutput output, boolean stateSaved, RuntimeException enableFailure) {
 
         pendingWebhookEnables.delete(workflowExecutionId);
 
@@ -190,7 +202,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
                 triggerDefinitionFacade.executeWebhookDisable(
                     triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                     triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                    outputParameters, connectionId);
+                    outputParameters, connectionId, environmentId);
             } catch (RuntimeException exception) {
                 enableFailure.addSuppressed(exception);
             }

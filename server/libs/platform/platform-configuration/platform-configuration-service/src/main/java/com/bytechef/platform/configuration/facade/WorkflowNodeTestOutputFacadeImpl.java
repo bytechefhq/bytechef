@@ -388,7 +388,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             return clusterElementDefinitionService.executeTool(
                 workflowNodeType.name(), workflowNodeType.version(),
                 Objects.requireNonNull(workflowNodeType.operation()), inputParameters, componentConnection,
-                true);
+                environmentId, null, true);
         }
     }
 

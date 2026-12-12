@@ -146,7 +146,8 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
     @Override
     public WebhookEnableOutput executeDynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName,
-        @Nullable ComponentConnection componentConnection, Map<String, ?> outputParameters) {
+        @Nullable ComponentConnection componentConnection, Map<String, ?> outputParameters, String workflowExecutionId,
+        long environmentId) {
 
         DynamicWebhookRefreshFunction dynamicWebhookRefreshFunction = getDynamicWebhookRefreshFunction(
             componentName, componentVersion, triggerName);
@@ -155,14 +156,15 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
             ParametersFactory
                 .create(componentConnection == null ? Map.of() : componentConnection.parameters()),
             ParametersFactory.create(outputParameters),
-            contextFactory.createTriggerContext(
-                componentName, componentVersion, triggerName, null, null, null, null, null, false));
+            createTriggerContext(
+                componentName, componentVersion, triggerName, workflowExecutionId, componentConnection,
+                environmentId));
     }
 
     @Override
     public void executeListenerDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, @Nullable ComponentConnection componentConnection) {
+        String workflowExecutionId, @Nullable ComponentConnection componentConnection, long environmentId) {
 
         ListenerDisableConsumer listenerDisableConsumer = getListenerDisableConsumer(
             componentName, componentVersion, triggerName);
@@ -173,8 +175,9 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
                 ParametersFactory.create(
                     componentConnection == null ? Map.of() : componentConnection.parameters()),
                 workflowExecutionId,
-                contextFactory.createTriggerContext(
-                    componentName, componentVersion, triggerName, null, null, componentConnection, null, null, false));
+                createTriggerContext(
+                    componentName, componentVersion, triggerName, workflowExecutionId, componentConnection,
+                    environmentId));
         } catch (Exception e) {
             throw new ExecutionException(
                 e, inputParameters, TriggerDefinitionErrorType.LISTENER_DISABLE_FAILED);
@@ -184,7 +187,7 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
     @Override
     public void executeListenerEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, @Nullable ComponentConnection componentConnection) {
+        String workflowExecutionId, @Nullable ComponentConnection componentConnection, long environmentId) {
 
         ListenerEnableConsumer listenerEnableConsumer = getListenerEnableConsumer(
             componentName, componentVersion, triggerName);
@@ -197,8 +200,9 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
                     new TriggerListenerEvent(
                         new TriggerListenerEvent.ListenerParameters(
                             WorkflowExecutionId.parse(workflowExecutionId), Instant.now(), output))),
-                contextFactory.createTriggerContext(
-                    componentName, componentVersion, triggerName, null, null, componentConnection, null, null, false));
+                createTriggerContext(
+                    componentName, componentVersion, triggerName, workflowExecutionId, componentConnection,
+                    environmentId));
         } catch (Exception e) {
             throw new ExecutionException(e, inputParameters,
                 TriggerDefinitionErrorType.LISTENER_ENABLE_FAILED);
@@ -316,10 +320,10 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
     public void executeWebhookDisable(
         @ComponentNameParam String componentName, int componentVersion, String triggerName,
         Map<String, ?> inputParameters, String workflowExecutionId, Map<String, ?> outputParameters,
-        @ConnectionParam @Nullable ComponentConnection componentConnection) {
+        @ConnectionParam @Nullable ComponentConnection componentConnection, long environmentId) {
 
-        TriggerContext triggerContext = contextFactory.createTriggerContext(
-            componentName, componentVersion, triggerName, null, null, componentConnection, null, null, false);
+        TriggerContext triggerContext = createTriggerContext(
+            componentName, componentVersion, triggerName, workflowExecutionId, componentConnection, environmentId);
 
         doExecuteWebhookDisable(
             componentName, componentVersion, triggerName, inputParameters, workflowExecutionId,
@@ -335,8 +339,8 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
         Map<String, ?> inputParameters, String workflowExecutionId, String webhookUrl,
         @ConnectionParam @Nullable ComponentConnection componentConnection, long environmentId) {
 
-        TriggerContext triggerContext = contextFactory.createTriggerContext(
-            componentName, componentVersion, triggerName, null, null, componentConnection, environmentId, null, false);
+        TriggerContext triggerContext = createTriggerContext(
+            componentName, componentVersion, triggerName, workflowExecutionId, componentConnection, environmentId);
 
         return doExecuteWebhookEnable(
             componentName, componentVersion, triggerName, inputParameters,
@@ -374,10 +378,11 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
     public WebhookValidateResponse executeWebhookValidate(
         @ComponentNameParam String componentName, int componentVersion, String triggerName,
         Map<String, ?> inputParameters, WebhookRequest webhookRequest,
-        @ConnectionParam @Nullable ComponentConnection componentConnection) {
+        @ConnectionParam @Nullable ComponentConnection componentConnection, @Nullable Long environmentId,
+        @Nullable PlatformType type) {
 
         TriggerContext triggerContext = contextFactory.createTriggerContext(
-            componentName, componentVersion, triggerName, null, null, componentConnection, null, null, false);
+            componentName, componentVersion, triggerName, null, null, componentConnection, environmentId, type, false);
 
         return doExecuteWebhookValidate(
             componentName, componentVersion, triggerName, inputParameters, webhookRequest, componentConnection,
@@ -387,7 +392,8 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
     @Override
     public WebhookValidateResponse executeWebhookValidateOnEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, @Nullable ComponentConnection componentConnection) {
+        WebhookRequest webhookRequest, @Nullable ComponentConnection componentConnection, @Nullable Long environmentId,
+        @Nullable PlatformType type) {
 
         com.bytechef.component.definition.TriggerDefinition triggerDefinition =
             componentDefinitionRegistry.getTriggerDefinition(componentName, componentVersion, triggerName);
@@ -395,7 +401,8 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
         return executeWebhookValidateOnEnable(
             triggerDefinition, ParametersFactory.create(inputParameters), webhookRequest, componentConnection,
             contextFactory.createTriggerContext(
-                componentName, componentVersion, triggerName, null, null, componentConnection, null, null, false));
+                componentName, componentVersion, triggerName, null, null, componentConnection, environmentId, type,
+                false));
     }
 
     @Override
@@ -503,6 +510,18 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
         }
 
         return optionsDataSourceAware.getOptionsDataSource() != null;
+    }
+
+    private TriggerContext createTriggerContext(
+        String componentName, int componentVersion, String triggerName, String workflowExecutionId,
+        @Nullable ComponentConnection componentConnection, long environmentId) {
+
+        WorkflowExecutionId parsedWorkflowExecutionId = WorkflowExecutionId.parse(workflowExecutionId);
+
+        return contextFactory.createTriggerContext(
+            componentName, componentVersion, triggerName, parsedWorkflowExecutionId.getJobPrincipalId(),
+            parsedWorkflowExecutionId.getWorkflowUuid(), componentConnection, environmentId,
+            parsedWorkflowExecutionId.getType(), false);
     }
 
     private com.bytechef.component.definition.TriggerDefinition doGetTriggerDefinition(

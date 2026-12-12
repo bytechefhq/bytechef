@@ -203,7 +203,7 @@ class ToolSearchAdvisorConfigurationTest {
         assertThat(result).contains("\"awaitingApproval\":true");
         verify(aiHubToolApprovalService).createPending(any());
         verify(clusterElementDefinitionFacade, never()).executeTool(
-            anyString(), anyInt(), anyString(), any(), any());
+            anyString(), anyInt(), anyString(), any(), any(), anyLong(), any());
     }
 
     @Test

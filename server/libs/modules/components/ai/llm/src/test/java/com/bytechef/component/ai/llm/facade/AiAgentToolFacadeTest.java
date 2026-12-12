@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -195,7 +196,7 @@ class AiAgentToolFacadeTest {
         ClusterElement clusterElement = createClusterElement(parameters);
 
         when(clusterElementDefinitionService.executeTool(
-            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), anyMap(), anyMap(), anyBoolean()))
+            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), anyMap(), anyMap(), isNull(), isNull(), anyBoolean()))
                 .thenReturn("sent");
 
         ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
@@ -207,7 +208,7 @@ class AiAgentToolFacadeTest {
 
         verify(clusterElementDefinitionService).executeTool(
             eq("googleMail"), eq(1), eq("sendEmail"), inputParametersArgumentCaptor.capture(), anyMap(), anyMap(),
-            anyBoolean());
+            isNull(), isNull(), anyBoolean());
 
         return inputParametersArgumentCaptor.getValue();
     }
@@ -217,7 +218,8 @@ class AiAgentToolFacadeTest {
         ClusterElement clusterElement = createClusterElement(parameters);
 
         when(clusterElementDefinitionService.executeTool(
-            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), any(ComponentConnection.class), anyBoolean()))
+            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), any(ComponentConnection.class), isNull(), isNull(),
+            anyBoolean()))
                 .thenReturn("sent");
 
         ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
@@ -229,7 +231,7 @@ class AiAgentToolFacadeTest {
 
         verify(clusterElementDefinitionService).executeTool(
             eq("googleMail"), eq(1), eq("sendEmail"), inputParametersArgumentCaptor.capture(),
-            any(ComponentConnection.class), anyBoolean());
+            any(ComponentConnection.class), isNull(), isNull(), anyBoolean());
 
         return inputParametersArgumentCaptor.getValue();
     }

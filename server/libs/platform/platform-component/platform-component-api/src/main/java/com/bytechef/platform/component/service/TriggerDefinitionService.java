@@ -54,18 +54,19 @@ public interface TriggerDefinitionService extends OperationDefinitionService {
 
     WebhookEnableOutput executeDynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName,
-        @Nullable ComponentConnection componentConnection, Map<String, ?> outputParameters);
+        @Nullable ComponentConnection componentConnection, Map<String, ?> outputParameters, String workflowExecutionId,
+        long environmentId);
 
     String executeWorkflowNodeDescription(
         String componentName, int componentVersion, String triggerName, Map<String, ?> triggerParameters);
 
     void executeListenerDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, @Nullable ComponentConnection componentConnection);
+        String workflowExecutionId, @Nullable ComponentConnection componentConnection, long environmentId);
 
     void executeListenerEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, @Nullable ComponentConnection componentConnection);
+        String workflowExecutionId, @Nullable ComponentConnection componentConnection, long environmentId);
 
     default List<Option> executeOptions(
         String componentName, int componentVersion, String triggerName, String propertyName,
@@ -107,7 +108,8 @@ public interface TriggerDefinitionService extends OperationDefinitionService {
 
     void executeWebhookDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Map<String, ?> outputParameters, @Nullable ComponentConnection componentConnection);
+        String workflowExecutionId, Map<String, ?> outputParameters, @Nullable ComponentConnection componentConnection,
+        long environmentId);
 
     @Nullable
     WebhookEnableOutput executeWebhookEnable(
@@ -121,11 +123,13 @@ public interface TriggerDefinitionService extends OperationDefinitionService {
 
     WebhookValidateResponse executeWebhookValidate(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, @Nullable ComponentConnection componentConnection);
+        WebhookRequest webhookRequest, @Nullable ComponentConnection componentConnection, @Nullable Long environmentId,
+        @Nullable PlatformType type);
 
     WebhookValidateResponse executeWebhookValidateOnEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, @Nullable ComponentConnection componentConnection);
+        WebhookRequest webhookRequest, @Nullable ComponentConnection componentConnection, @Nullable Long environmentId,
+        @Nullable PlatformType type);
 
     /**
      * Returns the lookup-depends-on paths for a property's OptionsDataSource, or an empty list when the property has no

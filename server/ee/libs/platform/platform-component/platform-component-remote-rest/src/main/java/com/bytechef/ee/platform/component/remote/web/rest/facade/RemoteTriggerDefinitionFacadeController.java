@@ -21,6 +21,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -77,7 +78,8 @@ public class RemoteTriggerDefinitionFacadeController {
         return ResponseEntity.ok(triggerDefinitionFacade.executeDynamicWebhookRefresh(
             dynamicWebhookRefreshRequest.componentName, dynamicWebhookRefreshRequest.componentVersion,
             dynamicWebhookRefreshRequest.triggerName, dynamicWebhookRefreshRequest.outputParameters,
-            dynamicWebhookRefreshRequest.connectionId));
+            dynamicWebhookRefreshRequest.connectionId, dynamicWebhookRefreshRequest.workflowExecutionId,
+            dynamicWebhookRefreshRequest.environmentId));
     }
 
     @RequestMapping(
@@ -92,7 +94,8 @@ public class RemoteTriggerDefinitionFacadeController {
         triggerDefinitionFacade.executeListenerDisable(
             listenerDisableRequest.componentName, listenerDisableRequest.componentVersion,
             listenerDisableRequest.triggerName, listenerDisableRequest.inputParameters,
-            listenerDisableRequest.workflowExecutionId, listenerDisableRequest.connectionId);
+            listenerDisableRequest.workflowExecutionId, listenerDisableRequest.connectionId,
+            listenerDisableRequest.environmentId);
 
         return ResponseEntity.noContent()
             .build();
@@ -108,7 +111,8 @@ public class RemoteTriggerDefinitionFacadeController {
         triggerDefinitionFacade.executeListenerEnable(
             listenerEnableRequest.componentName, listenerEnableRequest.componentVersion,
             listenerEnableRequest.triggerName, listenerEnableRequest.inputParameters,
-            listenerEnableRequest.workflowExecutionId, listenerEnableRequest.connectionId);
+            listenerEnableRequest.workflowExecutionId, listenerEnableRequest.connectionId,
+            listenerEnableRequest.environmentId);
 
         return ResponseEntity.noContent()
             .build();
@@ -175,7 +179,7 @@ public class RemoteTriggerDefinitionFacadeController {
             dynamicWebhookDisableRequest.componentName, dynamicWebhookDisableRequest.componentVersion,
             dynamicWebhookDisableRequest.triggerName, dynamicWebhookDisableRequest.inputParameters,
             dynamicWebhookDisableRequest.workflowExecutionId, dynamicWebhookDisableRequest.outputParameters,
-            dynamicWebhookDisableRequest.connectionId);
+            dynamicWebhookDisableRequest.connectionId, dynamicWebhookDisableRequest.environmentId);
 
         return ResponseEntity.noContent()
             .build();
@@ -234,7 +238,8 @@ public class RemoteTriggerDefinitionFacadeController {
             triggerDefinitionFacade.executeWebhookValidate(
                 webhookValidateRequest.componentName, webhookValidateRequest.componentVersion,
                 webhookValidateRequest.triggerName, webhookValidateRequest.inputParameters,
-                webhookValidateRequest.webhookRequest, webhookValidateRequest.connectionId));
+                webhookValidateRequest.webhookRequest, webhookValidateRequest.connectionId,
+                webhookValidateRequest.environmentId, webhookValidateRequest.type));
     }
 
     @RequestMapping(
@@ -250,7 +255,8 @@ public class RemoteTriggerDefinitionFacadeController {
             triggerDefinitionFacade.executeWebhookValidateOnEnable(
                 webhookValidateRequest.componentName, webhookValidateRequest.componentVersion,
                 webhookValidateRequest.triggerName, webhookValidateRequest.inputParameters,
-                webhookValidateRequest.webhookRequest, webhookValidateRequest.connectionId));
+                webhookValidateRequest.webhookRequest, webhookValidateRequest.connectionId,
+                webhookValidateRequest.environmentId, webhookValidateRequest.type));
     }
 
     @SuppressFBWarnings("EI")
@@ -262,7 +268,7 @@ public class RemoteTriggerDefinitionFacadeController {
     public record DynamicWebhookDisableRequest(
         String componentName, int componentVersion, String triggerName,
         Map<String, Object> inputParameters, Map<String, ?> outputParameters,
-        String workflowExecutionId, Long connectionId) {
+        String workflowExecutionId, Long connectionId, long environmentId) {
     }
 
     @SuppressFBWarnings("EI")
@@ -274,19 +280,19 @@ public class RemoteTriggerDefinitionFacadeController {
     @SuppressFBWarnings("EI")
     public record DynamicWebhookRefreshRequest(
         String componentName, int componentVersion, String triggerName,
-        Map<String, Long> outputParameters, Long connectionId) {
+        Map<String, Long> outputParameters, Long connectionId, String workflowExecutionId, long environmentId) {
     }
 
     @SuppressFBWarnings("EI")
     public record ListenerDisableRequest(
         String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId) {
+        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId, long environmentId) {
     }
 
     @SuppressFBWarnings("EI")
     public record ListenerEnableRequest(
         String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId) {
+        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId, long environmentId) {
     }
 
     @SuppressFBWarnings("EI")
@@ -319,6 +325,6 @@ public class RemoteTriggerDefinitionFacadeController {
     @SuppressFBWarnings("EI")
     public record WebhookValidateRequest(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, Long connectionId) {
+        WebhookRequest webhookRequest, Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type) {
     }
 }
