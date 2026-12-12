@@ -32,6 +32,9 @@ export type ProjectRowDateKindType = 'modified' | 'published';
 
 interface ProjectRowProps {
     activeTab?: ProjectListItemTabType;
+    agentCount: number;
+    agentsActions?: ReactNode;
+    agentsContent: ReactNode;
     dateKind: ProjectRowDateKindType;
     deploymentsContent: ReactNode;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
@@ -45,6 +48,9 @@ const pluralize = (count: number, singular: string) => `${count} ${singular}${co
 
 const ProjectRow = ({
     activeTab,
+    agentCount,
+    agentsActions,
+    agentsContent,
     dateKind,
     deploymentsContent,
     onTabChange,
@@ -149,6 +155,8 @@ const ProjectRow = ({
                         >
                             {pluralize(workflowCount, 'workflow')}
 
+                            {agentCount > 0 && ` · ${pluralize(agentCount, 'agent')}`}
+
                             {deploymentCount !== undefined && ` · ${pluralize(deploymentCount, 'deployment')}`}
                         </div>
 
@@ -224,10 +232,21 @@ const ProjectRow = ({
                     <CollapsibleContent className="pr-3 pb-3 pl-12">
                         <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-3">
                             <ProjectListItemTabs
-                                actions={tabActions}
+                                actions={
+                                    activeTab === 'agents' ? (
+                                        <div onClick={(event) => event.stopPropagation()} role="presentation">
+                                            {agentsActions}
+                                        </div>
+                                    ) : (
+                                        tabActions
+                                    )
+                                }
                                 activeTab={activeTab ?? 'workflows'}
+                                agentCount={agentCount}
+                                agentsContent={agentsContent}
                                 deploymentsContent={deploymentsContent}
                                 onTabChange={(tab) => onTabChange(tab)}
+                                workflowCount={workflowCount}
                                 workflowsContent={workflowsContent}
                             />
                         </div>

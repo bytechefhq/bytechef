@@ -8,6 +8,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import Projects2 from '../Projects2';
 
 const hoisted = vi.hoisted(() => ({
+    agents: [] as {projectId: string}[],
     projects: [] as unknown[],
     projectsIsLoading: false,
     tagsIsLoading: false,
@@ -52,6 +53,10 @@ vi.mock('@/shared/queries/platform/taskDispatcherDefinitions.queries', () => ({
 
 vi.mock('@/pages/automation/project/loadProject', () => ({default: vi.fn()}));
 
+vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
+    default: () => ({agents: hoisted.agents, agentsError: null, agentsIsLoading: false}),
+}));
+
 vi.mock('@/pages/automation/projects/components/useNewProjectActions', () => ({
     FIRST_RUN_JOURNEY: {stage: 'create_project', stepStatuses: {}},
     useNewProjectActions: () => ({
@@ -69,8 +74,8 @@ vi.mock('@/pages/automation/journey/automationJourneySteps', () => ({
 vi.mock('@/components/JourneySteps/JourneySteps', () => ({default: () => null}));
 
 vi.mock('../components/ProjectRow', () => ({
-    default: ({project}: {project: Project}) => (
-        <li data-list2-row="" data-testid="project-row">
+    default: ({agentCount, project}: {agentCount: number; project: Project}) => (
+        <li data-agent-count={agentCount} data-list2-row="" data-testid="project-row">
             {project.name}
         </li>
     ),
@@ -102,6 +107,7 @@ const renderPage = () =>
 const getRowNames = () => screen.queryAllByTestId('project-row').map((row) => row.textContent);
 
 beforeEach(() => {
+    hoisted.agents = [];
     hoisted.projectsIsLoading = false;
     hoisted.tagsIsLoading = false;
     hoisted.projects = [
@@ -182,6 +188,23 @@ describe('Projects2', () => {
         await userEvent.type(screen.getByRole('searchbox', {name: 'Search projects'}), 'report');
 
         await waitFor(() => expect(getRowNames()).toEqual(['Analytics']));
+    });
+
+    it("passes each project's agent count to its row", () => {
+        hoisted.agents = [{projectId: '1'}, {projectId: '1'}, {projectId: '3'}];
+
+        renderPage();
+
+        const agentCounts = Object.fromEntries(
+            screen.getAllByTestId('project-row').map((row) => [row.textContent, row.getAttribute('data-agent-count')])
+        );
+
+        expect(agentCounts).toEqual({
+            Analytics: '0',
+            'Billing sync': '2',
+            'CRM import': '0',
+            'Daily digest': '1',
+        });
     });
 
     it('shows the first-run empty state when the workspace has no projects', () => {

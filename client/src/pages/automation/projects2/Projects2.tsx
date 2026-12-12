@@ -2,9 +2,12 @@ import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
+import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import loadProject from '@/pages/automation/project/loadProject';
+import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
+import ProjectAgentList from '@/pages/automation/projects/components/project-agent-list/ProjectAgentList';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import ProjectWorkflowList from '@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowList';
 import {FIRST_RUN_JOURNEY, useNewProjectActions} from '@/pages/automation/projects/components/useNewProjectActions';
@@ -191,6 +194,20 @@ const Projects2 = () => {
         return 'All projects';
     }, [categories, currentCategoryId, currentTagId, tags]);
 
+    const {agents} = useAgents();
+
+    const agentCountsByProjectId = useMemo(() => {
+        const counts = new Map<number, number>();
+
+        for (const agent of agents) {
+            const agentProjectId = +agent.projectId;
+
+            counts.set(agentProjectId, (counts.get(agentProjectId) ?? 0) + 1);
+        }
+
+        return counts;
+    }, [agents]);
+
     const handleTabChange = useCallback(
         (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
             setOpenProjects((previousOpenProjects) => {
@@ -211,10 +228,16 @@ const Projects2 = () => {
     const renderProjectRow = (project: Project) => {
         const openProject = openProjects.get(project.id!);
         const projectTagIds = project.tags?.map((tag) => tag.id);
+        const agentCount = agentCountsByProjectId.get(project.id!) ?? 0;
 
         return (
             <ProjectRow
                 activeTab={openProject?.tab}
+                agentCount={agentCount}
+                agentsActions={
+                    agentCount > 0 ? <ProjectAgentCreationActions placement="tabRow" project={project} /> : undefined
+                }
+                agentsContent={<ProjectAgentList project={project} />}
                 dateKind={sort.key === 'published' ? 'published' : 'modified'}
                 deploymentsContent={
                     <ProjectDeploymentsPanel
