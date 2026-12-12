@@ -144,9 +144,9 @@ For example:
 - *"Add a GET /customers/{id} endpoint to this connector."*
 - *"Why did the last generation fail?"*
 
-Creating and changing connectors requires the `ADMIN` authority in Copilot too. A connector Copilot creates starts **disabled**: review its endpoints, then turn it on with the row's switch. Copilot cannot enable, disable or delete a connector.
+Creating, changing, enabling and deleting connectors requires the `ADMIN` authority, whether you use the page, Copilot or the GraphQL API. A connector Copilot creates starts **disabled**: review its endpoints, then turn it on with the row's switch. Copilot cannot enable, disable or delete a connector.
 
-The same tools are available to [AI Hub](/platform/automation/build/hub) and to clients of the [management MCP server](/platform/settings/mcp-server#api-connectors-enterprise-edition).
+The same tools are available to [AI Hub](/platform/automation/build/hub) and to clients of the [management MCP server](/platform/settings/mcp-server#api-connectors-enterprise-edition). In AI Hub, changing an existing connector or its endpoints waits for your approval, because workflows that use the connector change with it.
 
 ## Editing a connector
 
