@@ -13,6 +13,7 @@ import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.repository.ConnectedUserRepository;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -143,14 +144,14 @@ public class ConnectedUserServiceImpl implements ConnectedUserService {
     @Override
     @Transactional(readOnly = true)
     public Page<ConnectedUser> getConnectedUsers(
-        Environment environment, String search, LocalDate createDateFrom, LocalDate createDateTo, Long integrationId,
-        int pageNumber) {
+        Environment environment, String search, CredentialStatus credentialStatus, LocalDate createDateFrom,
+        LocalDate createDateTo, Long integrationId, int pageNumber) {
 
         PageRequest pageRequest = PageRequest.of(pageNumber, ConnectedUserRepository.DEFAULT_PAGE_SIZE);
 
         return connectedUserRepository.findAll(
-            environment == null ? null : environment.ordinal(), search, createDateFrom, createDateTo, integrationId,
-            pageRequest);
+            environment == null ? null : environment.ordinal(), search, credentialStatus, createDateFrom, createDateTo,
+            integrationId, pageRequest);
     }
 
     @Override

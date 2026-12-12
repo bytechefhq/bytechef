@@ -296,7 +296,7 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
         Environment environment = environmentId == null ? null : environmentService.getEnvironment(environmentId);
 
         Page<ConnectedUser> connectedUsers = connectedUserService.getConnectedUsers(
-            environment, search, createDateFrom, createDateTo, integrationId, pageNumber);
+            environment, search, credentialStatus, createDateFrom, createDateTo, integrationId, pageNumber);
 
         Stream<ConnectedUser> stream = connectedUsers.stream();
 
@@ -329,7 +329,7 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
         Environment environment = environmentId == null ? null : environmentService.getEnvironment(environmentId);
 
         return connectedUserService.getConnectedUsers(
-            environment, name, createDateFrom, createDateTo, integrationId, pageNumber);
+            environment, name, null, createDateFrom, createDateTo, integrationId, pageNumber);
     }
 
     private ConnectedUserDTO createConnectedUserDTO(
