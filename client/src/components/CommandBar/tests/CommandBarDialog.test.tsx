@@ -554,4 +554,47 @@ describe('CommandBarDialog', () => {
         expect(screen.getAllByText('Go to Integrations')).toHaveLength(2);
         expect(screen.queryByText('My workflow')).not.toBeInTheDocument();
     });
+
+    it('shows the formatted shortcut on a command row', () => {
+        vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+
+        registerCommands([
+            {
+                actions: [{to: '/run', type: 'navigate'}],
+                id: 'run',
+                shortcut: {chords: ['mod+enter']},
+                title: 'Run workflow',
+            },
+        ]);
+
+        renderDialog();
+
+        expect(screen.getByText('Run workflow').closest('[cmdk-item]')).toHaveTextContent('⌘ ↵');
+    });
+
+    it('shows no shortcut for a command without one', () => {
+        registerCommands([{actions: [{to: '/run', type: 'navigate'}], id: 'run', title: 'Run workflow'}]);
+
+        renderDialog();
+
+        expect(document.querySelector('[data-slot="command-shortcut"]')).toBeNull();
+    });
+
+    it('places the Node group after Workflow Editor and before the ungrouped commands', () => {
+        registerCommands([
+            {actions: [{to: '/other', type: 'navigate'}], id: 'other', title: 'Other command'},
+            {actions: [{to: '/node', type: 'navigate'}], group: 'Node', id: 'node', title: 'Node command'},
+            {
+                actions: [{to: '/editor', type: 'navigate'}],
+                group: 'Workflow Editor',
+                id: 'editor',
+                title: 'Editor command',
+            },
+        ]);
+
+        renderDialog();
+
+        expectBefore(screen.getByText('Workflow Editor'), screen.getByText('Node'));
+        expectBefore(screen.getByText('Node'), screen.getByText('Commands'));
+    });
 });

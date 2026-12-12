@@ -1,9 +1,18 @@
 import Button from '@/components/Button/Button';
 import {Dialog, DialogClose, DialogContent, DialogMain, DialogTitle} from '@/components/Dialog';
-import {Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList} from '@/components/ui/command';
+import {
+    Command,
+    CommandEmpty,
+    CommandGroup,
+    CommandInput,
+    CommandItem,
+    CommandList,
+    CommandShortcut,
+} from '@/components/ui/command';
 import {executeCommand} from '@/shared/command-bar/executeCommand';
 import {getOriginCommandId} from '@/shared/command-bar/getOriginCommandId';
 import {reportCommandError} from '@/shared/command-bar/reportCommandError';
+import {formatShortcut, isMacPlatform} from '@/shared/command-bar/shortcuts';
 import {type ActionCommandI, type CommandType} from '@/shared/command-bar/types';
 import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
 import {useCommandContext} from '@/shared/command-bar/useCommandContext';
@@ -27,6 +36,7 @@ const GROUP_ORDER = [
     'API Platform',
     'Knowledge Base',
     'Workflow Editor',
+    'Node',
     UNGROUPED,
     'Navigation',
 ];
@@ -68,6 +78,8 @@ const CommandBarDialog = () => {
     const userId = useAuthenticationStore((state) => state.account?.id);
 
     const context = useCommandContext();
+
+    const isMac = useMemo(() => isMacPlatform(), []);
 
     const activeCommand = stack.at(-1);
 
@@ -168,13 +180,21 @@ const CommandBarDialog = () => {
                 >
                     <Icon className="mr-2 size-4" />
 
-                    <span>{command.title}</span>
+                    <span className="min-w-0 truncate">{command.title}</span>
 
-                    {command.subtitle && <span className="ml-2 text-xs text-muted-foreground">{command.subtitle}</span>}
+                    {command.subtitle && (
+                        <span className="ml-2 min-w-0 truncate text-xs text-muted-foreground">{command.subtitle}</span>
+                    )}
+
+                    {command.actions && command.shortcut && (
+                        <CommandShortcut className="shrink-0 pl-2 whitespace-nowrap">
+                            {formatShortcut(command.shortcut, isMac)}
+                        </CommandShortcut>
+                    )}
                 </CommandItem>
             );
         },
-        [handleSelect]
+        [handleSelect, isMac]
     );
 
     const childrenStatusMessage = useMemo(() => {
