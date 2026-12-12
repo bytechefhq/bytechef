@@ -36,6 +36,22 @@ async function runAction(
     }
 }
 
+async function runActions(
+    actions: CommandActionType[],
+    runContext: CommandRunContextI,
+    navigatedPathname: string | undefined
+): Promise<void> {
+    const [action, ...remainingActions] = actions;
+
+    if (!action) {
+        return;
+    }
+
+    await runAction(action, runContext, navigatedPathname);
+
+    await runActions(remainingActions, runContext, action.type === 'navigate' ? action.to : navigatedPathname);
+}
+
 export async function executeCommand(command: ActionCommandI, options: ExecuteCommandOptionsI): Promise<void> {
     const {closePalette, context, navigate, onError, recordRecent} = options;
 
@@ -44,15 +60,7 @@ export async function executeCommand(command: ActionCommandI, options: ExecuteCo
     try {
         closePalette();
 
-        let navigatedPathname: string | undefined;
-
-        for (const action of command.actions) {
-            await runAction(action, runContext, navigatedPathname);
-
-            if (action.type === 'navigate') {
-                navigatedPathname = action.to;
-            }
-        }
+        await runActions(command.actions, runContext, undefined);
 
         recordRecent(command);
     } catch (error) {
