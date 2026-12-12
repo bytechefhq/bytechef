@@ -109,8 +109,9 @@ Tool search uses the same embedding setup as the Copilot documentation search:
 
 - the pgvector vector store,
 - the server's Copilot embedding provider (OpenAI or Ollama), which indexes the catalog, and
-- the same provider activated on the [AI Providers](/platform/settings/ai/ai-providers) page for the environment you are
-  working in, which embeds each search.
+- credentials for the same provider, which embed each search: the ones on the
+  [AI Providers](/platform/settings/ai/ai-providers) page for the environment you are working in, or the provider's
+  server settings, the same as chat.
 
 See [Documentation embeddings](/platform/automation/build/ai-copilot#documentation-embeddings) for the server settings.
 When any of these is missing, the assistant gets all of its workspace tools directly instead of searching for them, but
