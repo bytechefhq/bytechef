@@ -131,6 +131,16 @@ describe('graph transition delete key', () => {
         expect(applyLastSavedMutation(shiftedTransitions)).toBe(shiftedTransitions);
     });
 
+    it('does not delete a transition when the event was already handled', () => {
+        renderEditor([buildTransitionEdge()]);
+
+        document.addEventListener('keydown', (event) => event.preventDefault(), {capture: true, once: true});
+
+        fireEvent.keyDown(document, {key: 'Delete'});
+
+        expect(saveGraphTransitionsMock).not.toHaveBeenCalled();
+    });
+
     it('ignores a key that is not a delete key', () => {
         renderEditor([buildTransitionEdge()]);
 

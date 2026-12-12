@@ -218,7 +218,7 @@ const useWorkflowEditorCanvas = ({
 
     const handleTransitionDeleteKeyDown = useCallback(
         (event: KeyboardEvent) => {
-            if (readOnlyWorkflow || !updateWorkflowMutation) {
+            if (readOnlyWorkflow || !updateWorkflowMutation || event.defaultPrevented) {
                 return;
             }
 
