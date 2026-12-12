@@ -1033,7 +1033,8 @@
       "channelParameters": { },
       "conversationIdProperty": "roomId",
       "fixedParameters": { },
-      "messageProperty": "text"
+      "messageProperty": "text",
+      "threadIdProperty": "tmid"
     },
     "batch": false,
     "beforeResume": null,
@@ -2058,6 +2059,28 @@
       "regex": null,
       "required": true,
       "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "ID of the message to reply to in its thread. Leave empty to post to the channel.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Thread Message ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "tmid",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "resumePerform": null,
     "title": "Send Channel Message",
@@ -3039,7 +3062,10 @@
     "replyActionName": "sendChannelMessage",
     "title": "Rocket.Chat",
     "triggerName": "newMessage",
-    "triggerParameters": { }
+    "triggerParameters": {
+      "downloadAttachments": true
+    },
+    "typingIndicatorName": null
   } ],
   "clusterElements": [ {
     "name": "rocketchat",
@@ -5123,6 +5149,28 @@
       "regex": null,
       "required": true,
       "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "ID of the message to reply to in its thread. Leave empty to post to the channel.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Thread Message ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "tmid",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "Send Channel Message",
     "type": {
@@ -6220,9 +6268,10 @@
   "title": "Rocket.Chat",
   "triggers": [ {
     "agentRequestDefinition": {
-      "attachmentsPath": null,
+      "attachmentsPath": "attachments",
       "conversationIdPath": "channel_id",
-      "messagePath": "text"
+      "messagePath": "text",
+      "threadIdPath": "tmid"
     },
     "batch": false,
     "deduplicate": null,
@@ -6244,7 +6293,31 @@
     },
     "poll": null,
     "processErrorResponse": null,
-    "properties": [ ],
+    "properties": [ {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Download Attachments",
+      "metadata": { },
+      "name": "downloadAttachments",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    } ],
     "title": "New Message",
     "type": "DYNAMIC_WEBHOOK",
     "webhookDisable": { },

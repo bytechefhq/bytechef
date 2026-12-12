@@ -216,7 +216,7 @@ Name: sendMessage
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | chat_id | Chat ID | STRING | Unique identifier for the target chat or username of the target channel. Your bot has to be member of that chat or group. | true |
-| text | Text | STRING | Text of the message to be sent. | true |
+| text | Text | STRING | Text of the message to be sent. A text longer than 4096 characters is sent in several messages. | true |
 | direct_messages_topic_id | Direct Messages Topic ID | STRING | Identifier of the direct messages topic to which the message will be sent; required if the message is sent to a direct messages chat. | false |
 
 #### Example JSON Structure
@@ -350,7 +350,8 @@ Type: DYNAMIC_WEBHOOK
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| textMessagesOnly | Text Messages Only | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Ignore messages that carry neither text nor a caption, such as stickers. A message that has only a caption fires with the caption as its text. | false |
+| textMessagesOnly | Text Messages Only | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Ignore messages that carry neither text nor a caption, such as stickers. A message that has only a caption fires with the caption as its text. When attachments are downloaded, a message that has only a file fires, too. | false |
+| downloadAttachments | Download Attachments | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Download the files of a message and add them to the output as attachments. Files larger than 20 MB are skipped. | false |
 
 
 #### Output
@@ -366,6 +367,7 @@ Type: OBJECT
 |:------------:|:------------:|:-------------------:|
 | update_id | INTEGER |  |
 | message | OBJECT <details> <summary> Properties </summary> &#123;INTEGER\(message_id), INTEGER\(message_thread_id), &#123;INTEGER\(topic_id), &#123;INTEGER\(id), BOOLEAN\(is_bot), STRING\(first_name), STRING\(last_name), STRING\(username)&#125;\(user)&#125;\(direct_messages_topic), &#123;INTEGER\(id), BOOLEAN\(is_bot), STRING\(first_name), STRING\(last_name), STRING\(username)&#125;\(from), &#123;INTEGER\(id), STRING\(title), STRING\(username), STRING\(type), BOOLEAN\(is_direct_messages)&#125;\(sender_chat), INTEGER\(date), &#123;INTEGER\(id), STRING\(title), STRING\(username), STRING\(type), BOOLEAN\(is_direct_messages)&#125;\(chat), STRING\(text), &#123;INTEGER\(topic_id), &#123;INTEGER\(id), BOOLEAN\(is_bot), STRING\(first_name), STRING\(last_name), STRING\(username)&#125;\(user)&#125;\(direct_messages_topic), &#123;STRING\(file_id), STRING\(file_unique_id), &#123;STRING\(file_id), STRING\(file_unique_id), INTEGER\(width), INTEGER\(height), INTEGER\(file_size)&#125;\(thumbnail), STRING\(file_name), STRING\(mime_type), INTEGER\(file_size)&#125;\(document), [&#123;STRING\(file_id), STRING\(file_unique_id), INTEGER\(width), INTEGER\(height), INTEGER\(file_size)&#125;]\(photo), &#123;STRING\(file_id), STRING\(file_unique_id), STRING\(width), STRING\(height), INTEGER\(duration), STRING\(file_name), STRING\(mime_type), INTEGER\(file_size)&#125;\(video)&#125; </details> |  |
+| attachments | ARRAY <details> <summary> Items </summary> [FILE_ENTRY] </details> | Files of the message, when attachments are downloaded. |
 
 
 
@@ -376,7 +378,8 @@ Type: OBJECT
   "label" : "New Message",
   "name" : "newMessage",
   "parameters" : {
-    "textMessagesOnly" : false
+    "textMessagesOnly" : false,
+    "downloadAttachments" : false
   },
   "type" : "telegram/v1/newMessage"
 }

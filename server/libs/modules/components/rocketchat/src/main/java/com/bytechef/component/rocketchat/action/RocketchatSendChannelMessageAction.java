@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.POST_MESSAGE_RESPONSE_PROPERTY;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ROOM_ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.TEXT;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.THREAD_MESSAGE_ID;
 import static com.bytechef.component.rocketchat.util.RocketchatUtils.sendMessage;
 
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
@@ -49,12 +50,18 @@ public class RocketchatSendChannelMessageAction {
             string(TEXT)
                 .label("Message")
                 .description("The message to send.")
-                .required(true))
+                .required(true),
+            string(THREAD_MESSAGE_ID)
+                .label("Thread Message ID")
+                .description("ID of the message to reply to in its thread. Leave empty to post to the channel.")
+                .required(false)
+                .advancedOption(true))
         .output(outputSchema(POST_MESSAGE_RESPONSE_PROPERTY))
         .agentReply(
             agentReply()
                 .conversationId(ROOM_ID)
-                .message(TEXT))
+                .message(TEXT)
+                .threadId(THREAD_MESSAGE_ID))
         .perform(RocketchatSendChannelMessageAction::perform);
 
     private RocketchatSendChannelMessageAction() {
@@ -62,6 +69,7 @@ public class RocketchatSendChannelMessageAction {
 
     public static Object perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
         return sendMessage(
-            inputParameters.getRequiredString(ROOM_ID), inputParameters.getRequiredString(TEXT), context);
+            inputParameters.getRequiredString(ROOM_ID), inputParameters.getRequiredString(TEXT),
+            inputParameters.getString(THREAD_MESSAGE_ID), context);
     }
 }

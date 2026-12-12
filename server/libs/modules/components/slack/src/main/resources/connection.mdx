@@ -29,3 +29,8 @@
 <div style={{ position: 'relative', height:0, width: '100%', overflow: 'hidden', zindex: 49, boxSizing: 'border-box', paddingBottom: 'calc(50.05219207% + 32px)'}}>
     <iframe src="https://www.guidejar.com/embed/893e27e9-f6f7-4a07-bae8-b08169858c43?type=1&controls=on" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0}} allowFullScreen frameBorder="0"></iframe>
 </div>
+
+## AI agent channel
+
+- To pass files from a message to the agent, the app also needs the `files:read` scope. Without it, the agent gets the message without the files.
+- Slack shows that the agent is working only in assistant threads. The app needs the `assistant:write` scope for that.
