@@ -146,7 +146,7 @@ export function AppSidebar({navigation}: AppSidebarProps) {
 
     return (
         <Sidebar className="h-full border-sidebar-border" collapsible="icon">
-            <SidebarHeader className="py-[13px] group-data-[collapsible=icon]:pb-[10px]">
+            <SidebarHeader className="py-[13px] group-data-[collapsible=icon]:gap-3 group-data-[collapsible=icon]:pb-[10px]">
                 <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-3">
                     <AppSidebarWorkspaceSelect />
 
