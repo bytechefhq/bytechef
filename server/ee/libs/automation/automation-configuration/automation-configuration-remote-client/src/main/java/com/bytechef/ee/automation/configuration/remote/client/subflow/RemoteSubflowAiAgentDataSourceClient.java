@@ -36,13 +36,13 @@ public class RemoteSubflowAiAgentDataSourceClient implements SubflowAiAgentDataS
     }
 
     @Override
-    public List<CallableAiAgentEntry> getCallableAgents(@Nullable String search) {
+    public List<CallableAiAgentEntry> getCallableAgents(@Nullable String callerWorkflowId, @Nullable String search) {
         return loadBalancedRestClient.post(
             uriBuilder -> uriBuilder
                 .host(CONFIGURATION_APP)
                 .path(SUBFLOW_AI_AGENT_DATA_SOURCE + "/get-callable-agents")
                 .build(),
-            new GetCallableAgentsRequest(search), new ParameterizedTypeReference<>() {});
+            new GetCallableAgentsRequest(callerWorkflowId, search), new ParameterizedTypeReference<>() {});
     }
 
     @Override
@@ -57,7 +57,7 @@ public class RemoteSubflowAiAgentDataSourceClient implements SubflowAiAgentDataS
             new ResolveAgentRequest(agentUuid, callerWorkflowId, editorEnvironment), ResolvedAiAgent.class);
     }
 
-    public record GetCallableAgentsRequest(@Nullable String search) {
+    public record GetCallableAgentsRequest(@Nullable String callerWorkflowId, @Nullable String search) {
     }
 
     public record ResolveAgentRequest(

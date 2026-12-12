@@ -175,7 +175,7 @@ public class WorkflowNodeOptionFacadeImpl implements WorkflowNodeOptionFacade {
             clusterElementWorkflowNodeType.operation(), propertyName,
             evaluator.evaluate(clusterElement.getParameters(), context), workflowTask.getExtensions(),
             lookupDependsOnPaths, searchText, connectionId, clusterElementConnectionIds,
-            clusterElementInputParameters);
+            clusterElementInputParameters, workflowId);
     }
 
     private Map<String, Map<String, ?>> evaluateClusterElementInputParameters(

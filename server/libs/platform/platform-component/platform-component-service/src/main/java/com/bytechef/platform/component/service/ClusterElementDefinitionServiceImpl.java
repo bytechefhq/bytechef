@@ -161,11 +161,12 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
     public List<Option> executeOptions(
         @ComponentNameParam String componentName, int componentVersion, String clusterElementName,
         String propertyName, Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, String searchText,
-        @ConnectionParam @Nullable ComponentConnection componentConnection,
+        @ConnectionParam @Nullable ComponentConnection componentConnection, @Nullable String workflowId,
         ClusterElementResolverFunction clusterElementResolver) {
 
         ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
-            componentName, componentVersion, clusterElementName, componentConnection, true, clusterElementResolver);
+            componentName, componentVersion, clusterElementName, componentConnection, workflowId, true,
+            clusterElementResolver);
 
         return doExecuteOptions(
             componentName, componentVersion, clusterElementName, propertyName, inputParameters,

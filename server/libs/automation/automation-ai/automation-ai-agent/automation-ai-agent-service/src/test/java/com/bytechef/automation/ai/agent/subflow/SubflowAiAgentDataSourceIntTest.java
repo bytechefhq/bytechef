@@ -149,7 +149,7 @@ class SubflowAiAgentDataSourceIntTest {
     void testGetCallableAgentsListsPublishedAgent() {
         AiAgent agent = publishedAgent("Support Bot");
 
-        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null);
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null, null);
 
         assertThat(entries).extracting(CallableAiAgentEntry::agentUuid)
             .contains(agent.getUuid()
@@ -162,7 +162,7 @@ class SubflowAiAgentDataSourceIntTest {
     void testGetCallableAgentsExcludesUnpublishedAgent() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Draft Bot", null, workspaceId, null);
 
-        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null);
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null, null);
 
         assertThat(entries).extracting(CallableAiAgentEntry::agentUuid)
             .doesNotContain(
@@ -176,7 +176,7 @@ class SubflowAiAgentDataSourceIntTest {
         publishedAgent("Invoice Assistant");
         publishedAgent("Order Assistant");
 
-        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents("invoice");
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null, "invoice");
 
         assertThat(entries).extracting(CallableAiAgentEntry::title)
             .containsExactly("Invoice Assistant");
@@ -230,7 +230,7 @@ class SubflowAiAgentDataSourceIntTest {
 
         AiAgent lateAgent = lateAgent(publishedAgent);
 
-        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null);
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null, null);
 
         assertThat(entries).extracting(CallableAiAgentEntry::agentUuid)
             .contains(
@@ -283,7 +283,7 @@ class SubflowAiAgentDataSourceIntTest {
 
         stubAccessibleWorkspaces(workspaceId + 1_000_000L);
 
-        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null);
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null, null);
 
         assertThat(entries).extracting(CallableAiAgentEntry::agentUuid)
             .doesNotContain(
@@ -292,12 +292,43 @@ class SubflowAiAgentDataSourceIntTest {
     }
 
     @Test
+    void testGetCallableAgentsListsOnlyAgentsOfTheCallerWorkspace() {
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("other-workspace"));
+
+        AiAgent agent = publishedAgent("Support Bot");
+        AiAgent otherWorkspaceAgent = publishedAgent("Other Bot", otherWorkspace.getId());
+
+        String callerWorkflowId = createCallerWorkflowId(workspaceId);
+
+        stubAccessibleWorkspaces(workspaceId, otherWorkspace.getId());
+
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(callerWorkflowId, null);
+
+        assertThat(entries).extracting(CallableAiAgentEntry::agentUuid)
+            .contains(
+                agent.getUuid()
+                    .toString())
+            .doesNotContain(
+                otherWorkspaceAgent.getUuid()
+                    .toString());
+    }
+
+    @Test
+    void testGetCallableAgentsListsNothingForAWorkflowOutsideAnyProject() {
+        publishedAgent("Support Bot");
+
+        stubAccessibleWorkspaces(workspaceId);
+
+        assertThat(subflowAiAgentDataSource.getCallableAgents("00000000-0000-0000-0000-000000000000", null)).isEmpty();
+    }
+
+    @Test
     void testGetCallableAgentsIncludesAgentInAccessibleWorkspace() {
         AiAgent agent = publishedAgent("Support Bot");
 
         stubAccessibleWorkspaces(workspaceId);
 
-        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null);
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null, null);
 
         assertThat(entries).extracting(CallableAiAgentEntry::agentUuid)
             .contains(
@@ -311,7 +342,7 @@ class SubflowAiAgentDataSourceIntTest {
 
         when(userService.fetchCurrentUser()).thenReturn(Optional.empty());
 
-        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null);
+        List<CallableAiAgentEntry> entries = subflowAiAgentDataSource.getCallableAgents(null, null);
 
         assertThat(entries).extracting(CallableAiAgentEntry::agentUuid)
             .contains(
@@ -433,7 +464,11 @@ class SubflowAiAgentDataSourceIntTest {
     }
 
     private AiAgent publishedAgent(String title) {
-        AiAgentDTO agentDTO = agentFacade.createAgent(title, "A helpful agent.", workspaceId, null);
+        return publishedAgent(title, workspaceId);
+    }
+
+    private AiAgent publishedAgent(String title, long agentWorkspaceId) {
+        AiAgentDTO agentDTO = agentFacade.createAgent(title, "A helpful agent.", agentWorkspaceId, null);
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(

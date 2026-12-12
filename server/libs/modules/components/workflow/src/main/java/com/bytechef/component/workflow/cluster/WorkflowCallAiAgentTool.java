@@ -30,6 +30,7 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.ResolvedAiAgent;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
@@ -190,12 +191,14 @@ public class WorkflowCallAiAgentTool {
     private static ClusterElementDefinition.OptionsFunction<String> getAgentOptionsFunction(
         SubflowAiAgentDataSource subflowAiAgentDataSource) {
 
-        return (
-            inputParameters, connectionParameters, lookupDependsOnPaths, searchText,
-            context) -> subflowAiAgentDataSource
-                .getCallableAgents(searchText)
+        return (inputParameters, connectionParameters, lookupDependsOnPaths, searchText, context) -> {
+            String callerWorkflowId = context instanceof ClusterElementContextAware clusterElementContextAware
+                ? clusterElementContextAware.getWorkflowId() : null;
+
+            return subflowAiAgentDataSource.getCallableAgents(callerWorkflowId, searchText)
                 .stream()
                 .map(entry -> option(entry.title(), entry.agentUuid()))
                 .toList();
+        };
     }
 }

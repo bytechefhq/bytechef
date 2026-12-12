@@ -164,6 +164,11 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
     }
 
     @Override
+    public @Nullable String getWorkflowId() {
+        return workflowId;
+    }
+
+    @Override
     public <R> R nested(ContextFunction<Nested, R> nestedFunction) {
         try {
             return nestedFunction.apply(nested);

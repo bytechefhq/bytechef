@@ -56,7 +56,8 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
     public List<Option> executeOptions(
         String componentName, int componentVersion, String actionName, String propertyName,
         Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, String searchText,
-        @Nullable ComponentConnection componentConnection, ClusterElementResolverFunction clusterElementResolver) {
+        @Nullable ComponentConnection componentConnection, @Nullable String workflowId,
+        ClusterElementResolverFunction clusterElementResolver) {
 
         throw new UnsupportedOperationException();
     }

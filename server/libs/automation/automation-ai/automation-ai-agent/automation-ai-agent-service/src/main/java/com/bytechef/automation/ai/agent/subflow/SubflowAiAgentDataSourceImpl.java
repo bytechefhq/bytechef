@@ -61,10 +61,10 @@ class SubflowAiAgentDataSourceImpl implements SubflowAiAgentDataSource {
     }
 
     @Override
-    public List<CallableAiAgentEntry> getCallableAgents(String search) {
+    public List<CallableAiAgentEntry> getCallableAgents(@Nullable String callerWorkflowId, @Nullable String search) {
         String lowerCaseSearch = (search == null) ? null : search.toLowerCase();
 
-        Set<Long> accessibleWorkspaceIds = fetchAccessibleWorkspaceIds();
+        Set<Long> callableWorkspaceIds = getCallableWorkspaceIds(callerWorkflowId);
 
         List<CallableAiAgentEntry> callableAgentEntries = new ArrayList<>();
 
@@ -81,7 +81,7 @@ class SubflowAiAgentDataSourceImpl implements SubflowAiAgentDataSource {
 
             Project project = projectService.getProject(projectId);
 
-            if (accessibleWorkspaceIds != null && !accessibleWorkspaceIds.contains(project.getWorkspaceId())) {
+            if (callableWorkspaceIds != null && !callableWorkspaceIds.contains(project.getWorkspaceId())) {
                 continue;
             }
 
@@ -129,6 +129,17 @@ class SubflowAiAgentDataSourceImpl implements SubflowAiAgentDataSource {
             getVersionProjectWorkflow(agent, project.getId(), project.getLastProjectVersion());
 
         return new ResolvedAiAgent(projectWorkflow.getUuidAsString(), agent.getName(), agent.getDescription());
+    }
+
+    private @Nullable Set<Long> getCallableWorkspaceIds(@Nullable String callerWorkflowId) {
+        if (callerWorkflowId == null) {
+            return fetchAccessibleWorkspaceIds();
+        }
+
+        return projectService.fetchWorkflowProject(callerWorkflowId)
+            .map(Project::getWorkspaceId)
+            .map(workspaceId -> Set.of(workspaceId))
+            .orElse(Set.of());
     }
 
     private @Nullable Set<Long> fetchAccessibleWorkspaceIds() {

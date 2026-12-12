@@ -44,14 +44,14 @@ class RemoteSubflowAiAgentDataSourceControllerIntTest {
 
     @Test
     void testGetCallableAgents() throws Exception {
-        when(subflowAiAgentDataSource.getCallableAgents("support"))
+        when(subflowAiAgentDataSource.getCallableAgents("caller-id", "support"))
             .thenReturn(List.of(new CallableAiAgentEntry("agent-uuid", "Support Bot", "Helps.")));
 
         mockMvc
             .perform(
                 post("/remote/subflow-ai-agent-data-source/get-callable-agents")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"search\":\"support\"}"))
+                    .content("{\"callerWorkflowId\":\"caller-id\",\"search\":\"support\"}"))
             .andExpect(status().isOk())
             .andExpect(
                 content().json(
