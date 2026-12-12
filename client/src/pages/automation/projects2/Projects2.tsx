@@ -424,7 +424,7 @@ const Projects2 = () => {
 
                             {visibleProjects.length > 0 ? (
                                 groupByCategory ? (
-                                    <ul role="list">
+                                    <ul>
                                         {groupProjectsByCategory(visibleProjects).map((categoryGroup) => (
                                             <li
                                                 className="border-b border-stroke-neutral-secondary last:border-b-0"
@@ -455,16 +455,14 @@ const Projects2 = () => {
                                                     </span>
                                                 </h3>
 
-                                                <ul aria-label={categoryGroup.categoryName} role="list">
+                                                <ul aria-label={categoryGroup.categoryName}>
                                                     {categoryGroup.projects.map(renderProjectRow)}
                                                 </ul>
                                             </li>
                                         ))}
                                     </ul>
                                 ) : (
-                                    <ul aria-label="Projects" role="list">
-                                        {visibleProjects.map(renderProjectRow)}
-                                    </ul>
+                                    <ul aria-label="Projects">{visibleProjects.map(renderProjectRow)}</ul>
                                 )
                             ) : (
                                 <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">

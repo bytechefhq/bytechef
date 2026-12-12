@@ -137,7 +137,7 @@ const AppEvents2 = () => {
                                 <>
                                     <AppEventListColumnHeader onColumnSortClick={handleColumnSortClick} sort={sort} />
 
-                                    <ul aria-label="App events" role="list">
+                                    <ul aria-label="App events">
                                         {visibleEntries.map((entry) => (
                                             <AppEventRow
                                                 appEvent={entry.appEvent}

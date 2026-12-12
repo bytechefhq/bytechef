@@ -85,13 +85,13 @@ const McpServerRow2 = ({
                             id: id!,
                             tags: tagList || [],
                         })}
-                        id={parseInt(mcpServer.id)}
+                        id={Number.parseInt(mcpServer.id)}
                         remainingTags={tags
                             ?.filter((tag) => !mcpServerTagIds?.includes(tag.id))
-                            .map((tag) => ({id: parseInt(tag.id), name: tag.name}))}
+                            .map((tag) => ({id: Number.parseInt(tag.id), name: tag.name}))}
                         tags={(mcpServer.tags ?? [])
                             .filter((tag): tag is Tag => !!tag)
-                            .map((tag) => ({id: parseInt(tag.id), name: tag.name}))}
+                            .map((tag) => ({id: Number.parseInt(tag.id), name: tag.name}))}
                         updateTagsMutation={updateMcpServerTagsMutation}
                     />
                 }

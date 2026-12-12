@@ -111,7 +111,7 @@ export function getDeploymentAttention(deployment: ProjectDeployment): Deploymen
         const latestDate = latestWorkflow.lastExecutionDate;
 
         return executionDate && (!latestDate || executionDate > latestDate) ? deploymentWorkflow : latestWorkflow;
-    });
+    }, failedWorkflows[0]);
 
     return {
         failedAt: latestFailedWorkflow.lastExecutionDate,

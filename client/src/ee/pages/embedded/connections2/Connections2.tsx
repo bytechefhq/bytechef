@@ -80,7 +80,7 @@ export const Connections2 = () => {
         {
             componentName: componentName ? componentName : undefined,
             environmentId: currentEnvironmentId,
-            tagId: tagId ? parseInt(tagId) : undefined,
+            tagId: tagId ? Number.parseInt(tagId) : undefined,
         },
         !connectedUserView
     );
@@ -117,7 +117,7 @@ export const Connections2 = () => {
             connectedUserConnections?.filter(
                 (connection) =>
                     (!componentName || connection.componentName === componentName) &&
-                    (!tagId || !!connection.tags?.some((tag) => tag.id === parseInt(tagId)))
+                    (!tagId || !!connection.tags?.some((tag) => tag.id === Number.parseInt(tagId)))
             ),
         [componentName, connectedUserConnections, tagId]
     );
@@ -217,7 +217,7 @@ export const Connections2 = () => {
         }
 
         if (tagId) {
-            const tagName = tags?.find((tag) => tag.id === parseInt(tagId))?.name;
+            const tagName = tags?.find((tag) => tag.id === Number.parseInt(tagId))?.name;
 
             return tagName ? `Tagged “${tagName}”` : 'Tagged';
         }
@@ -363,7 +363,7 @@ export const Connections2 = () => {
                         connections={sidebarConnections}
                         connectionsAreLoading={componentRowsAreLoading}
                         currentComponentName={componentName ?? undefined}
-                        currentTagId={tagId ? parseInt(tagId) : undefined}
+                        currentTagId={tagId ? Number.parseInt(tagId) : undefined}
                         preservedSearchParams={sidebarPreservedSearchParams}
                         tags={sidebarTags}
                         tagsIsLoading={tagsIsLoading}

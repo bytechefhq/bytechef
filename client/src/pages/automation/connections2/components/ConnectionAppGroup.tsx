@@ -72,9 +72,7 @@ const ConnectionAppGroup = <ConnectionType extends Connection>({
                 </h3>
             </div>
 
-            <ul aria-label={componentTitle} role="list">
-                {children}
-            </ul>
+            <ul aria-label={componentTitle}>{children}</ul>
         </li>
     );
 };

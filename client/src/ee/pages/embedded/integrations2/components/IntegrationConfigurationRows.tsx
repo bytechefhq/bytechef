@@ -38,7 +38,7 @@ const IntegrationConfigurationRows = ({
         });
 
     return (
-        <ul aria-label="Configurations" className="@container/list2" role="list">
+        <ul aria-label="Configurations" className="@container/list2">
             {configurations.map((configuration) => {
                 const configurationTagIds = configuration.tags?.map((tag) => tag.id);
 

@@ -79,8 +79,8 @@ const IntegrationInstanceConfigurations2 = () => {
     const tagIdParam = searchParams.get('tagId');
     const unifiedApiCategory = searchParams.get('unifiedApiCategory') ?? undefined;
 
-    const currentIntegrationId = integrationIdParam ? parseInt(integrationIdParam) : undefined;
-    const currentTagId = tagIdParam ? parseInt(tagIdParam) : undefined;
+    const currentIntegrationId = integrationIdParam ? Number.parseInt(integrationIdParam) : undefined;
+    const currentTagId = tagIdParam ? Number.parseInt(tagIdParam) : undefined;
 
     const hasSidebarFilter = currentIntegrationId !== undefined || currentTagId !== undefined;
 
@@ -249,14 +249,14 @@ const IntegrationInstanceConfigurations2 = () => {
     const renderConfigurationRows = (): ReactNode => {
         if (!groupByIntegration) {
             return (
-                <ul aria-label="Configurations" role="list">
+                <ul aria-label="Configurations">
                     {visibleConfigurations.map((configuration) => renderConfigurationRow(configuration, false))}
                 </ul>
             );
         }
 
         return (
-            <ul role="list">
+            <ul>
                 {groupConfigurationsByIntegration(visibleConfigurations).map((integrationGroup) => (
                     <li
                         className="border-b border-stroke-neutral-secondary last:border-b-0"
@@ -295,7 +295,7 @@ const IntegrationInstanceConfigurations2 = () => {
                             </span>
                         </h3>
 
-                        <ul aria-label={integrationGroup.integrationName} role="list">
+                        <ul aria-label={integrationGroup.integrationName}>
                             {integrationGroup.configurations.map((configuration) =>
                                 renderConfigurationRow(configuration, true)
                             )}

@@ -95,7 +95,7 @@ const ConnectionListBody = <ConnectionType extends Connection>({
                             </h2>
                         )}
 
-                        <ul role="list">
+                        <ul>
                             {isGroupedByApp(connectionGroup.kind, groupByApp)
                                 ? groupByComponent(
                                       connectionGroup.connections,

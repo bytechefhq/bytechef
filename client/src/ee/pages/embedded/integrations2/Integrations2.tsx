@@ -438,7 +438,7 @@ const Integrations2 = () => {
 
                     {visibleIntegrations.length > 0 ? (
                         groupByCategory ? (
-                            <ul role="list">
+                            <ul>
                                 {groupProjectsByCategory(visibleIntegrations).map((categoryGroup) => (
                                     <li
                                         className="border-b border-stroke-neutral-secondary last:border-b-0"
@@ -469,16 +469,14 @@ const Integrations2 = () => {
                                             </span>
                                         </h3>
 
-                                        <ul aria-label={categoryGroup.categoryName} role="list">
+                                        <ul aria-label={categoryGroup.categoryName}>
                                             {categoryGroup.projects.map(renderIntegrationRow)}
                                         </ul>
                                     </li>
                                 ))}
                             </ul>
                         ) : (
-                            <ul aria-label="Integrations" role="list">
-                                {visibleIntegrations.map(renderIntegrationRow)}
-                            </ul>
+                            <ul aria-label="Integrations">{visibleIntegrations.map(renderIntegrationRow)}</ul>
                         )
                     ) : (
                         <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
