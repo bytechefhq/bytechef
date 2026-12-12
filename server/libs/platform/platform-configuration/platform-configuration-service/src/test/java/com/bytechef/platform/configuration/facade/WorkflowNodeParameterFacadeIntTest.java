@@ -3225,6 +3225,62 @@ class WorkflowNodeParameterFacadeIntTest {
     }
 
     @Test
+    void testUpdateWorkflowNodeParameterKeepsTheValueWhoseOwnConditionNamesIt() {
+        Map<String, Object> parameters = updateKnowledgeBaseParameter(
+            Map.of("knowledgeBaseId", 10), "knowledgeBaseId", 20);
+
+        assertThat(parameters).containsExactlyEntriesOf(Map.of("knowledgeBaseId", 20));
+    }
+
+    @Test
+    void testUpdateWorkflowNodeParameterClearsThePropertyTheNewValueHides() {
+        Map<String, Object> parameters = updateKnowledgeBaseParameter(
+            Map.of("knowledgeBaseId", 10), "knowledgeBase", "Docs");
+
+        assertThat(parameters).containsExactlyEntriesOf(Map.of("knowledgeBase", "Docs"));
+    }
+
+    @SuppressWarnings({
+        "rawtypes", "unchecked"
+    })
+    private Map<String, Object> updateKnowledgeBaseParameter(
+        Map<String, Object> parameters, String parameterPath, Object value) {
+
+        Property nameProperty = mock(Property.class);
+
+        when(nameProperty.getName()).thenReturn("knowledgeBase");
+        when(nameProperty.getDisplayCondition())
+            .thenReturn("getOrDefault(${knowledgeBaseId}, '') == '' " +
+                "or getOrDefault(${knowledgeBase}, '') != ''");
+
+        Property idProperty = mock(Property.class);
+
+        when(idProperty.getName()).thenReturn("knowledgeBaseId");
+        when(idProperty.getDisplayCondition())
+            .thenReturn("getOrDefault(${knowledgeBaseId}, '') != '' " +
+                "and getOrDefault(${knowledgeBase}, '') == ''");
+
+        ActionDefinition actionDefinition = mock(ActionDefinition.class);
+
+        when(actionDefinition.getProperties()).thenReturn((List) List.of(nameProperty, idProperty));
+        when(actionDefinitionService.getActionDefinition(anyString(), anyInt(), anyString()))
+            .thenReturn(actionDefinition);
+
+        String workflowId = createWorkflow(
+            Map.of(
+                "tasks",
+                List.of(
+                    Map.of(
+                        "name", "task1", "type", "component/v1/action", "parameters", parameters, "metadata",
+                        Map.of()))));
+
+        ParameterResultDTO parameterResultDTO = workflowNodeParameterFacade.updateWorkflowNodeParameter(
+            workflowId, "task1", parameterPath, value, "STRING", false, 0);
+
+        return (Map<String, Object>) parameterResultDTO.parameters();
+    }
+
+    @Test
     void testUpdateWorkflowNodeParameterWithTriggerNode() {
         // Given
         String workflowNodeName = "triggerNode";
