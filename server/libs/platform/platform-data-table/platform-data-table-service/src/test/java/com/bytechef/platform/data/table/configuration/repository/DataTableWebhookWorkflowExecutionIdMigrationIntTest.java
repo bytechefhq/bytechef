@@ -45,6 +45,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -53,20 +54,30 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
 
     private static final String CHANGELOG_PATH = "config/liquibase/changelog/platform/data_table/";
     private static final String H2 = "h2";
-    private static final String POSTGRESQL = "postgresql";
+    private static final String POSTGRESQL_14 = "postgres:14-alpine";
+    private static final String POSTGRESQL_16 = "postgres:16-alpine";
+    private static final String RELEASED_CHECKSUM = "9:4d9aea6edfdcf8544c01d028ba088898";
+    private static final String WEBHOOK_CHANGELOG_FILE =
+        CHANGELOG_PATH + "20261103000001_platform_data_table_webhook_workflow_execution_id.xml";
 
-    private static final PostgreSQLContainer<?> POSTGRESQL_CONTAINER = new PostgreSQLContainer<>("postgres:16-alpine");
+    private static final Map<String, PostgreSQLContainer<?>> POSTGRESQL_CONTAINERS = Map.of(
+        POSTGRESQL_14, new PostgreSQLContainer<>(POSTGRESQL_14), POSTGRESQL_16,
+        new PostgreSQLContainer<>(POSTGRESQL_16));
 
     private Connection connection;
 
     @BeforeAll
     static void beforeAll() {
-        POSTGRESQL_CONTAINER.start();
+        for (PostgreSQLContainer<?> postgreSQLContainer : POSTGRESQL_CONTAINERS.values()) {
+            postgreSQLContainer.start();
+        }
     }
 
     @AfterAll
     static void afterAll() {
-        POSTGRESQL_CONTAINER.stop();
+        for (PostgreSQLContainer<?> postgreSQLContainer : POSTGRESQL_CONTAINERS.values()) {
+            postgreSQLContainer.stop();
+        }
     }
 
     @AfterEach
@@ -76,7 +87,7 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        H2, POSTGRESQL
+        H2, POSTGRESQL_14, POSTGRESQL_16
     })
     void testUrlsAreReplacedByTheirWorkflowExecutionIdAndUnusableRowsAreDeleted(String database) throws Exception {
         connect(database);
@@ -90,7 +101,7 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
         insertWebhook(3L, "https://example.com/hooks/abc");
         insertWebhook(4L, "https://example.com/webhooks/");
 
-        runChangelog(CHANGELOG_PATH + "20261103000001_platform_data_table_webhook_workflow_execution_id.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
 
         assertThat(selectWorkflowExecutionIdsById()).containsExactly(entry(1L, idWithSlash), entry(2L, "dGVuYW50"));
         assertThat(selectColumnNames()).contains("URL", "WORKFLOW_EXECUTION_ID");
@@ -98,7 +109,7 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        H2, POSTGRESQL
+        H2, POSTGRESQL_14, POSTGRESQL_16
     })
     void testRegistrationsWithoutAUrlCanBeSavedAfterTheMigration(String database) throws Exception {
         connect(database);
@@ -106,7 +117,7 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
 
         insertDataTable();
 
-        runChangelog(CHANGELOG_PATH + "20261103000001_platform_data_table_webhook_workflow_execution_id.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
 
         insertRegistration(1L, "dGVuYW50");
 
@@ -115,7 +126,7 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        H2, POSTGRESQL
+        H2, POSTGRESQL_14, POSTGRESQL_16
     })
     void testDuplicateIdsKeepTheLatestRegistrationAndOverlongUrlsDoNotStopTheMigration(String database)
         throws Exception {
@@ -127,14 +138,14 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
         insertWebhook(2L, "https://new-host/webhooks/dGVuYW50");
         insertWebhook(3L, "https://example.com/" + "a".repeat(600));
 
-        runChangelog(CHANGELOG_PATH + "20261103000001_platform_data_table_webhook_workflow_execution_id.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
 
         assertThat(selectWorkflowExecutionIdsById()).containsExactly(entry(2L, "dGVuYW50"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-        H2, POSTGRESQL
+        H2, POSTGRESQL_14, POSTGRESQL_16
     })
     void testRegistrationsOfThePreviousVersionCanBeSavedAfterTheMigration(String database) throws Exception {
         connect(database);
@@ -142,18 +153,61 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
 
         insertDataTable();
 
-        runChangelog(CHANGELOG_PATH + "20261103000001_platform_data_table_webhook_workflow_execution_id.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
 
         insertWebhook(1L, "https://example.com/webhooks/dGVuYW50");
 
         assertThat(selectWorkflowExecutionIdsById()).containsExactly(entry(1L, null));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        H2, POSTGRESQL_14, POSTGRESQL_16
+    })
+    void testTheReleasedChangesetKeepsItsChecksum(String database) throws Exception {
+        connect(database);
+        runChangelog(CHANGELOG_PATH + "00000000000001_platform_data_table_init.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
+
+        assertThat(selectChecksum("20261103000001-3")).isEqualTo(RELEASED_CHECKSUM);
+    }
+
+    @Test
+    void testH2RunsTheReleasedChangeset() throws Exception {
+        connect(H2);
+        runChangelog(CHANGELOG_PATH + "00000000000001_platform_data_table_init.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
+
+        assertThat(selectExecType("20261103000001-3")).isEqualTo("EXECUTED");
+    }
+
+    @Test
+    void testPostgreSQL14RunsTheChangesetWithoutRegexpLike() throws Exception {
+        connect(POSTGRESQL_14);
+        runChangelog(CHANGELOG_PATH + "00000000000001_platform_data_table_init.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
+
+        assertThat(selectExecType("20261103000001-3")).isEqualTo("MARK_RAN");
+        assertThat(selectExecType("20261103000001-5")).isEqualTo("EXECUTED");
+    }
+
+    @Test
+    void testPostgreSQL15AndLaterRunTheReleasedChangeset() throws Exception {
+        connect(POSTGRESQL_16);
+        runChangelog(CHANGELOG_PATH + "00000000000001_platform_data_table_init.xml");
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
+
+        assertThat(selectExecType("20261103000001-3")).isEqualTo("EXECUTED");
+        assertThat(selectExecType("20261103000001-5")).isEqualTo("MARK_RAN");
+    }
+
     private void connect(String database) throws SQLException {
-        if (POSTGRESQL.equals(database)) {
+        PostgreSQLContainer<?> postgreSQLContainer = POSTGRESQL_CONTAINERS.get(database);
+
+        if (postgreSQLContainer != null) {
             connection = DriverManager.getConnection(
-                POSTGRESQL_CONTAINER.getJdbcUrl(), POSTGRESQL_CONTAINER.getUsername(),
-                POSTGRESQL_CONTAINER.getPassword());
+                postgreSQLContainer.getJdbcUrl(), postgreSQLContainer.getUsername(),
+                postgreSQLContainer.getPassword());
 
             try (Statement statement = connection.createStatement()) {
                 statement.execute("DROP SCHEMA public CASCADE");
@@ -262,5 +316,27 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
         }
 
         return workflowExecutionIds;
+    }
+
+    private String selectChecksum(String changesetId) throws SQLException {
+        return selectDatabaseChangelogValue("SELECT md5sum FROM databasechangelog WHERE id = ?", changesetId);
+    }
+
+    private String selectExecType(String changesetId) throws SQLException {
+        return selectDatabaseChangelogValue("SELECT exectype FROM databasechangelog WHERE id = ?", changesetId);
+    }
+
+    private String selectDatabaseChangelogValue(String sql, String changesetId) throws SQLException {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+            preparedStatement.setString(1, changesetId);
+
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalStateException("Changeset " + changesetId + " not found");
+                }
+
+                return resultSet.getString(1);
+            }
+        }
     }
 }
