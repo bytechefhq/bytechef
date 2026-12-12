@@ -88,19 +88,25 @@ export function pasteNodeAfter(nodeData: NodeDataType, dependencies: NodeActionD
     if (nodeData.eachData) {
         const {eachId} = nodeData.eachData;
 
-        pasteNode({
-            cancelWorkflowQueries,
-            sourceNodeName: getWorkflowNodeData(eachId)?.name ?? eachId,
-            updateWorkflowMutation,
-        });
+        const eachNodeData = getWorkflowNodeData(eachId);
+
+        if (eachNodeData) {
+            pasteNodeAfter(eachNodeData, dependencies);
+        } else {
+            pasteNode({cancelWorkflowQueries, sourceNodeName: eachId, updateWorkflowMutation});
+        }
 
         return;
     }
 
+    const taskDispatcherContext = getContextFromTaskNodeData(nodeData, 1);
+
+    const isOwnContext = taskDispatcherContext?.taskDispatcherId === nodeData.name;
+
     pasteNode({
         cancelWorkflowQueries,
         sourceNodeName: nodeData.name,
-        taskDispatcherContext: nodeData.taskDispatcher ? undefined : getContextFromTaskNodeData(nodeData, 1),
+        taskDispatcherContext: isOwnContext ? undefined : taskDispatcherContext,
         updateWorkflowMutation,
     });
 }
