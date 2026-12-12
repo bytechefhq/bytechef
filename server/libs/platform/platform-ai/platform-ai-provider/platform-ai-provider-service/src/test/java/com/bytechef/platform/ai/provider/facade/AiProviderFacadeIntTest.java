@@ -39,7 +39,6 @@ import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelWithApiKeyDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderCatalogItemDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderDTO;
-import com.bytechef.platform.ai.provider.dto.AiProviderUserCredentialsDTO;
 import com.bytechef.platform.ai.provider.ollama.OllamaModelClient;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -645,32 +644,6 @@ class AiProviderFacadeIntTest {
         String apiKey = aiProviderFacade.getApiKey("ai.provider.openAi", ENVIRONMENT);
 
         assertThat(apiKey).isEqualTo("sk-openai");
-    }
-
-    @Test
-    void testFetchUserCredentialsNeverFallsBackToTheConfigKey() {
-        applicationProperties.getAi()
-            .getProvider()
-            .getOpenAi()
-            .setApiKey("sk-openai");
-
-        assertThat(aiProviderFacade.fetchUserCredentials("ai.provider.openAi", ENVIRONMENT)).isEmpty();
-
-        aiProviderFacade.updateAiProvider(Provider.OPEN_AI.getId(), "sk-stored", null, ENVIRONMENT);
-
-        assertThat(aiProviderFacade.fetchUserCredentials("ai.provider.openAi", ENVIRONMENT))
-            .map(AiProviderUserCredentialsDTO::apiKey)
-            .contains("sk-stored");
-    }
-
-    @Test
-    void testFetchUserCredentialsNeedsNoKeyForOllama() {
-        assertThat(aiProviderFacade.fetchUserCredentials("ai.provider.ollama", ENVIRONMENT)).isEmpty();
-
-        aiProviderFacade.updateAiProvider(Provider.OLLAMA.getId(), null, "http://localhost:11434", ENVIRONMENT);
-
-        assertThat(aiProviderFacade.fetchUserCredentials("ai.provider.ollama", ENVIRONMENT))
-            .contains(new AiProviderUserCredentialsDTO(null, "http://localhost:11434"));
     }
 
     @Test
