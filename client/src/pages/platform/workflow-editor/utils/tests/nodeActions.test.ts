@@ -15,6 +15,7 @@ import {
     getNodeActionAvailability,
     getWorkflowNodeData,
     pasteNodeAfter,
+    requestNodeDelete,
 } from '../nodeActions';
 import pasteNode from '../pasteNode';
 
@@ -309,6 +310,25 @@ describe('deleteWorkflowNode', () => {
             updateWorkflowMutation: dependencies.updateWorkflowMutation,
             workflow,
         });
+        expect(handleDeleteTrigger).not.toHaveBeenCalled();
+    });
+});
+
+describe('requestNodeDelete', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+
+        useWorkflowEditorStore.setState({pendingNodeDelete: undefined});
+    });
+
+    it('asks for the confirmation and deletes nothing itself', () => {
+        requestNodeDelete(CLUSTER_ELEMENT_DATA, 'Fetch order');
+
+        expect(useWorkflowEditorStore.getState().pendingNodeDelete).toEqual({
+            label: 'Fetch order',
+            nodeData: CLUSTER_ELEMENT_DATA,
+        });
+        expect(handleDeleteTask).not.toHaveBeenCalled();
         expect(handleDeleteTrigger).not.toHaveBeenCalled();
     });
 });

@@ -17,6 +17,9 @@ import {
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useCallback, useEffect, useMemo} from 'react';
 
+const CLOSING_DIALOG_SELECTOR =
+    '[data-slot="dialog-content"][data-state="closed"], [data-slot="dialog-overlay"][data-state="closed"]';
+
 interface UseClusterElementsCanvasDialogProps {
     onOpenChange: (open: boolean) => void;
 }
@@ -204,7 +207,9 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
 
         if (
             target instanceof Element &&
-            (target.closest('[data-sonner-toast]') || target.closest('[data-sonner-toaster]'))
+            (target.closest('[data-sonner-toast]') ||
+                target.closest('[data-sonner-toaster]') ||
+                target.closest(CLOSING_DIALOG_SELECTOR))
         ) {
             event.preventDefault();
         }

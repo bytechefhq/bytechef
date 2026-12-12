@@ -1,7 +1,7 @@
 import WorkflowNodeDropdownMenu from '@/pages/platform/workflow-editor/components/WorkflowNodeDropdownMenu';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {NodeDataType} from '@/shared/types';
-import {render, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
+import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
@@ -68,7 +68,7 @@ const openMenu = async () => {
 beforeEach(() => {
     windowResizeObserver();
 
-    useWorkflowEditorStore.setState({copiedNode: undefined});
+    useWorkflowEditorStore.setState({copiedNode: undefined, nodeShortcutsEnabled: false});
 });
 
 afterEach(() => {
@@ -166,41 +166,66 @@ describe('WorkflowNodeDropdownMenu', () => {
         expect(screen.queryByRole('menuitem', {name: /Paste After/})).not.toBeInTheDocument();
     });
 
-    it('should confirm in a dialog before deleting the node', async () => {
+    it('should hand Delete over without rendering a dialog of its own', async () => {
         renderWorkflowNodeDropdownMenu();
 
         await openMenu();
 
         await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
-
-        expect(hoisted.onDelete).not.toHaveBeenCalled();
-        expect(await screen.findByRole('alertdialog')).toHaveTextContent('Delete node HTTP Client?');
-
-        await userEvent.click(screen.getByRole('button', {name: 'Delete node'}));
 
         expect(hoisted.onDelete).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 
-    it('should close the dialog without deleting the node when keeping it', async () => {
-        renderWorkflowNodeDropdownMenu();
+    it('should show the key of each action that has one while node shortcuts work', async () => {
+        useWorkflowEditorStore.setState({copiedNode, nodeShortcutsEnabled: true});
+
+        renderWorkflowNodeDropdownMenu({canPaste: true, onToggleDisabled: vi.fn(), showDisableAction: true});
 
         await openMenu();
 
-        await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
-
-        await userEvent.click(await screen.findByRole('button', {name: 'Keep node'}));
-
-        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-
-        expect(hoisted.onDelete).not.toHaveBeenCalled();
+        expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([
+            'CutCtrl+X',
+            'Replace',
+            'CopyCtrl+C',
+            'Paste AfterSlack (slack_1)Ctrl+V',
+            'Rename',
+            'DisableD',
+            'Reset position',
+            'Info',
+            'DeleteDelete',
+        ]);
     });
 
-    it('should not offer Delete or render the dialog when deleting is not allowed', async () => {
+    it('should keep the key of Paste After outside the part that a long node name shortens', async () => {
+        useWorkflowEditorStore.setState({copiedNode, nodeShortcutsEnabled: true});
+
+        renderWorkflowNodeDropdownMenu({canPaste: true});
+
+        await openMenu();
+
+        const shortcut = screen.getByText('Ctrl+V');
+
+        expect(shortcut).toHaveClass('shrink-0');
+        expect(shortcut.parentElement).toBe(screen.getByRole('menuitem', {name: /Paste After/}));
+    });
+
+    it('should show no keys for a cluster element, where they do not work', async () => {
+        useWorkflowEditorStore.setState({nodeShortcutsEnabled: true});
+
+        renderWorkflowNodeDropdownMenu({}, {...actionNode, clusterElementType: 'tools'});
+
+        await openMenu();
+
+        expect(screen.getByRole('menuitem', {name: 'Delete'})).toHaveTextContent(/^Delete$/);
+        expect(screen.getByRole('menuitem', {name: 'Copy'})).toHaveTextContent(/^Copy$/);
+    });
+
+    it('should not offer Delete when deleting is not allowed', async () => {
         renderWorkflowNodeDropdownMenu({showDeleteAction: false});
 
         await openMenu();
 
         expect(screen.queryByRole('menuitem', {name: 'Delete'})).not.toBeInTheDocument();
-        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 });

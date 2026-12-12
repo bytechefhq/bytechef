@@ -4,6 +4,7 @@ import './WorkflowEditorLayout.css';
 
 import {IntegrationWorkflowKeys} from '@/ee/shared/queries/embedded/integrationWorkflows.queries';
 import ClusterElementsCanvasDialog from '@/pages/platform/workflow-editor/components/ClusterElementsCanvasDialog';
+import WorkflowNodeDeleteDialog from '@/pages/platform/workflow-editor/components/WorkflowNodeDeleteDialog';
 import WorkflowNodeDetailsPanel from '@/pages/platform/workflow-editor/components/WorkflowNodeDetailsPanel';
 import {useClusterElementsCanvasDialogStore} from '@/pages/platform/workflow-editor/components/stores/useClusterElementsCanvasDialogStore';
 import WorkflowTestChatPanel from '@/pages/platform/workflow-editor/components/workflow-test-chat/WorkflowTestChatPanel';
@@ -433,6 +434,8 @@ const WorkflowEditorLayout = ({
                     workflowNodeOutputs={filteredWorkflowNodeOutputs ?? []}
                 />
             )}
+
+            <WorkflowNodeDeleteDialog />
 
             {workflow.id && <WorkflowTestChatPanel />}
 

@@ -2,11 +2,12 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {WorkflowTask} from '@/shared/middleware/platform/configuration';
 import {NodeDataType, WorkflowDefinitionType} from '@/shared/types';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, render} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import {ReactFlowProvider} from '@xyflow/react';
 import {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import WorkflowNodeDeleteDialog from '../../components/WorkflowNodeDeleteDialog';
 import useWorkflowDataStore from '../../stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '../../stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '../../stores/useWorkflowNodeDetailsPanelStore';
@@ -167,6 +168,8 @@ function renderNode(Component: typeof WorkflowNode, data: NodeDataType): Recorde
             <TooltipProvider>
                 <ReactFlowProvider>
                     <Component data={data} id={data.name} />
+
+                    <WorkflowNodeDeleteDialog />
                 </ReactFlowProvider>
             </TooltipProvider>
         </QueryClientProvider>
@@ -196,6 +199,7 @@ beforeEach(() => {
     useWorkflowEditorStore.setState({
         copiedNode: undefined,
         copiedWorkflowId: undefined,
+        pendingNodeDelete: undefined,
         rootClusterElementNodeData: undefined,
     });
     useWorkflowNodeDetailsPanelStore.setState({currentNode: undefined, workflowNodeDetailsPanelOpen: false});
@@ -253,7 +257,24 @@ describe.each(NODE_KINDS)('$kind menu actions', ({Component, task}) => {
         expect(useWorkflowEditorStore.getState().copiedNode).toMatchObject({label: task.label, name: task.name});
     });
 
-    it('deletes the node and closes the panel that shows it', () => {
+    it.each(['contextMenuProps', 'dropdownMenuProps'] as const)(
+        'asks the shared dialog to confirm a delete from %s before saving anything',
+        (menuPropsName) => {
+            const nodeData = makeNodeData(task);
+
+            renderNode(Component, nodeData);
+
+            const {onDelete} = hoisted[menuPropsName].value as RecordedMenuProps;
+
+            act(() => onDelete());
+
+            expect(useWorkflowEditorStore.getState().pendingNodeDelete).toEqual({label: nodeData.label, nodeData});
+            expect(screen.getByRole('alertdialog')).toHaveTextContent('Delete node Stale canvas label?');
+            expect(hoisted.mutate).not.toHaveBeenCalled();
+        }
+    );
+
+    it('deletes the confirmed node and closes the panel that shows it', () => {
         const nodeData = makeNodeData(task);
 
         useWorkflowNodeDetailsPanelStore.setState({currentNode: nodeData, workflowNodeDetailsPanelOpen: true});
@@ -261,6 +282,8 @@ describe.each(NODE_KINDS)('$kind menu actions', ({Component, task}) => {
         const {onDelete} = renderNode(Component, nodeData);
 
         act(() => onDelete());
+
+        fireEvent.click(screen.getByRole('button', {name: 'Delete node'}));
 
         expect(getTaskNames(getSavedTasks())).toEqual(['logger_1']);
         expect(useWorkflowNodeDetailsPanelStore.getState().workflowNodeDetailsPanelOpen).toBe(false);

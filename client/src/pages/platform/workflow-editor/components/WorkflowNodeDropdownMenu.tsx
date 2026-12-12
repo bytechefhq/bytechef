@@ -3,13 +3,13 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
+    DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
-import WorkflowNodeDeleteAlertDialog from '@/pages/platform/workflow-editor/components/WorkflowNodeDeleteAlertDialog';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {getWorkflowNodeMenuItems} from '@/pages/platform/workflow-editor/utils/getWorkflowNodeMenuItems';
 import {NodeDataType} from '@/shared/types';
-import {ReactNode, useCallback, useMemo, useState} from 'react';
+import {ReactNode, useMemo} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 interface WorkflowNodeDropdownMenuProps {
@@ -59,13 +59,14 @@ const WorkflowNodeDropdownMenu = ({
     showReplaceAction = false,
     trigger,
 }: WorkflowNodeDropdownMenuProps) => {
-    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const {copiedNode, nodeShortcutsEnabled} = useWorkflowEditorStore(
+        useShallow((state) => ({
+            copiedNode: state.copiedNode,
+            nodeShortcutsEnabled: state.nodeShortcutsEnabled,
+        }))
+    );
 
-    const copiedNode = useWorkflowEditorStore(useShallow((state) => state.copiedNode));
-
-    const handleDeleteClick = useCallback(() => setDeleteDialogOpen(true), []);
-
-    const handleDeleteCancel = useCallback(() => setDeleteDialogOpen(false), []);
+    const showShortcuts = nodeShortcutsEnabled && !data.clusterElementType;
 
     const menuItems = useMemo(
         () =>
@@ -76,7 +77,7 @@ const WorkflowNodeDropdownMenu = ({
                 hasSavedPosition,
                 onCopy,
                 onCut,
-                onDelete: handleDeleteClick,
+                onDelete,
                 onInfo,
                 onPaste,
                 onRename,
@@ -90,15 +91,16 @@ const WorkflowNodeDropdownMenu = ({
                 showInfoAction,
                 showRenameAction,
                 showReplaceAction,
+                showShortcuts,
             }),
         [
             canPaste,
             copiedNode,
             data,
-            handleDeleteClick,
             hasSavedPosition,
             onCopy,
             onCut,
+            onDelete,
             onInfo,
             onPaste,
             onRename,
@@ -112,53 +114,47 @@ const WorkflowNodeDropdownMenu = ({
             showInfoAction,
             showRenameAction,
             showReplaceAction,
+            showShortcuts,
         ]
     );
 
     return (
-        <>
-            <DropdownMenu modal={false} onOpenChange={onOpenChange}>
-                <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+        <DropdownMenu modal={false} onOpenChange={onOpenChange}>
+            <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
 
-                <DropdownMenuContent
-                    align="start"
-                    className="w-workflow-node-context-menu-width"
-                    onCloseAutoFocus={(event) => event.preventDefault()}
-                    side="right"
-                >
-                    {menuItems.map((menuItem) =>
-                        menuItem.type === 'separator' ? (
-                            <DropdownMenuSeparator key={menuItem.key} />
-                        ) : (
-                            <DropdownMenuItem
-                                className={menuItem.key === 'paste' ? 'w-full' : undefined}
-                                key={menuItem.key}
-                                onSelect={menuItem.onSelect}
-                                variant={menuItem.variant}
-                            >
-                                {menuItem.key === 'paste' ? (
-                                    menuItem.label
-                                ) : (
-                                    <>
-                                        {menuItem.icon}
-                                        {menuItem.label}
-                                    </>
-                                )}
-                            </DropdownMenuItem>
-                        )
-                    )}
-                </DropdownMenuContent>
-            </DropdownMenu>
+            <DropdownMenuContent
+                align="start"
+                className="w-workflow-node-context-menu-width"
+                onCloseAutoFocus={(event) => event.preventDefault()}
+                side="right"
+            >
+                {menuItems.map((menuItem) =>
+                    menuItem.type === 'separator' ? (
+                        <DropdownMenuSeparator key={menuItem.key} />
+                    ) : (
+                        <DropdownMenuItem
+                            className={menuItem.key === 'paste' ? 'w-full' : undefined}
+                            key={menuItem.key}
+                            onSelect={menuItem.onSelect}
+                            variant={menuItem.variant}
+                        >
+                            {menuItem.key === 'paste' ? (
+                                menuItem.label
+                            ) : (
+                                <>
+                                    {menuItem.icon}
+                                    {menuItem.label}
+                                </>
+                            )}
 
-            {showDeleteAction && (
-                <WorkflowNodeDeleteAlertDialog
-                    nodeLabel={data.label}
-                    onCancel={handleDeleteCancel}
-                    onConfirm={onDelete}
-                    open={deleteDialogOpen}
-                />
-            )}
-        </>
+                            {menuItem.shortcut && (
+                                <DropdownMenuShortcut className="shrink-0">{menuItem.shortcut}</DropdownMenuShortcut>
+                            )}
+                        </DropdownMenuItem>
+                    )
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 };
 
