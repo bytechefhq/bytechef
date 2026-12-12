@@ -52,7 +52,9 @@ public class SlackConnection {
                             "The Slack app's signing secret. When set, approval request messages use in-place " +
                                 "Approve/Discard buttons resolved directly in Slack; configure the app's " +
                                 "Interactivity Request URL to <public-url>/slack/interactivity. When unset, " +
-                                "buttons link to the hosted approval form.")
+                                "buttons link to the hosted approval form. The New Message and Any Event triggers require it to "
+                                +
+                                "verify that Slack sent the request.")
                         .required(false))
                 .authorizationUrl((connection, context) -> "https://slack.com/oauth/authorize")
                 .scopes((connection, context) -> {

@@ -18,6 +18,7 @@ package com.bytechef.component.telegram.trigger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -31,14 +32,20 @@ import com.bytechef.component.definition.Context.Http.Configuration;
 import com.bytechef.component.definition.Context.Http.Configuration.ConfigurationBuilder;
 import com.bytechef.component.definition.Context.Http.Executor;
 import com.bytechef.component.definition.Context.Http.ResponseType;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
+import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
+import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
+import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.component.test.definition.extension.MockContextSetupExtension;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -50,7 +57,10 @@ import org.mockito.ArgumentCaptor;
 @ExtendWith(MockContextSetupExtension.class)
 class TelegramNewMessageTriggerTest {
 
+    private static final String BOT_TOKEN = "1234567890:token";
+
     private final ArgumentCaptor<Body> bodyArgumentCaptor = forClass(Body.class);
+    private final Parameters connectionParameters = MockParametersFactory.create(Map.of("botToken", BOT_TOKEN));
     private final Object mockedObject = mock(Object.class);
     private final WebhookBody mockedWebhookBody = mock(WebhookBody.class);
     private final ArgumentCaptor<String> stringArgumentCaptor = forClass(String.class);
@@ -69,7 +79,7 @@ class TelegramNewMessageTriggerTest {
             .thenReturn(mockedExecutor);
 
         WebhookEnableOutput webhookEnableOutput = TelegramNewMessageTrigger.webhookEnable(
-            null, null, webhookUrl, "", mockedContext);
+            null, connectionParameters, webhookUrl, "", mockedContext);
 
         assertEquals(new WebhookEnableOutput(null, null), webhookEnableOutput);
         assertNotNull(httpFunctionArgumentCaptor.getValue());
@@ -80,7 +90,11 @@ class TelegramNewMessageTriggerTest {
 
         assertEquals(ResponseType.JSON, configuration.getResponseType());
         assertEquals(
-            Body.of(Map.of("url", webhookUrl, "allowed_updates", List.of("message")), BodyContentType.JSON),
+            Body.of(
+                Map.of(
+                    "url", webhookUrl, "allowed_updates", List.of("message"), "secret_token",
+                    TelegramNewMessageTrigger.getSecretToken(BOT_TOKEN)),
+                BodyContentType.JSON),
             bodyArgumentCaptor.getValue());
     }
 
@@ -141,6 +155,35 @@ class TelegramNewMessageTriggerTest {
             Map.of("update_id", 1, "message", Map.of("chat", Map.of("id", 42), "sticker", Map.of("emoji", "x"))));
 
         assertEquals(List.of(), result);
+    }
+
+    @Test
+    void testWebhookValidateAcceptsTheSecretTokenOfTheBot() {
+        assertEquals(200, validate(TelegramNewMessageTrigger.getSecretToken(BOT_TOKEN)).status());
+    }
+
+    @Test
+    void testWebhookValidateRejectsAMissingOrWrongSecretToken() {
+        assertEquals(401, validate(null).status());
+        assertEquals(401, validate(TelegramNewMessageTrigger.getSecretToken("other:token")).status());
+    }
+
+    @Test
+    void testSecretTokenUsesOnlyCharactersTelegramAllows() {
+        String secretToken = TelegramNewMessageTrigger.getSecretToken(BOT_TOKEN);
+
+        assertTrue(secretToken.matches("[A-Za-z0-9_-]{1,256}"));
+    }
+
+    private WebhookValidateResponse validate(String secretToken) {
+        HttpHeaders httpHeaders = mock(HttpHeaders.class);
+
+        when(httpHeaders.firstValue("X-Telegram-Bot-Api-Secret-Token"))
+            .thenReturn(Optional.ofNullable(secretToken));
+
+        return TelegramNewMessageTrigger.webhookValidate(
+            null, connectionParameters, httpHeaders, mock(HttpParameters.class), mockedWebhookBody,
+            WebhookMethod.POST, null);
     }
 
     @SuppressWarnings("unchecked")

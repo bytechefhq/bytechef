@@ -25,6 +25,7 @@ import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.telegram.constant.TelegramConstants.ATTACHMENTS;
+import static com.bytechef.component.telegram.constant.TelegramConstants.BOT_TOKEN;
 import static com.bytechef.component.telegram.constant.TelegramConstants.CAPTION;
 import static com.bytechef.component.telegram.constant.TelegramConstants.CHAT;
 import static com.bytechef.component.telegram.constant.TelegramConstants.DOWNLOAD_ATTACHMENTS;
@@ -45,21 +46,37 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.telegram.util.TelegramFileUtils;
 import com.bytechef.component.telegram.util.TelegramFileUtils.TelegramFile;
 import com.bytechef.messaging.commons.AttachmentUtils;
+import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Monika Kušter
  */
 public class TelegramNewMessageTrigger {
+
+    private static final Logger log = LoggerFactory.getLogger(TelegramNewMessageTrigger.class);
+
+    private static final String HMAC_SHA256 = "HmacSHA256";
+    private static final String SECRET_TOKEN_HEADER = "X-Telegram-Bot-Api-Secret-Token";
+    private static final String SECRET_TOKEN_LABEL = "bytechef-telegram-webhook";
 
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("newMessage")
         .title("New Message")
@@ -100,6 +117,7 @@ public class TelegramNewMessageTrigger {
         .webhookEnable(TelegramNewMessageTrigger::webhookEnable)
         .webhookDisable(TelegramNewMessageTrigger::webhookDisable)
         .webhookRequest(TelegramNewMessageTrigger::webhookRequest)
+        .webhookValidateWithConnection(TelegramNewMessageTrigger::webhookValidate)
         .help("", "https://docs.bytechef.io/reference/components/telegram_v1#new-message");
 
     private TelegramNewMessageTrigger() {
@@ -110,7 +128,10 @@ public class TelegramNewMessageTrigger {
         String workflowExecutionId, TriggerContext context) {
 
         context.http(http -> http.post("/setWebhook"))
-            .body(Http.Body.of("url", webhookUrl, "allowed_updates", List.of("message")))
+            .body(
+                Http.Body.of(
+                    "url", webhookUrl, "allowed_updates", List.of("message"), "secret_token",
+                    getSecretToken(connectionParameters.getRequiredString(BOT_TOKEN))))
             .configuration(Http.responseType(Http.ResponseType.JSON))
             .execute();
 
@@ -167,6 +188,49 @@ public class TelegramNewMessageTrigger {
         }
 
         return List.of(request);
+    }
+
+    protected static WebhookValidateResponse webhookValidate(
+        Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
+        WebhookBody body, WebhookMethod method, TriggerContext context) {
+
+        Optional<String> secretToken = headers.firstValue(SECRET_TOKEN_HEADER);
+
+        if (secretToken.isEmpty()) {
+            log.warn(
+                "Rejected a Telegram webhook call without a secret token. Disable and enable the workflow once so " +
+                    "Telegram learns the secret token");
+
+            return WebhookValidateResponse.unauthorized();
+        }
+
+        String expectedSecretToken = getSecretToken(connectionParameters.getRequiredString(BOT_TOKEN));
+        String actualSecretToken = secretToken.get();
+
+        if (!MessageDigest.isEqual(
+            expectedSecretToken.getBytes(StandardCharsets.UTF_8),
+            actualSecretToken.getBytes(StandardCharsets.UTF_8))) {
+
+            log.warn("Rejected a Telegram webhook call because its secret token does not match");
+
+            return WebhookValidateResponse.unauthorized();
+        }
+
+        return WebhookValidateResponse.ok();
+    }
+
+    static String getSecretToken(String botToken) {
+        try {
+            Mac mac = Mac.getInstance(HMAC_SHA256);
+
+            mac.init(new SecretKeySpec(botToken.getBytes(StandardCharsets.UTF_8), HMAC_SHA256));
+
+            HexFormat hexFormat = HexFormat.of();
+
+            return hexFormat.formatHex(mac.doFinal(SECRET_TOKEN_LABEL.getBytes(StandardCharsets.UTF_8)));
+        } catch (InvalidKeyException | NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("Failed to derive the Telegram webhook secret token", exception);
+        }
     }
 
     private static List<FileEntry> getAttachments(
