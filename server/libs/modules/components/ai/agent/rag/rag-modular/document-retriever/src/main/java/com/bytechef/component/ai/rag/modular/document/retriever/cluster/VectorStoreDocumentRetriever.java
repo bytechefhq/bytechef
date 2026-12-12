@@ -26,6 +26,7 @@ import static org.springframework.ai.vectorstore.SearchRequest.SIMILARITY_THRESH
 
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -35,6 +36,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.rag.retrieval.search.DocumentRetriever;
 import org.springframework.ai.vectorstore.filter.FilterExpressionTextParser;
 
@@ -47,7 +49,7 @@ public class VectorStoreDocumentRetriever {
     private static final String SIMILARITY_THRESHOLD = "similarityThreshold";
     private static final String TOP_K = "topK";
 
-    public final ClusterElementDefinition<?> clusterElementDefinition =
+    public final ClusterElementDefinition<DocumentRetrieverFunction> clusterElementDefinition =
         ComponentDsl.<DocumentRetrieverFunction>clusterElement("documentRetriever")
             .title("Document Retriever")
             .description("Memory is retrieved added into the prompt's system text.")
@@ -78,7 +80,7 @@ public class VectorStoreDocumentRetriever {
                     .minValue(0)
                     .defaultValue(DEFAULT_TOP_K)
                     .required(false))
-            .object(() -> this::apply);
+            .object(() -> new VectorStoreDocumentRetrieverFunction());
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
 
@@ -88,7 +90,7 @@ public class VectorStoreDocumentRetriever {
 
     protected DocumentRetriever apply(
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
-        Map<String, ComponentConnection> componentConnections) throws Exception {
+        Map<String, ComponentConnection> componentConnections, @Nullable Context context) throws Exception {
 
         ClusterElement clusterElement = ClusterElementMap.of(extensions)
             .getClusterElement(VECTOR_STORE);
@@ -105,13 +107,33 @@ public class VectorStoreDocumentRetriever {
             .vectorStore(
                 vectorStoreFunction.apply(
                     ParametersFactory.create(clusterElement.getParameters()),
-                    ParametersFactory.create(componentConnection.getParameters()),
-                    ParametersFactory.create(clusterElement.getExtensions()), componentConnections))
+                    ParametersFactory.create(componentConnection),
+                    ParametersFactory.create(clusterElement.getExtensions()), componentConnections, context))
             .filterExpression(
                 () -> filterExpression == null ? null : new FilterExpressionTextParser().parse(filterExpression))
             .similarityThreshold(
                 inputParameters.getDouble(SIMILARITY_THRESHOLD, SIMILARITY_THRESHOLD_ACCEPT_ALL))
             .topK(inputParameters.getInteger(TOP_K, DEFAULT_TOP_K))
             .build();
+    }
+
+    private class VectorStoreDocumentRetrieverFunction implements DocumentRetrieverFunction {
+
+        @Override
+        public DocumentRetriever apply(
+            Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
+            Map<String, ComponentConnection> componentConnections) throws Exception {
+
+            return apply(inputParameters, connectionParameters, extensions, componentConnections, null);
+        }
+
+        @Override
+        public DocumentRetriever apply(
+            Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
+            Map<String, ComponentConnection> componentConnections, @Nullable Context context) throws Exception {
+
+            return VectorStoreDocumentRetriever.this.apply(
+                inputParameters, connectionParameters, extensions, componentConnections, context);
+        }
     }
 }

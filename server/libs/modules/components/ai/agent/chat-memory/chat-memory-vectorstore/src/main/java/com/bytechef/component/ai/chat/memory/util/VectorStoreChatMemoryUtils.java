@@ -23,6 +23,7 @@ import static com.bytechef.platform.component.definition.ai.agent.VectorStoreFun
 
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
@@ -39,6 +40,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -53,7 +55,8 @@ public class VectorStoreChatMemoryUtils {
 
     public static VectorStore getVectorStore(
         Parameters extensions, Map<String, ComponentConnection> componentConnections,
-        ClusterElementDefinitionService clusterElementDefinitionService) throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService, @Nullable Context context)
+        throws Exception {
 
         ClusterElement clusterElement = ClusterElementMap.of(extensions)
             .getClusterElement(VECTOR_STORE);
@@ -64,12 +67,10 @@ public class VectorStoreChatMemoryUtils {
 
         ComponentConnection componentConnection = componentConnections.get(clusterElement.getWorkflowNodeName());
 
-        Map<String, ?> componentConnectionParameters = componentConnection.getParameters();
-
         return vectorStoreFunction.apply(
             ParametersFactory.create(clusterElement.getParameters()),
-            ParametersFactory.create(componentConnectionParameters),
-            ParametersFactory.create(clusterElement.getExtensions()), componentConnections);
+            ParametersFactory.create(componentConnection),
+            ParametersFactory.create(clusterElement.getExtensions()), componentConnections, context);
     }
 
     public static ClusterElementDefinition.OptionsFunction<String> getClusterElementFirstMessages() {
@@ -88,7 +89,7 @@ public class VectorStoreChatMemoryUtils {
                     try {
                         return ((VectorStoreFunction) vectorStoreFn).apply(
                             elementInputParams, elementConnectionParams,
-                            elementExtensions, elementComponentConnections);
+                            elementExtensions, elementComponentConnections, context);
                     } catch (Exception exception) {
                         context.log(
                             log -> log.error("Failed to resolve VectorStore for conversation ID options", exception));
@@ -151,7 +152,8 @@ public class VectorStoreChatMemoryUtils {
         ClusterElementDefinitionService clusterElementDefinitionService) {
 
         return (inputParameters, componentConnections, extensions, context) -> {
-            VectorStore vectorStore = getVectorStore(extensions, componentConnections, clusterElementDefinitionService);
+            VectorStore vectorStore = getVectorStore(
+                extensions, componentConnections, clusterElementDefinitionService, context);
 
             SearchRequest searchRequest = SearchRequest.builder()
                 .query(" ")

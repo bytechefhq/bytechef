@@ -17,9 +17,11 @@
 package com.bytechef.platform.component.definition.ai.agent.rag;
 
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.rag.retrieval.search.DocumentRetriever;
 
 /**
@@ -45,4 +47,14 @@ public interface DocumentRetrieverFunction {
     DocumentRetriever apply(
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
         Map<String, ComponentConnection> componentConnections) throws Exception;
+
+    /**
+     * @param context the context of the run, for elements that depend on its environment or workflow
+     */
+    default DocumentRetriever apply(
+        Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
+        Map<String, ComponentConnection> componentConnections, @Nullable Context context) throws Exception {
+
+        return apply(inputParameters, connectionParameters, extensions, componentConnections);
+    }
 }

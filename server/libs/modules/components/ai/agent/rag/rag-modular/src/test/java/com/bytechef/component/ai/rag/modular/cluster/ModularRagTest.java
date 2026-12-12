@@ -17,12 +17,17 @@
 package com.bytechef.component.ai.rag.modular.cluster;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.ai.agent.RagFunction;
 import com.bytechef.platform.component.definition.ai.agent.rag.DocumentJoinerFunction;
 import com.bytechef.platform.component.definition.ai.agent.rag.DocumentPostProcessorFunction;
 import com.bytechef.platform.component.definition.ai.agent.rag.DocumentRetrieverFunction;
@@ -86,8 +91,8 @@ class ModularRagTest {
 
         ModularRag modularRag = new ModularRag(clusterElementDefinitionService);
 
-        RetrievalAugmentationAdvisor retrievalAugmentationAdvisor =
-            modularRag.apply(ParametersFactory.create(Map.of()), null, ParametersFactory.create(extensions), Map.of());
+        RetrievalAugmentationAdvisor retrievalAugmentationAdvisor = modularRag.apply(
+            ParametersFactory.create(Map.of()), null, ParametersFactory.create(extensions), Map.of(), null);
 
         ChatClientRequest chatClientRequest = ChatClientRequest.builder()
             .prompt(new Prompt("Where did Milton make landfall?"))
@@ -96,6 +101,30 @@ class ModularRagTest {
         retrievalAugmentationAdvisor.before(chatClientRequest, null);
 
         assertEquals(List.of("filter", "reranker"), appliedDocumentPostProcessors);
+    }
+
+    @Test
+    void testTheContextReachesTheDocumentRetriever() throws Exception {
+        ActionContext actionContext = mock(ActionContext.class);
+        DocumentRetrieverFunction documentRetrieverFunction = mock(DocumentRetrieverFunction.class);
+
+        when(documentRetrieverFunction.apply(any(), any(), any(), any(), same(actionContext)))
+            .thenReturn(query -> List.of());
+        when(clusterElementDefinitionService.getClusterElement(eq("vectorStore"), eq(1), eq("retriever")))
+            .thenReturn(documentRetrieverFunction);
+
+        Map<String, Object> extensions = Map.of(
+            "clusterElements", Map.of("documentRetriever", element("retriever_1", "vectorStore/v1/retriever")));
+
+        ModularRag modularRag = new ModularRag(clusterElementDefinitionService);
+
+        RagFunction ragFunction = modularRag.clusterElementDefinition.getElement();
+
+        ragFunction.apply(
+            ParametersFactory.create(Map.of()), ParametersFactory.create(Map.of()),
+            ParametersFactory.create(extensions), Map.of(), actionContext);
+
+        verify(documentRetrieverFunction).apply(any(), any(), any(), any(), same(actionContext));
     }
 
     @Test
@@ -161,7 +190,8 @@ class ModularRagTest {
 
         ModularRag modularRag = new ModularRag(clusterElementDefinitionService);
 
-        modularRag.apply(ParametersFactory.create(Map.of()), null, ParametersFactory.create(extensions), Map.of());
+        modularRag.apply(
+            ParametersFactory.create(Map.of()), null, ParametersFactory.create(extensions), Map.of(), null);
 
         assertEquals(
             List.of(

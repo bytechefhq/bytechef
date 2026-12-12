@@ -1163,7 +1163,7 @@ public abstract class AbstractAiAgentChatAction {
             return ragFunction.apply(
                 ParametersFactory.create(clusterElement.getParameters()),
                 getConnectionParameters(componentConnections, clusterElement),
-                ParametersFactory.create(clusterElement.getExtensions()), componentConnections);
+                ParametersFactory.create(clusterElement.getExtensions()), componentConnections, context);
         } catch (Exception e) {
             throw clusterElementInitializationException(clusterElement, "RAG advisor", e, context);
         }

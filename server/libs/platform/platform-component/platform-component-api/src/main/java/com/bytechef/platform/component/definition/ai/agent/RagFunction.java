@@ -17,9 +17,11 @@
 package com.bytechef.platform.component.definition.ai.agent;
 
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 
 /**
@@ -41,4 +43,14 @@ public interface RagFunction {
     Advisor apply(
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
         Map<String, ComponentConnection> componentConnections) throws Exception;
+
+    /**
+     * @param context the context of the run, for elements that depend on its environment or workflow
+     */
+    default Advisor apply(
+        Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
+        Map<String, ComponentConnection> componentConnections, @Nullable Context context) throws Exception {
+
+        return apply(inputParameters, connectionParameters, extensions, componentConnections);
+    }
 }
