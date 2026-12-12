@@ -17,8 +17,10 @@ dependencies {
     implementation(project(":server:libs:platform:platform-mail"))
     implementation(project(":server:libs:platform:platform-user:platform-user-api"))
 
+    testImplementation("org.liquibase:liquibase-core")
     testImplementation("org.springframework.boot:spring-boot-starter-cache-test")
     testImplementation("org.springframework.security:spring-security-config")
+    testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:config:liquibase-config"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:libs:core:commons:commons-data"))
@@ -29,4 +31,6 @@ dependencies {
 
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-api"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))
+
+    testRuntimeOnly("org.postgresql:postgresql")
 }

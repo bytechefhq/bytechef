@@ -7,6 +7,11 @@
         <dropUniqueConstraint tableName="mcp_component" constraintName="uk_mcp_component_name_version_server"/>
     </changeSet>
     <changeSet id="20261129000001-2" author="Ivica Cardic" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) WHERE current_setting('server_version_num')::integer &gt;= 150000
+            </sqlCheck>
+        </preConditions>
         <sql>
             ALTER TABLE mcp_component ADD CONSTRAINT uk_mcp_component_name_version_server_connection
             UNIQUE NULLS NOT DISTINCT (component_name, component_version, mcp_server_id, connection_id)
@@ -14,5 +19,16 @@
     </changeSet>
     <changeSet id="20261129000001-3" author="Ivica Cardic" dbms="!postgresql">
         <addUniqueConstraint constraintName="uk_mcp_component_name_version_server_connection" tableName="mcp_component" columnNames="component_name,component_version,mcp_server_id,connection_id"/>
+    </changeSet>
+    <changeSet id="20261129000001-4" author="Ivica Cardic" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) WHERE current_setting('server_version_num')::integer &lt; 150000
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE UNIQUE INDEX uk_mcp_component_name_version_server_connection
+            ON mcp_component (component_name, component_version, mcp_server_id, COALESCE(connection_id, -1))
+        </sql>
     </changeSet>
 </databaseChangeLog>
