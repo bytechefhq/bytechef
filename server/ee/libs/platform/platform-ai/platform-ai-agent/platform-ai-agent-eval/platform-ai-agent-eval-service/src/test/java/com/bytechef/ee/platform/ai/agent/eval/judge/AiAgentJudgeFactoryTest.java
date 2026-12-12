@@ -1,17 +1,8 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
  */
 
 package com.bytechef.ee.platform.ai.agent.eval.judge;
@@ -34,9 +25,11 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
+ * @version ee
+ *
  * @author ByteChef
  */
-class AgentJudgeFactoryTest {
+class AiAgentJudgeFactoryTest {
 
     private final AiAgentJudgeFactory agentJudgeFactory = new AiAgentJudgeFactory();
 
@@ -83,6 +76,55 @@ class AgentJudgeFactoryTest {
 
         Judge judge = agentJudgeFactory.createJudge(
             "containsGoodbye", AiAgentJudgeType.CONTAINS_TEXT, configuration, null, () -> buildEvidence("hello world"));
+
+        Judgment judgment = judge.judge();
+
+        assertEquals(JudgmentStatus.FAIL, judgment.status());
+    }
+
+    @Test
+    void testCreateContainsTextJudgeReadsTheNegatedFlagOfAJudgeSavedWithoutMode() {
+        Judge mustContainJudge = agentJudgeFactory.createJudge(
+            "containsHello", AiAgentJudgeType.CONTAINS_TEXT, Map.of("mustNotContain", false, "text", "hello"), null,
+            () -> buildEvidence("hello world"));
+
+        Judgment mustContainJudgment = mustContainJudge.judge();
+
+        assertEquals(JudgmentStatus.PASS, mustContainJudgment.status());
+
+        Judge mustNotContainJudge = agentJudgeFactory.createJudge(
+            "noHello", AiAgentJudgeType.CONTAINS_TEXT, Map.of("mustNotContain", true, "text", "hello"), null,
+            () -> buildEvidence("hello world"));
+
+        Judgment mustNotContainJudgment = mustNotContainJudge.judge();
+
+        assertEquals(JudgmentStatus.FAIL, mustNotContainJudgment.status());
+    }
+
+    @Test
+    void testCreateRegexMatchJudgeReadsTheNegatedFlagOfAJudgeSavedWithoutMode() {
+        Judge mustMatchJudge = agentJudgeFactory.createJudge(
+            "digits", AiAgentJudgeType.REGEX_MATCH, Map.of("mustNotMatch", false, "pattern", "\\d+"), null,
+            () -> buildEvidence("order 42"));
+
+        Judgment mustMatchJudgment = mustMatchJudge.judge();
+
+        assertEquals(JudgmentStatus.PASS, mustMatchJudgment.status());
+
+        Judge mustNotMatchJudge = agentJudgeFactory.createJudge(
+            "noDigits", AiAgentJudgeType.REGEX_MATCH, Map.of("mustNotMatch", true, "pattern", "\\d+"), null,
+            () -> buildEvidence("order 42"));
+
+        Judgment mustNotMatchJudgment = mustNotMatchJudge.judge();
+
+        assertEquals(JudgmentStatus.FAIL, mustNotMatchJudgment.status());
+    }
+
+    @Test
+    void testCreateJsonSchemaJudgeFromASchemaSavedAsText() {
+        Judge judge = agentJudgeFactory.createJudge(
+            "jsonCheck", AiAgentJudgeType.JSON_SCHEMA, Map.of("schema", "{\"required\": [\"name\"]}"), null,
+            () -> buildEvidence("{\"age\": 30}"));
 
         Judgment judgment = judge.judge();
 

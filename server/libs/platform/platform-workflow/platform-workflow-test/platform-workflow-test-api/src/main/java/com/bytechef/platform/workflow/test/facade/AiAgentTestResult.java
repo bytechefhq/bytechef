@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.workflow.test.facade;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -26,10 +27,13 @@ import java.util.Objects;
  * @param completionTokens the number of tokens used in the completion (output)
  * @author Ivica Cardic
  */
-public record AiAgentTestResult(Object output, int promptTokens, int completionTokens) {
+public record AiAgentTestResult(Object output, int promptTokens, int completionTokens,
+    List<AiAgentToolCall> toolCalls) {
 
     public AiAgentTestResult {
         Objects.requireNonNull(output, "output must not be null");
+
+        toolCalls = List.copyOf(toolCalls);
     }
 
 }

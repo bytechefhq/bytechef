@@ -1,17 +1,8 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
  */
 
 package com.bytechef.ee.platform.ai.agent.eval.executor;
@@ -34,6 +25,7 @@ import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentJudge;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentJudgeVerdict;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioJudge;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioToolSimulation;
+import com.bytechef.ee.platform.ai.agent.eval.executor.AiAgentEvalTranscripts.Turn;
 import com.bytechef.ee.platform.ai.agent.eval.file.storage.AiAgentEvalFileStorage;
 import com.bytechef.ee.platform.ai.agent.eval.judge.AiAgentJudgeFactory;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalResultService;
@@ -85,7 +77,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 /**
- * Executes agent evaluation runs asynchronously. Each service it calls handles its own transactions.
+ * @version ee
  *
  * @author Ivica Cardic
  */
@@ -296,61 +288,6 @@ public class AiAgentEvalRunExecutor {
         }
     }
 
-    private String buildMultiTurnTranscriptJson(
-        List<Map<String, String>> transcriptTurns, String expectedOutput) {
-
-        StringBuilder transcriptBuilder = new StringBuilder();
-
-        transcriptBuilder.append("{\"messages\":[");
-
-        for (int turnIndex = 0; turnIndex < transcriptTurns.size(); turnIndex++) {
-            Map<String, String> turn = transcriptTurns.get(turnIndex);
-
-            if (turnIndex > 0) {
-                transcriptBuilder.append(",");
-            }
-
-            transcriptBuilder.append("{\"role\":");
-            transcriptBuilder.append(escapeJsonString(turn.get("role")));
-            transcriptBuilder.append(",\"content\":");
-            transcriptBuilder.append(escapeJsonString(turn.get("content")));
-            transcriptBuilder.append(",\"turnNumber\":");
-            transcriptBuilder.append(turn.get("turnNumber"));
-            transcriptBuilder.append("}");
-        }
-
-        transcriptBuilder.append("]");
-
-        if (expectedOutput != null) {
-            transcriptBuilder.append(",\"expectedOutput\":");
-            transcriptBuilder.append(escapeJsonString(expectedOutput));
-        }
-
-        transcriptBuilder.append("}");
-
-        return transcriptBuilder.toString();
-    }
-
-    private String buildTranscriptJson(String userMessage, String agentResponse, String expectedOutput) {
-        StringBuilder transcriptBuilder = new StringBuilder();
-
-        transcriptBuilder.append("{\"messages\":[");
-        transcriptBuilder.append("{\"role\":\"user\",\"content\":");
-        transcriptBuilder.append(escapeJsonString(userMessage != null ? userMessage : ""));
-        transcriptBuilder.append("},{\"role\":\"assistant\",\"content\":");
-        transcriptBuilder.append(escapeJsonString(agentResponse));
-        transcriptBuilder.append("}]");
-
-        if (expectedOutput != null) {
-            transcriptBuilder.append(",\"expectedOutput\":");
-            transcriptBuilder.append(escapeJsonString(expectedOutput));
-        }
-
-        transcriptBuilder.append("}");
-
-        return transcriptBuilder.toString();
-    }
-
     @Nullable
     private ChatClient.Builder buildChatClientBuilderFromConfiguration(Map<String, Object> configuration) {
         Object connectionIdValue = configuration.get("connectionId");
@@ -449,27 +386,6 @@ public class AiAgentEvalRunExecutor {
         return judges;
     }
 
-    private String escapeJsonString(String value) {
-        StringBuilder escapedBuilder = new StringBuilder("\"");
-
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
-
-            switch (character) {
-                case '"' -> escapedBuilder.append("\\\"");
-                case '\\' -> escapedBuilder.append("\\\\");
-                case '\n' -> escapedBuilder.append("\\n");
-                case '\r' -> escapedBuilder.append("\\r");
-                case '\t' -> escapedBuilder.append("\\t");
-                default -> escapedBuilder.append(character);
-            }
-        }
-
-        escapedBuilder.append("\"");
-
-        return escapedBuilder.toString();
-    }
-
     private ScenarioExecutionResult executeScenario(
         AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, long evalRunId,
         @Nullable ChatClient.Builder chatClientBuilder) {
@@ -490,8 +406,8 @@ public class AiAgentEvalRunExecutor {
 
         String agentResponse = extractAgentResponse(testResult.output());
 
-        String transcriptJson = buildTranscriptJson(
-            scenario.getUserMessage(), agentResponse, scenario.getExpectedOutput());
+        String transcriptJson = AiAgentEvalTranscripts.toSingleTurnJson(
+            scenario.getUserMessage(), agentResponse, testResult.toolCalls(), scenario.getExpectedOutput());
 
         return new ScenarioExecutionResult(
             agentResponse, transcriptJson, testResult.promptTokens(), testResult.completionTokens());
@@ -519,7 +435,7 @@ public class AiAgentEvalRunExecutor {
         String conversationId = uuid.toString();
 
         List<Map<String, String>> conversationHistory = new ArrayList<>();
-        List<Map<String, String>> transcriptTurns = new ArrayList<>();
+        List<Turn> transcriptTurns = new ArrayList<>();
 
         int accumulatedPromptTokens = 0;
         int accumulatedCompletionTokens = 0;
@@ -538,7 +454,6 @@ public class AiAgentEvalRunExecutor {
         }
 
         String lastAgentResponse = "";
-        int turnNumber = 1;
 
         for (int turnIndex = 0; turnIndex < scenario.getMaxTurns(); turnIndex++) {
             AiAgentTestResult testResult = aiAgentTestFacade.executeAiAgentActionWithUsage(
@@ -552,27 +467,11 @@ public class AiAgentEvalRunExecutor {
 
             lastAgentResponse = agentResponse;
 
-            Map<String, String> userTurn = new HashMap<>();
-
-            userTurn.put("role", "user");
-            userTurn.put("content", userMessage);
-            userTurn.put("turnNumber", String.valueOf(turnNumber));
-
             conversationHistory.add(Map.of("role", "user", "content", userMessage));
-            transcriptTurns.add(userTurn);
-
-            turnNumber++;
-
-            Map<String, String> assistantTurn = new HashMap<>();
-
-            assistantTurn.put("role", "assistant");
-            assistantTurn.put("content", agentResponse);
-            assistantTurn.put("turnNumber", String.valueOf(turnNumber));
+            transcriptTurns.add(new Turn("user", userMessage, List.of()));
 
             conversationHistory.add(Map.of("role", "assistant", "content", agentResponse));
-            transcriptTurns.add(assistantTurn);
-
-            turnNumber++;
+            transcriptTurns.add(new Turn("assistant", agentResponse, testResult.toolCalls()));
 
             if (isCancelled(evalRunId)) {
                 break;
@@ -592,7 +491,7 @@ public class AiAgentEvalRunExecutor {
             }
         }
 
-        String transcriptJson = buildMultiTurnTranscriptJson(transcriptTurns, scenario.getExpectedOutput());
+        String transcriptJson = AiAgentEvalTranscripts.toMultiTurnJson(transcriptTurns, scenario.getExpectedOutput());
 
         return new ScenarioExecutionResult(
             lastAgentResponse, transcriptJson, accumulatedPromptTokens, accumulatedCompletionTokens);
