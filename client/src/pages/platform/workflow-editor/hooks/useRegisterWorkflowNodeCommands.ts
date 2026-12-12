@@ -40,11 +40,15 @@ function hasSelectedGraphTransition(): boolean {
     return !!findSelectedGraphTransition(useWorkflowDataStore.getState().edges);
 }
 
+const isNodeCommandAvailable = (): boolean => !hasSelectedGraphTransition();
+
 function findActionableNodeData(
     workflowNodeName: string,
     action: keyof NodeActionAvailabilityI
 ): NodeDataType | undefined {
-    if (hasSelectedGraphTransition()) {
+    const {isBorrowedByReadOnlyCanvas, workflow} = useWorkflowDataStore.getState();
+
+    if (isBorrowedByReadOnlyCanvas || hasSelectedGraphTransition()) {
         return undefined;
     }
 
@@ -54,7 +58,6 @@ function findActionableNodeData(
         return undefined;
     }
 
-    const {workflow} = useWorkflowDataStore.getState();
     const {copiedNode, copiedWorkflowId} = useWorkflowEditorStore.getState();
 
     const availability = getNodeActionAvailability(nodeData, workflow, copiedWorkflowId, copiedNode);
@@ -71,11 +74,10 @@ function copyNode(nodeData: NodeDataType): void {
 export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
     const dependenciesRef = useRef<NodeActionDependenciesI | undefined>(undefined);
 
-    const {aiAgentNodeDetailsPanelOpen, disabled, workflowNodeDetailsPanelOpen, workflowNodeName} =
+    const {aiAgentNodeDetailsPanelOpen, workflowNodeDetailsPanelOpen, workflowNodeName} =
         useWorkflowNodeDetailsPanelStore(
             useShallow((state) => ({
                 aiAgentNodeDetailsPanelOpen: state.aiAgentNodeDetailsPanelOpen,
-                disabled: !!state.currentNode?.disabled,
                 workflowNodeDetailsPanelOpen: state.workflowNodeDetailsPanelOpen,
                 workflowNodeName: state.currentNode?.workflowNodeName,
             }))
@@ -88,8 +90,9 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
             setNodeShortcutsEnabled: state.setNodeShortcutsEnabled,
         }))
     );
-    const {nodeData, workflow} = useWorkflowDataStore(
+    const {isBorrowedByReadOnlyCanvas, nodeData, workflow} = useWorkflowDataStore(
         useShallow((state) => ({
+            isBorrowedByReadOnlyCanvas: state.isBorrowedByReadOnlyCanvas,
             nodeData: state.nodes.find((node) => node.id === workflowNodeName)?.data as NodeDataType | undefined,
             workflow: state.workflow,
         }))
@@ -110,6 +113,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
     const canToggleDisabled = !!availability?.disable;
 
     const copiedNodeLabel = copiedNode?.label ?? copiedNode?.componentName;
+    const disabled = !!nodeData?.disabled;
     const nodeLabel = nodeData && getNodeMenuLabel(nodeData, workflow);
 
     const nodeShortcutsActive = enabled && ff_2396;
@@ -120,6 +124,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
             !workflowNodeDetailsPanelOpen ||
             aiAgentNodeDetailsPanelOpen ||
             clusterElementsCanvasOpen ||
+            isBorrowedByReadOnlyCanvas ||
             !workflowNodeName
         ) {
             return [];
@@ -147,7 +152,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.copy'],
                 subtitle: nodeLabel,
                 title: 'Copy node',
-                when: () => !hasSelectedGraphTransition(),
+                when: isNodeCommandAvailable,
             });
         }
 
@@ -172,7 +177,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.cut'],
                 subtitle: nodeLabel,
                 title: 'Cut node',
-                when: () => !hasSelectedGraphTransition(),
+                when: isNodeCommandAvailable,
             });
         }
 
@@ -196,7 +201,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.paste'],
                 subtitle: copiedNodeLabel,
                 title: 'Paste after node',
-                when: () => !hasSelectedGraphTransition(),
+                when: isNodeCommandAvailable,
             });
         }
 
@@ -220,7 +225,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.toggleDisabled'],
                 subtitle: nodeLabel,
                 title: disabled ? 'Enable node' : 'Disable node',
-                when: () => !hasSelectedGraphTransition(),
+                when: isNodeCommandAvailable,
             });
         }
 
@@ -244,7 +249,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.delete'],
                 subtitle: nodeLabel,
                 title: 'Delete node',
-                when: () => !hasSelectedGraphTransition(),
+                when: isNodeCommandAvailable,
             });
         }
 
@@ -260,6 +265,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
         copiedNodeLabel,
         disabled,
         enabled,
+        isBorrowedByReadOnlyCanvas,
         nodeLabel,
         workflowNodeDetailsPanelOpen,
         workflowNodeName,

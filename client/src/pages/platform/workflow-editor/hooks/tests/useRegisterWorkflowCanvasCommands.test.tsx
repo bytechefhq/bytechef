@@ -3,6 +3,7 @@ import {
     type UseRegisterWorkflowCanvasCommandsProps,
     useRegisterWorkflowCanvasCommands,
 } from '@/pages/platform/workflow-editor/hooks/useRegisterWorkflowCanvasCommands';
+import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {COMMAND_SHORTCUTS, type CommandShortcutIdType} from '@/shared/command-bar/commandShortcuts';
 import {type CommandContextI, type CommandType} from '@/shared/command-bar/types';
@@ -79,6 +80,7 @@ describe('useRegisterWorkflowCanvasCommands', () => {
     beforeEach(() => {
         useCommandSourceRegistry.getState().reset();
 
+        useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: false});
         useWorkflowEditorStore.setState({clusterElementsCanvasOpen: false});
     });
 
@@ -163,6 +165,22 @@ describe('useRegisterWorkflowCanvasCommands', () => {
         expect(getCommands()).toEqual([]);
 
         act(() => useWorkflowEditorStore.getState().setClusterElementsCanvasOpen(false));
+
+        expect(getCommands()).toHaveLength(6);
+    });
+
+    it('offers nothing while a read-only sheet borrows the canvas', () => {
+        renderHook(() =>
+            useRegisterWorkflowCanvasCommands(createProps({canRedo: true, canUndo: true, enableUndoRedo: true}))
+        );
+
+        expect(getCommands()).toHaveLength(6);
+
+        act(() => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: true}));
+
+        expect(getCommands()).toEqual([]);
+
+        act(() => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: false}));
 
         expect(getCommands()).toHaveLength(6);
     });
