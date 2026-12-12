@@ -238,11 +238,18 @@ public class ModelUtils {
     }
 
     public static List<Message> getMessages(Parameters inputParameters, ActionContext actionContext) {
-        return getMessages(inputParameters, actionContext, true);
+        return getMessages(inputParameters, actionContext, true, true);
     }
 
     public static List<Message> getMessages(
         Parameters inputParameters, ActionContext actionContext, boolean messageFormatRequired) {
+
+        return getMessages(inputParameters, actionContext, messageFormatRequired, false);
+    }
+
+    private static List<Message> getMessages(
+        Parameters inputParameters, ActionContext actionContext, boolean messageFormatRequired,
+        boolean describeUnsupportedAttachments) {
 
         List<ChatModel.Message> chatModelMessages = new ArrayList<>();
 
@@ -273,7 +280,8 @@ public class ModelUtils {
 
         return new ArrayList<>(
             chatModelMessages.stream()
-                .map(chatModelMessage -> createMessage(chatModelMessage, actionContext))
+                .map(
+                    chatModelMessage -> createMessage(chatModelMessage, actionContext, describeUnsupportedAttachments))
                 .toList());
     }
 
@@ -326,7 +334,9 @@ public class ModelUtils {
         return OutputResponse.of(outputSchemaProperty);
     }
 
-    private static Message createMessage(ChatModel.Message message, ActionContext actionContext) {
+    private static Message createMessage(
+        ChatModel.Message message, ActionContext actionContext, boolean describeUnsupportedAttachments) {
+
         String messageContent = processText(message.content());
 
         return switch (message.role()) {
@@ -354,6 +364,11 @@ public class ModelUtils {
                             media.add(
                                 new Media(
                                     MimeTypeUtils.parseMimeType(mimeType), new ByteArrayResource(attachmentBytes)));
+                        } else if (describeUnsupportedAttachments) {
+                            content.append("\n");
+                            content.append(
+                                "[The user attached the file '%s' (%s), which you cannot open.]".formatted(
+                                    processText(attachment.getName()), mimeType));
                         } else {
                             throw new IllegalArgumentException("Unsupported attachment type: " + mimeType);
                         }

@@ -100,15 +100,17 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
 
         List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
 
-        ModelUtils.ChatActionResult chatActionResult = resumeChat(
-            inputParameters, connectionParameters, extensions, continueParameters, data,
-            createToolExecutionListener(toolExecutionEvents, context), context);
+        try (TypingIndicatorRefresher _ = startTypingIndicators(connectionParameters, extensions, context)) {
+            ModelUtils.ChatActionResult chatActionResult = resumeChat(
+                inputParameters, connectionParameters, extensions, continueParameters, data,
+                createToolExecutionListener(toolExecutionEvents, context), context);
 
-        if (chatActionResult == null) {
-            return null;
+            if (chatActionResult == null) {
+                return null;
+            }
+
+            return toOutput(chatActionResult, toolExecutionEvents, context);
         }
-
-        return toOutput(chatActionResult, toolExecutionEvents, context);
     }
 
     @Nullable
@@ -118,20 +120,22 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
 
         List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
 
-        ChatClientRequestSpec chatClientRequestSpec = getChatClientRequestSpec(
-            inputParameters, connectionParameters, extensions,
-            createToolExecutionListener(toolExecutionEvents, context), context);
+        try (TypingIndicatorRefresher _ = startTypingIndicators(connectionParameters, extensions, context)) {
+            ChatClientRequestSpec chatClientRequestSpec = getChatClientRequestSpec(
+                inputParameters, connectionParameters, extensions,
+                createToolExecutionListener(toolExecutionEvents, context), context);
 
-        applyStructuredOutputValidation(chatClientRequestSpec, inputParameters, context);
+            applyStructuredOutputValidation(chatClientRequestSpec, inputParameters, context);
 
-        chatClientRequestSpec.toolContext(new AiAgentToolContext(context).toMap());
+            chatClientRequestSpec.toolContext(new AiAgentToolContext(context).toMap());
 
-        ChatClient.CallResponseSpec call = chatClientRequestSpec.call();
+            ChatClient.CallResponseSpec call = chatClientRequestSpec.call();
 
-        ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
-            call, inputParameters, context);
+            ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
+                call, inputParameters, context);
 
-        return toOutput(chatActionResult, toolExecutionEvents, context);
+            return toOutput(chatActionResult, toolExecutionEvents, context);
+        }
     }
 
     private static ToolExecutionListener createToolExecutionListener(
