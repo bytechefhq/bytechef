@@ -2,14 +2,13 @@ import Button from '@/components/Button/Button';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
 import PageLoader from '@/components/PageLoader';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Skeleton} from '@/components/ui/skeleton';
 import ProjectDeploymentsEmptyState from '@/pages/automation/project-deployments/components/ProjectDeploymentsEmptyState';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
-import ListToolbar, {LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
+import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/components/list2/listSort';
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
@@ -24,21 +23,14 @@ import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automatio
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {
-    AlertTriangleIcon,
-    ArrowDownIcon,
-    ArrowUpDownIcon,
-    ArrowUpIcon,
-    FolderIcon,
-    RefreshCwIcon,
-    TagIcon,
-} from 'lucide-react';
+import {AlertTriangleIcon, FolderIcon, RefreshCwIcon, TagIcon} from 'lucide-react';
 import {ReactNode, useMemo, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
+import DeploymentListSkeleton, {DeploymentListColumnHeader} from './components/DeploymentListSkeleton';
 import DeploymentRow from './components/DeploymentRow';
-import {DEPLOYMENT_ROW_AREA_CLASS_NAMES, DEPLOYMENT_ROW_GRID_CLASS_NAME} from './components/deploymentRowGrid';
+import {DEPLOYMENT_ROW_GRID_CLASS_NAME} from './components/deploymentRowGrid';
 import {useLatestPublishedVersions} from './hooks/useLatestPublishedVersions';
 import {
     DEFAULT_DEPLOYMENT_SORT,
@@ -60,8 +52,6 @@ import {
     matchesDeploymentStatusFilter,
     sortDeployments,
 } from './utils/deploymentStatus';
-
-const SKELETON_ROW_COUNT = 6;
 
 const EMPTY_STATUS_FILTER_MESSAGES: Record<DeploymentStatusFilterType, string> = {
     all: 'No deployments to show.',
@@ -478,12 +468,7 @@ const ProjectDeployments2 = () => {
                 {listIsLoading ? (
                     <DeploymentListSkeleton />
                 ) : projectDeployments && projectDeployments.length > 0 ? (
-                    <div
-                        className={twMerge(
-                            LIST_CONTAINER_CLASS_NAME,
-                            'flex w-full flex-col gap-3 self-start px-4 pt-1 pb-6 3xl:mx-auto 3xl:w-4/5'
-                        )}
-                    >
+                    <div className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME)}>
                         <style>{LIST_VIEW_TRANSITION_CSS}</style>
 
                         <WorkflowReadOnlyProvider value={{useGetComponentDefinitionsQuery}}>
@@ -601,137 +586,6 @@ const GroupHeader = ({count, icon, label, viewTransitionName}: GroupHeaderProps)
             <span className="text-xs text-content-neutral-secondary tabular-nums">{count}</span>
         </span>
     </h3>
-);
-
-interface DeploymentListColumnHeaderProps {
-    onColumnSortClick?: (key: DeploymentSortKeyType) => void;
-    sort?: ListSortI<DeploymentSortKeyType>;
-}
-
-const COLUMN_HEADER_TEXT_CLASS_NAME =
-    'inline-flex h-5 items-center text-xs font-medium tracking-wide text-content-neutral-secondary uppercase';
-
-const DeploymentListColumnHeader = ({onColumnSortClick, sort}: DeploymentListColumnHeaderProps) => {
-    const renderSortableColumn = (key: DeploymentSortKeyType) => {
-        const label = DEPLOYMENT_SORT_KEY_LABELS[key];
-
-        if (!onColumnSortClick || !sort) {
-            return <span className={COLUMN_HEADER_TEXT_CLASS_NAME}>{label}</span>;
-        }
-
-        const isActive = sort.key === key;
-
-        const nextDirection = isActive
-            ? sort.direction === 'asc'
-                ? 'desc'
-                : 'asc'
-            : DEFAULT_DEPLOYMENT_SORT_DIRECTIONS[key];
-
-        let directionIcon = (
-            <ArrowUpDownIcon
-                aria-hidden="true"
-                className="size-3 opacity-0 transition-opacity group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100"
-            />
-        );
-
-        if (isActive) {
-            directionIcon =
-                sort.direction === 'asc' ? (
-                    <ArrowUpIcon aria-hidden="true" className="size-3" />
-                ) : (
-                    <ArrowDownIcon aria-hidden="true" className="size-3" />
-                );
-        }
-
-        return (
-            <button
-                aria-label={`${label}: sort ${getDeploymentSortDirectionLabel(key, nextDirection).toLowerCase()}`}
-                aria-pressed={isActive}
-                className={twMerge(
-                    COLUMN_HEADER_TEXT_CLASS_NAME,
-                    'group/sort -mx-1.5 gap-1 rounded px-1.5 transition-colors hover:bg-surface-neutral-primary-hover hover:text-content-neutral-primary focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none',
-                    isActive && 'text-content-brand-primary hover:text-content-brand-primary'
-                )}
-                onClick={() => onColumnSortClick(key)}
-                title={`Sort ${getDeploymentSortDirectionLabel(key, nextDirection).toLowerCase()}`}
-                type="button"
-            >
-                {label}
-
-                {directionIcon}
-            </button>
-        );
-    };
-
-    return (
-        <div
-            className={twMerge(
-                DEPLOYMENT_ROW_GRID_CLASS_NAME,
-                'hidden h-9 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary @4xl/list2:grid'
-            )}
-        >
-            <span className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.expand} />
-
-            <span className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.name, 'flex items-center')}>
-                {renderSortableColumn('name')}
-            </span>
-
-            <span className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.workflows, COLUMN_HEADER_TEXT_CLASS_NAME)}>
-                Workflows
-            </span>
-
-            <span className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.tags, COLUMN_HEADER_TEXT_CLASS_NAME)}>Tags</span>
-
-            <span className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.version}>{renderSortableColumn('version')}</span>
-
-            <span className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.lastRun}>{renderSortableColumn('lastRun')}</span>
-
-            <span className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.switch, COLUMN_HEADER_TEXT_CLASS_NAME)}>On</span>
-
-            <span className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.menu} />
-        </div>
-    );
-};
-
-const DeploymentListSkeleton = () => (
-    <div
-        aria-busy="true"
-        aria-label="Loading deployments"
-        className={twMerge(
-            LIST_CONTAINER_CLASS_NAME,
-            'flex w-full flex-col gap-3 self-start px-4 3xl:mx-auto 3xl:w-4/5'
-        )}
-    >
-        <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
-            <DeploymentListColumnHeader />
-
-            {Array.from({length: SKELETON_ROW_COUNT}, (_, index) => (
-                <div
-                    className={twMerge(
-                        DEPLOYMENT_ROW_GRID_CLASS_NAME,
-                        'min-h-12 border-b border-stroke-neutral-secondary py-2 last:border-b-0 @4xl/list2:py-0'
-                    )}
-                    key={index}
-                >
-                    <Skeleton className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.expand, 'size-5')} />
-
-                    <Skeleton className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.name, 'h-4 w-40')} />
-
-                    <Skeleton className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.workflows, 'h-4 w-20')} />
-
-                    <Skeleton className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.tags, 'h-5 w-12 rounded-full')} />
-
-                    <Skeleton className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.version, 'h-5 w-10')} />
-
-                    <Skeleton className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.lastRun, 'h-4 w-20')} />
-
-                    <Skeleton className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.switch, 'h-5 w-9 rounded-full')} />
-
-                    <span className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.menu} />
-                </div>
-            ))}
-        </div>
-    </div>
 );
 
 export default ProjectDeployments2;

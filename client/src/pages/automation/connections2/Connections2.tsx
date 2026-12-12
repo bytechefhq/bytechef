@@ -3,12 +3,12 @@ import EmptyFilterResult from '@/components/EmptyFilterResult';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import LazyLoadSVG from '@/components/LazyLoadSVG/LazyLoadSVG';
 import PageLoader from '@/components/PageLoader';
-import {Skeleton} from '@/components/ui/skeleton';
 import {CONNECTIONS_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
+import {LIST_BODY_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
 import Header from '@/shared/layout/Header';
@@ -22,28 +22,16 @@ import {
     useGetWorkspaceConnectionsQuery,
 } from '@/shared/queries/automation/connections.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {
-    ArrowDownIcon,
-    ArrowUpDownIcon,
-    ArrowUpIcon,
-    CheckIcon,
-    CircleCheckIcon,
-    ComponentIcon,
-    Link2Icon,
-    PlusIcon,
-} from 'lucide-react';
+import {CheckIcon, CircleCheckIcon, ComponentIcon, Link2Icon, PlusIcon} from 'lucide-react';
 import {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
+import ConnectionListSkeleton, {ConnectionListColumnHeader} from './components/ConnectionListSkeleton';
 import ConnectionRow from './components/ConnectionRow';
-import ConnectionsToolbar, {SORT_KEY_LABELS, getSortDirectionLabel} from './components/ConnectionsToolbar';
+import ConnectionsToolbar from './components/ConnectionsToolbar';
 import LazyConnectionDialog, {preloadConnectionDialog} from './components/LazyConnectionDialog';
-import {
-    CONNECTION_LIST_CONTAINER_CLASS_NAME,
-    CONNECTION_ROW_AREA_CLASS_NAMES,
-    CONNECTION_ROW_GRID_CLASS_NAME,
-} from './components/connectionRowGrid';
+import {CONNECTION_LIST_CONTAINER_CLASS_NAME, CONNECTION_ROW_GRID_CLASS_NAME} from './components/connectionRowGrid';
 import {useOpenByDefaultConnections} from './hooks/useOpenByDefaultConnections';
 import {buildConnectionGroups, getLatestComponentDisplays, isGroupedByApp} from './utils/connectionGroups';
 import {
@@ -63,8 +51,6 @@ import {
     sortConnections,
 } from './utils/connectionStatus';
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition, shouldAnimateList} from './utils/listViewTransition';
-
-const SKELETON_ROW_COUNT = 8;
 
 /** Why a status filter shows nothing, in terms of the connections themselves rather than "no results". */
 const EMPTY_STATUS_FILTER_MESSAGES: Record<ConnectionStatusFilterType, string> = {
@@ -533,12 +519,7 @@ export const Connections2 = () => {
                 {listIsLoading || !firstListReady ? (
                     <ConnectionListSkeleton />
                 ) : showList && componentDefinitions ? (
-                    <div
-                        className={twMerge(
-                            CONNECTION_LIST_CONTAINER_CLASS_NAME,
-                            'flex w-full flex-col gap-3 self-start px-4 pt-1 pb-6 3xl:mx-auto 3xl:w-4/5'
-                        )}
-                    >
+                    <div className={twMerge(CONNECTION_LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME)}>
                         <style>{LIST_VIEW_TRANSITION_CSS}</style>
 
                         <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
@@ -759,127 +740,3 @@ const ConnectionAppGroup = ({
         </li>
     );
 };
-
-interface ConnectionListColumnHeaderProps {
-    onColumnSortClick?: (key: ConnectionSortKeyType) => void;
-    sort?: ConnectionSortI;
-}
-
-const COLUMN_HEADER_TEXT_CLASS_NAME =
-    'inline-flex h-5 items-center text-xs font-medium tracking-wide text-content-neutral-secondary uppercase';
-
-/**
- * Every column sorts: a click sorts by it, a second click reverses it. The arrow shows the direction on the sorted
- * column and appears faintly on hover elsewhere. Below `xl`, where this header is hidden, the toolbar's sort menu
- * does the same.
- */
-const ConnectionListColumnHeader = ({onColumnSortClick, sort}: ConnectionListColumnHeaderProps) => {
-    const renderColumn = (key: ConnectionSortKeyType) => {
-        const label = SORT_KEY_LABELS[key];
-
-        if (!onColumnSortClick || !sort) {
-            return <span className={COLUMN_HEADER_TEXT_CLASS_NAME}>{label}</span>;
-        }
-
-        const isActive = sort.key === key;
-
-        const nextDirection = isActive ? (sort.direction === 'asc' ? 'desc' : 'asc') : DEFAULT_SORT_DIRECTIONS[key];
-
-        let directionIcon = (
-            <ArrowUpDownIcon
-                aria-hidden="true"
-                className="size-3 opacity-0 transition-opacity group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100"
-            />
-        );
-
-        if (isActive) {
-            directionIcon =
-                sort.direction === 'asc' ? (
-                    <ArrowUpIcon aria-hidden="true" className="size-3" />
-                ) : (
-                    <ArrowDownIcon aria-hidden="true" className="size-3" />
-                );
-        }
-
-        return (
-            <button
-                aria-label={`${label}: sort ${getSortDirectionLabel(key, nextDirection).toLowerCase()}`}
-                aria-pressed={isActive}
-                className={twMerge(
-                    COLUMN_HEADER_TEXT_CLASS_NAME,
-                    'group/sort -mx-1.5 gap-1 rounded px-1.5 transition-colors hover:bg-surface-neutral-primary-hover hover:text-content-neutral-primary focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:ring-offset-1 focus-visible:ring-offset-surface-neutral-primary focus-visible:outline-none',
-                    isActive && 'text-content-brand-primary hover:text-content-brand-primary'
-                )}
-                onClick={() => onColumnSortClick(key)}
-                title={`Sort ${getSortDirectionLabel(key, nextDirection).toLowerCase()}`}
-                type="button"
-            >
-                {label}
-
-                {directionIcon}
-            </button>
-        );
-    };
-
-    return (
-        <div
-            className={twMerge(
-                CONNECTION_ROW_GRID_CLASS_NAME,
-                'hidden h-9 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary @4xl/connections:grid'
-            )}
-        >
-            <span className={CONNECTION_ROW_AREA_CLASS_NAMES.expand} />
-
-            <span className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.name, 'flex items-center')}>
-                {renderColumn('name')}
-            </span>
-
-            <span className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.tags, 'flex items-center')}>
-                {renderColumn('tags')}
-            </span>
-
-            <span className={CONNECTION_ROW_AREA_CLASS_NAMES.status}>{renderColumn('status')}</span>
-
-            <span className={CONNECTION_ROW_AREA_CLASS_NAMES.date}>{renderColumn('created')}</span>
-
-            <span className={CONNECTION_ROW_AREA_CLASS_NAMES.menu} />
-        </div>
-    );
-};
-
-const ConnectionListSkeleton = () => (
-    <div
-        aria-busy="true"
-        aria-label="Loading connections"
-        className={twMerge(
-            CONNECTION_LIST_CONTAINER_CLASS_NAME,
-            'flex w-full flex-col gap-3 self-start px-4 3xl:mx-auto 3xl:w-4/5'
-        )}
-    >
-        <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
-            <ConnectionListColumnHeader />
-
-            {Array.from({length: SKELETON_ROW_COUNT}, (_, index) => (
-                <div
-                    className={twMerge(
-                        CONNECTION_ROW_GRID_CLASS_NAME,
-                        'min-h-12 border-b border-stroke-neutral-secondary py-2 last:border-b-0 @4xl/connections:py-0'
-                    )}
-                    key={index}
-                >
-                    <Skeleton className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.expand, 'size-5')} />
-
-                    <Skeleton className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.name, 'h-4 w-40')} />
-
-                    <Skeleton className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.tags, 'h-5 w-12 rounded-full')} />
-
-                    <Skeleton className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.status, 'h-4 w-16')} />
-
-                    <Skeleton className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.date, 'h-4 w-20')} />
-
-                    <span className={CONNECTION_ROW_AREA_CLASS_NAMES.menu} />
-                </div>
-            ))}
-        </div>
-    </div>
-);

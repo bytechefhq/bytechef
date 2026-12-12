@@ -8,7 +8,8 @@ import {ApiCollection} from '@/ee/shared/middleware/automation/api-platform';
 import {useGetApiCollectionTagsQuery} from '@/ee/shared/mutations/automation/apiCollectionTags.queries';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
-import ServerList, {ServerListSkeleton} from '@/pages/automation/servers2/components/ServerList';
+import ServerList from '@/pages/automation/servers2/components/ServerList';
+import ServerListSkeleton from '@/pages/automation/servers2/components/ServerListSkeleton';
 import ServerListToolbar from '@/pages/automation/servers2/components/ServerListToolbar';
 import useServerList from '@/pages/automation/servers2/hooks/useServerList';
 import {

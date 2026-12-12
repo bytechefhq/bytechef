@@ -122,6 +122,24 @@ describe('Projects2', () => {
         expect(screen.queryByRole('button', {name: 'New Project'})).not.toBeInTheDocument();
     });
 
+    it('places the list placeholder exactly where the loaded list goes', () => {
+        hoisted.projectsIsLoading = true;
+
+        const {unmount} = renderPage();
+
+        const placeholderClassName = screen.getByLabelText('Loading projects').className;
+
+        unmount();
+
+        hoisted.projectsIsLoading = false;
+
+        renderPage();
+
+        const listBody = screen.getAllByRole('list')[0].closest('[class*="3xl:w-4/5"]');
+
+        expect(listBody?.className).toBe(placeholderClassName);
+    });
+
     it('shows placeholder rows in the sidebar while its tags are still loading', () => {
         hoisted.tagsIsLoading = true;
 

@@ -34,7 +34,7 @@ const ApiCollectionRow2 = ({apiCollection, needsAttention, tags}: ApiCollectionR
                 nameAddon={
                     <Tooltip>
                         <TooltipTrigger asChild>
-                            <Badge label={`V${apiCollection.projectVersion}`} styleType="secondary-outline" />
+                            <Badge label={`V${apiCollection.projectVersion}`} styleType="secondary-filled" />
                         </TooltipTrigger>
 
                         <TooltipContent>The project version</TooltipContent>

@@ -15,13 +15,17 @@ import PasswordResetInit from '@/pages/account/public/PasswordResetInit';
 import Register from '@/pages/account/public/Register';
 import RegisterSuccess from '@/pages/account/public/RegisterSuccess';
 import VerifyEmail from '@/pages/account/public/VerifyEmail';
+import ConnectionListSkeleton from '@/pages/automation/connections2/components/ConnectionListSkeleton';
 import loadAutomationIndexRedirect, {
     ensureApplicationInfoLoaded,
 } from '@/pages/automation/getting-started/loadAutomationIndexRedirect';
 import {AUTOMATION_GETTING_STARTED_ROUTE_PATH} from '@/pages/automation/getting-started/resolveAutomationIndexRedirect';
 import DevelopmentProjectDeploymentsRedirect from '@/pages/automation/project-deployments/DevelopmentProjectDeploymentsRedirect';
+import DeploymentListSkeleton from '@/pages/automation/project-deployments2/components/DeploymentListSkeleton';
 import loadProject from '@/pages/automation/project/loadProject';
+import ProjectListSkeleton from '@/pages/automation/projects2/components/ProjectListSkeleton';
 import ResumeForm from '@/pages/automation/resume-form/ResumeForm';
+import ServerListSkeleton from '@/pages/automation/servers2/components/ServerListSkeleton';
 import PrebuiltTemplatesRoute from '@/pages/automation/templates/components/PrebuiltTemplatesRoute';
 import TriggerForm from '@/pages/automation/trigger-form/TriggerForm';
 import {AccessControl} from '@/shared/auth/AccessControl';
@@ -710,6 +714,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                             <LazyLoadWrapper
                                                 fallback={
                                                     <ListPageSkeleton
+                                                        list={<ProjectListSkeleton />}
                                                         sidebarSections={['Categories', 'Tags']}
                                                         title="Projects"
                                                     />
@@ -810,6 +815,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 <LazyLoadWrapper
                                                     fallback={
                                                         <ListPageSkeleton
+                                                            list={<DeploymentListSkeleton />}
                                                             sidebarSections={['Projects', 'Tags']}
                                                             title="Deployments"
                                                         />
@@ -849,6 +855,12 @@ export const getRouter = (queryClient: QueryClient) =>
                                                         <LazyLoadWrapper
                                                             fallback={
                                                                 <ListPageSkeleton
+                                                                    list={
+                                                                        <ServerListSkeleton
+                                                                            label="Loading API collections"
+                                                                            toolsLabel="Endpoints"
+                                                                        />
+                                                                    }
                                                                     sidebarSections={['Projects', 'Tags']}
                                                                     title="API Collections"
                                                                 />
@@ -892,6 +904,12 @@ export const getRouter = (queryClient: QueryClient) =>
                                             <LazyLoadWrapper
                                                 fallback={
                                                     <ListPageSkeleton
+                                                        list={
+                                                            <ServerListSkeleton
+                                                                label="Loading MCP servers"
+                                                                toolsLabel="Tools"
+                                                            />
+                                                        }
                                                         sidebarSections={['Components', 'Projects', 'Tags']}
                                                         title="MCP Servers"
                                                     />
@@ -919,6 +937,12 @@ export const getRouter = (queryClient: QueryClient) =>
                                             <LazyLoadWrapper
                                                 fallback={
                                                     <ListPageSkeleton
+                                                        list={
+                                                            <ServerListSkeleton
+                                                                label="Loading A2A servers"
+                                                                toolsLabel="Skills"
+                                                            />
+                                                        }
                                                         sidebarSections={['Projects', 'Tags']}
                                                         title="A2A Servers"
                                                     />
@@ -968,6 +992,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                             <LazyLoadWrapper
                                                 fallback={
                                                     <ListPageSkeleton
+                                                        list={<ConnectionListSkeleton />}
                                                         sidebarSections={['Components', 'Tags']}
                                                         title="Connections"
                                                     />

@@ -10,13 +10,15 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Input} from '@/components/Input/Input';
-import {ArrowDownIcon, ArrowUpIcon, ListFilterIcon, SearchIcon} from 'lucide-react';
+import {ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, ListFilterIcon, SearchIcon} from 'lucide-react';
 import {type Ref} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 import {type ListSortI, type SortDirectionType} from './listSort';
 
 export const LIST_CONTAINER_CLASS_NAME = '@container/list2';
+
+export const LIST_BODY_CLASS_NAME = 'flex w-full flex-col gap-3 self-start px-4 pt-1 pb-6 3xl:mx-auto 3xl:w-4/5';
 
 interface ListToolbarProps<FilterType extends string, SortKeyType extends string> {
     attentionFilter?: FilterType;
@@ -71,22 +73,28 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
 
     const filterApplied = statusFilter !== filters[0];
 
+    const sortOnly = filters.length < 2;
+
+    const buttonLabel = sortOnly
+        ? `Sort by ${sortKeyLabels[sort.key]}, ${sortDirectionLabel(sort.key, sort.direction)}`
+        : `Filter and sort, showing ${filterLabels[statusFilter]}${attentionCount > 0 ? `, ${attentionCount} need attention` : ''}`;
+
     return (
         <div className="flex min-w-0 items-center gap-2">
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button
-                        aria-label={`Filter and sort, showing ${filterLabels[statusFilter]}${attentionCount > 0 ? `, ${attentionCount} need attention` : ''}`}
+                        aria-label={buttonLabel}
                         className={twMerge(
                             'relative shrink-0',
                             filterApplied &&
                                 'border-stroke-brand-secondary bg-surface-brand-secondary text-content-brand-primary hover:bg-surface-brand-secondary hover:text-content-brand-primary'
                         )}
-                        icon={<ListFilterIcon />}
+                        icon={sortOnly ? <ArrowUpDownIcon /> : <ListFilterIcon />}
                         size="sm"
                         variant="outline"
                     >
-                        {filterLabels[statusFilter]}
+                        {sortOnly ? sortKeyLabels[sort.key] : filterLabels[statusFilter]}
 
                         {attentionCount > 0 && statusFilter !== attentionFilter && (
                             <span
@@ -98,48 +106,54 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end" className="w-60">
-                    <DropdownMenuLabel className="text-xs text-content-neutral-secondary">Status</DropdownMenuLabel>
-
-                    <DropdownMenuRadioGroup
-                        onValueChange={(value) => {
-                            if (filters.includes(value as FilterType)) {
-                                onFilterChange(value as FilterType);
-                            }
-                        }}
-                        value={statusFilter}
-                    >
-                        {visibleFilters.map((filter) => (
-                            <DropdownMenuRadioItem key={filter} value={filter}>
-                                <span className="flex-1">{filterLabels[filter]}</span>
-
-                                <span
-                                    className={twMerge(
-                                        'text-content-neutral-secondary tabular-nums',
-                                        filter === attentionFilter &&
-                                            counts[filter] > 0 &&
-                                            'font-semibold text-content-destructive-primary'
-                                    )}
-                                >
-                                    {counts[filter]}
-                                </span>
-                            </DropdownMenuRadioItem>
-                        ))}
-                    </DropdownMenuRadioGroup>
-
-                    {groupLabel && (
+                    {!sortOnly && (
                         <>
-                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel className="text-xs text-content-neutral-secondary">
+                                Status
+                            </DropdownMenuLabel>
 
-                            <DropdownMenuCheckboxItem
-                                checked={grouped}
-                                onCheckedChange={(checked) => onGroupedChange?.(checked)}
+                            <DropdownMenuRadioGroup
+                                onValueChange={(value) => {
+                                    if (filters.includes(value as FilterType)) {
+                                        onFilterChange(value as FilterType);
+                                    }
+                                }}
+                                value={statusFilter}
                             >
-                                {groupLabel}
-                            </DropdownMenuCheckboxItem>
+                                {visibleFilters.map((filter) => (
+                                    <DropdownMenuRadioItem key={filter} value={filter}>
+                                        <span className="flex-1">{filterLabels[filter]}</span>
+
+                                        <span
+                                            className={twMerge(
+                                                'text-content-neutral-secondary tabular-nums',
+                                                filter === attentionFilter &&
+                                                    counts[filter] > 0 &&
+                                                    'font-semibold text-content-destructive-primary'
+                                            )}
+                                        >
+                                            {counts[filter]}
+                                        </span>
+                                    </DropdownMenuRadioItem>
+                                ))}
+                            </DropdownMenuRadioGroup>
+
+                            {groupLabel && (
+                                <>
+                                    <DropdownMenuSeparator />
+
+                                    <DropdownMenuCheckboxItem
+                                        checked={grouped}
+                                        onCheckedChange={(checked) => onGroupedChange?.(checked)}
+                                    >
+                                        {groupLabel}
+                                    </DropdownMenuCheckboxItem>
+                                </>
+                            )}
+
+                            <DropdownMenuSeparator />
                         </>
                     )}
-
-                    <DropdownMenuSeparator />
 
                     <DropdownMenuLabel className="text-xs text-content-neutral-secondary">Sort by</DropdownMenuLabel>
 

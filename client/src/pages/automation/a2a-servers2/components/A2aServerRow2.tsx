@@ -30,7 +30,7 @@ const A2aServerRow2 = ({a2aServer, needsAttention, skillCount, tags}: A2aServerR
                 menu={menu}
                 name={a2aServer.name}
                 nameAddon={
-                    a2aServer.authenticationRequired && <Badge label="Auth required" styleType="secondary-outline" />
+                    a2aServer.authenticationRequired && <Badge label="Auth required" styleType="secondary-filled" />
                 }
                 needsAttention={needsAttention}
                 onEnabledChange={handleEnabledChange}
