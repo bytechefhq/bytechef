@@ -222,19 +222,19 @@ BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER="OPENAI"
 BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY="sk-..."
 ```
 
-The server settings only build the index. Each search uses the same provider, with the credentials saved on **Settings → AI Providers** for the current environment:
+The embedding key only builds the index. Each search uses the same provider, with the credentials that chat uses: the ones saved on **Settings → AI Providers** for the current environment, or the provider's server settings when the page has none:
 
 | Embedding provider | Indexing uses | Searching uses |
 |---|---|---|
-| `OPENAI` | `BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY` | The Open AI key on the AI Providers page |
-| `OLLAMA` | The Ollama server at `BYTECHEF_AI_PROVIDER_OLLAMA_URL` | The Ollama URL, and key if it has one, on the AI Providers page |
+| `OPENAI` | `BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY` | The Open AI key on the AI Providers page, else `BYTECHEF_AI_PROVIDER_OPEN_AI_API_KEY` |
+| `OLLAMA` | The Ollama server at `BYTECHEF_AI_PROVIDER_OLLAMA_URL` | The Ollama URL and key on the AI Providers page, else `BYTECHEF_AI_PROVIDER_OLLAMA_URL` and `BYTECHEF_AI_PROVIDER_OLLAMA_API_KEY` |
 
-No server key is ever used for a search, neither the embedding key nor a `BYTECHEF_AI_PROVIDER_*` key. Until that provider is activated on the [AI Providers](/platform/settings/ai/ai-providers) page, Copilot answers without the documentation in that environment. Activating a different embedding provider does not help, because a search must use the provider that built the index. With `OLLAMA`, the server on the AI Providers page also needs the embedding model that built the index.
+The embedding key is never used for a search. When OpenAI has no key in either place, Copilot answers without the documentation in that environment. Activating a different embedding provider does not help, because a search must use the provider that built the index. With `OLLAMA`, the server that searches also needs the embedding model that built the index.
 
 When `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` is not set, documentation indexing is skipped (the server still starts) and runs on the first restart after you set it.
 
 The [AI Hub](/platform/automation/build/hub) uses the same provider and keys to index and search its tool catalog, and the management MCP server uses them for its documentation search.
 
-> Anthropic does not provide an embedding model. When Anthropic is the chat provider, documentation search still needs `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` and that provider activated on the AI Providers page.
+> Anthropic does not provide an embedding model. When Anthropic is the chat provider, documentation search still needs `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` and credentials for that provider.
 
 For the complete list of Copilot variables and every other ByteChef setting, see the [environment variables reference](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-copilot-configuration).
