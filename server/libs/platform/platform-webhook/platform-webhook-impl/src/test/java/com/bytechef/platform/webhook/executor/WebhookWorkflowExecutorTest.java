@@ -43,6 +43,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookValidateRespon
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
 import com.bytechef.platform.component.trigger.WebhookRequest;
@@ -53,6 +54,7 @@ import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registration;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -69,6 +71,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -78,6 +82,8 @@ import org.springframework.context.ApplicationEventPublisher;
 public class WebhookWorkflowExecutorTest {
 
     private static final long JOB_ID = 42L;
+    private static final WebhookTriggerFlags TRIGGER_FLAGS =
+        new WebhookTriggerFlags(false, false, true, true, false);
 
     private final WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
         PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger_1");
@@ -85,6 +91,7 @@ public class WebhookWorkflowExecutorTest {
         Map.of(), Map.of(), null, WebhookMethod.POST);
 
     private Evaluator evaluator;
+    private CacheManager cacheManager;
     private ApplicationEventPublisher eventPublisher;
     private JobPrincipalAccessor jobPrincipalAccessor;
     private JobSyncExecutor jobSyncExecutor;
@@ -92,6 +99,7 @@ public class WebhookWorkflowExecutorTest {
     private SseStreamBridgeRegistry sseStreamBridgeRegistry;
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
     private WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor;
+    private TriggerDefinitionService triggerDefinitionService;
     private WorkflowService workflowService;
 
     @BeforeEach
@@ -114,10 +122,13 @@ public class WebhookWorkflowExecutorTest {
         when(jobPrincipalAccessor.isWorkflowEnabled(anyLong(), anyString())).thenReturn(true);
         when(evaluator.evaluate(any(), any(), anyBoolean())).thenAnswer(invocation -> invocation.getArgument(0));
 
+        cacheManager = new ConcurrentMapCacheManager();
+        triggerDefinitionService = mock(TriggerDefinitionService.class);
+
         webhookWorkflowExecutor = new WebhookWorkflowExecutorImpl(
-            evaluator, eventPublisher, jobPrincipalAccessorRegistry, jobSyncExecutor, principalJobFacade,
-            sseStreamBridgeRegistry, webhookWorkflowSyncExecutor, mock(TaskFileStorage.class),
-            mock(TriggerDefinitionService.class), workflowService);
+            cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry, jobSyncExecutor,
+            principalJobFacade, sseStreamBridgeRegistry, webhookWorkflowSyncExecutor, mock(TaskFileStorage.class),
+            triggerDefinitionService, workflowService);
     }
 
     @Test
@@ -518,5 +529,53 @@ public class WebhookWorkflowExecutorTest {
         when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(new TriggerOutput(Map.of(), null, false));
         when(jobSyncExecutor.startJob(any(), any())).thenReturn(JOB_ID);
         when(jobSyncExecutor.awaitJob(anyLong(), anyBoolean(), any(), any())).thenReturn(new Job());
+    }
+
+    @Test
+    public void testPendingEnableIsReportedWhileTheDeploymentIsNotVisible() {
+        savePendingWebhookEnable();
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(anyLong(), anyString()))
+            .thenThrow(new IllegalArgumentException("Project deployment not found"));
+
+        assertThat(webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(workflowExecutionId))
+            .contains(TRIGGER_FLAGS);
+    }
+
+    @Test
+    public void testPendingEnableIsReportedWhileTheDeployedVersionHasNoSuchTrigger() {
+        savePendingWebhookEnable();
+
+        Workflow workflow = mock(Workflow.class);
+
+        when(workflow.getExtensions("triggers", WorkflowTrigger.class, List.of())).thenReturn(List.of());
+        when(workflowService.getWorkflow("workflow-id")).thenReturn(workflow);
+
+        assertThat(webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(workflowExecutionId))
+            .contains(TRIGGER_FLAGS);
+    }
+
+    @Test
+    public void testPendingEnableIsNotReportedForATriggerThatIsAlreadyLive() {
+        savePendingWebhookEnable();
+
+        Workflow workflow = mock(Workflow.class);
+
+        when(workflow.getExtensions("triggers", WorkflowTrigger.class, List.of())).thenReturn(
+            List.of(
+                new WorkflowTrigger(Map.of("name", "trigger_1", "type", "whatsApp/v1/messageReceived"))));
+        when(workflowService.getWorkflow("workflow-id")).thenReturn(workflow);
+
+        assertThat(webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(workflowExecutionId)).isEmpty();
+    }
+
+    private void savePendingWebhookEnable() {
+        PendingWebhookEnables pendingWebhookEnables = new PendingWebhookEnables(cacheManager);
+
+        pendingWebhookEnables.save(
+            workflowExecutionId, WorkflowNodeType.ofType("whatsApp/v1/messageReceived"), Map.of(), 7L);
+
+        when(triggerDefinitionService.getWebhookTriggerFlags("whatsApp", 1, "messageReceived"))
+            .thenReturn(TRIGGER_FLAGS);
     }
 }

@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.webhook.web.rest;
 
+import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.AbstractException;
@@ -25,15 +26,20 @@ import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.rest.AbstractWebhookTriggerController;
+import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -56,16 +62,21 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @ConditionalOnWebhook
 public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
+    private static final String HUB_SIGNATURE_HEADER = "X-Hub-Signature-256";
+
     private final WebhookWorkflowExecutor webhookWorkflowExecutor;
+    private final ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider;
 
     @SuppressFBWarnings("EI")
     public WebhookTriggerController(
         ApplicationProperties applicationProperties, TempFileStorage tempFileStorage,
-        WebhookWorkflowExecutor webhookWorkflowExecutor) {
+        WebhookWorkflowExecutor webhookWorkflowExecutor,
+        ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider) {
 
         super(applicationProperties.getPublicUrl(), tempFileStorage, webhookWorkflowExecutor);
 
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
+        this.whatsAppInteractivityHandlerObjectProvider = whatsAppInteractivityHandlerObjectProvider;
     }
 
     /**
@@ -94,7 +105,29 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.parse(id);
 
         return callWithTenantId(workflowExecutionId.getTenantId(), () -> {
+            Optional<WebhookTriggerFlags> pendingWebhookTriggerFlags =
+                webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(workflowExecutionId);
+
+            if (pendingWebhookTriggerFlags.isPresent()) {
+                return doValidatePendingEnable(
+                    workflowExecutionId, pendingWebhookTriggerFlags.get(), httpServletRequest);
+            }
+
             ResponseEntity<?> responseEntity;
+            WebhookRequest signedWebhookRequest = null;
+            String signature = httpServletRequest.getHeader(HUB_SIGNATURE_HEADER);
+
+            if (signature != null && Objects.equals(httpServletRequest.getMethod(), RequestMethod.POST.name())) {
+                signedWebhookRequest = getWebhookRequest(
+                    httpServletRequest, webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId));
+
+                WhatsAppInteractivityHandler.Result result = resolveWhatsAppApproval(signedWebhookRequest, signature);
+
+                if (result.isFinal()) {
+                    return ResponseEntity.status(result.getStatus())
+                        .build();
+                }
+            }
 
             boolean head = Objects.equals(httpServletRequest.getMethod(), RequestMethod.HEAD.name());
             boolean disabled = webhookWorkflowExecutor.isWorkflowDisabled(workflowExecutionId);
@@ -103,7 +136,8 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
                 WebhookTriggerFlags webhookTriggerFlags =
                     webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId);
 
-                WebhookRequest webhookRequest = getWebhookRequest(httpServletRequest, webhookTriggerFlags);
+                WebhookRequest webhookRequest = signedWebhookRequest == null
+                    ? getWebhookRequest(httpServletRequest, webhookTriggerFlags) : signedWebhookRequest;
 
                 if (webhookTriggerFlags.workflowSyncOnEnableValidation()) {
                     responseEntity = doValidateOnEnable(workflowExecutionId, webhookRequest);
@@ -116,7 +150,8 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
                         .build();
                 }
             } else {
-                responseEntity = doProcessTrigger(workflowExecutionId, null, httpServletRequest, httpServletResponse);
+                responseEntity = doProcessTrigger(
+                    workflowExecutionId, signedWebhookRequest, httpServletRequest, httpServletResponse);
             }
 
             return responseEntity;
@@ -176,14 +211,47 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     private ResponseEntity<?> doValidateOnEnable(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
 
-        WebhookValidateResponse response = webhookWorkflowExecutor.validateOnEnable(
-            workflowExecutionId, webhookRequest);
+        return toValidationResponseEntity(
+            webhookWorkflowExecutor.validateOnEnable(workflowExecutionId, webhookRequest));
+    }
 
+    private ResponseEntity<?> doValidatePendingEnable(
+        WorkflowExecutionId workflowExecutionId, WebhookTriggerFlags webhookTriggerFlags,
+        HttpServletRequest httpServletRequest) throws IOException, ServletException {
+
+        if (!webhookTriggerFlags.workflowSyncOnEnableValidation()) {
+            return ResponseEntity.ok()
+                .build();
+        }
+
+        WebhookRequest webhookRequest = getWebhookRequest(httpServletRequest, webhookTriggerFlags);
+
+        return toValidationResponseEntity(
+            webhookWorkflowExecutor.validatePendingEnable(workflowExecutionId, webhookRequest));
+    }
+
+    private static ResponseEntity<?> toValidationResponseEntity(WebhookValidateResponse response) {
         return ResponseEntity.status(response.status())
             .headers(
                 response.headers() == null
                     ? null
                     : HttpHeaders.readOnlyHttpHeaders(new MultiValueMapAdapter<>(response.headers())))
             .body(response.body());
+    }
+
+    private WhatsAppInteractivityHandler.Result resolveWhatsAppApproval(
+        WebhookRequest webhookRequest, String signature) {
+
+        WhatsAppInteractivityHandler whatsAppInteractivityHandler =
+            whatsAppInteractivityHandlerObjectProvider.getIfAvailable();
+        WebhookBody body = webhookRequest.body();
+
+        String rawContent = body == null ? null : body.getRawContent();
+
+        if (whatsAppInteractivityHandler == null || rawContent == null) {
+            return WhatsAppInteractivityHandler.Result.IGNORED;
+        }
+
+        return whatsAppInteractivityHandler.handle(rawContent, signature);
     }
 }

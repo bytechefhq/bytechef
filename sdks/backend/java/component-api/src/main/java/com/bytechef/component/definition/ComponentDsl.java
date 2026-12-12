@@ -4499,6 +4499,14 @@ public final class ComponentDsl {
             return this;
         }
 
+        public ModifiableTriggerDefinition webhookValidateOnEnableWithConnection(
+            WebhookValidateOnEnableWithConnectionFunction webhookValidateEnable) {
+
+            this.webhookValidateOnEnableFunction = webhookValidateEnable;
+
+            return this;
+        }
+
         public ModifiableTriggerDefinition workflowNodeDescription(
             WorkflowNodeDescriptionFunction workflowNodeDescription) {
 

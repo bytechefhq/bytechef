@@ -362,7 +362,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             triggerParameters, Map.of(), webhookRequest, connectionId, environmentId, workflowExecutionId.getType(),
             true);
 
-        if (triggerOutput != null && triggerOutput.value() != null) {
+        if (hasEvent(triggerOutput)) {
             saveWorkflowNodeSampleOutput(
                 workflowId, workflowTrigger.getName(), triggerOutput.value(), environmentId);
 
@@ -548,6 +548,14 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             workflowNodeType.version(), sourceClusterElement.getComponentName(),
             sourceClusterElement.getComponentVersion(), sourceClusterElement.getClusterElementName(),
             sourceInputParameters, sourceComponentConnection);
+    }
+
+    private static boolean hasEvent(@Nullable TriggerOutput triggerOutput) {
+        if (triggerOutput == null || triggerOutput.value() == null) {
+            return false;
+        }
+
+        return triggerOutput.batch() || !(triggerOutput.value() instanceof Collection<?> values) || !values.isEmpty();
     }
 
     @SuppressWarnings("unchecked")

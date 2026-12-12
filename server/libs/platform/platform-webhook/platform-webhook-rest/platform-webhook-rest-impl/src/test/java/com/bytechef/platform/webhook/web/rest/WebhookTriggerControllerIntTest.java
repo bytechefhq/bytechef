@@ -24,6 +24,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -42,19 +43,23 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
+import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * @author Ivica Cardic
@@ -73,6 +78,9 @@ class WebhookTriggerControllerIntTest {
         new WebhookTriggerFlags(false, false, true, false, true);
     private static final WebhookTriggerFlags ASYNC_EXECUTION_WITH_VALIDATION_FLAGS =
         new WebhookTriggerFlags(false, false, true, false, false);
+    private static final WebhookTriggerFlags ON_ENABLE_VALIDATION_FLAGS =
+        new WebhookTriggerFlags(false, false, true, true, false);
+    private static final String SIGNED_BODY = "{\"entry\":[]}";
     private static final WebhookTriggerFlags SYNC_EXECUTION_FLAGS =
         new WebhookTriggerFlags(false, true, false, false, false);
     private static final WebhookTriggerFlags SYNC_EXECUTION_WITH_VALIDATION_FLAGS =
@@ -92,6 +100,93 @@ class WebhookTriggerControllerIntTest {
 
     @MockitoBean
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
+
+    @MockitoBean
+    private WhatsAppInteractivityHandler whatsAppInteractivityHandler;
+
+    @Test
+    void testWhatsAppApprovalReplyResolvesTheApprovalWithoutRun() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_WITH_VALIDATION_FLAGS);
+        when(whatsAppInteractivityHandler.handle(SIGNED_BODY, "sha256=abc"))
+            .thenReturn(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        mockMvc.perform(signedPost())
+            .andExpect(status().isOk());
+
+        verify(webhookWorkflowExecutor, never()).validate(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+    }
+
+    @Test
+    void testWhatsAppApprovalReplyWithUnverifiableSignatureIsRejectedWithoutRun() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(whatsAppInteractivityHandler.handle(SIGNED_BODY, "sha256=abc"))
+            .thenReturn(WhatsAppInteractivityHandler.Result.UNAUTHORIZED);
+
+        mockMvc.perform(signedPost())
+            .andExpect(status().isUnauthorized());
+
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+    }
+
+    @Test
+    void testSignedRequestThatIsNoApprovalReplyRunsWithItsBody() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(whatsAppInteractivityHandler.handle(SIGNED_BODY, "sha256=abc"))
+            .thenReturn(WhatsAppInteractivityHandler.Result.IGNORED);
+
+        mockMvc.perform(signedPost())
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).executeAsync(any(), webhookRequestCaptor.capture());
+
+        WebhookRequest webhookRequest = webhookRequestCaptor.getValue();
+
+        assertThat(webhookRequest.body()
+            .getRawContent()).isEqualTo(SIGNED_BODY);
+    }
+
+    @Test
+    void testBatchWithAnApprovalReplyAndAnotherMessageAlsoRuns() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(whatsAppInteractivityHandler.handle(SIGNED_BODY, "sha256=abc"))
+            .thenReturn(WhatsAppInteractivityHandler.Result.HANDLED_PARTIALLY);
+
+        mockMvc.perform(signedPost())
+            .andExpect(status().isOk());
+
+        verify(webhookWorkflowExecutor).executeAsync(any(), any());
+    }
+
+    @Test
+    void testVerificationRequestIsAnsweredWhileTheTriggerIsBeingEnabled() throws Exception {
+        when(webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(any()))
+            .thenReturn(Optional.of(ON_ENABLE_VALIDATION_FLAGS));
+        when(webhookWorkflowExecutor.validatePendingEnable(any(), any()))
+            .thenReturn(new WebhookValidateResponse("42", Map.of("Content-Type", List.of("text/plain")), 200));
+
+        mockMvc.perform(get("/webhooks/{id}", workflowExecutionId.toString()).param("hub.challenge", "42"))
+            .andExpect(status().isOk())
+            .andExpect(content().string("42"));
+
+        verify(webhookWorkflowExecutor, never()).getWebhookTriggerFlags(any());
+        verify(webhookWorkflowExecutor, never()).isWorkflowDisabled(any());
+    }
+
+    @Test
+    void testSignedRequestToADisabledWorkflowReturnsGone() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
+        when(whatsAppInteractivityHandler.handle(SIGNED_BODY, "sha256=abc"))
+            .thenReturn(WhatsAppInteractivityHandler.Result.IGNORED);
+
+        mockMvc.perform(signedPost())
+            .andExpect(status().isGone());
+
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+    }
 
     @Test
     void testSyncTriggerReturnsValidationResponseWhenValidationFails() throws Exception {
@@ -371,5 +466,12 @@ class WebhookTriggerControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith("text/plain"))
             .andExpect(header().doesNotExist("Content-Security-Policy"));
+    }
+
+    private MockHttpServletRequestBuilder signedPost() {
+        return post("/webhooks/{id}", workflowExecutionId.toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(SIGNED_BODY)
+            .header("X-Hub-Signature-256", "sha256=abc");
     }
 }

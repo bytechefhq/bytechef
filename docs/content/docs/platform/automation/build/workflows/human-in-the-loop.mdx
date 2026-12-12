@@ -119,6 +119,8 @@ Channels that resolve in place let the approver respond inside the messenger, wi
 | Discord | `<public-url>/discord/interactivity` | `bytechef.webhook.discord.public-key` |
 | Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. |
 
+If a WhatsApp number also starts a workflow or an agent, its button replies arrive at that trigger instead of `<public-url>/whatsapp/interactivity`. ByteChef resolves them there too, as long as the approval and the trigger use a connection with the same **App secret**.
+
 When a request was already resolved, expired or cancelled, the messenger reply states which.
 
 ## Add an approval step
