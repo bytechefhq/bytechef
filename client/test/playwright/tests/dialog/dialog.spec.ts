@@ -6,28 +6,7 @@ import {ROUTES} from '../../utils/constants';
 
 export const test = mergeTests(loginTest());
 
-const GLOBAL_SEARCH_FEATURE_FLAG = 'ff-2396';
-
 const DIALOG_WIDTH = 512;
-
-/**
- * The global search palette sits behind a feature flag the server reports through /actuator/info, so the response
- * is patched to switch it on before the app reads it.
- */
-async function enableGlobalSearch(page: Page): Promise<void> {
-    await page.route('**/actuator/info', async (route) => {
-        const response = await route.fetch();
-        const applicationInfo = await response.json();
-
-        await route.fulfill({
-            json: {
-                ...applicationInfo,
-                featureFlags: {...applicationInfo.featureFlags, [GLOBAL_SEARCH_FEATURE_FLAG]: true},
-            },
-            response,
-        });
-    });
-}
 
 async function openProjectsPage(page: Page): Promise<void> {
     await page.goto(ROUTES.projects);
@@ -37,15 +16,12 @@ async function openProjectsPage(page: Page): Promise<void> {
 
 test.describe('Global search command palette', () => {
     test.beforeEach(async ({authenticatedPage: page}) => {
-        await enableGlobalSearch(page);
-
         await openProjectsPage(page);
     });
 
     async function openCommandPalette(page: Page) {
         const commandPalette = page.getByRole('dialog', {name: 'Command Palette'});
 
-        // The shortcut listener is attached once the feature flag has loaded, so retry the keypress until it lands.
         await expect(async () => {
             await page.keyboard.press('ControlOrMeta+k');
 

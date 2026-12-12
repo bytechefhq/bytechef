@@ -20,7 +20,6 @@ import {COMMAND_SHORTCUTS} from '@/shared/command-bar/commandShortcuts';
 import {type CommandType} from '@/shared/command-bar/types';
 import {useRegisterCommands} from '@/shared/command-bar/useRegisterCommands';
 import {type Workflow} from '@/shared/middleware/platform/configuration';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {type NodeDataType} from '@/shared/types';
 import {useQueryClient} from '@tanstack/react-query';
 import {ClipboardPasteIcon, CopyIcon, PowerIcon, PowerOffIcon, ScissorsIcon, Trash2Icon} from 'lucide-react';
@@ -90,7 +89,6 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
         }))
     );
 
-    const ff_2396 = useFeatureFlagsStore()('ff-2396');
     const nodeCommandsActive = useNodeCommandsActive(workflowNodeName);
     const {cancelWorkflowQueries, invalidateWorkflowQueries, updateWorkflowMutation} = useWorkflowEditor();
     const queryClient = useQueryClient();
@@ -108,8 +106,6 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
     const copiedNodeLabel = copiedNode?.label ?? copiedNode?.componentName;
     const disabled = !!nodeData?.disabled;
     const nodeLabel = nodeData && getNodeMenuLabel(nodeData, workflow);
-
-    const nodeShortcutsActive = enabled && ff_2396;
 
     const commands = useMemo<CommandType[]>(() => {
         if (!enabled || !nodeCommandsActive || !workflowNodeName) {
@@ -257,12 +253,12 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
     useRegisterCommands(commands);
 
     useEffect(() => {
-        if (!nodeShortcutsActive) {
+        if (!enabled) {
             return;
         }
 
         setNodeShortcutsEnabled(true);
 
         return () => setNodeShortcutsEnabled(false);
-    }, [nodeShortcutsActive, setNodeShortcutsEnabled]);
+    }, [enabled, setNodeShortcutsEnabled]);
 }

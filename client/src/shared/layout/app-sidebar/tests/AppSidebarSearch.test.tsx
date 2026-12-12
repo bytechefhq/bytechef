@@ -1,6 +1,5 @@
 import {SidebarProvider, useSidebar} from '@/components/ui/sidebar';
 import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
-import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -45,17 +44,7 @@ describe('AppSidebarSearch', () => {
         hoisted.isMac = true;
         hoisted.isMobile = false;
 
-        featureFlagsStore.getState().setFeatureFlag('ff-2396', true);
-
         useCommandBarStore.setState({open: false, query: '', stack: []});
-    });
-
-    it('renders nothing while the feature flag is off', () => {
-        featureFlagsStore.getState().setFeatureFlag('ff-2396', false);
-
-        renderSearch();
-
-        expect(screen.queryByRole('button', {name: 'Search Preview'})).not.toBeInTheDocument();
     });
 
     describe('expanded', () => {

@@ -1,5 +1,4 @@
 import {SidebarProvider} from '@/components/ui/sidebar';
-import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {render, screen} from '@/shared/util/test-utils';
 import {fireEvent} from '@testing-library/react';
 import {
@@ -90,8 +89,6 @@ describe('AppSidebar', () => {
     beforeEach(() => {
         hoisted.currentEnvironmentId = 0;
         hoisted.switchPath = undefined;
-
-        featureFlagsStore.getState().setFeatureFlag('ff-2396', false);
     });
 
     it('renders a menu item for each navigation entry', () => {
@@ -136,9 +133,7 @@ describe('AppSidebar', () => {
     });
 
     describe('search', () => {
-        it('renders the search entry in the header below the header row while the flag is on', () => {
-            featureFlagsStore.getState().setFeatureFlag('ff-2396', true);
-
+        it('renders the search entry in the header below the header row', () => {
             renderSidebar(true);
 
             const search = screen.getByRole('button', {name: 'Search Preview'});
@@ -151,15 +146,7 @@ describe('AppSidebar', () => {
             ).toBeTruthy();
         });
 
-        it('leaves the header without a search entry while the flag is off', () => {
-            renderSidebar(true);
-
-            expect(screen.queryByRole('button', {name: 'Search Preview'})).not.toBeInTheDocument();
-        });
-
         it('keeps the search entry on the minimized sidebar', () => {
-            featureFlagsStore.getState().setFeatureFlag('ff-2396', true);
-
             renderSidebar(false);
 
             expect(screen.getByRole('button', {name: 'Search Preview'})).toBeInTheDocument();

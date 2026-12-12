@@ -24,8 +24,6 @@ import {
 import {useEffect, useMemo, useRef} from 'react';
 import {type NavigateFunction, useLocation, useNavigate} from 'react-router-dom';
 
-const NO_NAVIGATION_ITEMS: NavigationType[] = [];
-
 const REPEATABLE_CHORDS: ReadonlySet<string> = new Set(['+', '=', '-']);
 
 const SELECTION_CHORDS: ReadonlySet<string> = new Set(['mod+c', 'mod+x']);
@@ -35,14 +33,9 @@ const SHORTCUT_CHORDS = {chords: [...ALL_SHORTCUT_CHORDS]};
 interface UseCommandBarWiringProps {
     automationNavigation: NavigationType[];
     embeddedNavigation: NavigationType[];
-    enabled: boolean;
 }
 
-export function useCommandBarWiring({
-    automationNavigation,
-    embeddedNavigation,
-    enabled,
-}: UseCommandBarWiringProps): void {
+export function useCommandBarWiring({automationNavigation, embeddedNavigation}: UseCommandBarWiringProps): void {
     const contextRef = useRef<CommandContextI | undefined>(undefined);
     const navigateRef = useRef<NavigateFunction | undefined>(undefined);
     const usingPanelRef = useRef(false);
@@ -61,31 +54,22 @@ export function useCommandBarWiring({
 
     const platformMode = resolvePlatformMode(pathname, currentType);
 
-    const navigationItems = useMemo(() => {
-        if (!enabled) {
-            return NO_NAVIGATION_ITEMS;
-        }
-
-        return platformMode === PlatformType.EMBEDDED ? embeddedNavigation : automationNavigation;
-    }, [automationNavigation, embeddedNavigation, enabled, platformMode]);
+    const navigationItems = useMemo(
+        () => (platformMode === PlatformType.EMBEDDED ? embeddedNavigation : automationNavigation),
+        [automationNavigation, embeddedNavigation, platformMode]
+    );
 
     useRegisterNavigationCommands(navigationItems);
 
     useEffect(() => {
-        if (enabled) {
-            bootstrapCommandBar();
-        }
-    }, [enabled]);
+        bootstrapCommandBar();
+    }, []);
 
     useEffect(() => {
         discardIntentUnlessAt(pathname);
     }, [discardIntentUnlessAt, pathname]);
 
     useEffect(() => {
-        if (!enabled) {
-            return;
-        }
-
         const isMac = isMacPlatform();
 
         const handlePressOrFocus = ({target}: Event) => {
@@ -180,5 +164,5 @@ export function useCommandBarWiring({
 
             usingPanelRef.current = false;
         };
-    }, [enabled, setCommandBarOpen]);
+    }, [setCommandBarOpen]);
 }

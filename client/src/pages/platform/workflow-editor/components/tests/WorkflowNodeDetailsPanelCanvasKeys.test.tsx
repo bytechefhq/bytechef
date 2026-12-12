@@ -50,7 +50,7 @@ const NO_NAVIGATION: NavigationType[] = [];
 const runCommand = vi.fn();
 
 const EditorWithPanel = () => {
-    useCommandBarWiring({automationNavigation: NO_NAVIGATION, embeddedNavigation: NO_NAVIGATION, enabled: true});
+    useCommandBarWiring({automationNavigation: NO_NAVIGATION, embeddedNavigation: NO_NAVIGATION});
 
     return (
         <TooltipProvider>
