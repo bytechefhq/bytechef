@@ -37,6 +37,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
+import com.bytechef.automation.datasync.audit.DataSyncAuditEvents;
 import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
 import com.bytechef.automation.datasync.domain.DataSyncElement;
@@ -54,6 +55,8 @@ import com.bytechef.automation.datasync.util.DataSyncWorkflowUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -155,6 +158,11 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_CREATED, data = {
+        @AuditData(key = "dataSyncId", value = "#result?.dataSync?.id"),
+        @AuditData(key = "workspaceId", value = "#workspaceId"),
+        @AuditData(key = "projectId", value = "#result?.projectId")
+    })
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_SYNC_CREATE') and " +
         "(#projectId == null or hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE'))")
     @Transactional
@@ -267,6 +275,9 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_UPDATED, data = {
+        @AuditData(key = "dataSyncId", value = "#id")
+    })
     @PreAuthorize("hasPermission(#id, 'DataSync', 'DATA_SYNC_EDIT')")
     @Transactional
     public DataSyncDTO updateDataSync(long id, @Nullable String title, @Nullable String description) {
@@ -288,6 +299,9 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_DELETED, data = {
+        @AuditData(key = "dataSyncId", value = "#id")
+    })
     @PreAuthorize("hasPermission(#id, 'DataSync', 'DATA_SYNC_DELETE')")
     @Transactional
     public void deleteDataSync(long id) {
@@ -393,6 +407,9 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_UPDATED, data = {
+        @AuditData(key = "dataSyncId", value = "#id")
+    })
     @PreAuthorize("hasPermission(#id, 'DataSync', 'DATA_SYNC_EDIT')")
     @Transactional
     public void updateDataSyncTrigger(long id, TriggerType triggerType, @Nullable Map<String, ?> triggerParameters) {
@@ -405,6 +422,11 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_ELEMENT_SET, data = {
+        @AuditData(key = "dataSyncId", value = "#id"),
+        @AuditData(key = "dataSyncElementId", value = "#result?.id"),
+        @AuditData(key = "kind", value = "#kind")
+    })
     @PreAuthorize("hasPermission(#id, 'DataSync', 'DATA_SYNC_EDIT')")
     @Transactional
     public DataSyncElement setDataSyncElement(
@@ -459,6 +481,9 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_ELEMENT_UPDATED, data = {
+        @AuditData(key = "dataSyncElementId", value = "#elementId")
+    })
     @PreAuthorize("hasPermission(#elementId, 'DataSyncElement', 'DATA_SYNC_EDIT')")
     @Transactional
     public void updateDataSyncElement(
@@ -640,6 +665,11 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_IMPORTED, data = {
+        @AuditData(key = "dataSyncId", value = "#result?.dataSync?.id"),
+        @AuditData(key = "workspaceId", value = "#workspaceId"),
+        @AuditData(key = "projectId", value = "#result?.projectId")
+    })
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_SYNC_CREATE') and " +
         "(#projectId == null or hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE'))")
     @Transactional
@@ -672,6 +702,9 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_UPDATED, data = {
+        @AuditData(key = "dataSyncId", value = "#id")
+    })
     @PreAuthorize("hasPermission(#id, 'DataSync', 'DATA_SYNC_EDIT')")
     @Transactional
     public DataSyncDTO updateDataSyncFromExport(long id, String json) {
