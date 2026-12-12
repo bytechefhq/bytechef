@@ -104,7 +104,6 @@ export const automationNavigation: NavigationType[] = [
 
 interface AutomationNavigationFilterI {
     aiHubEnabled: boolean;
-    apiPlatformEnabled: boolean;
     currentEnvironmentId: number;
     edition: EditionType | undefined;
     gettingStartedVisible: boolean;
@@ -125,7 +124,6 @@ const REDESIGNED_LIST_HREFS: Record<string, string> = {
 
 export const filterAutomationNavigation = ({
     aiHubEnabled,
-    apiPlatformEnabled,
     currentEnvironmentId,
     edition,
     gettingStartedVisible,
@@ -159,7 +157,7 @@ export const filterAutomationNavigation = ({
             }
 
             if (navItem.href === '/automation/api-platform') {
-                return apiPlatformEnabled;
+                return edition === EditionType.EE;
             }
 
             if (navItem.href === '/automation/knowledge-bases') {
