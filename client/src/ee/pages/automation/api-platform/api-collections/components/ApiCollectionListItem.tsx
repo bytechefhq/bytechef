@@ -1,25 +1,12 @@
-import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog';
-import ApiCollectionEndpointDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionEndpointDialog';
-import ApiCollectionListItemDropDownMenu from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionListItemDropDownMenu';
-import {useApiCollectionsEnabledStore} from '@/ee/pages/automation/api-platform/api-collections/stores/useApiCollectionsEnabledStore';
-import EnvironmentPromotionDialog from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog';
 import {ApiCollection, Tag} from '@/ee/shared/middleware/automation/api-platform';
-import {useUpdateApiCollectionTagsMutation} from '@/ee/shared/mutations/automation/apiCollectionTags.mutations';
-import {ApiCollectionTagKeys} from '@/ee/shared/mutations/automation/apiCollectionTags.queries';
-import {useDeleteApiCollectionMutation} from '@/ee/shared/mutations/automation/apiCollections.mutations';
-import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
-import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
 import TagList from '@/shared/components/TagList';
-import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
-import {useEnableProjectDeploymentMutation} from '@/shared/mutations/automation/projectDeployments.mutations';
-import {useGetProjectDeploymentQuery} from '@/shared/queries/automation/projectDeployments.queries';
-import {useQueryClient} from '@tanstack/react-query';
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback} from 'react';
 import {twMerge} from 'tailwind-merge';
+
+import useApiCollectionListItemActions from './hooks/useApiCollectionListItemActions';
 
 interface ApiCollectionListItemProps {
     apiCollection: ApiCollection;
@@ -29,52 +16,8 @@ interface ApiCollectionListItemProps {
 }
 
 const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCollectionListItemProps) => {
-    const [showEditDialog, setShowEditDialog] = useState(false);
-    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-    const [showApiEndpointDialog, setShowApiEndpointDialog] = useState(false);
-    const [showChangeProjectVersionDialog, setShowChangeProjectVersionDialog] = useState(false);
-    const [showPromotionDialog, setShowPromotionDialog] = useState(false);
-
-    const setApiCollectionEnabled = useApiCollectionsEnabledStore(
-        ({setApiCollectionEnabled}) => setApiCollectionEnabled
-    );
-
-    const apiCollectionTagIds = apiCollection.tags?.map((tag) => tag.id);
-
-    const {data: projectDeployment} = useGetProjectDeploymentQuery(apiCollection.projectDeploymentId!);
-
-    const environmentsQuery = useEnvironmentsQuery();
-
-    const queryClient = useQueryClient();
-
-    const updateApiCollectionTagsMutation = useUpdateApiCollectionTagsMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({
-                queryKey: ApiCollectionKeys.apiCollections,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: ApiCollectionTagKeys.apiCollectionTags,
-            });
-        },
-    });
-
-    const deleteApiCollection = useDeleteApiCollectionMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({
-                queryKey: ApiCollectionKeys.apiCollections,
-            });
-
-            setShowDeleteDialog(false);
-        },
-    });
-
-    const enableProjectDeploymentMutation = useEnableProjectDeploymentMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({
-                queryKey: ApiCollectionKeys.apiCollections,
-            });
-        },
-    });
+    const {apiCollectionTagIds, dialogs, handleEnabledChange, menu, updateApiCollectionTagsMutation} =
+        useApiCollectionListItemActions(apiCollection, '/automation/api-platform/api-collections');
 
     const handleApiCollectionListItemClick = useCallback(
         (event: React.MouseEvent) => {
@@ -98,36 +41,6 @@ const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCol
         },
         [onSelect]
     );
-
-    const handleOnCheckedChange = (value: boolean) => {
-        enableProjectDeploymentMutation.mutate(
-            {
-                enable: value,
-                id: apiCollection.projectDeploymentId!,
-            },
-            {
-                onSuccess: () => {
-                    setApiCollectionEnabled(apiCollection.projectDeploymentId!, !apiCollection.enabled);
-                    apiCollection!.enabled = !apiCollection.enabled;
-                },
-            }
-        );
-    };
-
-    const endpointWorkflowUuids = useMemo(
-        () => [...new Set(apiCollection.endpoints?.map((endpoint) => endpoint.workflowUuid) || [])],
-        [apiCollection.endpoints]
-    );
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
-
-    const handleOnProjectDeploymentDialogClose = () => {
-        void queryClient
-            .invalidateQueries({
-                queryKey: ApiCollectionKeys.apiCollections,
-            })
-            .then(() => setShowChangeProjectVersionDialog(false));
-    };
 
     return (
         <>
@@ -210,7 +123,7 @@ const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCol
 
                         <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <div>
-                                <Switch checked={apiCollection.enabled} onCheckedChange={handleOnCheckedChange} />
+                                <Switch checked={apiCollection.enabled} onCheckedChange={handleEnabledChange} />
                             </div>
 
                             <Tooltip>
@@ -228,66 +141,12 @@ const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCol
                             </Tooltip>
                         </div>
 
-                        <ApiCollectionListItemDropDownMenu
-                            apiCollectionId={apiCollection.id!}
-                            onChangeProjectVersionClick={() => setShowChangeProjectVersionDialog(true)}
-                            onDeleteClick={() => setShowDeleteDialog(true)}
-                            onEditClick={() => setShowEditDialog(true)}
-                            onNewEndpoint={() => setShowApiEndpointDialog(true)}
-                            onPromoteClick={() => setShowPromotionDialog(true)}
-                            showPromoteToEnvironment={showPromoteToEnvironment}
-                        />
+                        {menu}
                     </div>
                 </div>
             </div>
 
-            {showDeleteDialog && (
-                <AlertDialog
-                    isPending={deleteApiCollection.isPending}
-                    onCancel={() => setShowDeleteDialog(false)}
-                    onConfirm={() => deleteApiCollection.mutate(apiCollection.id!)}
-                    open={showDeleteDialog}
-                />
-            )}
-
-            {showEditDialog && (
-                <ApiCollectionDialog apiCollection={apiCollection} onClose={() => setShowEditDialog(false)} />
-            )}
-
-            {showApiEndpointDialog && !!apiCollection.id && (
-                <ApiCollectionEndpointDialog
-                    apiCollectionId={apiCollection.id!}
-                    collectionVersion={apiCollection.collectionVersion!}
-                    contextPath={apiCollection.contextPath!}
-                    onClose={() => setShowApiEndpointDialog(false)}
-                    projectId={apiCollection.projectId}
-                    projectVersion={apiCollection.projectVersion}
-                />
-            )}
-
-            {showChangeProjectVersionDialog && (
-                <ProjectDeploymentDialog
-                    changeProjectVersion={true}
-                    filterWorkflowUuids={endpointWorkflowUuids}
-                    onClose={handleOnProjectDeploymentDialogClose}
-                    projectDeployment={projectDeployment}
-                    redirectOnSubmit={false}
-                />
-            )}
-
-            {showPromotionDialog && apiCollection.environmentId != null && (
-                <EnvironmentPromotionDialog
-                    onClose={() => setShowPromotionDialog(false)}
-                    onPromoted={() => {
-                        void queryClient.invalidateQueries({queryKey: ApiCollectionKeys.apiCollections});
-                    }}
-                    resourceType={PromotionResourceType.ApiCollection}
-                    sourceEnvironmentId={apiCollection.environmentId}
-                    sourceId={String(apiCollection.id!)}
-                    sourceName={apiCollection.name}
-                    targetListPath="/automation/api-platform/api-collections"
-                />
-            )}
+            {dialogs}
         </>
     );
 };

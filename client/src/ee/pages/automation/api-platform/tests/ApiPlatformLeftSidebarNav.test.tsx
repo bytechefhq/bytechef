@@ -31,6 +31,23 @@ const renderNav = (props: Partial<Parameters<typeof ApiPlatformLeftSidebarNav>[0
     );
 
 describe('ApiPlatformLeftSidebarNav', () => {
+    it('keeps its project and tag links on the list page it was given', () => {
+        renderNav({listPath: 'api-collections2'});
+
+        expect(screen.getByRole('link', {name: 'Billing'})).toHaveAttribute(
+            'href',
+            expect.stringContaining('api-collections2?projectId=1')
+        );
+        expect(screen.getByRole('link', {name: /internal/})).toHaveAttribute(
+            'href',
+            expect.stringContaining('api-collections2?tagId=11')
+        );
+        expect(screen.getByRole('link', {name: 'All Projects'})).toHaveAttribute(
+            'href',
+            expect.stringContaining('api-collections2?')
+        );
+    });
+
     it('renders both groups once loaded, with no placeholders left behind', () => {
         renderNav();
 

@@ -7,6 +7,7 @@ import {TagIcon} from 'lucide-react';
 interface ApiPlatformLeftSidebarNavProps {
     environment?: number;
     filterData?: {id?: number; type: Type};
+    listPath?: string;
     projects: ProjectBasic[] | undefined;
     projectsIsLoading?: boolean;
     tags: Tag[] | undefined;
@@ -16,6 +17,7 @@ interface ApiPlatformLeftSidebarNavProps {
 const ApiPlatformLeftSidebarNav = ({
     environment,
     filterData,
+    listPath = 'api-collections',
     projects,
     projectsIsLoading = false,
     tags,
@@ -28,12 +30,12 @@ const ApiPlatformLeftSidebarNav = ({
                     current: filterData?.id === project.id && filterData?.type === Type.Project,
                     id: project.id!,
                     name: project.name,
-                    toLink: `../api-collections?projectId=${project.id}&environment=${environment ?? ''}`,
+                    toLink: `../${listPath}?projectId=${project.id}&environment=${environment ?? ''}`,
                 }))}
                 leadItem={{
                     current: !filterData?.id && filterData?.type === Type.Project,
                     name: 'All Projects',
-                    toLink: `../api-collections?environment=${environment ?? ''}`,
+                    toLink: `../${listPath}?environment=${environment ?? ''}`,
                 }}
                 loading={projectsIsLoading}
                 title="Projects"
@@ -46,7 +48,7 @@ const ApiPlatformLeftSidebarNav = ({
                     current: filterData?.id === tag.id && filterData?.type === Type.Tag,
                     id: tag.id!,
                     name: tag.name,
-                    toLink: `../api-collections?tagId=${tag.id}&environment=${environment ?? ''}`,
+                    toLink: `../${listPath}?tagId=${tag.id}&environment=${environment ?? ''}`,
                 }))}
                 loading={tagsIsLoading}
                 title="Tags"

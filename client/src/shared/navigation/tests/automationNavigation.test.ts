@@ -88,6 +88,17 @@ describe('filterAutomationNavigation', () => {
         ]);
     });
 
+    it('opens the redesigned API Collections page from the API Platform entry when it is enabled', () => {
+        const hrefs = filterAutomationNavigation({
+            ...baseFilter,
+            apiPlatformEnabled: true,
+            redesignedListsEnabled: true,
+        }).map((navItem) => navItem.href);
+
+        expect(hrefs).toContain('/automation/api-platform/api-collections2');
+        expect(hrefs).not.toContain('/automation/api-platform');
+    });
+
     it('keeps the current pages while the redesigned ones are disabled', () => {
         const hrefs = filterAutomationNavigation({...baseFilter, currentEnvironmentId: 2}).map(
             (navItem) => navItem.href
