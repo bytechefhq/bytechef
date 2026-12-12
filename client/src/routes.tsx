@@ -4,6 +4,7 @@ import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/aut
 import loadEmbeddedIndexRedirect from '@/ee/pages/embedded/getting-started/loadEmbeddedIndexRedirect';
 import {EMBEDDED_GETTING_STARTED_ROUTE_PATH} from '@/ee/pages/embedded/getting-started/resolveEmbeddedIndexRedirect';
 import DevelopmentIntegrationInstanceConfigurationsRedirect from '@/ee/pages/embedded/integration-instance-configurations/DevelopmentIntegrationInstanceConfigurationsRedirect';
+import IntegrationListSkeleton from '@/ee/pages/embedded/integrations2/components/IntegrationListSkeleton';
 import AcceptInvitation from '@/pages/account/public/AcceptInvitation';
 import AccountErrorPage from '@/pages/account/public/AccountErrorPage';
 import Login from '@/pages/account/public/Login';
@@ -174,6 +175,7 @@ const IntegrationInstanceConfigurations = lazy(
 );
 const Integration = lazy(() => import('@/ee/pages/embedded/integration/Integration'));
 const Integrations = lazy(() => import('@/ee/pages/embedded/integrations/Integrations'));
+const Integrations2 = lazy(() => import('@/ee/pages/embedded/integrations2/Integrations2'));
 const SigningKeys = lazy(() => import('@/ee/pages/settings/embedded/signing-keys/SigningKeys'));
 const TriggerEvents = lazy(() => import('@/ee/pages/settings/embedded/trigger-events/TriggerEvents'));
 const WorkspaceApiKeys = lazy(() => import('@/pages/settings/automation/workspace-api-keys/WorkspaceApiKeys'));
@@ -1249,6 +1251,28 @@ export const getRouter = (queryClient: QueryClient) =>
                                     loader: async () =>
                                         redirectOutsideDevelopmentEnvironment('/embedded/configurations'),
                                     path: 'integrations',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={<IntegrationListSkeleton />}
+                                                            sidebarSections={['Categories', 'Tags']}
+                                                            title="Integrations"
+                                                        />
+                                                    }
+                                                >
+                                                    <Integrations2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    loader: async () =>
+                                        redirectOutsideDevelopmentEnvironment('/embedded/configurations'),
+                                    path: 'integrations2',
                                 },
                                 {
                                     element: (

@@ -74,6 +74,12 @@ describe('useClearRetainedListStatesOnLeave', () => {
         expect(useRetainedListStateStore.getState().retainedListStates.automationProjects).toBeUndefined();
     });
 
+    it('keeps the embedded integrations list on the redesigned Integrations page', () => {
+        renderHook(() => useClearRetainedListStatesOnLeave('/embedded/integrations2'));
+
+        expect(useRetainedListStateStore.getState().retainedListStates.embeddedIntegrations).toEqual(new Set([2]));
+    });
+
     it('keeps the embedded automations list while in its editors', () => {
         const {rerender} = renderHook(({pathname}) => useClearRetainedListStatesOnLeave(pathname), {
             initialProps: {pathname: '/embedded/automations/uuid-1/editor'},

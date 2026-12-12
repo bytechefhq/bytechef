@@ -1,66 +1,18 @@
-import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
-import Button from '@/components/Button/Button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuGroup,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {ButtonGroup} from '@/components/ui/button-group';
 import {CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
-import IntegrationInstanceConfigurationDialog from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-dialog/IntegrationInstanceConfigurationDialog';
-import IntegrationDialog from '@/ee/pages/embedded/integrations/components/IntegrationDialog';
-import IntegrationPublishDialog from '@/ee/pages/embedded/integrations/components/IntegrationPublishDialog';
-import IntegrationComponentElementList from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationComponentElementList';
-import IntegrationListItemPublishMenuItem from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationListItemPublishMenuItem';
-import IntegrationListItemTabs, {
-    IntegrationListItemTabType,
-} from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationListItemTabs';
-import useIntegrationComponentElements from '@/ee/pages/embedded/integrations/components/integration-list/useIntegrationComponentElements';
-import {
-    canPublishIntegration,
-    isIntegrationConfigurable,
-    isIntegrationConnectionOnly,
-} from '@/ee/pages/embedded/shared/integrationPublication';
-import {Integration, IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
-import {
-    useDeleteIntegrationMutation,
-    useUpdateIntegrationTagsMutation,
-} from '@/ee/shared/mutations/embedded/integrations.mutations';
-import {useCreateIntegrationWorkflowMutation} from '@/ee/shared/mutations/embedded/workflows.mutations';
-import {IntegrationCategoryKeys} from '@/ee/shared/queries/embedded/integrationCategories.queries';
-import {IntegrationTagKeys} from '@/ee/shared/queries/embedded/integrationTags.quries';
-import {IntegrationKeys} from '@/ee/shared/queries/embedded/integrations.queries';
+import {IntegrationListItemTabType} from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationListItemTabs';
+import {Integration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
-import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
-import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
-import {useAnalytics} from '@/shared/hooks/useAnalytics';
-import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
-import getCodeWorkflowLanguageLabel, {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
-import {useQueryClient} from '@tanstack/react-query';
-import {
-    ChevronDownIcon,
-    ComponentIcon,
-    EditIcon,
-    EllipsisVerticalIcon,
-    PlusIcon,
-    Settings2Icon,
-    Trash2Icon,
-    UploadIcon,
-    WorkflowIcon,
-    WrenchIcon,
-    ZapIcon,
-} from 'lucide-react';
-import {ChangeEvent, ReactNode, useCallback, useRef, useState} from 'react';
+import getCodeWorkflowLanguageLabel from '@/shared/util/codeWorkflowLanguage-utils';
+import {ComponentIcon} from 'lucide-react';
+import {ReactNode} from 'react';
 import InlineSVG from 'react-inlinesvg';
-import {Link, useNavigate, useSearchParams} from 'react-router-dom';
-import {toast} from 'sonner';
+import {Link} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
+
+import {useIntegrationListItemActions} from './useIntegrationListItemActions';
 
 interface IntegrationItemProps {
     activeTab?: IntegrationListItemTabType;
@@ -81,139 +33,27 @@ const IntegrationListItem = ({
     remainingTags,
     workflowsContent,
 }: IntegrationItemProps) => {
-    const javaCodeWorkflow = isJavaCodeWorkflow(integration.codeWorkflow, integration.codeWorkflowLanguage);
-
-    const [showEditDialog, setShowEditDialog] = useState(false);
-    const [showIntegrationInstanceConfigurationDialog, setShowIntegrationInstanceConfigurationDialog] = useState(false);
-    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-    const [showPublishIntegrationDialog, setShowPublishIntegrationDialog] = useState(false);
-    const [showWorkflowDialog, setShowWorkflowDialog] = useState(false);
-
-    const hiddenFileInputRef = useRef<HTMLInputElement>(null);
-
-    const {captureIntegrationWorkflowCreated, captureIntegrationWorkflowImported} = useAnalytics();
-
     const {
-        actions: componentActions,
-        isError: isComponentElementsError,
-        isLoading: isComponentElementsLoading,
-        refetch: refetchComponentElements,
-        tools: componentTools,
-    } = useIntegrationComponentElements(integration.componentName, componentVersion, !!activeTab);
-
-    const navigate = useNavigate();
-
-    const [searchParams] = useSearchParams();
-
-    const queryClient = useQueryClient();
-
-    const configurationCount = integration.developmentConfigurationCount;
-    const workflowCount = integration.integrationWorkflowIds?.length ?? 0;
-    const hasWorkflows = workflowCount > 0;
-    const isConfigurable = isIntegrationConfigurable(integration);
-    const connectionOnly = isIntegrationConnectionOnly(integration);
-    const defaultTab: IntegrationListItemTabType = connectionOnly ? 'actions' : 'workflows';
-    const expandable = connectionOnly || hasWorkflows || configurationCount !== 0;
-
-    const createIntegrationWorkflowMutation = useCreateIntegrationWorkflowMutation({
-        onSuccess: (integrationWorkflowId) => {
-            captureIntegrationWorkflowCreated();
-
-            void navigate(
-                `/embedded/integrations/${integration.id}/integration-workflows/${integrationWorkflowId}?${searchParams}`
-            );
-
-            setShowWorkflowDialog(false);
-        },
+        configurationCount,
+        connectionOnly,
+        dialogs,
+        expandable,
+        handleIntegrationListItemClick,
+        hasWorkflows,
+        integrationUrl,
+        javaCodeWorkflow,
+        menu,
+        tabs,
+        updateIntegrationTagsMutation,
+        workflowCount,
+    } = useIntegrationListItemActions({
+        activeTab,
+        componentVersion,
+        configurationsContent,
+        integration,
+        onTabChange,
+        workflowsContent,
     });
-
-    const deleteIntegrationMutation = useDeleteIntegrationMutation({
-        onSuccess: () => {
-            queryClient.removeQueries({
-                queryKey: IntegrationKeys.integration(integration.id!),
-            });
-
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationKeys.integrations,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationCategoryKeys.integrationCategories,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationTagKeys.integrationTags,
-            });
-
-            setShowDeleteDialog(false);
-        },
-    });
-
-    const importIntegrationWorkflowMutation = useCreateIntegrationWorkflowMutation({
-        onSuccess: () => {
-            captureIntegrationWorkflowImported();
-
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationKeys.integrations,
-            });
-
-            if (hiddenFileInputRef.current) {
-                hiddenFileInputRef.current.value = '';
-            }
-
-            toast('Workflow is imported.');
-
-            if (!activeTab) {
-                onTabChange('workflows');
-            }
-        },
-    });
-
-    const updateIntegrationTagsMutation = useUpdateIntegrationTagsMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationKeys.integrations,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationTagKeys.integrationTags,
-            });
-        },
-    });
-
-    const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            importIntegrationWorkflowMutation.mutate({
-                id: integration.id!,
-                workflow: {
-                    definition: await e.target.files[0].text(),
-                },
-            });
-        }
-    };
-
-    const integrationUrl = `/embedded/integrations/${integration.id}/integration-workflows/${integration.integrationWorkflowIds?.[0]}?${searchParams}`;
-
-    const handleIntegrationListItemClick = useCallback(
-        (event: React.MouseEvent) => {
-            const target = event.target as HTMLElement;
-
-            const interactiveSelectors = [
-                '[data-interactive]',
-                '[role="menuitem"]',
-                '[role="menu"]',
-                '[data-radix-dropdown-menu-trigger]',
-                '[data-radix-collapsible-trigger]',
-                'button',
-                'input',
-                'svg',
-            ].join(', ');
-
-            if (!expandable || target.closest(interactiveSelectors)) {
-                return;
-            }
-
-            onTabChange(activeTab ? undefined : defaultTab);
-        },
-        [activeTab, defaultTab, expandable, onTabChange]
-    );
 
     return (
         <>
@@ -394,237 +234,14 @@ const IntegrationListItem = ({
                             )
                         )}
 
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
-                            </DropdownMenuTrigger>
-
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuGroup aria-label="Integration Actions">
-                                    <DropdownMenuItem
-                                        icon={<EditIcon />}
-                                        label="Edit"
-                                        onClick={() => setShowEditDialog(true)}
-                                    />
-
-                                    {!connectionOnly && (
-                                        <IntegrationListItemPublishMenuItem
-                                            canPublish={canPublishIntegration(integration)}
-                                            onClick={() => setShowPublishIntegrationDialog(true)}
-                                        />
-                                    )}
-                                </DropdownMenuGroup>
-
-                                <DropdownMenuSeparator />
-
-                                <DropdownMenuGroup aria-label="Workflow Actions">
-                                    <DropdownMenuItem
-                                        icon={<PlusIcon />}
-                                        label="New Workflow"
-                                        onSelect={() => setShowWorkflowDialog(true)}
-                                    />
-
-                                    <DropdownMenuItem
-                                        icon={<UploadIcon />}
-                                        label="Import Workflow"
-                                        onSelect={() => hiddenFileInputRef.current?.click()}
-                                    />
-
-                                    {workflowCount > 0 && (
-                                        <DropdownMenuItem
-                                            icon={<WorkflowIcon />}
-                                            label="View Workflows"
-                                            onClick={() =>
-                                                navigate(
-                                                    `/embedded/integrations/${integration?.id}/integration-workflows/${integration.integrationWorkflowIds![0]}`
-                                                )
-                                            }
-                                        />
-                                    )}
-                                </DropdownMenuGroup>
-
-                                <DropdownMenuSeparator />
-
-                                <DropdownMenuGroup aria-label="Configuration Actions">
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <span className="block">
-                                                <DropdownMenuItem
-                                                    disabled={!isConfigurable}
-                                                    icon={<Settings2Icon />}
-                                                    label="New Configuration"
-                                                    onSelect={() => setShowIntegrationInstanceConfigurationDialog(true)}
-                                                />
-                                            </span>
-                                        </TooltipTrigger>
-
-                                        {!isConfigurable && (
-                                            <TooltipContent>
-                                                Publish the integration before configuring it.
-                                            </TooltipContent>
-                                        )}
-                                    </Tooltip>
-                                </DropdownMenuGroup>
-
-                                <DropdownMenuSeparator />
-
-                                <DropdownMenuItem
-                                    icon={<Trash2Icon />}
-                                    label="Delete"
-                                    onClick={() => setShowDeleteDialog(true)}
-                                    variant="destructive"
-                                />
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        {menu}
                     </div>
                 </div>
             </div>
 
-            <CollapsibleContent className="mt-1 mr-3 mb-3 ml-11">
-                <IntegrationListItemTabs
-                    actionCount={componentActions?.length}
-                    actions={
-                        activeTab === 'workflows' && workflowCount > 0 ? (
-                            <ButtonGroup aria-label="Workflow Creation Actions">
-                                <Button
-                                    aria-label="Create Workflow"
-                                    onClick={(event) => {
-                                        event.stopPropagation();
+            <CollapsibleContent className="mt-1 mr-3 mb-3 ml-11">{tabs}</CollapsibleContent>
 
-                                        setShowWorkflowDialog(true);
-                                    }}
-                                    size="sm"
-                                    variant="secondary"
-                                >
-                                    <PlusIcon />
-                                    New Workflow
-                                </Button>
-
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            aria-label="More Workflow Creation Actions"
-                                            icon={<ChevronDownIcon />}
-                                            size="sm"
-                                            variant="secondary"
-                                        >
-                                            {' '}
-                                        </Button>
-                                    </DropdownMenuTrigger>
-
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuItem
-                                            aria-label="Import Workflow"
-                                            icon={<UploadIcon />}
-                                            label="Import Workflow"
-                                            onClick={(event) => {
-                                                event.stopPropagation();
-
-                                                if (hiddenFileInputRef.current) {
-                                                    hiddenFileInputRef.current.click();
-                                                }
-                                            }}
-                                        />
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </ButtonGroup>
-                        ) : activeTab === 'configurations' && isConfigurable && configurationCount !== 0 ? (
-                            <IntegrationInstanceConfigurationDialog
-                                integrationInstanceConfiguration={
-                                    {
-                                        environmentId: DEVELOPMENT_ENVIRONMENT,
-                                        integrationId: integration.id,
-                                    } as IntegrationInstanceConfiguration
-                                }
-                                triggerNode={
-                                    <Button aria-label="Create Configuration" size="sm" variant="secondary">
-                                        <PlusIcon />
-                                        New Configuration
-                                    </Button>
-                                }
-                            />
-                        ) : undefined
-                    }
-                    actionsContent={
-                        <IntegrationComponentElementList
-                            elements={componentActions || []}
-                            emptyIcon={<ZapIcon />}
-                            idLabel="Action ID"
-                            isError={isComponentElementsError}
-                            isLoading={isComponentElementsLoading}
-                            noun="actions"
-                            onRetry={() => void refetchComponentElements()}
-                        />
-                    }
-                    activeTab={activeTab ?? defaultTab}
-                    configurationsContent={configurationsContent}
-                    onTabChange={(tab) => onTabChange(tab)}
-                    toolCount={componentTools?.length}
-                    toolsContent={
-                        <IntegrationComponentElementList
-                            elements={componentTools || []}
-                            emptyIcon={<WrenchIcon />}
-                            idLabel="Tool ID"
-                            isError={isComponentElementsError}
-                            isLoading={isComponentElementsLoading}
-                            noun="tools"
-                            onRetry={() => void refetchComponentElements()}
-                        />
-                    }
-                    workflowsContent={workflowsContent}
-                />
-            </CollapsibleContent>
-
-            <AlertDialog
-                description="This action cannot be undone. This will permanently delete the integration and workflows it contains."
-                isPending={deleteIntegrationMutation.isPending}
-                onCancel={() => setShowDeleteDialog(false)}
-                onConfirm={() => {
-                    if (integration.id) {
-                        deleteIntegrationMutation.mutate(integration.id);
-                    }
-                }}
-                open={showDeleteDialog}
-            />
-
-            {showEditDialog && <IntegrationDialog integration={integration} onClose={() => setShowEditDialog(false)} />}
-
-            {showIntegrationInstanceConfigurationDialog && (
-                <IntegrationInstanceConfigurationDialog
-                    integrationInstanceConfiguration={
-                        {
-                            environmentId: DEVELOPMENT_ENVIRONMENT,
-                            integrationId: integration.id,
-                        } as IntegrationInstanceConfiguration
-                    }
-                    onClose={() => setShowIntegrationInstanceConfigurationDialog(false)}
-                    onSuccess={() => onTabChange('configurations')}
-                />
-            )}
-
-            {showPublishIntegrationDialog && !!integration.id && (
-                <IntegrationPublishDialog
-                    integration={integration}
-                    onClose={() => setShowPublishIntegrationDialog(false)}
-                />
-            )}
-
-            {showWorkflowDialog && !!integration.id && (
-                <WorkflowDialog
-                    createWorkflowMutation={createIntegrationWorkflowMutation}
-                    onClose={() => setShowWorkflowDialog(false)}
-                    parentId={integration.id}
-                    useGetWorkflowQuery={useGetWorkflowQuery}
-                />
-            )}
-
-            <input
-                accept=".json,.yaml,.yml"
-                className="hidden"
-                onChange={handleFileChange}
-                ref={hiddenFileInputRef}
-                type="file"
-            />
+            {dialogs}
         </>
     );
 };
