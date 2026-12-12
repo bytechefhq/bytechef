@@ -19,15 +19,19 @@ package com.bytechef.component.slack.trigger;
 import static com.bytechef.component.definition.AgentChannelDefinition.ATTACHMENTS;
 import static com.bytechef.component.definition.AgentChannelDefinition.CONVERSATION_ID;
 import static com.bytechef.component.definition.AgentChannelDefinition.MESSAGE;
+import static com.bytechef.component.definition.AgentChannelDefinition.THREAD_ID;
 import static com.bytechef.component.definition.ComponentDsl.agentChannelRequest;
 import static com.bytechef.component.definition.ComponentDsl.agentRequest;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.slack.constant.SlackConstants.BOT_ID;
 import static com.bytechef.component.slack.constant.SlackConstants.CHANNEL;
 import static com.bytechef.component.slack.constant.SlackConstants.EVENT;
+import static com.bytechef.component.slack.constant.SlackConstants.NAME;
 import static com.bytechef.component.slack.constant.SlackConstants.SUBTYPE;
 import static com.bytechef.component.slack.constant.SlackConstants.TEXT;
+import static com.bytechef.component.slack.constant.SlackConstants.THREAD_TS;
 import static com.bytechef.component.slack.constant.SlackConstants.TYPE;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
@@ -39,11 +43,14 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.slack.util.SlackFileUtils;
+import com.bytechef.messaging.commons.AttachmentUtils;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -56,11 +63,18 @@ public class SlackNewMessageTrigger {
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("newMessage")
         .title("New Message")
         .description("Triggers when a user posts a message to a subscribed Slack channel. Events that are not " +
-            "messages, system messages such as channel joins and messages carrying no text are ignored, as are " +
-            "messages the bot itself posted, so an automation never responds to its own reply.")
+            "messages, system messages such as channel joins and messages carrying neither text nor a file are " +
+            "ignored, as are messages the bot itself posted, so an automation never responds to its own reply.")
         .type(TriggerType.STATIC_WEBHOOK)
-        .output(outputSchema(agentChannelRequest()))
-        .agentRequest(agentRequest().attachments(ATTACHMENTS))
+        .output(
+            outputSchema(
+                agentChannelRequest(
+                    string(THREAD_ID)
+                        .description("Timestamp of the thread the message was posted to; empty outside a thread."))))
+        .agentRequest(
+            agentRequest()
+                .attachments(ATTACHMENTS)
+                .threadId(THREAD_ID))
         .webhookRequest(SlackNewMessageTrigger::webhookRequest)
         .webhookValidateOnEnable(SlackAnyEventTrigger::webhookValidateOnEnable)
         .help("", "https://docs.bytechef.io/reference/components/slack_v1#new-message");
@@ -92,7 +106,11 @@ public class SlackNewMessageTrigger {
             return List.of();
         }
 
-        if (!(event.get(TEXT) instanceof String text) || text.isBlank()) {
+        List<Map<?, ?>> files = SlackFileUtils.getFiles(event);
+
+        String text = getText(event, files);
+
+        if (text == null) {
             return List.of();
         }
 
@@ -100,8 +118,23 @@ public class SlackNewMessageTrigger {
 
         request.put(CONVERSATION_ID, event.get(CHANNEL));
         request.put(MESSAGE, text);
-        request.put(ATTACHMENTS, List.of());
+        request.put(ATTACHMENTS, SlackFileUtils.download(files, context));
+        request.put(THREAD_ID, event.get(THREAD_TS) instanceof String threadTs ? threadTs : "");
 
         return List.of(request);
+    }
+
+    private static @Nullable String getText(Map<?, ?> event, List<Map<?, ?>> files) {
+        if (event.get(TEXT) instanceof String text && !text.isBlank()) {
+            return text;
+        }
+
+        if (files.isEmpty()) {
+            return null;
+        }
+
+        Map<?, ?> file = files.getFirst();
+
+        return AttachmentUtils.getPlaceholder("file", file.get(NAME) instanceof String name ? name : null);
     }
 }

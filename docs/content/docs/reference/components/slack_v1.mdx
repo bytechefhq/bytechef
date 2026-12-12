@@ -63,6 +63,11 @@ Version: 1
     <iframe src="https://www.guidejar.com/embed/893e27e9-f6f7-4a07-bae8-b08169858c43?type=1&controls=on" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0}} allowFullScreen frameBorder="0"></iframe>
 </div>
 
+## AI agent channel
+
+- To pass files from a message to the agent, the app also needs the `files:read` scope. Without it, the agent gets the message without the files.
+- Slack shows that the agent is working only in assistant threads. The app needs the `assistant:write` scope for that.
+
 
 
 <hr />
@@ -381,6 +386,7 @@ Name: sendChannelMessage
 | channel | Channel ID | STRING | ID of the channel, private group, or IM channel to send message to. | true |
 | post_at | Post at | DATE_TIME | Date and time when the message should be sent. | false |
 | text | Message | STRING | The text of your message. | true |
+| thread_ts | Thread Timestamp | STRING | Timestamp of the message to reply to in its thread. Leave empty to post to the channel. | false |
 
 #### Example JSON Structure
 ```json
@@ -390,7 +396,8 @@ Name: sendChannelMessage
   "parameters" : {
     "channel" : "",
     "post_at" : "2021-01-01T00:00:00",
-    "text" : ""
+    "text" : "",
+    "thread_ts" : ""
   },
   "type" : "slack/v1/sendChannelMessage"
 }
@@ -541,6 +548,47 @@ The output for this action is dynamic and may vary depending on the input parame
   "label" : "Any Event",
   "name" : "anyEvent",
   "type" : "slack/v1/anyEvent"
+}
+```
+#### How to set up trigger
+
+To find out how to set up trigger, click [here](/reference/components/slack_v1#enable-event-subscription).
+
+
+
+### New Message
+Name: newMessage
+
+`Triggers when a user posts a message to a subscribed Slack channel. Events that are not messages, system messages such as channel joins and messages carrying neither text nor a file are ignored, as are messages the bot itself posted, so an automation never responds to its own reply.`
+
+Type: STATIC_WEBHOOK
+
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| conversationId | STRING | Identifier of the conversation the message was posted to. |
+| message | STRING | Text of the message. |
+| attachments | ARRAY <details> <summary> Items </summary> [FILE_ENTRY] </details> | Files that arrived with the message. |
+| threadId | STRING | Timestamp of the thread the message was posted to; empty outside a thread. |
+
+
+
+
+#### JSON Example
+```json
+{
+  "label" : "New Message",
+  "name" : "newMessage",
+  "type" : "slack/v1/newMessage"
 }
 ```
 #### How to set up trigger

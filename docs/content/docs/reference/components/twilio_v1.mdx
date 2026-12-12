@@ -222,7 +222,7 @@ Name: sendWhatsAppMessage
 | useTemplate | Use Template | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Use a template for the message body. | true |
 | ContentSid | Content Sid | STRING | The SID of the content template to be used for the message body. | true |
 | ContentVariables | null | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Key-value pairs of template variables and their substitution values. | false |
-| Body | Body | STRING | The text content of the outgoing message. | true |
+| Body | Body | STRING | The text content of the outgoing message. A text longer than 1600 characters is sent in several messages. | true |
 
 #### Example JSON Structure
 ```json
@@ -380,6 +380,13 @@ Name: newWhatsappMessage
 
 Type: STATIC_WEBHOOK
 
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| number | Number | STRING | The WhatsApp-enabled Twilio number this channel listens on. | false |
+| downloadAttachments | Download Attachments | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then. | false |
+
 
 #### Output
 
@@ -390,6 +397,10 @@ The output for this action is dynamic and may vary depending on the input parame
 {
   "label" : "New WhatsApp Message",
   "name" : "newWhatsappMessage",
+  "parameters" : {
+    "number" : "",
+    "downloadAttachments" : false
+  },
   "type" : "twilio/v1/newWhatsappMessage"
 }
 ```

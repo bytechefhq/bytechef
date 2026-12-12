@@ -161,7 +161,8 @@ class RocketchatNewMessageTriggerTest {
             .thenReturn(content);
 
         return RocketchatNewMessageTrigger.webhookRequest(
-            null, MockParametersFactory.create(Map.of(X_USER_ID, "u-connection")), null, null, mockedWebhookBody,
+            MockParametersFactory.create(Map.of()), MockParametersFactory.create(Map.of(X_USER_ID, "u-connection")),
+            null, null, mockedWebhookBody,
             null, null, null);
     }
 

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -29,8 +30,10 @@ import com.bytechef.component.definition.AgentChannelDefinition;
 import com.bytechef.component.definition.AgentReplyDefinition;
 import com.bytechef.component.definition.AgentRequestDefinition;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.OutputDefinition;
 import com.bytechef.component.definition.Property;
+import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TypeReference;
@@ -112,18 +115,13 @@ class TelegramNewMessageTriggerAgentChannelTest {
     }
 
     @Test
-    void testAttachmentsAreDeliberatelyUnbound() {
+    void testAttachmentsPathResolvesInTheOutputSchema() {
         AgentRequestDefinition agentRequestDefinition = getAgentRequestDefinition();
 
-        assertTrue(
-            agentRequestDefinition.getAttachmentsPath()
-                .isEmpty(),
-            "telegram binds no attachmentsPath, so the generator wires [] as it does today");
+        String attachmentsPath = agentRequestDefinition.getAttachmentsPath()
+            .orElseThrow();
 
-        assertFalse(
-            getMessagePropertyNames().contains(AgentChannelDefinition.ATTACHMENTS),
-            "the trigger's message output must declare no attachments field, otherwise the unbound attachmentsPath "
-                + "would be dropping something the channel actually carries");
+        assertTrue(resolvePath(attachmentsPath).isPresent(), "the attachments path must be a declared output");
     }
 
     @Test
@@ -142,7 +140,7 @@ class TelegramNewMessageTriggerAgentChannelTest {
         assertTrue(
             agentReplyDefinition.getAttachmentsProperty()
                 .isEmpty(),
-            "sendMessage declares no attachments property, matching the unbound request half");
+            "sendMessage declares no attachments property, so files only travel towards the agent");
 
         Set<String> propertyNames = TelegramSendMessageAction.ACTION_DEFINITION.getProperties()
             .stream()
@@ -173,8 +171,9 @@ class TelegramNewMessageTriggerAgentChannelTest {
         assertEquals(TelegramSendMessageAction.ACTION_DEFINITION.getName(), actionDefinition.getName());
 
         assertEquals(
-            Map.of("textMessagesOnly", true), agentChannelDefinition.getTriggerParameters(),
-            "the channel pins textMessagesOnly so a sticker or a photo without a caption never reaches the agent as "
+            Map.of("downloadAttachments", true, "textMessagesOnly", true),
+            agentChannelDefinition.getTriggerParameters(),
+            "the channel pins textMessagesOnly so a message without text and files never reaches the agent as "
                 + "an unresolved message expression");
     }
 
@@ -195,9 +194,16 @@ class TelegramNewMessageTriggerAgentChannelTest {
 
         when(webhookBody.getContent(any(TypeReference.class))).thenReturn(update);
 
+        Http.Executor executor = mock(Http.Executor.class, RETURNS_SELF);
+        TriggerContext triggerContext = mock(TriggerContext.class);
+
+        when(executor.execute()).thenReturn(mock(Http.Response.class));
+        when(triggerContext.http(any())).thenReturn(executor);
+
         Object result = TelegramNewMessageTrigger.webhookRequest(
-            MockParametersFactory.create(getAgentChannelDefinition().getTriggerParameters()), null, null, null,
-            webhookBody, null, null, null);
+            MockParametersFactory.create(getAgentChannelDefinition().getTriggerParameters()),
+            MockParametersFactory.create(Map.of("botToken", "bot-token")), null, null, webhookBody, null, null,
+            triggerContext);
 
         List<?> outputs = assertInstanceOf(List.class, result);
 
@@ -238,17 +244,6 @@ class TelegramNewMessageTriggerAgentChannelTest {
     private static AgentRequestDefinition getAgentRequestDefinition() {
         return TRIGGER_DEFINITION.getAgentRequestDefinition()
             .orElseThrow(() -> new AssertionError("the trigger must declare an agentRequest descriptor"));
-    }
-
-    private static Set<String> getMessagePropertyNames() {
-        BaseProperty messageProperty = resolvePath("message").orElseThrow();
-
-        BaseObjectProperty<?> objectProperty = assertInstanceOf(BaseObjectProperty.class, messageProperty);
-
-        return objectProperty.getProperties()
-            .stream()
-            .map(BaseProperty::getName)
-            .collect(Collectors.toSet());
     }
 
     private static Optional<BaseProperty> resolvePath(String path) {

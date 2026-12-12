@@ -20,6 +20,7 @@ import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.infobip.constant.InfobipConstants.INFOBIP;
 import static com.bytechef.component.infobip.constant.InfobipConstants.SIMPLIFIED_OUTPUT;
+import static com.bytechef.component.infobip.constant.InfobipConstants.TYPING_INDICATOR;
 import static com.bytechef.component.infobip.constant.InfobipConstants.WHATS_APP;
 
 import com.bytechef.component.ComponentHandler;
@@ -32,6 +33,7 @@ import com.bytechef.component.infobip.action.InfobipSendWhatsAppTemplateMessageA
 import com.bytechef.component.infobip.action.InfobipSendWhatsappTextMessageAction;
 import com.bytechef.component.infobip.cluster.InfobipSmsApprovalChannel;
 import com.bytechef.component.infobip.cluster.InfobipWhatsAppApprovalChannel;
+import com.bytechef.component.infobip.cluster.InfobipWhatsAppTypingIndicator;
 import com.bytechef.component.infobip.connection.InfobipConnection;
 import com.bytechef.component.infobip.trigger.InfobipNewSMSTrigger;
 import com.bytechef.component.infobip.trigger.InfobipNewViberBotMessageTrigger;
@@ -65,7 +67,8 @@ public class InfobipComponentHandler implements ComponentHandler {
             InfobipSendWhatsappTextMessageAction.ACTION_DEFINITION)
         .clusterElements(
             InfobipSmsApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
-            InfobipWhatsAppApprovalChannel.CLUSTER_ELEMENT_DEFINITION)
+            InfobipWhatsAppApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
+            InfobipWhatsAppTypingIndicator.CLUSTER_ELEMENT_DEFINITION)
         .triggers(
             InfobipNewSMSTrigger.TRIGGER_DEFINITION,
             InfobipNewViberBotMessageTrigger.TRIGGER_DEFINITION,
@@ -77,7 +80,8 @@ public class InfobipComponentHandler implements ComponentHandler {
                 InfobipSendWhatsappTextMessageAction.ACTION_DEFINITION)
                     .title("Infobip (WhatsApp)")
                     .triggerParameters(Map.of(SIMPLIFIED_OUTPUT, true))
-                    .approvalChannel(WHATS_APP));
+                    .approvalChannel(WHATS_APP)
+                    .typingIndicator(TYPING_INDICATOR));
 
     @Override
     public ComponentDefinition getDefinition() {

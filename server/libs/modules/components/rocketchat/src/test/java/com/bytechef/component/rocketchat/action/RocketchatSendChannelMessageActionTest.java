@@ -45,20 +45,21 @@ class RocketchatSendChannelMessageActionTest {
     private final ArgumentCaptor<String> stringArgumentCaptor = forClass(String.class);
     private final Object mockedObject = mock(Object.class);
     private final Parameters mockedParameters = MockParametersFactory.create(
-        Map.of(ROOM_ID, "test", TEXT, "This is test."));
+        Map.of(ROOM_ID, "test", TEXT, "This is test.", "tmid", "thread"));
 
     @Test
     void testPerform(Context mockedContext) {
         try (MockedStatic<RocketchatUtils> rocketchatUtilsMockedStatic = mockStatic(RocketchatUtils.class)) {
             rocketchatUtilsMockedStatic
                 .when(() -> RocketchatUtils.sendMessage(
-                    stringArgumentCaptor.capture(), stringArgumentCaptor.capture(), contextArgumentCaptor.capture()))
+                    stringArgumentCaptor.capture(), stringArgumentCaptor.capture(), stringArgumentCaptor.capture(),
+                    contextArgumentCaptor.capture()))
                 .thenReturn(mockedObject);
 
             Object result = RocketchatSendChannelMessageAction.perform(mockedParameters, null, mockedContext);
 
             assertEquals(mockedObject, result);
-            assertEquals(List.of("test", "This is test."), stringArgumentCaptor.getAllValues());
+            assertEquals(List.of("test", "This is test.", "thread"), stringArgumentCaptor.getAllValues());
         }
     }
 }

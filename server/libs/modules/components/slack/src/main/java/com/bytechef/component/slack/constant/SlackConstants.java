@@ -49,8 +49,10 @@ public class SlackConstants {
     public static final String SORT_DIRECTION = "sortDirection";
     public static final String SUBTYPE = "subtype";
     public static final String TEXT = "text";
+    public static final String THREAD_TS = "thread_ts";
     public static final String TIMESTAMP = "timestamp";
     public static final String TYPE = "type";
+    public static final String TYPING_INDICATOR = "typingIndicator";
 
     public static final ModifiableObjectProperty CHAT_POST_MESSAGE_RESPONSE_PROPERTY = object()
         .properties(
