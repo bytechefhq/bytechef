@@ -19,7 +19,7 @@ const NUMPAD_CODES: Record<string, string> = {
 
 const MAC_KEY_LABELS: Record<string, string> = {
     backspace: '⌫',
-    delete: '⌦',
+    delete: '⌫',
     enter: '↵',
 };
 
