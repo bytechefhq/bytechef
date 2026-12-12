@@ -114,6 +114,7 @@ interface AutomationNavigationFilterI {
 
 const REDESIGNED_LIST_HREFS: Record<string, string> = {
     '/automation/a2a-servers': '/automation/a2a-servers2',
+    '/automation/api-platform': '/automation/api-platform/api-collections2',
     '/automation/connections': '/automation/connections2',
     '/automation/deployments': '/automation/project-deployments2',
     '/automation/mcp-servers': '/automation/mcp-servers2',
