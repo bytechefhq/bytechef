@@ -85,6 +85,18 @@ export function copyNodeToClipboard(nodeData: NodeDataType, label: string | unde
 export function pasteNodeAfter(nodeData: NodeDataType, dependencies: NodeActionDependenciesI): void {
     const {cancelWorkflowQueries, updateWorkflowMutation} = dependencies;
 
+    if (nodeData.eachData) {
+        const {eachId} = nodeData.eachData;
+
+        pasteNode({
+            cancelWorkflowQueries,
+            sourceNodeName: getWorkflowNodeData(eachId)?.name ?? eachId,
+            updateWorkflowMutation,
+        });
+
+        return;
+    }
+
     pasteNode({
         cancelWorkflowQueries,
         sourceNodeName: nodeData.name,

@@ -259,4 +259,30 @@ describe.each(NODE_KINDS)('$kind menu actions', ({Component, task}) => {
         expect(getTaskNames(savedTasks)).toEqual(['loop_1']);
         expect(getTaskNames(savedTasks[0].parameters?.iteratee)).toEqual([task.name, 'httpClient_1', 'logger_1']);
     });
+
+    it('pastes after the each that holds the node, keeping the node in it', () => {
+        const eachTask: WorkflowTask = {name: 'each_1', parameters: {iteratee: task}, type: 'each/v1'};
+
+        setWorkflowTasks([eachTask, LAST_TASK], [eachTask, task, LAST_TASK]);
+
+        useWorkflowDataStore.setState({
+            nodes: [
+                {
+                    data: makeNodeData(eachTask, {taskDispatcher: true, taskDispatcherId: 'each_1'}),
+                    id: 'each_1',
+                    position: {x: 0, y: 0},
+                },
+            ],
+        });
+        useWorkflowEditorStore.setState({copiedNode: COPIED_NODE, copiedWorkflowId: 'workflow-1'});
+
+        const {onPaste} = renderNode(Component, makeNodeData(task, {eachData: {eachId: 'each_1', index: 0}}));
+
+        act(() => onPaste());
+
+        const savedTasks = getSavedTasks();
+
+        expect(getTaskNames(savedTasks)).toEqual(['each_1', 'httpClient_1', 'logger_1']);
+        expect(savedTasks[0].parameters?.iteratee).toMatchObject({name: task.name});
+    });
 });
