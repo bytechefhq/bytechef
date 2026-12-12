@@ -801,10 +801,10 @@ public class ProjectFacadeImpl implements ProjectFacade {
             }
 
             for (ProjectContentContributor projectContentContributor : projectContentContributors) {
-                for (Map.Entry<String, byte[]> entry : projectContentContributor
-                    .exportProjectContent(id, exportedProjectVersion)
-                    .entrySet()) {
+                Map<String, byte[]> projectContent = projectContentContributor.exportProjectContent(
+                    id, exportedProjectVersion);
 
+                for (Map.Entry<String, byte[]> entry : projectContent.entrySet()) {
                     zipOutputStream.putNextEntry(new ZipEntry(entry.getKey()));
 
                     zipOutputStream.write(entry.getValue());
@@ -1165,10 +1165,10 @@ public class ProjectFacadeImpl implements ProjectFacade {
         Map<String, byte[]> directoryContentFiles = new LinkedHashMap<>();
 
         for (Map.Entry<String, byte[]> entry : contentFiles.entrySet()) {
-            if (entry.getKey()
-                .startsWith(contentDirectory)) {
+            String path = entry.getKey();
 
-                directoryContentFiles.put(entry.getKey(), entry.getValue());
+            if (path.startsWith(contentDirectory)) {
+                directoryContentFiles.put(path, entry.getValue());
             }
         }
 

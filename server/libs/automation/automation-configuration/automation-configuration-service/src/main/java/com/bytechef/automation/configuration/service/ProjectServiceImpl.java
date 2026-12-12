@@ -199,10 +199,10 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public int publishProject(long id, String description, boolean syncWithGit) {
-        for (ProjectPublishPreListener projectPublishPreListener : applicationContext
-            .getBeansOfType(ProjectPublishPreListener.class)
-            .values()) {
+        Map<String, ProjectPublishPreListener> projectPublishPreListeners = applicationContext.getBeansOfType(
+            ProjectPublishPreListener.class);
 
+        for (ProjectPublishPreListener projectPublishPreListener : projectPublishPreListeners.values()) {
             projectPublishPreListener.onBeforePublishProject(id);
         }
 

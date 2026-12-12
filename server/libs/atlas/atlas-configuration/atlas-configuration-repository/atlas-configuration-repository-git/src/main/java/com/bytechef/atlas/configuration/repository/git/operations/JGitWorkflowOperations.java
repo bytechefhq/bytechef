@@ -271,10 +271,13 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
         Path path = repositoryPath.resolve(contentFilePath)
             .normalize();
 
-        if (!path.startsWith(repositoryPath) || !isContentFile(repositoryPath.relativize(path)
-            .toString()
-            .replace(File.separatorChar, '/'))) {
+        if (!path.startsWith(repositoryPath)) {
+            throw new IllegalArgumentException("Invalid content file path: " + contentFilePath);
+        }
 
+        String relativePath = String.valueOf(repositoryPath.relativize(path));
+
+        if (!isContentFile(relativePath.replace(File.separatorChar, '/'))) {
             throw new IllegalArgumentException("Invalid content file path: " + contentFilePath);
         }
 
