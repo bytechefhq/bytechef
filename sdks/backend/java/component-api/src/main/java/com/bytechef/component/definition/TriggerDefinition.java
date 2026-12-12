@@ -802,6 +802,45 @@ public interface TriggerDefinition {
     }
 
     /**
+     * Validates the webhook request received during the enable handshake, with access to the connection parameters,
+     * allowing a webhook trigger to check a verify token derived from a connection credential.
+     *
+     * <p>
+     * The platform invokes only the seven-argument
+     * {@link #apply(Parameters, Parameters, HttpHeaders, HttpParameters, WebhookBody, WebhookMethod, TriggerContext)}.
+     * The inherited six-argument {@link WebhookValidateOnEnableFunction#apply} is never called for this function and
+     * throws {@link UnsupportedOperationException}.
+     */
+    @FunctionalInterface
+    interface WebhookValidateOnEnableWithConnectionFunction extends WebhookValidateOnEnableFunction {
+
+        /**
+         * Validates the webhook request received while enabling the subscription.
+         *
+         * @param inputParameters      the trigger input parameters
+         * @param connectionParameters the connection parameters
+         * @param headers              the request headers
+         * @param parameters           the request query parameters
+         * @param body                 the request body
+         * @param method               the HTTP method of the request
+         * @param context              the trigger execution context
+         * @return the http status, 200 if validation is ok, 400, 401 or any other required status if validation fails
+         */
+        WebhookValidateResponse apply(
+            Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers,
+            HttpParameters parameters, WebhookBody body, WebhookMethod method, TriggerContext context);
+
+        @Override
+        default WebhookValidateResponse apply(
+            Parameters inputParameters, HttpHeaders headers, HttpParameters parameters, WebhookBody body,
+            WebhookMethod method, TriggerContext context) {
+
+            throw new UnsupportedOperationException(
+                "This webhook validate on enable function needs connection parameters");
+        }
+    }
+
+    /**
      * Carries the result of a single poll: the records found, the state to carry into the next poll, and whether the
      * next poll should run immediately.
      *

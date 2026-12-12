@@ -31,13 +31,20 @@ public class TwilioConstants {
     private TwilioConstants() {
     }
 
+    public static final String ATTACHMENTS = "attachments";
     public static final String CONTENT_SID = "ContentSid";
     public static final String CONTENT_VARIABLES = "ContentVariables";
     public static final String BODY = "Body";
     public static final String DATE_TIME = "dateTime";
+    public static final String DOWNLOAD_ATTACHMENTS = "downloadAttachments";
     public static final String FROM = "From";
+    public static final String MESSAGE_SID = "MessageSid";
+    public static final String NUMBER = "number";
     public static final String TO = "To";
+    public static final String TWILIO = "twilio";
+    public static final String TYPING_INDICATOR = "typingIndicator";
     public static final String USE_TEMPLATE = "useTemplate";
+    public static final String WHATS_APP = "whatsApp";
     public static final String ZONE_ID = "zoneId";
 
     public static final ComponentDsl.ModifiableObjectProperty MESSAGE_OUTPUT_PROPERTY = object()

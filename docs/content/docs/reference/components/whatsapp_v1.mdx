@@ -27,7 +27,8 @@ Version: 1
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | systemUserAccessToken | System user access token | STRING |  | true |
 | phoneNumberId | Phone number ID | STRING |  | true |
-| appSecret | App secret | STRING | The Meta app's secret. When set, approval request messages use in-place Approve/Discard reply buttons resolved through the webhook, and the webhook signature is verified against this secret. Leave empty to deliver approval links to the hosted form. | false |
+| appSecret | App secret | STRING | The Meta app's secret. The Message Received trigger needs it to verify that incoming messages come from Meta. When set, approval request messages also use in-place Approve/Discard reply buttons; leave empty to deliver approval links to the hosted form. | false |
+| businessAccountId | WhatsApp Business Account ID | STRING | Needed to choose and list message templates, and to subscribe the Meta app to incoming messages when a trigger is enabled. | false |
 
 
 
@@ -41,10 +42,32 @@ To Obtain a Phone Number ID and a Permanent System User Access Token, follow the
 3. Choose Business as the type of app.
 4. Add new Product > WhatsApp.
 5. Navigate to WhatsApp Settings > API Setup.
-6. Copy the Business Account ID.
+6. Copy the Phone number ID.
 7. Login to your [Meta Business Manager](https://business.facebook.com/).
 8. Click on Settings.
 9. Create a new System User with access over the app and copy the access token.
+
+10. Copy the **App secret** under App settings > Basic, and the **WhatsApp Business Account ID** under WhatsApp > API Setup. Both are optional, but triggers need the App secret, and message templates need the Business Account ID.
+
+## Receive messages
+
+The **Message Received** trigger registers its own address with Meta when you enable the workflow, so you do not enter a callback URL by hand.
+
+- Set **App secret** on the connection. The trigger uses it to check that messages come from Meta, and does not start without it.
+- Turn on the `messages` webhook field under WhatsApp > Configuration.
+- The Meta app must be subscribed to the WhatsApp Business Account. When the connection has the **WhatsApp Business Account ID**, the trigger subscribes it for you.
+- The system user needs access to the WhatsApp Business Account, and its token the `whatsapp_business_management` and `whatsapp_business_messaging` permissions.
+- A phone number sends its messages to one address. Use one enabled workflow or agent per phone number.
+
+Photos, documents, videos and audio arrive as attachments. Files larger than 25 MB are skipped.
+
+## Reply after 24 hours
+
+WhatsApp delivers a normal message only within 24 hours after the person's last message. After that, only a message template that Meta has approved is delivered.
+
+- **Send Message** has a **Fallback Template**. It is sent in place of the message when the 24 hours are over. If the template's body has one variable, the message fills it, without line breaks and shortened to fit.
+- An AI agent's WhatsApp channel has the same setting as **Reply Template**.
+- **Send Template Message** sends a template directly, and **List Templates** shows the approved ones.
 
 
 
@@ -54,17 +77,70 @@ To Obtain a Phone Number ID and a Permanent System User Access Token, follow the
 ## Actions
 
 
+### List Templates
+Name: listTemplates
+
+`Lists the approved message templates of the WhatsApp Business Account. The connection needs the WhatsApp Business Account ID.`
+
+#### Example JSON Structure
+```json
+{
+  "label" : "List Templates",
+  "name" : "listTemplates",
+  "type" : "whatsApp/v1/listTemplates"
+}
+```
+
+#### Output
+
+
+
+Type: ARRAY
+
+
+Items Type: OBJECT
+
+
+#### Properties
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| name | STRING | Name of the template. |
+| language | STRING | Language code of the template. |
+| category | STRING | Category of the template. |
+| body | STRING | Text of the template's body. |
+| variables | ARRAY <details> <summary> Items </summary> [STRING] </details> | Variables of the body, in the order they appear. |
+
+
+
+
+
+#### Output Example
+```json
+[ {
+  "name" : "",
+  "language" : "",
+  "category" : "",
+  "body" : "",
+  "variables" : [ "" ]
+} ]
+```
+
+
+
+
 ### Send Message
 Name: sendMessage
 
-`Send a message via WhatsApp`
+`Sends a text message via WhatsApp. WhatsApp delivers it only within 24 hours after the recipient's last message; later, only an approved template can be sent.`
 
 #### Properties
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| body | Message | STRING | Message to send via WhatsApp | true |
+| body | Message | STRING | Message to send via WhatsApp. A message longer than 4096 characters is sent in several messages. | true |
 | to | Send Message To | STRING | Phone number to send the message. It must start with "+" sign | true |
+| fallbackTemplateName | Fallback Template | STRING | Approved template to send when the recipient's last message is older than 24 hours. If its body has a variable, the variable is filled with the message, shortened to fit. | false |
+| fallbackTemplateLanguage | Fallback Template Language | STRING | Language code of the fallback template, e.g. en_US or hr. | false |
 
 #### Example JSON Structure
 ```json
@@ -73,7 +149,9 @@ Name: sendMessage
   "name" : "sendMessage",
   "parameters" : {
     "body" : "",
-    "to" : ""
+    "to" : "",
+    "fallbackTemplateName" : "",
+    "fallbackTemplateLanguage" : ""
   },
   "type" : "whatsApp/v1/sendMessage"
 }
@@ -90,9 +168,9 @@ Type: OBJECT
 
 |     Name     |     Type     |     Description     |
 |:------------:|:------------:|:-------------------:|
-| messaging_product | STRING |  |
-| contacts | OBJECT <details> <summary> Properties </summary> &#123;STRING\(input), STRING\(wa_id)&#125; </details> |  |
-| messages | OBJECT <details> <summary> Properties </summary> &#123;STRING\(id)&#125; </details> |  |
+| messaging_product | STRING | Messaging service used for the request. |
+| contacts | ARRAY <details> <summary> Items </summary> [&#123;STRING\(input), STRING\(wa_id)&#125;] </details> | Recipients of the message. |
+| messages | ARRAY <details> <summary> Items </summary> [&#123;STRING\(id)&#125;] </details> | Messages accepted by WhatsApp. |
 
 
 
@@ -101,13 +179,77 @@ Type: OBJECT
 ```json
 {
   "messaging_product" : "",
-  "contacts" : {
+  "contacts" : [ {
     "input" : "",
     "wa_id" : ""
-  },
-  "messages" : {
+  } ],
+  "messages" : [ {
     "id" : ""
-  }
+  } ]
+}
+```
+
+
+
+
+### Send Template Message
+Name: sendTemplateMessage
+
+`Sends an approved message template via WhatsApp. Use it to write first, or when the recipient's last message is older than 24 hours.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| to | Send Message To | STRING | Phone number to send the message. It must start with "+" sign | true |
+| templateName | Template Name | STRING | Name of the approved template. | true |
+| templateLanguage | Template Language | STRING | Language code of the template, e.g. en_US or hr. | false |
+| bodyParameters | Body Parameters | ARRAY <details> <summary> Items </summary> [STRING] </details> | Values for the variables in the template's body, in the order they appear. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Send Template Message",
+  "name" : "sendTemplateMessage",
+  "parameters" : {
+    "to" : "",
+    "templateName" : "",
+    "templateLanguage" : "",
+    "bodyParameters" : [ "" ]
+  },
+  "type" : "whatsApp/v1/sendTemplateMessage"
+}
+```
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| messaging_product | STRING | Messaging service used for the request. |
+| contacts | ARRAY <details> <summary> Items </summary> [&#123;STRING\(input), STRING\(wa_id)&#125;] </details> | Recipients of the message. |
+| messages | ARRAY <details> <summary> Items </summary> [&#123;STRING\(id)&#125;] </details> | Messages accepted by WhatsApp. |
+
+
+
+
+#### Output Example
+```json
+{
+  "messaging_product" : "",
+  "contacts" : [ {
+    "input" : "",
+    "wa_id" : ""
+  } ],
+  "messages" : [ {
+    "id" : ""
+  } ]
 }
 ```
 
@@ -121,7 +263,7 @@ Type: OBJECT
 ### Message Received
 Name: messageReceived
 
-`Triggers when you get a new message from certain number.`
+`Triggers when your WhatsApp number receives a new message: text, a photo, document, video, audio or a reply to a button. Status updates, reactions and answers to approval requests are ignored.`
 
 Type: DYNAMIC_WEBHOOK
 
@@ -129,7 +271,9 @@ Type: DYNAMIC_WEBHOOK
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| senderNumber | Sender Number | STRING | Type in the number from whom you want to trigger | true |
+| senderNumber | Sender Number | STRING | Only trigger on messages from this phone number. Leave empty to accept messages from everyone. For some countries, e.g. Mexico, Argentina and Brazil, WhatsApp reports the number with or without an extra digit; use the number from a received message. | false |
+| fallbackTemplateName | Reply Template | STRING | Used by an AI agent channel: the approved template to reply with when the sender's last message is older than 24 hours. If its body has a variable, the variable is filled with the reply. | false |
+| fallbackTemplateLanguage | Reply Template Language | STRING | Language code of the reply template, e.g. en_US or hr. | false |
 
 
 #### Output
@@ -143,8 +287,10 @@ Type: OBJECT
 
 |     Name     |     Type     |     Description     |
 |:------------:|:------------:|:-------------------:|
-| object | STRING |  |
-| entry | OBJECT <details> <summary> Properties </summary> &#123;STRING\(id), &#123;&#123;STRING\(messaging_product), &#123;STRING\(display_phone_number), STRING\(phone_number_id)&#125;\(metadata)&#125;\(value), &#123;&#123;STRING\(name)&#125;\(profile), STRING\(wa_id)&#125;\(contacts), &#123;STRING\(from), STRING\(id), STRING\(timestamp), &#123;STRING\(body)&#125;\(text)&#125;\(messages)&#125;\(changes)&#125; </details> |  |
+| conversationId | STRING | Identifier of the conversation the message was posted to. |
+| message | STRING | Text of the message. |
+| attachments | ARRAY <details> <summary> Items </summary> [FILE_ENTRY] </details> | Files that arrived with the message. |
+| messageId | STRING | ID of the message. |
 
 
 
@@ -155,7 +301,9 @@ Type: OBJECT
   "label" : "Message Received",
   "name" : "messageReceived",
   "parameters" : {
-    "senderNumber" : ""
+    "senderNumber" : "",
+    "fallbackTemplateName" : "",
+    "fallbackTemplateLanguage" : ""
   },
   "type" : "whatsApp/v1/messageReceived"
 }
@@ -164,4 +312,10 @@ Type: OBJECT
 
 
 
+
+## What to do if your action is not listed here?
+
+If this component doesn't have the action you need, you can use **Custom Action** to create your own. Custom Actions empower you to define HTTP requests tailored to your specific requirements, allowing for greater flexibility in integrating with external services or APIs.
+
+To create a Custom Action, simply specify the desired HTTP method, path, and any necessary parameters. This way, you can extend the functionality of your component beyond the predefined actions, ensuring that you can meet all your integration needs effectively.
 

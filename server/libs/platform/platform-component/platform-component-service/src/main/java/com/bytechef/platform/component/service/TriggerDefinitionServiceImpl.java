@@ -40,6 +40,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookEnableFunction
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookRequestFunction;
 import com.bytechef.component.definition.TriggerDefinition.WebhookResponseFunction;
+import com.bytechef.component.definition.TriggerDefinition.WebhookValidateOnEnableWithConnectionFunction;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateWithConnectionFunction;
 import com.bytechef.component.exception.ProviderException;
@@ -392,7 +393,7 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
             componentDefinitionRegistry.getTriggerDefinition(componentName, componentVersion, triggerName);
 
         return executeWebhookValidateOnEnable(
-            triggerDefinition, ParametersFactory.create(inputParameters), webhookRequest,
+            triggerDefinition, ParametersFactory.create(inputParameters), webhookRequest, componentConnection,
             contextFactory.createTriggerContext(
                 componentName, componentVersion, triggerName, null, null, componentConnection, null, null, false));
     }
@@ -794,13 +795,23 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
 
     private WebhookValidateResponse executeWebhookValidateOnEnable(
         com.bytechef.component.definition.TriggerDefinition triggerDefinition, Parameters inputParameters,
-        WebhookRequest webhookRequest, TriggerContext context) {
+        WebhookRequest webhookRequest, @Nullable ComponentConnection componentConnection, TriggerContext context) {
 
         return triggerDefinition.getWebhookValidateOnEnable()
-            .map(webhookValidateFunction -> webhookValidateFunction.apply(
-                inputParameters, new HttpHeadersImpl(webhookRequest.headers()),
-                new HttpParametersImpl(webhookRequest.parameters()), webhookRequest.body(), webhookRequest.method(),
-                context))
+            .map(webhookValidateFunction -> {
+                if (webhookValidateFunction instanceof WebhookValidateOnEnableWithConnectionFunction withConnectionFunction) {
+                    return withConnectionFunction.apply(
+                        inputParameters, ParametersFactory.create(componentConnection),
+                        new HttpHeadersImpl(webhookRequest.headers()),
+                        new HttpParametersImpl(webhookRequest.parameters()), webhookRequest.body(),
+                        webhookRequest.method(), context);
+                }
+
+                return webhookValidateFunction.apply(
+                    inputParameters, new HttpHeadersImpl(webhookRequest.headers()),
+                    new HttpParametersImpl(webhookRequest.parameters()), webhookRequest.body(),
+                    webhookRequest.method(), context);
+            })
             .orElse(WebhookValidateResponse.ok());
     }
 

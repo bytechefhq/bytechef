@@ -18,6 +18,7 @@ package com.bytechef.component.slack.action;
 
 import static com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.agentReply;
 import static com.bytechef.component.definition.ComponentDsl.dateTime;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
@@ -26,6 +27,7 @@ import static com.bytechef.component.slack.constant.SlackConstants.CHAT_POST_MES
 import static com.bytechef.component.slack.constant.SlackConstants.POST_AT;
 import static com.bytechef.component.slack.constant.SlackConstants.TEXT;
 import static com.bytechef.component.slack.constant.SlackConstants.TEXT_PROPERTY;
+import static com.bytechef.component.slack.constant.SlackConstants.THREAD_TS;
 import static com.bytechef.component.slack.util.SlackSendMessageUtils.sendMessage;
 
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
@@ -52,8 +54,18 @@ public class SlackSendChannelMessageAction {
                 .label("Post at")
                 .description("Date and time when the message should be sent.")
                 .required(false),
-            TEXT_PROPERTY)
+            TEXT_PROPERTY,
+            string(THREAD_TS)
+                .label("Thread Timestamp")
+                .description("Timestamp of the message to reply to in its thread. Leave empty to post to the channel.")
+                .required(false)
+                .advancedOption(true))
         .output(outputSchema(CHAT_POST_MESSAGE_RESPONSE_PROPERTY))
+        .agentReply(
+            agentReply()
+                .conversationId(CHANNEL)
+                .message(TEXT)
+                .threadId(THREAD_TS))
         .help("", "https://docs.bytechef.io/reference/components/slack_v1#send-channel-message")
         .perform(SlackSendChannelMessageAction::perform);
 
@@ -66,6 +78,7 @@ public class SlackSendChannelMessageAction {
             inputParameters.getRequiredString(TEXT),
             inputParameters.getLocalDateTime(POST_AT),
             null,
+            inputParameters.getString(THREAD_TS),
             context);
     }
 }

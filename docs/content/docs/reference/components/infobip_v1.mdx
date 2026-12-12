@@ -267,6 +267,10 @@ Name: sendWhatsappTemplateMessage
 | to | To | STRING | Message recipient number. Must be in international format. | true |
 | templateName | Template Name | STRING <details> <summary> Depends On </summary> from </details> | Name of the WhatsApp template to use. | true |
 | placeholders | | DYNAMIC_PROPERTIES <details> <summary> Depends On </summary> templateName </details> |  | false |
+| language | Language | STRING | Language code of the template, e.g. en or hr. Needed when templates with the same name exist in several languages; when blank, the template's language is looked up by name. | false |
+| placeholderValues | Placeholder Values | ARRAY <details> <summary> Items </summary> [STRING] </details> | Values for the template's placeholders, in order (&#123;&#123;1&#125;&#125;, &#123;&#123;2&#125;&#125;, …). When set, used instead of the Placeholders fields, so values can be passed in at runtime. | false |
+| notifyUrl | Notify URL | STRING | URL Infobip sends the delivery report for this message to. | false |
+| callbackData | Callback Data | STRING | Your own reference for this message, e.g. an appointment id. Infobip returns it in the delivery report, so the report can be matched to the message. | false |
 
 #### Example JSON Structure
 ```json
@@ -277,7 +281,11 @@ Name: sendWhatsappTemplateMessage
     "from" : "",
     "to" : "",
     "templateName" : "",
-    "placeholders" : { }
+    "placeholders" : { },
+    "language" : "",
+    "placeholderValues" : [ "" ],
+    "notifyUrl" : "",
+    "callbackData" : ""
   },
   "type" : "infobip/v1/sendWhatsappTemplateMessage"
 }
@@ -332,7 +340,7 @@ Name: sendWhatsappTextMessage
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | from | From | STRING | Registered WhatsApp sender number. Must be in international format and comply with WhatsApp's requirements. | true |
 | to | To | STRING | Message recipient number. Must be in international format. | true |
-| text | Text | STRING | Content of the message being sent. | true |
+| text | Text | STRING | Content of the message being sent. A text longer than 4096 characters is sent in several messages. | true |
 
 #### Example JSON Structure
 ```json
@@ -527,6 +535,7 @@ Type: DYNAMIC_WEBHOOK
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | number | Number | STRING | Number to monitor for new WhatsApp messages. | true |
 | keyword | Keyword | STRING | Keywords are words at the beginning of the message text of the inbound message that are used to filter out specific messages received on a number. | false |
+| simplifiedOutput | Simplified Output | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Emit one event per received message carrying only the sender as conversationId, the text or caption as message, the messageId and the downloaded files as attachments, instead of Infobip's raw payload. Messages without text and files are ignored. | false |
 
 
 #### Output
@@ -540,7 +549,8 @@ The output for this action is dynamic and may vary depending on the input parame
   "name" : "newWhatsappMessage",
   "parameters" : {
     "number" : "",
-    "keyword" : ""
+    "keyword" : "",
+    "simplifiedOutput" : false
   },
   "type" : "infobip/v1/newWhatsappMessage"
 }

@@ -16,15 +16,23 @@
 
 package com.bytechef.component.infobip.trigger;
 
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
+import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.infobip.constant.InfobipConstants.CONFIGURATION_KEY;
+import static com.bytechef.component.infobip.constant.InfobipConstants.FROM;
 import static com.bytechef.component.infobip.constant.InfobipConstants.KEYWORD;
 import static com.bytechef.component.infobip.constant.InfobipConstants.KEYWORD_PROPERTY;
+import static com.bytechef.component.infobip.constant.InfobipConstants.MESSAGE;
+import static com.bytechef.component.infobip.constant.InfobipConstants.MESSAGE_ID;
 import static com.bytechef.component.infobip.constant.InfobipConstants.NUMBER;
+import static com.bytechef.component.infobip.constant.InfobipConstants.RESULTS;
+import static com.bytechef.component.infobip.constant.InfobipConstants.SIMPLIFIED_OUTPUT;
 import static com.bytechef.component.infobip.util.InfobipUtils.getWebhookEnableOutput;
 import static com.bytechef.component.infobip.util.InfobipUtils.unsubscribeWebhook;
 
+import com.bytechef.component.definition.AgentChannelDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
@@ -34,6 +42,13 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.infobip.util.InfobipWhatsAppMessageUtils;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author Monika Kušter
@@ -49,8 +64,20 @@ public class InfobipNewWhatsAppMessageTrigger {
                 .label("Number")
                 .description("Number to monitor for new WhatsApp messages.")
                 .required(true),
-            KEYWORD_PROPERTY)
+            KEYWORD_PROPERTY,
+            bool(SIMPLIFIED_OUTPUT)
+                .label("Simplified Output")
+                .description(
+                    "Emit one event per received message carrying only the sender as conversationId, the text or " +
+                        "caption as message, the messageId and the downloaded files as attachments, instead of " +
+                        "Infobip's raw payload. Messages without text and files are ignored.")
+                .defaultValue(false)
+                .advancedOption(true))
         .output()
+        .agentRequest(
+            agentRequest()
+                .attachments(AgentChannelDefinition.ATTACHMENTS)
+                .messageId(AgentChannelDefinition.MESSAGE_ID))
         .help("", "https://docs.bytechef.io/reference/components/infobip_v1#new-whatsapp-message")
         .webhookEnable(InfobipNewWhatsAppMessageTrigger::webhookEnable)
         .webhookDisable(InfobipNewWhatsAppMessageTrigger::webhookDisable)
@@ -79,6 +106,42 @@ public class InfobipNewWhatsAppMessageTrigger {
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
         WebhookBody body, WebhookMethod method, Parameters output, TriggerContext triggerContext) {
 
-        return body.getContent();
+        if (!inputParameters.getBoolean(SIMPLIFIED_OUTPUT, false)) {
+            return body.getContent();
+        }
+
+        Map<String, Object> content = body.getContent(new TypeReference<>() {});
+
+        if (!(content.get(RESULTS) instanceof List<?> results)) {
+            return List.of();
+        }
+
+        List<Map<String, Object>> requests = new ArrayList<>();
+
+        for (Object result : results) {
+            if (!(result instanceof Map<?, ?> resultMap) || !(resultMap.get(MESSAGE) instanceof Map<?, ?> message)) {
+                continue;
+            }
+
+            String text = InfobipWhatsAppMessageUtils.getText(message);
+
+            if (text == null) {
+                continue;
+            }
+
+            Map<String, Object> request = new HashMap<>();
+
+            request.put(
+                AgentChannelDefinition.ATTACHMENTS,
+                InfobipWhatsAppMessageUtils.getAttachments(message, connectionParameters, triggerContext));
+            request.put(AgentChannelDefinition.CONVERSATION_ID, resultMap.get(FROM));
+            request.put(AgentChannelDefinition.MESSAGE, text);
+            request.put(
+                AgentChannelDefinition.MESSAGE_ID, Objects.requireNonNullElse(resultMap.get(MESSAGE_ID), ""));
+
+            requests.add(request);
+        }
+
+        return requests;
     }
 }

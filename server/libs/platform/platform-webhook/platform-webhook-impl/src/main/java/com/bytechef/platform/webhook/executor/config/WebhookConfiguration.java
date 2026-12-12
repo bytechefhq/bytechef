@@ -33,6 +33,7 @@ import com.bytechef.atlas.worker.task.handler.TaskDispatcherAdapterFactory;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerRegistry;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerResolver;
+import com.bytechef.cache.SharedCaches;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.component.map.MapTaskDispatcherAdapterTaskHandler;
 import com.bytechef.component.map.constant.MapConstants;
@@ -49,6 +50,7 @@ import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutorImpl;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowSyncExecutor;
+import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -79,6 +81,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -92,6 +95,12 @@ import org.springframework.core.task.TaskExecutor;
 public class WebhookConfiguration {
 
     @Bean
+    SharedCaches webhookPendingWebhookEnableSharedCaches() {
+        return SharedCaches.of(PendingWebhookEnables.CACHE)
+            .withTimeToLive(PendingWebhookEnables.CACHE, PendingWebhookEnables.TIME_TO_LIVE);
+    }
+
+    @Bean
     SseStreamBridgeRegistry sseStreamBridgeRegistry(
         ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, ObjectProvider<MessageBroker> messageBrokerProvider) {
 
@@ -101,7 +110,7 @@ public class WebhookConfiguration {
 
     @Bean
     WebhookWorkflowExecutor webhookExecutor(
-        ChildJobPrincipalFactory childJobPrincipalFactory, ContextService contextService,
+        CacheManager cacheManager, ChildJobPrincipalFactory childJobPrincipalFactory, ContextService contextService,
         CounterService counterService, TaskFileStorage durableTaskFileStorage, Environment environment,
         Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, PrincipalJobFacade principalJobFacade,
@@ -119,7 +128,7 @@ public class WebhookConfiguration {
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
 
         return new WebhookWorkflowExecutorImpl(
-            evaluator, eventPublisher, jobPrincipalAccessorRegistry,
+            cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry,
             new JobSyncExecutor(
                 contextService, evaluator, eventPublisher, jobService, -1, asyncMessageBroker,
                 getAdditionalApplicationEventListeners(

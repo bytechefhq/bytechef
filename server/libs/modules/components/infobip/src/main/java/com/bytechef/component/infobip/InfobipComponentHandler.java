@@ -16,7 +16,12 @@
 
 package com.bytechef.component.infobip;
 
+import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.component;
+import static com.bytechef.component.infobip.constant.InfobipConstants.INFOBIP;
+import static com.bytechef.component.infobip.constant.InfobipConstants.SIMPLIFIED_OUTPUT;
+import static com.bytechef.component.infobip.constant.InfobipConstants.TYPING_INDICATOR;
+import static com.bytechef.component.infobip.constant.InfobipConstants.WHATS_APP;
 
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.definition.ComponentCategory;
@@ -28,12 +33,14 @@ import com.bytechef.component.infobip.action.InfobipSendWhatsAppTemplateMessageA
 import com.bytechef.component.infobip.action.InfobipSendWhatsappTextMessageAction;
 import com.bytechef.component.infobip.cluster.InfobipSmsApprovalChannel;
 import com.bytechef.component.infobip.cluster.InfobipWhatsAppApprovalChannel;
+import com.bytechef.component.infobip.cluster.InfobipWhatsAppTypingIndicator;
 import com.bytechef.component.infobip.connection.InfobipConnection;
 import com.bytechef.component.infobip.trigger.InfobipNewSMSTrigger;
 import com.bytechef.component.infobip.trigger.InfobipNewViberBotMessageTrigger;
 import com.bytechef.component.infobip.trigger.InfobipNewViberBusinessMessageTrigger;
 import com.bytechef.component.infobip.trigger.InfobipNewWhatsAppMessageTrigger;
 import com.google.auto.service.AutoService;
+import java.util.Map;
 
 /**
  * @author Monika Kušter
@@ -41,7 +48,7 @@ import com.google.auto.service.AutoService;
 @AutoService(ComponentHandler.class)
 public class InfobipComponentHandler implements ComponentHandler {
 
-    private static final ComponentDefinition COMPONENT_DEFINITION = component("infobip")
+    private static final ComponentDefinition COMPONENT_DEFINITION = component(INFOBIP)
         .title("Infobip")
         .description(
             "Infobip is a global communications platform that provide cloud-based messaging and omnichannel " +
@@ -60,12 +67,21 @@ public class InfobipComponentHandler implements ComponentHandler {
             InfobipSendWhatsappTextMessageAction.ACTION_DEFINITION)
         .clusterElements(
             InfobipSmsApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
-            InfobipWhatsAppApprovalChannel.CLUSTER_ELEMENT_DEFINITION)
+            InfobipWhatsAppApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
+            InfobipWhatsAppTypingIndicator.CLUSTER_ELEMENT_DEFINITION)
         .triggers(
             InfobipNewSMSTrigger.TRIGGER_DEFINITION,
             InfobipNewViberBotMessageTrigger.TRIGGER_DEFINITION,
             InfobipNewViberBusinessMessageTrigger.TRIGGER_DEFINITION,
-            InfobipNewWhatsAppMessageTrigger.TRIGGER_DEFINITION);
+            InfobipNewWhatsAppMessageTrigger.TRIGGER_DEFINITION)
+        .agentChannels(
+            agentChannel(
+                INFOBIP, InfobipNewWhatsAppMessageTrigger.TRIGGER_DEFINITION,
+                InfobipSendWhatsappTextMessageAction.ACTION_DEFINITION)
+                    .title("Infobip (WhatsApp)")
+                    .triggerParameters(Map.of(SIMPLIFIED_OUTPUT, true))
+                    .approvalChannel(WHATS_APP)
+                    .typingIndicator(TYPING_INDICATOR));
 
     @Override
     public ComponentDefinition getDefinition() {

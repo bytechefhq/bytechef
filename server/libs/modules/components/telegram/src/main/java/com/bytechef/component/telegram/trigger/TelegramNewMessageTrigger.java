@@ -16,14 +16,27 @@
 
 package com.bytechef.component.telegram.trigger;
 
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
+import static com.bytechef.component.definition.ComponentDsl.array;
+import static com.bytechef.component.definition.ComponentDsl.bool;
+import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
+import static com.bytechef.component.telegram.constant.TelegramConstants.ATTACHMENTS;
+import static com.bytechef.component.telegram.constant.TelegramConstants.CAPTION;
+import static com.bytechef.component.telegram.constant.TelegramConstants.CHAT;
+import static com.bytechef.component.telegram.constant.TelegramConstants.DOWNLOAD_ATTACHMENTS;
+import static com.bytechef.component.telegram.constant.TelegramConstants.ID;
+import static com.bytechef.component.telegram.constant.TelegramConstants.MESSAGE;
 import static com.bytechef.component.telegram.constant.TelegramConstants.MESSAGE_OUTPUT_PROPERTIES;
+import static com.bytechef.component.telegram.constant.TelegramConstants.TEXT;
+import static com.bytechef.component.telegram.constant.TelegramConstants.TEXT_MESSAGES_ONLY;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Context.Http;
+import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
@@ -32,7 +45,16 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.telegram.util.TelegramFileUtils;
+import com.bytechef.component.telegram.util.TelegramFileUtils.TelegramFile;
+import com.bytechef.messaging.commons.AttachmentUtils;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Monika Kušter
@@ -45,13 +67,36 @@ public class TelegramNewMessageTrigger {
             "Trigger on new incoming message of any kind: text, photo, sticker, and so on. Incoming message has to " +
                 "be in a group that your bot is member of.")
         .type(TriggerType.DYNAMIC_WEBHOOK)
+        .properties(
+            bool(TEXT_MESSAGES_ONLY)
+                .label("Text Messages Only")
+                .description(
+                    "Ignore messages that carry neither text nor a caption, such as stickers. A message that has " +
+                        "only a caption fires with the caption as its text. When attachments are downloaded, a " +
+                        "message that has only a file fires, too.")
+                .defaultValue(false)
+                .advancedOption(true),
+            bool(DOWNLOAD_ATTACHMENTS)
+                .label("Download Attachments")
+                .description(
+                    "Download the files of a message and add them to the output as attachments. Files larger than 20 MB are skipped.")
+                .defaultValue(false)
+                .advancedOption(true))
         .output(
             outputSchema(
                 object()
                     .properties(
                         integer("update_id"),
-                        object("message")
-                            .properties(MESSAGE_OUTPUT_PROPERTIES))))
+                        object(MESSAGE)
+                            .properties(MESSAGE_OUTPUT_PROPERTIES),
+                        array(ATTACHMENTS)
+                            .description("Files of the message, when attachments are downloaded.")
+                            .items(fileEntry()))))
+        .agentRequest(
+            agentRequest()
+                .conversationId(MESSAGE + "." + CHAT + "." + ID)
+                .message(MESSAGE + "." + TEXT)
+                .attachments(ATTACHMENTS))
         .webhookEnable(TelegramNewMessageTrigger::webhookEnable)
         .webhookDisable(TelegramNewMessageTrigger::webhookDisable)
         .webhookRequest(TelegramNewMessageTrigger::webhookRequest)
@@ -84,6 +129,75 @@ public class TelegramNewMessageTrigger {
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
         WebhookBody body, WebhookMethod method, Parameters output, TriggerContext context) {
 
-        return body.getContent();
+        boolean downloadAttachments = inputParameters.getBoolean(DOWNLOAD_ATTACHMENTS, false);
+        boolean textMessagesOnly = inputParameters.getBoolean(TEXT_MESSAGES_ONLY, false);
+
+        if (!downloadAttachments && !textMessagesOnly) {
+            return body.getContent();
+        }
+
+        Map<String, Object> content = body.getContent(new TypeReference<>() {});
+
+        if (!(content.get(MESSAGE) instanceof Map<?, ?> message)) {
+            return textMessagesOnly ? List.of() : List.of(content);
+        }
+
+        List<TelegramFile> telegramFiles = downloadAttachments ? TelegramFileUtils.getFiles(message) : List.of();
+
+        String text = getText(message, telegramFiles);
+
+        if (text == null && textMessagesOnly) {
+            return List.of();
+        }
+
+        Map<String, Object> request = new HashMap<>(content);
+
+        if (text != null && !text.equals(message.get(TEXT))) {
+            Map<String, Object> textMessage = new HashMap<>();
+
+            message.forEach((key, value) -> textMessage.put(String.valueOf(key), value));
+
+            textMessage.put(TEXT, text);
+
+            request.put(MESSAGE, textMessage);
+        }
+
+        if (downloadAttachments) {
+            request.put(ATTACHMENTS, getAttachments(telegramFiles, connectionParameters, context));
+        }
+
+        return List.of(request);
+    }
+
+    private static List<FileEntry> getAttachments(
+        List<TelegramFile> telegramFiles, Parameters connectionParameters, TriggerContext context) {
+
+        List<FileEntry> attachments = new ArrayList<>();
+
+        for (TelegramFile telegramFile : telegramFiles) {
+            Optional<FileEntry> attachment = TelegramFileUtils.download(telegramFile, connectionParameters, context);
+
+            attachment.ifPresent(attachments::add);
+        }
+
+        return attachments;
+    }
+
+    private static @Nullable String getText(Map<?, ?> message, List<TelegramFile> telegramFiles) {
+        if (message.get(TEXT) instanceof String text && !text.isBlank()) {
+            return text;
+        }
+
+        if (message.get(CAPTION) instanceof String caption && !caption.isBlank()) {
+            return caption;
+        }
+
+        if (telegramFiles.isEmpty()) {
+            return null;
+        }
+
+        TelegramFile telegramFile = telegramFiles.getFirst();
+
+        return AttachmentUtils.getPlaceholder(telegramFile.type(), telegramFile.name());
     }
 }

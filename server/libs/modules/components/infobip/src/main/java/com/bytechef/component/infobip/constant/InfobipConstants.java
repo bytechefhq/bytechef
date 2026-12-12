@@ -43,8 +43,10 @@ public class InfobipConstants {
     public static final String GROUP_ID = "groupId";
     public static final String GROUP_NAME = "groupName";
     public static final String ID = "id";
+    public static final String INFOBIP = "infobip";
     public static final String KEYWORD = "keyword";
     public static final String LANGUAGE = "language";
+    public static final String MESSAGE = "message";
     public static final String MESSAGES = "messages";
     public static final String MESSAGE_COUNT = "messageCount";
     public static final String MESSAGE_ID = "messageId";
@@ -55,12 +57,16 @@ public class InfobipConstants {
     public static final String PLACEHOLDERS = "placeholders";
     public static final String PLACEHOLDER_VALUES = "placeholderValues";
     public static final String RESOURCE = "resource";
+    public static final String RESULTS = "results";
     public static final String SENDER = "sender";
+    public static final String SIMPLIFIED_OUTPUT = "simplifiedOutput";
     public static final String STATUS = "status";
     public static final String TEMPLATE_NAME = "templateName";
     public static final String TEXT = "text";
     public static final String TO = "to";
     public static final String TYPE = "type";
+    public static final String TYPING_INDICATOR = "typingIndicator";
+    public static final String WHATS_APP = "whatsApp";
 
     public static final ModifiableStringProperty KEYWORD_PROPERTY = string(KEYWORD)
         .label("Keyword")

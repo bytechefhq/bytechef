@@ -32,6 +32,7 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.trigger.dispatcher.TriggerDispatcherPreSendProcessor;
+import com.bytechef.platform.workflow.execution.PendingWebhookEnables.PendingWebhookEnable;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
@@ -107,8 +108,9 @@ public class WebhookWorkflowSyncExecutor {
             workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid(), triggerExecution.getId(),
             triggerExecution.getParameters(), triggerExecution.getState(),
             MapUtils.get(triggerExecution.getMetadata(), WebhookRequest.WEBHOOK_REQUEST, WebhookRequest.class),
-            CollectionUtils.findFirstOrElse(connectionIdMap.values(), null), null, workflowExecutionId.getType(),
-            false);
+            CollectionUtils.findFirstOrElse(connectionIdMap.values(), null),
+            MapUtils.getLong(triggerExecution.getMetadata(), MetadataConstants.ENVIRONMENT_ID),
+            workflowExecutionId.getType(), false);
 
         triggerExecution.setBatch(triggerOutput.batch());
         triggerExecution.setOutput(
@@ -160,6 +162,15 @@ public class WebhookWorkflowSyncExecutor {
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
             triggerExecution.getParameters(), webhookRequest,
             CollectionUtils.findFirstOrElse(connectIdMap.values(), null));
+    }
+
+    public WebhookValidateResponse validateOnEnable(
+        PendingWebhookEnable pendingWebhookEnable, WebhookRequest webhookRequest) {
+
+        return triggerDefinitionFacade.executeWebhookValidateOnEnable(
+            pendingWebhookEnable.componentName(), pendingWebhookEnable.componentVersion(),
+            pendingWebhookEnable.triggerName(), pendingWebhookEnable.triggerParameters(), webhookRequest,
+            pendingWebhookEnable.connectionId());
     }
 
     private WorkflowNodeType getComponentOperation(WorkflowExecutionId workflowExecutionId, String workflowId) {

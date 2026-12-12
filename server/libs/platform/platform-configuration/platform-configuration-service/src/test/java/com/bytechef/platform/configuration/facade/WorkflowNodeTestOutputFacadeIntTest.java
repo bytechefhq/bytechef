@@ -266,6 +266,52 @@ class WorkflowNodeTestOutputFacadeIntTest {
     }
 
     @Test
+    void testSaveWorkflowNodeTestOutputKeepsWaitingWhenTheWebhookCarriesNoEvent() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "triggers": [
+                        {"name": "trigger_1", "type": "manual/v1/manual", "parameters": {}},
+                        {"name": "trigger_2", "type": "webhook/v1/autoRespondWithHTTP200", "parameters": {}}
+                    ],
+                    "tasks": []
+                }
+                """);
+
+        String workflowUuid = "workflow-uuid-" + workflow.getId();
+        JobPrincipalAccessor jobPrincipalAccessor = mock(JobPrincipalAccessor.class);
+        TriggerDefinition webhookTriggerDefinition = mock(TriggerDefinition.class);
+        WebhookRequest webhookRequest = mock(WebhookRequest.class);
+
+        when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.AUTOMATION))
+            .thenReturn(jobPrincipalAccessor);
+        when(jobPrincipalAccessor.getLastWorkflowId(workflowUuid)).thenReturn(workflow.getId());
+        when(jobPrincipalAccessor.getWorkflowUuid(workflow.getId())).thenReturn(workflowUuid);
+        when(webhookTriggerDefinition.getType()).thenReturn(TriggerType.STATIC_WEBHOOK);
+        when(triggerDefinitionService.getTriggerDefinition("webhook", 1, "autoRespondWithHTTP200"))
+            .thenReturn(webhookTriggerDefinition);
+        when(triggerDefinitionService.getWebhookTriggerFlags("webhook", 1, "autoRespondWithHTTP200"))
+            .thenReturn(new WebhookTriggerFlags(false, false, false, false, false));
+        when(triggerDefinitionFacade.executeTrigger(
+            eq("webhook"), eq(1), eq("autoRespondWithHTTP200"), isNull(), eq(workflowUuid), isNull(), anyMap(),
+            any(), eq(webhookRequest), isNull(), eq(ENVIRONMENT_ID), eq(PlatformType.AUTOMATION), eq(true)))
+                .thenReturn(new TriggerOutput(List.of(), null, false));
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, -1, workflowUuid, "trigger_2");
+
+        webhookTriggerTestFacade.enableTrigger(workflow.getId(), "trigger_2", ENVIRONMENT_ID, PlatformType.AUTOMATION);
+
+        assertThat(webhookTriggerTestFacade.isWorkflowEnabled(workflowExecutionId)).isTrue();
+
+        workflowNodeTestOutputFacade.saveWorkflowNodeTestOutput(workflowExecutionId, ENVIRONMENT_ID, webhookRequest);
+
+        assertThat(workflowNodeTestOutputService.fetchWorkflowTestNodeOutput(
+            workflow.getId(), "trigger_2", ENVIRONMENT_ID)).isEmpty();
+        assertThat(webhookTriggerTestFacade.isWorkflowEnabled(workflowExecutionId)).isTrue();
+    }
+
+    @Test
     void testSaveClusterElementTestOutputPassesTheSourceConnectionOfTheRootTaskToTheScriptInputProvider() {
         Workflow workflow = createWorkflow(
             """

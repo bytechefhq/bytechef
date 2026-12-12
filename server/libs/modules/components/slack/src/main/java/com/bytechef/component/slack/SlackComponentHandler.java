@@ -16,10 +16,12 @@
 
 package com.bytechef.component.slack;
 
+import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.tool;
 import static com.bytechef.component.slack.constant.SlackConstants.CHANNEL;
+import static com.bytechef.component.slack.constant.SlackConstants.TYPING_INDICATOR;
 
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
@@ -32,8 +34,10 @@ import com.bytechef.component.slack.action.SlackSendApprovalMessageAction;
 import com.bytechef.component.slack.action.SlackSendChannelMessageAction;
 import com.bytechef.component.slack.action.SlackSendDirectMessageAction;
 import com.bytechef.component.slack.cluster.SlackApprovalChannel;
+import com.bytechef.component.slack.cluster.SlackTypingIndicator;
 import com.bytechef.component.slack.connection.SlackConnection;
 import com.bytechef.component.slack.trigger.SlackAnyEventTrigger;
+import com.bytechef.component.slack.trigger.SlackNewMessageTrigger;
 import com.bytechef.component.slack.util.SlackUtils;
 import com.google.auto.service.AutoService;
 
@@ -66,13 +70,21 @@ public final class SlackComponentHandler implements ComponentHandler {
             SlackSendDirectMessageAction.ACTION_DEFINITION)
         .clusterElements(
             SlackApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
+            SlackTypingIndicator.CLUSTER_ELEMENT_DEFINITION,
             tool(SlackAddReactionAction.ACTION_DEFINITION),
             tool(SlackFindUserByEmailAction.ACTION_DEFINITION),
             tool(SlackSearchMessagesAction.ACTION_DEFINITION),
             tool(SlackSendApprovalMessageAction.ACTION_DEFINITION),
             tool(SlackSendChannelMessageAction.ACTION_DEFINITION),
             tool(SlackSendDirectMessageAction.ACTION_DEFINITION))
-        .triggers(SlackAnyEventTrigger.TRIGGER_DEFINITION)
+        .triggers(SlackAnyEventTrigger.TRIGGER_DEFINITION, SlackNewMessageTrigger.TRIGGER_DEFINITION)
+        .agentChannels(
+            agentChannel(
+                "slack", SlackNewMessageTrigger.TRIGGER_DEFINITION,
+                SlackSendChannelMessageAction.ACTION_DEFINITION)
+                    .title("Slack")
+                    .approvalChannel("slack")
+                    .typingIndicator(TYPING_INDICATOR))
         .version(1);
 
     @Override

@@ -63,7 +63,9 @@ Tasks inbox section). Load-bearing pieces:
     **raw request body** (read from the stream, not re-encoded form params). The message is rewritten through
     `response_url`.
   - WhatsApp (Meta) `/whatsapp/interactivity`: `appSecret`, `X-Hub-Signature-256`. The GET handshake checks
-    `bytechef.webhook.whatsapp.verify-token`.
+    `bytechef.webhook.whatsapp.verify-token`. The WhatsApp trigger overrides the phone number's callback URL, so its
+    button replies arrive at `/webhooks/{id}`: `WebhookTriggerController` passes every POST with that signature header
+    to `WhatsAppInteractivityHandler` first, and starts the trigger only when the result is `IGNORED`.
   - Telegram `/telegram/interactivity`: `webhookSecretToken`, `X-Telegram-Bot-Api-Secret-Token`.
   - Discord `/discord/interactivity`: Ed25519 check against `bytechef.webhook.discord.public-key`, and `PING` is
     answered with `PONG`.

@@ -16,8 +16,11 @@
 
 package com.bytechef.component.rocketchat;
 
+import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.tool;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.DOWNLOAD_ATTACHMENTS;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ROCKETCHAT;
 
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.definition.ComponentCategory;
@@ -29,6 +32,7 @@ import com.bytechef.component.rocketchat.cluster.RocketchatApprovalChannel;
 import com.bytechef.component.rocketchat.connection.RocketchatConnection;
 import com.bytechef.component.rocketchat.trigger.RocketchatNewMessageTrigger;
 import com.google.auto.service.AutoService;
+import java.util.Map;
 
 /**
  * @author Marija Horvat
@@ -36,7 +40,7 @@ import com.google.auto.service.AutoService;
 @AutoService(ComponentHandler.class)
 public class RocketchatComponentHandler implements ComponentHandler {
 
-    private static final ComponentDefinition COMPONENT_DEFINITION = component("rocketchat")
+    private static final ComponentDefinition COMPONENT_DEFINITION = component(ROCKETCHAT)
         .title("Rocket.Chat")
         .description(
             "Rocket.Chat is a communication platform that enables team collaboration through messaging, " +
@@ -56,6 +60,13 @@ public class RocketchatComponentHandler implements ComponentHandler {
             tool(RocketchatSendDirectMessageAction.ACTION_DEFINITION),
             tool(RocketchatSendChannelMessageAction.ACTION_DEFINITION),
             tool(RocketchatCreateChannelAction.ACTION_DEFINITION))
+        .agentChannels(
+            agentChannel(
+                ROCKETCHAT, RocketchatNewMessageTrigger.TRIGGER_DEFINITION,
+                RocketchatSendChannelMessageAction.ACTION_DEFINITION)
+                    .title("Rocket.Chat")
+                    .triggerParameters(Map.of(DOWNLOAD_ATTACHMENTS, true))
+                    .approvalChannel(ROCKETCHAT))
         .version(1);
 
     @Override

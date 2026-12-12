@@ -1028,6 +1028,14 @@
     "title": "Send Direct Message",
     "workflowNodeDescription": null
   }, {
+    "agentReplyDefinition": {
+      "attachmentsProperty": null,
+      "channelParameters": { },
+      "conversationIdProperty": "roomId",
+      "fixedParameters": { },
+      "messageProperty": "text",
+      "threadIdProperty": "tmid"
+    },
     "batch": false,
     "beforeResume": null,
     "beforeSuspend": null,
@@ -2051,6 +2059,28 @@
       "regex": null,
       "required": true,
       "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "ID of the message to reply to in its thread. Leave empty to post to the channel.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Thread Message ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "tmid",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "resumePerform": null,
     "title": "Send Channel Message",
@@ -3024,6 +3054,18 @@
     "resumePerform": null,
     "title": "Create Channel",
     "workflowNodeDescription": null
+  } ],
+  "agentChannels": [ {
+    "approvalChannelName": "rocketchat",
+    "description": null,
+    "name": "rocketchat",
+    "replyActionName": "sendChannelMessage",
+    "title": "Rocket.Chat",
+    "triggerName": "newMessage",
+    "triggerParameters": {
+      "downloadAttachments": true
+    },
+    "typingIndicatorName": null
   } ],
   "clusterElements": [ {
     "name": "rocketchat",
@@ -5107,6 +5149,28 @@
       "regex": null,
       "required": true,
       "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "ID of the message to reply to in its thread. Leave empty to post to the channel.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Thread Message ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "tmid",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "Send Channel Message",
     "type": {
@@ -6203,10 +6267,16 @@
   "tags": [ ],
   "title": "Rocket.Chat",
   "triggers": [ {
+    "agentRequestDefinition": {
+      "attachmentsPath": "attachments",
+      "conversationIdPath": "channel_id",
+      "messagePath": "text",
+      "threadIdPath": "tmid"
+    },
     "batch": false,
     "deduplicate": null,
     "deprecated": false,
-    "description": "Trigger off whenever a new message is posted to any public channel, private group or direct messages.",
+    "description": "Trigger off whenever a new message is posted to any public channel, private group or direct messages. Messages posted by bots or by the connection's own user are ignored, so an automation never responds to its own reply.",
     "dynamicWebhookRefresh": null,
     "help": {
       "body": "",
@@ -6223,7 +6293,31 @@
     },
     "poll": null,
     "processErrorResponse": null,
-    "properties": [ ],
+    "properties": [ {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Download Attachments",
+      "metadata": { },
+      "name": "downloadAttachments",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    } ],
     "title": "New Message",
     "type": "DYNAMIC_WEBHOOK",
     "webhookDisable": { },

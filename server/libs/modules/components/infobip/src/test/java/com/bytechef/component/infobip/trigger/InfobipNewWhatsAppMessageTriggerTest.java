@@ -16,12 +16,20 @@
 
 package com.bytechef.component.infobip.trigger;
 
+import static com.bytechef.component.infobip.constant.InfobipConstants.NUMBER;
+import static com.bytechef.component.infobip.constant.InfobipConstants.SIMPLIFIED_OUTPUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
+import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.infobip.util.InfobipUtils;
+import com.bytechef.component.test.definition.MockParametersFactory;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
 
@@ -58,5 +66,71 @@ class InfobipNewWhatsAppMessageTriggerTest extends AbstractInfobipTriggerTest {
 
         assertEquals(List.of("abc"), stringArgumentCaptor.getAllValues());
         assertEquals(mockedTriggerContext, triggerContextArgumentCaptor.getValue());
+    }
+
+    @Test
+    void testDynamicWebhookRequestReturnsTheRawPayloadByDefault() {
+        Map<String, Object> payload = getPayload(getTextResult("385915555555", "Hello"));
+
+        WebhookBody webhookBody = mock(WebhookBody.class);
+
+        when(webhookBody.getContent()).thenReturn(payload);
+
+        assertEquals(
+            payload,
+            InfobipNewWhatsAppMessageTrigger.dynamicWebhookRequest(
+                mockedParameters, null, null, null, webhookBody, null, null, null));
+    }
+
+    @Test
+    void testDynamicWebhookRequestSimplifiedOutputEmitsOneRequestPerMessage() {
+        Object result = simplifiedWebhookRequest(
+            getPayload(
+                getTextResult("385915555555", "Hello"),
+                Map.of(
+                    "from", "385916666666", "messageId", "msg-385916666666", "message",
+                    Map.of("type", "IMAGE", "url", "https://example.com/a")),
+                getTextResult("385917777777", "Second")));
+
+        assertEquals(
+            List.of(
+                Map.of(
+                    "conversationId", "385915555555", "message", "Hello", "attachments", List.of(), "messageId",
+                    "msg-385915555555"),
+                Map.of(
+                    "conversationId", "385916666666", "message", "[image]", "attachments", List.of(), "messageId",
+                    "msg-385916666666"),
+                Map.of(
+                    "conversationId", "385917777777", "message", "Second", "attachments", List.of(), "messageId",
+                    "msg-385917777777")),
+            result);
+    }
+
+    @Test
+    void testDynamicWebhookRequestSimplifiedOutputSkipsPayloadWithoutResults() {
+        assertEquals(List.of(), simplifiedWebhookRequest(Map.of("messageCount", 0)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object simplifiedWebhookRequest(Map<String, Object> payload) {
+        WebhookBody webhookBody = mock(WebhookBody.class);
+
+        when(webhookBody.getContent(any(TypeReference.class))).thenReturn(payload);
+
+        return InfobipNewWhatsAppMessageTrigger.dynamicWebhookRequest(
+            MockParametersFactory.create(Map.of(NUMBER, "123", SIMPLIFIED_OUTPUT, true)),
+            MockParametersFactory.create(Map.of("baseUrl", "abc.api.infobip.com")), null, null, webhookBody, null, null,
+            null);
+    }
+
+    @SafeVarargs
+    private static Map<String, Object> getPayload(Map<String, Object>... results) {
+        return Map.of("results", List.of(results), "messageCount", results.length, "pendingMessageCount", 0);
+    }
+
+    private static Map<String, Object> getTextResult(String from, String text) {
+        return Map.of(
+            "from", from, "to", "447860099299", "integrationType", "WHATSAPP", "messageId", "msg-" + from,
+            "message", Map.of("text", text, "type", "TEXT"));
     }
 }

@@ -1770,6 +1770,17 @@
     "title": "Send SMS",
     "workflowNodeDescription": null
   }, {
+    "agentReplyDefinition": {
+      "attachmentsProperty": null,
+      "channelParameters": {
+        "number": "From"
+      },
+      "conversationIdProperty": "To",
+      "fixedParameters": {
+        "useTemplate": false
+      },
+      "messageProperty": "Body"
+    },
     "batch": false,
     "beforeResume": null,
     "beforeSuspend": null,
@@ -3265,14 +3276,14 @@
       "advancedOption": false,
       "controlType": "TEXT",
       "defaultValue": null,
-      "description": "The text content of the outgoing message.",
+      "description": "The text content of the outgoing message. A text longer than 1600 characters is sent in several messages.",
       "displayCondition": "useTemplate == false",
       "exampleValue": null,
       "expressionEnabled": true,
       "hidden": false,
       "label": "Body",
       "languageId": null,
-      "maxLength": 1600,
+      "maxLength": null,
       "metadata": { },
       "minLength": null,
       "name": "Body",
@@ -3287,6 +3298,18 @@
     "resumePerform": null,
     "title": "Send WhatsApp Message",
     "workflowNodeDescription": null
+  } ],
+  "agentChannels": [ {
+    "approvalChannelName": "whatsApp",
+    "description": null,
+    "name": "twilio",
+    "replyActionName": "sendWhatsAppMessage",
+    "title": "Twilio (WhatsApp)",
+    "triggerName": "newWhatsappMessage",
+    "triggerParameters": {
+      "downloadAttachments": true
+    },
+    "typingIndicatorName": "typingIndicator"
   } ],
   "clusterElements": [ {
     "name": "sms",
@@ -3406,6 +3429,45 @@
       "name": "APPROVAL_CHANNELS",
       "key": "approvalChannels",
       "label": "Channels",
+      "multipleElements": true,
+      "required": false
+    },
+    "workflowNodeDescription": null
+  }, {
+    "name": "typingIndicator",
+    "description": "Shows that an answer to a WhatsApp message is being written. WhatsApp also marks the message as read.",
+    "element": { },
+    "help": null,
+    "outputDefinition": null,
+    "processErrorResponse": null,
+    "properties": [ {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "SID of the received message.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Message SID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "messageId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    } ],
+    "title": "Typing Indicator",
+    "type": {
+      "name": "TYPING_INDICATORS",
+      "key": "typingIndicators",
+      "label": "Typing Indicators",
       "multipleElements": true,
       "required": false
     },
@@ -6661,14 +6723,14 @@
       "advancedOption": false,
       "controlType": "TEXT",
       "defaultValue": null,
-      "description": "The text content of the outgoing message.",
+      "description": "The text content of the outgoing message. A text longer than 1600 characters is sent in several messages.",
       "displayCondition": "useTemplate == false",
       "exampleValue": null,
       "expressionEnabled": true,
       "hidden": false,
       "label": "Body",
       "languageId": null,
-      "maxLength": 1600,
+      "maxLength": null,
       "metadata": { },
       "minLength": null,
       "name": "Body",
@@ -7144,6 +7206,12 @@
     "workflowNodeDescription": null,
     "workflowSyncExecution": false
   }, {
+    "agentRequestDefinition": {
+      "attachmentsPath": "attachments",
+      "conversationIdPath": "From",
+      "messageIdPath": "MessageSid",
+      "messagePath": "Body"
+    },
     "batch": false,
     "deduplicate": null,
     "deprecated": false,
@@ -7164,7 +7232,53 @@
     },
     "poll": null,
     "processErrorResponse": null,
-    "properties": [ ],
+    "properties": [ {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "The WhatsApp-enabled Twilio number this channel listens on.",
+      "displayCondition": null,
+      "exampleValue": "whatsapp:+15554449999",
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Number",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "number",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Download Attachments",
+      "metadata": { },
+      "name": "downloadAttachments",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    } ],
     "title": "New WhatsApp Message",
     "type": "STATIC_WEBHOOK",
     "webhookDisable": null,

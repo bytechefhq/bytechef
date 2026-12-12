@@ -51,6 +51,7 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookRequestFunction;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateFunction;
+import com.bytechef.component.definition.TriggerDefinition.WebhookValidateOnEnableWithConnectionFunction;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateWithConnectionFunction;
 import com.bytechef.component.exception.ProviderException;
@@ -614,6 +615,35 @@ public class TriggerDefinitionServiceTest {
 
         assertEquals(200, webhookValidateResponse.status());
         assertEquals(1, validateCalls.get());
+    }
+
+    @Test
+    public void testExecuteWebhookValidateOnEnablePassesConnectionParameters() {
+        TriggerDefinition mockTriggerDefinition = mock(TriggerDefinition.class);
+
+        AtomicReference<Parameters> connectionParametersReference = new AtomicReference<>();
+
+        WebhookValidateOnEnableWithConnectionFunction webhookValidateFunction = (
+            inputParameters, connectionParameters, headers, parameters, body, method, context) -> {
+
+            connectionParametersReference.set(connectionParameters);
+
+            return WebhookValidateResponse.unauthorized();
+        };
+
+        when(mockTriggerDefinition.getWebhookValidateOnEnable()).thenReturn(Optional.of(webhookValidateFunction));
+        when(componentDefinitionRegistry.getTriggerDefinition("testComponent", 1, "testTrigger"))
+            .thenReturn(mockTriggerDefinition);
+
+        TriggerDefinitionServiceImpl triggerDefinitionService = new TriggerDefinitionServiceImpl(
+            componentDefinitionRegistry, contextFactory, eventPublisher);
+
+        WebhookValidateResponse webhookValidateResponse = triggerDefinitionService.executeWebhookValidateOnEnable(
+            "testComponent", 1, "testTrigger", Collections.emptyMap(), createWebhookRequest(),
+            createComponentConnection());
+
+        assertEquals(401, webhookValidateResponse.status());
+        assertNotNull(connectionParametersReference.get());
     }
 
     @Test

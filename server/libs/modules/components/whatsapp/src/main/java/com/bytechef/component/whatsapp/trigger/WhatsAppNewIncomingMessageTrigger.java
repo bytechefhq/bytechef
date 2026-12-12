@@ -16,8 +16,12 @@
 
 package com.bytechef.component.whatsapp.trigger;
 
-import static com.bytechef.component.definition.Authorization.ACCESS_TOKEN;
-import static com.bytechef.component.definition.ComponentDsl.object;
+import static com.bytechef.component.definition.AgentChannelDefinition.ATTACHMENTS;
+import static com.bytechef.component.definition.AgentChannelDefinition.CONVERSATION_ID;
+import static com.bytechef.component.definition.AgentChannelDefinition.MESSAGE;
+import static com.bytechef.component.definition.AgentChannelDefinition.MESSAGE_ID;
+import static com.bytechef.component.definition.ComponentDsl.agentChannelRequest;
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
@@ -26,69 +30,80 @@ import static com.bytechef.component.definition.TriggerDefinition.HttpParameters
 import static com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import static com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import static com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
-import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.GET_MESSAGE;
-import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.RECEIVE_USER;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.DEFAULT_TEMPLATE_LANGUAGE;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.FALLBACK_TEMPLATE_LANGUAGE;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.FALLBACK_TEMPLATE_NAME;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.ID;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.MESSAGES;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.PHONE_NUMBER_ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.SENDER_NUMBER;
+import static com.bytechef.component.whatsapp.util.WhatsAppConversationUtils.getDigits;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
-import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TypeReference;
-import com.bytechef.component.whatsapp.util.WhatsAppUtils;
+import com.bytechef.component.whatsapp.util.WhatsAppConversationUtils;
+import com.bytechef.component.whatsapp.util.WhatsAppIncomingMessageUtils;
+import com.bytechef.component.whatsapp.util.WhatsAppWebhookUtils;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Luka Ljubić
  */
 public class WhatsAppNewIncomingMessageTrigger {
 
+    private static final Logger log = LoggerFactory.getLogger(WhatsAppNewIncomingMessageTrigger.class);
+
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("messageReceived")
         .title("Message Received")
-        .description("Triggers when you get a new message from certain number.")
+        .description(
+            "Triggers when your WhatsApp number receives a new message: text, a photo, document, video, audio or a " +
+                "reply to a button. Status updates, reactions and answers to approval requests are ignored.")
         .type(TriggerType.DYNAMIC_WEBHOOK)
         .properties(
             string(SENDER_NUMBER)
                 .label("Sender Number")
-                .description("Type in the number from whom you want to trigger")
-                .required(true))
+                .description(
+                    "Only trigger on messages from this phone number. Leave empty to accept messages from everyone. " +
+                        "For some countries, e.g. Mexico, Argentina and Brazil, WhatsApp reports the number with or " +
+                        "without an extra digit; use the number from a received message.")
+                .required(false),
+            string(FALLBACK_TEMPLATE_NAME)
+                .label("Reply Template")
+                .description(
+                    "Used by an AI agent channel: the approved template to reply with when the sender's last message " +
+                        "is older than 24 hours. If its body has a variable, the variable is filled with the reply.")
+                .required(false)
+                .advancedOption(true),
+            string(FALLBACK_TEMPLATE_LANGUAGE)
+                .label("Reply Template Language")
+                .description("Language code of the reply template, e.g. en_US or hr.")
+                .defaultValue(DEFAULT_TEMPLATE_LANGUAGE)
+                .required(false)
+                .advancedOption(true))
         .output(
             outputSchema(
-                object()
-                    .properties(
-                        string("object"),
-                        object("entry")
-                            .properties(
-                                string("id"),
-                                object("changes")
-                                    .properties(
-                                        object("value")
-                                            .properties(
-                                                string("messaging_product"),
-                                                object("metadata")
-                                                    .properties(
-                                                        string("display_phone_number"),
-                                                        string("phone_number_id"))),
-                                        object("contacts")
-                                            .properties(
-                                                object("profile")
-                                                    .properties(
-                                                        string("name")),
-                                                string("wa_id")),
-                                        object("messages")
-                                            .properties(
-                                                string("from"),
-                                                string("id"),
-                                                string("timestamp"),
-                                                object("text")
-                                                    .properties(
-                                                        string("body"))))))))
+                agentChannelRequest(
+                    string(MESSAGE_ID)
+                        .description("ID of the message."))))
         .help("", "https://docs.bytechef.io/reference/components/whatsapp_v1#message-received")
+        .agentRequest(
+            agentRequest()
+                .attachments(ATTACHMENTS)
+                .messageId(MESSAGE_ID))
         .webhookDisable(WhatsAppNewIncomingMessageTrigger::webhookDisable)
         .webhookEnable(WhatsAppNewIncomingMessageTrigger::webhookEnable)
-        .webhookRequest(WhatsAppNewIncomingMessageTrigger::webhookRequest);
+        .webhookRequest(WhatsAppNewIncomingMessageTrigger::webhookRequest)
+        .webhookValidateOnEnableWithConnection(WhatsAppWebhookUtils::validate)
+        .webhookValidateWithConnection(WhatsAppWebhookUtils::validate);
 
     private WhatsAppNewIncomingMessageTrigger() {
     }
@@ -99,53 +114,110 @@ public class WhatsAppNewIncomingMessageTrigger {
         Parameters webhookEnableOutput, TriggerContext context) {
 
         if (body == null) {
-            return null;
+            return List.of();
         }
 
-        return body.getContent();
+        Map<String, Object> content = body.getContent(new TypeReference<>() {});
+
+        List<Map<String, Object>> requests = new ArrayList<>();
+        String senderNumber = getDigits(inputParameters.getString(SENDER_NUMBER));
+
+        for (Object entry : getList(content, "entry")) {
+            for (Object change : getList(entry, "changes")) {
+                Object value = change instanceof Map<?, ?> changeMap ? changeMap.get("value") : null;
+
+                if (!isForPhoneNumber(value, connectionParameters.getRequiredString(PHONE_NUMBER_ID))) {
+                    continue;
+                }
+
+                logFailedMessages(value);
+
+                for (Object message : getList(value, MESSAGES)) {
+                    if (message instanceof Map<?, ?> messageMap) {
+                        addRequest(requests, messageMap, senderNumber, connectionParameters, context);
+                    }
+                }
+            }
+        }
+
+        return requests;
+    }
+
+    private static void addRequest(
+        List<Map<String, Object>> requests, Map<?, ?> message, String senderNumber, Parameters connectionParameters,
+        TriggerContext context) {
+
+        if (!(message.get("from") instanceof String from)) {
+            return;
+        }
+
+        if (!senderNumber.isEmpty() && !senderNumber.equals(getDigits(from))) {
+            return;
+        }
+
+        String messageId = message.get(ID) instanceof String id ? id : null;
+
+        if (!WhatsAppConversationUtils.registerMessage(
+            from, messageId, message.get("timestamp"), connectionParameters, context)) {
+
+            return;
+        }
+
+        String text = WhatsAppIncomingMessageUtils.getText(message);
+
+        if (text == null) {
+            return;
+        }
+
+        Map<String, Object> request = new HashMap<>();
+
+        request.put(ATTACHMENTS, WhatsAppIncomingMessageUtils.getAttachments(message, connectionParameters, context));
+        request.put(CONVERSATION_ID, from);
+        request.put(MESSAGE, text);
+        request.put(MESSAGE_ID, messageId == null ? "" : messageId);
+
+        requests.add(request);
+    }
+
+    private static boolean isForPhoneNumber(@Nullable Object value, String phoneNumberId) {
+        if (value instanceof Map<?, ?> valueMap && valueMap.get("metadata") instanceof Map<?, ?> metadata) {
+            Object messagePhoneNumberId = metadata.get("phone_number_id");
+
+            return messagePhoneNumberId == null || phoneNumberId.equals(messagePhoneNumberId.toString());
+        }
+
+        return true;
+    }
+
+    private static void logFailedMessages(@Nullable Object value) {
+        for (Object status : getList(value, "statuses")) {
+            if (status instanceof Map<?, ?> statusMap && "failed".equals(statusMap.get("status"))) {
+                log.warn("WhatsApp did not deliver the message {}: {}", statusMap.get(ID), statusMap.get("errors"));
+            }
+        }
+    }
+
+    private static List<?> getList(@Nullable Object object, String key) {
+        if (object instanceof Map<?, ?> map && map.get(key) instanceof List<?> list) {
+            return list;
+        }
+
+        return List.of();
     }
 
     protected static WebhookEnableOutput webhookEnable(
         Parameters inputParameters, Parameters connectionParameters, String webhookUrl, String workflowExecutionId,
         TriggerContext context) {
 
-        String server = WhatsAppUtils.getWhatsappServer(connectionParameters.getRequiredString(ACCESS_TOKEN), context);
-        String url = "/webhooks";
-
-        Map<?, ?> response = context
-            .http(http -> http.post(url.formatted(server, inputParameters.getRequiredString(RECEIVE_USER))))
-            .body(
-                Http.Body.of(
-                    Map.of(
-                        "url", webhookUrl,
-                        "events", Map.of(GET_MESSAGE, true),
-                        "sources", Map.of("api", true))))
-            .configuration(Http.responseType(Http.ResponseType.JSON))
-            .execute()
-            .getBody(new TypeReference<>() {});
-
-        if (response.containsKey("errors")) {
-            List<?> errors = (List<?>) response.get("errors");
-
-            Map<?, ?> firstError = (Map<?, ?>) errors.getFirst();
-
-            throw new IllegalStateException((String) firstError.get("message"));
-        }
-
-        return new WebhookEnableOutput(Map.of("id", response.get("id")), null);
+        return WhatsAppWebhookUtils.enableWebhook(connectionParameters, webhookUrl, context);
     }
 
-    public static void webhookDisable(
-        Parameters inputParameters, Parameters connectionParameters, Parameters outputParameters, String s,
-        TriggerContext context) {
+    protected static void webhookDisable(
+        Parameters inputParameters, Parameters connectionParameters, Parameters outputParameters,
+        String workflowExecutionId, TriggerContext context) {
 
-        String url = "/webhooks";
-
-        String server = WhatsAppUtils.getWhatsappServer(connectionParameters.getRequiredString(ACCESS_TOKEN), context);
-
-        context.http(http -> http
-            .delete(
-                url.formatted(server, inputParameters.getRequiredString(SENDER_NUMBER), outputParameters.get("id"))))
-            .execute();
+        WhatsAppWebhookUtils.disableWebhook(
+            connectionParameters, outputParameters.getString(PHONE_NUMBER_ID),
+            outputParameters.getString(WhatsAppWebhookUtils.WEBHOOK_URL), context);
     }
 }

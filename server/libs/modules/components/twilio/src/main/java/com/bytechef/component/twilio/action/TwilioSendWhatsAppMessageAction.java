@@ -18,6 +18,7 @@ package com.bytechef.component.twilio.action;
 
 import static com.bytechef.component.definition.Authorization.USERNAME;
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.agentReply;
 import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
@@ -29,6 +30,7 @@ import static com.bytechef.component.twilio.constant.TwilioConstants.CONTENT_SID
 import static com.bytechef.component.twilio.constant.TwilioConstants.CONTENT_VARIABLES;
 import static com.bytechef.component.twilio.constant.TwilioConstants.FROM;
 import static com.bytechef.component.twilio.constant.TwilioConstants.MESSAGE_OUTPUT_PROPERTY;
+import static com.bytechef.component.twilio.constant.TwilioConstants.NUMBER;
 import static com.bytechef.component.twilio.constant.TwilioConstants.TO;
 import static com.bytechef.component.twilio.constant.TwilioConstants.USE_TEMPLATE;
 
@@ -39,7 +41,10 @@ import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.twilio.util.TwilioUtils;
+import com.bytechef.messaging.commons.MessageUtils;
+import com.bytechef.messaging.commons.RetryUtils;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -49,6 +54,9 @@ import java.util.regex.Pattern;
  * @author Monika Kušter
  */
 public class TwilioSendWhatsAppMessageAction {
+
+    private static final int MAX_BODY_LENGTH = 1600;
+    private static final Pattern RATE_LIMIT_PATTERN = Pattern.compile("code\"?\\s*[:=]\\s*(20429|63018)\\b");
 
     public static final ModifiableActionDefinition ACTION_DEFINITION = action("sendWhatsAppMessage")
         .title("Send WhatsApp Message")
@@ -86,12 +94,19 @@ public class TwilioSendWhatsAppMessageAction {
                 .required(false),
             string(BODY)
                 .label("Body")
-                .description("The text content of the outgoing message.")
-                .maxLength(1600)
+                .description(
+                    "The text content of the outgoing message. A text longer than 1600 characters is sent in several " +
+                        "messages.")
                 .displayCondition("%s == false".formatted(USE_TEMPLATE))
                 .required(true))
         .output(outputSchema(MESSAGE_OUTPUT_PROPERTY))
         .help("", "https://docs.bytechef.io/reference/components/twilio_v1#send-whatsapp-message")
+        .agentReply(
+            agentReply()
+                .conversationId(TO)
+                .message(BODY)
+                .channelParameter(NUMBER, FROM)
+                .fixedParameter(USE_TEMPLATE, false))
         .perform(TwilioSendWhatsAppMessageAction::perform);
 
     private TwilioSendWhatsAppMessageAction() {
@@ -99,6 +114,43 @@ public class TwilioSendWhatsAppMessageAction {
 
     protected static Object perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
         Map<String, String> bodyMap = createBodyMap(inputParameters, context);
+
+        if (!bodyMap.containsKey(BODY)) {
+            return sendMessage(bodyMap, connectionParameters, context);
+        }
+
+        return MessageUtils.sendInParts(
+            bodyMap.get(BODY), MAX_BODY_LENGTH, part -> {
+                Map<String, String> partBodyMap = new HashMap<>(bodyMap);
+
+                partBodyMap.put(BODY, part);
+
+                return sendMessage(partBodyMap, connectionParameters, context);
+            });
+    }
+
+    private static Object sendMessage(
+        Map<String, String> bodyMap, Parameters connectionParameters, Context context) {
+
+        return RetryUtils.executeWithRetry(
+            () -> postMessage(bodyMap, connectionParameters, context),
+            TwilioSendWhatsAppMessageAction::isRateLimited);
+    }
+
+    private static boolean isRateLimited(ProviderException providerException) {
+        String message = providerException.getMessage();
+
+        if (message == null) {
+            return false;
+        }
+
+        Matcher matcher = RATE_LIMIT_PATTERN.matcher(message);
+
+        return matcher.find();
+    }
+
+    private static Object postMessage(
+        Map<String, String> bodyMap, Parameters connectionParameters, Context context) {
 
         return context
             .http(http -> http.post("/Accounts/" + connectionParameters.getRequiredString(USERNAME) + "/Messages.json"))
