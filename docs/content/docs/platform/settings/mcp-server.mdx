@@ -311,6 +311,7 @@ Publish a code workflow project with `publishProject`, like any other project.
 | MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
 | Deployments | `listProjectDeployments`, `createProjectDeployment`, `updateProjectDeployment`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
 | Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
+| AI Agent evaluations (the AI Agent node by `workflowId` and `workflowNodeName`, tests, scenarios, judges and runs by their id; `deleteAiAgentEvalItem` and `startAiAgentEvalRun` need approval in the AI Hub) | `getAiAgentEvalConfiguration`, `createAiAgentEvalTest`, `updateAiAgentEvalTest`, `createAiAgentEvalScenarios`, `updateAiAgentEvalScenario`, `createAiAgentEvalJudge`, `updateAiAgentEvalJudge`, `saveAiAgentEvalToolSimulation`, `deleteAiAgentEvalItem`, `startAiAgentEvalRun`, `listAiAgentEvalRuns`, `getAiAgentEvalRun`, `getAiAgentEvalTranscript`, `compareAiAgentEvalRuns` |
 | Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
 
 ### Delegate tools

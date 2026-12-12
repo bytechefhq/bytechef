@@ -53,7 +53,7 @@ Use agent judges for criteria you want checked on every scenario, such as tone, 
 | **JSON Schema** | **JSON Schema** | The response is valid against the JSON Schema. Use it for agents that return structured output. |
 | **Similarity** | **Expected Output**, **Threshold (0-1)** (default `0.8`), **Algorithm** (**Cosine**, the default, or **Edit Distance**) | The similarity between the response and the expected output reaches the threshold. Cosine suits semantic similarity; Edit Distance suits exact wording. |
 | **String Equals** | **Expected Value**, **Case Sensitive** (default on) | The response equals the expected value. |
-| **Tool Usage** | **Tool Name**, **Position** (**Anywhere**, **First** or **Last**), **Comparison** (**At Least**, **Exactly** or **At Most**), **Count** | The agent called the tool in that position the required number of times. |
+| **Tool Usage** | **Tool Name**, **Position** (**Anywhere**, **First** or **Last**), **Comparison** (**At Least**, **Exactly** or **At Most**), **Count** | The agent called the tool in that position the required number of times. Simulated tool calls count; calls made inside a sub-agent do not. |
 
 Write precise rules for LLM Rule judges. A rule such as "the response should be good" gives inconsistent results; state what a passing response contains, for example "The agent acknowledges the issue, gives the order status and offers at least one resolution."
 
@@ -176,7 +176,7 @@ Expand a row to see the verdict of each judge: its name, type, scope (**Agent** 
 
 ![A scenario row expanded to show a judge verdict](evals/evals-judge-verdicts.png)
 
-Click the transcript icon to open the **Conversation Transcript** dialog with the messages exchanged between the user (or simulated user) and the agent.
+Click the transcript icon to open the **Conversation Transcript** dialog with the messages exchanged between the user (or simulated user) and the agent. Under each agent reply, expand a tool to see the input the agent sent and the result it got back.
 
 ![The Conversation Transcript dialog](evals/evals-transcript-dialog.png)
 
@@ -216,6 +216,29 @@ Multi-turn scenarios consume more tokens than single-turn ones: the context grow
 | Password reset guidance | Single-turn | **User Message**: "I can't log into my account. It says my password is incorrect but I'm sure it's right." | LLM Rule: "The agent suggests troubleshooting steps such as checking caps lock or starting a password reset, in a logical order, without assuming the user is at fault." |
 | Missing item resolution | Multi-turn, **Max Turns** 12, **Number of Runs** 3 | **Persona Prompt**: "You are a repeat customer who received an order with one of five items missing. You want the missing item shipped, not a refund, and a clear timeline." | LLM Rule: "The agent verifies the order, acknowledges the missing item and gives a concrete resolution with an estimated timeline." |
 | Time-off policy inquiry | Single-turn | **User Message**: "How many vacation days do I get in my first year, and can I take them all at once?" | LLM Rule: "The agent quotes the company policy instead of guessing." Tool Usage: **Tool Name** `lookupPolicy`, **Comparison** At Least, **Count** 1. |
+
+---
+
+## Copilot
+
+Click the Copilot button (sparkle icon) in the **Evals** panel header to open a Copilot conversation for this agent's evals. Copilot reads the agent's instructions, model and tools, and every test, scenario, judge and tool simulation, and it knows which tab, test and run you have open. Closing the **Evals** panel returns you to the Copilot conversation you had before.
+
+In **Ask** mode Copilot reads and explains:
+
+- Why scenarios in a run failed, with the judge verdicts and the transcript that led to each failure, and what to change in the agent's instructions or in the scenario.
+- What changed between two runs, scenario by scenario, including regressions.
+- Which judges fit the existing scenarios, and which cases the tests do not cover yet.
+
+In **Build** mode Copilot also writes:
+
+- Tests and scenarios from a description, single-turn or multi-turn with a persona, asking first when the description leaves the agent's purpose unclear.
+- Agent and scenario judges, configured for their type.
+- Tool simulations for tools with side effects.
+- Runs: Copilot asks before it starts one, because a run calls the agent's model.
+
+Copilot shows what it plans to create before it saves it, so you can change scenarios and judges first. It does not change the agent itself; ask the AI Agent editor's Copilot for that.
+
+The same tools are available in the AI Hub and on the [MCP server](/platform/settings/mcp-server#workspace-resources).
 
 ---
 
