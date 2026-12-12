@@ -8,7 +8,29 @@ To Obtain a Phone Number ID and a Permanent System User Access Token, follow the
 3. Choose Business as the type of app.
 4. Add new Product > WhatsApp.
 5. Navigate to WhatsApp Settings > API Setup.
-6. Copy the Business Account ID.
+6. Copy the Phone number ID.
 7. Login to your [Meta Business Manager](https://business.facebook.com/).
 8. Click on Settings.
 9. Create a new System User with access over the app and copy the access token.
+
+10. Copy the **App secret** under App settings > Basic, and the **WhatsApp Business Account ID** under WhatsApp > API Setup. Both are optional, but triggers need the App secret, and message templates need the Business Account ID.
+
+## Receive messages
+
+The **Message Received** trigger registers its own address with Meta when you enable the workflow, so you do not enter a callback URL by hand.
+
+- Set **App secret** on the connection. The trigger uses it to check that messages come from Meta, and does not start without it.
+- Turn on the `messages` webhook field under WhatsApp > Configuration.
+- The Meta app must be subscribed to the WhatsApp Business Account. When the connection has the **WhatsApp Business Account ID**, the trigger subscribes it for you.
+- The system user needs access to the WhatsApp Business Account, and its token the `whatsapp_business_management` and `whatsapp_business_messaging` permissions.
+- A phone number sends its messages to one address. Use one enabled workflow or agent per phone number.
+
+Photos, documents, videos and audio arrive as attachments. Files larger than 25 MB are skipped.
+
+## Reply after 24 hours
+
+WhatsApp delivers a normal message only within 24 hours after the person's last message. After that, only a message template that Meta has approved is delivered.
+
+- **Send Message** has a **Fallback Template**. It is sent in place of the message when the 24 hours are over. If the template's body has one variable, the message fills it, without line breaks and shortened to fit.
+- An AI agent's WhatsApp channel has the same setting as **Reply Template**.
+- **Send Template Message** sends a template directly, and **List Templates** shows the approved ones.
