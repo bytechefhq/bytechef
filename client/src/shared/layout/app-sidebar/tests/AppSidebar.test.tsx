@@ -1,4 +1,5 @@
 import {SidebarProvider} from '@/components/ui/sidebar';
+import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {render, screen} from '@/shared/util/test-utils';
 import {fireEvent} from '@testing-library/react';
 import {
@@ -13,16 +14,16 @@ import {
 import {MemoryRouter, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {AppSidebar, type AppSidebarNavItemI} from './AppSidebar';
+import {AppSidebar, type AppSidebarNavItemI} from '../AppSidebar';
 
 const hoisted = vi.hoisted(() => ({currentEnvironmentId: 0, switchPath: undefined as string | undefined}));
 
 // AppSidebarFooter pulls in stores/queries; stub it so this test stays focused on nav.
-vi.mock('./AppSidebarFooter', () => ({
+vi.mock('../AppSidebarFooter', () => ({
     AppSidebarFooter: () => null,
 }));
 
-vi.mock('./AppSidebarWorkspaceSelect', () => ({
+vi.mock('../AppSidebarWorkspaceSelect', () => ({
     AppSidebarWorkspaceSelect: () => <div data-testid="workspace-select" />,
 }));
 
@@ -89,6 +90,8 @@ describe('AppSidebar', () => {
     beforeEach(() => {
         hoisted.currentEnvironmentId = 0;
         hoisted.switchPath = undefined;
+
+        featureFlagsStore.getState().setFeatureFlag('ff-2396', false);
     });
 
     it('renders a menu item for each navigation entry', () => {
@@ -130,6 +133,37 @@ describe('AppSidebar', () => {
 
         expect(screen.queryByRole('button', {name: 'Close sidebar'})).not.toBeInTheDocument();
         expect(screen.getByTestId('environment-select')).toHaveTextContent('icon');
+    });
+
+    describe('search', () => {
+        it('renders the search entry in the header below the header row while the flag is on', () => {
+            featureFlagsStore.getState().setFeatureFlag('ff-2396', true);
+
+            renderSidebar(true);
+
+            const search = screen.getByRole('button', {name: 'Search Preview'});
+            const header = search.closest('[data-sidebar="header"]')!;
+
+            expect(header).toContainElement(screen.getByTestId('workspace-select'));
+            expect(
+                screen.getByTestId('workspace-select').compareDocumentPosition(search) &
+                    Node.DOCUMENT_POSITION_FOLLOWING
+            ).toBeTruthy();
+        });
+
+        it('leaves the header without a search entry while the flag is off', () => {
+            renderSidebar(true);
+
+            expect(screen.queryByRole('button', {name: 'Search Preview'})).not.toBeInTheDocument();
+        });
+
+        it('keeps the search entry on the minimized sidebar', () => {
+            featureFlagsStore.getState().setFeatureFlag('ff-2396', true);
+
+            renderSidebar(false);
+
+            expect(screen.getByRole('button', {name: 'Search Preview'})).toBeInTheDocument();
+        });
     });
 
     describe('active item', () => {

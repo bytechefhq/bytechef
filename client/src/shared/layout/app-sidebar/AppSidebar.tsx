@@ -25,6 +25,7 @@ import {Link, useLocation} from 'react-router-dom';
 import AppSidebarCollapsedGroup from './AppSidebarCollapsedGroup';
 import AppSidebarCollapsibleGroup from './AppSidebarCollapsibleGroup';
 import {AppSidebarFooter} from './AppSidebarFooter';
+import {AppSidebarSearch} from './AppSidebarSearch';
 import {AppSidebarWorkspaceSelect} from './AppSidebarWorkspaceSelect';
 
 export interface AppSidebarNavGroupI {
@@ -168,6 +169,8 @@ export function AppSidebar({navigation}: AppSidebarProps) {
                         </Tooltip>
                     )}
                 </div>
+
+                <AppSidebarSearch />
             </SidebarHeader>
 
             <SidebarContent>
