@@ -24,9 +24,11 @@ import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.twilio.constant.TwilioConstants.ATTACHMENTS;
 import static com.bytechef.component.twilio.constant.TwilioConstants.BODY;
 import static com.bytechef.component.twilio.constant.TwilioConstants.DOWNLOAD_ATTACHMENTS;
+import static com.bytechef.component.twilio.constant.TwilioConstants.FALLBACK_CONTENT_SID;
 import static com.bytechef.component.twilio.constant.TwilioConstants.FROM;
 import static com.bytechef.component.twilio.constant.TwilioConstants.MESSAGE_SID;
 import static com.bytechef.component.twilio.constant.TwilioConstants.NUMBER;
+import static com.bytechef.component.twilio.constant.TwilioConstants.TO;
 
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
@@ -39,6 +41,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.messaging.commons.AttachmentUtils;
 import com.bytechef.messaging.commons.AttachmentUtils.Attachment;
+import com.bytechef.messaging.commons.ReplyWindowUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -70,6 +73,14 @@ public class TwilioNewWhatsappMessageTrigger {
                 .description(
                     "Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then.")
                 .defaultValue(false)
+                .advancedOption(true),
+            string(FALLBACK_CONTENT_SID)
+                .label("Reply Template")
+                .description(
+                    "Used by an AI agent channel: the SID of the approved content template to reply with when the " +
+                        "sender's last message is older than 24 hours. If the template has a variable, the variable " +
+                        "is filled with the reply.")
+                .required(false)
                 .advancedOption(true))
         .output()
         .help("", "https://docs.bytechef.io/reference/components/twilio_v1#new-whatsapp-message")
@@ -88,8 +99,12 @@ public class TwilioNewWhatsappMessageTrigger {
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
         WebhookBody body, WebhookMethod method, Parameters webhookEnableOutput, TriggerContext context) {
 
+        Object rawContent = body.getContent();
+
+        registerInboundMessage(rawContent, context);
+
         if (!inputParameters.getBoolean(DOWNLOAD_ATTACHMENTS, false)) {
-            return body.getContent();
+            return rawContent;
         }
 
         Map<String, Object> content = body.getContent(new TypeReference<>() {});
@@ -124,6 +139,21 @@ public class TwilioNewWhatsappMessageTrigger {
         return List.of(request);
     }
 
+    private static void registerInboundMessage(@Nullable Object content, TriggerContext context) {
+        if (!(content instanceof Map<?, ?> map)) {
+            return;
+        }
+
+        String from = getString(map, FROM);
+
+        if (from.isBlank()) {
+            return;
+        }
+
+        ReplyWindowUtils.registerInboundMessage(
+            ReplyWindowUtils.getConversationKey(getString(map, TO), from), context);
+    }
+
     private static List<Attachment> getMediaAttachments(Map<String, Object> content) {
         List<Attachment> mediaAttachments = new ArrayList<>();
 
@@ -150,7 +180,7 @@ public class TwilioNewWhatsappMessageTrigger {
         return StringUtils.equalsAny(type, "audio", "image", "video") ? type : "document";
     }
 
-    private static String getString(Map<String, Object> content, String name) {
+    private static String getString(Map<?, ?> content, String name) {
         Object value = content.get(name);
 
         if (value instanceof List<?> list) {

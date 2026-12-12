@@ -28,12 +28,14 @@ import static com.bytechef.component.definition.Context.Http.responseType;
 import static com.bytechef.component.twilio.constant.TwilioConstants.BODY;
 import static com.bytechef.component.twilio.constant.TwilioConstants.CONTENT_SID;
 import static com.bytechef.component.twilio.constant.TwilioConstants.CONTENT_VARIABLES;
+import static com.bytechef.component.twilio.constant.TwilioConstants.FALLBACK_CONTENT_SID;
 import static com.bytechef.component.twilio.constant.TwilioConstants.FROM;
 import static com.bytechef.component.twilio.constant.TwilioConstants.MESSAGE_OUTPUT_PROPERTY;
 import static com.bytechef.component.twilio.constant.TwilioConstants.NUMBER;
 import static com.bytechef.component.twilio.constant.TwilioConstants.TO;
 import static com.bytechef.component.twilio.constant.TwilioConstants.USE_TEMPLATE;
 
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Context;
@@ -44,6 +46,7 @@ import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.twilio.util.TwilioUtils;
 import com.bytechef.messaging.commons.MessageUtils;
+import com.bytechef.messaging.commons.ReplyWindowUtils;
 import com.bytechef.messaging.commons.RetryUtils;
 import java.util.HashMap;
 import java.util.Map;
@@ -98,7 +101,16 @@ public class TwilioSendWhatsAppMessageAction {
                     "The text content of the outgoing message. A text longer than 1600 characters is sent in several " +
                         "messages.")
                 .displayCondition("%s == false".formatted(USE_TEMPLATE))
-                .required(true))
+                .required(true),
+            string(FALLBACK_CONTENT_SID)
+                .label("Fallback Template")
+                .description(
+                    "Approved content template to send when the recipient's last message is older than 24 hours. " +
+                        "If the template has a variable, the variable is filled with the message, shortened to fit.")
+                .options((OptionsFunction<String>) TwilioUtils::getContentSidOptions)
+                .displayCondition("%s == false".formatted(USE_TEMPLATE))
+                .required(false)
+                .advancedOption(true))
         .output(outputSchema(MESSAGE_OUTPUT_PROPERTY))
         .help("", "https://docs.bytechef.io/reference/components/twilio_v1#send-whatsapp-message")
         .agentReply(
@@ -106,17 +118,35 @@ public class TwilioSendWhatsAppMessageAction {
                 .conversationId(TO)
                 .message(BODY)
                 .channelParameter(NUMBER, FROM)
+                .channelParameter(FALLBACK_CONTENT_SID, FALLBACK_CONTENT_SID)
                 .fixedParameter(USE_TEMPLATE, false))
         .perform(TwilioSendWhatsAppMessageAction::perform);
 
     private TwilioSendWhatsAppMessageAction() {
     }
 
-    protected static Object perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
+    protected static Object perform(
+        Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
+
         Map<String, String> bodyMap = createBodyMap(inputParameters, context);
 
         if (!bodyMap.containsKey(BODY)) {
             return sendMessage(bodyMap, connectionParameters, context);
+        }
+
+        String conversationKey = ReplyWindowUtils.getConversationKey(bodyMap.get(FROM), bodyMap.get(TO));
+
+        if (ReplyWindowUtils.isReplyWindowClosed(conversationKey, context)) {
+            String fallbackContentSid = inputParameters.getString(FALLBACK_CONTENT_SID);
+
+            if (fallbackContentSid != null && !fallbackContentSid.isBlank()) {
+                return sendFallbackTemplate(bodyMap, fallbackContentSid, connectionParameters, context);
+            }
+
+            context.log(
+                log -> log.warn(
+                    "The recipient's last known message is older than 24 hours and no fallback template is set, so " +
+                        "WhatsApp may not deliver this message."));
         }
 
         return MessageUtils.sendInParts(
@@ -127,6 +157,25 @@ public class TwilioSendWhatsAppMessageAction {
 
                 return sendMessage(partBodyMap, connectionParameters, context);
             });
+    }
+
+    private static Object sendFallbackTemplate(
+        Map<String, String> bodyMap, String fallbackContentSid, Parameters connectionParameters, Context context) {
+
+        Map<String, String> templateBodyMap = new HashMap<>();
+
+        templateBodyMap.put(CONTENT_SID, fallbackContentSid);
+        templateBodyMap.put(FROM, bodyMap.get(FROM));
+        templateBodyMap.put(TO, bodyMap.get(TO));
+
+        Map<String, String> contentVariables = TwilioUtils.getFallbackContentVariables(
+            fallbackContentSid, bodyMap.get(BODY), context);
+
+        if (!contentVariables.isEmpty()) {
+            templateBodyMap.put(CONTENT_VARIABLES, context.json(json -> json.write(contentVariables)));
+        }
+
+        return sendMessage(templateBodyMap, connectionParameters, context);
     }
 
     private static Object sendMessage(

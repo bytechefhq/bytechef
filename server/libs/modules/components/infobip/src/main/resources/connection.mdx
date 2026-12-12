@@ -12,3 +12,12 @@
 <div style={{ position: 'relative', height:0, width: '100%', overflow: 'hidden', zIndex: 49, boxSizing: 'border-box', paddingBottom: 'calc(53.05219207% + 32px)'}}>
 <iframe src="https://www.guidejar.com/embed/7e252985-dce7-48b9-bf79-50e81568ca22?type=1&controls=on" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0}} allowFullScreen frameBorder="0"></iframe>
 </div>
+
+## Reply after 24 hours
+
+WhatsApp delivers a normal message only within 24 hours after the person's last message. After that, only a message template that WhatsApp has approved is delivered.
+
+- **Send WhatsApp Text Message** has a **Fallback Template**. It is sent in place of the message when the 24 hours are over. If the template's body has one placeholder, the message fills it, without line breaks and shortened to fit.
+- An AI agent's Infobip WhatsApp channel has the same setting as **Reply Template**.
+- The time of the person's last message is recorded when **New WhatsApp Message** fires. When it is not known, the message is sent as text.
+- **Send WhatsApp Template Message** sends a template directly.

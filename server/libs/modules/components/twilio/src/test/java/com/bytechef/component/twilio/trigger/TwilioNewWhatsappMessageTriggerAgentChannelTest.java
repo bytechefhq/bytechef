@@ -95,8 +95,9 @@ class TwilioNewWhatsappMessageTriggerAgentChannelTest {
         AgentReplyDefinition agentReplyDefinition = getAgentReplyDefinition();
 
         assertEquals(
-            Map.of("number", "From"), agentReplyDefinition.getChannelParameters(),
-            "the channel row's number fills the action's From, replacing the inbound To that is mapped today");
+            Map.of("number", "From", "fallbackContentSid", "fallbackContentSid"),
+            agentReplyDefinition.getChannelParameters(),
+            "the channel row's number fills the action's From and its reply template fills the fallback template");
     }
 
     @Test
