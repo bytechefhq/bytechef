@@ -176,4 +176,65 @@ describe('ConnectionConfigurationList', () => {
         expect(within(combobox).getByText('My HTTP Client connection')).toHaveClass('flex-1');
         expect(within(combobox).getByText('DEVELOPMENT')).toBeInTheDocument();
     });
+
+    it('should label a subflow node with the label from its own subflow, not from the parent workflow', () => {
+        const parentWorkflow = {
+            id: 'parent-workflow',
+            tasks: [
+                {label: 'Post to INKA', name: 'httpClient_1', type: 'httpClient/v1/post'},
+                {name: 'subflow_1', type: 'subflow/v1/call'},
+            ],
+        } as Workflow;
+
+        const subflowWorkflow = {
+            id: 'subflow-workflow',
+            label: 'Nested subflow',
+            tasks: [{label: 'Call echo', name: 'httpClient_1', type: 'httpClient/v1/get'}],
+            workflowUuid: 'subflow-uuid',
+        } as Workflow;
+
+        const nestedSubflowWorkflow = {
+            id: 'nested-subflow-workflow',
+            label: 'Deeper subflow',
+            tasks: [{name: 'httpClient_1', type: 'httpClient/v1/get'}],
+            workflowUuid: 'nested-subflow-uuid',
+        } as Workflow;
+
+        const componentConnections: ComponentConnection[] = [
+            optionalComponentConnection,
+            {
+                ...optionalComponentConnection,
+                subflowWorkflowUuid: 'subflow-uuid',
+                subflowWorkflowUuidPath: ['subflow-uuid'],
+            },
+            {
+                ...optionalComponentConnection,
+                subflowWorkflowUuid: 'nested-subflow-uuid',
+                subflowWorkflowUuidPath: ['subflow-uuid', 'nested-subflow-uuid'],
+            },
+        ];
+
+        const SubflowHarness = () => {
+            const form = useForm<FieldValues>({defaultValues: {connections: [{}, {}, {}]}});
+
+            return (
+                <Form {...form}>
+                    <ConnectionConfigurationList
+                        componentConnections={componentConnections}
+                        connections={[connection]}
+                        control={form.control as Control<FieldValues>}
+                        handleConnectionIdChange={vi.fn()}
+                        subflowWorkflows={[subflowWorkflow, nestedSubflowWorkflow]}
+                        workflow={parentWorkflow}
+                    />
+                </Form>
+            );
+        };
+
+        render(<SubflowHarness />);
+
+        expect(screen.getAllByText('Post to INKA')).toHaveLength(1);
+        expect(screen.getByText('Call echo')).toBeInTheDocument();
+        expect(screen.getByText('HTTP Client Connection')).toBeInTheDocument();
+    });
 });

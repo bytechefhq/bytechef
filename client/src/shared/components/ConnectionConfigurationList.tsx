@@ -29,6 +29,10 @@ export interface SubflowDuplicateStubI {
     subflowWorkflowUuidPath: string[];
 }
 
+interface SubflowWorkflowI extends Workflow {
+    workflowUuid?: string;
+}
+
 interface SubflowTreeNodeI {
     children: Map<string, SubflowTreeNodeI>;
     connections: ConnectionRenderItemI[];
@@ -226,6 +230,24 @@ const ConnectionConfigurationListFormField = ({
     );
 };
 
+const getWorkflowNodeLabelMap = (workflow?: Workflow): Map<string, string> => {
+    const workflowNodeLabelMap = new Map<string, string>();
+
+    for (const task of workflow?.tasks ?? []) {
+        if (task.label) {
+            workflowNodeLabelMap.set(task.name, task.label);
+        }
+    }
+
+    for (const trigger of workflow?.triggers ?? []) {
+        if (trigger.label) {
+            workflowNodeLabelMap.set(trigger.name, trigger.label);
+        }
+    }
+
+    return workflowNodeLabelMap;
+};
+
 const countSubflowNodeConnections = (node: SubflowTreeNodeI): number => {
     let count = node.connections.length;
 
@@ -267,7 +289,7 @@ interface SubflowConnectionGroupProps {
     handleConnectionDialogOpen?: (componentConnection: ComponentConnection) => void;
     node: SubflowTreeNodeI;
     subflowLabelMap?: Map<string, string>;
-    workflowNodeLabelMap: Map<string, string>;
+    subflowWorkflowNodeLabelMaps: Map<string, Map<string, string>>;
 }
 
 const SubflowConnectionGroup = ({
@@ -281,9 +303,10 @@ const SubflowConnectionGroup = ({
     handleConnectionIdChange,
     node,
     subflowLabelMap,
-    workflowNodeLabelMap,
+    subflowWorkflowNodeLabelMaps,
 }: SubflowConnectionGroupProps) => {
     const connectionCount = countSubflowNodeConnections(node);
+    const subflowWorkflowNodeLabelMap = subflowWorkflowNodeLabelMaps.get(node.subflowWorkflowUuid);
 
     return (
         <Collapsible
@@ -319,7 +342,7 @@ const SubflowConnectionGroup = ({
                         handleConnectionIdChange={handleConnectionIdChange}
                         index={connectionItem.index}
                         key={`${connectionItem.connection.workflowNodeName}_${connectionItem.connection.key}_${connectionsGrouped}`}
-                        workflowNodeLabel={workflowNodeLabelMap.get(connectionItem.connection.workflowNodeName)}
+                        workflowNodeLabel={subflowWorkflowNodeLabelMap?.get(connectionItem.connection.workflowNodeName)}
                     />
                 ))}
 
@@ -336,7 +359,7 @@ const SubflowConnectionGroup = ({
                         key={childNode.subflowWorkflowUuid}
                         node={childNode}
                         subflowLabelMap={subflowLabelMap}
-                        workflowNodeLabelMap={workflowNodeLabelMap}
+                        subflowWorkflowNodeLabelMaps={subflowWorkflowNodeLabelMaps}
                     />
                 ))}
 
@@ -364,6 +387,7 @@ interface ConnectionConfigurationListProps {
     handleConnectionIdChange: (index: number, connectionId: number | undefined) => void;
     handleConnectionDialogOpen?: (componentConnection: ComponentConnection) => void;
     subflowLabelMap?: Map<string, string>;
+    subflowWorkflows?: SubflowWorkflowI[];
     workflow: Workflow;
 }
 
@@ -379,6 +403,7 @@ const ConnectionConfigurationList = ({
     handleConnectionDialogOpen,
     handleConnectionIdChange,
     subflowLabelMap,
+    subflowWorkflows,
     workflow,
 }: ConnectionConfigurationListProps) => {
     const connectionsToRender = useMemo((): Array<{
@@ -502,22 +527,27 @@ const ConnectionConfigurationList = ({
             return new Map<string, string>();
         }
 
-        const workflowNodeLabelMap = new Map<string, string>();
+        return getWorkflowNodeLabelMap(workflow);
+    }, [connectionsGrouped, workflow]);
 
-        for (const task of workflow?.tasks ?? []) {
-            if (task.label) {
-                workflowNodeLabelMap.set(task.name, task.label);
+    const subflowWorkflowNodeLabelMaps = useMemo(() => {
+        const subflowWorkflowNodeLabelMaps = new Map<string, Map<string, string>>();
+
+        if (connectionsGrouped) {
+            return subflowWorkflowNodeLabelMaps;
+        }
+
+        for (const subflowWorkflow of subflowWorkflows ?? []) {
+            if (subflowWorkflow.workflowUuid) {
+                subflowWorkflowNodeLabelMaps.set(
+                    subflowWorkflow.workflowUuid,
+                    getWorkflowNodeLabelMap(subflowWorkflow)
+                );
             }
         }
 
-        for (const trigger of workflow?.triggers ?? []) {
-            if (trigger.label) {
-                workflowNodeLabelMap.set(trigger.name, trigger.label);
-            }
-        }
-
-        return workflowNodeLabelMap;
-    }, [connectionsGrouped, workflow?.tasks, workflow?.triggers]);
+        return subflowWorkflowNodeLabelMaps;
+    }, [connectionsGrouped, subflowWorkflows]);
 
     if (!connectionsToRender.length && !(duplicateSubflowStubs?.length && !connectionsGrouped)) {
         return <p className="text-sm">No Connections yet</p>;
@@ -557,7 +587,7 @@ const ConnectionConfigurationList = ({
                     key={node.subflowWorkflowUuid}
                     node={node}
                     subflowLabelMap={subflowLabelMap}
-                    workflowNodeLabelMap={workflowNodeLabelMap}
+                    subflowWorkflowNodeLabelMaps={subflowWorkflowNodeLabelMaps}
                 />
             ))}
 

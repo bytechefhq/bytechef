@@ -102,6 +102,7 @@ const ProjectDeploymentDialogWorkflowsStepItem = ({
                         )
                     }
                     subflowLabelMap={subflowLabelMap}
+                    subflowWorkflows={workflows}
                     workflow={workflow}
                 />
             }

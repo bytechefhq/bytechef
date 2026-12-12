@@ -56,7 +56,10 @@ import {useShallow} from 'zustand/react/shallow';
 
 import ProjectDeploymentDialogBasicStep from './ProjectDeploymentDialogBasicStep';
 import ProjectDeploymentDialogWorkflowsStep from './ProjectDeploymentDialogWorkflowsStep';
-import getWorkflowComponentConnections, {buildDeploymentWorkflows} from './projectDeploymentDialog-utils';
+import getWorkflowComponentConnections, {
+    buildDeploymentWorkflows,
+    getWorkflowInputs,
+} from './projectDeploymentDialog-utils';
 
 interface ProjectDeploymentDialogStepContentProps {
     basicStepContent: ReactNode;
@@ -293,7 +296,7 @@ const ProjectDeploymentDialog = ({
             return false;
         }
 
-        return getWorkflowComponentConnections(workflow).length > 0;
+        return getWorkflowComponentConnections(workflow, workflows).length > 0;
     });
 
     const queryClient = useQueryClient();
@@ -521,7 +524,7 @@ const ProjectDeploymentDialog = ({
             const workflowConnections = projectDeploymentWorkflows[workflowIndex]?.connections ?? [];
 
             synchronizeGroupedConnections({
-                componentConnections: getWorkflowComponentConnections(workflow),
+                componentConnections: getWorkflowComponentConnections(workflow, workflows),
                 getConnectionId: (index) => workflowConnections[index]?.connectionId,
                 setConnectionId: (index, connectionId) =>
                     setValue(
@@ -594,18 +597,25 @@ const ProjectDeploymentDialog = ({
 
         initializedProjectKeyRef.current = projectKey;
 
-        const projectDeploymentWorkflows: ProjectDeploymentWorkflow[] = workflows.map((workflow) => {
-            const projectDeploymentWorkflow = effectiveProjectDeployment?.projectDeploymentWorkflows?.find(
-                (projectDeploymentWorkflow) => projectDeploymentWorkflow.workflowUuid === workflow.workflowUuid
+        const findStoredProjectDeploymentWorkflow = (workflowUuid?: string) =>
+            effectiveProjectDeployment?.projectDeploymentWorkflows?.find(
+                (projectDeploymentWorkflow) => projectDeploymentWorkflow.workflowUuid === workflowUuid
             );
+
+        const projectDeploymentWorkflows: ProjectDeploymentWorkflow[] = workflows.map((workflow) => {
+            const projectDeploymentWorkflow = findStoredProjectDeploymentWorkflow(workflow.workflowUuid);
 
             setWorkflowEnabled(workflow.id!, !!(projectDeploymentWorkflow && projectDeploymentWorkflow.enabled));
 
-            const componentConnections = getWorkflowComponentConnections(workflow);
+            const componentConnections = getWorkflowComponentConnections(workflow, workflows);
 
             const newProjectDeploymentWorkflowConnections: ProjectDeploymentWorkflowConnection[] =
                 componentConnections.map((componentConnection) => {
-                    const existingConnection = projectDeploymentWorkflow?.connections?.find(
+                    const owningProjectDeploymentWorkflow = componentConnection.subflowWorkflowUuid
+                        ? findStoredProjectDeploymentWorkflow(componentConnection.subflowWorkflowUuid)
+                        : projectDeploymentWorkflow;
+
+                    const existingConnection = owningProjectDeploymentWorkflow?.connections?.find(
                         (projectDeploymentWorkflowConnection) =>
                             projectDeploymentWorkflowConnection.workflowNodeName ===
                                 componentConnection.workflowNodeName &&
@@ -621,9 +631,29 @@ const ProjectDeploymentDialog = ({
                     );
                 });
 
+            const newProjectDeploymentWorkflowInputs: Record<string, unknown> = {
+                ...(projectDeploymentWorkflow?.inputs ?? {}),
+            };
+
+            for (const workflowInput of getWorkflowInputs(workflow, workflows)) {
+                if (!workflowInput.name || !workflowInput.subflowWorkflowUuid || !workflowInput.subflowInputName) {
+                    continue;
+                }
+
+                const storedSubflowInputs = findStoredProjectDeploymentWorkflow(
+                    workflowInput.subflowWorkflowUuid
+                )?.inputs;
+
+                if (storedSubflowInputs && workflowInput.subflowInputName in storedSubflowInputs) {
+                    newProjectDeploymentWorkflowInputs[workflowInput.name] =
+                        storedSubflowInputs[workflowInput.subflowInputName];
+                }
+            }
+
             return {
                 ...(projectDeploymentWorkflow ?? {}),
                 connections: newProjectDeploymentWorkflowConnections,
+                inputs: newProjectDeploymentWorkflowInputs,
                 version: undefined,
                 workflowId: workflow.id!,
             };
