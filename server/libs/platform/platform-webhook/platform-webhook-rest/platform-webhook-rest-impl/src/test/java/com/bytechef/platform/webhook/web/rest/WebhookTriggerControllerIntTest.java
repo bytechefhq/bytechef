@@ -202,6 +202,28 @@ class WebhookTriggerControllerIntTest {
     }
 
     @Test
+    void testIgnoredRequestIsAcceptedWithoutRunningTheAsyncWorkflow() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_WITH_VALIDATION_FLAGS);
+        when(webhookWorkflowExecutor.validate(any(), any())).thenReturn(WebhookValidateResponse.ignore());
+
+        mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+    }
+
+    @Test
+    void testIgnoredRequestIsAcceptedWithoutRunningTheSyncWorkflow() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(SYNC_EXECUTION_WITH_VALIDATION_FLAGS);
+        when(webhookWorkflowExecutor.validate(any(), any())).thenReturn(WebhookValidateResponse.ignore());
+
+        mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+
+        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+    }
+
+    @Test
     void testSyncTriggerExecutesWorkflowWhenValidationSucceeds() throws Exception {
         when(webhookWorkflowExecutor.getWebhookTriggerFlags(any()))
             .thenReturn(SYNC_EXECUTION_WITH_VALIDATION_FLAGS);

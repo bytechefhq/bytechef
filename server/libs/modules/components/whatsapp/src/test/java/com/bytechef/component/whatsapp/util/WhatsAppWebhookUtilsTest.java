@@ -17,6 +17,7 @@
 package com.bytechef.component.whatsapp.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,6 +46,7 @@ import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.component.test.definition.extension.MockContextSetupExtension;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -63,8 +65,16 @@ class WhatsAppWebhookUtilsTest {
 
     private static final String APP_SECRET = "app-secret";
     private static final String DEPLOYED_URL = "https://bytechef.example.com/webhooks/abc";
-    private static final String MESSAGE_BODY = "{\"entry\":[]}";
+    private static final String MESSAGE_BODY = "{\"entry\":[{\"changes\":[{\"value\":{\"messages\":[]}}]}]}";
+    private static final Map<String, Object> MESSAGE_CONTENT = Map.of(
+        "entry",
+        List.of(
+            Map.of(
+                "changes",
+                List.of(
+                    Map.of("value", Map.of("messages", List.of(Map.of("id", "wamid.1", "from", "385911234567"))))))));
     private static final String OTHER_DEPLOYED_URL = "https://bytechef.example.com/webhooks/other";
+    private static final String STATUS_BODY = "{\"entry\":[{\"changes\":[{\"value\":{\"statuses\":[]}}]}]}";
     private static final String TEST_PATH = "/test/environments/1";
     private static final String TEST_URL = DEPLOYED_URL + TEST_PATH;
     private static final String VERIFY_TOKEN = sign("bytechef-webhook-verification:1234");
@@ -254,12 +264,47 @@ class WhatsAppWebhookUtilsTest {
 
     @Test
     void testMessagesNeedAValidSignature(TriggerContext mockedContext) {
-        assertEquals(200, validateMessage(connectionParameters, "sha256=" + sign(MESSAGE_BODY), mockedContext));
+        WebhookValidateResponse response = validateMessage(
+            connectionParameters, "sha256=" + sign(MESSAGE_BODY), MESSAGE_BODY, MESSAGE_CONTENT, mockedContext);
+
+        assertEquals(200, response.status());
+        assertFalse(response.ignored());
         assertEquals(
-            401, validateMessage(connectionParameters, "sha256=" + sign(MESSAGE_BODY + " "), mockedContext));
-        assertEquals(401, validateMessage(connectionParameters, null, mockedContext));
+            401,
+            validateMessage(
+                connectionParameters, "sha256=" + sign(MESSAGE_BODY + " "), MESSAGE_BODY, MESSAGE_CONTENT,
+                mockedContext).status());
         assertEquals(
-            401, validateMessage(unsignedConnectionParameters, "sha256=" + sign(MESSAGE_BODY), mockedContext));
+            401, validateMessage(connectionParameters, null, MESSAGE_BODY, MESSAGE_CONTENT, mockedContext).status());
+        assertEquals(
+            401,
+            validateMessage(
+                unsignedConnectionParameters, "sha256=" + sign(MESSAGE_BODY), MESSAGE_BODY, MESSAGE_CONTENT,
+                mockedContext).status());
+    }
+
+    @Test
+    void testDeliveryReceiptsAreAcceptedWithoutRunningTheWorkflow(TriggerContext mockedContext) {
+        Map<String, Object> statusContent = getContent(
+            "1234",
+            Map.of("statuses", List.of(Map.of("id", "wamid.1", "status", "delivered"))));
+
+        WebhookValidateResponse response = validateMessage(
+            connectionParameters, "sha256=" + sign(STATUS_BODY), STATUS_BODY, statusContent, mockedContext);
+
+        assertEquals(200, response.status());
+        assertTrue(response.ignored());
+    }
+
+    @Test
+    void testMessagesForAnotherPhoneNumberAreAcceptedWithoutRunningTheWorkflow(TriggerContext mockedContext) {
+        WebhookValidateResponse response = validateMessage(
+            connectionParameters, "sha256=" + sign(MESSAGE_BODY), MESSAGE_BODY,
+            getContent("5678", Map.of("messages", List.of(Map.of("id", "wamid.2", "from", "385911234567")))),
+            mockedContext);
+
+        assertEquals(200, response.status());
+        assertTrue(response.ignored());
     }
 
     private static Map<String, Object> getPhoneNumber(String webhookUrl) {
@@ -322,19 +367,27 @@ class WhatsAppWebhookUtilsTest {
             triggerContext);
     }
 
-    private static int validateMessage(
-        Parameters connectionParameters, String signature, TriggerContext triggerContext) {
+    private static Map<String, Object> getContent(String phoneNumberId, Map<String, Object> value) {
+        Map<String, Object> changeValue = new HashMap<>(value);
+
+        changeValue.put("metadata", Map.of("phone_number_id", phoneNumberId));
+
+        return Map.of("entry", List.of(Map.of("changes", List.of(Map.of("value", changeValue)))));
+    }
+
+    private static WebhookValidateResponse validateMessage(
+        Parameters connectionParameters, String signature, String rawContent, Object content,
+        TriggerContext triggerContext) {
 
         HttpHeaders httpHeaders = mock(HttpHeaders.class);
         WebhookBody webhookBody = mock(WebhookBody.class);
 
         when(httpHeaders.firstValue("X-Hub-Signature-256")).thenReturn(Optional.ofNullable(signature));
-        when(webhookBody.getRawContent()).thenReturn(MESSAGE_BODY);
+        when(webhookBody.getRawContent()).thenReturn(rawContent);
+        when(webhookBody.getContent()).thenReturn(content);
 
-        WebhookValidateResponse response = WhatsAppWebhookUtils.validate(
+        return WhatsAppWebhookUtils.validate(
             null, connectionParameters, httpHeaders, mock(HttpParameters.class), webhookBody, WebhookMethod.POST,
             triggerContext);
-
-        return response.status();
     }
 }

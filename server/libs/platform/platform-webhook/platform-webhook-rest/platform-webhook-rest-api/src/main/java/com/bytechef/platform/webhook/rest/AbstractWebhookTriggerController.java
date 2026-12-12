@@ -112,7 +112,7 @@ public abstract class AbstractWebhookTriggerController {
             WebhookValidateResponse webhookValidateResponse = webhookTriggerFlags.workflowSyncValidation()
                 ? webhookWorkflowExecutor.validate(workflowExecutionId, webhookRequest) : WebhookValidateResponse.ok();
 
-            if (webhookValidateResponse.status() == HttpStatus.OK.value()) {
+            if (webhookValidateResponse.status() == HttpStatus.OK.value() && !webhookValidateResponse.ignored()) {
                 responseEntity = executeSync(
                     workflowExecutionId, webhookRequest.asValidated(), httpServletRequest, httpServletResponse);
             } else {
@@ -315,7 +315,7 @@ public abstract class AbstractWebhookTriggerController {
         WebhookValidateResponse webhookValidateResponse = webhookWorkflowExecutor.validate(
             workflowExecutionId, webhookRequest);
 
-        if (webhookValidateResponse.status() != HttpStatus.OK.value()) {
+        if (webhookValidateResponse.status() != HttpStatus.OK.value() || webhookValidateResponse.ignored()) {
             return toResponseEntity(webhookValidateResponse);
         }
 
