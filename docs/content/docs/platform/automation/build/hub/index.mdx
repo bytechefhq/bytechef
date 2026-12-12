@@ -96,7 +96,28 @@ it authors workflow content only through `buildWorkflow` and `importWorkflow`, t
 the management MCP server use. Tools that change your workspace can require your approval first (see **Tool
 approvals** in the AI Hub settings).
 
-{/* @coming-soon Connectors, custom MCP servers and the tiered tool catalog come with later AI Hub phases.
+Both agents always have a small set of core tools, such as finding projects and workflows, checking a workflow and asking
+you a question. The rest sit in a searchable catalog: the assistant looks up the tool it needs, then calls it. The
+catalog holds the less common workspace tools, such as deployments and workflow runs, and the **component tools**, which
+run an action of a component (for example sending a Slack message) with your own connection in the current workspace and
+environment. Ask mode only gets component tools that read. In Build mode, a component tool that changes something waits
+for your approval before it runs.
+
+### What tool search needs
+
+Tool search uses the same embedding setup as the Copilot documentation search:
+
+- the pgvector vector store,
+- the server's Copilot embedding provider (OpenAI or Ollama), which indexes the catalog, and
+- credentials for the same provider, which embed each search: the ones on the
+  [AI Providers](/platform/settings/ai/ai-providers) page for the environment you are working in, or the provider's
+  server settings, the same as chat.
+
+See [Documentation embeddings](/platform/automation/build/ai-copilot#documentation-embeddings) for the server settings.
+When any of these is missing, the assistant gets all of its workspace tools directly instead of searching for them, but
+component tools are not available.
+
+{/* @coming-soon Connectors, custom MCP servers and specialist subagents come with later AI Hub phases.
 ## Managing connectors and MCP servers
 
 The **Manage connectors** link at the bottom of the Resources menu's **Connectors** branch opens the AI Hub's connectors page, where you decide which tools the assistant can call. It has two lists.

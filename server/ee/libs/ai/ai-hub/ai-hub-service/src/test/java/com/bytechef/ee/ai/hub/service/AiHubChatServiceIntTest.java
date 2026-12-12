@@ -28,6 +28,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
@@ -60,6 +61,7 @@ import org.springframework.ai.session.SessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -100,6 +102,7 @@ public class AiHubChatServiceIntTest {
 
     private AiHubToolApprovalServiceImpl aiHubToolApprovalService;
     private AiHubChatServiceImpl aiHubChatService;
+    private ApplicationEventPublisher eventPublisher;
     private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private AiHubSessionMemory aiHubSessionMemory;
     private WebhookResumeRegistry webhookResumeRegistry;
@@ -113,10 +116,12 @@ public class AiHubChatServiceIntTest {
         webhookResumeRegistry = new WebhookResumeRegistry(
             new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME));
 
+        eventPublisher = mock(ApplicationEventPublisher.class);
+
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry,
             transactionManager,
-            webhookResumeRegistry);
+            webhookResumeRegistry, eventPublisher);
     }
 
     @AfterEach
@@ -409,6 +414,15 @@ public class AiHubChatServiceIntTest {
     }
 
     @Test
+    public void testDeletePublishesTheDeletedThreadSoItsToolSearchSessionIsCleared() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        deleteInTransaction(aiHubChatService, aiHubChat.getId());
+
+        verify(eventPublisher).publishEvent(new AiHubChatDeletedEvent(aiHubChat.getId(), THREAD_ID));
+    }
+
+    @Test
     public void testDeleteRemovesTheChatsToolApprovals() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
         AiHubChat otherChat = saveChat(WORKSPACE_ID, USER_ID, "thread-other", AiHubChatStatus.ACTIVE);
@@ -583,7 +597,7 @@ public class AiHubChatServiceIntTest {
         AiHubChatServiceImpl failingPurgeChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService,
             new AiHubSessionMemory(failingSessionRepository, null), inFlightAiHubRunRegistry, transactionManager,
-            webhookResumeRegistry);
+            webhookResumeRegistry, eventPublisher);
 
         deleteInTransaction(failingPurgeChatService, aiHubChat.getId());
 

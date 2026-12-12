@@ -6,6 +6,10 @@ dependencies {
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
     implementation(libs.net.javacrumbs.shedlock.shedlock.spring)
     implementation(libs.org.springaicommunity.spring.ai.session)
+    implementation("org.springframework.ai:spring-ai-autoconfigure-vector-store-pgvector")
+    implementation("org.springframework.ai:spring-ai-pgvector-store")
+    implementation("org.springframework.ai:spring-ai-tool-search-advisor")
+    implementation("org.springframework.ai:spring-ai-tool-search-tool")
     implementation("org.springframework:spring-tx")
     implementation("org.springframework:spring-webmvc")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
@@ -25,6 +29,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:libs:automation:automation-getting-started:automation-getting-started-api"))
     implementation(project(":server:libs:config:app-config"))
+    implementation(project(":server:libs:config:pgvector-config"))
     implementation(project(":server:libs:config:cache-config"))
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:core:tenant:tenant-api"))
@@ -54,6 +59,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-test")
     testImplementation("org.springframework.graphql:spring-graphql")
     testImplementation("org.springframework.security:spring-security-config")
+    testImplementation("org.testcontainers:junit-jupiter")
     testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
@@ -78,4 +84,6 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-service"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-api"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))
+
+    testRuntimeOnly("org.postgresql:postgresql")
 }

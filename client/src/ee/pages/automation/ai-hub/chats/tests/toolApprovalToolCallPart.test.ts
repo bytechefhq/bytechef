@@ -12,6 +12,7 @@ const approvalMessage = (data: Record<string, unknown>): ThreadMessageLike =>
                     approvalId: 7,
                     arguments: {name: 'Old'},
                     awaitingApproval: true,
+                    componentName: 'slack',
                     kind: 'tool-approval-request',
                     toolName: 'deleteWorkflow',
                     ...data,
@@ -47,6 +48,7 @@ describe('projectToolApprovalParts', () => {
             args: {name: 'Old'},
             argsText: '{"name":"Old"}',
             artifact: {
+                componentName: 'slack',
                 executionError: undefined,
                 kind: 'tool-approval',
                 resolutionNote: undefined,

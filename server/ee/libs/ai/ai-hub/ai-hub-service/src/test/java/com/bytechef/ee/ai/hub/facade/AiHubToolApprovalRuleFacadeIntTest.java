@@ -9,6 +9,8 @@ package com.bytechef.ee.ai.hub.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.agui.core.exception.AGUIException;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
@@ -19,6 +21,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -55,22 +59,25 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     private AiHubSpringAIAgent askAgent;
     private AiHubSpringAIAgent buildAgent;
     private AiHubToolApprovalRuleFacadeImpl aiHubToolApprovalRuleFacade;
+    private List<AiHubGlobalToolCatalog> globalToolCatalogs;
     private AiHubToolApprovalPolicy aiHubToolApprovalPolicy;
 
     @BeforeEach
     public void beforeEach() throws AGUIException {
-        AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow();
+        AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow()
+            .withToolSearch();
 
         askAgent = aiHubAgentFixtures.askAgent();
         buildAgent = aiHubAgentFixtures.buildAgent();
+        globalToolCatalogs =
+            List.of(aiHubAgentFixtures.askGlobalToolCatalog(), aiHubAgentFixtures.buildGlobalToolCatalog());
 
         aiHubToolApprovalPolicy = new AiHubToolApprovalPolicy(
             aiHubAgentFixtures.agentToolCallbackContributorProvider(), aiHubToolApprovalRuleRepository);
 
         aiHubToolApprovalRuleFacade = new AiHubToolApprovalRuleFacadeImpl(
-            new AiHubAgents(List.of(askAgent, buildAgent)),
-            new AiHubToolApprovalRuleServiceImpl(aiHubToolApprovalRuleRepository),
-            aiHubToolApprovalPolicy);
+            new AiHubAgents(List.of(askAgent, buildAgent)), globalToolCatalogProvider(),
+            new AiHubToolApprovalRuleServiceImpl(aiHubToolApprovalRuleRepository), aiHubToolApprovalPolicy);
     }
 
     @AfterEach
@@ -139,6 +146,15 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     }
 
     @Test
+    public void testGetDefaultToolNamesListsTheGatedToolsOfTheCatalogs() {
+        assertThat(toolNames(askAgent.getUnwrappedToolCallbacks()))
+            .doesNotContainAnyElementsOf(aiHubToolApprovalRuleFacade.getDefaultToolNames());
+        assertThat(toolNames(buildAgent.getUnwrappedToolCallbacks()))
+            .doesNotContainAnyElementsOf(aiHubToolApprovalRuleFacade.getDefaultToolNames());
+        assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).contains("deleteProject", "promoteWorkflow");
+    }
+
+    @Test
     public void testGetDefaultToolNamesIgnoresWorkspaceRules() {
         saveRule(WORKSPACE_ID, "createProject");
 
@@ -163,14 +179,35 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     }
 
     private List<String> registeredToolNames() {
-        return Stream.concat(
-            askAgent.getUnwrappedToolCallbacks()
-                .stream(),
-            buildAgent.getUnwrappedToolCallbacks()
-                .stream())
+        Stream<ToolCallback> catalogToolCallbacks = globalToolCatalogs.stream()
+            .flatMap(globalToolCatalog -> globalToolCatalog.toolCallbacks()
+                .stream());
+
+        return toolNames(
+            Stream.concat(
+                Stream.concat(
+                    askAgent.getUnwrappedToolCallbacks()
+                        .stream(),
+                    buildAgent.getUnwrappedToolCallbacks()
+                        .stream()),
+                catalogToolCallbacks)
+                .toList());
+    }
+
+    private static List<String> toolNames(List<ToolCallback> toolCallbacks) {
+        return toolCallbacks.stream()
             .map(ToolCallback::getToolDefinition)
             .map(ToolDefinition::name)
             .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider() {
+        ObjectProvider<AiHubGlobalToolCatalog> provider = mock(ObjectProvider.class);
+
+        when(provider.orderedStream()).thenAnswer(invocation -> globalToolCatalogs.stream());
+
+        return provider;
     }
 
     private AiHubToolApprovalRule saveRule(long workspaceId, String toolName) {

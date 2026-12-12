@@ -18,11 +18,15 @@ package com.bytechef.ai.copilot.config;
 
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.config.ApplicationProperties.Ai.Copilot.Embedding.Provider;
 import com.bytechef.pgvector.util.PgVectorSchemaUtils;
+import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
+import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.BatchingStrategy;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -57,8 +61,9 @@ public class CopilotPgVectorConfiguration {
 
     @Bean
     public VectorStore copilotPgVectorStore(
-        @Qualifier("pgVectorJdbcTemplate") JdbcTemplate pgVectorJdbcTemplate, EmbeddingModel embeddingModel,
-        PgVectorStoreProperties properties, ObjectProvider<ObservationRegistry> observationRegistry,
+        @Qualifier("pgVectorJdbcTemplate") JdbcTemplate pgVectorJdbcTemplate,
+        @Qualifier("copilotQueryEmbeddingModel") EmbeddingModel embeddingModel, PgVectorStoreProperties properties,
+        ObjectProvider<ObservationRegistry> observationRegistry,
         ObjectProvider<VectorStoreObservationConvention> customObservationConvention,
         BatchingStrategy batchingStrategy) {
 
@@ -124,38 +129,11 @@ public class CopilotPgVectorConfiguration {
         ApplicationProperties.Ai.Copilot.Embedding embedding = ai.getCopilot()
             .getEmbedding();
 
-        if (embedding.getProvider() == Provider.OLLAMA) {
-            String model = ai.getProvider()
-                .getEmbedding()
-                .getOllama()
-                .getOptions()
-                .getModel();
-
+        if (embedding.getProvider() == ApplicationProperties.Ai.Copilot.Embedding.Provider.OLLAMA) {
             ApplicationProperties.Ai.Provider.Ollama ollama = ai.getProvider()
                 .getOllama();
 
-            String apiKey = ollama.getApiKey();
-            String url = ollama.getUrl();
-
-            OllamaApi.Builder ollamaApiBuilder = OllamaApi.builder();
-
-            if (url != null && !url.isBlank()) {
-                ollamaApiBuilder.baseUrl(url);
-            }
-
-            if (apiKey != null && !apiKey.isBlank()) {
-                ollamaApiBuilder.restClientBuilder(
-                    RestClient.builder()
-                        .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey));
-            }
-
-            return OllamaEmbeddingModel.builder()
-                .ollamaApi(ollamaApiBuilder.build())
-                .options(
-                    OllamaEmbeddingOptions.builder()
-                        .model(model)
-                        .build())
-                .build();
+            return ollamaEmbeddingModel(ai, ollama.getApiKey(), ollama.getUrl());
         }
 
         String apiKey = embedding.getApiKey();
@@ -166,12 +144,85 @@ public class CopilotPgVectorConfiguration {
                     "is not configured");
         }
 
+        return openAiEmbeddingModel(apiKey, openAiEmbeddingModelName(ai));
+    }
+
+    @Bean(defaultCandidate = false)
+    public EmbeddingProviderStatusProvider copilotEmbeddingProviderStatusProvider(
+        ApplicationProperties applicationProperties, AiProviderFacade aiProviderFacade) {
+
+        Provider provider = queryEmbeddingProvider(applicationProperties.getAi());
+
+        return environment -> {
+            Optional<CopilotQueryEmbeddingModel.Credentials> credentials = CopilotQueryEmbeddingModel.fetchCredentials(
+                aiProviderFacade, provider, environment);
+
+            return credentials.isPresent();
+        };
+    }
+
+    @Bean(defaultCandidate = false)
+    public EmbeddingModel copilotQueryEmbeddingModel(
+        ApplicationProperties applicationProperties, AiProviderFacade aiProviderFacade,
+        PgVectorStoreProperties properties) {
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        Provider provider = queryEmbeddingProvider(ai);
+
+        if (provider == Provider.OLLAMA) {
+            return new CopilotQueryEmbeddingModel(
+                aiProviderFacade, provider,
+                credentials -> ollamaEmbeddingModel(ai, credentials.apiKey(), credentials.url()),
+                properties.getDimensions());
+        }
+
+        String model = openAiEmbeddingModelName(ai);
+
+        return new CopilotQueryEmbeddingModel(
+            aiProviderFacade, provider, credentials -> openAiEmbeddingModel(credentials.apiKey(), model),
+            properties.getDimensions());
+    }
+
+    private static Provider queryEmbeddingProvider(ApplicationProperties.Ai ai) {
+        ApplicationProperties.Ai.Copilot.Embedding embedding = ai.getCopilot()
+            .getEmbedding();
+
+        return embedding.getProvider() == ApplicationProperties.Ai.Copilot.Embedding.Provider.OLLAMA
+            ? Provider.OLLAMA : Provider.OPEN_AI;
+    }
+
+    private static EmbeddingModel ollamaEmbeddingModel(
+        ApplicationProperties.Ai ai, @Nullable String apiKey, @Nullable String url) {
+
         String model = ai.getProvider()
             .getEmbedding()
-            .getOpenAi()
+            .getOllama()
             .getOptions()
             .getModel();
 
+        OllamaApi.Builder ollamaApiBuilder = OllamaApi.builder();
+
+        if (url != null && !url.isBlank()) {
+            ollamaApiBuilder.baseUrl(url);
+        }
+
+        if (apiKey != null && !apiKey.isBlank()) {
+            ollamaApiBuilder.restClientBuilder(
+                RestClient.builder()
+                    .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey));
+        }
+
+        return OllamaEmbeddingModel.builder()
+            .ollamaApi(ollamaApiBuilder.build())
+            .options(
+                OllamaEmbeddingOptions.builder()
+                    .model(model)
+                    .build())
+            .build();
+    }
+
+    private static EmbeddingModel openAiEmbeddingModel(String apiKey, String model) {
         return new OpenAiEmbeddingModel(
             OpenAIOkHttpClient.builder()
                 .apiKey(apiKey)
@@ -181,5 +232,13 @@ public class CopilotPgVectorConfiguration {
             OpenAiEmbeddingOptions.builder()
                 .model(model)
                 .build());
+    }
+
+    private static String openAiEmbeddingModelName(ApplicationProperties.Ai ai) {
+        return ai.getProvider()
+            .getEmbedding()
+            .getOpenAi()
+            .getOptions()
+            .getModel();
     }
 }

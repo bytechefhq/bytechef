@@ -51,6 +51,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.ai.tool.config.SearchDocsAgentToolCallbackContributorConfiguration;
@@ -65,8 +66,11 @@ import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.component.tool.config.ComponentAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
+import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
+import com.bytechef.platform.workflow.tool.config.TaskDispatcherAgentToolCallbackContributorConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +78,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.tool.ToolCallback;
@@ -98,6 +103,8 @@ public final class AiHubAgentFixtures {
     public final AiHubChatService aiHubChatService = mock(AiHubChatService.class);
     public final ChatModel chatModel = mock(ChatModel.class);
     public final ComponentTools componentTools = mock(ComponentTools.class);
+    public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
+    public final TaskTools taskTools = new TaskTools(componentTools, taskDispatcherTools);
     public final AiHubToolApprovalPolicy aiHubToolApprovalPolicy = mock(AiHubToolApprovalPolicy.class);
     public final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     public final ProjectFacade projectFacade = mock(ProjectFacade.class);
@@ -136,6 +143,7 @@ public final class AiHubAgentFixtures {
 
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
+    private boolean toolSearchAvailable;
 
     @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
@@ -176,6 +184,12 @@ public final class AiHubAgentFixtures {
         return new AiHubAgentFixtures(Set.of("buildWorkflow", "importWorkflow"));
     }
 
+    public AiHubAgentFixtures withToolSearch() {
+        toolSearchAvailable = true;
+
+        return this;
+    }
+
     public AiHubSpringAIAgent askAgent() throws AGUIException {
         return askAgent(chatModel, defaultChatClientResolver());
     }
@@ -184,10 +198,9 @@ public final class AiHubAgentFixtures {
         throws AGUIException {
 
         return aiHubConfiguration.aiHubAskSpringAIAgent(
-            aiHubSessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), projectWorkflowFacade,
-            aiHubChatService,
-            securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry, aiHubChatClientResolver,
-            webSearchToolCallbackProvider);
+            aiHubSessionMemory, defaultChatModel, askToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
+            inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
+            toolSearchAdvisorProvider());
     }
 
     public AiHubSpringAIAgent buildAgent() throws AGUIException {
@@ -198,11 +211,28 @@ public final class AiHubAgentFixtures {
         throws AGUIException {
 
         return aiHubConfiguration.aiHubBuildSpringAIAgent(
-            aiHubSessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), agentToolCatalog,
-            projectWorkflowFacade, projectDeploymentFacade, workspaceScopedToolCallbackFactory, aiHubChatService,
-            artifactRecorder, aiHubToolApprovalPolicy, securityContextRehydrator, aiHubApprovalGate,
-            inFlightAiHubRunRegistry, aiHubChatClientResolver,
-            webSearchToolCallbackProvider);
+            aiHubSessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
+            inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
+            toolSearchAdvisorProvider());
+    }
+
+    public AiHubModeToolCallbacks askToolCallbacks() {
+        return aiHubConfiguration.aiHubAskToolCallbacks(
+            agentToolCallbackContributorProvider(), projectWorkflowFacade, aiHubChatService);
+    }
+
+    public AiHubGlobalToolCatalog askGlobalToolCatalog() {
+        return aiHubConfiguration.aiHubAskGlobalToolCatalog(askToolCallbacks());
+    }
+
+    public AiHubGlobalToolCatalog buildGlobalToolCatalog() {
+        return aiHubConfiguration.aiHubBuildGlobalToolCatalog(buildToolCallbacks());
+    }
+
+    public AiHubModeToolCallbacks buildToolCallbacks() {
+        return aiHubConfiguration.aiHubBuildToolCallbacks(
+            agentToolCallbackContributorProvider(), agentToolCatalog, projectWorkflowFacade, projectDeploymentFacade,
+            workspaceScopedToolCallbackFactory, aiHubChatService, artifactRecorder, aiHubToolApprovalPolicy);
     }
 
     private AiHubChatClientResolver defaultChatClientResolver() {
@@ -222,7 +252,9 @@ public final class AiHubAgentFixtures {
             new WorkflowExecutionAgentToolCallbackContributorConfiguration()
                 .workflowExecutionAgentToolCallbackContributor(availableProvider(workflowExecutionTools)),
             new ComponentAgentToolCallbackContributorConfiguration().componentAgentToolCallbackContributor(
-                componentToolsProvider()),
+                componentToolsProvider(), availableProvider(taskTools)),
+            new TaskDispatcherAgentToolCallbackContributorConfiguration().taskDispatcherAgentToolCallbackContributor(
+                availableProvider(taskDispatcherTools)),
             new SearchDocsAgentToolCallbackContributorConfiguration().searchDocsAgentToolCallbackContributor(
                 availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
@@ -267,6 +299,12 @@ public final class AiHubAgentFixtures {
         when(provider.getIfAvailable()).thenReturn(bean);
 
         return provider;
+    }
+
+    @SuppressWarnings("unchecked")
+    private ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchAdvisorProvider() {
+        return toolSearchAvailable ? availableProvider(mock(ToolSearchToolCallingAdvisor.class))
+            : mock(ObjectProvider.class);
     }
 
     private static ToolCallback stubToolCallback(String name) {

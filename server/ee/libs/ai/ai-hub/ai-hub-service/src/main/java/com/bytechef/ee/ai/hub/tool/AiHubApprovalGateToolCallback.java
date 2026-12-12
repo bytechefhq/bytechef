@@ -99,7 +99,13 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
 
         AiHubToolApprovalPolicy.Decision decision = aiHubToolApprovalPolicy.decide(workspaceId);
 
-        if (!decision.isGated(toolName)) {
+        ClusterElementToolCallback clusterElementToolCallback = clusterElementToolCallback();
+
+        boolean gated = clusterElementToolCallback == null
+            ? decision.isGated(toolName)
+            : decision.isComponentToolGated(toolName, clusterElementToolCallback.getClusterElementName());
+
+        if (!gated) {
             return delegate.call(toolInput, toolContext);
         }
 
@@ -117,7 +123,9 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
 
         try {
             aiHubToolApproval = aiHubToolApprovalService.createPending(
-                toApproval(aiHubChat, userId, toolName, toolInput, invocationContext, toolContext));
+                toApproval(
+                    aiHubChat, userId, toolName, toolInput, invocationContext, toolContext,
+                    clusterElementToolCallback));
         } catch (ConflictException conflictException) {
             return DEFERRED_RESULT;
         } catch (RuntimeException exception) {
@@ -148,9 +156,17 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         }
     }
 
+    private @Nullable ClusterElementToolCallback clusterElementToolCallback() {
+        ToolCallback unwrapped = DelegatingToolCallback.unwrap(delegate);
+
+        return unwrapped instanceof ClusterElementToolCallback clusterElementToolCallback
+            ? clusterElementToolCallback : null;
+    }
+
     private static AiHubToolApproval toApproval(
         AiHubChat aiHubChat, long userId, String toolName, @Nullable String toolInput,
-        AgentToolInvocationContext invocationContext, @Nullable ToolContext toolContext) {
+        AgentToolInvocationContext invocationContext, @Nullable ToolContext toolContext,
+        @Nullable ClusterElementToolCallback clusterElementToolCallback) {
 
         AiHubToolApproval aiHubToolApproval = new AiHubToolApproval();
 
@@ -161,6 +177,10 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         aiHubToolApproval.setMode(readMode(toolContext));
         aiHubToolApproval.setLlmProvider(invocationContext.llmProvider());
         aiHubToolApproval.setLlmModel(invocationContext.llmModel());
+
+        if (clusterElementToolCallback != null) {
+            aiHubToolApproval.setComponentName(clusterElementToolCallback.getComponentName());
+        }
 
         return aiHubToolApproval;
     }
@@ -183,6 +203,7 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         envelope.put("kind", ENVELOPE_KIND);
         envelope.put("approvalId", aiHubToolApproval.getId());
         envelope.put("toolName", aiHubToolApproval.getToolName());
+        envelope.put("componentName", aiHubToolApproval.getComponentName());
         envelope.put("arguments", JsonUtils.read(aiHubToolApproval.getArguments(), Map.class));
         envelope.put("expiresAt",
             aiHubToolApproval.getExpiresAt() == null ? null : String.valueOf(aiHubToolApproval.getExpiresAt()));

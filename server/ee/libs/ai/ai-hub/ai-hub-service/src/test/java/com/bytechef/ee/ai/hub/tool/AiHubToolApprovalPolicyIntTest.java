@@ -134,6 +134,19 @@ public class AiHubToolApprovalPolicyIntTest {
     }
 
     @Test
+    public void testWorkspaceRulesOverrideTheComponentToolDefault() {
+        saveRule(WORKSPACE_ID, "slack_getUser", AiHubToolApprovalRule.Mode.REQUIRE);
+        saveRule(WORKSPACE_ID, "slack_sendMessage", AiHubToolApprovalRule.Mode.EXEMPT);
+
+        AiHubToolApprovalPolicy.Decision decision = aiHubToolApprovalPolicy.decide(WORKSPACE_ID);
+
+        assertThat(decision.isComponentToolGated("slack_sendMessage", "sendMessage")).isFalse();
+        assertThat(decision.isComponentToolGated("slack_getUser", "getUser")).isTrue();
+        assertThat(decision.isComponentToolGated("github_createIssue", "createIssue")).isTrue();
+        assertThat(decision.isComponentToolGated("github_listIssues", "listIssues")).isFalse();
+    }
+
+    @Test
     public void testRepositoryFailurePropagatesInsteadOfFallingBackToDefaults() {
         saveRule(WORKSPACE_ID, "deleteProject", AiHubToolApprovalRule.Mode.EXEMPT);
 

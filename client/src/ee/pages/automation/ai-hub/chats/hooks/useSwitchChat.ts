@@ -348,6 +348,7 @@ function toToolApprovalCardMessage(approval: AiHubToolApprovalType): ThreadMessa
                     approvalId: Number(approval.id),
                     arguments: parseApprovalArguments(approval.arguments),
                     awaitingApproval: true,
+                    componentName: approval.componentName,
                     kind: 'tool-approval-request',
                     toolName: approval.toolName,
                 },

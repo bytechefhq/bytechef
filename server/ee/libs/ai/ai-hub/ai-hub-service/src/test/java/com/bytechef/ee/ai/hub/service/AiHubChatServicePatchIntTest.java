@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.session.SessionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -90,7 +91,8 @@ public class AiHubChatServicePatchIntTest {
 
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, mock(AiHubToolApprovalService.class), aiHubSessionMemory,
-            mock(InFlightAiHubRunRegistry.class), transactionManager, mock(WebhookResumeRegistry.class));
+            mock(InFlightAiHubRunRegistry.class), transactionManager, mock(WebhookResumeRegistry.class),
+            mock(ApplicationEventPublisher.class));
         executorService = Executors.newFixedThreadPool(2);
         jdbcTemplate = new JdbcTemplate(dataSource);
         transactionTemplate = new TransactionTemplate(transactionManager);
@@ -289,7 +291,8 @@ public class AiHubChatServicePatchIntTest {
 
         AiHubChatServiceImpl deletingChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, new AiHubToolApprovalServiceImpl(aiHubToolApprovalRepository), aiHubSessionMemory,
-            new InFlightAiHubRunRegistry(), transactionManager, mock(WebhookResumeRegistry.class));
+            new InFlightAiHubRunRegistry(), transactionManager, mock(WebhookResumeRegistry.class),
+            mock(ApplicationEventPublisher.class));
 
         aiHubToolApprovalRepository.save(buildApproval(chatId));
 
