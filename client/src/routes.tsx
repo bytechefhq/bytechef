@@ -16,6 +16,7 @@ import Register from '@/pages/account/public/Register';
 import RegisterSuccess from '@/pages/account/public/RegisterSuccess';
 import VerifyEmail from '@/pages/account/public/VerifyEmail';
 import ConnectionListSkeleton from '@/pages/automation/connections2/components/ConnectionListSkeleton';
+import DataTableListSkeleton from '@/pages/automation/datatables2/components/DataTableListSkeleton';
 import loadAutomationIndexRedirect, {
     ensureApplicationInfoLoaded,
 } from '@/pages/automation/getting-started/loadAutomationIndexRedirect';
@@ -81,6 +82,7 @@ const AutomationExecutions = lazy(() =>
     }))
 );
 const DataTables = lazy(() => import('@/pages/automation/datatables/DataTables'));
+const DataTables2 = lazy(() => import('@/pages/automation/datatables2/DataTables2'));
 const DataTable = lazy(() => import('@/pages/automation/datatable/DataTable'));
 const Home = lazy(() => import('@/pages/home/Home'));
 const KnowledgeBase = lazy(() => import('@/pages/automation/knowledge-base/KnowledgeBase'));
@@ -1013,6 +1015,24 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'datatables',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        list={<DataTableListSkeleton />}
+                                                        sidebarSections={['Tags']}
+                                                        title="Data Tables"
+                                                    />
+                                                }
+                                            >
+                                                <DataTables2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'datatables2',
                                 },
                                 {
                                     element: (

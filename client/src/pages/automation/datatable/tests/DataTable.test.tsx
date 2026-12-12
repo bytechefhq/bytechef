@@ -40,6 +40,12 @@ vi.mock('../hooks/useDataTable', () => ({
     }),
 }));
 
+const hoisted = vi.hoisted(() => ({listPath: '/automation/datatables'}));
+
+vi.mock('../hooks/useDataTablesListPath', () => ({
+    default: () => hoisted.listPath,
+}));
+
 vi.mock('../hooks/useDataTableLeftSidebar', () => ({
     default: () => ({
         error: null,
@@ -57,6 +63,8 @@ const renderDataTable = () =>
                 <Route element={<DataTable />} path="/automation/datatables/:id" />
 
                 <Route element={<div>Data Tables List</div>} path="/automation/datatables" />
+
+                <Route element={<div>Redesigned Data Tables List</div>} path="/automation/datatables2" />
             </Routes>
         </MemoryRouter>
     );
@@ -65,6 +73,8 @@ beforeEach(() => {
     windowResizeObserver();
 
     environmentStore.setState({currentEnvironmentId: 0});
+
+    hoisted.listPath = '/automation/datatables';
 });
 
 afterEach(() => {
@@ -103,5 +113,17 @@ describe('DataTable', () => {
         });
 
         expect(screen.getByText('Data Tables List')).toBeInTheDocument();
+    });
+
+    it('should return to the redesigned list when the environment changes behind the flag', () => {
+        hoisted.listPath = '/automation/datatables2';
+
+        renderDataTable();
+
+        act(() => {
+            environmentStore.getState().setCurrentEnvironmentId(1);
+        });
+
+        expect(screen.getByText('Redesigned Data Tables List')).toBeInTheDocument();
     });
 });

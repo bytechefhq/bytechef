@@ -22,9 +22,14 @@ const EnvironmentPromotionDialog = lazy(
 interface DataTableListItemDropdownMenuProps {
     baseName: string;
     dataTableId: string;
+    targetListPath?: string;
 }
 
-const DataTableListItemDropdownMenu = ({baseName, dataTableId}: DataTableListItemDropdownMenuProps) => {
+const DataTableListItemDropdownMenu = ({
+    baseName,
+    dataTableId,
+    targetListPath = '/automation/datatables',
+}: DataTableListItemDropdownMenuProps) => {
     const [showPromotionDialog, setShowPromotionDialog] = useState(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -91,7 +96,7 @@ const DataTableListItemDropdownMenu = ({baseName, dataTableId}: DataTableListIte
                             sourceEnvironmentId={Number(currentEnvironmentId)}
                             sourceId={dataTableId}
                             sourceName={baseName}
-                            targetListPath="/automation/datatables"
+                            targetListPath={targetListPath}
                         />
                     </Suspense>
                 </EEVersion>

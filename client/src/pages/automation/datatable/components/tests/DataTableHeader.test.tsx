@@ -13,6 +13,7 @@ const hoisted = vi.hoisted(() => {
         mockHandleOpenRenameDialog: vi.fn(),
         storeState: {
             dataTable: {baseName: 'TestTable', id: 'table-123'},
+            listPath: '/automation/datatables',
             selectedRowsCount: 0,
         },
     };
@@ -23,6 +24,10 @@ vi.mock('../../hooks/useDataTableHeader', () => ({
         handleOpenDeleteRowsDialog: hoisted.mockHandleOpenDeleteRowsDialog,
         selectedRowsCount: hoisted.storeState.selectedRowsCount,
     }),
+}));
+
+vi.mock('../../hooks/useDataTablesListPath', () => ({
+    default: () => hoisted.storeState.listPath,
 }));
 
 vi.mock('../../hooks/useDataTableActionsMenu', () => ({
@@ -80,6 +85,7 @@ beforeEach(() => {
     windowResizeObserver();
     hoisted.storeState.selectedRowsCount = 0;
     hoisted.storeState.dataTable = {baseName: 'TestTable', id: 'table-123'};
+    hoisted.storeState.listPath = '/automation/datatables';
 });
 
 afterEach(() => {
@@ -100,6 +106,14 @@ describe('DataTableHeader', () => {
             renderDataTableHeader();
 
             expect(screen.getByRole('link', {name: 'Data Tables'})).toHaveAttribute('href', '/automation/datatables');
+        });
+
+        it('should link the breadcrumb to the redesigned list behind the flag', () => {
+            hoisted.storeState.listPath = '/automation/datatables2';
+
+            renderDataTableHeader();
+
+            expect(screen.getByRole('link', {name: 'Data Tables'})).toHaveAttribute('href', '/automation/datatables2');
         });
 
         it('should render the table name', () => {

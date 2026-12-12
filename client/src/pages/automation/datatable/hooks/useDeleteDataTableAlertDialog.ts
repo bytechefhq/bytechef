@@ -5,6 +5,8 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useLocation, useNavigate} from 'react-router-dom';
 
+import useDataTablesListPath from './useDataTablesListPath';
+
 interface UseDeleteDataTableAlertDialogI {
     handleClose: () => void;
     handleDelete: () => void;
@@ -24,8 +26,9 @@ export default function useDeleteDataTableAlertDialog(): UseDeleteDataTableAlert
     const queryClient = useQueryClient();
     const location = useLocation();
     const navigate = useNavigate();
+    const listPath = useDataTablesListPath();
 
-    const isOnListPage = location.pathname === '/automation/datatables';
+    const isOnListPage = location.pathname === '/automation/datatables' || location.pathname === listPath;
 
     const {data: tablesData} = useDataTablesQuery({
         environmentId: String(environmentId),
@@ -41,7 +44,7 @@ export default function useDeleteDataTableAlertDialog(): UseDeleteDataTableAlert
             clearTableToDelete();
 
             if (isOnListPage) {
-                void navigate('/automation/datatables');
+                void navigate(location.pathname);
             } else {
                 const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
                 const sorted = [...(tablesData?.dataTables ?? [])].sort((sortedTableA, sortedTableB) =>
@@ -53,7 +56,7 @@ export default function useDeleteDataTableAlertDialog(): UseDeleteDataTableAlert
                 if (nextTable?.id) {
                     void navigate(`/automation/datatables/${nextTable.id}`);
                 } else {
-                    void navigate('/automation/datatables');
+                    void navigate(listPath);
                 }
             }
         },

@@ -99,6 +99,15 @@ describe('filterAutomationNavigation', () => {
         expect(hrefs).not.toContain('/automation/api-platform');
     });
 
+    it('opens the redesigned Data Tables page when it is enabled', () => {
+        const hrefs = filterAutomationNavigation({...baseFilter, redesignedListsEnabled: true}).map(
+            (navItem) => navItem.href
+        );
+
+        expect(hrefs).toContain('/automation/datatables2');
+        expect(hrefs).not.toContain('/automation/datatables');
+    });
+
     it('keeps the current pages while the redesigned ones are disabled', () => {
         const hrefs = filterAutomationNavigation({...baseFilter, currentEnvironmentId: 2}).map(
             (navItem) => navItem.href
