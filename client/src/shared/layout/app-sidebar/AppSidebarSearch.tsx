@@ -39,7 +39,7 @@ export function AppSidebarSearch() {
             className={twMerge(
                 'h-9 gap-2 text-sm text-muted-foreground',
                 collapsed
-                    ? 'mx-auto !size-9 justify-center gap-0 [&>svg]:size-5'
+                    ? 'mx-auto group-data-[collapsible=icon]:!size-9 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 [&>svg]:size-5'
                     : 'w-full border border-sidebar-border px-2 [&>svg]:size-4'
             )}
             onClick={handleClick}
@@ -57,7 +57,7 @@ export function AppSidebarSearch() {
                                       weight="semibold"
                                   />
 
-                                  <span className="text-background/70">{shortcut}</span>
+                                  <span className="opacity-70">{shortcut}</span>
                               </span>
                           ),
                       }
