@@ -180,7 +180,6 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
 
         if (clusterElementToolCallback != null) {
             aiHubToolApproval.setComponentName(clusterElementToolCallback.getComponentName());
-            aiHubToolApproval.setComponentVersion(clusterElementToolCallback.getComponentVersion());
         }
 
         return aiHubToolApproval;

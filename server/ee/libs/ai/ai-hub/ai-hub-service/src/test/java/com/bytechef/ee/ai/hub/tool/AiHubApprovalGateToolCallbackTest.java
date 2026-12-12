@@ -128,7 +128,6 @@ class AiHubApprovalGateToolCallbackTest {
 
         assertThat(saved.getToolName()).isEqualTo("slack_sendMessage");
         assertThat(saved.getComponentName()).isEqualTo("slack");
-        assertThat(saved.getComponentVersion()).isEqualTo(1);
     }
 
     @Test
@@ -379,7 +378,6 @@ class AiHubApprovalGateToolCallbackTest {
                 .inputSchema("{}")
                 .build());
         when(clusterElementToolCallback.getComponentName()).thenReturn(componentName);
-        when(clusterElementToolCallback.getComponentVersion()).thenReturn(1);
         when(clusterElementToolCallback.getClusterElementName()).thenReturn(clusterElementName);
         when(clusterElementToolCallback.call(anyString(), any())).thenReturn("[]");
 
