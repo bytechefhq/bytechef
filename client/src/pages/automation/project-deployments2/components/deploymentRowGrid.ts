@@ -7,7 +7,7 @@ export const DEPLOYMENT_ROW_GRID_CLASS_NAME = [
 
 export const DEPLOYMENT_ROW_AREA_CLASS_NAMES = {
     expand: '[grid-area:expand]',
-    lastRun: '[grid-area:lastRun] flex items-center justify-self-end @4xl/list2:justify-self-start',
+    lastRun: '[grid-area:lastRun] flex min-w-0 items-center justify-self-end @4xl/list2:justify-self-start',
     menu: '[grid-area:menu]',
     name: '[grid-area:name]',
     switch: '[grid-area:switch] flex items-center justify-self-end',
