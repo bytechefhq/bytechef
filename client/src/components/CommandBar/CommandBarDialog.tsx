@@ -183,7 +183,9 @@ const CommandBarDialog = () => {
                     <span className="min-w-0 truncate">{command.title}</span>
 
                     {command.subtitle && (
-                        <span className="ml-2 min-w-0 truncate text-xs text-muted-foreground">{command.subtitle}</span>
+                        <span className="ml-2 min-w-0 shrink-99999 truncate text-xs text-muted-foreground">
+                            {command.subtitle}
+                        </span>
                     )}
 
                     {command.actions && command.shortcut && (
