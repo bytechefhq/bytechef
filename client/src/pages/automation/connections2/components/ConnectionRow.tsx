@@ -479,7 +479,7 @@ const ConnectionRow = memo(
                 <Collapsible onOpenChange={handleOpenChange} open={open}>
                     <div
                         className={twMerge(
-                            'group/row transition-colors',
+                            'group/list-row transition-colors',
                             open && isExpandable
                                 ? 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
                                 : 'hover:bg-surface-neutral-primary-hover'

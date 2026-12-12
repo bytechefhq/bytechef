@@ -77,6 +77,17 @@ describe('filterAutomationNavigation', () => {
         expect(hrefs(2)).not.toContain('/automation/connections');
     });
 
+    it('opens the redesigned MCP and A2A Servers pages in their Servers group when they are enabled', () => {
+        const navigation = filterAutomationNavigation({...baseFilter, redesignedListsEnabled: true});
+
+        const serverNavItems = navigation.filter((navItem) => navItem.group?.name === 'Servers');
+
+        expect(serverNavItems.map((navItem) => navItem.href)).toEqual([
+            '/automation/mcp-servers2',
+            '/automation/a2a-servers2',
+        ]);
+    });
+
     it('keeps the current pages while the redesigned ones are disabled', () => {
         const hrefs = filterAutomationNavigation({...baseFilter, currentEnvironmentId: 2}).map(
             (navItem) => navItem.href

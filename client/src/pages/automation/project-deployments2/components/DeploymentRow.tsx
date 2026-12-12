@@ -168,7 +168,7 @@ const DeploymentRow = ({
             <Collapsible onOpenChange={onOpenChange} open={open && isExpandable}>
                 <div
                     className={twMerge(
-                        'group/row transition-colors',
+                        'group/list-row transition-colors',
                         open && isExpandable
                             ? !embedded && 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
                             : 'hover:bg-surface-neutral-primary-hover'

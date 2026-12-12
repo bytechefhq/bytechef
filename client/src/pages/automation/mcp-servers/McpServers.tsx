@@ -17,7 +17,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {ServerIcon} from 'lucide-react';
 import {useEffect} from 'react';
 
-const MCP_SERVER_STEPS = [
+export const MCP_SERVER_STEPS = [
     {
         id: 'createMcpServer',
         label: 'Create an MCP server',

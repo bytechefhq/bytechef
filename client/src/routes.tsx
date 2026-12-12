@@ -83,7 +83,9 @@ const KnowledgeBase = lazy(() => import('@/pages/automation/knowledge-base/Knowl
 const KnowledgeBases = lazy(() => import('@/pages/automation/knowledge-bases/KnowledgeBases'));
 const McpServer = lazy(() => import('@/pages/settings/platform/mcp-server/McpServer'));
 const A2aServers = lazy(() => import('@/pages/automation/a2a-servers/A2aServers'));
+const A2aServers2 = lazy(() => import('@/pages/automation/a2a-servers2/A2aServers2'));
 const McpServers = lazy(() => import('@/pages/automation/mcp-servers/McpServers'));
+const McpServers2 = lazy(() => import('@/pages/automation/mcp-servers2/McpServers2'));
 const Notifications = lazy(() => import('@/pages/settings/platform/notifications/Notifications'));
 const Project = lazy(loadProject);
 const ProjectDeployments = lazy(() => import('@/pages/automation/project-deployments/ProjectDeployments'));
@@ -867,12 +869,46 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        sidebarSections={['Components', 'Projects', 'Tags']}
+                                                        title="MCP Servers"
+                                                    />
+                                                }
+                                            >
+                                                <McpServers2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'mcp-servers2',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <LazyLoadWrapper>
                                                 <A2aServers />
                                             </LazyLoadWrapper>
                                         </PrivateRoute>
                                     ),
                                     path: 'a2a-servers',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        sidebarSections={['Projects', 'Tags']}
+                                                        title="A2A Servers"
+                                                    />
+                                                }
+                                            >
+                                                <A2aServers2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'a2a-servers2',
                                 },
                                 {
                                     element: (

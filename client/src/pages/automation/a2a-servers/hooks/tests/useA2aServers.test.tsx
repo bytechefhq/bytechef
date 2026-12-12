@@ -1,9 +1,11 @@
 import {renderHook} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useA2aServers, {A2aServersFilterType} from '../useA2aServers';
+
+const hoisted = vi.hoisted(() => ({projectsIsLoading: false}));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
@@ -42,6 +44,7 @@ vi.mock('@/shared/queries/automation/projects.queries', () => ({
             {id: 6, name: 'Support project'},
             {id: 7, name: 'Other project'},
         ],
+        isLoading: hoisted.projectsIsLoading,
     }),
 }));
 
@@ -65,6 +68,18 @@ const renderUseA2aServers = (search = '') =>
     });
 
 describe('useA2aServers', () => {
+    beforeEach(() => {
+        hoisted.projectsIsLoading = false;
+    });
+
+    it('keeps the projects loading until their names have loaded too', () => {
+        hoisted.projectsIsLoading = true;
+
+        const {result} = renderUseA2aServers();
+
+        expect(result.current.a2aProjectsIsLoading).toBe(true);
+    });
+
     it('lists the servers and projects of the current environment', () => {
         const {result} = renderUseA2aServers();
 

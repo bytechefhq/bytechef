@@ -28,7 +28,7 @@ const FIXED_WIDTH_CLASS_NAME = 'shrink-0';
 // The button is drawn at 20px to sit level with the chips; the pseudo-element grows what a finger can hit to 24 by
 // 28px, on the right and vertically only, so it never covers the "+N" button to its left.
 const EDIT_BUTTON_CLASS_NAME =
-    'relative shrink-0 text-content-neutral-secondary after:absolute after:-inset-y-1 after:left-0 after:-right-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100';
+    'relative shrink-0 text-content-neutral-secondary after:absolute after:-inset-y-1 after:left-0 after:-right-1 opacity-0 group-focus-within/list-row:opacity-100 group-hover/list-row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100';
 
 interface ConnectionRowTagsProps {
     connectionId: number;
