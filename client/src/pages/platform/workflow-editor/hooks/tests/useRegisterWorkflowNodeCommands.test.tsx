@@ -365,17 +365,22 @@ describe('useRegisterWorkflowNodeCommands availability', () => {
         expect(useCommandSourceRegistry.getState().sources).toBe(sources);
     });
 
-    it('hides delete while a graph transition is selected', () => {
+    it('hides every node command while a graph transition is selected', () => {
+        useWorkflowEditorStore.setState({copiedNode: COPIED_NODE, copiedWorkflowId: 'workflow-1'});
+
         openNode(TASK_DATA);
 
         renderNodeCommands();
 
-        expect(getCommandIds()).toContain('workflowEditor.node.delete');
+        expect(getCommandIds()).toHaveLength(5);
 
         useWorkflowDataStore.setState({edges: [SELECTED_TRANSITION_EDGE]});
 
-        expect(getCommandIds()).not.toContain('workflowEditor.node.delete');
-        expect(getCommandIds()).toContain('workflowEditor.node.cut');
+        expect(getCommandIds()).toEqual([]);
+
+        useWorkflowDataStore.setState({edges: [{...SELECTED_TRANSITION_EDGE, selected: false}]});
+
+        expect(getCommandIds()).toHaveLength(5);
     });
 });
 
@@ -469,6 +474,28 @@ describe('useRegisterWorkflowNodeCommands actions', () => {
         expect(commands).toHaveLength(5);
 
         act(() => useWorkflowDataStore.setState({nodes: []}));
+
+        commands.forEach(runCommand);
+
+        expect(nodeActions.copyNodeToClipboard).not.toHaveBeenCalled();
+        expect(nodeActions.deleteWorkflowNode).not.toHaveBeenCalled();
+        expect(nodeActions.pasteNodeAfter).not.toHaveBeenCalled();
+        expect(nodeActions.requestNodeDelete).not.toHaveBeenCalled();
+        expect(toggleNodeDisabled).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when a graph transition is selected by the time a command runs', () => {
+        useWorkflowEditorStore.setState({copiedNode: COPIED_NODE, copiedWorkflowId: 'workflow-1'});
+
+        openNode(TASK_DATA);
+
+        renderNodeCommands();
+
+        const commands = getCommands();
+
+        expect(commands).toHaveLength(5);
+
+        act(() => useWorkflowDataStore.setState({edges: [SELECTED_TRANSITION_EDGE]}));
 
         commands.forEach(runCommand);
 
@@ -602,6 +629,20 @@ describe('useRegisterWorkflowNodeCommands from the keyboard', () => {
         fireEvent.keyDown(document.body, {key: 'Delete'});
 
         expect(useWorkflowEditorStore.getState().pendingNodeDelete).toEqual({label: 'Slack', nodeData: TASK_DATA});
+    });
+
+    it('ignores the cut key while a graph transition is selected', () => {
+        openNode(TASK_DATA);
+
+        renderEditorWithWiring();
+
+        act(() => useWorkflowDataStore.setState({edges: [SELECTED_TRANSITION_EDGE]}));
+
+        const notPrevented = fireEvent.keyDown(document.body, {ctrlKey: true, key: 'x'});
+
+        expect(notPrevented).toBe(true);
+        expect(nodeActions.copyNodeToClipboard).not.toHaveBeenCalled();
+        expect(nodeActions.deleteWorkflowNode).not.toHaveBeenCalled();
     });
 
     it('leaves Delete to a focused text input', () => {
