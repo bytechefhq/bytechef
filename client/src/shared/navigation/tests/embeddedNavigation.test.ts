@@ -1,0 +1,21 @@
+import {toRedesignedEmbeddedNavigation} from '@/shared/navigation/embeddedNavigation';
+import {SquareIcon, ZapIcon} from 'lucide-react';
+import {describe, expect, it} from 'vitest';
+
+const NAVIGATION = [
+    {href: '/embedded/integrations', icon: SquareIcon, name: 'Integrations'},
+    {href: '/embedded/app-events', icon: ZapIcon, name: 'App Events'},
+];
+
+describe('toRedesignedEmbeddedNavigation', () => {
+    it('opens the redesigned Integrations page when the redesigned lists are on', () => {
+        expect(toRedesignedEmbeddedNavigation(NAVIGATION, true).map((navItem) => navItem.href)).toEqual([
+            '/embedded/integrations2',
+            '/embedded/app-events',
+        ]);
+    });
+
+    it('keeps the current pages while the redesigned lists are off', () => {
+        expect(toRedesignedEmbeddedNavigation(NAVIGATION, false)).toEqual(NAVIGATION);
+    });
+});

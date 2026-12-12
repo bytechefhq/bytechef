@@ -1,0 +1,17 @@
+import {NavigationType} from '@/shared/navigation/automationNavigation';
+
+const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
+    '/embedded/integrations': '/embedded/integrations2',
+};
+
+export const toRedesignedEmbeddedNavigation = (
+    navigation: NavigationType[],
+    redesignedListsEnabled: boolean
+): NavigationType[] =>
+    redesignedListsEnabled
+        ? navigation.map((navItem) =>
+              REDESIGNED_EMBEDDED_LIST_HREFS[navItem.href]
+                  ? {...navItem, href: REDESIGNED_EMBEDDED_LIST_HREFS[navItem.href]}
+                  : navItem
+          )
+        : navigation;

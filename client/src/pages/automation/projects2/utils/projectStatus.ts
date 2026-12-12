@@ -84,7 +84,12 @@ export function countProjectsByStatusFilter(
     return counts;
 }
 
-export function matchesProjectSearch(project: Pick<Project, 'description' | 'name'>, searchText: string): boolean {
+interface SearchableProjectI {
+    description?: string;
+    name?: string;
+}
+
+export function matchesProjectSearch(project: SearchableProjectI, searchText: string): boolean {
     const normalizedSearchText = searchText.trim().toLowerCase();
 
     if (!normalizedSearchText) {
@@ -92,18 +97,23 @@ export function matchesProjectSearch(project: Pick<Project, 'description' | 'nam
     }
 
     return (
-        project.name.toLowerCase().includes(normalizedSearchText) ||
+        (project.name ?? '').toLowerCase().includes(normalizedSearchText) ||
         !!project.description?.toLowerCase().includes(normalizedSearchText)
     );
 }
 
-type SortableProjectType = Pick<Project, 'lastModifiedDate' | 'lastPublishedDate' | 'name'>;
+interface SortableProjectI {
+    lastModifiedDate?: Date;
+    lastPublishedDate?: Date;
+    name?: string;
+}
 
-export function sortProjects<ProjectType extends SortableProjectType>(
+export function sortProjects<ProjectType extends SortableProjectI>(
     projects: ProjectType[],
     sort: ListSortI<ProjectSortKeyType>
 ): ProjectType[] {
-    const compareNames = (first: ProjectType, second: ProjectType) => nameCollator.compare(first.name, second.name);
+    const compareNames = (first: ProjectType, second: ProjectType) =>
+        nameCollator.compare(first.name ?? '', second.name ?? '');
 
     const compare = (first: ProjectType, second: ProjectType): number => {
         switch (sort.key) {
@@ -133,7 +143,11 @@ export interface ProjectCategoryGroupI<ProjectType> {
     projects: ProjectType[];
 }
 
-export function groupProjectsByCategory<ProjectType extends Pick<Project, 'category'>>(
+interface CategorizedProjectI {
+    category?: {id?: number; name?: string};
+}
+
+export function groupProjectsByCategory<ProjectType extends CategorizedProjectI>(
     projects: ProjectType[]
 ): ProjectCategoryGroupI<ProjectType>[] {
     const groups = new Map<number | undefined, ProjectCategoryGroupI<ProjectType>>();

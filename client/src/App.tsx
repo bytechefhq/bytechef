@@ -28,6 +28,7 @@ import {
     executionsNavigationGroup,
     filterAutomationNavigation,
 } from '@/shared/navigation/automationNavigation';
+import {toRedesignedEmbeddedNavigation} from '@/shared/navigation/embeddedNavigation';
 import {resolveShellPlatformMode} from '@/shared/navigation/platformMode';
 import {isStandaloneRoute} from '@/shared/navigation/standaloneRoutes';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -235,7 +236,7 @@ function App() {
     if (platformMode === PlatformType.AUTOMATION) {
         navigation = filteredAutomationNavigation;
     } else if (platformMode === PlatformType.EMBEDDED) {
-        navigation = filteredEmbeddedNavigation;
+        navigation = toRedesignedEmbeddedNavigation(filteredEmbeddedNavigation, ff_7980);
     }
 
     const standaloneRoute = isStandaloneRoute(location.pathname);
