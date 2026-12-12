@@ -111,6 +111,16 @@ final class SubflowToolSupport {
         return null;
     }
 
+    static @Nullable String findCallerWorkflowId(ClusterElementContext context, String clusterElementName) {
+        ActionContext agentActionContext = resolveAgentActionContext(context, clusterElementName);
+
+        if (agentActionContext instanceof ActionContextAware actionContextAware) {
+            return actionContextAware.getWorkflowId();
+        }
+
+        return null;
+    }
+
     static @Nullable Object executeSynchronously(
         SubflowSyncExecutor subflowSyncExecutor, String workflowUuid, Map<String, ?> inputs,
         boolean editorEnvironment, @Nullable Long callerJobId) {
