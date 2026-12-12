@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ComponentDsl.authorization;
 import static com.bytechef.component.definition.ComponentDsl.connection;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.APP_SECRET;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.BUSINESS_ACCOUNT_ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.PHONE_NUMBER_ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.SYSTEM_USER_ACCESS_TOKEN;
 
@@ -37,7 +38,7 @@ import java.util.Map;
 public class WhatsAppConnection {
 
     public static final ModifiableConnectionDefinition CONNECTION_DEFINITION = connection()
-        .baseUri((connectionParameters, context) -> "https://graph.facebook.com/v17.0")
+        .baseUri((connectionParameters, context) -> "https://graph.facebook.com/v25.0")
         .authorizations(
             authorization(AuthorizationType.CUSTOM)
                 .title("WhatsApp Custom Authorization")
@@ -51,9 +52,16 @@ public class WhatsAppConnection {
                     string(APP_SECRET)
                         .label("App secret")
                         .description(
-                            "The Meta app's secret. When set, approval request messages use in-place Approve/Discard " +
-                                "reply buttons resolved through the webhook, and the webhook signature is verified " +
-                                "against this secret. Leave empty to deliver approval links to the hosted form.")
+                            "The Meta app's secret. The Message Received trigger needs it to verify that incoming " +
+                                "messages come from Meta. When set, approval request messages also use in-place " +
+                                "Approve/Discard reply buttons; leave empty to deliver approval links to the hosted " +
+                                "form.")
+                        .required(false),
+                    string(BUSINESS_ACCOUNT_ID)
+                        .label("WhatsApp Business Account ID")
+                        .description(
+                            "Needed to choose and list message templates, and to subscribe the Meta app to incoming " +
+                                "messages when a trigger is enabled.")
                         .required(false))
                 .apply((connectionParameters, context) -> ofHeaders(
                     Map.of(
