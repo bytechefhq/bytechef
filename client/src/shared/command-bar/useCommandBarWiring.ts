@@ -120,7 +120,9 @@ export function useCommandBarWiring({
 
             const command = collectCommands(useCommandSourceRegistry.getState().sources, currentContext).find(
                 (candidate): candidate is ActionCommandI =>
-                    candidate.shortcut !== undefined && matchesShortcut(event, candidate.shortcut, isMac)
+                    !candidate.children &&
+                    candidate.shortcut !== undefined &&
+                    matchesShortcut(event, candidate.shortcut, isMac)
             );
 
             if (!command) {
