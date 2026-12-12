@@ -25,7 +25,7 @@ const EMPTY_STATUS_FILTER_MESSAGES: Record<ConnectionStatusFilterType, string> =
     unused: 'Workflows use every one of these connections.',
 };
 
-interface ConnectionListBodyProps<ConnectionType extends Connection> {
+export interface ConnectionListBodyProps<ConnectionType extends Connection> {
     attentionCountByComponent: Map<string, number>;
     componentDisplays: Map<string, ComponentDisplayI>;
     connectionGroups: ConnectionGroupI<ConnectionType>[];

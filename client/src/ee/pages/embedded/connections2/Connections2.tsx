@@ -26,6 +26,7 @@ import LazyConnectionDialog, {
     preloadConnectionDialog,
 } from '@/pages/automation/connections2/components/LazyConnectionDialog';
 import {useConnectionList} from '@/pages/automation/connections2/hooks/useConnectionList';
+import {useNewConnectionDialog} from '@/pages/automation/connections2/hooks/useNewConnectionDialog';
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
@@ -33,16 +34,12 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {Link2Icon, PlusIcon} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo} from 'react';
 import {useSearchParams} from 'react-router-dom';
 
 import ConnectionRow from './components/ConnectionRow';
 
 export const Connections2 = () => {
-    const [newConnectionDialogOpen, setNewConnectionDialogOpen] = useState(false);
-
-    const newConnectionOpenerRef = useRef<HTMLElement | null>(null);
-
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const [searchParams, setSearchParams] = useSearchParams();
@@ -161,20 +158,17 @@ export const Connections2 = () => {
         [connectedUser]
     );
 
+    const {handleNewConnectionDialogClose, newConnectionDialogOpen, openNewConnectionDialog} = useNewConnectionDialog();
+
     const {
-        attentionCountByComponent,
-        componentDisplays,
-        connectionGroups,
         getConnectionOpenChoice,
         groupByApp,
-        handleClearListFilters,
-        handleColumnSortClick,
         handleConnectionOpenChange,
         handleGroupByAppChange,
         handleSearchTextChange,
         handleSortChange,
         handleStatusFilterChange,
-        listSearchText,
+        listBodyProps,
         preservedSearchParams,
         reconnectedConnectionIds,
         remainingTagsByConnectionId,
@@ -183,7 +177,6 @@ export const Connections2 = () => {
         sort,
         statusCounts,
         statusFilter,
-        visibleConnections,
     } = useConnectionList({componentDefinitions, connections: listConnections, tags});
 
     const listIsLoading =
@@ -237,27 +230,6 @@ export const Connections2 = () => {
         setSearchParams(
             selectedConnectedUserId !== undefined ? {connectedUserId: String(selectedConnectedUserId)} : {}
         );
-
-    const openNewConnectionDialog = (opener: HTMLElement) => {
-        newConnectionOpenerRef.current = opener;
-
-        setNewConnectionDialogOpen(true);
-    };
-
-    const handleNewConnectionDialogClose = () => {
-        setNewConnectionDialogOpen(false);
-
-        const opener = newConnectionOpenerRef.current;
-
-        const focusedElement = document.activeElement;
-
-        const focusWasLeftBehind =
-            !focusedElement || focusedElement === document.body || !!focusedElement.closest('[role="dialog"]');
-
-        if (opener?.isConnected && focusWasLeftBehind) {
-            opener.focus();
-        }
-    };
 
     const renderConnectionRow = (connection: Connection, nested = false) => (
         <ConnectionRow
@@ -400,19 +372,7 @@ export const Connections2 = () => {
                 {listIsLoading ? (
                     <ConnectionListSkeleton />
                 ) : showList && componentDefinitions ? (
-                    <ConnectionListBody
-                        attentionCountByComponent={attentionCountByComponent}
-                        componentDisplays={componentDisplays}
-                        connectionGroups={connectionGroups}
-                        groupByApp={groupByApp}
-                        listSearchText={listSearchText}
-                        onClearListFilters={handleClearListFilters}
-                        onColumnSortClick={handleColumnSortClick}
-                        renderConnectionRow={renderConnectionRow}
-                        sort={sort}
-                        statusFilter={statusFilter}
-                        visibleConnections={visibleConnections}
-                    />
+                    <ConnectionListBody {...listBodyProps} renderConnectionRow={renderConnectionRow} />
                 ) : hasSidebarFilter ? (
                     <EmptyFilterResult entityName="connections" entityTitle="Connections" />
                 ) : (

@@ -3,6 +3,7 @@ import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configurati
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 
+import {type ConnectionListBodyProps} from '../components/ConnectionListBody';
 import {buildConnectionGroups, getLatestComponentDisplays} from '../utils/connectionGroups';
 import {
     type ConnectionSortI,
@@ -279,6 +280,19 @@ export const useConnectionList = <ConnectionType extends Connection>({
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, []);
 
+    const listBodyProps: Omit<ConnectionListBodyProps<ConnectionType>, 'renderConnectionRow'> = {
+        attentionCountByComponent,
+        componentDisplays,
+        connectionGroups,
+        groupByApp,
+        listSearchText,
+        onClearListFilters: handleClearListFilters,
+        onColumnSortClick: handleColumnSortClick,
+        sort,
+        statusFilter,
+        visibleConnections,
+    };
+
     return {
         attentionCountByComponent,
         componentDisplays,
@@ -292,6 +306,7 @@ export const useConnectionList = <ConnectionType extends Connection>({
         handleSearchTextChange,
         handleSortChange,
         handleStatusFilterChange,
+        listBodyProps,
         listSearchText,
         preservedSearchParams,
         reconnectedConnectionIds,
