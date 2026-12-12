@@ -9,7 +9,11 @@ const renderSkeleton = (sidebarSections: string[]) =>
     render(
         <TooltipProvider>
             <MemoryRouter>
-                <ListPageSkeleton sidebarSections={sidebarSections} title="Projects" />
+                <ListPageSkeleton
+                    list={<div aria-busy="true" aria-label="Loading projects" role="status" />}
+                    sidebarSections={sidebarSections}
+                    title="Projects"
+                />
             </MemoryRouter>
         </TooltipProvider>
     );
@@ -25,10 +29,10 @@ describe('ListPageSkeleton', () => {
         expect(within(screen.getByLabelText('Tags')).getByTestId('left-sidebar-nav-skeleton')).toBeInTheDocument();
     });
 
-    it('shows the header and list placeholders instead of loading dots', () => {
+    it('shows the header placeholder above the list placeholder the page itself shows while loading', () => {
         renderSkeleton(['Tags']);
 
         expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
-        expect(screen.getByTestId('list-page-skeleton')).toBeInTheDocument();
+        expect(within(screen.getByTestId('list-page-skeleton')).getByLabelText('Loading projects')).toBeInTheDocument();
     });
 });

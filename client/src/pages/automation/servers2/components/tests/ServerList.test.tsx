@@ -2,7 +2,8 @@ import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {describe, expect, it, vi} from 'vitest';
 
 import {type ServerListEntryI} from '../../utils/serverStatus';
-import ServerList, {ServerListSkeleton} from '../ServerList';
+import ServerList from '../ServerList';
+import ServerListSkeleton from '../ServerListSkeleton';
 
 const renderList = (overrides: Partial<Parameters<typeof ServerList>[0]> = {}) => {
     const onClearListFilters = vi.fn();

@@ -47,4 +47,33 @@ describe('ListToolbar', () => {
         expect(screen.getByRole('menuitemradio', {name: /Enabled/})).toBeInTheDocument();
         expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
     });
+
+    it('offers only sorting when the list has nothing to filter by', async () => {
+        render(
+            <ListToolbar<'all', SortKeyType>
+                counts={{all: 2}}
+                defaultSortDirections={{name: 'asc'}}
+                filterLabels={{all: 'All'}}
+                filters={['all']}
+                onFilterChange={vi.fn()}
+                onSearchTextChange={vi.fn()}
+                onSortChange={vi.fn()}
+                searchInputRef={{current: null}}
+                searchLabel="Search tables"
+                searchPlaceholder="Search tables"
+                searchText=""
+                sort={{direction: 'asc', key: 'name'}}
+                sortDirectionLabel={(key, direction) => (direction === 'asc' ? 'A to Z' : 'Z to A')}
+                sortKeyLabels={{name: 'Name'}}
+                sortKeys={['name']}
+                statusFilter="all"
+            />
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Sort by Name, A to Z'}));
+
+        expect(screen.queryByText('Status')).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitemradio', {name: /All/})).not.toBeInTheDocument();
+        expect(screen.getByRole('menuitemradio', {name: 'Name'})).toBeInTheDocument();
+    });
 });

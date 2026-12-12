@@ -8,7 +8,8 @@ import A2aServersLeftSidebarNav from '@/pages/automation/a2a-servers/components/
 import useA2aServers, {A2aServersFilterType} from '@/pages/automation/a2a-servers/hooks/useA2aServers';
 import {A2A_SERVERS_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
-import ServerList, {ServerListSkeleton} from '@/pages/automation/servers2/components/ServerList';
+import ServerList from '@/pages/automation/servers2/components/ServerList';
+import ServerListSkeleton from '@/pages/automation/servers2/components/ServerListSkeleton';
 import ServerListToolbar from '@/pages/automation/servers2/components/ServerListToolbar';
 import useServerList from '@/pages/automation/servers2/hooks/useServerList';
 import {

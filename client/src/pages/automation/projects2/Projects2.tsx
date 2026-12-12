@@ -2,7 +2,6 @@ import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
-import {Skeleton} from '@/components/ui/skeleton';
 import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import loadProject from '@/pages/automation/project/loadProject';
@@ -11,7 +10,7 @@ import ProjectWorkflowList from '@/pages/automation/projects/components/project-
 import {FIRST_RUN_JOURNEY, useNewProjectActions} from '@/pages/automation/projects/components/useNewProjectActions';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
-import ListToolbar, {LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
+import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/components/list2/listSort';
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
@@ -28,14 +27,15 @@ import {ProjectKeys, useGetWorkspaceProjectsQuery} from '@/shared/queries/automa
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, FilterXIcon, FolderIcon} from 'lucide-react';
+import {FilterXIcon, FolderIcon} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import ProjectDeploymentRows from './components/ProjectDeploymentRows';
+import ProjectListSkeleton, {ProjectListColumnHeader} from './components/ProjectListSkeleton';
 import ProjectRow from './components/ProjectRow';
-import {PROJECT_ROW_AREA_CLASS_NAMES, PROJECT_ROW_GRID_CLASS_NAME} from './components/projectRowGrid';
+import {PROJECT_ROW_GRID_CLASS_NAME} from './components/projectRowGrid';
 import {
     DEFAULT_PROJECT_SORT,
     DEFAULT_PROJECT_SORT_DIRECTIONS,
@@ -52,8 +52,6 @@ import {
     matchesProjectStatusFilter,
     sortProjects,
 } from './utils/projectStatus';
-
-const SKELETON_ROW_COUNT = 8;
 
 const EMPTY_STATUS_FILTER_MESSAGES: Record<ProjectStatusFilterType, string> = {
     all: 'No projects to show.',
@@ -422,12 +420,7 @@ const Projects2 = () => {
                 {listIsLoading ? (
                     <ProjectListSkeleton />
                 ) : showList ? (
-                    <div
-                        className={twMerge(
-                            LIST_CONTAINER_CLASS_NAME,
-                            'flex w-full flex-col gap-3 self-start px-4 pt-1 pb-6 3xl:mx-auto 3xl:w-4/5'
-                        )}
-                    >
+                    <div className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME)}>
                         <style>{LIST_VIEW_TRANSITION_CSS}</style>
 
                         <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
@@ -529,134 +522,5 @@ const Projects2 = () => {
         </LayoutContainer>
     );
 };
-
-interface ProjectListColumnHeaderProps {
-    onColumnSortClick?: (key: ProjectSortKeyType) => void;
-    sort?: ListSortI<ProjectSortKeyType>;
-}
-
-const COLUMN_HEADER_TEXT_CLASS_NAME =
-    'inline-flex h-5 items-center text-xs font-medium tracking-wide text-content-neutral-secondary uppercase';
-
-const ProjectListColumnHeader = ({onColumnSortClick, sort}: ProjectListColumnHeaderProps) => {
-    const renderSortableColumn = (key: ProjectSortKeyType) => {
-        const label = PROJECT_SORT_KEY_LABELS[key];
-
-        if (!onColumnSortClick || !sort) {
-            return <span className={COLUMN_HEADER_TEXT_CLASS_NAME}>{label}</span>;
-        }
-
-        const isActive = sort.key === key;
-
-        const nextDirection = isActive
-            ? sort.direction === 'asc'
-                ? 'desc'
-                : 'asc'
-            : DEFAULT_PROJECT_SORT_DIRECTIONS[key];
-
-        let directionIcon = (
-            <ArrowUpDownIcon
-                aria-hidden="true"
-                className="size-3 opacity-0 transition-opacity group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100"
-            />
-        );
-
-        if (isActive) {
-            directionIcon =
-                sort.direction === 'asc' ? (
-                    <ArrowUpIcon aria-hidden="true" className="size-3" />
-                ) : (
-                    <ArrowDownIcon aria-hidden="true" className="size-3" />
-                );
-        }
-
-        return (
-            <button
-                aria-label={`${label}: sort ${getProjectSortDirectionLabel(key, nextDirection).toLowerCase()}`}
-                aria-pressed={isActive}
-                className={twMerge(
-                    COLUMN_HEADER_TEXT_CLASS_NAME,
-                    'group/sort -mx-1.5 gap-1 rounded px-1.5 transition-colors hover:bg-surface-neutral-primary-hover hover:text-content-neutral-primary focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none',
-                    isActive && 'text-content-brand-primary hover:text-content-brand-primary'
-                )}
-                onClick={() => onColumnSortClick(key)}
-                title={`Sort ${getProjectSortDirectionLabel(key, nextDirection).toLowerCase()}`}
-                type="button"
-            >
-                {label}
-
-                {directionIcon}
-            </button>
-        );
-    };
-
-    const dateKey: ProjectSortKeyType = sort?.key === 'published' ? 'published' : 'modified';
-
-    return (
-        <div
-            className={twMerge(
-                PROJECT_ROW_GRID_CLASS_NAME,
-                'hidden h-9 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary @4xl/list2:grid'
-            )}
-        >
-            <span className={PROJECT_ROW_AREA_CLASS_NAMES.expand} />
-
-            <span className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.name, 'flex items-center')}>
-                {renderSortableColumn('name')}
-            </span>
-
-            <span className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.counts, COLUMN_HEADER_TEXT_CLASS_NAME)}>
-                Contents
-            </span>
-
-            <span className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.tags, COLUMN_HEADER_TEXT_CLASS_NAME)}>Tags</span>
-
-            <span className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.status, COLUMN_HEADER_TEXT_CLASS_NAME)}>Status</span>
-
-            <span className={PROJECT_ROW_AREA_CLASS_NAMES.date}>{renderSortableColumn(dateKey)}</span>
-
-            <span className={PROJECT_ROW_AREA_CLASS_NAMES.menu} />
-        </div>
-    );
-};
-
-const ProjectListSkeleton = () => (
-    <div
-        aria-busy="true"
-        aria-label="Loading projects"
-        className={twMerge(
-            LIST_CONTAINER_CLASS_NAME,
-            'flex w-full flex-col gap-3 self-start px-4 3xl:mx-auto 3xl:w-4/5'
-        )}
-    >
-        <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
-            <ProjectListColumnHeader />
-
-            {Array.from({length: SKELETON_ROW_COUNT}, (_, index) => (
-                <div
-                    className={twMerge(
-                        PROJECT_ROW_GRID_CLASS_NAME,
-                        'min-h-12 border-b border-stroke-neutral-secondary py-2 last:border-b-0 @4xl/list2:py-0'
-                    )}
-                    key={index}
-                >
-                    <Skeleton className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.expand, 'size-5')} />
-
-                    <Skeleton className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.name, 'h-4 w-40')} />
-
-                    <Skeleton className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.counts, 'h-4 w-28')} />
-
-                    <Skeleton className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.tags, 'h-5 w-12 rounded-full')} />
-
-                    <Skeleton className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.status, 'h-5 w-24')} />
-
-                    <Skeleton className={twMerge(PROJECT_ROW_AREA_CLASS_NAMES.date, 'h-4 w-20')} />
-
-                    <span className={PROJECT_ROW_AREA_CLASS_NAMES.menu} />
-                </div>
-            ))}
-        </div>
-    </div>
-);
 
 export default Projects2;

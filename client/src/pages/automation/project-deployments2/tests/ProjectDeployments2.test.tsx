@@ -152,6 +152,24 @@ describe('ProjectDeployments2', () => {
         expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
     });
 
+    it('places the list placeholder exactly where the loaded list goes', () => {
+        hoisted.projectsIsLoading = true;
+
+        const {unmount} = render(<PageUnderTest />);
+
+        const placeholderClassName = screen.getByLabelText('Loading deployments').className;
+
+        unmount();
+
+        hoisted.projectsIsLoading = false;
+
+        render(<PageUnderTest />);
+
+        const listBody = screen.getAllByRole('list')[0].closest('[class*="3xl:w-4/5"]');
+
+        expect(listBody?.className).toBe(placeholderClassName);
+    });
+
     it('shows placeholder rows in the sidebar while its projects are still loading', () => {
         hoisted.projectsIsLoading = true;
 

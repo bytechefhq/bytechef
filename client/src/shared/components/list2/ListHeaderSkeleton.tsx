@@ -5,7 +5,15 @@ const ListHeaderSkeleton = () => (
     <Header
         centerTitle
         position="main"
-        right={<Skeleton className="h-9 w-36 rounded-md" />}
+        right={
+            <div className="flex items-center gap-2">
+                <Skeleton className="h-9 w-16 rounded-md" />
+
+                <Skeleton className="size-9 rounded-md" />
+
+                <Skeleton className="h-9 w-32 rounded-md" />
+            </div>
+        }
         title={
             <div
                 aria-busy="true"

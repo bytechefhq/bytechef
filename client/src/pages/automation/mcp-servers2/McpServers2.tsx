@@ -9,7 +9,8 @@ import McpServersLeftSidebarNav from '@/pages/automation/mcp-servers/components/
 import useMcpServerList from '@/pages/automation/mcp-servers/components/mcp-server-list/hooks/useMcpServerList';
 import useMcpServers from '@/pages/automation/mcp-servers/hooks/useMcpServers';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
-import ServerList, {ServerListSkeleton} from '@/pages/automation/servers2/components/ServerList';
+import ServerList from '@/pages/automation/servers2/components/ServerList';
+import ServerListSkeleton from '@/pages/automation/servers2/components/ServerListSkeleton';
 import ServerListToolbar from '@/pages/automation/servers2/components/ServerListToolbar';
 import useServerList from '@/pages/automation/servers2/hooks/useServerList';
 import {

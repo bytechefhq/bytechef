@@ -181,6 +181,7 @@ const ProjectRow = ({
 
                             {publishState === 'published' && (
                                 <Badge
+                                    className="border-transparent"
                                     label={`V${publishedVersion} Published`}
                                     styleType="success-outline"
                                     weight="semibold"
@@ -190,7 +191,7 @@ const ProjectRow = ({
                             {publishState === 'unpublishedChanges' && (
                                 <Badge
                                     label={`V${publishedVersion} · Unpublished changes`}
-                                    styleType="warning-outline"
+                                    styleType="warning-filled"
                                     weight="semibold"
                                 />
                             )}
