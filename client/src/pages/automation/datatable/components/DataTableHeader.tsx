@@ -6,6 +6,7 @@ import {Trash2} from 'lucide-react';
 
 import useDataTableActionsMenu from '../hooks/useDataTableActionsMenu';
 import useDataTableHeader from '../hooks/useDataTableHeader';
+import useDataTablesListPath from '../hooks/useDataTablesListPath';
 import {useCurrentDataTableStore} from '../stores/useCurrentDataTableStore';
 import DataTableActionsMenu from './DataTableActionsMenu';
 
@@ -16,6 +17,8 @@ const DataTableHeader = () => {
 
     const {handleExportCsv, handleOpenDeleteDialog, handleOpenImportCsvDialog, handleOpenRenameDialog} =
         useDataTableActionsMenu();
+
+    const listPath = useDataTablesListPath();
 
     return (
         <Header
@@ -40,7 +43,7 @@ const DataTableHeader = () => {
             title={
                 <Breadcrumb className="min-w-0">
                     <BreadcrumbList className="flex-nowrap">
-                        <ListPageBreadcrumbItem label="Data Tables" to="/automation/datatables" />
+                        <ListPageBreadcrumbItem label="Data Tables" to={listPath} />
 
                         <BreadcrumbItem className="min-w-0 text-content-neutral-primary">
                             <h1 className="truncate font-semibold">{dataTable?.baseName}</h1>

@@ -21,6 +21,7 @@ import ImportDataTableCsvDialog from './components/ImportDataTableCsvDialog';
 import RenameDataTableColumnDialog from './components/RenameDataTableColumnDialog';
 import RenameDataTableDialog from './components/RenameDataTableDialog';
 import {useDataTable} from './hooks/useDataTable';
+import useDataTablesListPath from './hooks/useDataTablesListPath';
 import {useSelectedRowsStore} from './stores/useSelectedRowsStore';
 
 const DataTable = () => {
@@ -28,6 +29,7 @@ const DataTable = () => {
     const {selectedRows} = useSelectedRowsStore();
 
     const navigate = useNavigate();
+    const listPath = useDataTablesListPath();
 
     const {
         gridColumns,
@@ -45,7 +47,7 @@ const DataTable = () => {
         tablesLoading,
     } = useDataTable({tableId: id});
 
-    useOnEnvironmentChange(() => void navigate('/automation/datatables', {replace: true}));
+    useOnEnvironmentChange(() => void navigate(listPath, {replace: true}));
 
     return (
         <LayoutContainer

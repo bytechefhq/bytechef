@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => {
                 {baseName: 'Gamma', id: 'table-3'},
             ],
             environmentId: 2,
+            listPath: '/automation/datatables',
             pathname: '/automation/datatables/table-1',
             tableIdToDelete: null as string | null,
             tableNameToDelete: '',
@@ -69,6 +70,10 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     };
 });
 
+vi.mock('../useDataTablesListPath', () => ({
+    default: () => hoisted.storeState.listPath,
+}));
+
 vi.mock('react-router-dom', () => ({
     useLocation: () => ({pathname: hoisted.storeState.pathname}),
     useNavigate: () => hoisted.mockNavigate,
@@ -86,6 +91,7 @@ vi.mock('../../stores/useDeleteDataTableAlertDialogStore', () => ({
 beforeEach(() => {
     hoisted.storeState.tableIdToDelete = null;
     hoisted.storeState.tableNameToDelete = '';
+    hoisted.storeState.listPath = '/automation/datatables';
     hoisted.storeState.pathname = '/automation/datatables/table-1';
     hoisted.storeState.dataTables = [
         {baseName: 'Alpha', id: 'table-1'},
@@ -267,6 +273,35 @@ describe('useDeleteDataTableAlertDialog', () => {
             });
 
             expect(hoisted.mockNavigate).toHaveBeenCalledWith('/automation/datatables');
+        });
+
+        it('should stay on the redesigned list after deletion from it', () => {
+            hoisted.storeState.listPath = '/automation/datatables2';
+            hoisted.storeState.pathname = '/automation/datatables2';
+            hoisted.storeState.tableIdToDelete = 'table-1';
+
+            const {result} = renderHook(() => useDeleteDataTableAlertDialog());
+
+            act(() => {
+                result.current.handleDelete();
+            });
+
+            expect(hoisted.mockNavigate).toHaveBeenCalledWith('/automation/datatables2');
+            expect(hoisted.mockNavigate).not.toHaveBeenCalledWith('/automation/datatables/table-2');
+        });
+
+        it('should return to the redesigned list when deleting the last table from detail page', () => {
+            hoisted.storeState.listPath = '/automation/datatables2';
+            hoisted.storeState.pathname = '/automation/datatables/table-3';
+            hoisted.storeState.tableIdToDelete = 'table-3';
+
+            const {result} = renderHook(() => useDeleteDataTableAlertDialog());
+
+            act(() => {
+                result.current.handleDelete();
+            });
+
+            expect(hoisted.mockNavigate).toHaveBeenCalledWith('/automation/datatables2');
         });
 
         it('should invalidate queries and clear dialog on success', () => {
