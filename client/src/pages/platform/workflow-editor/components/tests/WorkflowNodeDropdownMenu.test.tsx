@@ -184,7 +184,9 @@ describe('WorkflowNodeDropdownMenu', () => {
 
         await openMenu();
 
-        expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([
+        const menuItems = screen.getAllByRole('menuitem');
+
+        expect(menuItems.map((menuItem) => menuItem.textContent)).toEqual([
             'CutCtrl+X',
             'Replace',
             'CopyCtrl+C',
@@ -195,6 +197,8 @@ describe('WorkflowNodeDropdownMenu', () => {
             'Info',
             'DeleteDelete',
         ]);
+        expect(screen.getByRole('menuitem', {name: 'Cut'})).toBe(menuItems[0]);
+        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBe(menuItems[8]);
     });
 
     it('should keep the key of Paste After outside the part that a long node name shortens', async () => {
