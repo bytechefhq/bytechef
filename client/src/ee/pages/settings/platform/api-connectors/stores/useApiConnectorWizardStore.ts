@@ -15,6 +15,7 @@ const initialState = {
     documentationUrl: undefined,
     endpoints: [],
     error: undefined,
+    failedJobId: null as string | null,
     icon: undefined,
     isProcessing: false,
     jobId: null as string | null,
@@ -97,6 +98,10 @@ export const useApiConnectorWizardStore = create<ApiConnectorWizardStoreType>()(
 
             setError: (error?: string) => {
                 set({error});
+            },
+
+            setFailedJobId: (failedJobId: string | null) => {
+                set({failedJobId});
             },
 
             setIcon: (icon: string) => {

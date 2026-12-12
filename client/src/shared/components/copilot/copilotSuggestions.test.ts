@@ -95,8 +95,9 @@ describe('getCopilotSuggestions', () => {
         expect(prompts(Source.DATA_TABLE)).toContain('Describe the columns of this table.');
     });
 
-    it('offers suggestions on the API collection and component rule pages', () => {
+    it('offers suggestions on the API collection, API connector and component rule pages', () => {
         expect(prompts(Source.API_COLLECTION)).toContain('List my API collections and their context paths.');
+        expect(prompts(Source.API_CONNECTOR)).toContain('Create an API connector from a documentation URL.');
         expect(prompts(Source.COMPONENT_RULE)).toContain('When should a rule run in the AFTER phase?');
     });
 

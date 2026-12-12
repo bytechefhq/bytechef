@@ -36,6 +36,7 @@ export enum Source {
     PROJECT = 'PROJECT',
     PROJECT_DEPLOYMENT = 'PROJECT_DEPLOYMENT',
     API_COLLECTION = 'API_COLLECTION',
+    API_CONNECTOR = 'API_CONNECTOR',
     ASSET_FILE = 'ASSET_FILE',
     COMPONENT_RULE = 'COMPONENT_RULE',
 }
@@ -50,6 +51,11 @@ export const isConnectedUserSource = (source: Source | undefined) => source === 
 
 export interface AiAgentCopilotParametersI {
     aiAgentId?: string;
+}
+
+export interface ApiConnectorCopilotParametersI {
+    apiConnectorId?: string;
+    generationJobId?: string;
 }
 
 export interface McpServerCopilotParametersI {
@@ -117,6 +123,7 @@ export interface WorkflowNodeCopilotParametersI {
 export type CopilotContextParametersType =
     | Record<string, never>
     | AiAgentCopilotParametersI
+    | ApiConnectorCopilotParametersI
     | McpServerCopilotParametersI
     | ScriptCodeEditorCopilotParametersI
     | CodeWorkflowCopilotParametersI

@@ -419,6 +419,7 @@ describe('useApiConnectorAiPage', () => {
             rerender();
 
             expect(useApiConnectorWizardStore.getState().error).toBe('Docs unreachable');
+            expect(useApiConnectorWizardStore.getState().failedJobId).toBe('job-1');
             expect(useApiConnectorWizardStore.getState().isProcessing).toBe(false);
             expect(useApiConnectorWizardStore.getState().jobId).toBeNull();
         });
