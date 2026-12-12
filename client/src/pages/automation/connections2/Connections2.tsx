@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
+import {useNewConnectionDialog} from '@/pages/automation/connections2/hooks/useNewConnectionDialog';
 import {CONNECTIONS_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -21,7 +22,7 @@ import {
 } from '@/shared/queries/automation/connections.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {Link2Icon, PlusIcon} from 'lucide-react';
-import {useMemo, useRef, useState} from 'react';
+import {useMemo} from 'react';
 import {useSearchParams} from 'react-router-dom';
 
 import ConnectionListBody from './components/ConnectionListBody';
@@ -33,11 +34,8 @@ import {useConnectionList} from './hooks/useConnectionList';
 import {useOpenByDefaultConnections} from './hooks/useOpenByDefaultConnections';
 
 export const Connections2 = () => {
-    const [newConnectionDialogOpen, setNewConnectionDialogOpen] = useState(false);
-
     // The button that opened the new connection dialog. The dialog has no trigger of its own here (it loads on first
     // use), so nothing would return focus to the button when it closes.
-    const newConnectionOpenerRef = useRef<HTMLElement | null>(null);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -85,20 +83,17 @@ export const Connections2 = () => {
 
     const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetConnectionTagsQuery();
 
+    const {handleNewConnectionDialogClose, newConnectionDialogOpen, openNewConnectionDialog} = useNewConnectionDialog();
+
     const {
-        attentionCountByComponent,
-        componentDisplays,
-        connectionGroups,
         getConnectionOpenChoice,
         groupByApp,
-        handleClearListFilters,
-        handleColumnSortClick,
         handleConnectionOpenChange,
         handleGroupByAppChange,
         handleSearchTextChange,
         handleSortChange,
         handleStatusFilterChange,
-        listSearchText,
+        listBodyProps,
         preservedSearchParams,
         reconnectedConnectionIds,
         remainingTagsByConnectionId,
@@ -107,7 +102,6 @@ export const Connections2 = () => {
         sort,
         statusCounts,
         statusFilter,
-        visibleConnections,
     } = useConnectionList({componentDefinitions, connections, tags});
 
     const listIsLoading = componentsLoading || connectionsIsLoading || tagsIsLoading;
@@ -141,30 +135,6 @@ export const Connections2 = () => {
 
         return 'All connections';
     }, [componentDefinitions, componentName, tagId, tags]);
-
-    const openNewConnectionDialog = (opener: HTMLElement) => {
-        newConnectionOpenerRef.current = opener;
-
-        setNewConnectionDialogOpen(true);
-    };
-
-    const handleNewConnectionDialogClose = () => {
-        setNewConnectionDialogOpen(false);
-
-        const opener = newConnectionOpenerRef.current;
-
-        const focusedElement = document.activeElement;
-
-        // The dialog reports its close 300ms after it starts closing. By then the user may have moved on (pressed "/"
-        // to search, say), so focus returns to the opener only if it was left nowhere or is still in the closing
-        // dialog. The opener is gone when creating the first connection swapped the empty state for the list.
-        const focusWasLeftBehind =
-            !focusedElement || focusedElement === document.body || !!focusedElement.closest('[role="dialog"]');
-
-        if (opener?.isConnected && focusWasLeftBehind) {
-            opener.focus();
-        }
-    };
 
     const renderConnectionRow = (connection: Connection, nested = false) => (
         <ConnectionRow
@@ -274,19 +244,7 @@ export const Connections2 = () => {
                 {listIsLoading || !firstListReady ? (
                     <ConnectionListSkeleton />
                 ) : showList && componentDefinitions ? (
-                    <ConnectionListBody
-                        attentionCountByComponent={attentionCountByComponent}
-                        componentDisplays={componentDisplays}
-                        connectionGroups={connectionGroups}
-                        groupByApp={groupByApp}
-                        listSearchText={listSearchText}
-                        onClearListFilters={handleClearListFilters}
-                        onColumnSortClick={handleColumnSortClick}
-                        renderConnectionRow={renderConnectionRow}
-                        sort={sort}
-                        statusFilter={statusFilter}
-                        visibleConnections={visibleConnections}
-                    />
+                    <ConnectionListBody {...listBodyProps} renderConnectionRow={renderConnectionRow} />
                 ) : hasSidebarFilter ? (
                     <EmptyFilterResult entityName="connections" entityTitle="Connections" />
                 ) : (
