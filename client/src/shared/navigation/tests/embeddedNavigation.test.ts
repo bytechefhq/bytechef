@@ -5,14 +5,16 @@ import {describe, expect, it} from 'vitest';
 const NAVIGATION = [
     {href: '/embedded/integrations', icon: SquareIcon, name: 'Integrations'},
     {href: '/embedded/configurations', icon: SquareIcon, name: 'Configurations'},
+    {href: '/embedded/mcp-servers', icon: SquareIcon, name: 'MCP Servers'},
     {href: '/embedded/app-events', icon: ZapIcon, name: 'App Events'},
 ];
 
 describe('toRedesignedEmbeddedNavigation', () => {
-    it('opens the redesigned Integrations and Configurations pages when the redesigned lists are on', () => {
+    it('opens the redesigned Integrations, Configurations and MCP Servers pages when the redesigned lists are on', () => {
         expect(toRedesignedEmbeddedNavigation(NAVIGATION, true).map((navItem) => navItem.href)).toEqual([
             '/embedded/integrations2',
             '/embedded/configurations2',
+            '/embedded/mcp-servers2',
             '/embedded/app-events',
         ]);
     });
