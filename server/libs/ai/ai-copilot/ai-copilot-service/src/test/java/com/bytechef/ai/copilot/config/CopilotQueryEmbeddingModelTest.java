@@ -19,14 +19,19 @@ package com.bytechef.ai.copilot.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.provider.dto.AiProviderUserCredentialsDTO;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +57,8 @@ class CopilotQueryEmbeddingModelTest {
     void testEmbedsWithTheOpenAiKeyOfTheCurrentEnvironment() {
         EnvironmentContext.set(Environment.DEVELOPMENT);
 
-        when(aiProviderFacade.getApiKey(OPEN_AI_KEY, Environment.DEVELOPMENT.ordinal())).thenReturn("user-key");
+        when(aiProviderFacade.fetchUserCredentials(OPEN_AI_KEY, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(userCredentials("user-key"));
 
         float[] embedding = queryEmbeddingModel().embed(new Document("ByteChef"));
 
@@ -64,8 +70,8 @@ class CopilotQueryEmbeddingModelTest {
     void testReusesTheModelUntilTheKeyChanges() {
         EnvironmentContext.set(Environment.DEVELOPMENT);
 
-        when(aiProviderFacade.getApiKey(OPEN_AI_KEY, Environment.DEVELOPMENT.ordinal()))
-            .thenReturn("first-key", "first-key", "second-key");
+        when(aiProviderFacade.fetchUserCredentials(OPEN_AI_KEY, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(userCredentials("first-key"), userCredentials("first-key"), userCredentials("second-key"));
 
         CopilotQueryEmbeddingModel queryEmbeddingModel = queryEmbeddingModel();
 
@@ -80,7 +86,8 @@ class CopilotQueryEmbeddingModelTest {
     void testFailsWithAProviderHintWhenTheUserHasNoKey() {
         EnvironmentContext.set(Environment.STAGING);
 
-        when(aiProviderFacade.getApiKey(OPEN_AI_KEY, Environment.STAGING.ordinal())).thenReturn("");
+        when(aiProviderFacade.fetchUserCredentials(OPEN_AI_KEY, Environment.STAGING.ordinal()))
+            .thenReturn(Optional.empty());
 
         CopilotQueryEmbeddingModel queryEmbeddingModel = queryEmbeddingModel();
 
@@ -88,6 +95,7 @@ class CopilotQueryEmbeddingModelTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("AI Providers")
             .hasMessageContaining("STAGING");
+        verify(aiProviderFacade, never()).getApiKey(any(), anyInt());
 
         assertThat(createdForApiKeys).isEmpty();
     }
@@ -98,20 +106,15 @@ class CopilotQueryEmbeddingModelTest {
         assertThat(createdForApiKeys).isEmpty();
     }
 
-    @Test
-    void testHasApiKeyIgnoresBlankKeys() {
-        when(aiProviderFacade.getApiKey(OPEN_AI_KEY, 0)).thenReturn(" ");
-        when(aiProviderFacade.getApiKey(OPEN_AI_KEY, 1)).thenReturn("user-key");
-
-        assertThat(CopilotQueryEmbeddingModel.hasApiKey(aiProviderFacade, 0)).isFalse();
-        assertThat(CopilotQueryEmbeddingModel.hasApiKey(aiProviderFacade, 1)).isTrue();
+    private static Optional<AiProviderUserCredentialsDTO> userCredentials(String apiKey) {
+        return Optional.of(new AiProviderUserCredentialsDTO(apiKey, null));
     }
 
     private CopilotQueryEmbeddingModel queryEmbeddingModel() {
         return new CopilotQueryEmbeddingModel(
-            aiProviderFacade,
-            apiKey -> {
-                createdForApiKeys.add(apiKey);
+            aiProviderFacade, Provider.OPEN_AI,
+            userCredentials -> {
+                createdForApiKeys.add(userCredentials.apiKey());
 
                 EmbeddingModel embeddingModel = mock(EmbeddingModel.class);
 
