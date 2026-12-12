@@ -1,3 +1,7 @@
+import {Dialog, DialogContent, DialogTitle} from '@/components/Dialog';
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
+import {Sheet, SheetContent, SheetTitle} from '@/components/ui/sheet';
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import {type ActionCommandI, type CommandContextI} from '@/shared/command-bar/types';
 import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
@@ -5,7 +9,7 @@ import {useCommandBarWiring} from '@/shared/command-bar/useCommandBarWiring';
 import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
 import * as commandSourceRegistry from '@/shared/command-bar/useCommandSourceRegistry';
 import {type NavigationType} from '@/shared/navigation/automationNavigation';
-import {act, fireEvent, renderHook} from '@testing-library/react';
+import {act, fireEvent, render, renderHook} from '@testing-library/react';
 import {FolderIcon, PlugIcon} from 'lucide-react';
 import {type ReactNode} from 'react';
 import {MemoryRouter, useNavigate} from 'react-router-dom';
@@ -331,6 +335,134 @@ describe('useCommandBarWiring shortcuts', () => {
         pressKey({ctrlKey: true, isComposing: true, key: 'z'});
 
         expect(run).not.toHaveBeenCalled();
+    });
+
+    it.each(['dialog', 'alertdialog', 'menu', 'listbox'])(
+        'ignores shortcuts with focus on the body until an open %s closes',
+        (role) => {
+            const run = vi.fn();
+
+            registerShortcutCommand(run, ['mod+z', 'delete']);
+
+            renderWiring('/automation/projects');
+
+            const surface = document.createElement('div');
+
+            surface.setAttribute('data-state', 'open');
+            surface.setAttribute('role', role);
+
+            document.body.appendChild(surface);
+
+            expect(document.activeElement).toBe(document.body);
+
+            const ignoredEvent = pressKey({ctrlKey: true, key: 'z'}, document.body);
+
+            pressKey({key: 'Delete'}, document.body);
+
+            expect(ignoredEvent.defaultPrevented).toBe(false);
+            expect(run).not.toHaveBeenCalled();
+
+            surface.setAttribute('data-state', 'closed');
+
+            pressKey({ctrlKey: true, key: 'z'}, document.body);
+
+            expect(run).toHaveBeenCalledTimes(1);
+
+            surface.setAttribute('data-state', 'open');
+
+            pressKey({ctrlKey: true, key: 'z'}, document.body);
+
+            expect(run).toHaveBeenCalledTimes(1);
+
+            surface.remove();
+
+            pressKey({ctrlKey: true, key: 'z'}, document.body);
+
+            expect(run).toHaveBeenCalledTimes(2);
+        }
+    );
+
+    it('keeps shortcuts working next to a list that is always visible', () => {
+        const run = vi.fn();
+
+        registerShortcutCommand(run, ['mod+z']);
+
+        renderWiring('/automation/projects');
+
+        document.body.innerHTML = '<div role="listbox"></div>';
+
+        pressKey({ctrlKey: true, key: 'z'}, document.body);
+
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        [
+            'sheet',
+            <Sheet key="sheet" open>
+                <SheetContent>
+                    <SheetTitle>Execution</SheetTitle>
+                </SheetContent>
+            </Sheet>,
+        ],
+        [
+            'dialog',
+            <Dialog key="dialog" open>
+                <DialogContent>
+                    <DialogTitle>Cluster elements</DialogTitle>
+                </DialogContent>
+            </Dialog>,
+        ],
+        [
+            'popover',
+            <Popover key="popover" open>
+                <PopoverTrigger>Add node</PopoverTrigger>
+
+                <PopoverContent>Components</PopoverContent>
+            </Popover>,
+        ],
+        [
+            'dropdown menu',
+            <DropdownMenu key="dropdown-menu" modal={false} open>
+                <DropdownMenuTrigger>Node menu</DropdownMenuTrigger>
+
+                <DropdownMenuContent>
+                    <DropdownMenuItem>Copy</DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>,
+        ],
+    ])('ignores shortcuts while a %s of the component library is open', (_surfaceName, surfaceElement) => {
+        const run = vi.fn();
+
+        registerShortcutCommand(run, ['mod+z']);
+
+        renderWiring('/automation/projects');
+
+        const {unmount} = render(surfaceElement);
+
+        act(() => (document.activeElement as HTMLElement).blur());
+
+        expect(document.activeElement).toBe(document.body);
+
+        pressKey({ctrlKey: true, key: 'z'}, document.body);
+
+        expect(run).not.toHaveBeenCalled();
+
+        unmount();
+
+        pressKey({ctrlKey: true, key: 'z'}, document.body);
+
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the palette on mod+k while a dialog is open', () => {
+        renderWiring('/automation/projects');
+
+        document.body.innerHTML = '<div data-state="open" role="dialog"></div>';
+
+        pressKey({key: 'k', metaKey: true}, document.body);
+
+        expect(useCommandBarStore.getState().open).toBe(true);
     });
 
     it('does not collect commands for keys no shortcut uses', () => {

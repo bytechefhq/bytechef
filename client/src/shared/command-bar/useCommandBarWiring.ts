@@ -12,7 +12,12 @@ import {collectCommands, useCommandSourceRegistry} from '@/shared/command-bar/us
 import {useRegisterNavigationCommands} from '@/shared/command-bar/useRegisterNavigationCommands';
 import {type NavigationType} from '@/shared/navigation/automationNavigation';
 import {resolvePlatformMode} from '@/shared/navigation/platformMode';
-import {isCanvasFocus, isInsideLayeredSurface, isTextEntryElement} from '@/shared/util/keyboardFocusGuards';
+import {
+    isCanvasFocus,
+    isInsideLayeredSurface,
+    isLayeredSurfaceOpen,
+    isTextEntryElement,
+} from '@/shared/util/keyboardFocusGuards';
 import {useEffect, useMemo, useRef} from 'react';
 import {type NavigateFunction, useLocation, useNavigate} from 'react-router-dom';
 
@@ -109,6 +114,10 @@ export function useCommandBarWiring({
             }
 
             if (CANVAS_ONLY_CHORDS.has(chord) && !isCanvasFocus(activeElement)) {
+                return;
+            }
+
+            if (isLayeredSurfaceOpen()) {
                 return;
             }
 
