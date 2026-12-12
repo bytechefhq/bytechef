@@ -68,7 +68,6 @@ public class AiAgentToolCallbacksFactory {
         toolCallbacks.add(new AddAiAgentElementToolCallback(aiAgentFacade));
         toolCallbacks.add(new UpdateAiAgentElementToolCallback(aiAgentFacade));
         toolCallbacks.add(new DeleteAiAgentElementToolCallback(aiAgentFacade));
-        toolCallbacks.add(new UpdateAiAgentSettingsToolCallback(aiAgentFacade));
 
         return toolCallbacks;
     }

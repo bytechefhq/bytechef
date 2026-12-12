@@ -137,18 +137,6 @@ class AddAiAgentElementToolCallbackTest {
     }
 
     @Test
-    void testCallRejectsAnUnknownKind() {
-        JsonNode result = jsonMapper.readTree(addAiAgentElementToolCallback.call(
-            "{\"agentId\": 1, \"kind\": \"APPROVAL_CHANNEL\"}"));
-
-        assertThat(result.get("error")
-            .asString()).contains("APPROVAL_CHANNEL")
-                .contains("APPROVAL_GATE");
-
-        verify(aiAgentFacade, never()).addAgentElement(anyLong(), anyString(), any(), any(), any());
-    }
-
-    @Test
     void testCallSurfacesTheMessageOfARejectedElement() {
         when(aiAgentFacade.addAgentElement(1L, AiAgentElement.KIND_CHAT_MEMORY, null, null, null))
             .thenThrow(new ConfigurationException(

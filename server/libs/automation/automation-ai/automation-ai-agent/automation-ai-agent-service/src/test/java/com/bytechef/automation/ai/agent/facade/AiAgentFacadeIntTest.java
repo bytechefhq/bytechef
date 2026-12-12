@@ -684,6 +684,29 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testAddAgentElementRejectsAnUnknownKindListingTheKnownKinds() {
+        AiAgent agent = createAgent();
+
+        assertThatThrownBy(() -> agentFacade.addAgentElement(agent.getId(), "APPROVAL_CHANNEL", null, null, null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("APPROVAL_CHANNEL")
+            .hasMessageContaining(AiAgentElement.KIND_APPROVAL_GATE);
+    }
+
+    @Test
+    void testGetAgentElementReturnsTheElement() {
+        AiAgent agent = createAgent();
+
+        AiAgentElement modelElement = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+
+        AiAgentElement element = agentFacade.getAgentElement(modelElement.getId());
+
+        assertThat(element.getAgentId()).isEqualTo(agent.getId());
+        assertThat(element.getKind()).isEqualTo(AiAgentElement.KIND_MODEL);
+    }
+
+    @Test
     void testDeleteAgentEnabledInDeploymentThrows() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();

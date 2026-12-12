@@ -58,6 +58,9 @@ class AiAgentFacadeAuthorizationTest {
     private static final String ELEMENT_AGENT_EDIT =
         "hasPermission(#elementId, 'AiAgentElement', 'AGENT_EDIT')";
 
+    private static final String ELEMENT_AGENT_VIEW =
+        "hasPermission(#elementId, 'AiAgentElement', 'AGENT_VIEW')";
+
     private static final Set<String> UNGATED_METHOD_NAMES = Set.of("getAgentChannelDefinitions");
 
     @Test
@@ -210,6 +213,11 @@ class AiAgentFacadeAuthorizationTest {
     }
 
     @Test
+    void testGetAgentElementRequiresAgentViewOnTheElementsOwnWorkspace() {
+        assertExpression(ELEMENT_AGENT_VIEW, "getAgentElement", long.class);
+    }
+
+    @Test
     void testUpdateAgentElementRequiresAgentEditOnTheElementsOwnWorkspace() {
         assertExpression(ELEMENT_AGENT_EDIT, "updateAgentElement", long.class, Map.class, Long.class);
     }
@@ -233,7 +241,7 @@ class AiAgentFacadeAuthorizationTest {
 
         assertThat(facadeMethods)
             .as("methods of AiAgentFacade (empty here means the discovery filter is broken, not that all is well)")
-            .hasSize(27);
+            .hasSize(28);
 
         assertThat(
             facadeMethods.stream()

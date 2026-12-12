@@ -95,6 +95,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
@@ -1387,7 +1388,9 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         @Nullable Long connectionId) {
 
         if (!ELEMENT_KINDS.contains(kind)) {
-            throw new IllegalArgumentException("Unknown AI Agent element kind '" + kind + "'");
+            throw new IllegalArgumentException(
+                "Unknown AI Agent element kind '" + kind + "'; use one of " +
+                    String.join(", ", new TreeSet<>(ELEMENT_KINDS)));
         }
 
         AiAgent agent = agentService.getAgent(agentId);
@@ -1431,6 +1434,13 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         regenerateAndSaveWorkflow(agent);
 
         return savedElement;
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#elementId, 'AiAgentElement', 'AGENT_VIEW')")
+    @Transactional(readOnly = true)
+    public AiAgentElement getAgentElement(long elementId) {
+        return agentElementService.getAgentElement(elementId);
     }
 
     @Override

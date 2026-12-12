@@ -36,19 +36,17 @@ public class DeleteAiAgentChannelToolCallback implements ToolCallback {
     private static final String TOOL_NAME = "deleteAiAgentChannel";
 
     private static final String DESCRIPTION = """
-        Delete a channel from an AI Agent: pass the agentId and the channel id from that agent's getAiAgent
-        channels list; an id from another agent is rejected. The permanent
-        chat and workflowCall channels cannot be deleted and this call is rejected for them. Always
+        Delete a channel from an AI Agent: pass the channel id from the agent's getAiAgent channels list. The
+        permanent chat and workflowCall channels cannot be deleted and this call is rejected for them. Always
         confirm with the user before calling — the agent stops being reachable through this channel.""";
 
     private static final String INPUT_SCHEMA = """
         {
             "type": "object",
             "properties": {
-                "agentId": {"type": "integer", "description": "Id of the agent the channel belongs to"},
                 "channelId": {"type": "integer", "description": "Channel id to delete"}
             },
-            "required": ["agentId", "channelId"]
+            "required": ["channelId"]
         }""";
 
     private final AiAgentFacade aiAgentFacade;
@@ -82,17 +80,6 @@ public class DeleteAiAgentChannelToolCallback implements ToolCallback {
                 return toolError("channelId is required");
             }
 
-            if (input.agentId() == null) {
-                return toolError("agentId is required");
-            }
-
-            String ownershipError =
-                AiAgentOwnershipChecks.channelOwnershipError(aiAgentFacade, input.agentId(), input.channelId());
-
-            if (ownershipError != null) {
-                return toolError(ownershipError);
-            }
-
             aiAgentFacade.deleteAgentChannel(input.channelId());
 
             return writeResult(Map.of("deleted", true, "channelId", input.channelId()));
@@ -110,7 +97,7 @@ public class DeleteAiAgentChannelToolCallback implements ToolCallback {
         return ToolErrors.toolError(jsonMapper, message);
     }
 
-    public record DeleteAiAgentChannelInput(Long agentId, Long channelId) {
+    public record DeleteAiAgentChannelInput(Long channelId) {
     }
 
     private String writeResult(Object result) {

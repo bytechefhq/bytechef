@@ -121,12 +121,6 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
                 return toolError("kind is required");
             }
 
-            String kindError = AiAgentElementChecks.kindError(input.kind());
-
-            if (kindError != null) {
-                return toolError(kindError);
-            }
-
             if (AiAgentElement.KIND_MODEL.equals(input.kind()) && input.connectionId() == null) {
                 return toolError(
                     "A MODEL element requires connectionId, the id of a connection to the model provider's " +

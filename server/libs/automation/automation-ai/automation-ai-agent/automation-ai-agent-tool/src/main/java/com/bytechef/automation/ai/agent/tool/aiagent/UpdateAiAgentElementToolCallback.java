@@ -38,8 +38,8 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION =
         """
-            Update an AI Agent element's parameters and/or connectionId: pass the agentId and the element id
-            from that agent's getAiAgent elements list; an id from another agent is rejected. Only the fields you supply are changed; an omitted field keeps its current
+            Update an AI Agent element's parameters and/or connectionId: pass the element id from the agent's
+            getAiAgent elements list. Only the fields you supply are changed; an omitted field keeps its current
             value. To reconfigure a TOOL's requiresApproval flag, pass the full parameters object with the
             updated value — parameters is replaced wholesale, not merged.""";
 
@@ -47,12 +47,11 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
         {
             "type": "object",
             "properties": {
-                "agentId": {"type": "integer", "description": "Id of the agent the element belongs to"},
                 "elementId": {"type": "integer", "description": "Element id"},
                 "parameters": {"type": "object", "description": "New element parameters (replaces the existing map)"},
                 "connectionId": {"type": "integer", "description": "New connection id"}
             },
-            "required": ["agentId", "elementId"]
+            "required": ["elementId"]
         }""";
 
     private final AiAgentFacade aiAgentFacade;
@@ -86,18 +85,9 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
                 return toolError("elementId is required");
             }
 
-            if (input.agentId() == null) {
-                return toolError("agentId is required");
-            }
-
-            AiAgentElement element = AiAgentOwnershipChecks.findAgentElement(
-                aiAgentFacade, input.agentId(), input.elementId());
-
-            if (element == null) {
-                return toolError(AiAgentOwnershipChecks.elementNotOwnedError(input.agentId(), input.elementId()));
-            }
-
             if (input.parameters() != null) {
+                AiAgentElement element = aiAgentFacade.getAgentElement(input.elementId());
+
                 String parametersError = AiAgentElementChecks.parametersError(element.getKind(), input.parameters());
 
                 if (parametersError != null) {
@@ -126,7 +116,7 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
         "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
     })
     public record UpdateAiAgentElementInput(
-        Long agentId, Long elementId, @Nullable Map<String, Object> parameters, @Nullable Long connectionId) {
+        Long elementId, @Nullable Map<String, Object> parameters, @Nullable Long connectionId) {
     }
 
     private String writeResult(Object result) {

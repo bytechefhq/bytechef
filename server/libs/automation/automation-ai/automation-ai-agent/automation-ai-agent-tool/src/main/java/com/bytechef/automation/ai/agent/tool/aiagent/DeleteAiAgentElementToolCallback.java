@@ -35,20 +35,19 @@ public class DeleteAiAgentElementToolCallback implements ToolCallback {
 
     private static final String TOOL_NAME = "deleteAiAgentElement";
 
-    private static final String DESCRIPTION = """
-        Delete an element from an AI Agent: pass the agentId and the element id from that agent's getAiAgent elements
-        list; an id from another agent, or the agent's own id, is rejected. Removing the
-        MODEL element will prevent the agent from being published until a new one is added. Always
-        confirm with the user before calling.""";
+    private static final String DESCRIPTION =
+        """
+            Delete an element from an AI Agent: pass the element id from the agent's getAiAgent elements list, not
+            the agent's own id. Removing the MODEL element will prevent the agent from being published until a new one is added. Always
+            confirm with the user before calling.""";
 
     private static final String INPUT_SCHEMA = """
         {
             "type": "object",
             "properties": {
-                "agentId": {"type": "integer", "description": "Id of the agent the element belongs to"},
                 "elementId": {"type": "integer", "description": "Element id to delete"}
             },
-            "required": ["agentId", "elementId"]
+            "required": ["elementId"]
         }""";
 
     private final AiAgentFacade aiAgentFacade;
@@ -82,17 +81,6 @@ public class DeleteAiAgentElementToolCallback implements ToolCallback {
                 return toolError("elementId is required");
             }
 
-            if (input.agentId() == null) {
-                return toolError("agentId is required");
-            }
-
-            String ownershipError =
-                AiAgentOwnershipChecks.elementOwnershipError(aiAgentFacade, input.agentId(), input.elementId());
-
-            if (ownershipError != null) {
-                return toolError(ownershipError);
-            }
-
             aiAgentFacade.deleteAgentElement(input.elementId());
 
             return writeResult(Map.of("deleted", true, "elementId", input.elementId()));
@@ -110,7 +98,7 @@ public class DeleteAiAgentElementToolCallback implements ToolCallback {
         return ToolErrors.toolError(jsonMapper, message);
     }
 
-    public record DeleteAiAgentElementInput(Long agentId, Long elementId) {
+    public record DeleteAiAgentElementInput(Long elementId) {
     }
 
     private String writeResult(Object result) {

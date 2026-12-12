@@ -25,12 +25,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.ai.agent.domain.AiAgent;
-import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
-import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,28 +51,13 @@ class UpdateAiAgentElementToolCallbackTest {
 
         modelElement.setId(4L);
 
-        AiAgentChannel channel = new AiAgentChannel(1L, "schedule");
-
-        channel.setId(5L);
-
-        when(aiAgentFacade.getAgent(1L)).thenReturn(
-            new AiAgentDTO(new AiAgent(1L), 9L, List.of(channel), List.of(element, modelElement), false, 0, null));
+        when(aiAgentFacade.getAgentElement(3L)).thenReturn(element);
+        when(aiAgentFacade.getAgentElement(4L)).thenReturn(modelElement);
     }
 
     @Test
-    void testCallRejectsAnElementOfAnotherAgent() {
-        JsonNode result = jsonMapper.readTree(
-            callback().call("{\"agentId\": 1, \"elementId\": 1076, \"parameters\": {}}"));
-
-        assertThat(result.get("error")
-            .asString()).contains("1076");
-
-        verify(aiAgentFacade, never()).updateAgentElement(anyLong(), anyMap(), any());
-    }
-
-    @Test
-    void testCallUpdatesAnElementOfTheAgent() {
-        callback().call("{\"agentId\": 1, \"elementId\": 3, \"parameters\": {}}");
+    void testCallUpdatesTheElement() {
+        callback().call("{\"elementId\": 3, \"parameters\": {}}");
 
         verify(aiAgentFacade).updateAgentElement(3L, Map.of(), null);
     }
@@ -84,7 +65,7 @@ class UpdateAiAgentElementToolCallbackTest {
     @Test
     void testCallRejectsModelParametersWithoutAProvider() {
         JsonNode result = jsonMapper.readTree(
-            callback().call("{\"agentId\": 1, \"elementId\": 4, \"parameters\": {\"model\": \"gpt-4\"}}"));
+            callback().call("{\"elementId\": 4, \"parameters\": {\"model\": \"gpt-4\"}}"));
 
         assertThat(result.get("error")
             .asString()).contains("parameters.provider");
@@ -94,9 +75,10 @@ class UpdateAiAgentElementToolCallbackTest {
 
     @Test
     void testCallUpdatesOnlyTheConnectionOfAModel() {
-        callback().call("{\"agentId\": 1, \"elementId\": 4, \"connectionId\": 9}");
+        callback().call("{\"elementId\": 4, \"connectionId\": 9}");
 
         verify(aiAgentFacade).updateAgentElement(4L, null, 9L);
+        verify(aiAgentFacade, never()).getAgentElement(anyLong());
     }
 
     private UpdateAiAgentElementToolCallback callback() {

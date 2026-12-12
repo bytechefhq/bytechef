@@ -42,7 +42,7 @@ class AiAgentToolCallbacksFactoryTest {
             "searchAiAgentReferences");
         assertThat(names).doesNotContain(
             "createAiAgent", "updateAiAgent", "addAiAgentChannel", "deleteAiAgentChannel", "addAiAgentElement",
-            "updateAiAgentElement", "deleteAiAgentElement", "updateAiAgentSettings");
+            "updateAiAgentElement", "deleteAiAgentElement");
     }
 
     @Test
@@ -52,8 +52,7 @@ class AiAgentToolCallbacksFactoryTest {
         assertThat(names).containsExactlyInAnyOrder(
             "listAiAgents", "getAiAgent", "searchAiAgentTools", "searchAiAgentReferences", "createAiAgent",
             "updateAiAgent", "addAiAgentChannel",
-            "deleteAiAgentChannel", "addAiAgentElement", "updateAiAgentElement", "deleteAiAgentElement",
-            "updateAiAgentSettings");
+            "deleteAiAgentChannel", "addAiAgentElement", "updateAiAgentElement", "deleteAiAgentElement");
     }
 
     private static List<String> toolNames(List<ToolCallback> toolCallbacks) {
