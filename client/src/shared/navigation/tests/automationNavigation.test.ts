@@ -26,10 +26,11 @@ describe('filterAutomationNavigation', () => {
         expect(navigation[1].href).toBe('/automation/projects');
     });
 
-    it('marks the AI Hub entry as beta', () => {
+    it('marks the AI Hub and API Collections entries as beta', () => {
         const navigation = filterAutomationNavigation(baseFilter);
 
         expect(navigation.find((navItem) => navItem.href === '/automation/ai-hub')?.badge).toBe('Beta');
+        expect(navigation.find((navItem) => navItem.href === '/automation/api-platform')?.badge).toBe('Beta');
         expect(navigation.find((navItem) => navItem.href === '/automation/projects')?.badge).toBeUndefined();
     });
 
