@@ -71,4 +71,16 @@ describe('WorkflowNodesTabsItem', () => {
 
         expect(screen.queryByText('Deprecated')).not.toBeInTheDocument();
     });
+
+    it('labels the DataStream component as beta', () => {
+        render(<WorkflowNodesTabsItem node={{name: 'dataStream', title: 'Data Stream'} as NodePropType} />);
+
+        expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+
+    it('does not label other components as beta', () => {
+        render(<WorkflowNodesTabsItem node={{name: 'script', title: 'Script'} as NodePropType} />);
+
+        expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+    });
 });

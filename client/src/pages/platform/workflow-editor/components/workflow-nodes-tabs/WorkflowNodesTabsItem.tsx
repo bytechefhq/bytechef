@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {
     ClusterElementDefinitionBasic,
     ComponentDefinitionBasic,
@@ -16,6 +17,8 @@ import {
     TRIGGER_DRAG_DATA_TYPE,
     getClusterElementTypeDragDataType,
 } from '../../utils/canvasDragData';
+
+const BETA_COMPONENT_NAMES = ['dataStream'];
 
 interface DragEventI<T = Element> extends MouseEvent<T, DragEventInit> {
     dataTransfer: DataTransfer;
@@ -158,6 +161,8 @@ const WorkflowNodesTabsItem = ({draggable, handleClick, node, selected}: Workflo
                     {'deprecated' in node && node.deprecated && (
                         <Badge label="Deprecated" styleType="warning-outline" weight="semibold" />
                     )}
+
+                    {!node.taskDispatcher && BETA_COMPONENT_NAMES.includes(node.name) && <BetaBadge />}
                 </div>
 
                 <p className="line-clamp-2 text-left text-xs text-muted-foreground">{node?.description}</p>
