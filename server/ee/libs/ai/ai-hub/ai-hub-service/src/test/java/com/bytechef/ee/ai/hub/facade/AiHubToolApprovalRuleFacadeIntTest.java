@@ -144,7 +144,8 @@ public class AiHubToolApprovalRuleFacadeIntTest {
             "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement", "deleteDataTableRow",
             "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "deleteProject", "deleteProjectDeployment",
             "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "rollbackProjectDeployment",
-            "toggleProjectDeployment", "updateProjectDeployment");
+            "toggleProjectDeployment", "updateApiConnector", "updateApiConnectorEndpoints",
+            "updateProjectDeployment");
     }
 
     @Test

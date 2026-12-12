@@ -77,6 +77,18 @@ class ApiConnectorAgentToolCallbackContributorConfigurationTest {
     }
 
     @Test
+    void testChangesToAnExistingConnectorRequireApproval() {
+        List<String> approvalRequiredToolNames = contributedToolCallbacks(present(), AgentToolScope.AI_HUB)
+            .stream()
+            .filter(ContributedToolCallback::approvalRequired)
+            .map(ContributedToolCallback::name)
+            .toList();
+
+        assertThat(approvalRequiredToolNames).containsExactlyInAnyOrder(
+            "updateApiConnector", "updateApiConnectorEndpoints");
+    }
+
+    @Test
     void testManagementMcpServerGetsTheWriteTools() {
         McpServerToolCallbackContributor mcpServerToolCallbackContributor =
             new ApiConnectorToolConfiguration().apiConnectorMcpContributor(apiConnectorToolCallbacksFactory);

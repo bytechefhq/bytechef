@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.apiconnector.tool.apiconnector;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ConfigurationException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -15,7 +16,6 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.security.access.AccessDeniedException;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -25,7 +25,6 @@ import tools.jackson.databind.json.JsonMapper;
 abstract class AbstractApiConnectorToolCallback<I> implements ToolCallback {
 
     private final Class<I> inputClass;
-    private final JsonMapper jsonMapper = new JsonMapper();
     private final ToolDefinition toolDefinition;
 
     AbstractApiConnectorToolCallback(String name, String description, String inputSchema, Class<I> inputClass) {
@@ -50,19 +49,18 @@ abstract class AbstractApiConnectorToolCallback<I> implements ToolCallback {
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
         try {
-            I input = jsonMapper.readValue(toolInput, inputClass);
+            I input = JsonUtils.read(toolInput, inputClass);
 
-            return jsonMapper.writeValueAsString(execute(input));
+            return JsonUtils.write(execute(input));
         } catch (JacksonException exception) {
-            return ToolErrors.toolError(jsonMapper, "Invalid tool input: " + exception.getOriginalMessage());
+            return ToolErrors.toolError("Invalid tool input: " + exception.getOriginalMessage());
         } catch (AccessDeniedException exception) {
             return ToolErrors.toolError(
-                jsonMapper,
                 "Only an administrator can create or change API connectors. Ask an administrator to do it.");
         } catch (IllegalArgumentException | ConfigurationException exception) {
-            return ToolErrors.toolError(jsonMapper, String.valueOf(exception.getMessage()));
+            return ToolErrors.toolError(String.valueOf(exception.getMessage()));
         } catch (RuntimeException exception) {
-            return ToolErrors.runtimeFailure(jsonMapper, getClass(), toolDefinition.name(), exception);
+            return ToolErrors.runtimeFailure(getClass(), toolDefinition.name(), exception);
         }
     }
 

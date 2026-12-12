@@ -24,11 +24,13 @@ import com.bytechef.ee.platform.apiconnector.configuration.dto.ApiConnectorDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.security.access.AccessDeniedException;
@@ -40,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ApiConnectorToolCallbacksTest {
 
     private static final String SPECIFICATION = """
@@ -68,10 +71,8 @@ class ApiConnectorToolCallbacksTest {
 
         JsonNode apiConnectorNode = result.get(0);
 
-        assertThat(apiConnectorNode.get("apiConnectorId")
-            .asLong()).isEqualTo(1L);
-        assertThat(apiConnectorNode.get("endpointCount")
-            .asInt()).isZero();
+        assertThat(longAt(apiConnectorNode, "/apiConnectorId")).isEqualTo(1L);
+        assertThat(intAt(apiConnectorNode, "/endpointCount")).isZero();
         assertThat(apiConnectorNode.has("specification")).isFalse();
     }
 
@@ -84,16 +85,10 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"apiConnectorId": 1, "path": "/pets", "httpMethod": "GET"}""");
 
-        assertThat(result.get("version")
-            .asInt()).isEqualTo(4);
-        assertThat(result.get("endpoints")
-            .get(0)
-            .get("operationId")
-            .asString()).isEqualTo("listPets");
-        assertThat(result.get("operation")
-            .asString()).contains("summary: List pets");
-        assertThat(result.get("specification")
-            .isNull()).isTrue();
+        assertThat(intAt(result, "/version")).isEqualTo(4);
+        assertThat(stringAt(result, "/endpoints/0/operationId")).isEqualTo("listPets");
+        assertThat(stringAt(result, "/operation")).contains("summary: List pets");
+        assertThat(isNullAt(result, "/specification")).isTrue();
     }
 
     @Test
@@ -107,14 +102,9 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"generationJobId": "job-1"}""");
 
-        assertThat(result.get("status")
-            .asString()).isEqualTo("COMPLETED");
-        assertThat(result.get("endpoints")
-            .get(0)
-            .get("path")
-            .asString()).isEqualTo("/pets");
-        assertThat(result.get("specification")
-            .isNull()).isTrue();
+        assertThat(stringAt(result, "/status")).isEqualTo("COMPLETED");
+        assertThat(stringAt(result, "/endpoints/0/path")).isEqualTo("/pets");
+        assertThat(isNullAt(result, "/specification")).isTrue();
     }
 
     @Test
@@ -127,10 +117,8 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"generationJobId": "job-1"}""");
 
-        assertThat(result.get("status")
-            .asString()).isEqualTo("FAILED");
-        assertThat(result.get("errorMessage")
-            .asString()).isEqualTo("Failed to fetch documentation: HTTP 403");
+        assertThat(stringAt(result, "/status")).isEqualTo("FAILED");
+        assertThat(stringAt(result, "/errorMessage")).isEqualTo("Failed to fetch documentation: HTTP 403");
     }
 
     @Test
@@ -142,8 +130,7 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"generationJobId": "job-1"}""");
 
-        assertThat(result.get("error")
-            .asString()).contains("does not exist or has expired");
+        assertThat(stringAt(result, "/error")).contains("does not exist or has expired");
     }
 
     @Test
@@ -156,8 +143,7 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"documentationUrl": "https://docs.example.com", "instructions": "Only pets"}""");
 
-        assertThat(result.get("generationJobId")
-            .asString()).isEqualTo("job-1");
+        assertThat(stringAt(result, "/generationJobId")).isEqualTo("job-1");
     }
 
     @Test
@@ -167,8 +153,7 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"documentationUrl": "file:///etc/passwd"}""");
 
-        assertThat(result.get("error")
-            .asString()).contains("must start with http:// or https://");
+        assertThat(stringAt(result, "/error")).contains("must start with http:// or https://");
 
         verify(apiConnectorFacade, never()).startGenerateFromDocumentationPreview(anyString(), any());
     }
@@ -185,10 +170,8 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"name": "pet-store", "generationJobId": "job-1"}""");
 
-        assertThat(result.get("apiConnectorId")
-            .asLong()).isEqualTo(1L);
-        assertThat(result.get("enabled")
-            .asBoolean()).isFalse();
+        assertThat(longAt(result, "/apiConnectorId")).isEqualTo(1L);
+        assertThat(booleanAt(result, "/enabled")).isFalse();
     }
 
     @Test
@@ -201,8 +184,7 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"name": "pet-store", "generationJobId": "job-1"}""");
 
-        assertThat(result.get("error")
-            .asString()).isEqualTo("Generation job 'job-1' is FAILED, not COMPLETED");
+        assertThat(stringAt(result, "/error")).isEqualTo("Generation job 'job-1' is FAILED, not COMPLETED");
 
         verify(apiConnectorFacade, never()).createApiConnector(anyString(), any(), anyString());
     }
@@ -214,8 +196,7 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"name": "pet-store", "generationJobId": "job-1", "specification": "openapi: 3.0.0"}""");
 
-        assertThat(result.get("error")
-            .asString()).isEqualTo("Pass exactly one of generationJobId and specification");
+        assertThat(stringAt(result, "/error")).isEqualTo("Pass exactly one of generationJobId and specification");
     }
 
     @Test
@@ -228,8 +209,7 @@ class ApiConnectorToolCallbacksTest {
             jsonMapper.writeValueAsString(
                 Map.of("name", "pet-store", "specification", SPECIFICATION)));
 
-        assertThat(result.get("error")
-            .asString()).startsWith("Only an administrator");
+        assertThat(stringAt(result, "/error")).startsWith("Only an administrator");
     }
 
     @Test
@@ -242,8 +222,7 @@ class ApiConnectorToolCallbacksTest {
             jsonMapper.writeValueAsString(
                 Map.of("apiConnectorId", 1, "version", 4, "specification", SPECIFICATION)));
 
-        assertThat(result.get("error")
-            .asString()).isEqualTo("attribute paths is missing");
+        assertThat(stringAt(result, "/error")).isEqualTo("attribute paths is missing");
     }
 
     @Test
@@ -267,8 +246,7 @@ class ApiConnectorToolCallbacksTest {
                     ]
                 }""");
 
-        assertThat(result.get("apiConnectorId")
-            .asLong()).isEqualTo(1L);
+        assertThat(longAt(result, "/apiConnectorId")).isEqualTo(1L);
 
         ArgumentCaptor<String> specificationCaptor = ArgumentCaptor.forClass(String.class);
 
@@ -284,14 +262,43 @@ class ApiConnectorToolCallbacksTest {
             """
                 {"apiConnectorId": 1, "version": 4}""");
 
-        assertThat(result.get("error")
-            .asString()).isEqualTo("Pass at least one entry in upserts or removals");
+        assertThat(stringAt(result, "/error")).isEqualTo("Pass at least one entry in upserts or removals");
 
         verify(apiConnectorFacade, never()).getApiConnector(anyLong());
     }
 
     private JsonNode call(ToolCallback toolCallback, String toolInput) {
         return jsonMapper.readTree(toolCallback.call(toolInput));
+    }
+
+    private static boolean booleanAt(JsonNode jsonNode, String pointer) {
+        JsonNode valueNode = jsonNode.at(pointer);
+
+        return valueNode.asBoolean();
+    }
+
+    private static int intAt(JsonNode jsonNode, String pointer) {
+        JsonNode valueNode = jsonNode.at(pointer);
+
+        return valueNode.asInt();
+    }
+
+    private static boolean isNullAt(JsonNode jsonNode, String pointer) {
+        JsonNode valueNode = jsonNode.at(pointer);
+
+        return valueNode.isNull();
+    }
+
+    private static long longAt(JsonNode jsonNode, String pointer) {
+        JsonNode valueNode = jsonNode.at(pointer);
+
+        return valueNode.asLong();
+    }
+
+    private static String stringAt(JsonNode jsonNode, String pointer) {
+        JsonNode valueNode = jsonNode.at(pointer);
+
+        return valueNode.asString();
     }
 
     private static ApiConnector createApiConnector() {
