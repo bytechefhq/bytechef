@@ -37,6 +37,7 @@ import com.bytechef.component.definition.PropertiesDataSource;
 import com.bytechef.component.definition.Property.DynamicPropertiesProperty;
 import com.bytechef.component.definition.ai.agent.ActionToolFunction;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
+import com.bytechef.component.definition.ai.agent.TypingIndicatorFunction;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.definition.BaseOutputDefinition;
@@ -75,6 +76,7 @@ import com.bytechef.platform.util.SchemaUtils;
 import com.bytechef.platform.util.WorkflowNodeDescriptionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -311,6 +313,31 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         return doExecuteTool(
             componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,
             clusterElementContext);
+    }
+
+    @Override
+    @WithTokenRefresh(errorTypeClass = ClusterElementDefinitionErrorType.class, errorTypeField = "EXECUTE_PERFORM")
+    public Duration executeTypingIndicator(
+        @ComponentNameParam String componentName, int componentVersion, String clusterElementName,
+        Map<String, ?> inputParameters, @ConnectionParam @Nullable ComponentConnection componentConnection,
+        ActionContextAware actionContext) {
+
+        TypingIndicatorFunction typingIndicatorFunction = getClusterElement(
+            componentName, componentVersion, clusterElementName);
+
+        ClusterElementContext clusterElementContext = actionContext.toClusterElementContext(
+            componentName, componentVersion, clusterElementName, componentConnection);
+
+        try {
+            return typingIndicatorFunction.apply(
+                ParametersFactory.create(inputParameters), ParametersFactory.create(componentConnection),
+                clusterElementContext);
+        } catch (ProviderException providerException) {
+            throw providerException;
+        } catch (Exception exception) {
+            throw new ExecutionException(
+                exception, inputParameters, ClusterElementDefinitionErrorType.EXECUTE_PERFORM);
+        }
     }
 
     @Override

@@ -18,6 +18,7 @@ import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.domain.OutputResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -112,6 +113,14 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
     public Object executeApprovalChannel(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         String formUrl, @Nullable ComponentConnection componentConnection, ActionContextAware actionContext) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Duration executeTypingIndicator(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable ComponentConnection componentConnection, ActionContextAware actionContext) {
 
         throw new UnsupportedOperationException();
     }

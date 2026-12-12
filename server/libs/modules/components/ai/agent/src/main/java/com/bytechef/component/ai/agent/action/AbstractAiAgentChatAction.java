@@ -145,6 +145,13 @@ public abstract class AbstractAiAgentChatAction {
         this.toolCallingManager = toolCallingManager;
     }
 
+    protected TypingIndicatorRefresher startTypingIndicators(
+        Map<String, ComponentConnection> connectionParameters, Parameters extensions, ActionContext context) {
+
+        return TypingIndicatorRefresher.start(
+            connectionParameters, extensions, clusterElementDefinitionService, context);
+    }
+
     protected ChatClient.ChatClientRequestSpec getChatClientRequestSpec(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         @Nullable ToolExecutionListener toolExecutionListener, ActionContext context) throws Exception {

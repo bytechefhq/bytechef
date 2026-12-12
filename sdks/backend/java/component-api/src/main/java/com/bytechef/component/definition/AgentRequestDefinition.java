@@ -25,9 +25,13 @@ public interface AgentRequestDefinition {
 
     String getConversationIdPath();
 
+    Optional<String> getMessageIdPath();
+
     String getMessagePath();
 
     Optional<String> getAttachmentsPath();
+
+    Optional<String> getThreadIdPath();
 
     Optional<String> getUnverifiedPathsReason();
 }

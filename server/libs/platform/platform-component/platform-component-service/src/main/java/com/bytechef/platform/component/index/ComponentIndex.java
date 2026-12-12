@@ -238,6 +238,8 @@ public record ComponentIndex(List<Entry> entries) {
                 agentRequest()
                     .conversationId(agentChannelSummary.conversationIdPath())
                     .message(agentChannelSummary.messagePath())
+                    .messageId(agentChannelSummary.messageIdPath())
+                    .threadId(agentChannelSummary.threadIdPath())
                     .attachments(agentChannelSummary.attachmentsPath()));
 
             Map<String, String> replyChannelParameters = agentChannelSummary.replyChannelParameters();
@@ -278,7 +280,8 @@ public record ComponentIndex(List<Entry> entries) {
                             Stream.of(
                                 agentChannelSummary.replyMessageProperty(),
                                 agentChannelSummary.replyConversationIdProperty(),
-                                agentChannelSummary.replyAttachmentsProperty()),
+                                agentChannelSummary.replyAttachmentsProperty(),
+                                agentChannelSummary.replyThreadIdProperty()),
                             agentChannelSummary.replyChannelParameters()
                                 .values()
                                 .stream(),
@@ -295,7 +298,8 @@ public record ComponentIndex(List<Entry> entries) {
                 ModifiableAgentReplyDefinition agentReplyDefinition = agentReply()
                     .conversationId(agentChannelSummary.replyConversationIdProperty())
                     .message(agentChannelSummary.replyMessageProperty())
-                    .attachments(agentChannelSummary.replyAttachmentsProperty());
+                    .attachments(agentChannelSummary.replyAttachmentsProperty())
+                    .threadId(agentChannelSummary.replyThreadIdProperty());
 
                 agentChannelSummary.replyChannelParameters()
                     .forEach(agentReplyDefinition::channelParameter);
@@ -312,6 +316,7 @@ public record ComponentIndex(List<Entry> entries) {
             .title(agentChannelSummary.title())
             .description(agentChannelSummary.description())
             .approvalChannel(agentChannelSummary.approvalChannelName())
+            .typingIndicator(agentChannelSummary.typingIndicatorName())
             .triggerParameters(agentChannelSummary.triggerParameters());
     }
 
@@ -428,7 +433,8 @@ public record ComponentIndex(List<Entry> entries) {
         String messagePath, @Nullable String attachmentsPath, @Nullable String replyMessageProperty,
         @Nullable String replyConversationIdProperty, @Nullable String replyAttachmentsProperty,
         Map<String, String> replyChannelParameters, Map<String, Object> replyFixedParameters,
-        Map<String, Object> triggerParameters) {
+        Map<String, Object> triggerParameters, @Nullable String messageIdPath, @Nullable String threadIdPath,
+        @Nullable String replyThreadIdProperty, @Nullable String typingIndicatorName) {
 
         public AgentChannelSummary {
             triggerParameters = triggerParameters == null ? Map.of() : triggerParameters;

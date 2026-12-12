@@ -33,4 +33,6 @@ public interface AgentReplyDefinition {
     Map<String, String> getChannelParameters();
 
     Map<String, Object> getFixedParameters();
+
+    Optional<String> getThreadIdProperty();
 }
