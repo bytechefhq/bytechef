@@ -111,6 +111,7 @@ The other entries are saved on a best-effort basis: if one cannot be saved, the 
 
 - **Secret values.** The log records that a credential was created or deleted, by whom, and when. It never records the secret.
 - **Workflow execution data.** Execution inputs and outputs live in execution history, not in the audit log.
+- **Agent evaluation data.** Creating, changing and running an agent's evaluation tests, scenarios, judges and tool simulations is not recorded. Changes to the agent itself are.
 - **Fine-grained edits.** Tag assignments, edits to a workflow definition, workflow input and connection values, the parameters of MCP project and embedded MCP workflows, A2A skills, and webhook trigger tests started from the workflow editor are not recorded. A denied or failed attempt is still recorded as `PERMISSION_CHECK`.
 
 ## Retention
