@@ -17,8 +17,7 @@ import {
     TRIGGER_DRAG_DATA_TYPE,
     getClusterElementTypeDragDataType,
 } from '../../utils/canvasDragData';
-
-const BETA_COMPONENT_NAMES = ['dataStream'];
+import isBetaComponent from '../../utils/isBetaComponent';
 
 interface DragEventI<T = Element> extends MouseEvent<T, DragEventInit> {
     dataTransfer: DataTransfer;
@@ -162,7 +161,7 @@ const WorkflowNodesTabsItem = ({draggable, handleClick, node, selected}: Workflo
                         <Badge label="Deprecated" styleType="warning-outline" weight="semibold" />
                     )}
 
-                    {!node.taskDispatcher && BETA_COMPONENT_NAMES.includes(node.name) && <BetaBadge />}
+                    {!node.taskDispatcher && isBetaComponent(node.name) && <BetaBadge />}
                 </div>
 
                 <p className="line-clamp-2 text-left text-xs text-muted-foreground">{node?.description}</p>

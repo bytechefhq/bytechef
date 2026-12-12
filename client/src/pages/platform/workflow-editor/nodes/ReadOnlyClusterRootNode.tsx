@@ -1,3 +1,4 @@
+import BetaBadge from '@/shared/components/BetaBadge';
 import {NodeDataType} from '@/shared/types';
 import {ComponentIcon} from 'lucide-react';
 import {memo, useMemo} from 'react';
@@ -12,6 +13,7 @@ import useLayoutDirectionStore from '../stores/useLayoutDirectionStore';
 import useWorkflowEditorStore from '../stores/useWorkflowEditorStore';
 import getClusterRootOutcome from '../utils/getClusterRootOutcome';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
+import isBetaComponent from '../utils/isBetaComponent';
 import ClusterFrameShell from './ClusterFrameShell';
 import ClusterRootOutcomeBadge from './ClusterRootOutcomeBadge';
 import ClusterSlotHandles from './ClusterSlotHandles';
@@ -66,7 +68,11 @@ const ReadOnlyClusterRootNode = ({data, id}: {data: NodeDataType; id: string}) =
                 {data.icon ? data.icon : <ComponentIcon className="size-9 text-content-neutral-primary" />}
 
                 <div className="flex min-w-max flex-col items-start">
-                    <span className="font-semibold">{data.title || data.label}</span>
+                    <div className="flex items-center gap-2">
+                        <span className="font-semibold">{data.title || data.label}</span>
+
+                        {isBetaComponent(data.componentName) && <BetaBadge />}
+                    </div>
 
                     {data.operationName && <pre className="text-sm">{data.operationName}</pre>}
 
