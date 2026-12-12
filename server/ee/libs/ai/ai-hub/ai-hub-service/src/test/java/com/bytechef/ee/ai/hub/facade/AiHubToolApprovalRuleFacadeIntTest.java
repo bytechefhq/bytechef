@@ -64,7 +64,8 @@ public class AiHubToolApprovalRuleFacadeIntTest {
 
     @BeforeEach
     public void beforeEach() throws AGUIException {
-        AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow();
+        AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow()
+            .withToolSearch();
 
         askAgent = aiHubAgentFixtures.askAgent();
         buildAgent = aiHubAgentFixtures.buildAgent();

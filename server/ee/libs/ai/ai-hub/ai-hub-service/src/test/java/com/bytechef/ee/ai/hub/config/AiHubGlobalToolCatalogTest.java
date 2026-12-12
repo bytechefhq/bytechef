@@ -53,7 +53,8 @@ class AiHubGlobalToolCatalogTest {
 
     @Test
     void testCatalogHasNoToolThatIsPinned() throws AGUIException {
-        AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow();
+        AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow()
+            .withToolSearch();
 
         List<String> askCatalogToolNames = toolNames(
             AiHubConfiguration.catalogToolCallbacks(aiHubAgentFixtures.askToolCallbacks()));

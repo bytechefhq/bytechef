@@ -36,6 +36,7 @@ import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,7 +76,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ToolSearchAdvisorConfigurationTest {
 
     private final ToolSearchAdvisorConfiguration toolSearchAdvisorConfiguration = new ToolSearchAdvisorConfiguration();
-    private final ToolSearchCatalogWarmup toolSearchCatalogWarmup = new ToolSearchCatalogWarmup(null, List.of());
 
     @Test
     void testAdvisorIsAbsentWithoutTheToolSearchVectorStore() {
@@ -84,7 +85,7 @@ class ToolSearchAdvisorConfigurationTest {
         assertThat(
             ToolSearchAdvisorConfiguration.buildModeAdvisor(
                 Mode.ASK, null, ObservationRegistry.NOOP, aiHubGlobalToolCatalog, null, securityContextRehydrator(),
-                toolSearchCatalogWarmup,
+                environment -> true,
                 passThroughApprovalGate()))
                     .isNull();
     }
@@ -94,7 +95,7 @@ class ToolSearchAdvisorConfigurationTest {
         assertThat(
             ToolSearchAdvisorConfiguration.buildModeAdvisor(
                 Mode.ASK, mock(VectorStore.class), ObservationRegistry.NOOP, null, null,
-                securityContextRehydrator(), toolSearchCatalogWarmup, passThroughApprovalGate()))
+                securityContextRehydrator(), environment -> true, passThroughApprovalGate()))
                     .isNull();
     }
 
@@ -108,7 +109,7 @@ class ToolSearchAdvisorConfigurationTest {
         ToolSearchToolCallingAdvisor advisor = ToolSearchAdvisorConfiguration.buildModeAdvisor(
             Mode.BUILD, mock(VectorStore.class), ObservationRegistry.NOOP, aiHubGlobalToolCatalog, null,
             securityContextRehydrator(),
-            toolSearchCatalogWarmup, passThroughApprovalGate());
+            environment -> true, passThroughApprovalGate());
 
         assertThat(advisor).isInstanceOf(PinnedToolSearchToolCallingAdvisor.class);
 
@@ -290,6 +291,25 @@ class ToolSearchAdvisorConfigurationTest {
 
         assertThat(ToolSearchAdvisorConfiguration.embeddingModelIdentity(applicationProperties, properties))
             .isEqualTo("OLLAMA:nomic-embed-text:768");
+    }
+
+    @Test
+    void testToolSearchIsUnavailableWhenTheCatalogIsNotIndexed() {
+        Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
+            new ToolSearchCatalogWarmup(null, List.of()), environment -> true);
+
+        assertThat(toolSearchAvailability).rejects(Environment.PRODUCTION);
+    }
+
+    @Test
+    void testToolSearchIsAvailableOnlyInAnEnvironmentThatCanEmbedTheQuery() {
+        Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
+            new ToolSearchCatalogWarmup(mock(ToolSearchCatalogFeeder.class), List.of()),
+            environment -> environment == Environment.PRODUCTION.ordinal());
+
+        assertThat(toolSearchAvailability)
+            .accepts(Environment.PRODUCTION)
+            .rejects(Environment.DEVELOPMENT);
     }
 
     @Test

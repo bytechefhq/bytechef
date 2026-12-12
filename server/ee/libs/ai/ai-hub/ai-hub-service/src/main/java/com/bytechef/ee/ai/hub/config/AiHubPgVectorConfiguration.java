@@ -54,8 +54,8 @@ public class AiHubPgVectorConfiguration {
             log.warn(
                 "AI Hub tool search disabled: it needs the pgvector store (bytechef.ai.vectorstore.provider=pgvector " +
                     "and bytechef.ai.vectorstore.pgvector.url) and the fixed-key copilot embedding model " +
-                    "(bytechef.ai.copilot.embedding.provider). The AI Hub catalog tools are unavailable and the " +
-                    "agents run with their pinned tools only");
+                    "(bytechef.ai.copilot.embedding.provider). The agents get their catalog tools " +
+                    "directly and no component tools");
 
             return null;
         }
