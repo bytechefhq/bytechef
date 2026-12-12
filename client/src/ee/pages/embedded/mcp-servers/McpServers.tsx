@@ -26,7 +26,7 @@ export enum Type {
     Tag,
 }
 
-const MCP_SERVER_STEPS = [
+export const MCP_SERVER_STEPS = [
     {id: 'createMcpServer', label: 'Create an MCP server', status: 'current' as const},
     {id: 'addTools', label: 'Add tools', status: 'upcoming' as const},
     {id: 'connectAiAgent', label: 'Connect an AI agent', status: 'upcoming' as const},

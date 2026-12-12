@@ -3,6 +3,7 @@ import {NavigationType} from '@/shared/navigation/automationNavigation';
 const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
     '/embedded/configurations': '/embedded/configurations2',
     '/embedded/integrations': '/embedded/integrations2',
+    '/embedded/mcp-servers': '/embedded/mcp-servers2',
 };
 
 export const toRedesignedEmbeddedNavigation = (

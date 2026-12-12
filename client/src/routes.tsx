@@ -155,6 +155,7 @@ const EmbeddedConnections = lazy(() =>
     import('@/ee/pages/embedded/connections/Connections').then((module) => ({default: module.Connections}))
 );
 const EmbeddedMcpServers = lazy(() => import('@/ee/pages/embedded/mcp-servers/McpServers'));
+const EmbeddedMcpServers2 = lazy(() => import('@/ee/pages/embedded/mcp-servers2/McpServers2'));
 const EmbeddedExternalInvocations = lazy(() =>
     import('@/ee/pages/embedded/external-invocations/EmbeddedExternalInvocations').then((module) => ({
         default: module.EmbeddedExternalInvocations,
@@ -1485,6 +1486,31 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'mcp-servers',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={
+                                                                <ServerListSkeleton
+                                                                    label="Loading MCP servers"
+                                                                    toolsLabel="Tools"
+                                                                />
+                                                            }
+                                                            sidebarSections={['Components', 'Integrations', 'Tags']}
+                                                            title="MCP Servers"
+                                                        />
+                                                    }
+                                                >
+                                                    <EmbeddedMcpServers2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'mcp-servers2',
                                 },
                                 {
                                     children: [
