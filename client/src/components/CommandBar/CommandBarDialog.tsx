@@ -3,6 +3,7 @@ import {Dialog, DialogClose, DialogContent, DialogMain, DialogTitle} from '@/com
 import {Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList} from '@/components/ui/command';
 import {executeCommand} from '@/shared/command-bar/executeCommand';
 import {getOriginCommandId} from '@/shared/command-bar/getOriginCommandId';
+import {reportCommandError} from '@/shared/command-bar/reportCommandError';
 import {type ActionCommandI, type CommandType} from '@/shared/command-bar/types';
 import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
 import {useCommandContext} from '@/shared/command-bar/useCommandContext';
@@ -14,7 +15,6 @@ import {defaultFilter} from 'cmdk';
 import {ArrowRightIcon, XIcon} from 'lucide-react';
 import {type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {toast} from 'sonner';
 
 const UNGROUPED = 'Commands';
 
@@ -122,13 +122,7 @@ const CommandBarDialog = () => {
                 closePalette: () => setOpen(false),
                 context,
                 navigate,
-                onError: (error) => {
-                    console.error(`Command "${command.id}" failed.`, error);
-
-                    toast.error(`"${command.title}" failed`, {
-                        description: error instanceof Error ? error.message : String(error),
-                    });
-                },
+                onError: (error) => reportCommandError(command, error),
                 recordRecent: (executed) => {
                     if (userId) {
                         addRecent(String(userId), executed);

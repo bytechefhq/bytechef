@@ -1,14 +1,28 @@
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import {bootstrapCommandBar} from '@/shared/command-bar/commandBarBootstrap';
+import {ALL_SHORTCUT_CHORDS} from '@/shared/command-bar/commandShortcuts';
+import {executeCommand} from '@/shared/command-bar/executeCommand';
+import {reportCommandError} from '@/shared/command-bar/reportCommandError';
+import {CANVAS_ONLY_CHORDS, getMatchingChord, isMacPlatform, matchesShortcut} from '@/shared/command-bar/shortcuts';
+import {type ActionCommandI, type CommandContextI} from '@/shared/command-bar/types';
 import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
+import {useCommandContext} from '@/shared/command-bar/useCommandContext';
 import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
+import {collectCommands, useCommandSourceRegistry} from '@/shared/command-bar/useCommandSourceRegistry';
 import {useRegisterNavigationCommands} from '@/shared/command-bar/useRegisterNavigationCommands';
 import {type NavigationType} from '@/shared/navigation/automationNavigation';
 import {resolvePlatformMode} from '@/shared/navigation/platformMode';
-import {useEffect, useMemo} from 'react';
-import {useLocation} from 'react-router-dom';
+import {isCanvasFocus, isInsideLayeredSurface, isTextEntryElement} from '@/shared/util/keyboardFocusGuards';
+import {useEffect, useMemo, useRef} from 'react';
+import {type NavigateFunction, useLocation, useNavigate} from 'react-router-dom';
 
 const NO_NAVIGATION_ITEMS: NavigationType[] = [];
+
+const REPEATABLE_CHORDS: ReadonlySet<string> = new Set(['+', '=', '-']);
+
+const SELECTION_CHORDS: ReadonlySet<string> = new Set(['mod+c', 'mod+x']);
+
+const SHORTCUT_CHORDS = {chords: [...ALL_SHORTCUT_CHORDS]};
 
 interface UseCommandBarWiringProps {
     automationNavigation: NavigationType[];
@@ -21,11 +35,20 @@ export function useCommandBarWiring({
     embeddedNavigation,
     enabled,
 }: UseCommandBarWiringProps): void {
+    const contextRef = useRef<CommandContextI | undefined>(undefined);
+    const navigateRef = useRef<NavigateFunction | undefined>(undefined);
+
     const currentType = usePlatformTypeStore((state) => state.currentType);
     const discardIntentUnlessAt = useCommandIntentStore((state) => state.discardUnlessAt);
     const setCommandBarOpen = useCommandBarStore((state) => state.setOpen);
 
+    const context = useCommandContext();
+    const navigate = useNavigate();
+
     const {pathname} = useLocation();
+
+    contextRef.current = context;
+    navigateRef.current = navigate;
 
     const platformMode = resolvePlatformMode(pathname, currentType);
 
@@ -54,6 +77,8 @@ export function useCommandBarWiring({
             return;
         }
 
+        const isMac = isMacPlatform();
+
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented) {
                 return;
@@ -63,7 +88,54 @@ export function useCommandBarWiring({
                 event.preventDefault();
 
                 setCommandBarOpen(true);
+
+                return;
             }
+
+            const chord = getMatchingChord(event, SHORTCUT_CHORDS, isMac);
+
+            if (chord === undefined || event.isComposing || (event.repeat && !REPEATABLE_CHORDS.has(chord))) {
+                return;
+            }
+
+            if (useCommandBarStore.getState().open) {
+                return;
+            }
+
+            const activeElement = document.activeElement;
+
+            if (isTextEntryElement(activeElement) || isInsideLayeredSurface(activeElement)) {
+                return;
+            }
+
+            if (CANVAS_ONLY_CHORDS.has(chord) && !isCanvasFocus(activeElement)) {
+                return;
+            }
+
+            if (SELECTION_CHORDS.has(chord) && window.getSelection()?.toString()) {
+                return;
+            }
+
+            const currentContext = contextRef.current!;
+
+            const command = collectCommands(useCommandSourceRegistry.getState().sources, currentContext).find(
+                (candidate): candidate is ActionCommandI =>
+                    candidate.shortcut !== undefined && matchesShortcut(event, candidate.shortcut, isMac)
+            );
+
+            if (!command) {
+                return;
+            }
+
+            event.preventDefault();
+
+            void executeCommand(command, {
+                closePalette: () => {},
+                context: currentContext,
+                navigate: navigateRef.current!,
+                onError: (error) => reportCommandError(command, error),
+                recordRecent: () => {},
+            });
         };
 
         document.addEventListener('keydown', handleKeyDown);
