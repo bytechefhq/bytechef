@@ -60,7 +60,9 @@ class AiHubConfigurationToolSetTest {
         assertThat(toolNames(askToolCallbacks.unpinned())).contains(
             "getProject", "getProjectStatus", "listWorkflowExecutions", "getWorkflowExecution", "getAction",
             "getTrigger", "getClusterElement", "searchDocs", "listProjectDeployments", "listConnectionsForComponent",
-            "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions");
+            "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
+            "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
+            "getAiAgentEvalTranscript", "listAiAgentEvalRuns");
     }
 
     @Test
@@ -87,7 +89,8 @@ class AiHubConfigurationToolSetTest {
             "createProject", "deleteProject", "createProjectDeployment", "selectConnection", "buildWorkflow",
             "updateWorkflow", "listChatWorkflows", "createWorkflowChat", "createAiAgent", "addAiAgentElement",
             "deleteAiAgentChannel", "importWorkflow", "buildCustomComponent",
-            "buildCodeWorkflow");
+            "buildCodeWorkflow", "createAiAgentEvalTest", "createAiAgentEvalScenarios", "createAiAgentEvalJudge",
+            "deleteAiAgentEvalItem", "startAiAgentEvalRun");
     }
 
     @Test
@@ -154,7 +157,11 @@ class AiHubConfigurationToolSetTest {
             "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "listChatWorkflows", "createWorkflowChat", "deleteAiAgentChannel", "deleteAiAgentElement",
-            "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "dropDataTable");
+            "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "dropDataTable",
+            "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
+            "getAiAgentEvalTranscript", "listAiAgentEvalRuns",
+            "createAiAgentEvalTest", "createAiAgentEvalScenarios", "createAiAgentEvalJudge",
+            "deleteAiAgentEvalItem", "startAiAgentEvalRun");
     }
 
     @Test

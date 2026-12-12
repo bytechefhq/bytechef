@@ -1,4 +1,9 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {
+    isMustNotContain,
+    isMustNotMatch,
+    toJsonSchemaText,
+} from '@/pages/platform/cluster-element-editor/ai-agent-evals/utils/judgeConfigurationUtils';
 import {AiAgentJudgeType} from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {
@@ -31,14 +36,14 @@ export default function useCreateJudgeDialog({editData, onClose, onCreate, onUpd
     const [connectionId, setConnectionId] = useState<string>(String(editConfig.connectionId ?? ''));
     const [expectedOutput, setExpectedOutput] = useState(String(editConfig.expectedOutput ?? ''));
     const [expectedValue, setExpectedValue] = useState(String(editConfig.expectedValue ?? ''));
-    const [jsonSchema, setJsonSchema] = useState(String(editConfig.schema ?? ''));
+    const [jsonSchema, setJsonSchema] = useState(toJsonSchemaText(editConfig.schema));
     const [jsonSchemaError, setJsonSchemaError] = useState('');
     const [judgeType, setJudgeType] = useState<AiAgentJudgeType>(editData?.type ?? AiAgentJudgeType.LlmRule);
     const [maxLength, setMaxLength] = useState(String(editConfig.maxLength ?? ''));
     const [minLength, setMinLength] = useState(String(editConfig.minLength ?? ''));
     const [model, setModel] = useState(String(editConfig.model ?? ''));
-    const [mustNotContain, setMustNotContain] = useState(editConfig.mustNotContain === true);
-    const [mustNotMatch, setMustNotMatch] = useState(editConfig.mustNotMatch === true);
+    const [mustNotContain, setMustNotContain] = useState(isMustNotContain(editConfig));
+    const [mustNotMatch, setMustNotMatch] = useState(isMustNotMatch(editConfig));
     const [name, setName] = useState(editData?.name ?? '');
     const [provider, setProvider] = useState(String(editConfig.componentName ?? ''));
     const [regexPattern, setRegexPattern] = useState(String(editConfig.pattern ?? ''));
@@ -113,10 +118,18 @@ export default function useCreateJudgeDialog({editData, onClose, onCreate, onUpd
             }
 
             case AiAgentJudgeType.ContainsText:
-                return {mustNotContain, text: searchText.trim()};
+                return {
+                    mode: mustNotContain ? 'MUST_NOT_CONTAIN' : 'MUST_CONTAIN',
+                    mustNotContain,
+                    text: searchText.trim(),
+                };
 
             case AiAgentJudgeType.RegexMatch:
-                return {mustNotMatch, pattern: regexPattern.trim()};
+                return {
+                    mode: mustNotMatch ? 'MUST_NOT_MATCH' : 'MUST_MATCH',
+                    mustNotMatch,
+                    pattern: regexPattern.trim(),
+                };
 
             case AiAgentJudgeType.ResponseLength: {
                 const config: Record<string, unknown> = {};
@@ -135,19 +148,31 @@ export default function useCreateJudgeDialog({editData, onClose, onCreate, onUpd
             case AiAgentJudgeType.JsonSchema: {
                 const trimmedSchema = jsonSchema.trim();
 
-                if (trimmedSchema) {
-                    try {
-                        JSON.parse(trimmedSchema);
+                if (!trimmedSchema) {
+                    setJsonSchemaError('A JSON schema is required');
 
-                        setJsonSchemaError('');
-                    } catch {
-                        setJsonSchemaError('Invalid JSON schema');
-
-                        return null;
-                    }
+                    return null;
                 }
 
-                return {schema: trimmedSchema};
+                let schema: unknown;
+
+                try {
+                    schema = JSON.parse(trimmedSchema);
+                } catch {
+                    setJsonSchemaError('Invalid JSON schema');
+
+                    return null;
+                }
+
+                if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) {
+                    setJsonSchemaError('The JSON schema must be an object');
+
+                    return null;
+                }
+
+                setJsonSchemaError('');
+
+                return {schema};
             }
 
             case AiAgentJudgeType.Similarity:

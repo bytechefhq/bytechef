@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.workflow.test.facade;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -24,12 +25,16 @@ import java.util.Objects;
  * @param output           the action execution result, typically a String or a Map containing the agent response
  * @param promptTokens     the number of tokens used in the prompt (input)
  * @param completionTokens the number of tokens used in the completion (output)
+ * @param toolCalls        the tools the agent called, in call order
  * @author Ivica Cardic
  */
-public record AiAgentTestResult(Object output, int promptTokens, int completionTokens) {
+public record AiAgentTestResult(Object output, int promptTokens, int completionTokens,
+    List<AiAgentToolCall> toolCalls) {
 
     public AiAgentTestResult {
         Objects.requireNonNull(output, "output must not be null");
+
+        toolCalls = List.copyOf(toolCalls);
     }
 
 }

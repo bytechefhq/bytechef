@@ -47,10 +47,10 @@ public class AiAgentJudgeFactory {
                 Boolean.TRUE.equals(configuration.get("truncateLongConversations")));
             case CONTAINS_TEXT -> new ContainsTextJudge(
                 evidence, (String) configuration.get("text"),
-                (String) configuration.get("mode"));
+                AiAgentJudgeConfigurations.getContainsTextMode(configuration));
             case REGEX_MATCH -> new RegexMatchJudge(
                 evidence, (String) configuration.get("pattern"),
-                (String) configuration.get("mode"));
+                AiAgentJudgeConfigurations.getRegexMatchMode(configuration));
             case RESPONSE_LENGTH -> {
                 Number maxLengthValue = (Number) configuration.get("maxLength");
                 Number minLengthValue = (Number) configuration.get("minLength");
@@ -59,8 +59,7 @@ public class AiAgentJudgeFactory {
                     evidence, maxLengthValue != null ? maxLengthValue.intValue() : null,
                     minLengthValue != null ? minLengthValue.intValue() : null);
             }
-            case JSON_SCHEMA -> new JsonSchemaJudge(
-                evidence, (Map<String, Object>) configuration.get("schema"));
+            case JSON_SCHEMA -> new JsonSchemaJudge(evidence, JsonSchemaJudge.toSchema(configuration.get("schema")));
             case SIMILARITY -> new SimilarityJudge(
                 evidence, (String) configuration.get("expectedOutput"),
                 ((Number) configuration.get("threshold")).doubleValue(),
