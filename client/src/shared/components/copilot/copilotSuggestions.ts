@@ -97,6 +97,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'How do I run this agent',
         },
     ],
+    [Source.AI_AGENT_EVAL]: [
+        {
+            label: 'for this agent',
+            prompt: 'Suggest test scenarios for this agent, including edge cases.',
+            title: 'Suggest test scenarios',
+        },
+        {
+            label: 'should this agent have?',
+            prompt: 'Which judges should this agent have?',
+            title: 'Which judges',
+        },
+        {
+            label: 'in the latest run fail?',
+            prompt: 'Why did scenarios in the latest run fail, and how can I fix them?',
+            title: 'Why did scenarios',
+        },
+        {
+            label: 'with the one before it',
+            prompt: 'Compare the latest run with the one before it and list any regressions.',
+            title: 'Compare the latest run',
+        },
+    ],
     [Source.API_COLLECTION]: [
         {
             label: 'and their context paths',

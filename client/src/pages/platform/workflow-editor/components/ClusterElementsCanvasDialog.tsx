@@ -3,6 +3,7 @@ import {Dialog, DialogClose, DialogContent, DialogTitle} from '@/components/Dial
 import AiAgentEditor from '@/pages/platform/cluster-element-editor/ai-agent-editor/AiAgentEditor';
 import AiAgentEvals from '@/pages/platform/cluster-element-editor/ai-agent-evals/AiAgentEvals';
 import useAiAgentEvals from '@/pages/platform/cluster-element-editor/ai-agent-evals/hooks/useAiAgentEvals';
+import useAiAgentEvalsCopilot from '@/pages/platform/cluster-element-editor/ai-agent-evals/hooks/useAiAgentEvalsCopilot';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
 import ClusterElementsWorkflowEditor from '@/pages/platform/cluster-element-editor/components/ClusterElementsWorkflowEditor';
 import ClusterElementsWorkflowEditorHeader from '@/pages/platform/cluster-element-editor/components/ClusterElementsWorkflowEditorHeader';
@@ -13,6 +14,7 @@ import useClusterElementsCanvasDialog from '@/pages/platform/workflow-editor/com
 import {useClusterElementsCanvasDialogStore} from '@/pages/platform/workflow-editor/components/stores/useClusterElementsCanvasDialogStore';
 import useDataPillPanelStore from '@/pages/platform/workflow-editor/stores/useDataPillPanelStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
+import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {ComponentDefinitionBasic, WorkflowNodeOutput} from '@/shared/middleware/platform/configuration';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
@@ -80,6 +82,8 @@ const ClusterElementsCanvasDialog = ({
     } = useClusterElementsCanvasDialog({
         onOpenChange,
     });
+
+    useAiAgentEvalsCopilot();
 
     useEffect(() => {
         let outerRafId: number | undefined;
@@ -261,17 +265,31 @@ const ClusterElementsCanvasDialog = ({
                         )}
 
                         {evalsPanelOpen && (
-                            <div className="absolute inset-0 z-20 flex flex-col overflow-y-auto rounded-lg bg-surface-neutral-primary">
+                            <div
+                                className={twMerge(
+                                    'absolute inset-y-0 right-0 left-0 z-20 flex flex-col overflow-y-auto rounded-lg bg-surface-neutral-primary transition-[right] duration-300 ease-in-out',
+                                    copilotPanelOpen && 'right-[450px]'
+                                )}
+                            >
                                 <div className="flex items-center justify-between border-b border-b-border/50 p-4">
                                     <div className="text-lg font-semibold">Evals</div>
 
-                                    <Button
-                                        icon={<XIcon />}
-                                        onClick={handleEvalsClose}
-                                        size="icon"
-                                        title="Close evals"
-                                        variant="ghost"
-                                    />
+                                    <div className="flex items-center gap-1">
+                                        {copilotEnabled && (
+                                            <CopilotIconButton
+                                                ariaLabel="Open evals Copilot"
+                                                onClick={handleCopilotClick}
+                                            />
+                                        )}
+
+                                        <Button
+                                            icon={<XIcon />}
+                                            onClick={handleEvalsClose}
+                                            size="icon"
+                                            title="Close evals"
+                                            variant="ghost"
+                                        />
+                                    </div>
                                 </div>
 
                                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

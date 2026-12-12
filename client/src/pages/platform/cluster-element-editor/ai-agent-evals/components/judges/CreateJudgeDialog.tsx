@@ -42,6 +42,7 @@ const CreateJudgeDialog = ({editData, onClose, onCreate, onUpdate}: CreateJudgeD
         handleSubmit,
         isEditing,
         isLlmRule,
+        isSubmittable,
         jsonSchema,
         jsonSchemaError,
         judgeType,
@@ -835,7 +836,11 @@ const CreateJudgeDialog = ({editData, onClose, onCreate, onUpdate}: CreateJudgeD
                     <DialogFooter>
                         <Button label="Cancel" onClick={onClose} variant="outline" />
 
-                        <Button disabled={!name.trim()} label={isEditing ? 'Save' : 'Create'} onClick={handleSubmit} />
+                        <Button
+                            disabled={!isSubmittable}
+                            label={isEditing ? 'Save' : 'Create'}
+                            onClick={handleSubmit}
+                        />
                     </DialogFooter>
                 </DialogMain>
             </DialogContent>

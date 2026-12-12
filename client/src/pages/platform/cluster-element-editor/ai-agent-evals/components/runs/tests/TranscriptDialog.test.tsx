@@ -65,4 +65,28 @@ describe('TranscriptDialog', () => {
             expect(onClose).toHaveBeenCalledTimes(1);
         });
     });
+
+    describe('tool calls', () => {
+        it('should show the tools the agent called with their input and output', async () => {
+            hoisted.state.groupedTurns = [
+                {
+                    assistantMessage: {
+                        content: 'It ships today',
+                        role: 'assistant',
+                        toolCalls: [{input: '{"orderId":7}', output: 'shipped', toolName: 'lookupOrder'}],
+                    },
+                    turnIndex: 1,
+                    userMessage: {content: 'Where is my order?', role: 'user'},
+                },
+            ];
+            hoisted.state.transcriptData = {messages: []};
+
+            render(<TranscriptDialog {...defaultProps} />);
+
+            await userEvent.click(screen.getByText('Tool: lookupOrder'));
+
+            expect(screen.getByText('{"orderId":7}')).toBeInTheDocument();
+            expect(screen.getByText('shipped')).toBeInTheDocument();
+        });
+    });
 });
