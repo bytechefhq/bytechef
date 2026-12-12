@@ -17,6 +17,7 @@
 package com.bytechef.platform.data.table.configuration.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 import java.sql.Connection;
@@ -56,6 +57,8 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
     private static final String H2 = "h2";
     private static final String POSTGRESQL_14 = "postgres:14-alpine";
     private static final String POSTGRESQL_16 = "postgres:16-alpine";
+    private static final String RELEASED_CHANGELOG_FILE =
+        "liquibase/released/20261103000001_platform_data_table_webhook_workflow_execution_id.xml";
     private static final String RELEASED_CHECKSUM = "9:4d9aea6edfdcf8544c01d028ba088898";
     private static final String WEBHOOK_CHANGELOG_FILE =
         CHANGELOG_PATH + "20261103000001_platform_data_table_webhook_workflow_execution_id.xml";
@@ -199,6 +202,47 @@ class DataTableWebhookWorkflowExecutionIdMigrationIntTest {
 
         assertThat(selectExecType("20261103000001-3")).isEqualTo("EXECUTED");
         assertThat(selectExecType("20261103000001-5")).isEqualTo("MARK_RAN");
+    }
+
+    @Test
+    void testAPostgreSQL14DatabaseThatFailedOnTheReleasedChangesetFinishesTheUpgrade() throws Exception {
+        connect(POSTGRESQL_14);
+        runChangelog(CHANGELOG_PATH + "00000000000001_platform_data_table_init.xml");
+
+        insertDataTable();
+        insertWebhook(1L, "http://old-host:9555/webhooks/dGVuYW50");
+        insertWebhook(2L, "https://new-host/webhooks/dGVuYW50");
+        insertWebhook(3L, "https://example.com/hooks/abc");
+
+        assertThatThrownBy(() -> runChangelog(RELEASED_CHANGELOG_FILE))
+            .rootCause()
+            .hasMessageContaining("function regexp_like");
+
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
+
+        assertThat(selectExecType("20261103000001-2")).isEqualTo("EXECUTED");
+        assertThat(selectExecType("20261103000001-3")).isEqualTo("MARK_RAN");
+        assertThat(selectExecType("20261103000001-5")).isEqualTo("EXECUTED");
+        assertThat(selectExecType("20261103000001-4")).isEqualTo("EXECUTED");
+        assertThat(selectWorkflowExecutionIdsById()).containsExactly(entry(2L, "dGVuYW50"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        H2, POSTGRESQL_16
+    })
+    void testADatabaseThatRanTheReleasedChangesetsRunsTheNewOnes(String database) throws Exception {
+        connect(database);
+        runChangelog(CHANGELOG_PATH + "00000000000001_platform_data_table_init.xml");
+
+        insertDataTable();
+        insertWebhook(1L, "https://example.com/webhooks/dGVuYW50");
+
+        runChangelog(RELEASED_CHANGELOG_FILE);
+        runChangelog(WEBHOOK_CHANGELOG_FILE);
+
+        assertThat(selectExecType("20261103000001-3")).isEqualTo("EXECUTED");
+        assertThat(selectWorkflowExecutionIdsById()).containsExactly(entry(1L, "dGVuYW50"));
     }
 
     private void connect(String database) throws SQLException {
