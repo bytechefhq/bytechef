@@ -1,5 +1,10 @@
 import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
-import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {toArtifactType} from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
+import {aiHubTabsStore, getTabResourceId} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+
+export function isAiAgentArtifactType(type: string): boolean {
+    return type === 'AI_AGENT';
+}
 
 export function isWorkflowArtifactType(type: string): boolean {
     return type === 'WORKFLOW';
@@ -25,18 +30,22 @@ export function parseArtifactMetadata(metadataJson: string | null | undefined): 
 }
 
 export function closeArtifactTab(artifact: AiHubChatArtifactI): void {
-    if (!isWorkflowArtifactType(artifact.type)) {
-        return;
-    }
-
     const tabsState = aiHubTabsStore.getState();
 
     tabsState.openTabs
-        .filter((tab) => tab.workflowId === artifact.artifactId)
+        .filter((tab) => toArtifactType(tab) === artifact.type && getTabResourceId(tab) === artifact.artifactId)
         .forEach((tab) => tabsState.closeTab(tab.id));
 }
 
 export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
+    if (isAiAgentArtifactType(artifact.type)) {
+        aiHubTabsStore
+            .getState()
+            .openAiAgentTab({aiAgentId: artifact.artifactId, name: artifact.artifactName}, {addToContext: false});
+
+        return;
+    }
+
     if (!isWorkflowArtifactType(artifact.type)) {
         return;
     }
@@ -61,6 +70,10 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
 }
 
 export function isArtifactClickable(artifact: AiHubChatArtifactI): boolean {
+    if (isAiAgentArtifactType(artifact.type)) {
+        return true;
+    }
+
     if (!isWorkflowArtifactType(artifact.type)) {
         return false;
     }

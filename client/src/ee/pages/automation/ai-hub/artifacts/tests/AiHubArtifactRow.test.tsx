@@ -55,7 +55,7 @@ describe('AiHubArtifactRow', () => {
         const state = aiHubTabsStore.getState();
 
         expect(state.openTabs).toHaveLength(1);
-        expect(state.openTabs[0]!.workflowId).toBe('wf-1');
+        expect(state.openTabs[0]).toMatchObject({kind: 'workflow', workflowId: 'wf-1'});
         expect(state.rightPanelOpen).toBe(true);
     });
 
@@ -108,7 +108,7 @@ describe('AiHubArtifactRow', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Scoring'}));
 
-        expect(aiHubTabsStore.getState().openTabs.map((tab) => tab.workflowId)).toEqual(['wf-2']);
+        expect(aiHubTabsStore.getState().openTabs.map((tab) => tab.name)).toEqual(['Other']);
     });
 
     it('renders the open and remove controls as sibling buttons', () => {
