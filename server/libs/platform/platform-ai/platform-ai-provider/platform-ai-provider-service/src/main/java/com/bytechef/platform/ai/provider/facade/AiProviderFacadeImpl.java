@@ -26,6 +26,7 @@ import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelWithApiKeyDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderCatalogItemDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderDTO;
+import com.bytechef.platform.ai.provider.dto.AiProviderUserCredentialsDTO;
 import com.bytechef.platform.ai.provider.ollama.OllamaModelClient;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
@@ -45,6 +46,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -216,6 +219,18 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     @Transactional(readOnly = true)
     public AiDefaultModelWithApiKeyDTO getAiDefaultEmbeddingModelApiKey(int environmentId) {
         return resolveWithApiKey(getAiDefaultEmbeddingModel(environmentId), environmentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AiProviderUserCredentialsDTO> fetchUserCredentials(String provider, int environment) {
+        Provider aiProvider = Provider.valueOfKey(provider);
+
+        return propertyService.fetchProperty(aiProvider.getKey(), Scope.PLATFORM, null, (long) environment)
+            .filter(Property::isEnabled)
+            .map(property -> new AiProviderUserCredentialsDTO(
+                getUserApiKey(property), resolveUrl(aiProvider, environment)))
+            .filter(userCredentials -> userCredentials.apiKey() != null || !aiProvider.requiresApiKey());
     }
 
     @Override
@@ -504,12 +519,16 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
         return embedding.getModel(provider.getName());
     }
 
+    private static @Nullable String getUserApiKey(Property property) {
+        Object apiKey = property.get("apiKey");
+
+        return apiKey == null ? null : StringUtils.trimToNull(apiKey.toString());
+    }
+
     private String resolveApiKey(Provider provider, int environment) {
         return propertyService.fetchProperty(provider.getKey(), Scope.PLATFORM, null, (long) environment)
             .filter(Property::isEnabled)
-            .map(property -> property.get("apiKey"))
-            .map(Object::toString)
-            .filter(apiKey -> !apiKey.isBlank())
+            .map(AiProviderFacadeImpl::getUserApiKey)
             .orElseGet(() -> getConfigApiKey(provider));
     }
 
