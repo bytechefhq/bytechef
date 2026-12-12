@@ -32,11 +32,15 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
+import com.bytechef.messaging.commons.MessageUtils;
+import com.bytechef.messaging.commons.RetryUtils;
 
 /**
  * @author Monika Kušter
  */
 public class TelegramSendMessageAction {
+
+    private static final int MAX_TEXT_LENGTH = 4096;
 
     public static final ModifiableActionDefinition ACTION_DEFINITION = action("sendMessage")
         .title("Send Message")
@@ -50,8 +54,8 @@ public class TelegramSendMessageAction {
                 .required(true),
             string(TEXT)
                 .label("Text")
-                .description("Text of the message to be sent.")
-                .maxLength(4096)
+                .description(
+                    "Text of the message to be sent. A text longer than 4096 characters is sent in several messages.")
                 .controlType(ControlType.TEXT_AREA)
                 .required(true),
             string(DIRECT_MESSAGES_TOPIC_ID)
@@ -78,11 +82,17 @@ public class TelegramSendMessageAction {
     }
 
     public static Object perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
+        return MessageUtils.sendInParts(
+            inputParameters.getRequiredString(TEXT), MAX_TEXT_LENGTH,
+            text -> RetryUtils.executeWithRetry(() -> sendMessage(text, inputParameters, context)));
+    }
+
+    private static Object sendMessage(String text, Parameters inputParameters, Context context) {
         return context.http(http -> http.post("/sendMessage"))
             .body(
                 Http.Body.of(
                     CHAT_ID, inputParameters.getRequiredString(CHAT_ID),
-                    TEXT, inputParameters.getRequiredString(TEXT),
+                    TEXT, text,
                     DIRECT_MESSAGES_TOPIC_ID, inputParameters.getString(DIRECT_MESSAGES_TOPIC_ID)))
             .configuration(Http.responseType(Http.ResponseType.JSON))
             .execute()

@@ -26,7 +26,6 @@ import com.bytechef.component.definition.AgentChannelDefinition;
 import com.bytechef.component.definition.AgentReplyDefinition;
 import com.bytechef.component.definition.AgentRequestDefinition;
 import com.bytechef.component.definition.ComponentDefinition;
-import com.bytechef.component.definition.OutputDefinition;
 import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.TriggerDefinition;
 import com.bytechef.component.twilio.TwilioComponentHandler;
@@ -60,20 +59,11 @@ class TwilioNewWhatsappMessageTriggerAgentChannelTest {
     }
 
     @Test
-    void testAttachmentsAreDeliberatelyUnbound() {
+    void testRequestBindsTheAttachmentsAndTheMessageId() {
         AgentRequestDefinition agentRequestDefinition = getAgentRequestDefinition();
 
-        assertTrue(
-            agentRequestDefinition.getAttachmentsPath()
-                .isEmpty(),
-            "twilio binds no attachmentsPath, so the generator wires [] as it does today");
-
-        assertTrue(
-            TRIGGER_DEFINITION.getOutputDefinition()
-                .flatMap(OutputDefinition::getOutputResponse)
-                .isEmpty(),
-            "the trigger returns Twilio's raw webhook body and declares no output schema, so there is no attachments "
-                + "field it could have bound");
+        assertEquals(Optional.of("attachments"), agentRequestDefinition.getAttachmentsPath());
+        assertEquals(Optional.of("MessageSid"), agentRequestDefinition.getMessageIdPath());
     }
 
     @Test
@@ -97,7 +87,7 @@ class TwilioNewWhatsappMessageTriggerAgentChannelTest {
         assertTrue(
             agentReplyDefinition.getAttachmentsProperty()
                 .isEmpty(),
-            "sendWhatsAppMessage declares no attachments property, matching the unbound request half");
+            "sendWhatsAppMessage declares no attachments property, so files only travel towards the agent");
     }
 
     @Test
@@ -150,9 +140,8 @@ class TwilioNewWhatsappMessageTriggerAgentChannelTest {
         assertEquals(REPLY_ACTION_DEFINITION.getName(), actionDefinition.getName());
 
         assertEquals(
-            Map.of(), agentChannelDefinition.getTriggerParameters(),
-            "the trigger needs no pinned parameters: the number it listens on is per-row configuration, not a "
-                + "constant of the channel");
+            Map.of("downloadAttachments", true), agentChannelDefinition.getTriggerParameters(),
+            "the channel passes the files of a message to the agent");
     }
 
     private static AgentChannelDefinition getAgentChannelDefinition() {

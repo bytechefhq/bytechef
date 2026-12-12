@@ -65,6 +65,7 @@ public class InfobipConstants {
     public static final String TEXT = "text";
     public static final String TO = "to";
     public static final String TYPE = "type";
+    public static final String TYPING_INDICATOR = "typingIndicator";
     public static final String WHATS_APP = "whatsApp";
 
     public static final ModifiableStringProperty KEYWORD_PROPERTY = string(KEYWORD)

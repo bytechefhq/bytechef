@@ -21,6 +21,7 @@ import static com.bytechef.component.definition.Context.Http.responseType;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.NAME;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ROOM_ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.TEXT;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.THREAD_MESSAGE_ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.USERNAME;
 
 import com.bytechef.component.definition.Context;
@@ -28,14 +29,21 @@ import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.exception.ProviderException;
+import com.bytechef.messaging.commons.MessageUtils;
+import com.bytechef.messaging.commons.RetryUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Marija Horvat
  */
 public class RocketchatUtils {
+
+    private static final int MAX_TEXT_LENGTH = 5000;
 
     private RocketchatUtils() {
     }
@@ -89,11 +97,34 @@ public class RocketchatUtils {
     }
 
     public static Object sendMessage(String roomId, String text, Context context) {
+        return sendMessage(roomId, text, null, context);
+    }
+
+    public static Object sendMessage(
+        String roomId, String text, @Nullable String threadMessageId, Context context) {
+
+        return MessageUtils.sendInParts(
+            text, MAX_TEXT_LENGTH,
+            part -> RetryUtils.executeWithRetry(
+                () -> sendMessagePart(roomId, part, StringUtils.trimToNull(threadMessageId), context),
+                RocketchatUtils::isRateLimited));
+    }
+
+    private static boolean isRateLimited(ProviderException providerException) {
+        String message = providerException.getMessage();
+
+        return message != null && message.contains("error-too-many-requests");
+    }
+
+    private static Object sendMessagePart(
+        String roomId, String text, @Nullable String threadMessageId, Context context) {
+
         return context.http(http -> http.post("/chat.postMessage"))
             .body(
                 Http.Body.of(
                     ROOM_ID, roomId,
-                    TEXT, text))
+                    TEXT, text,
+                    THREAD_MESSAGE_ID, threadMessageId))
             .configuration(responseType(Http.ResponseType.JSON))
             .execute()
             .getBody();

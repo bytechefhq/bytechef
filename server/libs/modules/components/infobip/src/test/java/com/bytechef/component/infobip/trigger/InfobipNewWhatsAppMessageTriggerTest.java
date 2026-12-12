@@ -83,17 +83,26 @@ class InfobipNewWhatsAppMessageTriggerTest extends AbstractInfobipTriggerTest {
     }
 
     @Test
-    void testDynamicWebhookRequestSimplifiedOutputEmitsOneRequestPerTextMessage() {
+    void testDynamicWebhookRequestSimplifiedOutputEmitsOneRequestPerMessage() {
         Object result = simplifiedWebhookRequest(
             getPayload(
                 getTextResult("385915555555", "Hello"),
-                Map.of("from", "385916666666", "message", Map.of("type", "IMAGE", "url", "https://example.com/a")),
+                Map.of(
+                    "from", "385916666666", "messageId", "msg-385916666666", "message",
+                    Map.of("type", "IMAGE", "url", "https://example.com/a")),
                 getTextResult("385917777777", "Second")));
 
         assertEquals(
             List.of(
-                Map.of("conversationId", "385915555555", "message", "Hello", "attachments", List.of()),
-                Map.of("conversationId", "385917777777", "message", "Second", "attachments", List.of())),
+                Map.of(
+                    "conversationId", "385915555555", "message", "Hello", "attachments", List.of(), "messageId",
+                    "msg-385915555555"),
+                Map.of(
+                    "conversationId", "385916666666", "message", "[image]", "attachments", List.of(), "messageId",
+                    "msg-385916666666"),
+                Map.of(
+                    "conversationId", "385917777777", "message", "Second", "attachments", List.of(), "messageId",
+                    "msg-385917777777")),
             result);
     }
 
@@ -109,8 +118,9 @@ class InfobipNewWhatsAppMessageTriggerTest extends AbstractInfobipTriggerTest {
         when(webhookBody.getContent(any(TypeReference.class))).thenReturn(payload);
 
         return InfobipNewWhatsAppMessageTrigger.dynamicWebhookRequest(
-            MockParametersFactory.create(Map.of(NUMBER, "123", SIMPLIFIED_OUTPUT, true)), null, null, null,
-            webhookBody, null, null, null);
+            MockParametersFactory.create(Map.of(NUMBER, "123", SIMPLIFIED_OUTPUT, true)),
+            MockParametersFactory.create(Map.of("baseUrl", "abc.api.infobip.com")), null, null, webhookBody, null, null,
+            null);
     }
 
     @SafeVarargs

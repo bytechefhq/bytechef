@@ -18,13 +18,17 @@ package com.bytechef.component.rocketchat.trigger;
 
 import static com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import static com.bytechef.component.definition.ComponentDsl.agentRequest;
+import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.definition.Context.Http.responseType;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ATTACHMENTS;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.BOT;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.CHANNEL_ID;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.DOWNLOAD_ATTACHMENTS;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.NAME;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.TEXT;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.THREAD_MESSAGE_ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.USERNAME;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.USER_ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.X_USER_ID;
@@ -40,6 +44,9 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.rocketchat.util.RocketchatFileUtils;
+import com.bytechef.messaging.commons.AttachmentUtils;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,11 +64,20 @@ public class RocketchatNewMessageTrigger {
                 "responds to its own reply.")
         .help("", "https://docs.bytechef.io/reference/components/rocketchat_v1#new-message")
         .type(TriggerType.DYNAMIC_WEBHOOK)
+        .properties(
+            bool(DOWNLOAD_ATTACHMENTS)
+                .label("Download Attachments")
+                .description(
+                    "Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then.")
+                .defaultValue(false)
+                .advancedOption(true))
         .output()
         .agentRequest(
             agentRequest()
                 .conversationId(CHANNEL_ID)
-                .message(TEXT))
+                .message(TEXT)
+                .attachments(ATTACHMENTS)
+                .threadId(THREAD_MESSAGE_ID))
         .webhookDisable(RocketchatNewMessageTrigger::webhookDisable)
         .webhookEnable(RocketchatNewMessageTrigger::webhookEnable)
         .webhookRequest(RocketchatNewMessageTrigger::webhookRequest);
@@ -125,6 +141,36 @@ public class RocketchatNewMessageTrigger {
             return List.of();
         }
 
-        return content;
+        if (!inputParameters.getBoolean(DOWNLOAD_ATTACHMENTS, false)) {
+            return content;
+        }
+
+        return getRequests(content, connectionParameters, context);
+    }
+
+    private static List<Map<String, Object>> getRequests(
+        Map<String, Object> content, Parameters connectionParameters, TriggerContext context) {
+
+        List<Map<?, ?>> files = content.get("message_id") instanceof String messageId
+            ? RocketchatFileUtils.getFiles(messageId, context) : List.of();
+        String text = content.get(TEXT) instanceof String string ? string : "";
+
+        if (text.isBlank()) {
+            if (files.isEmpty()) {
+                return List.of();
+            }
+
+            Map<?, ?> file = files.getFirst();
+
+            text = AttachmentUtils.getPlaceholder("file", file.get(NAME) instanceof String name ? name : null);
+        }
+
+        Map<String, Object> request = new HashMap<>(content);
+
+        request.put(ATTACHMENTS, RocketchatFileUtils.download(files, connectionParameters, context));
+        request.put(TEXT, text);
+        request.putIfAbsent(THREAD_MESSAGE_ID, "");
+
+        return List.of(request);
     }
 }

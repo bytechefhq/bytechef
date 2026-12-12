@@ -19,7 +19,9 @@ package com.bytechef.component.twilio;
 import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.tool;
+import static com.bytechef.component.twilio.constant.TwilioConstants.DOWNLOAD_ATTACHMENTS;
 import static com.bytechef.component.twilio.constant.TwilioConstants.TWILIO;
+import static com.bytechef.component.twilio.constant.TwilioConstants.TYPING_INDICATOR;
 import static com.bytechef.component.twilio.constant.TwilioConstants.WHATS_APP;
 
 import com.bytechef.component.ComponentHandler;
@@ -30,10 +32,12 @@ import com.bytechef.component.twilio.action.TwilioSendSMSAction;
 import com.bytechef.component.twilio.action.TwilioSendWhatsAppMessageAction;
 import com.bytechef.component.twilio.cluster.TwilioSmsApprovalChannel;
 import com.bytechef.component.twilio.cluster.TwilioWhatsAppApprovalChannel;
+import com.bytechef.component.twilio.cluster.TwilioWhatsAppTypingIndicator;
 import com.bytechef.component.twilio.connection.TwilioConnection;
 import com.bytechef.component.twilio.trigger.TwilioInboundCallTrigger;
 import com.bytechef.component.twilio.trigger.TwilioNewWhatsappMessageTrigger;
 import com.google.auto.service.AutoService;
+import java.util.Map;
 
 /**
  * @author Monika Kušter
@@ -57,6 +61,7 @@ public class TwilioComponentHandler implements ComponentHandler {
         .clusterElements(
             TwilioSmsApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
             TwilioWhatsAppApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
+            TwilioWhatsAppTypingIndicator.CLUSTER_ELEMENT_DEFINITION,
             tool(TwilioMakeCallAction.ACTION_DEFINITION),
             tool(TwilioSendSMSAction.ACTION_DEFINITION),
             tool(TwilioSendWhatsAppMessageAction.ACTION_DEFINITION))
@@ -68,7 +73,9 @@ public class TwilioComponentHandler implements ComponentHandler {
                 TWILIO, TwilioNewWhatsappMessageTrigger.TRIGGER_DEFINITION,
                 TwilioSendWhatsAppMessageAction.ACTION_DEFINITION)
                     .title("Twilio (WhatsApp)")
-                    .approvalChannel(WHATS_APP));
+                    .triggerParameters(Map.of(DOWNLOAD_ATTACHMENTS, true))
+                    .approvalChannel(WHATS_APP)
+                    .typingIndicator(TYPING_INDICATOR));
 
     @Override
     public ComponentDefinition getDefinition() {

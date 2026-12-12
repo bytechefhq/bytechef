@@ -30,6 +30,7 @@ import java.util.List;
  */
 public class TelegramConstants {
 
+    public static final String ATTACHMENTS = "attachments";
     public static final String BOT_TOKEN = "botToken";
     public static final String CAPTION = "caption";
     public static final String CHAT = "chat";
@@ -37,6 +38,7 @@ public class TelegramConstants {
     public static final String WEBHOOK_SECRET_TOKEN = "webhookSecretToken";
     public static final String DIRECT_MESSAGES_TOPIC_ID = "direct_messages_topic_id";
     public static final String DOCUMENT = "document";
+    public static final String DOWNLOAD_ATTACHMENTS = "downloadAttachments";
     public static final String ID = "id";
     public static final String MEDIA_TYPE = "mediaType";
     public static final String MESSAGE = "message";
@@ -44,6 +46,7 @@ public class TelegramConstants {
     public static final String TELEGRAM = "telegram";
     public static final String TEXT = "text";
     public static final String TEXT_MESSAGES_ONLY = "textMessagesOnly";
+    public static final String TYPING_INDICATOR = "typingIndicator";
     public static final String VIDEO = "video";
 
     private static final List<ValueProperty<?>> CHAT_OUTPUT_PROPERTIES = List.of(

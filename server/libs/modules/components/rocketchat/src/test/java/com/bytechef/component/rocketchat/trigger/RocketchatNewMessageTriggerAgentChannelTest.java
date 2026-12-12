@@ -92,13 +92,16 @@ class RocketchatNewMessageTriggerAgentChannelTest {
     }
 
     @Test
-    void testAttachmentsAreDeliberatelyUnbound() {
+    void testRequestBindsTheAttachmentsAndTheThread() {
         AgentRequestDefinition agentRequestDefinition = getAgentRequestDefinition();
 
-        assertTrue(
-            agentRequestDefinition.getAttachmentsPath()
-                .isEmpty(),
-            "rocketchat binds no attachmentsPath, so the generator wires [] as it does today");
+        assertEquals(Optional.of("attachments"), agentRequestDefinition.getAttachmentsPath());
+        assertEquals(Optional.of("tmid"), agentRequestDefinition.getThreadIdPath());
+
+        AgentReplyDefinition agentReplyDefinition = getAgentReplyDefinition();
+
+        assertEquals(Optional.of("tmid"), agentReplyDefinition.getThreadIdProperty());
+        assertTrue(getReplyActionPropertyNames().contains("tmid"));
     }
 
     @Test
@@ -115,7 +118,7 @@ class RocketchatNewMessageTriggerAgentChannelTest {
         assertTrue(
             agentReplyDefinition.getAttachmentsProperty()
                 .isEmpty(),
-            "sendChannelMessage declares no attachments property, matching the unbound request half");
+            "sendChannelMessage declares no attachments property, so files only travel towards the agent");
         assertEquals(
             Map.of(), agentReplyDefinition.getChannelParameters(),
             "the channel row configures nothing the reply needs: the room comes from the incoming message");
@@ -168,9 +171,8 @@ class RocketchatNewMessageTriggerAgentChannelTest {
         assertEquals(RocketchatSendChannelMessageAction.ACTION_DEFINITION.getName(), actionDefinition.getName());
 
         assertEquals(
-            Map.of(), agentChannelDefinition.getTriggerParameters(),
-            "the trigger needs no pinned parameters: it subscribes to every room the integration covers and emits "
-                + "Rocket.Chat's own payload");
+            Map.of("downloadAttachments", true), agentChannelDefinition.getTriggerParameters(),
+            "the channel passes the files of a message to the agent");
     }
 
     private static AgentChannelDefinition getAgentChannelDefinition() {

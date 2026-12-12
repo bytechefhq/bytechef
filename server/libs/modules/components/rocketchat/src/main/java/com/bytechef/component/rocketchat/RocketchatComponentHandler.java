@@ -19,6 +19,7 @@ package com.bytechef.component.rocketchat;
 import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.tool;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.DOWNLOAD_ATTACHMENTS;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ROCKETCHAT;
 
 import com.bytechef.component.ComponentHandler;
@@ -31,6 +32,7 @@ import com.bytechef.component.rocketchat.cluster.RocketchatApprovalChannel;
 import com.bytechef.component.rocketchat.connection.RocketchatConnection;
 import com.bytechef.component.rocketchat.trigger.RocketchatNewMessageTrigger;
 import com.google.auto.service.AutoService;
+import java.util.Map;
 
 /**
  * @author Marija Horvat
@@ -63,6 +65,7 @@ public class RocketchatComponentHandler implements ComponentHandler {
                 ROCKETCHAT, RocketchatNewMessageTrigger.TRIGGER_DEFINITION,
                 RocketchatSendChannelMessageAction.ACTION_DEFINITION)
                     .title("Rocket.Chat")
+                    .triggerParameters(Map.of(DOWNLOAD_ATTACHMENTS, true))
                     .approvalChannel(ROCKETCHAT))
         .version(1);
 

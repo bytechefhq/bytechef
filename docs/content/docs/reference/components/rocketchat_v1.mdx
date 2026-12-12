@@ -43,6 +43,10 @@ Version: 1
     <iframe src="https://www.guidejar.com/embed/88MeOqDAxaO2wjPh9fYY?type=1&controls=on" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0, border: 'none'}} allowFullScreen></iframe>
 </div>
 
+## AI agent channel
+
+The agent gets the files of a message and answers in the same thread. Rocket.Chat offers no way to show that the agent is typing.
+
 
 
 <hr />
@@ -138,6 +142,7 @@ Name: sendChannelMessage
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | roomId | Channel Name | STRING | Channel name to send the message to. Must have the # prefix. | true |
 | text | Message | STRING | The message to send. | true |
+| tmid | Thread Message ID | STRING | ID of the message to reply to in its thread. Leave empty to post to the channel. | false |
 
 #### Example JSON Structure
 ```json
@@ -146,7 +151,8 @@ Name: sendChannelMessage
   "name" : "sendChannelMessage",
   "parameters" : {
     "roomId" : "",
-    "text" : ""
+    "text" : "",
+    "tmid" : ""
   },
   "type" : "rocketchat/v1/sendChannelMessage"
 }
@@ -289,6 +295,12 @@ Name: newMessage
 
 Type: DYNAMIC_WEBHOOK
 
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| downloadAttachments | Download Attachments | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then. | false |
+
 
 #### Output
 
@@ -299,6 +311,9 @@ The output for this action is dynamic and may vary depending on the input parame
 {
   "label" : "New Message",
   "name" : "newMessage",
+  "parameters" : {
+    "downloadAttachments" : false
+  },
   "type" : "rocketchat/v1/newMessage"
 }
 ```

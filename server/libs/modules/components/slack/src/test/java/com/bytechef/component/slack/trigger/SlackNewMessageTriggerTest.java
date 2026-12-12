@@ -19,6 +19,7 @@ package com.bytechef.component.slack.trigger;
 import static com.bytechef.component.definition.AgentChannelDefinition.ATTACHMENTS;
 import static com.bytechef.component.definition.AgentChannelDefinition.CONVERSATION_ID;
 import static com.bytechef.component.definition.AgentChannelDefinition.MESSAGE;
+import static com.bytechef.component.definition.AgentChannelDefinition.THREAD_ID;
 import static com.bytechef.component.slack.constant.SlackConstants.BOT_ID;
 import static com.bytechef.component.slack.constant.SlackConstants.BOT_MESSAGE;
 import static com.bytechef.component.slack.constant.SlackConstants.CHALLENGE;
@@ -30,10 +31,16 @@ import static com.bytechef.component.slack.constant.SlackConstants.TYPE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.AgentRequestDefinition;
+import com.bytechef.component.definition.Context.ContextFunction;
+import com.bytechef.component.definition.Context.Http;
+import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
@@ -74,7 +81,8 @@ class SlackNewMessageTriggerTest {
         assertEquals(
             List.of(
                 Map.of(
-                    CONVERSATION_ID, "C0123456789", MESSAGE, "What is the deploy status?", ATTACHMENTS, List.of())),
+                    CONVERSATION_ID, "C0123456789", MESSAGE, "What is the deploy status?", ATTACHMENTS, List.of(),
+                    THREAD_ID, "")),
             result,
             "a user message must map onto the agent channel request contract");
     }
@@ -118,9 +126,48 @@ class SlackNewMessageTriggerTest {
             mockEvent(Map.of(TYPE, "message", CHANNEL, "C0123456789", TEXT, "Please review this", SUBTYPE, subtype));
 
             assertEquals(
-                List.of(Map.of(CONVERSATION_ID, "C0123456789", MESSAGE, "Please review this", ATTACHMENTS, List.of())),
+                List.of(
+                    Map.of(
+                        CONVERSATION_ID, "C0123456789", MESSAGE, "Please review this", ATTACHMENTS, List.of(),
+                        THREAD_ID, "")),
                 webhookRequest(), "a " + subtype + " message carries user content and must fire");
         }
+    }
+
+    @Test
+    void testWebhookRequestPassesTheFilesAndTheThread() {
+        FileEntry fileEntry = mock(FileEntry.class);
+        Http http = mock(Http.class);
+        Http.Executor executor = mock(Http.Executor.class, RETURNS_SELF);
+        Http.Response response = mock(Http.Response.class);
+
+        when(mockedTriggerContext.http(any())).thenAnswer(invocation -> {
+            ContextFunction<Http, ?> contextFunction = invocation.getArgument(0);
+
+            return contextFunction.apply(http);
+        });
+        when(http.get("https://files.slack.com/a.pdf")).thenReturn(executor);
+        when(executor.execute()).thenReturn(response);
+        when(response.getStatusCode()).thenReturn(200);
+        when(response.getBody(FileEntry.class)).thenReturn(fileEntry);
+
+        mockEvent(
+            Map.of(
+                TYPE, "message", CHANNEL, "C0123456789", SUBTYPE, "file_share", "thread_ts", "1765540000.000100",
+                "files", List.of(
+                    Map.of(
+                        "name", "a.pdf", "mimetype", "application/pdf", "url_private_download",
+                        "https://files.slack.com/a.pdf"),
+                    Map.of("name", "b.pdf", "mode", "external", "url_private", "https://example.com/b.pdf"),
+                    Map.of("name", "c.pdf", "url_private", "https://example.com/c.pdf"))));
+
+        assertEquals(
+            List.of(
+                Map.of(
+                    CONVERSATION_ID, "C0123456789", MESSAGE, "[file: a.pdf]", ATTACHMENTS, List.of(fileEntry),
+                    THREAD_ID, "1765540000.000100")),
+            webhookRequest(), "files outside Slack must not be requested with the Slack token");
+        verify(http, never()).get("https://example.com/c.pdf");
     }
 
     @Test
@@ -185,8 +232,11 @@ class SlackNewMessageTriggerTest {
 
         Set<String> boundPaths = Stream.concat(
             Stream.of(agentRequestDefinition.getConversationIdPath(), agentRequestDefinition.getMessagePath()),
-            agentRequestDefinition.getAttachmentsPath()
-                .stream())
+            Stream.concat(
+                agentRequestDefinition.getAttachmentsPath()
+                    .stream(),
+                agentRequestDefinition.getThreadIdPath()
+                    .stream()))
             .collect(Collectors.toSet());
 
         BaseObjectProperty<?> objectProperty = assertInstanceOf(
@@ -201,7 +251,7 @@ class SlackNewMessageTriggerTest {
             .collect(Collectors.toSet());
 
         assertEquals(
-            Set.of(CONVERSATION_ID, MESSAGE, ATTACHMENTS), declaredPropertyNames,
+            Set.of(CONVERSATION_ID, MESSAGE, ATTACHMENTS, THREAD_ID), declaredPropertyNames,
             "the trigger's output must be the agent channel request contract itself");
         assertEquals(
             declaredPropertyNames, boundPaths,

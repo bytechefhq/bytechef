@@ -3276,14 +3276,14 @@
       "advancedOption": false,
       "controlType": "TEXT",
       "defaultValue": null,
-      "description": "The text content of the outgoing message.",
+      "description": "The text content of the outgoing message. A text longer than 1600 characters is sent in several messages.",
       "displayCondition": "useTemplate == false",
       "exampleValue": null,
       "expressionEnabled": true,
       "hidden": false,
       "label": "Body",
       "languageId": null,
-      "maxLength": 1600,
+      "maxLength": null,
       "metadata": { },
       "minLength": null,
       "name": "Body",
@@ -3306,7 +3306,10 @@
     "replyActionName": "sendWhatsAppMessage",
     "title": "Twilio (WhatsApp)",
     "triggerName": "newWhatsappMessage",
-    "triggerParameters": { }
+    "triggerParameters": {
+      "downloadAttachments": true
+    },
+    "typingIndicatorName": "typingIndicator"
   } ],
   "clusterElements": [ {
     "name": "sms",
@@ -3426,6 +3429,45 @@
       "name": "APPROVAL_CHANNELS",
       "key": "approvalChannels",
       "label": "Channels",
+      "multipleElements": true,
+      "required": false
+    },
+    "workflowNodeDescription": null
+  }, {
+    "name": "typingIndicator",
+    "description": "Shows that an answer to a WhatsApp message is being written. WhatsApp also marks the message as read.",
+    "element": { },
+    "help": null,
+    "outputDefinition": null,
+    "processErrorResponse": null,
+    "properties": [ {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "SID of the received message.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Message SID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "messageId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    } ],
+    "title": "Typing Indicator",
+    "type": {
+      "name": "TYPING_INDICATORS",
+      "key": "typingIndicators",
+      "label": "Typing Indicators",
       "multipleElements": true,
       "required": false
     },
@@ -6681,14 +6723,14 @@
       "advancedOption": false,
       "controlType": "TEXT",
       "defaultValue": null,
-      "description": "The text content of the outgoing message.",
+      "description": "The text content of the outgoing message. A text longer than 1600 characters is sent in several messages.",
       "displayCondition": "useTemplate == false",
       "exampleValue": null,
       "expressionEnabled": true,
       "hidden": false,
       "label": "Body",
       "languageId": null,
-      "maxLength": 1600,
+      "maxLength": null,
       "metadata": { },
       "minLength": null,
       "name": "Body",
@@ -7165,8 +7207,9 @@
     "workflowSyncExecution": false
   }, {
     "agentRequestDefinition": {
-      "attachmentsPath": null,
+      "attachmentsPath": "attachments",
       "conversationIdPath": "From",
+      "messageIdPath": "MessageSid",
       "messagePath": "Body"
     },
     "batch": false,
@@ -7211,6 +7254,30 @@
       "regex": null,
       "required": false,
       "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Download the files of a message and add them to the output as attachments. Messages without text and files are ignored then.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Download Attachments",
+      "metadata": { },
+      "name": "downloadAttachments",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
     } ],
     "title": "New WhatsApp Message",
     "type": "STATIC_WEBHOOK",
