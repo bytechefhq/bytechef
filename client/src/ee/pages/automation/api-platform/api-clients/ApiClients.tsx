@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import EmptyList from '@/components/EmptyList';
 import PageLoader from '@/components/PageLoader';
+import ApiPlatformLeftSidebarHeader from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarHeader';
 import ApiPlatformLeftSidebarNav from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarNav';
 import ApiClientDialog from '@/ee/pages/automation/api-platform/api-clients/components/ApiClientDialog';
 import ApiClientTable from '@/ee/pages/automation/api-platform/api-clients/components/ApiClientTable';
@@ -51,7 +52,7 @@ const ApiClients = () => {
                         tagsIsLoading={tagsIsLoading}
                     />
                 }
-                leftSidebarHeader={<Header title="API Collections" />}
+                leftSidebarHeader={<ApiPlatformLeftSidebarHeader />}
                 leftSidebarWidth="64"
             >
                 {apiKeys && apiKeys.length > 0 ? (
