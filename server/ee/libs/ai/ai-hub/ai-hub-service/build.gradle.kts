@@ -71,6 +71,8 @@ dependencies {
     testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     testImplementation(project(":server:libs:core:evaluator:evaluator-api"))
     testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-tool"))
+    testImplementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-api"))
+    testImplementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-tool"))
     testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-tool"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
     testImplementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-tool"))
