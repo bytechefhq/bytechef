@@ -26,7 +26,8 @@ Name: delete
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| knowledgeBaseId | Knowledge Base | INTEGER | The knowledge base to delete documents from. | true |
+| knowledgeBase | Knowledge Base | STRING | The knowledge base to delete documents from. | false |
+| knowledgeBaseId | Knowledge Base ID | INTEGER | Deprecated. The id of the knowledge base, used by steps saved before the name was stored. | false |
 | metadataFilter | Metadata Filter | ARRAY <details> <summary> Items </summary> [&#123;&#125;] </details> | List of metadata key-value pairs to filter by. Entries within a group are ANDed; groups are ORed. | false |
 
 #### Example JSON Structure
@@ -35,6 +36,7 @@ Name: delete
   "label" : "Delete Documents",
   "name" : "delete",
   "parameters" : {
+    "knowledgeBase" : "",
     "knowledgeBaseId" : 1,
     "metadataFilter" : [ { } ]
   },
@@ -60,7 +62,8 @@ Name: load
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| knowledgeBaseId | Knowledge Base | INTEGER | The knowledge base to load documents into. | true |
+| knowledgeBase | Knowledge Base | STRING | The knowledge base to load documents into. | false |
+| knowledgeBaseId | Knowledge Base ID | INTEGER | Deprecated. The id of the knowledge base, used by steps saved before the name was stored. | false |
 | additionalMetadata | Additional Metadata | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Metadata key-value pairs to attach to the stored documents. | false |
 
 #### Example JSON Structure
@@ -69,6 +72,7 @@ Name: load
   "label" : "Load Data",
   "name" : "load",
   "parameters" : {
+    "knowledgeBase" : "",
     "knowledgeBaseId" : 1,
     "additionalMetadata" : { }
   },
@@ -94,7 +98,8 @@ Name: search
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| knowledgeBaseId | Knowledge Base | INTEGER | The knowledge base to search. | true |
+| knowledgeBase | Knowledge Base | STRING | The knowledge base to search. | false |
+| knowledgeBaseId | Knowledge Base ID | INTEGER | Deprecated. The id of the knowledge base, used by steps saved before the name was stored. | false |
 | query | Query | STRING | The search query for semantic similarity search. Leave empty for filter-only search. | false |
 | tagNames | Tags | ARRAY <details> <summary> Items </summary> [STRING] </details> | Filter results by tags. Documents with ANY of the selected tags will be returned (OR logic). | false |
 | metadataFilter | Metadata Filter | ARRAY <details> <summary> Items </summary> [&#123;&#125;] </details> | List of metadata key-value pairs to filter by. Entries within a group are ANDed; groups are ORed. | false |
@@ -107,6 +112,7 @@ Name: search
   "label" : "Search Data",
   "name" : "search",
   "parameters" : {
+    "knowledgeBase" : "",
     "knowledgeBaseId" : 1,
     "query" : "",
     "tagNames" : [ "" ],
@@ -137,8 +143,9 @@ Name: update
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | updateMultiple | Update Multiple | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Whether to update multiple documents or chunks. | true |
-| knowledgeBaseId | Knowledge Base | INTEGER | The knowledge base to update documents in. | true |
-| knowledgeBaseDocumentId | Document | INTEGER <details> <summary> Depends On </summary> knowledgeBaseId </details> | The document to update in the knowledge base. | false |
+| knowledgeBase | Knowledge Base | STRING | The knowledge base to update documents in. | false |
+| knowledgeBaseId | Knowledge Base ID | INTEGER | Deprecated. The id of the knowledge base, used by steps saved before the name was stored. | false |
+| knowledgeBaseDocumentId | Document | INTEGER <details> <summary> Depends On </summary> knowledgeBase </details> | The document to update in the knowledge base. | false |
 | knowledgeBaseDocumentChunkId | Document Chunk | INTEGER <details> <summary> Depends On </summary> knowledgeBaseDocumentId </details> | The specific chunk to update. If not selected, all chunks of the selected document will be replaced. | false |
 | additionalMetadata | Additional Metadata | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Additional metadata key-value pairs to add to the stored documents. | false |
 | metadataFilter | Metadata Filter | ARRAY <details> <summary> Items </summary> [&#123;&#125;] </details> | List of metadata key-value pairs to filter by. Entries within a group are AND-ed; groups are OR-ed. | false |
@@ -151,6 +158,7 @@ Name: update
   "name" : "update",
   "parameters" : {
     "updateMultiple" : false,
+    "knowledgeBase" : "",
     "knowledgeBaseId" : 1,
     "knowledgeBaseDocumentId" : 1,
     "knowledgeBaseDocumentChunkId" : 1,

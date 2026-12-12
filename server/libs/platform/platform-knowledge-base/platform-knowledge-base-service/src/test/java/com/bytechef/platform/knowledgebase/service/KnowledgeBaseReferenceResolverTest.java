@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
-import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,35 +41,16 @@ class KnowledgeBaseReferenceResolverTest {
 
     @Test
     void existingKnowledgeBaseInEnvironmentResolves() {
-        KnowledgeBase knowledgeBase = knowledgeBase(7L, 1L);
+        when(knowledgeBaseService.fetchKnowledgeBase("Docs", 1)).thenReturn(Optional.of(new KnowledgeBase()));
 
-        when(knowledgeBaseService.getKnowledgeBases()).thenReturn(List.of(knowledgeBase));
-
-        assertNull(resolver.findProblem("7", 1L, "workflow-1"));
+        assertNull(resolver.findProblem("Docs", 1L, "workflow-1"));
     }
 
     @Test
-    void knowledgeBaseInOtherEnvironmentIsMissing() {
-        KnowledgeBase knowledgeBase = knowledgeBase(7L, 0L);
-
-        when(knowledgeBaseService.getKnowledgeBases()).thenReturn(List.of(knowledgeBase));
+    void knowledgeBaseMissingInEnvironmentIsReported() {
+        when(knowledgeBaseService.fetchKnowledgeBase("Docs", 1)).thenReturn(Optional.empty());
 
         assertEquals(
-            "Knowledge base with id 7 does not exist in this environment",
-            resolver.findProblem("7", 1L, "workflow-1"));
-    }
-
-    @Test
-    void nonNumericReferenceIsReported() {
-        assertEquals("Knowledge base reference 'abc' is not a valid id", resolver.findProblem("abc", 0L, null));
-    }
-
-    private static KnowledgeBase knowledgeBase(long id, long environmentId) {
-        KnowledgeBase knowledgeBase = mock(KnowledgeBase.class);
-
-        when(knowledgeBase.getId()).thenReturn(id);
-        when(knowledgeBase.getEnvironmentId()).thenReturn(environmentId);
-
-        return knowledgeBase;
+            "Knowledge base 'Docs' does not exist in this environment", resolver.findProblem("Docs", 1L, "workflow-1"));
     }
 }

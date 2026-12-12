@@ -27,6 +27,7 @@ public final class KnowledgeBaseVectorStoreConstants {
     public static final String KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID = "knowledgeBaseDocumentChunkId";
     public static final String KNOWLEDGE_BASE_DOCUMENT_ID = "knowledgeBaseDocumentId";
     public static final String KNOWLEDGE_BASE_ID = "knowledgeBaseId";
+    public static final String KNOWLEDGE_BASE_NAME = "knowledgeBase";
     public static final String QUERY = "query";
     public static final String SIMILARITY_THRESHOLD = "similarityThreshold";
     public static final String TAG_NAMES = "tagNames";

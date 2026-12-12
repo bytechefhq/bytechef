@@ -24,6 +24,7 @@ import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.knowledgebase.repository.KnowledgeBaseRepository;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,12 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     @Override
     public void deleteKnowledgeBase(Long id) {
         knowledgeBaseRepository.deleteById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<KnowledgeBase> fetchKnowledgeBase(String name, int environment) {
+        return knowledgeBaseRepository.findByNameAndEnvironment(name, environment);
     }
 
     @Override
