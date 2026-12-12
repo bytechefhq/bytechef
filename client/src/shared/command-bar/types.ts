@@ -3,6 +3,8 @@ import {type EditionType} from '@/shared/stores/useApplicationInfoStore';
 import {type LucideIcon} from 'lucide-react';
 import {type NavigateFunction} from 'react-router-dom';
 
+import {type ShortcutI} from './shortcuts';
+
 export const COMMAND_INTENT_KEYS = {
     connectionCreate: 'connection.create',
     dataTableCreate: 'dataTable.create',
@@ -51,6 +53,7 @@ interface CommandBaseI {
 export interface ActionCommandI extends CommandBaseI {
     actions: CommandActionType[];
     children?: never;
+    shortcut?: ShortcutI;
 }
 
 export interface ParentCommandI extends CommandBaseI {
