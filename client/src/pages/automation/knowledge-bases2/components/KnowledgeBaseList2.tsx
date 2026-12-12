@@ -36,7 +36,7 @@ const KnowledgeBaseList2 = ({
                 <>
                     <KnowledgeBaseListColumnHeader onColumnSortClick={onColumnSortClick} sort={sort} />
 
-                    <ul aria-label="Knowledge bases" role="list">
+                    <ul aria-label="Knowledge bases">
                         {knowledgeBases.map((knowledgeBase) => {
                             const tags = tagsByKnowledgeBaseId.get(knowledgeBase.id) ?? [];
 

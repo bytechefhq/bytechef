@@ -746,7 +746,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                             </LazyLoadWrapper>
                                         </PrivateRoute>
                                     ),
-                                    loader: async () =>
+                                    loader: () =>
                                         redirectOutsideDevelopmentEnvironment('/automation/project-deployments2'),
                                     path: 'projects2',
                                 },
@@ -1285,8 +1285,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                             </EEVersion>
                                         </PrivateRoute>
                                     ),
-                                    loader: async () =>
-                                        redirectOutsideDevelopmentEnvironment('/embedded/configurations2'),
+                                    loader: () => redirectOutsideDevelopmentEnvironment('/embedded/configurations2'),
                                     path: 'integrations2',
                                 },
                                 {
@@ -1391,7 +1390,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                             </EEVersion>
                                         </PrivateRoute>
                                     ),
-                                    loader: async () =>
+                                    loader: () =>
                                         redirectOutsideDevelopmentEnvironment('/embedded/automation-configurations'),
                                     path: 'automations2',
                                 },

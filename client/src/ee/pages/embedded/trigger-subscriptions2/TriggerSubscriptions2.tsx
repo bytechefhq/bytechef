@@ -77,7 +77,7 @@ const TriggerSubscriptions2 = () => {
                         <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
                             <TriggerSubscriptionListColumnHeader />
 
-                            <ul aria-label="Trigger subscriptions" role="list">
+                            <ul aria-label="Trigger subscriptions">
                                 {rows.map(({connectedUser, triggerSubscription}) => (
                                     <TriggerSubscriptionRow
                                         componentDefinition={componentDefinitions?.find(

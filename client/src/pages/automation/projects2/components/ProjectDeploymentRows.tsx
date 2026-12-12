@@ -52,7 +52,7 @@ const ProjectDeploymentRows = ({
     };
 
     return (
-        <ul aria-label="Deployments" className="@container/list2" role="list">
+        <ul aria-label="Deployments" className="@container/list2">
             {projectDeployments.map((projectDeployment) => {
                 const projectTagIds = projectDeployment.tags?.map((tag) => tag.id);
 

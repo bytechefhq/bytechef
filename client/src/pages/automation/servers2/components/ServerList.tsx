@@ -56,9 +56,7 @@ const ServerList = <ServerType extends ServerListEntryI>({
                             toolsLabel={toolsLabel}
                         />
 
-                        <ul aria-label={listLabel} role="list">
-                            {servers.map(renderServer)}
-                        </ul>
+                        <ul aria-label={listLabel}>{servers.map(renderServer)}</ul>
                     </>
                 ) : (
                     <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">

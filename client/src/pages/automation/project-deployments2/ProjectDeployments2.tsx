@@ -94,8 +94,8 @@ const ProjectDeployments2 = () => {
     const projectIdParam = searchParams.get('projectId');
     const tagIdParam = searchParams.get('tagId');
 
-    const currentProjectId = projectIdParam ? parseInt(projectIdParam) : undefined;
-    const currentTagId = tagIdParam ? parseInt(tagIdParam) : undefined;
+    const currentProjectId = projectIdParam ? Number.parseInt(projectIdParam) : undefined;
+    const currentTagId = tagIdParam ? Number.parseInt(tagIdParam) : undefined;
 
     const hasSidebarFilter = currentProjectId !== undefined || currentTagId !== undefined;
 
@@ -334,7 +334,7 @@ const ProjectDeployments2 = () => {
                     viewTransitionName={`deployment-project-${projectGroup.projectId ?? 'none'}`}
                 />
 
-                <ul aria-label={projectGroup.projectName} role="list">
+                <ul aria-label={projectGroup.projectName}>
                     {projectGroup.deployments.map((projectDeployment) => renderDeploymentRow(projectDeployment, true))}
                 </ul>
             </li>
@@ -478,11 +478,11 @@ const ProjectDeployments2 = () => {
                                 )}
 
                                 {visibleDeployments.length > 0 ? (
-                                    <ul role="list">
+                                    <ul>
                                         {deploymentGroups.map((deploymentGroup) =>
                                             deploymentGroup.kind === 'all' ? (
                                                 <li key="all">
-                                                    <ul aria-label="Deployments" role="list">
+                                                    <ul aria-label="Deployments">
                                                         {renderDeploymentRows(deploymentGroup.deployments, false)}
                                                     </ul>
                                                 </li>
@@ -515,7 +515,6 @@ const ProjectDeployments2 = () => {
                                                                 ? 'Needs attention'
                                                                 : 'Everything else'
                                                         }
-                                                        role="list"
                                                     >
                                                         {renderDeploymentRows(
                                                             deploymentGroup.deployments,

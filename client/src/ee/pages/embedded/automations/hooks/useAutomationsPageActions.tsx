@@ -345,7 +345,7 @@ export const useAutomationsPageActions = ({categories, projects, tags}: UseAutom
 
                                     setShowCodeProjectDialog(false);
 
-                                    navigate(
+                                    void navigate(
                                         `/embedded/automations/projects/${data.createAutomationProjectCodeWorkflow}/code`
                                     );
                                 },

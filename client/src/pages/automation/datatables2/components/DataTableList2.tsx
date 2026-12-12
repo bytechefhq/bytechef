@@ -39,7 +39,7 @@ const DataTableList2 = ({
                 <>
                     <DataTableListColumnHeader onColumnSortClick={onColumnSortClick} sort={sort} />
 
-                    <ul aria-label="Data tables" role="list">
+                    <ul aria-label="Data tables">
                         {tables.map((table) => {
                             const tags = tagsByTableId.get(table.id) ?? [];
 

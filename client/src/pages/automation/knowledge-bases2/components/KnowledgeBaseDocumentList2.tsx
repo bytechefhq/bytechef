@@ -47,7 +47,7 @@ const KnowledgeBaseDocumentList2 = ({
                     <>
                         <DocumentListColumnHeader onColumnSortClick={onColumnSortClick} sort={sort} />
 
-                        <ul aria-label="Documents" role="list">
+                        <ul aria-label="Documents">
                             {documents.map((document) => (
                                 <KnowledgeBaseDocumentRow2
                                     document={document}

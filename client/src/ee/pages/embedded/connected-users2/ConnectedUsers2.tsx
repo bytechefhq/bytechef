@@ -334,7 +334,7 @@ const ConnectedUsers2 = () => {
                                     }
                                 />
 
-                                <ul aria-label="Connected users" role="list">
+                                <ul aria-label="Connected users">
                                     {connectedUsers.map((connectedUser) => (
                                         <ConnectedUserRow
                                             componentDefinitions={componentDefinitions}
