@@ -1,15 +1,19 @@
 import {ROOT_CLUSTER_HANDLE_STEP, ROOT_CLUSTER_MIN_HANDLE_SPACING, ROOT_CLUSTER_WIDTH} from '@/shared/constants';
+import {ComponentDefinition, WorkflowTask} from '@/shared/middleware/platform/configuration';
 import {ClusterElementsType} from '@/shared/types';
 import {describe, expect, it} from 'vitest';
 
 import {
+    addElementToClusterRoot,
     calculateNodeWidth,
     convertNameToCamelCase,
     convertNameToSnakeCase,
     extractClusterElementIcons,
     getClusterElementsLabel,
     getHandlePosition,
+    initializeClusterElementsObject,
     isPlainObject,
+    toClusterElementItems,
 } from './clusterElementsUtils';
 
 describe('calculateNodeWidth', () => {
@@ -275,6 +279,92 @@ describe('extractClusterElementIcons', () => {
         expect(extractClusterElementIcons(clusterElements).map((iconItem) => iconItem.icon)).toEqual([
             '/icons/questionAnswerRag.svg',
             '/icons/knowledgeBase.svg',
+        ]);
+    });
+});
+
+describe('toClusterElementItems', () => {
+    it('should return an array unchanged', () => {
+        const items = [{name: 'rag_1', type: 'questionAnswerRag/v1/rag'}];
+
+        expect(toClusterElementItems(items)).toBe(items);
+    });
+
+    it('should wrap a single element in a one element list', () => {
+        const item = {name: 'rag_1', type: 'questionAnswerRag/v1/rag'};
+
+        expect(toClusterElementItems(item)).toEqual([item]);
+    });
+
+    it('should return an empty list for missing values', () => {
+        expect(toClusterElementItems(null)).toEqual([]);
+        expect(toClusterElementItems(undefined)).toEqual([]);
+    });
+});
+
+describe('initializeClusterElementsObject', () => {
+    const aiAgentComponentDefinition = {
+        clusterElementTypes: [
+            {key: 'rag', label: 'RAG', multipleElements: true, name: 'RAG'},
+            {key: 'model', label: 'Model', multipleElements: false, name: 'MODEL'},
+        ],
+        name: 'aiAgent',
+    } as unknown as ComponentDefinition;
+
+    const aiAgentTask = {name: 'aiAgent_1', type: 'aiAgent/v1/chat'} as WorkflowTask;
+
+    it('should read a legacy single RAG object as a one element list', () => {
+        const clusterElements = initializeClusterElementsObject({
+            clusterElementsData: {
+                rag: {name: 'questionAnswerRag_1', parameters: {topK: 4}, type: 'questionAnswerRag/v1/rag'},
+            },
+            mainClusterRootComponentDefinition: aiAgentComponentDefinition,
+            mainClusterRootTask: aiAgentTask,
+        });
+
+        expect(clusterElements.rag).toEqual([
+            {
+                clusterElements: undefined,
+                label: undefined,
+                metadata: undefined,
+                name: 'questionAnswerRag_1',
+                parameters: {topK: 4},
+                type: 'questionAnswerRag/v1/rag',
+            },
+        ]);
+    });
+
+    it('should keep a list of RAG elements', () => {
+        const clusterElements = initializeClusterElementsObject({
+            clusterElementsData: {
+                rag: [
+                    {name: 'questionAnswerRag_1', type: 'questionAnswerRag/v1/rag'},
+                    {name: 'modularRag_1', type: 'modularRag/v1/rag'},
+                ],
+            },
+            mainClusterRootComponentDefinition: aiAgentComponentDefinition,
+            mainClusterRootTask: aiAgentTask,
+        });
+
+        expect(Array.isArray(clusterElements.rag) && clusterElements.rag.map((element) => element.name)).toEqual([
+            'questionAnswerRag_1',
+            'modularRag_1',
+        ]);
+    });
+});
+
+describe('addElementToClusterRoot', () => {
+    it('should keep an existing single element when adding to a repeatable cluster element type', () => {
+        const clusterElements = addElementToClusterRoot({
+            clusterElementTypeLabel: 'rag',
+            clusterElementValue: {name: 'modularRag_1', type: 'modularRag/v1/rag'},
+            clusterElements: {rag: {name: 'questionAnswerRag_1', type: 'questionAnswerRag/v1/rag'}},
+            isMultipleElements: true,
+        });
+
+        expect(clusterElements.rag).toEqual([
+            {name: 'questionAnswerRag_1', type: 'questionAnswerRag/v1/rag'},
+            {name: 'modularRag_1', type: 'modularRag/v1/rag'},
         ]);
     });
 });
