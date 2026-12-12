@@ -29,7 +29,7 @@ public interface SubflowSyncExecutor {
     @Nullable
     Object execute(
         String workflowUuid, String triggerName, Map<String, ?> inputs, boolean editorEnvironment,
-        @Nullable Long callerJobId);
+        @Nullable Long callerJobId, @Nullable Long environmentId);
 
     boolean isSyncJob(long jobId);
 

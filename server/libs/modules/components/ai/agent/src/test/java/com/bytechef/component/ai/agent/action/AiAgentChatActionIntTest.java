@@ -1149,7 +1149,7 @@ class AiAgentChatActionIntTest {
                 @Override
                 public @Nullable Object execute(
                     String workflowUuid, String triggerName, Map<String, ?> inputs, boolean editorEnvironment,
-                    @Nullable Long callerJobId) {
+                    @Nullable Long callerJobId, @Nullable Long environmentId) {
 
                     throw new UnsupportedOperationException("The agent's sub-workflows run as their own jobs");
                 }

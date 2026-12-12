@@ -96,7 +96,8 @@ public class WorkflowCallWorkflowTool {
             if (context.isEditorEnvironment()) {
                 return SubflowToolSupport.executeSynchronously(
                     subflowSyncExecutor, workflowUuid, inputs, true,
-                    SubflowToolSupport.findCallerJobId(context, "callWorkflow"));
+                    SubflowToolSupport.findCallerJobId(context, "callWorkflow"),
+                    SubflowToolSupport.findCallerEnvironmentId(context, "callWorkflow"));
             }
 
             ActionContextAware actionContextAware;
@@ -111,7 +112,8 @@ public class WorkflowCallWorkflowTool {
 
             if (SubflowToolSupport.isSyncJob(actionContextAware, subflowSyncExecutor)) {
                 return SubflowToolSupport.executeSynchronously(
-                    subflowSyncExecutor, workflowUuid, inputs, false, actionContextAware.getJobId());
+                    subflowSyncExecutor, workflowUuid, inputs, false, actionContextAware.getJobId(),
+                    actionContextAware.getEnvironmentId());
             }
 
             Subflow subflow;

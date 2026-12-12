@@ -166,12 +166,13 @@ class WorkflowCallWorkflowToolTest {
         SubflowResolver subflowResolver = mock(SubflowResolver.class);
         SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
 
-        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of("amount", 5), true, 7L))
+        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of("amount", 5), true, 7L, 0L))
             .thenReturn(Map.of("total", 10));
 
         TestAgentContext agentContext = mock(TestAgentContext.class);
 
         when(agentContext.getJobId()).thenReturn(7L);
+        when(agentContext.getEnvironmentId()).thenReturn(0L);
 
         ClusterElementContextAware context = mock(
             ClusterElementContextAware.class,
@@ -196,12 +197,13 @@ class WorkflowCallWorkflowToolTest {
         SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
 
         when(subflowSyncExecutor.isSyncJob(42L)).thenReturn(true);
-        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of("amount", 5), false, 42L))
+        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of("amount", 5), false, 42L, 2L))
             .thenReturn(Map.of("total", 10));
 
         TestAgentContext agentContext = mock(TestAgentContext.class);
 
         when(agentContext.getJobId()).thenReturn(42L);
+        when(agentContext.getEnvironmentId()).thenReturn(2L);
 
         ClusterElementContextAware context = mock(
             ClusterElementContextAware.class,
@@ -222,7 +224,7 @@ class WorkflowCallWorkflowToolTest {
     void testToolReturnsErrorWhenTheSynchronousSubflowFails() throws Exception {
         SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
 
-        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, null))
+        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, null, null))
             .thenThrow(new IllegalStateException("Step 'approve' (approval/v1/requestApproval) would pause it."));
 
         ClusterElementContext context = mock(ClusterElementContext.class);
@@ -244,7 +246,7 @@ class WorkflowCallWorkflowToolTest {
     void testToolNamesTheExceptionWhenTheSynchronousSubflowFailsWithoutAMessage() throws Exception {
         SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
 
-        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, null))
+        when(subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, null, null))
             .thenThrow(new NullPointerException());
 
         ClusterElementContext context = mock(ClusterElementContext.class);

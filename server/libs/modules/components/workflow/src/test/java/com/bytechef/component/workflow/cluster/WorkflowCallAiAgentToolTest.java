@@ -304,12 +304,13 @@ class WorkflowCallAiAgentToolTest {
             .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
         when(subflowSyncExecutor.execute(
             "workflow-uuid-1", "newWorkflowCall",
-            Map.of("attachments", List.of(), "message", "hi", "conversationId", "conv-1"), true, 7L))
+            Map.of("attachments", List.of(), "message", "hi", "conversationId", "conv-1"), true, 7L, 1L))
                 .thenReturn(Map.of("answer", "done"));
 
         TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getJobId()).thenReturn(7L);
+        when(agentContext.getEnvironmentId()).thenReturn(1L);
 
         ClusterElementContextAware context = mock(
             ClusterElementContextAware.class,
@@ -340,12 +341,13 @@ class WorkflowCallAiAgentToolTest {
         when(subflowSyncExecutor.execute(
             eq("workflow-uuid-1"), eq("newWorkflowCall"), argThat(inputs -> "hi".equals(inputs.get("message")) &&
                 inputs.get("conversationId") instanceof String conversationId && !conversationId.isBlank()),
-            eq(false), eq(42L)))
+            eq(false), eq(42L), eq(2L)))
                 .thenReturn(Map.of("answer", "done"));
 
         TestAgentContext agentContext = mockAgentContext();
 
         when(agentContext.getJobId()).thenReturn(42L);
+        when(agentContext.getEnvironmentId()).thenReturn(2L);
 
         ClusterElementContextAware context = mock(
             ClusterElementContextAware.class,

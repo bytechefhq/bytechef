@@ -139,7 +139,8 @@ public class WorkflowCallAiAgentTool {
 
                 return SubflowToolSupport.executeSynchronously(
                     subflowSyncExecutor, resolvedAgent.workflowUuid(), inputs, true,
-                    SubflowToolSupport.findCallerJobId(context, "callAiAgent"));
+                    SubflowToolSupport.findCallerJobId(context, "callAiAgent"),
+                    SubflowToolSupport.findCallerEnvironmentId(context, "callAiAgent"));
             }
 
             ActionContextAware actionContextAware;
@@ -167,7 +168,8 @@ public class WorkflowCallAiAgentTool {
 
             if (SubflowToolSupport.isSyncJob(actionContextAware, subflowSyncExecutor)) {
                 return SubflowToolSupport.executeSynchronously(
-                    subflowSyncExecutor, resolvedAgent.workflowUuid(), inputs, false, actionContextAware.getJobId());
+                    subflowSyncExecutor, resolvedAgent.workflowUuid(), inputs, false, actionContextAware.getJobId(),
+                    actionContextAware.getEnvironmentId());
             }
 
             Subflow subflow;
