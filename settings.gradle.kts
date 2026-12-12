@@ -760,6 +760,7 @@ include("server:ee:libs:platform:platform-api-connector:platform-api-connector-c
 include("server:ee:libs:platform:platform-api-connector:platform-api-connector-file-storage:platform-api-connector-file-storage-api")
 include("server:ee:libs:platform:platform-api-connector:platform-api-connector-file-storage:platform-api-connector-file-storage-impl")
 include("server:ee:libs:platform:platform-api-connector:platform-api-connector-handler")
+include("server:ee:libs:platform:platform-api-connector:platform-api-connector-tool")
 include("server:ee:libs:platform:platform-audit:platform-audit-api")
 include("server:ee:libs:platform:platform-audit:platform-audit-graphql")
 include("server:ee:libs:platform:platform-audit:platform-audit-service")

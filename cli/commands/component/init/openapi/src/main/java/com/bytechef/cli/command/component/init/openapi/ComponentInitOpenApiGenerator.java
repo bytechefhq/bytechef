@@ -481,8 +481,13 @@ public class ComponentInitOpenApiGenerator {
 
         javacOpts.add(sourcePath.getParent() + "/Abstract" + simpleClassName + ".java");
         javacOpts.add(sourcePath.getParent() + "/" + simpleClassName + ".java");
-        javacOpts.add(
-            sourcePath.getParent() + "/connection/" + getComponentClassName(componentName) + "Connection.java");
+
+        Path connectionSourcePath = sourcePath.resolveSibling(
+            "connection" + File.separator + getComponentClassName(componentName) + "Connection.java");
+
+        if (Files.exists(connectionSourcePath)) {
+            javacOpts.add(connectionSourcePath.toString());
+        }
 
         if (!dynamicOptionsMap.isEmpty()) {
             javacOpts.add(
@@ -1340,28 +1345,26 @@ public class ComponentInitOpenApiGenerator {
 
         Components components = openAPI.getComponents();
 
-        if (components != null) {
-            Map<String, SecurityScheme> securitySchemeMap = components.getSecuritySchemes();
-            List<Server> servers = openAPI.getServers();
+        Map<String, SecurityScheme> securitySchemeMap = components == null ? null : components.getSecuritySchemes();
+        List<Server> servers = openAPI.getServers();
 
-            if (!((securitySchemeMap == null || securitySchemeMap.isEmpty()) &&
-                (servers == null || servers.isEmpty()))) {
+        if (!((securitySchemeMap == null || securitySchemeMap.isEmpty()) &&
+            (servers == null || servers.isEmpty()))) {
 
-                CodeBlock connectionCodeBlock = CodeBlock.of(
-                    """
-                        connection()
-                            $L.authorizations($L)
-                        """,
-                    getBaseUriCodeBlock(servers),
-                    getAuthorizationsCodeBlock(securitySchemeMap));
+            CodeBlock connectionCodeBlock = CodeBlock.of(
+                """
+                    connection()
+                        $L.authorizations($L)
+                    """,
+                getBaseUriCodeBlock(servers),
+                getAuthorizationsCodeBlock(securitySchemeMap));
 
-                ClassName className = ClassName.get(
-                    getPackageName() + ".connection", getComponentClassName(componentName) + "Connection");
+            ClassName className = ClassName.get(
+                getPackageName() + ".connection", getComponentClassName(componentName) + "Connection");
 
-                writeComponentConnectionSource(className, connectionCodeBlock, componentHandlerDirPath);
+            writeComponentConnectionSource(className, connectionCodeBlock, componentHandlerDirPath);
 
-                builder.add(CodeBlock.of("$T.CONNECTION_DEFINITION", className));
-            }
+            builder.add(CodeBlock.of("$T.CONNECTION_DEFINITION", className));
         }
 
         return builder.build();

@@ -47,6 +47,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
         selectedEndpointIds,
         setDiscoveredEndpoints,
         setError,
+        setFailedJobId,
         setIsProcessing,
         setJobId,
         setSpecification,
@@ -214,6 +215,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
         } else if (jobStatus.status === 'FAILED') {
             jobCompletedRef.current = true;
             setError(jobStatus.errorMessage || 'Generation failed');
+            setFailedJobId(useApiConnectorWizardStore.getState().jobId);
             setIsProcessing(false);
             setJobId(null);
         } else if (jobStatus.status === 'CANCELLED') {
@@ -228,6 +230,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
         selectAllEndpoints,
         setDiscoveredEndpoints,
         setError,
+        setFailedJobId,
         setIsProcessing,
         setJobId,
         setSpecification,
@@ -307,6 +310,7 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
 
             setIsProcessing(true);
             setError(undefined);
+            setFailedJobId(null);
 
             startGenerationMutation.mutate({
                 input: {

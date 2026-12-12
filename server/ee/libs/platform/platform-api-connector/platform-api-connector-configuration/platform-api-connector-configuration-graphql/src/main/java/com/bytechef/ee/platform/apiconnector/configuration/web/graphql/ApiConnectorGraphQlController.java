@@ -17,17 +17,13 @@ import com.bytechef.ee.platform.apiconnector.configuration.dto.GenerateSpecifica
 import com.bytechef.ee.platform.apiconnector.configuration.dto.ParameterDefinitionDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.RequestBodyDefinitionDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.ResponseDefinitionDTO;
-import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
-import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorGenerationJobFacade;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.OpenApiSpecificationGenerator;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -46,20 +42,17 @@ import org.springframework.stereotype.Controller;
 public class ApiConnectorGraphQlController {
 
     private final ApiConnectorFacade apiConnectorFacade;
-    private final ApiConnectorGenerationJobFacade apiConnectorGenerationJobFacade;
     private final ApiConnectorGenerationJobService apiConnectorGenerationJobService;
     private final ApiConnectorService apiConnectorService;
     private final OpenApiSpecificationGenerator openApiSpecificationGenerator;
 
     @SuppressFBWarnings("EI")
     public ApiConnectorGraphQlController(
-        ApiConnectorFacade apiConnectorFacade,
-        Optional<ApiConnectorGenerationJobFacade> apiConnectorGenerationJobFacade,
-        ApiConnectorGenerationJobService apiConnectorGenerationJobService, ApiConnectorService apiConnectorService,
+        ApiConnectorFacade apiConnectorFacade, ApiConnectorGenerationJobService apiConnectorGenerationJobService,
+        ApiConnectorService apiConnectorService,
         OpenApiSpecificationGenerator openApiSpecificationGenerator) {
 
         this.apiConnectorFacade = apiConnectorFacade;
-        this.apiConnectorGenerationJobFacade = apiConnectorGenerationJobFacade.orElse(null);
         this.apiConnectorGenerationJobService = apiConnectorGenerationJobService;
         this.apiConnectorService = apiConnectorService;
         this.openApiSpecificationGenerator = openApiSpecificationGenerator;
@@ -160,16 +153,8 @@ public class ApiConnectorGraphQlController {
     public GenerationJobStatusRecord startGenerateFromDocumentationPreview(
         @Argument GenerateFromDocumentationInput input) {
 
-        if (apiConnectorGenerationJobFacade == null) {
-            throw new ConfigurationException(
-                "AI service is not configured. Please configure bytechef.ai.copilot settings.",
-                ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
-        }
-
-        ApiConnectorGenerationJob job = apiConnectorGenerationJobService.create(input.documentationUrl());
-
-        apiConnectorGenerationJobFacade.generateOpenApiSpecificationAsync(
-            job.getId(), input.documentationUrl(), input.userPrompt());
+        ApiConnectorGenerationJob job = apiConnectorFacade.startGenerateFromDocumentationPreview(
+            input.documentationUrl(), input.userPrompt());
 
         return toGenerationJobStatusRecord(job);
     }

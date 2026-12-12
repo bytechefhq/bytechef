@@ -13,7 +13,10 @@ import {
 import ApiConnectorEditDialog from '@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEditDialog';
 import ApiConnectorEndpointListItem from '@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEndpointListItem';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
+import useOpenCopilot from '@/shared/components/copilot/hooks/useOpenCopilot';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {ApiConnector} from '@/shared/middleware/graphql';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {EllipsisVerticalIcon} from 'lucide-react';
 
 import useApiConnectorListItem from './hooks/useApiConnectorListItem';
@@ -23,6 +26,10 @@ interface ApiConnectorItemProps {
 }
 
 const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
+    const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
+
+    const openCopilot = useOpenCopilot();
+
     const {
         handleAlertDeleteDialogClick,
         handleOnCheckedChange,
@@ -115,6 +122,19 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
 
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => setShowEditDialog(true)}>Edit</DropdownMenuItem>
+
+                            {copilotEnabled && (
+                                <DropdownMenuItem
+                                    onClick={() =>
+                                        openCopilot({
+                                            parameters: {apiConnectorId: apiConnector.id},
+                                            source: Source.API_CONNECTOR,
+                                        })
+                                    }
+                                >
+                                    Ask Copilot
+                                </DropdownMenuItem>
+                            )}
 
                             <DropdownMenuSeparator />
 

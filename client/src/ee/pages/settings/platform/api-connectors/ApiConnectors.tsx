@@ -4,10 +4,15 @@ import ApiConnectorCreateMenu from '@/ee/pages/settings/platform/api-connectors/
 import ApiConnectorEndpointDetailPanel from '@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEndpointDetailPanel';
 import ApiConnectorList from '@/ee/pages/settings/platform/api-connectors/components/ApiConnectorList';
 import {API_CONNECTORS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
+import CopilotButton from '@/shared/components/copilot/CopilotButton';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useApiConnectorsQuery} from '@/shared/middleware/graphql';
+import {useQueryClient} from '@tanstack/react-query';
 import {Link2Icon} from 'lucide-react';
+import {useEffect} from 'react';
 
 const ApiConnectors = () => {
     const {
@@ -16,7 +21,17 @@ const ApiConnectors = () => {
         isLoading: apiConnectorsLoading,
     } = useApiConnectorsQuery();
 
+    const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
+
+    const queryClient = useQueryClient();
+
     const apiConnectors = apiConnectorsData?.apiConnectors;
+
+    useEffect(() => {
+        return registerPostTurn(Source.API_CONNECTOR, () => {
+            void queryClient.invalidateQueries({queryKey: ['apiConnectors']});
+        });
+    }, [queryClient, registerPostTurn]);
 
     return (
         <LayoutContainer
@@ -25,7 +40,15 @@ const ApiConnectors = () => {
                     centerTitle={true}
                     description="Turn a REST API into a component from its OpenAPI specification."
                     position="main"
-                    right={apiConnectors && apiConnectors.length > 0 && <ApiConnectorCreateMenu />}
+                    right={
+                        !apiConnectorsLoading && (
+                            <div className="flex items-center gap-1">
+                                <CopilotButton source={Source.API_CONNECTOR} />
+
+                                {apiConnectors && apiConnectors.length > 0 && <ApiConnectorCreateMenu />}
+                            </div>
+                        )
+                    }
                     title="API Connectors"
                 />
             }

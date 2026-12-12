@@ -45,8 +45,9 @@ class AiHubConfigurationToolSetTest {
         assertThat(toolNames(askAgent)).containsExactlyInAnyOrder(
             "aggregateDataTable", "askUserQuestion", "checkWorkflow", "describeComponentToolParameters",
             "explainCodeWorkflow", "explainCustomComponent", "getAiAgent", "getAssetFileContent", "getWorkflow",
-            "listAiAgents", "listApiCollections", "listAssetFiles", "listComponentRules", "listDataTables",
-            "listKnowledgeBases", "listProjects", "listWorkflows", "openAiAgentTab", "openCodeWorkflowTab",
+            "listAiAgents", "listApiCollections", "listApiConnectors", "listAssetFiles", "listComponentRules",
+            "listDataTables", "listKnowledgeBases", "listProjects", "listWorkflows", "openAiAgentTab",
+            "openCodeWorkflowTab",
             "openCustomComponentTab", "openWorkflowChatTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "searchAiAgentReferences", "searchAiAgentTools", "searchProjects",
             "searchWorkflows");
@@ -87,7 +88,8 @@ class AiHubConfigurationToolSetTest {
             "createProject", "deleteProject", "createProjectDeployment", "selectConnection", "buildWorkflow",
             "updateWorkflow", "listChatWorkflows", "createWorkflowChat", "createAiAgent", "addAiAgentElement",
             "deleteAiAgentChannel", "importWorkflow", "buildCustomComponent",
-            "buildCodeWorkflow");
+            "buildCodeWorkflow", "createApiConnector", "generateApiConnectorSpecification", "updateApiConnector",
+            "updateApiConnectorEndpoints");
     }
 
     @Test
@@ -128,10 +130,12 @@ class AiHubConfigurationToolSetTest {
             "addKnowledgeBaseDocument", "aggregateDataTable", "askUserQuestion", "buildCodeWorkflow",
             "buildCustomComponent", "buildWorkflow", "checkWorkflow",
             "cloneAssetFile", "cloneDataTable", "cloneKnowledgeBase", "createAiAgent", "createApiCollection",
-            "createAssetFile", "createAssetFileFromUrl", "createBinaryAssetFile", "createComponentRule",
+            "createApiConnector", "createAssetFile", "createAssetFileFromUrl", "createBinaryAssetFile",
+            "createComponentRule",
             "createConnection", "createDataTable", "createDataTableFromCsv", "createKnowledgeBase", "createProject",
             "createProjectWorkflow", "describeComponentToolParameters", "getAiAgent", "getAssetFileContent",
-            "getWorkflow", "importWorkflow", "listAiAgents", "listApiCollections", "listAssetFiles",
+            "getWorkflow", "importWorkflow", "listAiAgents", "listApiCollections", "listApiConnectors",
+            "listAssetFiles",
             "listComponentRules", "listConnectionsForComponent", "listDataTables", "listKnowledgeBases", "listProjects",
             "listWorkflows", "openAiAgentTab", "openCodeWorkflowTab", "openCustomComponentTab", "openWorkflowChatTab",
             "openWorkflowTab", "proposeComponentRuleCondition", "queryDataTable", "queryKnowledgeBase",
