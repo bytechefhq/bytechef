@@ -16,29 +16,21 @@ import IntegrationListSkeleton, {
     IntegrationListColumnHeader,
 } from '@/ee/pages/embedded/integrations2/components/IntegrationListSkeleton';
 import {INTEGRATION_ROW_GRID_CLASS_NAME} from '@/ee/pages/embedded/integrations2/components/integrationRowGrid';
+import CategoryGroupedRows from '@/pages/automation/projects2/components/CategoryGroupedRows';
+import {useProjectListControls} from '@/pages/automation/projects2/hooks/useProjectListControls';
 import {
-    DEFAULT_PROJECT_SORT,
-    DEFAULT_PROJECT_SORT_DIRECTIONS,
     EMPTY_PROJECT_STATUS_FILTER_MESSAGES,
-    PROJECT_SORT_KEYS,
-    PROJECT_SORT_KEY_LABELS,
     PROJECT_STATUS_FILTERS,
     PROJECT_STATUS_FILTER_LABELS,
-    type ProjectSortKeyType,
     type ProjectStatusFilterType,
     countProjectsByStatusFilter,
-    getProjectSortDirectionLabel,
-    groupProjectsByCategory,
     matchesProjectSearch,
     matchesProjectStatusFilter,
     sortProjects,
 } from '@/pages/automation/projects2/utils/projectStatus';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
-import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/components/list2/listSort';
-import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
-import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
-import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
+import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import Header from '@/shared/layout/Header';
@@ -49,7 +41,7 @@ import {
     useAutomationProjectsQuery,
 } from '@/shared/middleware/graphql';
 import {ChevronDownIcon, FilterXIcon, FolderIcon} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
@@ -74,31 +66,17 @@ const getInitialOpenProjects = (
 const Automations2 = () => {
     const [searchParams] = useSearchParams();
 
-    const [listSearchText, setListSearchText] = useState('');
     const [openProjects, setOpenProjects] = useRetainedListState<Map<string, AutomationProjectListItemTabType>>(
         'embeddedAutomationProjects',
         (retainedOpenProjects) => getInitialOpenProjects(searchParams, retainedOpenProjects)
     );
-    const [searchText, setSearchText] = useState('');
 
     const scrollToProjectIdRef = useRef<string | undefined>(searchParams.get('projectId') ?? undefined);
-    const searchInputRef = useRef<HTMLInputElement>(null);
-
-    useSlashToSearch(searchInputRef);
 
     const categoryId = searchParams.get('categoryId');
     const tagId = searchParams.get('tagId');
 
     const hasSidebarFilter = !!categoryId || !!tagId;
-
-    const statusFilter = parseListFilter<ProjectStatusFilterType>(
-        searchParams.get('status'),
-        PROJECT_STATUS_FILTERS,
-        'all'
-    );
-    const sortKeyParam = searchParams.get('sort');
-    const sortDirectionParam = searchParams.get('dir');
-    const groupByCategory = searchParams.get('group') === 'category';
 
     const {
         data: projectsData,
@@ -153,23 +131,24 @@ const Automations2 = () => {
 
     const maxRowCount = sidebarProjects.length;
 
-    const {updateListSearchParams} = useListSearchParams(maxRowCount);
+    const {
+        groupByCategory,
+        handleClearListFilters,
+        handleColumnSortClick,
+        listSearchText,
+        sort,
+        statusFilter,
+        toolbarProps,
+        updateListSearchParams,
+    } = useProjectListControls<ProjectStatusFilterType>({
+        allStatusFilter: 'all',
+        maxRowCount,
+        statusFilters: PROJECT_STATUS_FILTERS,
+    });
 
     const listIsLoading = categoriesIsLoading || projectsIsLoading || tagsIsLoading;
 
     const isFirstRun = !hasSidebarFilter && projects?.length === 0;
-
-    const sort = useMemo(
-        () =>
-            parseSort<ProjectSortKeyType>(
-                sortKeyParam,
-                sortDirectionParam,
-                PROJECT_SORT_KEYS,
-                DEFAULT_PROJECT_SORT,
-                DEFAULT_PROJECT_SORT_DIRECTIONS
-            ),
-        [sortDirectionParam, sortKeyParam]
-    );
 
     const searchedEntries = useMemo(
         () =>
@@ -226,34 +205,6 @@ const Automations2 = () => {
         openConfigurationDialog,
         openPublishDialog,
     } = useAutomationProjectListDialogs((projectId) => handleTabChange(projectId, 'configurations'));
-
-    const handleStatusFilterChange = (nextStatusFilter: ProjectStatusFilterType) =>
-        updateListSearchParams({status: nextStatusFilter === 'all' ? undefined : nextStatusFilter});
-
-    const handleSortChange = (nextSort: ListSortI<ProjectSortKeyType>) =>
-        updateListSearchParams({
-            dir: nextSort.direction === DEFAULT_PROJECT_SORT_DIRECTIONS[nextSort.key] ? undefined : nextSort.direction,
-            sort: nextSort.key === DEFAULT_PROJECT_SORT.key ? undefined : nextSort.key,
-        });
-
-    const handleColumnSortClick = (key: ProjectSortKeyType) =>
-        handleSortChange(getNextSort(sort, key, DEFAULT_PROJECT_SORT_DIRECTIONS));
-
-    const handleGroupByCategoryChange = (nextGroupByCategory: boolean) =>
-        updateListSearchParams({group: nextGroupByCategory ? 'category' : undefined});
-
-    const handleSearchTextChange = (nextSearchText: string) => {
-        setSearchText(nextSearchText);
-
-        runListViewTransition(() => setListSearchText(nextSearchText), maxRowCount);
-    };
-
-    const handleClearListFilters = () => {
-        setSearchText('');
-        setListSearchText('');
-
-        handleStatusFilterChange('all');
-    };
 
     const renderCreateButton = (label: string, className?: string) => (
         <ButtonGroup className={className}>
@@ -342,24 +293,11 @@ const Automations2 = () => {
                         {showList && (
                             <ListToolbar
                                 counts={statusCounts}
-                                defaultSortDirections={DEFAULT_PROJECT_SORT_DIRECTIONS}
+                                {...toolbarProps}
                                 filterLabels={PROJECT_STATUS_FILTER_LABELS}
                                 filters={PROJECT_STATUS_FILTERS}
-                                groupLabel="Group by category"
-                                grouped={groupByCategory}
-                                onFilterChange={handleStatusFilterChange}
-                                onGroupedChange={handleGroupByCategoryChange}
-                                onSearchTextChange={handleSearchTextChange}
-                                onSortChange={handleSortChange}
-                                searchInputRef={searchInputRef}
                                 searchLabel="Search projects"
                                 searchPlaceholder="Search projects"
-                                searchText={searchText}
-                                sort={sort}
-                                sortDirectionLabel={getProjectSortDirectionLabel}
-                                sortKeyLabels={PROJECT_SORT_KEY_LABELS}
-                                sortKeys={PROJECT_SORT_KEYS}
-                                statusFilter={statusFilter}
                             />
                         )}
 
@@ -395,47 +333,14 @@ const Automations2 = () => {
                     )}
 
                     {visibleEntries.length > 0 ? (
-                        groupByCategory ? (
-                            <ul>
-                                {groupProjectsByCategory(visibleEntries).map((categoryGroup) => (
-                                    <li
-                                        className="border-b border-stroke-neutral-secondary last:border-b-0"
-                                        key={categoryGroup.categoryId ?? 'none'}
-                                    >
-                                        <h3
-                                            className={twMerge(
-                                                INTEGRATION_ROW_GRID_CLASS_NAME,
-                                                'min-h-10 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary/60 py-1.5'
-                                            )}
-                                            style={{
-                                                viewTransitionName: `automation-project-category-${categoryGroup.categoryId ?? 'none'}`,
-                                            }}
-                                        >
-                                            <span className="col-[2/-1] flex min-w-0 items-center gap-2">
-                                                <FolderIcon
-                                                    aria-hidden="true"
-                                                    className="size-4 flex-none text-content-neutral-secondary"
-                                                />
-
-                                                <span className="truncate text-sm font-semibold text-content-neutral-primary">
-                                                    {categoryGroup.categoryName}
-                                                </span>
-
-                                                <span className="text-xs text-content-neutral-secondary tabular-nums">
-                                                    {categoryGroup.projects.length}
-                                                </span>
-                                            </span>
-                                        </h3>
-
-                                        <ul aria-label={categoryGroup.categoryName}>
-                                            {categoryGroup.projects.map(renderProjectRow)}
-                                        </ul>
-                                    </li>
-                                ))}
-                            </ul>
-                        ) : (
-                            <ul aria-label="Projects">{visibleEntries.map(renderProjectRow)}</ul>
-                        )
+                        <CategoryGroupedRows
+                            entries={visibleEntries}
+                            grouped={groupByCategory}
+                            label="Projects"
+                            renderRow={renderProjectRow}
+                            rowGridClassName={INTEGRATION_ROW_GRID_CLASS_NAME}
+                            viewTransitionNamePrefix="automation-project"
+                        />
                     ) : (
                         <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
                             <p className="text-sm text-content-neutral-secondary">
