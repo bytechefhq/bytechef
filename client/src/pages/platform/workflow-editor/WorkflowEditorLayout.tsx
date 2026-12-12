@@ -85,6 +85,7 @@ interface WorkflowEditorLayoutProps {
     internalOnlyVisible?: boolean;
     leftSidebarOpen?: boolean;
     onEditSubflowClick?: (workflowUuid: string) => void;
+    registerCommands?: boolean;
     runDisabled: boolean;
     showCopilot?: boolean;
     showWorkflowInputs: boolean;
@@ -98,6 +99,7 @@ const WorkflowEditorLayout = ({
     internalOnlyVisible = false,
     leftSidebarOpen,
     onEditSubflowClick,
+    registerCommands,
     runDisabled,
     showCopilot = true,
     showWorkflowInputs,
@@ -366,6 +368,7 @@ const WorkflowEditorLayout = ({
                                 enableUndoRedo={enableUndoRedo}
                                 fitViewOnWorkflowChange={fitViewOnWorkflowChange}
                                 leftSidebarOpen={leftSidebarOpen}
+                                registerCommands={registerCommands}
                                 taskDispatcherDefinitions={taskDispatcherDefinitions}
                             />
                         </Suspense>
