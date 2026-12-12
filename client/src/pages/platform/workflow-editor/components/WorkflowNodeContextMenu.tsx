@@ -167,7 +167,9 @@ const WorkflowNodeContextMenu = ({
                             )}
 
                             {menuItem.shortcut && (
-                                <ContextMenuShortcut className="shrink-0">{menuItem.shortcut}</ContextMenuShortcut>
+                                <ContextMenuShortcut aria-hidden className="shrink-0">
+                                    {menuItem.shortcut}
+                                </ContextMenuShortcut>
                             )}
                         </ContextMenuItem>
                     )

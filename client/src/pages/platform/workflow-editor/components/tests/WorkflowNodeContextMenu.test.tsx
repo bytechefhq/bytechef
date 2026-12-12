@@ -101,6 +101,8 @@ describe('WorkflowNodeContextMenu', () => {
         ]);
         expect(screen.getByText('Ctrl+V')).toHaveClass('shrink-0');
         expect(screen.getByText('Ctrl+V').parentElement).toBe(menuItems[2]);
+        expect(screen.getByRole('menuitem', {name: 'Cut'})).toBe(menuItems[0]);
+        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBe(menuItems[7]);
     });
 
     it('shows no keys while node shortcuts do not work', async () => {
