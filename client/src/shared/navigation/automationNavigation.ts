@@ -72,6 +72,7 @@ export const automationNavigation: NavigationType[] = [
         name: 'A2A Servers',
     },
     {
+        badge: 'Beta',
         href: '/automation/api-platform',
         icon: LayoutTemplateIcon,
         name: 'API Collections',
