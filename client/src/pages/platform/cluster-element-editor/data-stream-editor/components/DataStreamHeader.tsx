@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import BetaBadge from '@/shared/components/BetaBadge';
 import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
 import {LayoutGridIcon, XIcon} from 'lucide-react';
 
@@ -12,7 +13,11 @@ interface DataStreamHeaderProps {
 
 const DataStreamHeader = ({copilotEnabled, onClose, onCopilotClick, onToggleEditor}: DataStreamHeaderProps) => (
     <div className="flex items-center justify-between p-4">
-        <div className="text-lg font-semibold">Data Stream Editor</div>
+        <div className="flex items-center gap-2">
+            <span className="text-lg font-semibold">Data Stream Editor</span>
+
+            <BetaBadge />
+        </div>
 
         <div className="flex items-center gap-1">
             {onToggleEditor && (
