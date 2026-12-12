@@ -12,7 +12,9 @@ import {
     countDeploymentsByStatusFilter,
     freezeDeploymentGroups,
     getDeploymentAttention,
+    getDeploymentSortDirectionLabel,
     getLatestPublishedVersion,
+    groupDeploymentsByProject,
     isUpdateAvailable,
     matchesDeploymentSearch,
     matchesDeploymentStatusFilter,
@@ -234,5 +236,64 @@ describe('filters, search and sort', () => {
                 (sortedDeployment) => sortedDeployment.name
             )
         ).toEqual(['B', 'A', 'C']);
+    });
+});
+
+describe('version sort, sort labels, project groups and freezing', () => {
+    it('sorts by version highest first, then by name', () => {
+        const deployments = [
+            deployment({id: 1, name: 'B', projectVersion: 1}),
+            deployment({id: 2, name: 'A', projectVersion: 3}),
+            deployment({id: 3, name: 'C', projectVersion: 1}),
+            deployment({id: 4, name: 'D', projectVersion: undefined}),
+        ];
+
+        expect(
+            sortDeployments(deployments, {direction: 'desc', key: 'version'}).map(
+                (sortedDeployment) => sortedDeployment.name
+            )
+        ).toEqual(['A', 'B', 'C', 'D']);
+    });
+
+    it('describes each sort direction', () => {
+        expect(getDeploymentSortDirectionLabel('name', 'asc')).toBe('A to Z');
+        expect(getDeploymentSortDirectionLabel('name', 'desc')).toBe('Z to A');
+        expect(getDeploymentSortDirectionLabel('version', 'desc')).toBe('Highest first');
+        expect(getDeploymentSortDirectionLabel('version', 'asc')).toBe('Lowest first');
+        expect(getDeploymentSortDirectionLabel('lastRun', 'desc')).toBe('Newest first');
+        expect(getDeploymentSortDirectionLabel('lastRun', 'asc')).toBe('Oldest first');
+    });
+
+    it('groups deployments by project by name, with unknown projects last', () => {
+        const projects = [
+            {id: 10, name: 'Zeta'},
+            {id: 20, name: 'Alpha'},
+        ];
+
+        const groups = groupDeploymentsByProject(
+            [
+                deployment({id: 1, name: 'Orphan', projectId: 99}),
+                deployment({id: 2, name: 'First', projectId: 10}),
+                deployment({id: 3, name: 'Second', projectId: 20}),
+                deployment({id: 4, name: 'Third', projectId: 10}),
+            ],
+            projects
+        );
+
+        expect(groups.map((group) => [group.projectName, group.deployments.length])).toEqual([
+            ['Alpha', 1],
+            ['Zeta', 2],
+            ['Unknown project', 1],
+        ]);
+    });
+
+    it('skips deployments without an id when freezing the groups', () => {
+        const freeze = freezeDeploymentGroups([
+            deployment({id: undefined, projectDeploymentWorkflows: []}),
+            deployment({id: 7, projectDeploymentWorkflows: []}),
+        ]);
+
+        expect([...freeze.knownIds]).toEqual([7]);
+        expect([...freeze.attentionIds]).toEqual([7]);
     });
 });
