@@ -1,5 +1,6 @@
 import ImportApp from '@/ImportApp';
 import AiHubEnabled from '@/ee/pages/automation/ai-hub/AiHubEnabled';
+import AppEventListSkeleton from '@/ee/pages/embedded/app-events2/components/AppEventListSkeleton';
 import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/automation-configurations/DevelopmentAutomationConfigurationsRedirect';
 import loadEmbeddedIndexRedirect from '@/ee/pages/embedded/getting-started/loadEmbeddedIndexRedirect';
 import {EMBEDDED_GETTING_STARTED_ROUTE_PATH} from '@/ee/pages/embedded/getting-started/resolveEmbeddedIndexRedirect';
@@ -129,6 +130,7 @@ const ApiConnectorAiPage = lazy(() => import('@/ee/pages/settings/platform/api-c
 const EmbeddedApiKeys = lazy(() => import('@/ee/pages/settings/embedded/api-keys/ApiKeys'));
 const EmbeddedMemories = lazy(() => import('@/ee/pages/settings/embedded/memories/EmbeddedMemories'));
 const AppEvents = lazy(() => import('@/ee/pages/embedded/app-events/AppEvents'));
+const AppEvents2 = lazy(() => import('@/ee/pages/embedded/app-events2/AppEvents2'));
 const AutomationGettingStarted = lazy(() => import('@/pages/automation/getting-started/AutomationGettingStarted'));
 const EmbeddedGettingStarted = lazy(() => import('@/ee/pages/embedded/getting-started/EmbeddedGettingStarted'));
 const AdminApiKeys = lazy(() => import('@/ee/pages/settings/platform/admin-api-keys/AdminApiKeys'));
@@ -1464,6 +1466,26 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'app-events',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={<AppEventListSkeleton />}
+                                                            sidebarSections={[]}
+                                                            title="App Events"
+                                                        />
+                                                    }
+                                                >
+                                                    <AppEvents2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'app-events2',
                                 },
                                 {
                                     element: (
