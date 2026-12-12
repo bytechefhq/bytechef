@@ -268,12 +268,12 @@ describe('useCreateJudgeDialog', () => {
                     current.setSearchText('  refund  ');
                     current.setMustNotContain(true);
                 },
-                {mustNotContain: true, text: 'refund'},
+                {mode: 'MUST_NOT_CONTAIN', text: 'refund'},
             ],
             [
                 AiAgentJudgeType.RegexMatch,
                 (current: ReturnType<typeof useCreateJudgeDialog>) => current.setRegexPattern(' ^\\d+$ '),
-                {mustNotMatch: false, pattern: '^\\d+$'},
+                {mode: 'MUST_MATCH', pattern: '^\\d+$'},
             ],
             [
                 AiAgentJudgeType.ResponseLength,
@@ -283,7 +283,6 @@ describe('useCreateJudgeDialog', () => {
                 },
                 {maxLength: 200, minLength: 10},
             ],
-            [AiAgentJudgeType.ResponseLength, () => undefined, {}],
             [
                 AiAgentJudgeType.Similarity,
                 (current: ReturnType<typeof useCreateJudgeDialog>) => {
@@ -311,7 +310,6 @@ describe('useCreateJudgeDialog', () => {
                 },
                 {comparison: 'AT_MOST', count: 2, position: 'LAST', toolName: 'search'},
             ],
-            [AiAgentJudgeType.JsonSchema, () => undefined, {schema: ''}],
         ])('builds the %s configuration', (judgeType, configure, expectedConfiguration) => {
             const {onCreate, result} = renderJudgeDialog();
 
@@ -325,6 +323,78 @@ describe('useCreateJudgeDialog', () => {
             act(() => result.current.handleSubmit());
 
             expect(onCreate).toHaveBeenCalledWith('Judge', judgeType, expectedConfiguration);
+        });
+
+        it.each([
+            [
+                AiAgentJudgeType.ContainsText,
+                (current: ReturnType<typeof useCreateJudgeDialog>) => current.setSearchText(' '),
+            ],
+            [AiAgentJudgeType.LlmRule, (current: ReturnType<typeof useCreateJudgeDialog>) => current.setRule(' ')],
+            [AiAgentJudgeType.ResponseLength, () => undefined],
+            [
+                AiAgentJudgeType.StringEquals,
+                (current: ReturnType<typeof useCreateJudgeDialog>) => current.setExpectedValue(''),
+            ],
+            [AiAgentJudgeType.ToolUsage, (current: ReturnType<typeof useCreateJudgeDialog>) => current.setToolName('')],
+        ])('does not submit a %s judge without its required field', (judgeType, configure) => {
+            const {onClose, onCreate, result} = renderJudgeDialog();
+
+            act(() => {
+                result.current.setName('Judge');
+                result.current.setJudgeType(judgeType);
+            });
+
+            act(() => configure(result.current));
+
+            expect(result.current.isSubmittable).toBe(false);
+
+            act(() => result.current.handleSubmit());
+
+            expect(onCreate).not.toHaveBeenCalled();
+            expect(onClose).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['', 'A JSON schema is required'],
+            ['[1, 2]', 'The JSON schema must be an object'],
+            ['"text"', 'The JSON schema must be an object'],
+        ])('rejects the JSON schema %j', (schema, error) => {
+            const {onCreate, result} = renderJudgeDialog();
+
+            act(() => {
+                result.current.setName('Schema');
+                result.current.setJudgeType(AiAgentJudgeType.JsonSchema);
+                result.current.setJsonSchema(schema);
+            });
+
+            act(() => result.current.handleSubmit());
+
+            expect(result.current.jsonSchemaError).toBe(error);
+            expect(onCreate).not.toHaveBeenCalled();
+        });
+
+        it('shows the schema of an edited judge as JSON text', () => {
+            const {result} = renderJudgeDialog({
+                configuration: {schema: {required: ['name']}},
+                id: 'judge-1',
+                name: 'Schema',
+                type: AiAgentJudgeType.JsonSchema,
+            });
+
+            expect(result.current.jsonSchema).toBe('{\n  "required": [\n    "name"\n  ]\n}');
+        });
+
+        it('reads the mode of an edited judge before its negated flag', () => {
+            const {result} = renderJudgeDialog({
+                configuration: {mode: 'MUST_NOT_MATCH', mustNotContain: false, pattern: 'x'},
+                id: 'judge-1',
+                name: 'Regex',
+                type: AiAgentJudgeType.RegexMatch,
+            });
+
+            expect(result.current.mustNotMatch).toBe(true);
+            expect(result.current.mustNotContain).toBe(false);
         });
 
         it('rejects an invalid JSON schema and keeps the dialog open', () => {
@@ -359,7 +429,7 @@ describe('useCreateJudgeDialog', () => {
             act(() => result.current.handleSubmit());
 
             expect(result.current.jsonSchemaError).toBe('');
-            expect(onCreate).toHaveBeenCalledWith('Schema', AiAgentJudgeType.JsonSchema, {schema: '{"type":"object"}'});
+            expect(onCreate).toHaveBeenCalledWith('Schema', AiAgentJudgeType.JsonSchema, {schema: {type: 'object'}});
         });
 
         it('updates an edited judge', () => {
@@ -378,7 +448,10 @@ describe('useCreateJudgeDialog', () => {
 
             act(() => result.current.handleSubmit());
 
-            expect(onUpdate).toHaveBeenCalledWith('judge-1', 'Regex v2', {mustNotMatch: true, pattern: 'new'});
+            expect(onUpdate).toHaveBeenCalledWith('judge-1', 'Regex v2', {
+                mode: 'MUST_NOT_MATCH',
+                pattern: 'new',
+            });
             expect(onCreate).not.toHaveBeenCalled();
             expect(onClose).toHaveBeenCalledTimes(1);
         });
@@ -392,7 +465,7 @@ describe('useCreateJudgeDialog', () => {
             act(() => result.current.handleSubmit());
 
             expect(onCreate).toHaveBeenCalledWith('Contains', AiAgentJudgeType.ContainsText, {
-                mustNotContain: false,
+                mode: 'MUST_CONTAIN',
                 text: 'refund',
             });
         });
