@@ -154,6 +154,9 @@ const CustomComponentDetail = lazy(
 const EmbeddedConnections = lazy(() =>
     import('@/ee/pages/embedded/connections/Connections').then((module) => ({default: module.Connections}))
 );
+const EmbeddedConnections2 = lazy(() =>
+    import('@/ee/pages/embedded/connections2/Connections2').then((module) => ({default: module.Connections2}))
+);
 const EmbeddedMcpServers = lazy(() => import('@/ee/pages/embedded/mcp-servers/McpServers'));
 const EmbeddedMcpServers2 = lazy(() => import('@/ee/pages/embedded/mcp-servers2/McpServers2'));
 const EmbeddedExternalInvocations = lazy(() =>
@@ -1474,6 +1477,26 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'connections',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={<ConnectionListSkeleton />}
+                                                            sidebarSections={['Connected Users', 'Components', 'Tags']}
+                                                            title="Connections"
+                                                        />
+                                                    }
+                                                >
+                                                    <EmbeddedConnections2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'connections2',
                                 },
                                 {
                                     element: (

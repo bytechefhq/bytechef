@@ -36,7 +36,7 @@ export enum Type {
     Tag,
 }
 
-const CONNECTION_STEPS = [
+export const CONNECTION_STEPS = [
     {id: 'createConnection', label: 'Create a connection', status: 'current' as const},
     {id: 'shareConnection', label: 'Share it with connected users', status: 'upcoming' as const},
     {id: 'useInWorkflow', label: 'Use it in a workflow', status: 'upcoming' as const},
