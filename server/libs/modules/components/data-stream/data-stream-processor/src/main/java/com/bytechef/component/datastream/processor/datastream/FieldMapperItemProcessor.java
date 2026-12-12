@@ -53,7 +53,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Mapping processor that transforms data between source and destination schemas. Only mapped fields pass through;
- * unmapped source fields are dropped. Missing source fields use the configured default value or null.
+ * unmapped source fields are dropped. Without any mapping the item passes through unchanged. Missing source fields use
+ * the configured default value or null.
  *
  * @author Ivica Cardic
  */
@@ -157,14 +158,18 @@ public class FieldMapperItemProcessor implements ItemProcessor<Object, Object> {
         Map<String, Object> item, Parameters inputParameters, Parameters connectionParameters,
         ClusterElementContext context) {
 
-        Map<String, Object> result = new HashMap<>();
-
         List<FieldMapping> fieldMappings = inputParameters
             .getList(MAPPINGS, new TypeReference<Map<String, Object>>() {}, List.of())
             .stream()
             .map(map -> new FieldMapping(
                 (String) map.get(SOURCE_FIELD), (String) map.get(DESTINATION_FIELD), map.get(DEFAULT_VALUE)))
             .toList();
+
+        if (fieldMappings.isEmpty()) {
+            return item;
+        }
+
+        Map<String, Object> result = new HashMap<>();
 
         for (FieldMapping fieldMapping : fieldMappings) {
             Object value;

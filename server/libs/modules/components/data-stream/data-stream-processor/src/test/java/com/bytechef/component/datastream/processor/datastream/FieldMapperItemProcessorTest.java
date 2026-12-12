@@ -19,7 +19,6 @@ package com.bytechef.component.datastream.processor.datastream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -226,7 +225,7 @@ class FieldMapperItemProcessorTest {
     }
 
     @Test
-    void testProcessWithEmptyMappings() throws Exception {
+    void testProcessWithEmptyMappingsPassesItemThrough() throws Exception {
         doReturn(List.of()).when(inputParameters)
             .getList(eq("mappings"), any(TypeReference.class), eq(List.of()));
 
@@ -235,7 +234,7 @@ class FieldMapperItemProcessorTest {
         Map<String, Object> result = fieldMapperItemProcessor.process(
             input, inputParameters, connectionParameters, context);
 
-        assertTrue(result.isEmpty());
+        assertEquals(input, result);
     }
 
     @Test
