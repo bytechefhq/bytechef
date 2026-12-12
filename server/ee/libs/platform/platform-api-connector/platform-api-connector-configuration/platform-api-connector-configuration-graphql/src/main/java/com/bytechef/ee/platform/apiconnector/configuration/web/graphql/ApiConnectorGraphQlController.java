@@ -85,54 +85,32 @@ public class ApiConnectorGraphQlController {
         apiConnector.setIcon(input.icon());
         apiConnector.setConnectorVersion(input.connectorVersion());
 
-        return apiConnectorService.create(apiConnector);
+        return apiConnectorFacade.createApiConnector(apiConnector);
     }
 
     @MutationMapping
     public boolean deleteApiConnector(@Argument long id) {
-        apiConnectorService.delete(id);
+        apiConnectorFacade.deleteApiConnector(id);
 
         return true;
     }
 
     @MutationMapping
     public boolean enableApiConnector(@Argument long id, @Argument boolean enable) {
-        apiConnectorService.enableApiConnector(id, enable);
+        apiConnectorFacade.enableApiConnector(id, enable);
 
         return true;
     }
 
     @MutationMapping
     public ApiConnector updateApiConnector(@Argument long id, @Argument UpdateApiConnectorInput input) {
-        ApiConnector apiConnector = apiConnectorService.getApiConnector(id);
-
-        if (input.name() != null) {
-            apiConnector.setName(input.name());
-        }
-
-        if (input.title() != null) {
-            apiConnector.setTitle(input.title());
-        }
-
-        if (input.description() != null) {
-            apiConnector.setDescription(input.description());
-        }
-
-        if (input.icon() != null) {
-            apiConnector.setIcon(input.icon());
-        }
-
-        if (input.connectorVersion() != null) {
-            apiConnector.setConnectorVersion(input.connectorVersion()
-                .intValue());
-        }
-
-        return apiConnectorService.update(apiConnector);
+        return apiConnectorFacade.updateApiConnector(
+            id, input.name(), input.title(), input.description(), input.icon(), input.version());
     }
 
     @MutationMapping
     public ApiConnector importOpenApiSpecification(@Argument ImportOpenApiSpecificationInput input) {
-        return apiConnectorFacade.importOpenApiSpecification(input.name(), input.specification());
+        return apiConnectorFacade.importOpenApiSpecification(input.name(), input.specification(), input.version());
     }
 
     @MutationMapping
@@ -161,7 +139,7 @@ public class ApiConnectorGraphQlController {
 
     @MutationMapping
     public boolean cancelGenerationJob(@Argument String jobId) {
-        return apiConnectorGenerationJobService.requestCancellation(jobId);
+        return apiConnectorFacade.cancelGenerationJob(jobId);
     }
 
     private GenerationJobStatusRecord toGenerationJobStatusRecord(ApiConnectorGenerationJob job) {
@@ -228,11 +206,11 @@ public class ApiConnectorGraphQlController {
 
     @SuppressFBWarnings("EI")
     public record UpdateApiConnectorInput(
-        String name, String title, String description, String icon, Integer connectorVersion) {
+        String name, String title, String description, String icon, Integer connectorVersion, Integer version) {
     }
 
     @SuppressFBWarnings("EI")
-    public record ImportOpenApiSpecificationInput(String name, String icon, String specification) {
+    public record ImportOpenApiSpecificationInput(String name, String icon, String specification, Integer version) {
     }
 
     @SuppressFBWarnings("EI")

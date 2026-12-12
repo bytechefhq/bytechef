@@ -15,6 +15,8 @@ package com.bytechef.ee.platform.apiconnector.configuration.audit;
 public final class ApiConnectorAuditEvents {
 
     public static final String API_CONNECTOR_CREATED = "API_CONNECTOR_CREATED";
+    public static final String API_CONNECTOR_DELETED = "API_CONNECTOR_DELETED";
+    public static final String API_CONNECTOR_ENABLED_UPDATED = "API_CONNECTOR_ENABLED_UPDATED";
     public static final String API_CONNECTOR_GENERATED = "API_CONNECTOR_GENERATED";
     public static final String API_CONNECTOR_IMPORTED = "API_CONNECTOR_IMPORTED";
     public static final String API_CONNECTOR_UPDATED = "API_CONNECTOR_UPDATED";
