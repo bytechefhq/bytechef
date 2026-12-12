@@ -76,7 +76,9 @@ export function AppSidebar({navigation}: AppSidebarProps) {
             return undefined;
         }
 
-        if (isOnPath('/automation/projects')) {
+        if (isOnPath('/automation/projects2')) {
+            return '/automation/project-deployments2';
+        } else if (isOnPath('/automation/projects')) {
             return '/automation/deployments';
         } else if (isOnPath('/embedded/integrations')) {
             return '/embedded/configurations';

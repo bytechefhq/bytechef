@@ -174,7 +174,7 @@ it('offers creating a workflow from a template on the workflows tab', async () =
 
     await userEvent.click(screen.getByRole('menuitem', {name: 'Create Workflow from Template'}));
 
-    expect(hoisted.navigate).toHaveBeenCalledWith('./7/templates');
+    expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects/7/templates');
 });
 
 it('hides creating a workflow from a template when workflow templates are turned off', async () => {

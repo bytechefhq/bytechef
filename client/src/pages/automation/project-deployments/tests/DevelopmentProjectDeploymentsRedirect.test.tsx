@@ -59,6 +59,27 @@ describe('DevelopmentProjectDeploymentsRedirect', () => {
         expect(screen.queryByText('Deployments page')).not.toBeInTheDocument();
     });
 
+    it('redirects to the given projects page', () => {
+        render(
+            <MemoryRouter initialEntries={['/automation/project-deployments2?projectId=7']}>
+                <Routes>
+                    <Route
+                        element={
+                            <DevelopmentProjectDeploymentsRedirect projectsPath="/automation/projects2">
+                                <div>Deployments page</div>
+                            </DevelopmentProjectDeploymentsRedirect>
+                        }
+                        path="/automation/project-deployments2"
+                    />
+
+                    <Route element={<ProjectsLocation />} path="/automation/projects2" />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        expect(screen.getByText('/automation/projects2?projectId=7&tab=deployments none')).toBeInTheDocument();
+    });
+
     it('renders the deployments page outside development', () => {
         environmentStore.setState({currentEnvironmentId: 2});
 

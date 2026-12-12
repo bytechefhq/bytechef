@@ -3,10 +3,6 @@ import {useSearchParams} from 'react-router-dom';
 
 import {shouldAnimateList} from './listViewTransition';
 
-/**
- * The list settings live in the URL. A value of `undefined` removes the parameter, so defaults keep the URL clean, and
- * the change replaces the history entry inside a view transition when the list is small enough to animate.
- */
 export const useListSearchParams = (maxRowCount: number) => {
     const [searchParams, setSearchParams] = useSearchParams();
 

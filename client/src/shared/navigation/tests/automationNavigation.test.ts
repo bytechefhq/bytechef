@@ -9,6 +9,7 @@ const baseFilter = {
     edition: EditionType.EE,
     gettingStartedVisible: false,
     knowledgeBaseEnabled: false,
+    redesignedListsEnabled: false,
 };
 
 describe('filterAutomationNavigation', () => {
@@ -58,6 +59,31 @@ describe('filterAutomationNavigation', () => {
 
         expect(hrefs(0)).not.toContain('/automation/deployments');
         expect(hrefs(2)).toContain('/automation/deployments');
+    });
+
+    it('opens the redesigned Projects, Deployments and Connections pages when they are enabled', () => {
+        const hrefs = (currentEnvironmentId: number) =>
+            filterAutomationNavigation({...baseFilter, currentEnvironmentId, redesignedListsEnabled: true}).map(
+                (navItem) => navItem.href
+            );
+
+        expect(hrefs(0)).toEqual(expect.arrayContaining(['/automation/projects2', '/automation/connections2']));
+        expect(hrefs(0)).not.toContain('/automation/project-deployments2');
+        expect(hrefs(2)).toEqual(
+            expect.arrayContaining(['/automation/project-deployments2', '/automation/connections2'])
+        );
+        expect(hrefs(0)).not.toContain('/automation/projects');
+        expect(hrefs(2)).not.toContain('/automation/deployments');
+        expect(hrefs(2)).not.toContain('/automation/connections');
+    });
+
+    it('keeps the current pages while the redesigned ones are disabled', () => {
+        const hrefs = filterAutomationNavigation({...baseFilter, currentEnvironmentId: 2}).map(
+            (navItem) => navItem.href
+        );
+
+        expect(hrefs).toEqual(expect.arrayContaining(['/automation/deployments', '/automation/connections']));
+        expect(hrefs).not.toContain('/automation/connections2');
     });
 
     it('shows the Chats entry only on the CE edition', () => {

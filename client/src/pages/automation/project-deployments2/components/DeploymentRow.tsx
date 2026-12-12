@@ -1,0 +1,326 @@
+import Badge from '@/components/Badge/Badge';
+import Button from '@/components/Button/Button';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
+import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
+import ProjectDeploymentWorkflowList from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowList';
+import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
+import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
+import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
+import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
+import TagList from '@/shared/components/TagList';
+import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
+import isCollapsibleRowClick, {
+    ROW_INTERACTIVE_SELECTORS,
+} from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {ProjectBasic, ProjectDeployment, Tag, WorkflowApi} from '@/shared/middleware/automation/configuration';
+import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
+import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
+import {useQueryClient} from '@tanstack/react-query';
+import {format, formatDistanceToNow} from 'date-fns';
+import {AlertTriangleIcon} from 'lucide-react';
+import {twMerge} from 'tailwind-merge';
+
+import {type DeploymentAttentionType, isUpdateAvailable} from '../utils/deploymentStatus';
+import {DEPLOYMENT_ROW_AREA_CLASS_NAMES, DEPLOYMENT_ROW_GRID_CLASS_NAME} from './deploymentRowGrid';
+
+const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', '[role="switch"]', '[role="dialog"]'];
+
+const DATE_FORMAT = 'MMM d, yyyy';
+
+const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
+
+interface DeploymentRowProps {
+    attention?: DeploymentAttentionType;
+    componentDefinitions?: ComponentDefinitionBasic[];
+    embedded?: boolean;
+    latestPublishedVersion?: number;
+    nested?: boolean;
+    onChanged?: () => void;
+    onOpenChange: (open: boolean) => void;
+    open: boolean;
+    project?: Pick<ProjectBasic, 'id' | 'name'>;
+    projectDeployment: ProjectDeployment;
+    remainingTags?: Tag[];
+    taskDispatcherDefinitions?: TaskDispatcherDefinition[];
+}
+
+const pluralize = (count: number, singular: string) => `${count} ${singular}${count === 1 ? '' : 's'}`;
+
+const DeploymentRow = ({
+    attention,
+    componentDefinitions,
+    embedded = false,
+    latestPublishedVersion,
+    nested = false,
+    onChanged,
+    onOpenChange,
+    open,
+    project,
+    projectDeployment,
+    remainingTags,
+    taskDispatcherDefinitions,
+}: DeploymentRowProps) => {
+    const projectDeploymentMap = useProjectDeploymentsEnabledStore(({projectDeploymentMap}) => projectDeploymentMap);
+    const openProjectDeploymentWorkflowSheet = useProjectDeploymentWorkflowSheetStore(
+        (state) => state.openProjectDeploymentWorkflowSheet
+    );
+    const setWorkflowExecutionSheetOpen = useWorkflowExecutionSheetStore(
+        (state) => state.setWorkflowExecutionSheetOpen
+    );
+
+    const {dialogs, enabledSwitch, menu, openChangeProjectVersion, openEdit, updateProjectDeploymentTagsMutation} =
+        useProjectDeploymentListItemActions(projectDeployment, onChanged);
+
+    const queryClient = useQueryClient();
+
+    const deploymentWorkflows = projectDeployment.projectDeploymentWorkflows ?? [];
+    const enabledWorkflowCount = deploymentWorkflows.filter((deploymentWorkflow) => deploymentWorkflow.enabled).length;
+    const updateAvailable = isUpdateAvailable(projectDeployment, latestPublishedVersion);
+    const isExpandable = deploymentWorkflows.length > 0 && project?.id !== undefined;
+
+    const projectDeploymentEnabled = projectDeploymentMap.has(projectDeployment.id!)
+        ? projectDeploymentMap.get(projectDeployment.id!)!
+        : !!projectDeployment.enabled;
+
+    const handleViewExecutionsClick = async () => {
+        if (attention?.kind !== 'failedRun' || project?.id === undefined || !projectDeployment.projectVersion) {
+            return;
+        }
+
+        const projectId = project.id;
+        const projectVersion = projectDeployment.projectVersion;
+
+        const workflows = await queryClient.query({
+            queryFn: () =>
+                new WorkflowApi().getProjectVersionWorkflows({id: projectId, includeAllFields: true, projectVersion}),
+            queryKey: ProjectWorkflowKeys.projectVersionWorkflows(projectId, projectVersion),
+        });
+
+        const failedWorkflow = workflows.find((workflow) => workflow.id === attention.workflowId);
+
+        if (!failedWorkflow) {
+            onOpenChange(true);
+
+            return;
+        }
+
+        setWorkflowExecutionSheetOpen(false);
+
+        openProjectDeploymentWorkflowSheet({
+            projectDeploymentId: projectDeployment.id!,
+            projectId,
+            projectName: project.name,
+            projectVersion,
+            workflow: failedWorkflow,
+        });
+    };
+
+    const deploymentName = projectDeployment.description ? (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <span className="truncate">{projectDeployment.name}</span>
+            </TooltipTrigger>
+
+            <TooltipContent>{projectDeployment.description}</TooltipContent>
+        </Tooltip>
+    ) : (
+        <span className="truncate">{projectDeployment.name}</span>
+    );
+
+    let lastRun = <span className="text-sm text-content-neutral-secondary">No runs</span>;
+
+    if (projectDeployment.lastExecutionDate) {
+        lastRun = (
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <span
+                        className="cursor-default text-sm whitespace-nowrap text-content-neutral-secondary tabular-nums"
+                        data-interactive
+                    >
+                        <span className="sr-only">Last run </span>
+
+                        {format(projectDeployment.lastExecutionDate, DATE_FORMAT)}
+                    </span>
+                </TooltipTrigger>
+
+                <TooltipContent>{`Last run ${format(projectDeployment.lastExecutionDate, DATE_TIME_FORMAT)}`}</TooltipContent>
+            </Tooltip>
+        );
+    } else if (projectDeployment.lastExecutionStartDate) {
+        lastRun = (
+            <span className="text-sm whitespace-nowrap text-content-neutral-secondary">
+                {`Running since ${format(projectDeployment.lastExecutionStartDate, DATE_FORMAT)}`}
+            </span>
+        );
+    }
+
+    return (
+        <li
+            className={twMerge(
+                'border-b border-stroke-neutral-secondary last:border-b-0',
+                !embedded && 'bg-background'
+            )}
+            data-project-deployment-id={projectDeployment.id}
+            style={{viewTransitionName: `project-deployment-${projectDeployment.id}`}}
+            {...{[LIST_ROW_DATA_ATTRIBUTE]: ''}}
+        >
+            <Collapsible onOpenChange={onOpenChange} open={open && isExpandable}>
+                <div
+                    className={twMerge(
+                        'group/row transition-colors',
+                        open && isExpandable
+                            ? !embedded && 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
+                            : 'hover:bg-surface-neutral-primary-hover'
+                    )}
+                >
+                    <div
+                        className={twMerge(
+                            DEPLOYMENT_ROW_GRID_CLASS_NAME,
+                            'min-h-12 py-2 @4xl/list2:py-1.5',
+                            isExpandable && 'cursor-pointer'
+                        )}
+                        onClick={
+                            isExpandable
+                                ? (event) => {
+                                      if (isCollapsibleRowClick(event, INTERACTIVE_SELECTORS)) {
+                                          onOpenChange(!open);
+                                      }
+                                  }
+                                : undefined
+                        }
+                        role="presentation"
+                    >
+                        <div className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.expand}>
+                            {isExpandable && (
+                                <ListItemExpandButton className="mr-0" label={`Toggle ${projectDeployment.name}`} />
+                            )}
+                        </div>
+
+                        <div className={twMerge(DEPLOYMENT_ROW_AREA_CLASS_NAMES.name, 'flex min-w-0 flex-col')}>
+                            <span
+                                className={twMerge(
+                                    'flex min-w-0 text-sm font-medium',
+                                    !projectDeploymentEnabled && 'text-content-neutral-secondary'
+                                )}
+                            >
+                                {deploymentName}
+                            </span>
+
+                            {!nested && project && (
+                                <span className="truncate text-xs text-content-neutral-secondary">{project.name}</span>
+                            )}
+                        </div>
+
+                        <div
+                            className={twMerge(
+                                DEPLOYMENT_ROW_AREA_CLASS_NAMES.workflows,
+                                'truncate text-sm text-content-neutral-secondary tabular-nums'
+                            )}
+                        >
+                            {deploymentWorkflows.length === enabledWorkflowCount
+                                ? pluralize(deploymentWorkflows.length, 'workflow')
+                                : `${enabledWorkflowCount} of ${pluralize(deploymentWorkflows.length, 'workflow')}`}
+                        </div>
+
+                        <div
+                            className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.tags}
+                            data-interactive
+                            onClick={(event) => event.stopPropagation()}
+                            role="presentation"
+                        >
+                            {projectDeployment.tags && projectDeployment.id !== undefined && (
+                                <TagList
+                                    getRequest={(id, tags) => ({
+                                        id: id!,
+                                        updateTagsRequest: {tags: tags || []},
+                                    })}
+                                    id={projectDeployment.id}
+                                    remainingTags={remainingTags}
+                                    tags={projectDeployment.tags}
+                                    updateTagsMutation={updateProjectDeploymentTagsMutation}
+                                />
+                            )}
+                        </div>
+
+                        <div className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.version}>
+                            <Badge
+                                label={`V${projectDeployment.projectVersion}`}
+                                styleType="secondary-filled"
+                                weight="semibold"
+                            />
+
+                            {updateAvailable && (
+                                <Button
+                                    aria-label={`Update ${projectDeployment.name} to V${latestPublishedVersion}`}
+                                    className="h-6 px-2 text-xs"
+                                    label={`V${latestPublishedVersion} available`}
+                                    onClick={openChangeProjectVersion}
+                                    size="sm"
+                                    title="Update to the latest published version"
+                                    variant="outline"
+                                />
+                            )}
+                        </div>
+
+                        <div className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.lastRun}>{lastRun}</div>
+
+                        <div className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.switch}>{enabledSwitch}</div>
+
+                        <div className={DEPLOYMENT_ROW_AREA_CLASS_NAMES.menu}>{menu}</div>
+                    </div>
+
+                    {attention && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-3 pb-2 pl-12 text-sm">
+                            <span className="flex items-center gap-1.5 text-content-destructive-primary">
+                                <AlertTriangleIcon aria-hidden="true" className="size-4 flex-none" />
+
+                                {attention.kind === 'failedRun'
+                                    ? `Last run failed${attention.failedAt ? ` ${formatDistanceToNow(attention.failedAt, {addSuffix: true})}` : ''}${attention.workflowCount > 1 ? ` in ${attention.workflowCount} workflows` : ''}`
+                                    : 'No enabled workflows'}
+                            </span>
+
+                            {attention.kind === 'failedRun' ? (
+                                <Button
+                                    className="h-auto p-0"
+                                    label="View executions"
+                                    onClick={() => void handleViewExecutionsClick()}
+                                    variant="link"
+                                />
+                            ) : (
+                                <Button className="h-auto p-0" label="Edit" onClick={openEdit} variant="link" />
+                            )}
+                        </div>
+                    )}
+
+                    {isExpandable && (
+                        <CollapsibleContent className="pr-3 pb-3 pl-12">
+                            <div
+                                className={twMerge(
+                                    !embedded &&
+                                        'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-3'
+                                )}
+                            >
+                                <ProjectDeploymentWorkflowList
+                                    componentDefinitions={componentDefinitions}
+                                    environmentId={projectDeployment.environmentId!}
+                                    projectDeploymentEnabled={projectDeploymentEnabled}
+                                    projectDeploymentId={projectDeployment.id!}
+                                    projectDeploymentWorkflows={deploymentWorkflows}
+                                    projectId={project!.id!}
+                                    projectName={project!.name}
+                                    projectVersion={projectDeployment.projectVersion!}
+                                    taskDispatcherDefinitions={taskDispatcherDefinitions}
+                                />
+                            </div>
+                        </CollapsibleContent>
+                    )}
+                </div>
+            </Collapsible>
+
+            {dialogs}
+        </li>
+    );
+};
+
+export default DeploymentRow;

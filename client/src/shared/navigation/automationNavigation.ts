@@ -109,7 +109,14 @@ interface AutomationNavigationFilterI {
     edition: EditionType | undefined;
     gettingStartedVisible: boolean;
     knowledgeBaseEnabled: boolean;
+    redesignedListsEnabled: boolean;
 }
+
+const REDESIGNED_LIST_HREFS: Record<string, string> = {
+    '/automation/connections': '/automation/connections2',
+    '/automation/deployments': '/automation/project-deployments2',
+    '/automation/projects': '/automation/projects2',
+};
 
 export const filterAutomationNavigation = ({
     aiHubEnabled,
@@ -118,43 +125,50 @@ export const filterAutomationNavigation = ({
     edition,
     gettingStartedVisible,
     knowledgeBaseEnabled,
+    redesignedListsEnabled,
 }: AutomationNavigationFilterI): NavigationType[] =>
-    automationNavigation.filter((navItem) => {
-        if (navItem.href === AUTOMATION_GETTING_STARTED_PATH) {
-            return gettingStartedVisible;
-        }
+    automationNavigation
+        .filter((navItem) => {
+            if (navItem.href === AUTOMATION_GETTING_STARTED_PATH) {
+                return gettingStartedVisible;
+            }
 
-        if (
-            currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT &&
-            edition === EditionType.EE &&
-            navItem.href === '/automation/projects'
-        ) {
-            return false;
-        }
+            if (
+                currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT &&
+                edition === EditionType.EE &&
+                navItem.href === '/automation/projects'
+            ) {
+                return false;
+            }
 
-        if (currentEnvironmentId === DEVELOPMENT_ENVIRONMENT && navItem.href === '/automation/deployments') {
-            return false;
-        }
+            if (currentEnvironmentId === DEVELOPMENT_ENVIRONMENT && navItem.href === '/automation/deployments') {
+                return false;
+            }
 
-        if (navItem.href === '/automation/ai-hub') {
-            return edition === EditionType.EE && aiHubEnabled;
-        }
+            if (navItem.href === '/automation/ai-hub') {
+                return edition === EditionType.EE && aiHubEnabled;
+            }
 
-        if (navItem.href === '/automation/chats') {
-            return edition === EditionType.CE;
-        }
+            if (navItem.href === '/automation/chats') {
+                return edition === EditionType.CE;
+            }
 
-        if (navItem.href === '/automation/api-platform') {
-            return apiPlatformEnabled;
-        }
+            if (navItem.href === '/automation/api-platform') {
+                return apiPlatformEnabled;
+            }
 
-        if (navItem.href === '/automation/knowledge-bases') {
-            return knowledgeBaseEnabled;
-        }
+            if (navItem.href === '/automation/knowledge-bases') {
+                return knowledgeBaseEnabled;
+            }
 
-        if (navItem.href === '/automation/external-invocations') {
-            return edition === EditionType.EE;
-        }
+            if (navItem.href === '/automation/external-invocations') {
+                return edition === EditionType.EE;
+            }
 
-        return true;
-    });
+            return true;
+        })
+        .map((navItem) =>
+            redesignedListsEnabled && REDESIGNED_LIST_HREFS[navItem.href]
+                ? {...navItem, href: REDESIGNED_LIST_HREFS[navItem.href]}
+                : navItem
+        );

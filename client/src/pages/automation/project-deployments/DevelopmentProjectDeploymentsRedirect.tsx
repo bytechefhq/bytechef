@@ -6,9 +6,13 @@ import {Navigate, useLocation, useSearchParams} from 'react-router-dom';
 
 interface DevelopmentProjectDeploymentsRedirectProps {
     children: ReactNode;
+    projectsPath?: string;
 }
 
-const DevelopmentProjectDeploymentsRedirect = ({children}: DevelopmentProjectDeploymentsRedirectProps) => {
+const DevelopmentProjectDeploymentsRedirect = ({
+    children,
+    projectsPath = '/automation/projects',
+}: DevelopmentProjectDeploymentsRedirectProps) => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const environmentTransitionPending = useEnvironmentTransitionPending();
 
@@ -29,7 +33,7 @@ const DevelopmentProjectDeploymentsRedirect = ({children}: DevelopmentProjectDep
         <Navigate
             replace
             state={location.state}
-            to={projectId ? `/automation/projects?projectId=${projectId}&tab=deployments` : '/automation/projects'}
+            to={projectId ? `${projectsPath}?projectId=${projectId}&tab=deployments` : projectsPath}
         />
     );
 };

@@ -1,28 +1,24 @@
 import Button from '@/components/Button/Button';
 import {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
+    DropdownMenuLabel,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Input} from '@/components/Input/Input';
-import {ArrowDownIcon, ArrowUpIcon, LayersIcon, SearchIcon} from 'lucide-react';
-import {ToggleGroup as ToggleGroupPrimitive} from 'radix-ui';
+import {ArrowDownIcon, ArrowUpIcon, ListFilterIcon, SearchIcon} from 'lucide-react';
 import {type Ref} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 import {type ListSortI, type SortDirectionType} from './listSort';
 
-/**
- * The container every redesigned list lays out in. Tailwind only generates classes it finds as literal text, so the
- * name is fixed and every list uses `@xs/list2`, `@xl/list2` and `@4xl/list2` variants.
- */
 export const LIST_CONTAINER_CLASS_NAME = '@container/list2';
 
 interface ListToolbarProps<FilterType extends string, SortKeyType extends string> {
-    /** The filter that only shows while something matches it (or while it is selected); its count is red. */
     attentionFilter?: FilterType;
     counts: Record<FilterType, number>;
     defaultSortDirections: Record<SortKeyType, SortDirectionType>;
@@ -71,73 +67,75 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
         (filter) => filter !== attentionFilter || counts[filter] > 0 || statusFilter === filter
     );
 
+    const attentionCount = attentionFilter ? counts[attentionFilter] : 0;
+
+    const filterApplied = statusFilter !== filters[0];
+
     return (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-            <ToggleGroupPrimitive.Root
-                aria-label="Filter by status"
-                className="flex flex-wrap items-center gap-1.5"
-                onValueChange={(value) => {
-                    if (value && filters.includes(value as FilterType)) {
-                        onFilterChange(value as FilterType);
-                    }
-                }}
-                type="single"
-                value={statusFilter}
-            >
-                {visibleFilters.map((filter) => {
-                    const isAttention = filter === attentionFilter && counts[filter] > 0;
-
-                    return (
-                        <ToggleGroupPrimitive.Item
-                            className={twMerge(
-                                'group/chip inline-flex h-7 items-center gap-1.5 rounded-full border border-stroke-neutral-secondary px-3 text-sm font-medium text-content-neutral-secondary transition-colors hover:border-stroke-brand-secondary hover:bg-surface-brand-secondary hover:text-content-brand-primary focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none',
-                                'data-[state=on]:border-stroke-brand-primary data-[state=on]:bg-surface-brand-primary data-[state=on]:text-content-onbrand data-[state=on]:hover:bg-surface-brand-primary-hover'
-                            )}
-                            key={filter}
-                            value={filter}
-                        >
-                            {filterLabels[filter]}
-
-                            <span
-                                className={twMerge(
-                                    'tabular-nums',
-                                    isAttention &&
-                                        'font-semibold text-content-destructive-primary group-data-[state=on]/chip:text-content-onbrand'
-                                )}
-                            >
-                                {counts[filter]}
-                            </span>
-                        </ToggleGroupPrimitive.Item>
-                    );
-                })}
-            </ToggleGroupPrimitive.Root>
-
-            <Button
-                aria-pressed={grouped}
-                className={twMerge(
-                    grouped &&
-                        'bg-surface-brand-secondary text-content-brand-primary hover:bg-surface-brand-secondary hover:text-content-brand-primary'
-                )}
-                icon={<LayersIcon />}
-                label={groupLabel}
-                onClick={() => onGroupedChange(!grouped)}
-                size="sm"
-                variant="ghost"
-            />
-
+        <div className="flex min-w-0 items-center gap-2">
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button
-                        aria-label={`Sort: ${sortKeyLabels[sort.key]}, ${sortDirectionLabel(sort.key, sort.direction)}`}
-                        className="@4xl/list2:hidden"
-                        icon={sort.direction === 'asc' ? <ArrowUpIcon /> : <ArrowDownIcon />}
-                        label={`Sort: ${sortKeyLabels[sort.key]}`}
+                        aria-label={`Filter and sort, showing ${filterLabels[statusFilter]}${attentionCount > 0 ? `, ${attentionCount} need attention` : ''}`}
+                        className={twMerge(
+                            'relative shrink-0',
+                            filterApplied &&
+                                'border-stroke-brand-secondary bg-surface-brand-secondary text-content-brand-primary hover:bg-surface-brand-secondary hover:text-content-brand-primary'
+                        )}
+                        icon={<ListFilterIcon />}
                         size="sm"
-                        variant="ghost"
-                    />
+                        variant="outline"
+                    >
+                        {filterLabels[statusFilter]}
+
+                        {attentionCount > 0 && statusFilter !== attentionFilter && (
+                            <span
+                                aria-hidden="true"
+                                className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-content-destructive-primary"
+                            />
+                        )}
+                    </Button>
                 </DropdownMenuTrigger>
 
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className="w-60">
+                    <DropdownMenuLabel className="text-xs text-content-neutral-secondary">Status</DropdownMenuLabel>
+
+                    <DropdownMenuRadioGroup
+                        onValueChange={(value) => {
+                            if (filters.includes(value as FilterType)) {
+                                onFilterChange(value as FilterType);
+                            }
+                        }}
+                        value={statusFilter}
+                    >
+                        {visibleFilters.map((filter) => (
+                            <DropdownMenuRadioItem key={filter} value={filter}>
+                                <span className="flex-1">{filterLabels[filter]}</span>
+
+                                <span
+                                    className={twMerge(
+                                        'text-content-neutral-secondary tabular-nums',
+                                        filter === attentionFilter &&
+                                            counts[filter] > 0 &&
+                                            'font-semibold text-content-destructive-primary'
+                                    )}
+                                >
+                                    {counts[filter]}
+                                </span>
+                            </DropdownMenuRadioItem>
+                        ))}
+                    </DropdownMenuRadioGroup>
+
+                    <DropdownMenuSeparator />
+
+                    <DropdownMenuCheckboxItem checked={grouped} onCheckedChange={(checked) => onGroupedChange(checked)}>
+                        {groupLabel}
+                    </DropdownMenuCheckboxItem>
+
+                    <DropdownMenuSeparator />
+
+                    <DropdownMenuLabel className="text-xs text-content-neutral-secondary">Sort by</DropdownMenuLabel>
+
                     <DropdownMenuRadioGroup
                         onValueChange={(value) => {
                             const key = value as SortKeyType;
@@ -162,6 +160,7 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
                     >
                         {(['asc', 'desc'] as SortDirectionType[]).map((direction) => (
                             <DropdownMenuRadioItem
+                                icon={direction === 'asc' ? <ArrowUpIcon /> : <ArrowDownIcon />}
                                 key={direction}
                                 label={sortDirectionLabel(sort.key, direction)}
                                 value={direction}
@@ -171,15 +170,23 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
                 </DropdownMenuContent>
             </DropdownMenu>
 
-            <div className="relative order-first w-full @xl/list2:order-none @xl/list2:ml-auto @xl/list2:w-56">
+            <div
+                className={twMerge(
+                    'group/search relative w-8 min-w-0 shrink-0 transition-[width] duration-200 focus-within:w-48 sm:focus-within:w-64',
+                    searchText && 'w-48 sm:w-64'
+                )}
+            >
                 <SearchIcon
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-content-neutral-secondary"
+                    className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-content-neutral-secondary"
                 />
 
                 <Input
                     aria-label={searchLabel}
-                    className="h-8 w-full pr-8 pl-8 [&::-webkit-search-cancel-button]:hidden"
+                    className={twMerge(
+                        'h-8 w-full cursor-pointer pr-0 pl-8 text-ellipsis placeholder:text-transparent focus:cursor-text focus:pr-8 focus:placeholder:text-content-neutral-secondary [&::-webkit-search-cancel-button]:hidden',
+                        searchText && 'cursor-text pr-8'
+                    )}
                     onChange={(event) => onSearchTextChange(event.target.value)}
                     onKeyDown={(event) => {
                         if (event.key === 'Escape' && searchText) {
@@ -204,7 +211,7 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
                         variant="ghost"
                     />
                 ) : (
-                    <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-stroke-neutral-secondary px-1.5 font-sans text-xs text-content-neutral-secondary sm:block">
+                    <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-stroke-neutral-secondary px-1.5 font-sans text-xs text-content-neutral-secondary sm:group-focus-within/search:block">
                         /
                     </kbd>
                 )}
