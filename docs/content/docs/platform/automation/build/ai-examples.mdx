@@ -198,6 +198,12 @@ A **Tool approval required** card appears and nothing runs until you choose **Ap
 message instead, for example `Never mind, do not delete anything.`, withdraws the pending approval. Workspace rules can
 exempt a tool from approval or require approval for one that runs freely by default.
 
+A component tool that changes something waits for approval the same way, for example:
+
+```text
+Send "Build finished" to the #general Slack channel.
+```
+
 ## Talking to a deployed chat workflow
 
 Pick a deployed chat workflow from the AI Hub composer's model picker (**Workflows**) and chat with it. A workflow
