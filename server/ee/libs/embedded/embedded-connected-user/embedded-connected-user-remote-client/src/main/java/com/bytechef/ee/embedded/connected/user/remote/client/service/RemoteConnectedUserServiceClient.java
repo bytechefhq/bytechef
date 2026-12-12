@@ -11,6 +11,7 @@ import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -83,8 +84,8 @@ public class RemoteConnectedUserServiceClient implements ConnectedUserService {
 
     @Override
     public Page<ConnectedUser> getConnectedUsers(
-        Environment environment, String name, LocalDate createDateFrom, LocalDate createDateTo, Long integrationId,
-        int pageNumber) {
+        Environment environment, String name, CredentialStatus credentialStatus, LocalDate createDateFrom,
+        LocalDate createDateTo, Long integrationId, int pageNumber) {
 
         throw new UnsupportedOperationException();
     }

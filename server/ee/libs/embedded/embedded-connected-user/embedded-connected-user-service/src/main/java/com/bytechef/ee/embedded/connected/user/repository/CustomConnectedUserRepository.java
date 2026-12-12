@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.connected.user.repository;
 
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
+import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import java.time.LocalDate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +23,6 @@ import org.springframework.stereotype.Repository;
 public interface CustomConnectedUserRepository {
 
     Page<ConnectedUser> findAll(
-        Integer environment, String search, LocalDate createDateFrom, LocalDate createDateTo, Long integrationId,
-        Pageable pageable);
+        Integer environment, String search, CredentialStatus credentialStatus, LocalDate createDateFrom,
+        LocalDate createDateTo, Long integrationId, Pageable pageable);
 }

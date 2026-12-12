@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.connected.user.repository;
 
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
+import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -28,6 +29,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class CustomConnectedUserRepositoryImpl implements CustomConnectedUserRepository {
 
+    private static final String INVALID_CONNECTION_CONNECTED_USER_IDS = """
+        SELECT integration_instance.connected_user_id FROM integration_instance
+        LEFT JOIN connection ON connection.id = integration_instance.connection_id
+        WHERE connection.id IS NULL OR connection.credential_status = ?""";
+
     private final JdbcClient jdbcClient;
 
     @SuppressFBWarnings("EI")
@@ -37,12 +43,12 @@ public class CustomConnectedUserRepositoryImpl implements CustomConnectedUserRep
 
     @Override
     public Page<ConnectedUser> findAll(
-        Integer environment, String search, LocalDate createDateFrom, LocalDate createDateTo, Long integrationId,
-        Pageable pageable) {
+        Integer environment, String search, CredentialStatus credentialStatus, LocalDate createDateFrom,
+        LocalDate createDateTo, Long integrationId, Pageable pageable) {
 
         Page<ConnectedUser> page;
         JdbcClient.StatementSpec statementSpec = buildQuery(
-            environment, search, createDateFrom, createDateTo, integrationId, pageable, true);
+            environment, search, credentialStatus, createDateFrom, createDateTo, integrationId, pageable, true);
 
         long total = statementSpec.query(Long.class)
             .single();
@@ -50,8 +56,8 @@ public class CustomConnectedUserRepositoryImpl implements CustomConnectedUserRep
         if (total == 0) {
             page = Page.empty();
         } else {
-            statementSpec =
-                buildQuery(environment, search, createDateFrom, createDateTo, integrationId, pageable, false);
+            statementSpec = buildQuery(
+                environment, search, credentialStatus, createDateFrom, createDateTo, integrationId, pageable, false);
 
             List<ConnectedUser> connectedUsers = statementSpec
                 .query(ConnectedUser.class)
@@ -79,9 +85,8 @@ public class CustomConnectedUserRepositoryImpl implements CustomConnectedUserRep
     }
 
     private JdbcClient.StatementSpec buildQuery(
-        Integer environment, String search, LocalDate createDateFrom, LocalDate createDateTo, Long integrationId,
-        Pageable pageable,
-        boolean countQuery) {
+        Integer environment, String search, CredentialStatus credentialStatus, LocalDate createDateFrom,
+        LocalDate createDateTo, Long integrationId, Pageable pageable, boolean countQuery) {
 
         String query;
 
@@ -131,6 +136,18 @@ public class CustomConnectedUserRepositoryImpl implements CustomConnectedUserRep
                         WHERE integration_instance_configuration.integration_id = ?)""");
 
             arguments.add(integrationId);
+        }
+
+        if (credentialStatus == CredentialStatus.INVALID) {
+            conditions.add("connected_user.id IN (" + INVALID_CONNECTION_CONNECTED_USER_IDS + ")");
+
+            arguments.add(CredentialStatus.INVALID.ordinal());
+        } else if (credentialStatus == CredentialStatus.VALID) {
+            conditions.add(
+                "connected_user.id IN (SELECT integration_instance.connected_user_id FROM integration_instance) AND " +
+                    "connected_user.id NOT IN (" + INVALID_CONNECTION_CONNECTED_USER_IDS + ")");
+
+            arguments.add(CredentialStatus.INVALID.ordinal());
         }
 
         if (!conditions.isEmpty()) {
