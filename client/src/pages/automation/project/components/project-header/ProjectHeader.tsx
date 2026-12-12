@@ -92,8 +92,9 @@ const ProjectHeader = ({
             workflowIsRunning: state.workflowIsRunning,
         }))
     );
-    const {workflow} = useWorkflowDataStore(
+    const {isBorrowedByReadOnlyCanvas, workflow} = useWorkflowDataStore(
         useShallow((state) => ({
+            isBorrowedByReadOnlyCanvas: state.isBorrowedByReadOnlyCanvas,
             workflow: state.workflow,
         }))
     );
@@ -126,14 +127,23 @@ const ProjectHeader = ({
 
     handleRunClickRef.current = handleRunClick;
 
-    const canRunTest = !embedded && !!project && !runDisabled && !workflowIsRunning;
+    const canRunTest = !embedded && !!project && !runDisabled && !workflowIsRunning && !isBorrowedByReadOnlyCanvas;
 
     const testCommands = useMemo<CommandType[]>(
         () =>
             canRunTest
                 ? [
                       {
-                          actions: [{run: () => handleRunClickRef.current?.(), type: 'callback'}],
+                          actions: [
+                              {
+                                  run: () => {
+                                      if (!useWorkflowDataStore.getState().isBorrowedByReadOnlyCanvas) {
+                                          handleRunClickRef.current?.();
+                                      }
+                                  },
+                                  type: 'callback',
+                              },
+                          ],
                           group: 'Workflow Editor',
                           icon: PlayIcon,
                           id: 'workflowEditor.runTest',

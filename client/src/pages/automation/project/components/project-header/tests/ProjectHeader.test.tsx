@@ -130,12 +130,23 @@ const renderProjectHeader = (
 const getCommands = (): CommandType[] =>
     useCommandSourceRegistry.getState().sources.flatMap((source) => source.getCommands({} as never));
 
+const runCommand = (command: CommandType) => {
+    const action = command.actions![0];
+
+    if (action.type !== 'callback') {
+        throw new Error(`Expected a callback action, got "${action.type}".`);
+    }
+
+    void action.run({} as never);
+};
+
 beforeEach(() => {
     hoisted.handleRunClick.mockReset();
     hoisted.isMutating.mockReturnValue(0);
     hoisted.project = {id: 5, name: 'Brokers'};
 
     useCommandSourceRegistry.getState().reset();
+    useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: false});
     useWorkflowEditorStore.setState({workflowIsRunning: false});
 
     onlineManager.setOnline(true);
@@ -301,13 +312,7 @@ it('registers a Test workflow command that runs the workflow like the Test butto
         title: 'Test workflow',
     });
 
-    const action = commands[0].actions![0];
-
-    if (action.type !== 'callback') {
-        throw new Error(`Expected a callback action, got "${action.type}".`);
-    }
-
-    void action.run({} as never);
+    runCommand(commands[0]);
 
     expect(hoisted.handleRunClick).toHaveBeenCalledTimes(1);
 
@@ -332,6 +337,24 @@ it('withdraws the test command while a test is running', () => {
     expect(getCommands()).toEqual([]);
 
     act(() => useWorkflowEditorStore.getState().setWorkflowIsRunning(false));
+
+    expect(getCommands()).toHaveLength(1);
+});
+
+it('withdraws the test command while a read-only sheet covers the editor', () => {
+    renderProjectHeader();
+
+    const [testCommand] = getCommands();
+
+    act(() => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: true}));
+
+    expect(getCommands()).toEqual([]);
+
+    runCommand(testCommand);
+
+    expect(hoisted.handleRunClick).not.toHaveBeenCalled();
+
+    act(() => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: false}));
 
     expect(getCommands()).toHaveLength(1);
 });
