@@ -34,6 +34,7 @@ describe('useClearRetainedListStatesOnLeave', () => {
                 automationProjects: new Set([1]),
                 embeddedAutomationActiveTabs: {a: 'workflows'},
                 embeddedAutomationOpenProjectIds: new Set(['a']),
+                embeddedAutomationProjects: new Map([['b', 'configurations']]),
                 embeddedIntegrations: new Set([2]),
             },
         });
@@ -92,5 +93,24 @@ describe('useClearRetainedListStatesOnLeave', () => {
         expect(retainedListStates.embeddedAutomationActiveTabs).toEqual({a: 'workflows'});
         expect(retainedListStates.embeddedAutomationOpenProjectIds).toEqual(new Set(['a']));
         expect(retainedListStates.embeddedIntegrations).toBeUndefined();
+    });
+
+    it('keeps the redesigned embedded automations list on its page and in its editors', () => {
+        const {rerender} = renderHook(({pathname}) => useClearRetainedListStatesOnLeave(pathname), {
+            initialProps: {pathname: '/embedded/automations2'},
+        });
+
+        rerender({pathname: '/embedded/automations/uuid-1/editor'});
+        rerender({pathname: '/embedded/automations/projects/7/code'});
+
+        expect(useRetainedListStateStore.getState().retainedListStates.embeddedAutomationProjects).toEqual(
+            new Map([['b', 'configurations']])
+        );
+    });
+
+    it('forgets the redesigned embedded automations list after leaving it for another page', () => {
+        renderHook(() => useClearRetainedListStatesOnLeave('/embedded/connections2'));
+
+        expect(useRetainedListStateStore.getState().retainedListStates.embeddedAutomationProjects).toBeUndefined();
     });
 });

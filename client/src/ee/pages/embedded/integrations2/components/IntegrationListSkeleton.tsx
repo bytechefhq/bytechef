@@ -73,12 +73,12 @@ export const IntegrationListColumnHeader = ({onColumnSortClick, sort}: Integrati
     );
 };
 
-const IntegrationListSkeleton = () => (
-    <div
-        aria-busy="true"
-        aria-label="Loading integrations"
-        className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME)}
-    >
+interface IntegrationListSkeletonProps {
+    label?: string;
+}
+
+const IntegrationListSkeleton = ({label = 'Loading integrations'}: IntegrationListSkeletonProps) => (
+    <div aria-busy="true" aria-label={label} className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME)}>
         <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
             <IntegrationListColumnHeader />
 

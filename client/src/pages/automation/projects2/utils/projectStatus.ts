@@ -26,6 +26,13 @@ export const PROJECT_STATUS_FILTER_LABELS: Record<ProjectStatusFilterType, strin
     unpublishedChanges: 'Unpublished changes',
 };
 
+export const EMPTY_PROJECT_STATUS_FILTER_MESSAGES: Record<ProjectStatusFilterType, string> = {
+    all: 'No projects to show.',
+    neverPublished: 'Every project has been published.',
+    published: 'No project is published without changes.',
+    unpublishedChanges: 'No published project has changes waiting.',
+};
+
 export const PROJECT_SORT_KEYS: ProjectSortKeyType[] = ['name', 'modified', 'published'];
 
 export const PROJECT_SORT_KEY_LABELS: Record<ProjectSortKeyType, string> = {

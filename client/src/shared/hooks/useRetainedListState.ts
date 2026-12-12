@@ -5,6 +5,7 @@ const RETAINED_LIST_PATHNAME_PATTERNS: Record<RetainedListKeyType, RegExp> = {
     automationProjects: /^\/automation\/projects(\/\d+\/(agents|data-syncs|project-workflows)\/.+)?\/?$/,
     embeddedAutomationActiveTabs: /^\/embedded\/automations(\/.+)?\/?$/,
     embeddedAutomationOpenProjectIds: /^\/embedded\/automations(\/.+)?\/?$/,
+    embeddedAutomationProjects: /^\/embedded\/automations(2|\/.+)?\/?$/,
     embeddedIntegrations: /^\/embedded\/integrations(2|\/\d+\/integration-workflows\/.+)?\/?$/,
 };
 

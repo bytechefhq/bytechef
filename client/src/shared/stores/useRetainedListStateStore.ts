@@ -2,7 +2,11 @@ import {create} from 'zustand';
 import {devtools} from 'zustand/middleware';
 
 export type RetainedListKeyType =
-    'automationProjects' | 'embeddedAutomationActiveTabs' | 'embeddedAutomationOpenProjectIds' | 'embeddedIntegrations';
+    | 'automationProjects'
+    | 'embeddedAutomationActiveTabs'
+    | 'embeddedAutomationOpenProjectIds'
+    | 'embeddedAutomationProjects'
+    | 'embeddedIntegrations';
 
 interface RetainedListStateStateI {
     clearRetainedListState: (listKey: RetainedListKeyType) => void;

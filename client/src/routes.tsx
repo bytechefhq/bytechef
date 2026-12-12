@@ -142,6 +142,7 @@ const AutomationConfigurations = lazy(
     () => import('@/ee/pages/embedded/automation-configurations/AutomationConfigurations')
 );
 const Automations = lazy(() => import('@/ee/pages/embedded/automations/Automations'));
+const Automations2 = lazy(() => import('@/ee/pages/embedded/automations2/Automations2'));
 const AutomationProjectCodeWorkflow = lazy(
     () => import('@/ee/pages/embedded/automation-project-code-workflow/AutomationProjectCodeWorkflow')
 );
@@ -1365,6 +1366,28 @@ export const getRouter = (queryClient: QueryClient) =>
                                     loader: async () =>
                                         redirectOutsideDevelopmentEnvironment('/embedded/automation-configurations'),
                                     path: 'automations',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={<IntegrationListSkeleton label="Loading projects" />}
+                                                            sidebarSections={['Categories', 'Tags']}
+                                                            title="Automations"
+                                                        />
+                                                    }
+                                                >
+                                                    <Automations2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    loader: async () =>
+                                        redirectOutsideDevelopmentEnvironment('/embedded/automation-configurations'),
+                                    path: 'automations2',
                                 },
                                 {
                                     element: (

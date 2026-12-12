@@ -39,6 +39,7 @@ import {PROJECT_ROW_GRID_CLASS_NAME} from './components/projectRowGrid';
 import {
     DEFAULT_PROJECT_SORT,
     DEFAULT_PROJECT_SORT_DIRECTIONS,
+    EMPTY_PROJECT_STATUS_FILTER_MESSAGES,
     PROJECT_SORT_KEYS,
     PROJECT_SORT_KEY_LABELS,
     PROJECT_STATUS_FILTERS,
@@ -52,13 +53,6 @@ import {
     matchesProjectStatusFilter,
     sortProjects,
 } from './utils/projectStatus';
-
-const EMPTY_STATUS_FILTER_MESSAGES: Record<ProjectStatusFilterType, string> = {
-    all: 'No projects to show.',
-    neverPublished: 'Every project has been published.',
-    published: 'No project is published without changes.',
-    unpublishedChanges: 'No published project has changes waiting.',
-};
 
 interface OpenProjectI {
     expandedProjectDeploymentId?: number;
@@ -477,7 +471,7 @@ const Projects2 = () => {
                                     <p className="text-sm text-content-neutral-secondary">
                                         {listSearchText
                                             ? `No projects match “${listSearchText.trim()}”.`
-                                            : EMPTY_STATUS_FILTER_MESSAGES[statusFilter]}
+                                            : EMPTY_PROJECT_STATUS_FILTER_MESSAGES[statusFilter]}
                                     </p>
 
                                     <Button
