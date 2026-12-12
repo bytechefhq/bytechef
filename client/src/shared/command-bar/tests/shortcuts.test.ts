@@ -1,11 +1,52 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {ALL_SHORTCUT_CHORDS, COMMAND_SHORTCUTS} from '../commandShortcuts';
-import {formatShortcut, getMatchingChord, matchesShortcut} from '../shortcuts';
+import {formatShortcut, getMatchingChord, isMacPlatform, matchesShortcut} from '../shortcuts';
 
 function keydown(init: KeyboardEventInit): KeyboardEvent {
     return new KeyboardEvent('keydown', init);
 }
+
+describe('isMacPlatform', () => {
+    const stubPlatform = (platform: string, userAgentPlatform?: string) => {
+        vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform);
+
+        if (userAgentPlatform !== undefined) {
+            Object.defineProperty(window.navigator, 'userAgentData', {
+                configurable: true,
+                value: {platform: userAgentPlatform},
+            });
+        }
+    };
+
+    afterEach(() => {
+        Reflect.deleteProperty(window.navigator, 'userAgentData');
+
+        vi.restoreAllMocks();
+    });
+
+    it.each([
+        ['macOS', 'MacIntel', true],
+        ['Windows', 'Win32', false],
+        ['Linux', 'Linux x86_64', false],
+        ['', 'MacIntel', true],
+        ['', 'Win32', false],
+    ])('reads userAgentData.platform %j with navigator.platform %j as %j', (userAgentPlatform, platform, expected) => {
+        stubPlatform(platform, userAgentPlatform);
+
+        expect(isMacPlatform()).toBe(expected);
+    });
+
+    it.each([
+        ['MacIntel', true],
+        ['Win32', false],
+        ['Linux x86_64', false],
+    ])('reads navigator.platform %j without userAgentData as %j', (platform, expected) => {
+        stubPlatform(platform);
+
+        expect(isMacPlatform()).toBe(expected);
+    });
+});
 
 describe('shortcuts', () => {
     it('matches mod+enter with metaKey on macOS and ctrlKey elsewhere', () => {

@@ -482,4 +482,25 @@ describe('useCommandBarWiring shortcuts', () => {
 
         expect(useCommandBarStore.getState().open).toBe(true);
     });
+
+    it('treats Cmd as the mod key in a Chromium browser on macOS', () => {
+        const run = vi.fn();
+
+        Object.defineProperty(window.navigator, 'userAgentData', {configurable: true, value: {platform: 'macOS'}});
+
+        try {
+            renderWiring('/automation/projects');
+            registerShortcutCommand(run, ['mod+z']);
+
+            pressKey({ctrlKey: true, key: 'z'});
+
+            expect(run).not.toHaveBeenCalled();
+
+            pressKey({key: 'z', metaKey: true});
+
+            expect(run).toHaveBeenCalledTimes(1);
+        } finally {
+            Reflect.deleteProperty(window.navigator, 'userAgentData');
+        }
+    });
 });
