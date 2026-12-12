@@ -20,6 +20,7 @@ import {
     WorkflowNodeOutput,
 } from '@/shared/middleware/platform/configuration';
 import {TabNameType, UpdateWorkflowMutationType} from '@/shared/types';
+import {CANVAS_KEYS_BLOCKED_ATTRIBUTE} from '@/shared/util/keyboardFocusGuards';
 import {ExternalLinkIcon, InfoIcon, TriangleAlertIcon, XIcon} from 'lucide-react';
 import {ReactNode, useMemo, useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
@@ -197,6 +198,7 @@ const WorkflowNodeDetailsPanel = ({
                 !className && !panelOpenedFromIssuesSidebar && 'animate-[slideInFromRight_300ms_ease-out]',
                 className
             )}
+            {...{[CANVAS_KEYS_BLOCKED_ATTRIBUTE]: ''}}
         >
             <div
                 aria-label={`${currentNode?.workflowNodeName} component configuration panel`}

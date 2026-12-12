@@ -1,5 +1,7 @@
+import {useClusterElementsCanvasDialogStore} from '@/pages/platform/workflow-editor/components/stores/useClusterElementsCanvasDialogStore';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import {isInsideCanvasKeysBlockingPanel} from '@/shared/util/keyboardFocusGuards';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -38,6 +40,10 @@ vi.mock('@/pages/platform/workflow-editor/components/WorkflowNodeDetailsPanel', 
 vi.mock('@/pages/platform/workflow-editor/components/workflow-test-chat/WorkflowTestChatPanel', () => ({
     default: () => null,
 }));
+vi.mock(
+    '@/pages/platform/cluster-element-editor/ai-agent-editor/components/ai-agent-testing-panel/AiAgentTestingPanel',
+    () => ({default: () => <div>Agent playground</div>})
+);
 vi.mock('@/pages/platform/workflow-editor/components/SubflowBanner', () => ({default: () => null}));
 
 describe('WorkflowEditorLayout post-turn invalidation', () => {
@@ -99,5 +105,25 @@ describe('WorkflowEditorLayout node delete confirmation', () => {
         unmount();
 
         expect(useWorkflowEditorStore.getState().pendingNodeDelete).toBeUndefined();
+    });
+});
+
+describe('WorkflowEditorLayout agent playground', () => {
+    beforeEach(() => {
+        useClusterElementsCanvasDialogStore.setState({testingPanelOpen: false});
+    });
+
+    it('blocks the canvas keys while it is in use', async () => {
+        routeParams.current = {projectId: '1', projectWorkflowId: '2'};
+
+        useClusterElementsCanvasDialogStore.setState({testingPanelOpen: true});
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <WorkflowEditorLayout runDisabled={false} showWorkflowInputs={false} />
+            </QueryClientProvider>
+        );
+
+        expect(isInsideCanvasKeysBlockingPanel(await screen.findByText('Agent playground'))).toBe(true);
     });
 });

@@ -8,6 +8,7 @@ import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWor
 import getDataPillPanelNodeOutputs from '@/pages/platform/workflow-editor/utils/getDataPillPanelNodeOutputs';
 import useCopilotLayoutShifted from '@/shared/components/copilot/hooks/useCopilotLayoutShifted';
 import {ComponentDefinitionBasic, WorkflowNodeOutput} from '@/shared/middleware/platform/configuration';
+import {CANVAS_KEYS_BLOCKED_ATTRIBUTE} from '@/shared/util/keyboardFocusGuards';
 import {InfoIcon, XIcon} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
@@ -84,7 +85,11 @@ const DataPillPanel = ({className, loading, previousComponentDefinitions, workfl
     );
 
     return (
-        <div className={twMerge(sharedClasses, className || defaultPositionClasses)} data-data-pill-panel="">
+        <div
+            className={twMerge(sharedClasses, className || defaultPositionClasses)}
+            data-data-pill-panel=""
+            {...{[CANVAS_KEYS_BLOCKED_ATTRIBUTE]: ''}}
+        >
             <div className="flex h-full flex-col divide-y divide-stroke-neutral-secondary bg-surface-neutral-primary dark:bg-popover">
                 <header className="flex h-20 shrink-0 content-center items-center p-4 text-lg font-medium">
                     <div className="flex items-center">
