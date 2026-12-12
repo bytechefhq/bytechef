@@ -302,7 +302,7 @@ const DeploymentRow = ({
                     )}
 
                     {isExpandable && (
-                        <CollapsibleContent className="pr-1.5 pb-3 pl-12">
+                        <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
                             <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3 [&_li]:pr-1.5 [&_li>div:last-child]:gap-x-3">
                                 <ProjectDeploymentWorkflowList
                                     componentDefinitions={componentDefinitions}
