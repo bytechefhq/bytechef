@@ -18,6 +18,7 @@ package com.bytechef.platform.component;
 
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
+import static com.bytechef.component.definition.ai.agent.TypingIndicatorFunction.TYPING_INDICATORS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.platform.component.util.ClusterElementTypeUtils.isSameClusterElementType;
 
@@ -31,6 +32,7 @@ import com.bytechef.component.definition.Authorization;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ConnectionDefinition;
@@ -561,23 +563,34 @@ public class ComponentDefinitionRegistry {
             });
 
         agentChannelDefinition.getApprovalChannelName()
-            .ifPresent(approvalChannelName -> {
-                List<? extends ClusterElementDefinition<?>> clusterElementDefinitions =
-                    componentDefinition.getClusterElements();
+            .ifPresent(
+                approvalChannelName -> validateAgentChannelClusterElement(
+                    componentDefinition, agentChannelDefinition, "approval channel", approvalChannelName,
+                    APPROVAL_CHANNELS));
+        agentChannelDefinition.getTypingIndicatorName()
+            .ifPresent(
+                typingIndicatorName -> validateAgentChannelClusterElement(
+                    componentDefinition, agentChannelDefinition, "typing indicator", typingIndicatorName,
+                    TYPING_INDICATORS));
+    }
 
-                boolean approvalChannelDeclared = clusterElementDefinitions.stream()
-                    .anyMatch(
-                        clusterElementDefinition -> Objects.equals(clusterElementDefinition.getName(),
-                            approvalChannelName)
-                            && Objects.equals(clusterElementDefinition.getType(), APPROVAL_CHANNELS));
+    private static void validateAgentChannelClusterElement(
+        ComponentDefinition componentDefinition, AgentChannelDefinition agentChannelDefinition, String kind,
+        String clusterElementName, ClusterElementType clusterElementType) {
 
-                if (!approvalChannelDeclared) {
+        List<? extends ClusterElementDefinition<?>> clusterElementDefinitions =
+            componentDefinition.getClusterElements();
 
-                    throw new IllegalStateException(
-                        "Agent channel '%s' references approval channel '%s' which component '%s' does not declare"
-                            .formatted(agentChannelDefinition.getName(), approvalChannelName, componentName));
-                }
-            });
+        boolean clusterElementDeclared = clusterElementDefinitions.stream()
+            .anyMatch(
+                clusterElementDefinition -> Objects.equals(clusterElementDefinition.getName(), clusterElementName) &&
+                    Objects.equals(clusterElementDefinition.getType(), clusterElementType));
+
+        if (!clusterElementDeclared) {
+            throw new IllegalStateException(
+                "Agent channel '%s' references %s '%s' which component '%s' does not declare".formatted(
+                    agentChannelDefinition.getName(), kind, clusterElementName, componentDefinition.getName()));
+        }
     }
 
     public ActionDefinition getActionDefinition(String componentName, int componentVersion, String actionName) {

@@ -31,16 +31,20 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.ChatModel.ResponseFormat;
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context;
+import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.client.ChatClient.CallResponseSpec;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.retry.NonTransientAiException;
 
 /**
@@ -163,5 +167,29 @@ class ModelUtilsTest {
         assertEquals(
             Map.of("color", "blue"),
             ModelUtils.toChatResponse("{\"color\":\"blue\"}", parameters, true, context));
+    }
+
+    @Test
+    void testGetMessagesDescribesAnAttachmentTheAgentCannotOpen() {
+        FileEntry fileEntry = mock(FileEntry.class);
+        Parameters inputParameters = mock(Parameters.class);
+
+        when(fileEntry.getMimeType()).thenReturn("application/pdf");
+        when(fileEntry.getName()).thenReturn("invoice.pdf");
+        when(inputParameters.getRequiredString("format")).thenReturn("SIMPLE");
+        when(inputParameters.getRequiredString("userPrompt")).thenReturn("Is this right?");
+        when(inputParameters.getList("attachments", FileEntry.class)).thenReturn(List.of(fileEntry));
+
+        List<Message> messages = ModelUtils.getMessages(inputParameters, mock(ActionContext.class));
+
+        Message message = messages.getLast();
+
+        assertEquals(
+            "Is this right?\n[The user attached the file 'invoice.pdf' (application/pdf), which you cannot open.]",
+            message.getText());
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> ModelUtils.getMessages(inputParameters, mock(ActionContext.class), true));
     }
 }

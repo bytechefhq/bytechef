@@ -16,6 +16,7 @@
 
 package com.bytechef.component.definition;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
 import java.util.Optional;
 
@@ -33,4 +34,7 @@ public interface AgentReplyDefinition {
     Map<String, String> getChannelParameters();
 
     Map<String, Object> getFixedParameters();
+
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    Optional<String> getThreadIdProperty();
 }

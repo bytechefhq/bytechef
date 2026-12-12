@@ -273,7 +273,9 @@ public class ComponentIndexTest {
                         .properties(
                             object("message")
                                 .properties(
+                                    string("id"),
                                     string("text"),
+                                    string("threadId"),
                                     array("files").items(fileEntry()),
                                     object("chat")
                                         .properties(string("id"))))))
@@ -282,7 +284,9 @@ public class ComponentIndexTest {
                 agentRequest()
                     .conversationId("message.chat.id")
                     .message("message.text")
-                    .attachments("message.files"));
+                    .attachments("message.files")
+                    .messageId("message.id")
+                    .threadId("message.threadId"));
         ModifiableActionDefinition actionDefinition = action("sendAiAgentReply")
             .properties(string("response"))
             .agentReply(
@@ -290,6 +294,7 @@ public class ComponentIndexTest {
                     .message("response.text")
                     .conversationId("response.chatId")
                     .attachments("response.files")
+                    .threadId("response.threadId")
                     .channelParameter("channelId", "response.channelId")
                     .fixedParameter("response.locale", "en-US"));
         ComponentDefinition componentDefinition = component("acme")
@@ -297,6 +302,7 @@ public class ComponentIndexTest {
             .actions(actionDefinition)
             .agentChannels(
                 agentChannel("acme", triggerDefinition, actionDefinition).title("Acme")
+                    .typingIndicator("typing")
                     .triggerParameter("events", List.of("message")));
 
         ComponentIndex.Entry entry =
@@ -321,6 +327,9 @@ public class ComponentIndexTest {
         assertThat(stubAgentRequestDefinition.getConversationIdPath()).isEqualTo("message.chat.id");
         assertThat(stubAgentRequestDefinition.getMessagePath()).isEqualTo("message.text");
         assertThat(stubAgentRequestDefinition.getAttachmentsPath()).contains("message.files");
+        assertThat(stubAgentRequestDefinition.getMessageIdPath()).contains("message.id");
+        assertThat(stubAgentRequestDefinition.getThreadIdPath()).contains("message.threadId");
+        assertThat(stubAgentChannelDefinition.getTypingIndicatorName()).contains("typing");
 
         ActionDefinition stubReplyActionDefinition = stubAgentChannelDefinition.getReplyAction()
             .orElseThrow();
@@ -333,6 +342,7 @@ public class ComponentIndexTest {
         assertThat(stubAgentReplyDefinition.getMessageProperty()).isEqualTo("response.text");
         assertThat(stubAgentReplyDefinition.getConversationIdProperty()).contains("response.chatId");
         assertThat(stubAgentReplyDefinition.getAttachmentsProperty()).contains("response.files");
+        assertThat(stubAgentReplyDefinition.getThreadIdProperty()).contains("response.threadId");
         assertThat(stubAgentReplyDefinition.getChannelParameters()).containsEntry("channelId", "response.channelId");
         assertThat(stubAgentReplyDefinition.getFixedParameters()).containsEntry("response.locale", "en-US");
     }

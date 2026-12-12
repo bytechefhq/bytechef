@@ -181,7 +181,15 @@ public class ComponentIndexGenerator {
                 .orElseGet(Map::of),
             agentReplyDefinition.map(AgentReplyDefinition::getFixedParameters)
                 .orElseGet(Map::of),
-            agentChannelDefinition.getTriggerParameters());
+            agentChannelDefinition.getTriggerParameters(),
+            agentRequestDefinition.getMessageIdPath()
+                .orElse(null),
+            agentRequestDefinition.getThreadIdPath()
+                .orElse(null),
+            agentReplyDefinition.flatMap(AgentReplyDefinition::getThreadIdProperty)
+                .orElse(null),
+            agentChannelDefinition.getTypingIndicatorName()
+                .orElse(null));
     }
 
     private static List<ClusterElementTypeSummary> toClusterElementTypeSummaries(

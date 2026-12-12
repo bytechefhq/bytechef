@@ -1075,6 +1075,12 @@
     "label": "Tools",
     "multipleElements": true,
     "required": false
+  }, {
+    "name": "TYPING_INDICATORS",
+    "key": "typingIndicators",
+    "label": "Typing Indicators",
+    "multipleElements": true,
+    "required": false
   } ],
   "clusterElements": [ {
     "name": "aiAgent",

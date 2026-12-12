@@ -26,9 +26,15 @@ public interface AgentRequestDefinition {
 
     String getConversationIdPath();
 
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    Optional<String> getMessageIdPath();
+
     String getMessagePath();
 
     Optional<String> getAttachmentsPath();
+
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    Optional<String> getThreadIdPath();
 
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     Optional<String> getUnverifiedPathsReason();

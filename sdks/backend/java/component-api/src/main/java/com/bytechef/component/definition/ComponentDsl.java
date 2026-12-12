@@ -79,9 +79,9 @@ public final class ComponentDsl {
             name, trigger, Objects.requireNonNull(replyAction, "'replyAction' must not be null"));
     }
 
-    public static ModifiableObjectProperty agentChannelRequest() {
-        return object()
-            .properties(
+    public static ModifiableObjectProperty agentChannelRequest(ValueProperty<?>... additionalProperties) {
+        List<ValueProperty<?>> properties = new ArrayList<>(
+            List.of(
                 string(AgentChannelDefinition.CONVERSATION_ID)
                     .description("Identifier of the conversation the message was posted to.")
                     .required(true),
@@ -89,7 +89,12 @@ public final class ComponentDsl {
                     .description("Text of the message."),
                 array(AgentChannelDefinition.ATTACHMENTS)
                     .description("Files that arrived with the message.")
-                    .items(fileEntry()));
+                    .items(fileEntry())));
+
+        properties.addAll(List.of(additionalProperties));
+
+        return object()
+            .properties(properties);
     }
 
     public static ModifiableAgentReplyDefinition agentReply() {
@@ -387,6 +392,8 @@ public final class ComponentDsl {
             .ifPresent(property -> validateAgentReplyProperty(actionDefinition, propertyNames, property));
         agentReplyDefinition.getAttachmentsProperty()
             .ifPresent(property -> validateAgentReplyProperty(actionDefinition, propertyNames, property));
+        agentReplyDefinition.getThreadIdProperty()
+            .ifPresent(property -> validateAgentReplyProperty(actionDefinition, propertyNames, property));
 
         Map<String, String> channelParameters = agentReplyDefinition.getChannelParameters();
 
@@ -435,6 +442,10 @@ public final class ComponentDsl {
         validateAgentRequestPath(channelName, outputSchema, agentRequestDefinition.getMessagePath(), deep);
 
         agentRequestDefinition.getAttachmentsPath()
+            .ifPresent(path -> validateAgentRequestPath(channelName, outputSchema, path, deep));
+        agentRequestDefinition.getMessageIdPath()
+            .ifPresent(path -> validateAgentRequestPath(channelName, outputSchema, path, deep));
+        agentRequestDefinition.getThreadIdPath()
             .ifPresent(path -> validateAgentRequestPath(channelName, outputSchema, path, deep));
     }
 
@@ -883,6 +894,7 @@ public final class ComponentDsl {
         private String title;
         private final TriggerDefinition trigger;
         private Map<String, Object> triggerParameters = Map.of();
+        private String typingIndicatorName;
 
         private ModifiableAgentChannelDefinition(
             String name, TriggerDefinition trigger, ActionDefinition replyAction) {
@@ -958,6 +970,12 @@ public final class ComponentDsl {
             return this;
         }
 
+        public ModifiableAgentChannelDefinition typingIndicator(String typingIndicatorName) {
+            this.typingIndicatorName = typingIndicatorName;
+
+            return this;
+        }
+
         @Override
         public Optional<String> getApprovalChannelName() {
             return Optional.ofNullable(approvalChannelName);
@@ -995,6 +1013,11 @@ public final class ComponentDsl {
         }
 
         @Override
+        public Optional<String> getTypingIndicatorName() {
+            return Optional.ofNullable(typingIndicatorName);
+        }
+
+        @Override
         public boolean equals(Object o) {
             if (this == o) {
                 return true;
@@ -1007,13 +1030,15 @@ public final class ComponentDsl {
             return Objects.equals(approvalChannelName, that.approvalChannelName) &&
                 Objects.equals(description, that.description) && Objects.equals(name, that.name) &&
                 Objects.equals(replyAction, that.replyAction) && Objects.equals(title, that.title) &&
-                Objects.equals(trigger, that.trigger) && Objects.equals(triggerParameters, that.triggerParameters);
+                Objects.equals(trigger, that.trigger) && Objects.equals(triggerParameters, that.triggerParameters) &&
+                Objects.equals(typingIndicatorName, that.typingIndicatorName);
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(
-                approvalChannelName, description, name, replyAction, title, trigger, triggerParameters);
+                approvalChannelName, description, name, replyAction, title, trigger, triggerParameters,
+                typingIndicatorName);
         }
 
         @Override
@@ -1025,6 +1050,7 @@ public final class ComponentDsl {
                 ", trigger=" + trigger +
                 ", replyAction=" + replyAction +
                 ", approvalChannelName='" + approvalChannelName + '\'' +
+                ", typingIndicatorName='" + typingIndicatorName + '\'' +
                 ", triggerParameters=" + triggerParameters +
                 '}';
         }
@@ -1037,6 +1063,7 @@ public final class ComponentDsl {
         private String conversationIdProperty;
         private Map<String, Object> fixedParameters = Map.of();
         private String messageProperty = AgentChannelDefinition.MESSAGE;
+        private String threadIdProperty;
 
         private ModifiableAgentReplyDefinition() {
         }
@@ -1085,6 +1112,12 @@ public final class ComponentDsl {
             return this;
         }
 
+        public ModifiableAgentReplyDefinition threadId(String threadIdProperty) {
+            this.threadIdProperty = threadIdProperty;
+
+            return this;
+        }
+
         @Override
         public Optional<String> getAttachmentsProperty() {
             return Optional.ofNullable(attachmentsProperty);
@@ -1111,6 +1144,11 @@ public final class ComponentDsl {
         }
 
         @Override
+        public Optional<String> getThreadIdProperty() {
+            return Optional.ofNullable(threadIdProperty);
+        }
+
+        @Override
         public boolean equals(Object o) {
             if (this == o) {
                 return true;
@@ -1124,13 +1162,15 @@ public final class ComponentDsl {
                 Objects.equals(channelParameters, that.channelParameters) &&
                 Objects.equals(conversationIdProperty, that.conversationIdProperty) &&
                 Objects.equals(fixedParameters, that.fixedParameters) &&
-                Objects.equals(messageProperty, that.messageProperty);
+                Objects.equals(messageProperty, that.messageProperty) &&
+                Objects.equals(threadIdProperty, that.threadIdProperty);
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(
-                attachmentsProperty, channelParameters, conversationIdProperty, fixedParameters, messageProperty);
+                attachmentsProperty, channelParameters, conversationIdProperty, fixedParameters, messageProperty,
+                threadIdProperty);
         }
 
         @Override
@@ -1139,6 +1179,7 @@ public final class ComponentDsl {
                 "messageProperty='" + messageProperty + '\'' +
                 ", conversationIdProperty='" + conversationIdProperty + '\'' +
                 ", attachmentsProperty='" + attachmentsProperty + '\'' +
+                ", threadIdProperty='" + threadIdProperty + '\'' +
                 ", channelParameters=" + channelParameters +
                 ", fixedParameters=" + fixedParameters +
                 '}';
@@ -1149,7 +1190,9 @@ public final class ComponentDsl {
 
         private String attachmentsPath;
         private String conversationIdPath = AgentChannelDefinition.CONVERSATION_ID;
+        private String messageIdPath;
         private String messagePath = AgentChannelDefinition.MESSAGE;
+        private String threadIdPath;
         private String unverifiedPathsReason;
 
         private ModifiableAgentRequestDefinition() {
@@ -1168,8 +1211,20 @@ public final class ComponentDsl {
             return this;
         }
 
+        public ModifiableAgentRequestDefinition messageId(String messageIdPath) {
+            this.messageIdPath = messageIdPath;
+
+            return this;
+        }
+
         public ModifiableAgentRequestDefinition message(String messagePath) {
             this.messagePath = Objects.requireNonNull(messagePath, "'messagePath' must not be null");
+
+            return this;
+        }
+
+        public ModifiableAgentRequestDefinition threadId(String threadIdPath) {
+            this.threadIdPath = threadIdPath;
 
             return this;
         }
@@ -1192,8 +1247,18 @@ public final class ComponentDsl {
         }
 
         @Override
+        public Optional<String> getMessageIdPath() {
+            return Optional.ofNullable(messageIdPath);
+        }
+
+        @Override
         public String getMessagePath() {
             return messagePath;
+        }
+
+        @Override
+        public Optional<String> getThreadIdPath() {
+            return Optional.ofNullable(threadIdPath);
         }
 
         @Override
@@ -1213,13 +1278,15 @@ public final class ComponentDsl {
 
             return Objects.equals(attachmentsPath, that.attachmentsPath) &&
                 Objects.equals(conversationIdPath, that.conversationIdPath) &&
-                Objects.equals(messagePath, that.messagePath) &&
+                Objects.equals(messageIdPath, that.messageIdPath) && Objects.equals(messagePath, that.messagePath) &&
+                Objects.equals(threadIdPath, that.threadIdPath) &&
                 Objects.equals(unverifiedPathsReason, that.unverifiedPathsReason);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(attachmentsPath, conversationIdPath, messagePath, unverifiedPathsReason);
+            return Objects.hash(
+                attachmentsPath, conversationIdPath, messageIdPath, messagePath, threadIdPath, unverifiedPathsReason);
         }
 
         @Override
@@ -1227,6 +1294,8 @@ public final class ComponentDsl {
             return "ModifiableAgentRequestDefinition{" +
                 "conversationIdPath='" + conversationIdPath + '\'' +
                 ", messagePath='" + messagePath + '\'' +
+                ", messageIdPath='" + messageIdPath + '\'' +
+                ", threadIdPath='" + threadIdPath + '\'' +
                 ", attachmentsPath='" + attachmentsPath + '\'' +
                 ", unverifiedPathsReason='" + unverifiedPathsReason + '\'' +
                 '}';
@@ -4424,6 +4493,14 @@ public final class ComponentDsl {
 
         public ModifiableTriggerDefinition webhookValidateOnEnable(
             WebhookValidateOnEnableFunction webhookValidateEnable) {
+
+            this.webhookValidateOnEnableFunction = webhookValidateEnable;
+
+            return this;
+        }
+
+        public ModifiableTriggerDefinition webhookValidateOnEnableWithConnection(
+            WebhookValidateOnEnableWithConnectionFunction webhookValidateEnable) {
 
             this.webhookValidateOnEnableFunction = webhookValidateEnable;
 

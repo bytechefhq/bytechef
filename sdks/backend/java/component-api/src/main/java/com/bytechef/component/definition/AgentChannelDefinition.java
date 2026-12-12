@@ -31,6 +31,8 @@ public interface AgentChannelDefinition {
     String ATTACHMENTS = "attachments";
     String CONVERSATION_ID = "conversationId";
     String MESSAGE = "message";
+    String MESSAGE_ID = "messageId";
+    String THREAD_ID = "threadId";
 
     List<String> CONTRACT_PROPERTY_NAMES = List.of(ATTACHMENTS, CONVERSATION_ID, MESSAGE);
 
@@ -62,4 +64,6 @@ public interface AgentChannelDefinition {
     Optional<String> getApprovalChannelName();
 
     Map<String, Object> getTriggerParameters();
+
+    Optional<String> getTypingIndicatorName();
 }
