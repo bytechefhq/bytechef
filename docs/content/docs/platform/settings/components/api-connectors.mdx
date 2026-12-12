@@ -33,7 +33,7 @@ Connectors are listed on **Settings → API Connectors**, headed "Turn a REST AP
 | **Endpoint count** | `N endpoints` - a collapsible toggle. Click the chevron to expand the endpoint list inline. |
 | **Enable/disable switch** | Turns the connector on or off. |
 | **Modified date** | When the connector last changed. |
-| **Ellipsis menu** | **Edit** and **Delete**. |
+| **Ellipsis menu** | **Edit**, **Ask Copilot** (when Copilot is enabled) and **Delete**. |
 
 ![The API Connectors page - each connector with its endpoint count](api-connectors/api-connectors.png)
 
@@ -45,7 +45,7 @@ Click an endpoint to open its **detail panel** - a side sheet showing the method
 
 ![An endpoint's detail panel - method, path, connector, description and the read-only spec](api-connectors/endpoint-detail.png)
 
-Each endpoint row also has its own ellipsis menu holding a single **Edit** item, which is **disabled** and titled *"Edit workflow (coming soon)"*. Editing an endpoint today means editing the connector's specification and uploading it again with **Edit** on the connector row, below.
+Each endpoint row also has its own ellipsis menu holding a single **Edit** item, which is **disabled** and titled *"Edit workflow (coming soon)"*. Editing an endpoint today means editing the connector's specification and uploading it again with **Edit** on the connector row, below, or asking [Copilot](#using-copilot) to change it.
 
 <Callout title="Unparseable specifications degrade, they don't break the page">
     If a stored specification cannot be parsed, the connector lists with zero endpoints rather than failing the whole connectors query. A connector showing no endpoints when you expect some is a signal to fix the specification file and upload it again with **Edit**.
@@ -125,13 +125,36 @@ Steps: **Basic Info → Select Endpoints → Review**. This route uses AI to rea
     The AI route generates a specification by reading the documentation you point at. Review the generated spec and endpoint list before saving - treat it as a draft to verify, not a guaranteed-correct connector.
 </Callout>
 
+If generation fails, the wizard returns to **Basic Info** and shows the reason in a **Generation failed** message. With Copilot enabled, click **Ask Copilot** in that message to open a conversation that already knows which generation failed.
+
+ByteChef refuses a documentation URL whose host resolves to a private, loopback or link-local address. An administrator can allow specific internal hosts with [`BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-agent-utils-configuration).
+
+## Using Copilot
+
+With [Copilot](/platform/automation/build/ai-copilot) enabled, the sparkle button in the page header opens a Copilot panel for API connectors. **Ask Copilot** in a row's ellipsis menu opens the same panel for that connector.
+
+| Mode | What it can do |
+|---|---|
+| **Ask** | List connectors, describe a connector and its endpoints, and explain why a generation failed |
+| **Build** | Everything in Ask mode, plus create a connector from a documentation URL, an OpenAPI document or a description, and add, change or remove endpoints |
+
+For example:
+
+- *"Create a connector from https://docs.example.com/api with only the customer endpoints."*
+- *"Add a GET /customers/{id} endpoint to this connector."*
+- *"Why did the last generation fail?"*
+
+Creating and changing connectors requires the `ADMIN` authority in Copilot too. A connector Copilot creates starts **disabled**: review its endpoints, then turn it on with the row's switch. Copilot cannot enable, disable or delete a connector.
+
+The same tools are available to [AI Hub](/platform/automation/build/hub) and to clients of the [management MCP server](/platform/settings/mcp-server#api-connectors-enterprise-edition).
+
 ## Editing a connector
 
 Choose **Edit** from the row's ellipsis menu to open the **Edit API Connector** dialog. The **Name** is read-only. Upload a new **Icon** (`.svg`), a new **Open API Specification** (`.yml` or `.yaml`), or both, and click **Save**. A new specification replaces the stored one, and the endpoint list is rebuilt from it.
 
 ![The Edit API Connector dialog with the read-only Name, the Icon upload and the Open API Specification upload](api-connectors/edit-api-connector-dialog.png)
 
-To add, change or remove an endpoint, edit the specification file and upload it with **Edit**.
+To add, change or remove an endpoint, edit the specification file and upload it with **Edit**, or ask [Copilot](#using-copilot) to change it.
 
 ## Enabling a connector
 

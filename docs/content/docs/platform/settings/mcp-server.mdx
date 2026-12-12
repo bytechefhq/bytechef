@@ -257,6 +257,20 @@ Projects that belong to [Embedded](/platform/embedded/get-started) are out of re
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
 
+### API connectors (Enterprise Edition)
+
+An [API connector](/platform/settings/components/api-connectors) is a component built from an OpenAPI specification. Creating and changing connectors needs a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listApiConnectors` | List the API connectors, with their ids, versions and endpoint counts |
+| `getApiConnector` | Get an API connector with its endpoints, and optionally one operation or the whole specification |
+| `generateApiConnectorSpecification` | Start generating an OpenAPI specification from a documentation URL |
+| `getApiConnectorGenerationJob` | Get the status of a generation, its endpoints, or the reason it failed |
+| `createApiConnector` | Create a disabled API connector from a finished generation or an OpenAPI specification |
+| `updateApiConnector` | Replace the specification of an API connector |
+| `updateApiConnectorEndpoints` | Add, change or remove endpoints of an API connector |
+
 ### Code workflows (Enterprise Edition)
 
 A code workflow is a project whose workflows are written as one JavaScript or Python source file. These tools need a tenant admin.
