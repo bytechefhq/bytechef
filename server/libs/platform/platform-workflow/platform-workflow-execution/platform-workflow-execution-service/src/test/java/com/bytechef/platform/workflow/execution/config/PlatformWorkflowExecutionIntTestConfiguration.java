@@ -20,6 +20,7 @@ import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
 import com.bytechef.atlas.execution.repository.jdbc.converter.StringToWebhooksConverter;
 import com.bytechef.atlas.execution.repository.jdbc.converter.WebhooksToStringConverter;
+import com.bytechef.cache.config.CacheConfiguration;
 import com.bytechef.commons.data.jdbc.converter.ExecutionErrorToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
@@ -64,7 +65,8 @@ import tools.jackson.databind.ObjectMapper;
     excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
 @EnableAutoConfiguration
 @Import({
-    JacksonConfiguration.class, JobPrincipalAccessorRegistry.class, LiquibaseConfiguration.class,
+    CacheConfiguration.class, JacksonConfiguration.class, JobPrincipalAccessorRegistry.class,
+    LiquibaseConfiguration.class,
     PostgreSQLContainerConfiguration.class, StateValueDataStorage.class, TaskStateFacadeImpl.class,
     TriggerStateFacadeImpl.class
 })

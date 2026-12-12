@@ -22,6 +22,7 @@ import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
@@ -111,6 +112,15 @@ public interface WebhookWorkflowExecutor {
     WebhookTriggerFlags getWebhookTriggerFlags(WorkflowExecutionId workflowExecutionId);
 
     /**
+     * Returns the trigger flags of a webhook trigger whose enabling is still in progress, so the workflow version that
+     * contains it is not visible yet.
+     *
+     * @param workflowExecutionId the workflow execution id
+     * @return the trigger flags, or an empty result when the trigger is not being enabled or is already live
+     */
+    Optional<WebhookTriggerFlags> fetchPendingWebhookTriggerFlags(WorkflowExecutionId workflowExecutionId);
+
+    /**
      * Returns {@code true} when the workflow contains at least one task whose action streams output (e.g.
      * {@code openAi/v1/streamAsk}, {@code aiAgent/v1/streamChat}).
      */
@@ -165,4 +175,14 @@ public interface WebhookWorkflowExecutor {
      *         process
      */
     WebhookValidateResponse validateOnEnable(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest);
+
+    /**
+     * Validates the webhook request a provider sends while the trigger is being enabled.
+     *
+     * @param workflowExecutionId the workflow execution id
+     * @param webhookRequest      the webhook request to validate
+     * @return the validation response
+     */
+    WebhookValidateResponse validatePendingEnable(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest);
 }

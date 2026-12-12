@@ -47,6 +47,7 @@ import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registrati
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.event.TriggerWebhookEvent;
 import com.bytechef.platform.workflow.coordinator.event.TriggerWebhookEvent.WebhookParameters;
+import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -65,6 +66,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongConsumer;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -81,10 +85,13 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             "or wait steps. Step '%s' (%s) would pause it. Use a trigger that responds asynchronously, or remove " +
             "the step.";
 
+    private static final Logger log = LoggerFactory.getLogger(WebhookWorkflowExecutorImpl.class);
+
     private final Evaluator evaluator;
     private final ApplicationEventPublisher eventPublisher;
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final JobSyncExecutor jobSyncExecutor;
+    private final PendingWebhookEnables pendingWebhookEnables;
     private final PrincipalJobFacade principalJobFacade;
     private final SseStreamBridgeRegistry sseStreamBridgeRegistry;
     private final TaskFileStorage taskFileStorage;
@@ -94,7 +101,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @SuppressFBWarnings("EI")
     public WebhookWorkflowExecutorImpl(
-        Evaluator evaluator, ApplicationEventPublisher eventPublisher,
+        CacheManager cacheManager, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
         JobSyncExecutor jobSyncExecutor, PrincipalJobFacade principalJobFacade,
         SseStreamBridgeRegistry sseStreamBridgeRegistry, WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor,
@@ -105,6 +112,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         this.eventPublisher = eventPublisher;
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
         this.jobSyncExecutor = jobSyncExecutor;
+        this.pendingWebhookEnables = new PendingWebhookEnables(cacheManager);
         this.principalJobFacade = principalJobFacade;
         this.sseStreamBridgeRegistry = sseStreamBridgeRegistry;
         this.taskFileStorage = taskFileStorage;
@@ -266,6 +274,15 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     }
 
     @Override
+    public Optional<WebhookTriggerFlags> fetchPendingWebhookTriggerFlags(WorkflowExecutionId workflowExecutionId) {
+        return pendingWebhookEnables.fetch(workflowExecutionId)
+            .filter(pendingWebhookEnable -> !isTriggerLive(workflowExecutionId))
+            .map(pendingWebhookEnable -> triggerDefinitionService.getWebhookTriggerFlags(
+                pendingWebhookEnable.componentName(), pendingWebhookEnable.componentVersion(),
+                pendingWebhookEnable.triggerName()));
+    }
+
+    @Override
     public boolean hasStreamingTask(WorkflowExecutionId workflowExecutionId) {
         Workflow workflow = workflowService.getWorkflow(getWorkflowId(workflowExecutionId));
 
@@ -359,6 +376,16 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         return webhookWorkflowSyncExecutor.validateOnEnable(workflowExecutionId, webhookRequest);
     }
 
+    @Override
+    public WebhookValidateResponse validatePendingEnable(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
+
+        return pendingWebhookEnables.fetch(workflowExecutionId)
+            .map(pendingWebhookEnable -> webhookWorkflowSyncExecutor.validateOnEnable(
+                pendingWebhookEnable, webhookRequest))
+            .orElseGet(WebhookValidateResponse::badRequest);
+    }
+
     private void collectWebhookResponse(
         TaskExecutionCompleteEvent taskExecutionCompleteEvent,
         AtomicReference<@Nullable Object> collectedWebhookResponse) {
@@ -434,6 +461,27 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             .stream()
             .filter(SuspendingTasks::isSuspending)
             .findFirst();
+    }
+
+    private boolean isTriggerLive(WorkflowExecutionId workflowExecutionId) {
+        try {
+            if (isWorkflowDisabled(workflowExecutionId)) {
+                return false;
+            }
+
+            Workflow workflow = workflowService.getWorkflow(getWorkflowId(workflowExecutionId));
+
+            Optional<WorkflowTrigger> workflowTrigger = WorkflowTrigger.fetch(
+                workflow, workflowExecutionId.getTriggerName());
+
+            return workflowTrigger.isPresent();
+        } catch (RuntimeException exception) {
+            if (log.isDebugEnabled()) {
+                log.debug("Trigger of workflowExecutionId={} is not visible yet", workflowExecutionId, exception);
+            }
+
+            return false;
+        }
     }
 
     private String getWorkflowId(WorkflowExecutionId workflowExecutionId) {

@@ -17,18 +17,12 @@
 package com.bytechef.platform.webhook.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.platform.connection.service.ConnectionService;
-import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
-import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
-import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestClient;
 
 /**
  * @author Ivica Cardic
@@ -53,20 +46,14 @@ public final class WhatsAppInteractivityController {
         "EI", "CT_CONSTRUCTOR_THROW"
     })
     public WhatsAppInteractivityController(
-        ApplicationProperties applicationProperties, ConnectionService connectionService,
-        JobResumeFacade jobResumeFacade, JobService jobService,
-        ObjectProvider<ApprovalTokens> approvalTokensObjectProvider) {
+        ApplicationProperties applicationProperties, WhatsAppInteractivityHandler whatsAppInteractivityHandler) {
 
         ApplicationProperties.Webhook webhook = applicationProperties.getWebhook();
 
         ApplicationProperties.Webhook.Whatsapp whatsapp = webhook.getWhatsapp();
 
         this.verifyToken = whatsapp.getVerifyToken();
-        ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
-
-        this.whatsAppInteractivityHandler = new WhatsAppInteractivityHandler(
-            new ApprovalResolutionLookup(jobService, approvalTokens), connectionService, jobResumeFacade,
-            approvalTokens, RestClient.create());
+        this.whatsAppInteractivityHandler = whatsAppInteractivityHandler;
     }
 
     @GetMapping(value = "/whatsapp/interactivity")
@@ -96,13 +83,7 @@ public final class WhatsAppInteractivityController {
 
         WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(rawBody, signature);
 
-        return switch (result) {
-            case HANDLED, IGNORED -> ResponseEntity.ok()
-                .build();
-            case UNAUTHORIZED -> ResponseEntity.status(401)
-                .build();
-            case UNAVAILABLE -> ResponseEntity.status(503)
-                .build();
-        };
+        return ResponseEntity.status(result.getStatus())
+            .build();
     }
 }

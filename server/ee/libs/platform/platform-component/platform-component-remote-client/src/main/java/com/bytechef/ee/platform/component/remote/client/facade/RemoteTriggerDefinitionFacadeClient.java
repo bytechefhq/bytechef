@@ -193,7 +193,13 @@ public class RemoteTriggerDefinitionFacadeClient extends AbstractWorkerClient im
         String componentName, int componentVersion, String triggerName,
         Map<String, ?> inputParameters, WebhookRequest webhookRequest, Long connectionId) {
 
-        throw new UnsupportedOperationException();
+        return defaultRestClient.post(
+            uriBuilder -> toUri(
+                uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-webhook-validate-on-enable"),
+            new WebhookValidateRequest(
+                componentName, componentVersion, triggerName, inputParameters, webhookRequest,
+                connectionId),
+            WebhookValidateResponse.class);
     }
 
     private record OptionsRequest(

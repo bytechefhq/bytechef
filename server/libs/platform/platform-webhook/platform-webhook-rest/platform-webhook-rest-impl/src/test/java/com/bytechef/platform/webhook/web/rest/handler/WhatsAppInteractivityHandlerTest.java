@@ -63,7 +63,7 @@ class WhatsAppInteractivityHandlerTest {
 
     private static final String ACCESS_TOKEN = "graph-access-token";
     private static final String APP_SECRET = "app-secret";
-    private static final String GRAPH_MESSAGES_URL = "https://graph.facebook.com/v17.0/1234/messages";
+    private static final String GRAPH_MESSAGES_URL = "https://graph.facebook.com/v25.0/1234/messages";
     private static final String FOREIGN_TENANT_RESUME_ID = EncodingUtils.base64EncodeToString(
         "foreign:42:123e4567-e89b-12d3-a456-426614174000".getBytes(StandardCharsets.UTF_8));
     private static final String RESUME_ID = EncodingUtils.base64EncodeToString(
@@ -287,6 +287,40 @@ class WhatsAppInteractivityHandlerTest {
         assertThat(lookupTenantIds).containsOnly("foreign");
 
         verifyNeverResumed();
+    }
+
+    @Test
+    void testEveryApprovalReplyOfABatchIsResolved() throws Exception {
+        String rawBody = "{\"entry\":[{\"changes\":[{\"value\":{\"contacts\":[{\"wa_id\":\"1\",\"profile\":"
+            + "{\"name\":\"Jane\"}},{\"wa_id\":\"2\",\"profile\":{\"name\":\"John\"}}],\"messages\":["
+            + messageJson("1", "a:" + RESUME_ID) + "," + messageJson("2", "d:" + RESUME_ID) + "]}}]}]}";
+
+        when(jobResumeFacade.resumeJob(any(), any(), any())).thenReturn(JobResumeOutcome.OK);
+
+        WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
+            rawBody, sign(rawBody, APP_SECRET));
+
+        assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), "Jane");
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", false), "John");
+    }
+
+    @Test
+    void testBatchWithAnotherMessageIsHandledPartially() throws Exception {
+        String rawBody = "{\"entry\":[{\"changes\":[{\"value\":{\"messages\":["
+            + messageJson("1", "a:" + RESUME_ID) + ",{\"from\":\"2\",\"text\":{\"body\":\"Hi\"}}]}}]}]}";
+
+        when(jobResumeFacade.resumeJob(any(), any(), any())).thenReturn(JobResumeOutcome.OK);
+
+        WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
+            rawBody, sign(rawBody, APP_SECRET));
+
+        assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED_PARTIALLY);
+    }
+
+    private static String messageJson(String from, String buttonId) {
+        return "{\"from\":\"" + from + "\",\"interactive\":{\"button_reply\":{\"id\":\"" + buttonId + "\"}}}";
     }
 
     private void expectReply(String text) {

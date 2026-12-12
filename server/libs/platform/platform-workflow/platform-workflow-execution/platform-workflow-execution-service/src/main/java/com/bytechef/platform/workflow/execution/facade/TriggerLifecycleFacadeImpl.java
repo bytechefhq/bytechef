@@ -25,10 +25,13 @@ import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 /**
@@ -39,6 +42,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
     private static final Logger log = LoggerFactory.getLogger(TriggerLifecycleFacadeImpl.class);
 
+    private final PendingWebhookEnables pendingWebhookEnables;
     private final TriggerScheduler triggerScheduler;
     private final TriggerDefinitionFacade triggerDefinitionFacade;
     private final TriggerDefinitionService triggerDefinitionService;
@@ -46,9 +50,10 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
     @SuppressFBWarnings("EI")
     public TriggerLifecycleFacadeImpl(
-        TriggerScheduler triggerScheduler, TriggerDefinitionFacade triggerDefinitionFacade,
+        CacheManager cacheManager, TriggerScheduler triggerScheduler, TriggerDefinitionFacade triggerDefinitionFacade,
         TriggerDefinitionService triggerDefinitionService, TriggerStateFacade triggerStateFacade) {
 
+        this.pendingWebhookEnables = new PendingWebhookEnables(cacheManager);
         this.triggerScheduler = triggerScheduler;
         this.triggerDefinitionFacade = triggerDefinitionFacade;
         this.triggerDefinitionService = triggerDefinitionService;
@@ -70,6 +75,8 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
                     Map<String, ?> parameters = OptionalUtils.mapOrElse(
                         triggerStateFacade.fetchValue(workflowExecutionId),
                         WebhookEnableOutput::parameters, Map.of());
+
+                    pendingWebhookEnables.delete(workflowExecutionId);
 
                     triggerDefinitionFacade.executeWebhookDisable(
                         triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
@@ -110,11 +117,9 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
         switch (triggerDefinition.getType()) {
             case DYNAMIC_WEBHOOK, HYBRID, STATIC_WEBHOOK -> {
-                WebhookEnableOutput output =
-                    triggerDefinitionFacade.executeWebhookEnable(
-                        triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
-                        triggerWorkflowNodeType.operation(), triggerParameters,
-                        workflowExecutionId.toString(), connectionId, webhookUrl, environmentId);
+                WebhookEnableOutput output = executeWebhookEnable(
+                    workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId, webhookUrl,
+                    environmentId);
 
                 if (output != null) {
                     boolean stateSaved = false;
@@ -154,10 +159,29 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
         }
     }
 
+    private @Nullable WebhookEnableOutput executeWebhookEnable(
+        WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
+        Map<String, ?> triggerParameters, Long connectionId, String webhookUrl, long environmentId) {
+
+        pendingWebhookEnables.save(workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId);
+
+        try {
+            return triggerDefinitionFacade.executeWebhookEnable(
+                triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(), triggerWorkflowNodeType.operation(),
+                triggerParameters, workflowExecutionId.toString(), connectionId, webhookUrl, environmentId);
+        } catch (RuntimeException exception) {
+            pendingWebhookEnables.delete(workflowExecutionId);
+
+            throw exception;
+        }
+    }
+
     private void rollbackWebhookEnable(
         TriggerDefinition triggerDefinition, WorkflowExecutionId workflowExecutionId,
         WorkflowNodeType triggerWorkflowNodeType, Map<String, ?> triggerParameters, Long connectionId,
         WebhookEnableOutput output, boolean stateSaved, RuntimeException enableFailure) {
+
+        pendingWebhookEnables.delete(workflowExecutionId);
 
         if (triggerDefinition.getType() != TriggerType.STATIC_WEBHOOK) {
             Map<String, ?> outputParameters = output.parameters() == null ? Map.of() : output.parameters();

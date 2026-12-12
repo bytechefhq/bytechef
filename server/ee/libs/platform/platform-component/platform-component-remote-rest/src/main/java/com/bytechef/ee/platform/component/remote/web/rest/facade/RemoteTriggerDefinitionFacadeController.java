@@ -237,6 +237,22 @@ public class RemoteTriggerDefinitionFacadeController {
                 webhookValidateRequest.webhookRequest, webhookValidateRequest.connectionId));
     }
 
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = "/execute-webhook-validate-on-enable",
+        produces = {
+            "application/json"
+        })
+    public ResponseEntity<WebhookValidateResponse> executeWebhookValidateOnEnable(
+        @Valid @RequestBody WebhookValidateRequest webhookValidateRequest) {
+
+        return ResponseEntity.ok(
+            triggerDefinitionFacade.executeWebhookValidateOnEnable(
+                webhookValidateRequest.componentName, webhookValidateRequest.componentVersion,
+                webhookValidateRequest.triggerName, webhookValidateRequest.inputParameters,
+                webhookValidateRequest.webhookRequest, webhookValidateRequest.connectionId));
+    }
+
     @SuppressFBWarnings("EI")
     public record WebhookResponseRequest(
         String componentName, int componentVersion, String triggerName, Map<String, Object> inputParameters) {
