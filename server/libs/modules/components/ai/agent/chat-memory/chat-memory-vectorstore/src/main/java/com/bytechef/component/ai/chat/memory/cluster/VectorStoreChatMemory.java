@@ -24,6 +24,7 @@ import static com.bytechef.platform.component.definition.ai.agent.VectorStoreFun
 import com.bytechef.component.ai.chat.memory.util.VectorStoreChatMemoryUtils;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -33,6 +34,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.advisor.vectorstore.VectorStoreChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.VectorStoreChatMemoryAdvisor.Builder;
 
@@ -72,12 +74,12 @@ public class VectorStoreChatMemory {
                     .label("Chat Memory Retrieve Size")
                     .description("The number of messages to retrieve from the vector store.")
                     .defaultValue(20))
-            .object(() -> this::apply);
+            .object(() -> new VectorStoreChatMemoryFunction());
     }
 
     protected ChatMemoryFunction.Result apply(
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
-        Map<String, ComponentConnection> componentConnections) throws Exception {
+        Map<String, ComponentConnection> componentConnections, @Nullable Context context) throws Exception {
 
         ClusterElement clusterElement = ClusterElementMap.of(extensions)
             .getClusterElement(VECTOR_STORE);
@@ -88,17 +90,35 @@ public class VectorStoreChatMemory {
 
         ComponentConnection componentConnection = componentConnections.get(clusterElement.getWorkflowNodeName());
 
-        Map<String, ?> componentConnectionConnectionParameters = componentConnection.getParameters();
-
         Builder builder = VectorStoreChatMemoryAdvisor
             .builder(
                 vectorStoreFunction.apply(
                     ParametersFactory.create(clusterElement.getParameters()),
-                    ParametersFactory.create(componentConnectionConnectionParameters),
-                    ParametersFactory.create(clusterElement.getExtensions()), componentConnections))
+                    ParametersFactory.create(componentConnection),
+                    ParametersFactory.create(clusterElement.getExtensions()), componentConnections, context))
             .defaultTopK(
                 inputParameters.getInteger(CHAT_MEMORY_RETRIEVE_SIZE, 20));
 
         return ChatMemoryFunction.Result.of(builder.build(), null);
+    }
+
+    private class VectorStoreChatMemoryFunction implements ChatMemoryFunction {
+
+        @Override
+        public ChatMemoryFunction.Result apply(
+            Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
+            Map<String, ComponentConnection> componentConnections) throws Exception {
+
+            return apply(inputParameters, connectionParameters, extensions, componentConnections, null);
+        }
+
+        @Override
+        public ChatMemoryFunction.Result apply(
+            Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
+            Map<String, ComponentConnection> componentConnections, @Nullable Context context) throws Exception {
+
+            return VectorStoreChatMemory.this.apply(
+                inputParameters, connectionParameters, extensions, componentConnections, context);
+        }
     }
 }

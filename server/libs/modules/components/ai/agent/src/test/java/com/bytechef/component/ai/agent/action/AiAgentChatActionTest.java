@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -407,6 +408,32 @@ class AiAgentChatActionTest {
 
         assertSingleSetUpFailure("rag_1", throwable.getMessage());
         assertThat(prompts).isEmpty();
+    }
+
+    @Test
+    void testTheContextReachesTheRagElement() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService(
+            createChatModel(new ArrayList<>(), callNumber -> finalAnswer()), null);
+
+        RagFunction ragFunction = mock(RagFunction.class);
+
+        when(clusterElementDefinitionService.<RagFunction>getClusterElement(
+            eq("testComponent"), eq(1), eq("testRag"))).thenReturn(ragFunction);
+        when(ragFunction.apply(any(), any(), any(), any(), any()))
+            .thenThrow(new IllegalStateException("rag element reached"));
+
+        MultipleConnectionsPerformFunction performFunction = getPerformFunction(
+            AiAgentChatAction.of(
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager()));
+        ActionContext actionContext = createRecordingActionContext(new AtomicReference<>());
+
+        Throwable throwable = catchThrowable(() -> performFunction.apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false, false, true),
+            actionContext));
+
+        assertThat(throwable).hasStackTraceContaining("rag element reached");
+
+        verify(ragFunction).apply(any(), any(), any(), any(), same(actionContext));
     }
 
     @Test

@@ -111,6 +111,17 @@ class ContextFactoryTest {
     }
 
     @Test
+    void testAnEditorClusterElementContextCarriesTheWorkflowId() {
+        ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
+            "knowledgeBase", 1, "search", null, "workflow-1", true, null);
+
+        ActionContext actionContext = ((ClusterElementContextAware) clusterElementContext).toActionContext(
+            "knowledgeBase", 1, "search", null);
+
+        assertThat(((ActionContextAware) actionContext).getWorkflowId()).isEqualTo("workflow-1");
+    }
+
+    @Test
     void testATriggerContextWithoutAWorkflowIdReturnsNull() {
         TriggerContext triggerContext = contextFactory.createTriggerContext(
             "webhook", 1, "newRequest", null, "workflow-uuid", null, null, PlatformType.AUTOMATION, true);
