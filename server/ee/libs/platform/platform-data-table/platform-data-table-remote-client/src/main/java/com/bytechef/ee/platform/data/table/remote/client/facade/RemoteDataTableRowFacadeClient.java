@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.data.table.remote.client.facade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
@@ -51,6 +52,11 @@ public class RemoteDataTableRowFacadeClient implements DataTableRowFacade {
     }
 
     @Override
+    public List<DataTableRow> insertRows(long dataTableId, List<Map<String, Object>> rowValues, long environmentId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<DataTableRow> insertRows(
         long dataTableId, List<NewRow> newRows, CreateStrategy createStrategy, long environmentId) {
 
@@ -61,6 +67,13 @@ public class RemoteDataTableRowFacadeClient implements DataTableRowFacade {
     public DataTableRow updateRow(
         long dataTableId, long id, Map<String, Object> values, @Nullable ExternalIdPatch externalIdPatch,
         long environmentId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<DataTableRow> updateRows(
+        long dataTableId, DataTableRowConditions conditions, Map<String, Object> values, long environmentId) {
 
         throw new UnsupportedOperationException();
     }

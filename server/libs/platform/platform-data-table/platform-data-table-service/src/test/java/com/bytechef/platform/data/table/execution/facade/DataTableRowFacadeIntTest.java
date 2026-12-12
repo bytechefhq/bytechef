@@ -28,6 +28,9 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter.Operation;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -177,6 +180,92 @@ class DataTableRowFacadeIntTest {
     }
 
     @Test
+    void testInsertRowsIsRejectedPastTheStorageLimit() {
+        limitStorageToLiveBytesPlus(200);
+
+        assertThrows(
+            DataTableStorageLimitExceededException.class,
+            () -> dataTableRowFacade.insertRows(
+                dataTableId, List.of(Map.of("title", "x".repeat(100)), Map.of("title", "y".repeat(100))),
+                DEV_ENVIRONMENT_ID));
+
+        assertTrue(listRows().isEmpty());
+    }
+
+    @Test
+    void testInsertRowsWithinTheStorageLimitInsertsTheRows() {
+        limitStorageToLiveBytesPlus(1_000);
+
+        List<DataTableRow> dataTableRows = dataTableRowFacade.insertRows(
+            dataTableId, List.of(Map.of("title", "first"), Map.of("title", "second")), DEV_ENVIRONMENT_ID);
+
+        assertStoredRow(dataTableRows.get(0), "first");
+        assertStoredRow(dataTableRows.get(1), "second");
+    }
+
+    @Test
+    void testUpdateRowsGrowingPastTheStorageLimitIsRejected() {
+        DataTableRow firstDataTableRow = dataTableRowFacade.insertRow(
+            dataTableId, Map.of("title", "x".repeat(100)), DEV_ENVIRONMENT_ID);
+        DataTableRow secondDataTableRow = dataTableRowFacade.insertRow(
+            dataTableId, Map.of("title", "x".repeat(100)), DEV_ENVIRONMENT_ID);
+
+        limitStorageToLiveBytesPlus(150);
+
+        assertThrows(
+            DataTableStorageLimitExceededException.class,
+            () -> dataTableRowFacade.updateRows(
+                dataTableId, getEveryTitledRowConditions(), Map.of("title", "y".repeat(200)), DEV_ENVIRONMENT_ID));
+
+        assertStoredRow(firstDataTableRow, "x".repeat(100));
+        assertStoredRow(secondDataTableRow, "x".repeat(100));
+    }
+
+    @Test
+    void testUpdateRowsNearTheStorageLimitChecksOnlyTheGrowthOfTheRows() {
+        dataTableRowFacade.insertRow(dataTableId, Map.of("title", "x".repeat(100)), DEV_ENVIRONMENT_ID);
+        dataTableRowFacade.insertRow(dataTableId, Map.of("title", "x".repeat(100)), DEV_ENVIRONMENT_ID);
+
+        limitStorageToLiveBytesPlus(100);
+
+        List<DataTableRow> updatedDataTableRows = dataTableRowFacade.updateRows(
+            dataTableId, getEveryTitledRowConditions(), Map.of("title", "y".repeat(140)), DEV_ENVIRONMENT_ID);
+
+        assertEquals(2, updatedDataTableRows.size());
+
+        for (DataTableRow updatedDataTableRow : updatedDataTableRows) {
+            assertStoredRow(updatedDataTableRow, "y".repeat(140));
+        }
+    }
+
+    @Test
+    void testUpdateRowsThatShrinksTheRowsPassesAtTheStorageLimit() {
+        dataTableRowFacade.insertRow(dataTableId, Map.of("title", "x".repeat(250)), DEV_ENVIRONMENT_ID);
+        dataTableRowFacade.insertRow(dataTableId, Map.of("title", "x".repeat(250)), DEV_ENVIRONMENT_ID);
+
+        limitStorageToLiveBytesPlus(0);
+
+        List<DataTableRow> updatedDataTableRows = dataTableRowFacade.updateRows(
+            dataTableId, getEveryTitledRowConditions(), Map.of("title", "y"), DEV_ENVIRONMENT_ID);
+
+        assertEquals(2, updatedDataTableRows.size());
+
+        for (DataTableRow updatedDataTableRow : updatedDataTableRows) {
+            assertStoredRow(updatedDataTableRow, "y");
+        }
+    }
+
+    @Test
+    void testUpdateRowsMatchingNoRowPassesAtTheStorageLimit() {
+        limitStorageToLiveBytesPlus(0);
+
+        List<DataTableRow> updatedDataTableRows = dataTableRowFacade.updateRows(
+            dataTableId, getEveryTitledRowConditions(), Map.of("title", "y".repeat(200)), DEV_ENVIRONMENT_ID);
+
+        assertTrue(updatedDataTableRows.isEmpty());
+    }
+
+    @Test
     void testImportCsvIsRejectedPastTheStorageLimit() {
         limitStorageToLiveBytesPlus(1);
 
@@ -210,6 +299,10 @@ class DataTableRowFacadeIntTest {
 
         assertEquals(expectedTitle, fetchedDataTableRow.values()
             .get("title"));
+    }
+
+    private static DataTableRowConditions getEveryTitledRowConditions() {
+        return DataTableRowConditions.of(List.of(new DataTableRowFilter("title", Operation.NOT_EMPTY, null)));
     }
 
     private void limitStorageToLiveBytesPlus(long headroomBytes) {

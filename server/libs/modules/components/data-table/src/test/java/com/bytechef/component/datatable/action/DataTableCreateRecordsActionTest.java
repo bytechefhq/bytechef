@@ -43,7 +43,7 @@ class DataTableCreateRecordsActionTest extends AbstractDataTableActionTest {
     @Test
     void testDefinitionDescribesTheRecordsShape() {
         ModifiableActionDefinition actionDefinition = DataTableCreateRecordsAction.of(
-            dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
 
         List<? extends Property> properties = actionDefinition.getProperties();
 
@@ -65,25 +65,25 @@ class DataTableCreateRecordsActionTest extends AbstractDataTableActionTest {
     void testPerformInsertsEveryRecordInOneStepAndEmitsFlatRows() throws Exception {
         List<Map<String, Object>> records = List.of(Map.of("status", "BOT"), Map.of("status", "HUMAN"));
 
-        when(dataTableRowService.insertRows(DATA_TABLE_ID, records, 1L))
+        when(dataTableRowFacade.insertRows(DATA_TABLE_ID, records, 1L))
             .thenReturn(
                 List.of(new DataTableRow(1, Map.of("status", "BOT")), new DataTableRow(2, Map.of("status", "HUMAN"))));
 
         ModifiableActionDefinition actionDefinition = DataTableCreateRecordsAction.of(
-            dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
 
         assertEquals(
             List.of(Map.of("id", 1L, "status", "BOT"), Map.of("id", 2L, "status", "HUMAN")),
             perform(actionDefinition, Map.of("table", "conversations", "records", Map.of("values", records))));
 
-        verify(dataTableRowService, times(1)).insertRows(DATA_TABLE_ID, records, 1L);
-        verify(dataTableRowService, never()).insertRow(anyLong(), any(), anyLong());
+        verify(dataTableRowFacade, times(1)).insertRows(DATA_TABLE_ID, records, 1L);
+        verify(dataTableRowFacade, never()).insertRow(anyLong(), any(), anyLong());
     }
 
     @Test
     void testPerformRejectsARecordThatIsNotAnObject() {
         ModifiableActionDefinition actionDefinition = DataTableCreateRecordsAction.of(
-            dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
 
         IllegalArgumentException illegalArgumentException = assertThrows(
             IllegalArgumentException.class,
@@ -97,13 +97,13 @@ class DataTableCreateRecordsActionTest extends AbstractDataTableActionTest {
             "Record 2 must be an object of column values; no record was inserted",
             illegalArgumentException.getMessage());
 
-        verify(dataTableRowService, never()).insertRows(anyLong(), anyList(), anyLong());
+        verify(dataTableRowFacade, never()).insertRows(anyLong(), anyList(), anyLong());
     }
 
     @Test
     void testPerformRejectsRecordsThatAreNotAList() {
         ModifiableActionDefinition actionDefinition = DataTableCreateRecordsAction.of(
-            dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
 
         IllegalArgumentException illegalArgumentException = assertThrows(
             IllegalArgumentException.class,
@@ -114,13 +114,13 @@ class DataTableCreateRecordsActionTest extends AbstractDataTableActionTest {
         assertEquals(
             "Records must be a list of records; no record was inserted", illegalArgumentException.getMessage());
 
-        verify(dataTableRowService, never()).insertRows(anyLong(), anyList(), anyLong());
+        verify(dataTableRowFacade, never()).insertRows(anyLong(), anyList(), anyLong());
     }
 
     @Test
     void testPerformRejectsMissingRecords() {
         ModifiableActionDefinition actionDefinition = DataTableCreateRecordsAction.of(
-            dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
 
         IllegalArgumentException illegalArgumentException = assertThrows(
             IllegalArgumentException.class,
@@ -129,12 +129,13 @@ class DataTableCreateRecordsActionTest extends AbstractDataTableActionTest {
         assertEquals(
             "Records must be a list of records; no record was inserted", illegalArgumentException.getMessage());
 
-        verify(dataTableRowService, never()).insertRows(anyLong(), anyList(), anyLong());
+        verify(dataTableRowFacade, never()).insertRows(anyLong(), anyList(), anyLong());
     }
 
     @Override
     protected ModifiableActionDefinition createActionDefinition() {
-        return DataTableCreateRecordsAction.of(dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+        return DataTableCreateRecordsAction.of(
+            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
     }
 
     @Override
