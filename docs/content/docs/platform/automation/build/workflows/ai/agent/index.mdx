@@ -221,7 +221,7 @@ Auto Memory uses the same storage as the [Memories](/platform/settings/ai/memori
 
 ## RAG Slot
 
-RAG (retrieval-augmented generation) retrieves text from a knowledge source at query time and passes it to the model as extra context. The slot accepts one RAG element, which runs on every turn.
+RAG (retrieval-augmented generation) retrieves text from a knowledge source at query time and passes it to the model as extra context. The slot accepts several RAG elements, and each one searches on every turn. The documents they find reach the model in one shared prompt. A Modular RAG element with its own **Contextual Query Augmenter** keeps that prompt for the documents it found.
 
 | Strategy | Reference | Use when |
 |---|---|---|

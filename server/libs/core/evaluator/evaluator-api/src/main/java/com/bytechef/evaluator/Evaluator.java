@@ -33,6 +33,22 @@ public interface Evaluator {
      */
     String DISABLED_TASK_NAMES = "__disabledTaskNames";
 
+    String LITERAL_PREFIX = "=literal:";
+
+    static boolean isLiteral(String expression) {
+        return expression.startsWith(LITERAL_PREFIX);
+    }
+
+    /**
+     * Returns an expression that evaluates to exactly the given text, even if the text contains {@code ${...}}
+     * accessors or reads as a formula.
+     */
+    static String toLiteral(String text) {
+        String trimmedText = text.trim();
+
+        return text.contains("${") || trimmedText.startsWith("=") ? LITERAL_PREFIX + text : text;
+    }
+
     /**
      * Evaluate the {@link java.util.Map} against the provided {@link java.util.Map}.}
      *
