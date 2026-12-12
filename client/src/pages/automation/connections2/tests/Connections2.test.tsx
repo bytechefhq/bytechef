@@ -1,9 +1,10 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
 import {fireEvent, render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {Connections2} from '../Connections2';
 
@@ -50,6 +51,11 @@ const CONNECTIONS = [
 
 const hoisted = vi.hoisted(() => ({
     connections: [] as unknown[],
+}));
+
+vi.mock('@/pages/automation/connections2/components/LazyConnectionDialog', () => ({
+    default: () => <div aria-label="New connection" role="dialog" />,
+    preloadConnectionDialog: () => undefined,
 }));
 
 vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
@@ -120,6 +126,25 @@ const getRowIds = (container: HTMLElement = document.body) =>
 describe('Connections2', () => {
     beforeEach(() => {
         hoisted.connections = CONNECTIONS;
+    });
+
+    afterEach(() => {
+        useCommandIntentStore.getState().reset();
+    });
+
+    it('opens the new connection dialog for the create connection command', () => {
+        useCommandIntentStore.getState().publish('connection.create');
+
+        renderPage();
+
+        expect(screen.getByRole('dialog', {name: 'New connection'})).toBeInTheDocument();
+        expect(useCommandIntentStore.getState().intent).toBeUndefined();
+    });
+
+    it('keeps the new connection dialog closed without the create connection command', () => {
+        renderPage();
+
+        expect(screen.queryByRole('dialog', {name: 'New connection'})).not.toBeInTheDocument();
     });
 
     it('pins the broken connection above the rest, which are sorted by name', () => {

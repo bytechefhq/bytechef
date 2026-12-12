@@ -115,6 +115,7 @@ interface AutomationNavigationFilterI {
 const REDESIGNED_LIST_HREFS: Record<string, string> = {
     '/automation/a2a-servers': '/automation/a2a-servers2',
     '/automation/api-platform': '/automation/api-platform/api-collections2',
+    '/automation/api-platform/api-collections': '/automation/api-platform/api-collections2',
     '/automation/connections': '/automation/connections2',
     '/automation/datatables': '/automation/datatables2',
     '/automation/deployments': '/automation/project-deployments2',
@@ -122,6 +123,8 @@ const REDESIGNED_LIST_HREFS: Record<string, string> = {
     '/automation/mcp-servers': '/automation/mcp-servers2',
     '/automation/projects': '/automation/projects2',
 };
+
+export const toRedesignedListPath = (path: string): string => REDESIGNED_LIST_HREFS[path] ?? path;
 
 export const filterAutomationNavigation = ({
     aiHubEnabled,

@@ -116,6 +116,7 @@ const KnowledgeBases2 = () => {
                     )}
 
                     <CreateKnowledgeBaseDialog
+                        claimsCreateIntent={true}
                         trigger={<Button>New Knowledge Base</Button>}
                         workspaceId={currentWorkspaceId}
                     />

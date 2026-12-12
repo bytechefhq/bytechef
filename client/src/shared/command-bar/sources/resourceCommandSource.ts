@@ -1,4 +1,8 @@
-import {type SearchResultRouteInputI, buildSearchResultActions} from '@/shared/command-bar/resourceCommandRoutes';
+import {
+    type SearchResultRouteInputI,
+    buildSearchResultActions,
+    isRedesignedListsEnabled,
+} from '@/shared/command-bar/resourceCommandRoutes';
 import {whenInAutomation} from '@/shared/command-bar/sources/whenInAutomation';
 import {type ActionCommandI, type CommandContextI, type CommandSourceI} from '@/shared/command-bar/types';
 import {
@@ -111,8 +115,11 @@ function toRouteInput(result: AutomationSearchResultType): SearchResultRouteInpu
     };
 }
 
-function toResultCommand(result: AutomationSearchResultType): ActionCommandI | undefined {
-    const actions = buildSearchResultActions(toRouteInput(result));
+function toResultCommand(
+    result: AutomationSearchResultType,
+    redesignedListsEnabled: boolean
+): ActionCommandI | undefined {
+    const actions = buildSearchResultActions(toRouteInput(result), redesignedListsEnabled);
 
     if (actions.length === 0) {
         console.warn(`Search result ${result.type} ${result.id} has no route and is not shown.`);
@@ -128,7 +135,12 @@ function toResultCommand(result: AutomationSearchResultType): ActionCommandI | u
     };
 }
 
-async function searchByType(query: string, type: SearchAssetType, signal: AbortSignal): Promise<ActionCommandI[]> {
+async function searchByType(
+    query: string,
+    type: SearchAssetType,
+    signal: AbortSignal,
+    redesignedListsEnabled: boolean
+): Promise<ActionCommandI[]> {
     const data = await fetcher<AutomationSearchQuery, AutomationSearchQueryVariables>(
         AutomationSearchDocument,
         {
@@ -140,17 +152,18 @@ async function searchByType(query: string, type: SearchAssetType, signal: AbortS
     )();
 
     return (data.automationSearch ?? [])
-        .map(toResultCommand)
+        .map((result) => toResultCommand(result, redesignedListsEnabled))
         .filter((command): command is ActionCommandI => command !== undefined);
 }
 
 export const resourceCommandSource: CommandSourceI = {
-    getCommands: () =>
+    getCommands: (context) =>
         RESOURCE_COMMAND_DESCRIPTORS.map((descriptor) => ({
             children: {
                 minQueryLength: 0,
                 placeholder: descriptor.placeholder,
-                resolve: (query: string, signal: AbortSignal) => searchByType(query, descriptor.type, signal),
+                resolve: (query: string, signal: AbortSignal) =>
+                    searchByType(query, descriptor.type, signal, isRedesignedListsEnabled(context)),
             },
             group: descriptor.group,
             icon: descriptor.icon,

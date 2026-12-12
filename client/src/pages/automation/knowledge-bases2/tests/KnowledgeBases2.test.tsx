@@ -56,7 +56,9 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
 }));
 
 vi.mock('@/pages/automation/knowledge-bases/components/CreateKnowledgeBaseDialog', () => ({
-    default: ({trigger}: {trigger?: ReactNode}) => <>{trigger}</>,
+    default: ({claimsCreateIntent, trigger}: {claimsCreateIntent?: boolean; trigger?: ReactNode}) => (
+        <span data-claims-create-intent={String(Boolean(claimsCreateIntent))}>{trigger}</span>
+    ),
 }));
 
 vi.mock('@/pages/automation/knowledge-bases/components/knowledge-base-list/KnowledgeBaseListItemTagList', () => ({
@@ -124,6 +126,15 @@ describe('KnowledgeBases2', () => {
             tagsByKnowledgeBaseData: [],
         };
         hoisted.sidebarState = {isLoading: false, tagId: null, tags: [{id: '7', name: 'support'}]};
+    });
+
+    it('lets the header create dialog claim the create knowledge base command', () => {
+        renderPage();
+
+        expect(screen.getByRole('button', {name: 'New Knowledge Base'}).parentElement).toHaveAttribute(
+            'data-claims-create-intent',
+            'true'
+        );
     });
 
     it('lists the knowledge bases by name with their chunking', () => {

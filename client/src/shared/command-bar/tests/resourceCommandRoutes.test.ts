@@ -42,6 +42,40 @@ describe('buildSearchResultRoute', () => {
         expect(route).not.toContain('/documents/');
     });
 
+    describe('with the redesigned lists', () => {
+        it.each([
+            [SearchAssetType.ApiCollection, '/automation/api-platform/api-collections2'],
+            [SearchAssetType.ApiEndpoint, '/automation/api-platform/api-collections2'],
+            [SearchAssetType.Connection, '/automation/connections2'],
+            [SearchAssetType.Deployment, '/automation/project-deployments2'],
+            [SearchAssetType.KnowledgeBase, '/automation/knowledge-bases2/4'],
+            [SearchAssetType.Project, '/automation/projects2'],
+        ])('routes a %s to its redesigned page', (type, route) => {
+            expect(buildSearchResultRoute({id: '4', type}, true)).toBe(route);
+        });
+
+        it('routes a knowledge base document to its redesigned knowledge base page', () => {
+            expect(
+                buildSearchResultRoute(
+                    {id: '6', knowledgeBaseId: '2', type: SearchAssetType.KnowledgeBaseDocument},
+                    true
+                )
+            ).toBe('/automation/knowledge-bases2/2');
+        });
+
+        it('keeps the pages that have no redesigned version', () => {
+            expect(buildSearchResultRoute({id: '3', type: SearchAssetType.DataTable}, true)).toBe(
+                '/automation/datatables/3'
+            );
+            expect(
+                buildSearchResultRoute({id: '5', projectWorkflowId: '77', type: SearchAssetType.Project}, true)
+            ).toBe('/automation/projects/5/project-workflows/77');
+            expect(buildSearchResultRoute({id: '77', projectId: '5', type: SearchAssetType.Workflow}, true)).toBe(
+                '/automation/projects/5/project-workflows/77'
+            );
+        });
+    });
+
     it('routes a knowledge base document with no knowledge base id to undefined', () => {
         expect(buildSearchResultRoute({id: '6', type: SearchAssetType.KnowledgeBaseDocument})).toBeUndefined();
     });
