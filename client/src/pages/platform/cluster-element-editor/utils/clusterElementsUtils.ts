@@ -57,18 +57,14 @@ export function initializeClusterElementsObject({
         const elementData = clusterElementsData?.[clusterElementType];
 
         if (elementType.multipleElements) {
-            if (Array.isArray(elementData) && elementData.length > 0) {
-                clusterElements[clusterElementType] = elementData.map((element) => ({
-                    clusterElements: element.clusterElements,
-                    label: element.label,
-                    metadata: element.metadata,
-                    name: element.name,
-                    parameters: element.parameters || {},
-                    type: element.type,
-                }));
-            } else {
-                clusterElements[clusterElementType] = [];
-            }
+            clusterElements[clusterElementType] = toClusterElementItems(elementData).map((element) => ({
+                clusterElements: element.clusterElements,
+                label: element.label,
+                metadata: element.metadata,
+                name: element.name,
+                parameters: element.parameters || {},
+                type: element.type,
+            }));
         } else {
             if (elementData && isPlainObject(elementData)) {
                 clusterElements[clusterElementType] = {
@@ -105,9 +101,7 @@ export function addElementToClusterRoot({
         return {
             ...clusterElements,
             [clusterElementTypeLabel]: [
-                ...(Array.isArray(clusterElements[clusterElementTypeLabel])
-                    ? clusterElements[clusterElementTypeLabel]
-                    : []),
+                ...toClusterElementItems(clusterElements[clusterElementTypeLabel]),
                 clusterElementValue,
             ],
         };
@@ -415,4 +409,16 @@ export function getClusterElementsLabel(clusterElementType: string) {
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function toClusterElementItems(value: unknown): ClusterElementItemType[] {
+    if (Array.isArray(value)) {
+        return value;
+    }
+
+    if (isPlainObject(value)) {
+        return [value as ClusterElementItemType];
+    }
+
+    return [];
 }

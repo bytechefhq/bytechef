@@ -3,7 +3,12 @@ import {ClusterElementsType, NestedClusterRootComponentDefinitionType} from '@/s
 import {Node} from '@xyflow/react';
 
 import {createMultipleElementsNode, createPlaceholderNode, createSingleElementsNode} from './clusterElementsNodesUtils';
-import {convertNameToCamelCase, getFilteredClusterElementTypes, isPlainObject} from './clusterElementsUtils';
+import {
+    convertNameToCamelCase,
+    getFilteredClusterElementTypes,
+    isPlainObject,
+    toClusterElementItems,
+} from './clusterElementsUtils';
 
 interface CreateClusterElementNodesProps {
     clusterElements: ClusterElementsType;
@@ -52,8 +57,10 @@ export default function createClusterElementNodes({
         const clusterElementValue = clusterElements[clusterElementTypeName];
 
         if (isMultipleClusterElementsNode) {
-            if (Array.isArray(clusterElementValue) && clusterElementValue.length) {
-                clusterElementValue.forEach((element) => {
+            const multipleClusterElementValues = toClusterElementItems(clusterElementValue);
+
+            if (multipleClusterElementValues.length) {
+                multipleClusterElementValues.forEach((element) => {
                     const filteredClusterElementTypes = getFilteredClusterElementTypes({
                         clusterRootComponentDefinition: nestedClusterRootsDefinitions[element.type?.split('/')[0]],
                         currentClusterElementsType: element.type?.split('/')[2] || '',
