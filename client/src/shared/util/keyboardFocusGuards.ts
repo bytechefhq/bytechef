@@ -6,6 +6,13 @@ export const LAYERED_SURFACE_SELECTOR = [
     '[role="combobox"]',
 ].join(',');
 
+const OPEN_LAYERED_SURFACE_SELECTOR = [
+    '[role="dialog"][data-state="open"]',
+    '[role="alertdialog"][data-state="open"]',
+    '[role="listbox"][data-state="open"]',
+    '[role="menu"][data-state="open"]',
+].join(',');
+
 export function isTextEntryElement(element: Element | null): boolean {
     if (!element) {
         return false;
@@ -30,6 +37,10 @@ export function isTextEntryElement(element: Element | null): boolean {
 
 export function isInsideLayeredSurface(element: Element | null): boolean {
     return !!element?.closest(LAYERED_SURFACE_SELECTOR);
+}
+
+export function isLayeredSurfaceOpen(): boolean {
+    return !!document.querySelector(OPEN_LAYERED_SURFACE_SELECTOR);
 }
 
 export function isCanvasFocus(element: Element | null): boolean {

@@ -4,6 +4,7 @@ import {
     LAYERED_SURFACE_SELECTOR,
     isCanvasFocus,
     isInsideLayeredSurface,
+    isLayeredSurfaceOpen,
     isTextEntryElement,
 } from '../keyboardFocusGuards';
 
@@ -54,6 +55,40 @@ describe('isInsideLayeredSurface', () => {
 
     it('reports nothing focused as not layered', () => {
         expect(isInsideLayeredSurface(null)).toBe(false);
+    });
+});
+
+describe('isLayeredSurfaceOpen', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    it('reports an empty page as having no open surface', () => {
+        expect(isLayeredSurfaceOpen()).toBe(false);
+    });
+
+    it.each(['dialog', 'alertdialog', 'menu', 'listbox'])('reports an open %s', (role) => {
+        document.body.innerHTML = `<div><div data-state="open" role="${role}"></div></div>`;
+
+        expect(isLayeredSurfaceOpen()).toBe(true);
+    });
+
+    it.each(['dialog', 'alertdialog', 'menu', 'listbox'])('does not report a %s that is closing', (role) => {
+        document.body.innerHTML = `<div data-state="closed" role="${role}"></div>`;
+
+        expect(isLayeredSurfaceOpen()).toBe(false);
+    });
+
+    it('does not report a list that is always visible', () => {
+        document.body.innerHTML = '<div role="listbox"></div>';
+
+        expect(isLayeredSurfaceOpen()).toBe(false);
+    });
+
+    it.each(['combobox', 'tooltip', 'button'])('does not report an open %s', (role) => {
+        document.body.innerHTML = `<div data-state="open" role="${role}"></div>`;
+
+        expect(isLayeredSurfaceOpen()).toBe(false);
     });
 });
 
