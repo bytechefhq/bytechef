@@ -7,6 +7,7 @@ const hoisted = vi.hoisted(() => {
     return {
         deleteMutate: vi.fn(),
         invalidateQueries: vi.fn(),
+        listPath: '/automation/knowledge-bases',
         navigate: vi.fn(),
         toast: vi.fn(),
     };
@@ -14,6 +15,10 @@ const hoisted = vi.hoisted(() => {
 
 vi.mock('sonner', () => ({
     toast: hoisted.toast,
+}));
+
+vi.mock('../useKnowledgeBasesListPath', () => ({
+    default: () => hoisted.listPath,
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -41,6 +46,8 @@ describe('useKnowledgeBaseDeleteAlertDialog', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+
+        hoisted.listPath = '/automation/knowledge-bases';
     });
 
     describe('handleDeleteClick', () => {
@@ -136,6 +143,23 @@ describe('useKnowledgeBaseDeleteAlertDialog', () => {
             });
 
             expect(hoisted.navigate).toHaveBeenCalledWith('/automation/knowledge-bases');
+        });
+
+        it('navigates to the redesigned list after delete behind the flag', () => {
+            hoisted.listPath = '/automation/knowledge-bases2';
+
+            const {result} = renderHook(() =>
+                useKnowledgeBaseDeleteAlertDialog({
+                    knowledgeBaseId: 'kb-1',
+                    onClose: mockOnClose,
+                })
+            );
+
+            act(() => {
+                result.current.handleDeleteClick();
+            });
+
+            expect(hoisted.navigate).toHaveBeenCalledWith('/automation/knowledge-bases2');
         });
     });
 });

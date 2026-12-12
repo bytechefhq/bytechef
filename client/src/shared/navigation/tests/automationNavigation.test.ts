@@ -108,6 +108,17 @@ describe('filterAutomationNavigation', () => {
         expect(hrefs).not.toContain('/automation/datatables');
     });
 
+    it('opens the redesigned Knowledge Bases page when it is enabled', () => {
+        const hrefs = filterAutomationNavigation({
+            ...baseFilter,
+            knowledgeBaseEnabled: true,
+            redesignedListsEnabled: true,
+        }).map((navItem) => navItem.href);
+
+        expect(hrefs).toContain('/automation/knowledge-bases2');
+        expect(hrefs).not.toContain('/automation/knowledge-bases');
+    });
+
     it('keeps the current pages while the redesigned ones are disabled', () => {
         const hrefs = filterAutomationNavigation({...baseFilter, currentEnvironmentId: 2}).map(
             (navItem) => navItem.href

@@ -80,6 +80,7 @@ export default function useKnowledgeBaseDocumentListItem({document}: UseKnowledg
     return {
         chunkCount,
         chunksCollapsibleTriggerRef,
+        currentStatus,
         displayName,
         documentIcon,
         handleDocumentListItemClick,
