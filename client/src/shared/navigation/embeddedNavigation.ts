@@ -7,6 +7,7 @@ const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
     '/embedded/connections': '/embedded/connections2',
     '/embedded/integrations': '/embedded/integrations2',
     '/embedded/mcp-servers': '/embedded/mcp-servers2',
+    '/embedded/trigger-subscriptions': '/embedded/trigger-subscriptions2',
 };
 
 export const toRedesignedEmbeddedNavigation = (

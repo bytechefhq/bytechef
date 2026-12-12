@@ -9,11 +9,12 @@ const NAVIGATION = [
     {href: '/embedded/connections', icon: SquareIcon, name: 'Connections'},
     {href: '/embedded/automations', icon: SquareIcon, name: 'Automations'},
     {href: '/embedded/app-events', icon: SquareIcon, name: 'App Events'},
+    {href: '/embedded/trigger-subscriptions', icon: SquareIcon, name: 'Trigger Subscriptions'},
     {href: '/embedded/getting-started', icon: ZapIcon, name: 'Getting Started'},
 ];
 
 describe('toRedesignedEmbeddedNavigation', () => {
-    it('opens the redesigned Integrations, Configurations, MCP Servers, Connections, Automations and App Events pages when the redesigned lists are on', () => {
+    it('opens the redesigned Integrations, Configurations, MCP Servers, Connections, Automations, App Events and Trigger Subscriptions pages when the redesigned lists are on', () => {
         expect(toRedesignedEmbeddedNavigation(NAVIGATION, true).map((navItem) => navItem.href)).toEqual([
             '/embedded/integrations2',
             '/embedded/configurations2',
@@ -21,6 +22,7 @@ describe('toRedesignedEmbeddedNavigation', () => {
             '/embedded/connections2',
             '/embedded/automations2',
             '/embedded/app-events2',
+            '/embedded/trigger-subscriptions2',
             '/embedded/getting-started',
         ]);
     });

@@ -7,6 +7,7 @@ import {EMBEDDED_GETTING_STARTED_ROUTE_PATH} from '@/ee/pages/embedded/getting-s
 import DevelopmentIntegrationInstanceConfigurationsRedirect from '@/ee/pages/embedded/integration-instance-configurations/DevelopmentIntegrationInstanceConfigurationsRedirect';
 import ConfigurationListSkeleton from '@/ee/pages/embedded/integration-instance-configurations2/components/ConfigurationListSkeleton';
 import IntegrationListSkeleton from '@/ee/pages/embedded/integrations2/components/IntegrationListSkeleton';
+import TriggerSubscriptionListSkeleton from '@/ee/pages/embedded/trigger-subscriptions2/components/TriggerSubscriptionListSkeleton';
 import AcceptInvitation from '@/pages/account/public/AcceptInvitation';
 import AccountErrorPage from '@/pages/account/public/AccountErrorPage';
 import Login from '@/pages/account/public/Login';
@@ -167,6 +168,7 @@ const EmbeddedExternalInvocations = lazy(() =>
         default: module.EmbeddedExternalInvocations,
     }))
 );
+const TriggerSubscriptions2 = lazy(() => import('@/ee/pages/embedded/trigger-subscriptions2/TriggerSubscriptions2'));
 const EmbeddedTriggerSubscriptions = lazy(() =>
     import('@/ee/pages/embedded/trigger-subscriptions/TriggerSubscriptions').then((module) => ({
         default: module.TriggerSubscriptions,
@@ -1454,6 +1456,26 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'trigger-subscriptions',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={<TriggerSubscriptionListSkeleton />}
+                                                            sidebarSections={['Connected User', 'Status', 'Components']}
+                                                            title="Trigger Subscriptions"
+                                                        />
+                                                    }
+                                                >
+                                                    <TriggerSubscriptions2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'trigger-subscriptions2',
                                 },
                                 {
                                     element: (
