@@ -6,7 +6,6 @@
     <changeSet id="20261107000001" author="Ivica Cardic">
         <addColumn tableName="ai_hub_tool_approval">
             <column name="component_name" type="VARCHAR(255)"/>
-            <column name="component_version" type="INT"/>
         </addColumn>
     </changeSet>
 </databaseChangeLog>
