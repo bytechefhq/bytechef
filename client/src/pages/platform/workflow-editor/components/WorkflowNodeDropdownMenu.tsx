@@ -6,11 +6,11 @@ import {
     DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
+import {useShowNodeShortcuts} from '@/pages/platform/workflow-editor/hooks/useNodeCommandsActive';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {getWorkflowNodeMenuItems} from '@/pages/platform/workflow-editor/utils/getWorkflowNodeMenuItems';
 import {NodeDataType} from '@/shared/types';
 import {ReactNode, useMemo} from 'react';
-import {useShallow} from 'zustand/react/shallow';
 
 interface WorkflowNodeDropdownMenuProps {
     canPaste?: boolean;
@@ -59,14 +59,9 @@ const WorkflowNodeDropdownMenu = ({
     showReplaceAction = false,
     trigger,
 }: WorkflowNodeDropdownMenuProps) => {
-    const {copiedNode, nodeShortcutsEnabled} = useWorkflowEditorStore(
-        useShallow((state) => ({
-            copiedNode: state.copiedNode,
-            nodeShortcutsEnabled: state.nodeShortcutsEnabled,
-        }))
-    );
+    const copiedNode = useWorkflowEditorStore((state) => state.copiedNode);
 
-    const showShortcuts = nodeShortcutsEnabled && !data.clusterElementType;
+    const showShortcuts = useShowNodeShortcuts(data.workflowNodeName);
 
     const menuItems = useMemo(
         () =>

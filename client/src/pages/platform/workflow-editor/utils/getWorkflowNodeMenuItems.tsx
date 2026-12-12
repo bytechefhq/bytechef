@@ -53,13 +53,19 @@ interface GetWorkflowNodeMenuItemsProps {
 
 type NodeActionShortcutsType = Partial<Record<'copy' | 'cut' | 'delete' | 'paste' | 'toggleDisabled', string>>;
 
-function getNodeActionShortcuts(): NodeActionShortcutsType {
+function getNodeActionShortcuts(data: NodeDataType): NodeActionShortcutsType {
     const isMac = isMacPlatform();
+
+    const deleteShortcut = formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.delete'], isMac);
+
+    if (data.clusterElementType) {
+        return {delete: deleteShortcut};
+    }
 
     return {
         copy: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.copy'], isMac),
         cut: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.cut'], isMac),
-        delete: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.delete'], isMac),
+        delete: deleteShortcut,
         paste: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.paste'], isMac),
         toggleDisabled: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.toggleDisabled'], isMac),
     };
@@ -118,7 +124,7 @@ export function getWorkflowNodeMenuItems({
     showShortcuts,
 }: GetWorkflowNodeMenuItemsProps): WorkflowNodeMenuItemType[] {
     const menuItems: WorkflowNodeMenuItemType[] = [];
-    const shortcuts = showShortcuts ? getNodeActionShortcuts() : {};
+    const shortcuts = showShortcuts ? getNodeActionShortcuts(data) : {};
 
     if (data.trigger) {
         menuItems.push({
