@@ -28,7 +28,6 @@ import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import java.util.Map;
 
 /**
@@ -40,7 +39,7 @@ public final class KnowledgeBaseDeleteAction {
     }
 
     public static ActionDefinition of(
-        org.springframework.ai.vectorstore.VectorStore vectorStore, KnowledgeBaseService knowledgeBaseService) {
+        org.springframework.ai.vectorstore.VectorStore vectorStore, KnowledgeBaseResolver knowledgeBaseResolver) {
 
         VectorStore kbVectorStore = createVectorStore(vectorStore);
 
@@ -50,14 +49,14 @@ public final class KnowledgeBaseDeleteAction {
             .properties(
                 KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
                     "The knowledge base to delete documents from.",
-                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseService)),
-                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
+                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(
+                    KnowledgeBaseOptionsUtils.knowledgeBaseIdActionOptions(knowledgeBaseResolver)),
                 METADATA_FILTER_PROPERTY)
             .help("", "https://docs.bytechef.io/reference/components/knowledgeBase_v1#delete-documents")
             .perform((MultipleConnectionsPerformFunction) (
                 inputParameters, componentConnections, extensions, context) -> perform(
-                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
-                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    knowledgeBaseResolver.resolveParameters(inputParameters, context),
                     kbVectorStore));
     }
 
@@ -66,5 +65,4 @@ public final class KnowledgeBaseDeleteAction {
 
         return null;
     }
-
 }

@@ -29,11 +29,13 @@ class KnowledgeBaseReferenceResolverRegistrationTest {
 
     private final ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
         .withBean(KnowledgeBaseService.class, () -> mock(KnowledgeBaseService.class))
-        .withUserConfiguration(KnowledgeBaseReferenceResolver.class);
+        .withBean(KnowledgeBaseWorkspaceResolver.class, () -> mock(KnowledgeBaseWorkspaceResolver.class))
+        .withUserConfiguration(KnowledgeBaseIdReferenceResolver.class, KnowledgeBaseReferenceResolver.class);
 
     @Test
     void resolverIsNotRegisteredWhenKnowledgeBaseIsDisabled() {
         applicationContextRunner.run(context -> assertThat(context).hasNotFailed()
+            .doesNotHaveBean(KnowledgeBaseIdReferenceResolver.class)
             .doesNotHaveBean(KnowledgeBaseReferenceResolver.class));
     }
 
@@ -41,6 +43,7 @@ class KnowledgeBaseReferenceResolverRegistrationTest {
     void resolverIsRegisteredWhenKnowledgeBaseIsEnabled() {
         applicationContextRunner.withPropertyValues("bytechef.ai.knowledge-base.enabled=true")
             .run(context -> assertThat(context).hasNotFailed()
+                .hasSingleBean(KnowledgeBaseIdReferenceResolver.class)
                 .hasSingleBean(KnowledgeBaseReferenceResolver.class));
     }
 }

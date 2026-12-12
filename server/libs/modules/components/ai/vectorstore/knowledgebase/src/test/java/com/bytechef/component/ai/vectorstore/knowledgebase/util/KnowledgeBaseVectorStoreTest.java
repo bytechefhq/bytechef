@@ -19,11 +19,13 @@ package com.bytechef.component.ai.vectorstore.knowledgebase.util;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
+import static com.bytechef.platform.knowledgebase.constant.KnowledgeBaseConstants.METADATA_KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,6 +45,7 @@ import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,7 +91,9 @@ class KnowledgeBaseVectorStoreTest {
         when(knowledgeBaseDocumentChunkService.saveKnowledgeBaseDocumentChunk(any())).thenAnswer(invocation -> {
             KnowledgeBaseDocumentChunk knowledgeBaseDocumentChunk = invocation.getArgument(0);
 
-            knowledgeBaseDocumentChunk.setId(20L);
+            if (knowledgeBaseDocumentChunk.getId() == null) {
+                knowledgeBaseDocumentChunk.setId(20L);
+            }
 
             return knowledgeBaseDocumentChunk;
         });
@@ -123,7 +128,8 @@ class KnowledgeBaseVectorStoreTest {
     @Test
     void testChunkUpdateReplacesOnlyTheChunkSize() {
         when(knowledgeBaseDocumentService.getKnowledgeBaseDocument(5L)).thenReturn(existingDocument(100L));
-        when(knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunk(7L)).thenReturn(chunkOfDocument(5L));
+        when(knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunks(List.of(7L)))
+            .thenReturn(List.of(chunkOfDocument(5L)));
         when(springVectorStore.similaritySearch(any(SearchRequest.class)))
             .thenReturn(List.of(new Document("old-chunk", "0123456789", Map.of())));
 
@@ -156,7 +162,8 @@ class KnowledgeBaseVectorStoreTest {
     @Test
     void testUpdateRejectsChunkOfDocumentFromAnotherKnowledgeBase() {
         when(knowledgeBaseDocumentService.getKnowledgeBaseDocument(5L)).thenReturn(existingDocument(100L));
-        when(knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunk(7L)).thenReturn(chunkOfDocument(5L));
+        when(knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunks(List.of(7L)))
+            .thenReturn(List.of(chunkOfDocument(5L)));
 
         Parameters inputParameters = ParametersFactory.create(
             Map.of(KNOWLEDGE_BASE_ID, 2L, KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID, 7L));
@@ -169,6 +176,91 @@ class KnowledgeBaseVectorStoreTest {
                 .hasMessage("Document 5 does not belong to the selected knowledge base");
 
         verify(knowledgeBaseDocumentChunkService, never()).deleteKnowledgeBaseDocumentChunk(anyLong());
+    }
+
+    @Test
+    void testChunkUpdateKeepsTheChunkIdSoItCanBeRepeated() {
+        mockStoredChunk();
+
+        updateChunk(Map.of(KNOWLEDGE_BASE_DOCUMENT_ID, 5L), reader("hello"));
+
+        verify(knowledgeBaseDocumentChunkService, never()).deleteKnowledgeBaseDocumentChunk(anyLong());
+        verify(knowledgeBaseFileStorage).storeChunkContent(7L, "hello");
+        assertThat(getAddedChunkIds()).containsExactly(7L);
+    }
+
+    @Test
+    void testChunkUpdateAppendsTheRemainingDocumentsAsNewChunks() {
+        mockStoredChunk();
+
+        updateChunk(Map.of(KNOWLEDGE_BASE_DOCUMENT_ID, 5L), reader("hello", "world"));
+
+        assertThat(getAddedChunkIds()).containsExactly(7L, 20L);
+    }
+
+    @Test
+    void testChunkUpdateWithoutNewContentDeletesTheChunk() {
+        mockStoredChunk();
+
+        updateChunk(Map.of(KNOWLEDGE_BASE_DOCUMENT_ID, 5L), reader());
+
+        verify(knowledgeBaseDocumentChunkService).deleteKnowledgeBaseDocumentChunk(7L);
+    }
+
+    @Test
+    void testChunkUpdateWithoutADocumentStaysInTheDocumentOfTheChunk() {
+        mockStoredChunk();
+
+        updateChunk(Map.of(), reader("hello"));
+
+        assertThat(getFirstSavedDocument().getId()).isEqualTo(5L);
+        assertThat(getAddedChunkIds()).containsExactly(7L);
+    }
+
+    @Test
+    void testUpdateOfAChunkThatNoLongerExistsAddsTheContentToTheDocument() {
+        when(knowledgeBaseDocumentService.getKnowledgeBaseDocument(5L)).thenReturn(existingDocument(100L));
+        when(knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunks(List.of(7L))).thenReturn(List.of());
+
+        updateChunk(Map.of(KNOWLEDGE_BASE_DOCUMENT_ID, 5L), reader("hello"));
+
+        KnowledgeBaseDocument savedDocument = getFirstSavedDocument();
+
+        assertThat(savedDocument.getId()).isEqualTo(5L);
+        assertThat(savedDocument.getDocumentSize()).isEqualTo(105L);
+        assertThat(getAddedChunkIds()).containsExactly(20L);
+    }
+
+    private void mockStoredChunk() {
+        when(knowledgeBaseDocumentService.getKnowledgeBaseDocument(5L)).thenReturn(existingDocument(100L));
+        when(knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunks(List.of(7L)))
+            .thenReturn(List.of(chunkOfDocument(5L)));
+        when(knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunk(7L)).thenReturn(chunkOfDocument(5L));
+    }
+
+    private void updateChunk(Map<String, Object> documentParameters, DocumentReader documentReader) {
+        Map<String, Object> parameters = new HashMap<>(documentParameters);
+
+        parameters.put(KNOWLEDGE_BASE_ID, 1L);
+        parameters.put(KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID, 7L);
+
+        vectorStore.update(
+            ParametersFactory.create(parameters), ParametersFactory.create(Map.of()), null, documentReader,
+            List.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Object> getAddedChunkIds() {
+        ArgumentCaptor<List<Document>> documentsCaptor = ArgumentCaptor.forClass(List.class);
+
+        verify(springVectorStore, atLeastOnce()).add(documentsCaptor.capture());
+
+        return documentsCaptor.getAllValues()
+            .stream()
+            .flatMap(List::stream)
+            .map(Document::getMetadata)
+            .map(metadata -> metadata.get(METADATA_KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID))
+            .toList();
     }
 
     private static KnowledgeBaseDocumentChunk chunkOfDocument(long knowledgeBaseDocumentId) {

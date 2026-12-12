@@ -38,7 +38,6 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentTagService;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.ai.document.Document;
@@ -64,7 +63,7 @@ public final class KnowledgeBaseSearchAction {
     }
 
     public static ActionDefinition of(
-        VectorStore vectorStore, KnowledgeBaseService knowledgeBaseService,
+        VectorStore vectorStore, KnowledgeBaseResolver knowledgeBaseResolver,
         KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService) {
 
         return action(SEARCH)
@@ -75,8 +74,9 @@ public final class KnowledgeBaseSearchAction {
             .properties(
                 KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
                     "The knowledge base to search.",
-                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseService)),
-                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
+                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(
+                    KnowledgeBaseOptionsUtils.knowledgeBaseIdActionOptions(knowledgeBaseResolver)),
                 string(QUERY)
                     .label("Query")
                     .description(
@@ -88,7 +88,7 @@ public final class KnowledgeBaseSearchAction {
                         "Filter results by tags. Documents with ANY of the selected tags will be returned (OR logic).")
                     .items(string())
                     .options(KnowledgeBaseOptionsUtils.tagActionOptions(knowledgeBaseDocumentTagService,
-                        knowledgeBaseService))
+                        knowledgeBaseResolver))
                     .required(false),
                 METADATA_FILTER_PROPERTY,
                 integer(TOP_K)
@@ -107,8 +107,7 @@ public final class KnowledgeBaseSearchAction {
             .help("", "https://docs.bytechef.io/reference/components/knowledgeBase_v1#search-data")
             .perform((MultipleConnectionsPerformFunction) (
                 inputParameters, componentConnections, extensions, context) -> perform(
-                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
-                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    knowledgeBaseResolver.resolveParameters(inputParameters, context),
                     vectorStore));
     }
 
@@ -221,5 +220,4 @@ public final class KnowledgeBaseSearchAction {
 
         return result == null ? null : result.build();
     }
-
 }

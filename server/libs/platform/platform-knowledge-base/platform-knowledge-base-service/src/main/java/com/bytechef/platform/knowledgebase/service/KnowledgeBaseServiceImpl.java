@@ -52,8 +52,8 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<KnowledgeBase> fetchKnowledgeBase(String name, int environment) {
-        return knowledgeBaseRepository.findByNameAndEnvironment(name, environment);
+    public Optional<KnowledgeBase> fetchKnowledgeBase(long workspaceId, String name, int environment) {
+        return knowledgeBaseRepository.findByWorkspaceIdAndNameAndEnvironment(workspaceId, name, environment);
     }
 
     @Override
@@ -79,6 +79,18 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     @Transactional(readOnly = true)
     public List<KnowledgeBase> getKnowledgeBases(int environment) {
         return knowledgeBaseRepository.findAllByEnvironment(environment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<KnowledgeBase> getKnowledgeBases(long workspaceId, int environment) {
+        return knowledgeBaseRepository.findAllByWorkspaceIdAndEnvironment(workspaceId, environment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<KnowledgeBase> getKnowledgeBases(String name, int environment) {
+        return knowledgeBaseRepository.findAllByNameAndEnvironment(name, environment);
     }
 
     @Override

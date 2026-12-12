@@ -19,11 +19,9 @@ package com.bytechef.component.ai.vectorstore.knowledgebase.cluster;
 import static com.bytechef.component.ai.vectorstore.constant.VectorStoreConstants.QUERY_PROPERTY;
 import static com.bytechef.component.ai.vectorstore.constant.VectorStoreConstants.SEARCH_PROPERTIES;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE;
+import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_NAME;
-import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.TAG_NAMES;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseVectorStore.createVectorStore;
-import static com.bytechef.component.definition.ComponentDsl.array;
-import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 
 import com.bytechef.component.ai.vectorstore.VectorStore;
@@ -35,7 +33,6 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentTagService;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import java.util.stream.Stream;
 
 /**
@@ -45,7 +42,7 @@ public class KnowledgeBaseSearchTool {
 
     public static ClusterElementDefinition<MultipleConnectionsToolFunction> of(
         org.springframework.ai.vectorstore.VectorStore vectorStore,
-        KnowledgeBaseService knowledgeBaseService, KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService) {
+        KnowledgeBaseResolver knowledgeBaseResolver, KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService) {
 
         VectorStore kbVectorStore = createVectorStore(vectorStore);
 
@@ -59,18 +56,17 @@ public class KnowledgeBaseSearchTool {
                         Stream.of(
                             KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
                                 "The knowledge base to search.",
-                                KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService)),
-                            KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
-                            array(TAG_NAMES)
-                                .label("Tags")
-                                .description(
-                                    "Filter results by tags. Documents with ANY of the selected tags will be " +
-                                        "returned (OR logic).")
-                                .items(string())
-                                .options(KnowledgeBaseOptionsUtils.tagOptions(knowledgeBaseDocumentTagService,
-                                    knowledgeBaseService))
-                                .optionsLookupDependsOn(KNOWLEDGE_BASE_NAME)
-                                .required(false),
+                                KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseResolver)),
+                            KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(
+                                KnowledgeBaseOptionsUtils.knowledgeBaseIdOptions(knowledgeBaseResolver)),
+                            KnowledgeBaseOptionsUtils.tagNamesProperty(
+                                KnowledgeBaseOptionsUtils.tagOptions(
+                                    knowledgeBaseDocumentTagService, knowledgeBaseResolver),
+                                KNOWLEDGE_BASE_NAME),
+                            KnowledgeBaseOptionsUtils.tagNamesProperty(
+                                KnowledgeBaseOptionsUtils.tagOptions(
+                                    knowledgeBaseDocumentTagService, knowledgeBaseResolver),
+                                KNOWLEDGE_BASE_ID),
                             QUERY_PROPERTY),
                         SEARCH_PROPERTIES.stream())
                     .flatMap(stream -> stream)
@@ -80,8 +76,7 @@ public class KnowledgeBaseSearchTool {
                 ComponentConnection vectorStoreComponentConnection = componentConnections.get(KNOWLEDGE_BASE);
 
                 return kbVectorStore.search(
-                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
-                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    knowledgeBaseResolver.resolveParameters(inputParameters, context),
                     ParametersFactory.create(vectorStoreComponentConnection), null);
             });
     }

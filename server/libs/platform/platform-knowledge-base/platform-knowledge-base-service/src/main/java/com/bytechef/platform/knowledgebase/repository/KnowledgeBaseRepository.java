@@ -29,5 +29,9 @@ public interface KnowledgeBaseRepository
 
     List<KnowledgeBase> findAllByEnvironment(int environment);
 
-    Optional<KnowledgeBase> findByNameAndEnvironment(String name, int environment);
+    List<KnowledgeBase> findAllByNameAndEnvironment(String name, int environment);
+
+    List<KnowledgeBase> findAllByWorkspaceIdAndEnvironment(long workspaceId, int environment);
+
+    Optional<KnowledgeBase> findByWorkspaceIdAndNameAndEnvironment(long workspaceId, String name, int environment);
 }

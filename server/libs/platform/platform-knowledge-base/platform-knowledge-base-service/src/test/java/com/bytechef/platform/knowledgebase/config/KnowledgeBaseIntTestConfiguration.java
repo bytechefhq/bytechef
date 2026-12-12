@@ -29,6 +29,7 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.knowledgebase.file.storage.KnowledgeBaseFileStorage;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseVectorStoreMetadataService;
+import com.bytechef.platform.knowledgebase.service.KnowledgeBaseWorkspaceResolver;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
@@ -100,6 +101,11 @@ public class KnowledgeBaseIntTestConfiguration {
     @Bean
     KnowledgeBaseVectorStoreMetadataService knowledgeBaseVectorStoreMetadataUpdater() {
         return mock(KnowledgeBaseVectorStoreMetadataService.class);
+    }
+
+    @Bean
+    KnowledgeBaseWorkspaceResolver knowledgeBaseWorkspaceResolver() {
+        return mock(KnowledgeBaseWorkspaceResolver.class);
     }
 
     @Bean

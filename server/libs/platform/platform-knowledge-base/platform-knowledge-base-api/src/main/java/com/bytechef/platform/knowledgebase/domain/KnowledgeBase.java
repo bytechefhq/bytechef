@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -55,6 +56,9 @@ public class KnowledgeBase {
     private int minChunkSizeChars = 100;
 
     private int overlap = 200;
+
+    @Nullable
+    private Long workspaceId;
 
     @MappedCollection(idColumn = "knowledge_base_id")
     private Set<KnowledgeBaseTag> knowledgeBaseTags = new HashSet<>();
@@ -143,6 +147,14 @@ public class KnowledgeBase {
 
     public void setOverlap(int overlap) {
         this.overlap = overlap;
+    }
+
+    public @Nullable Long getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public void setWorkspaceId(@Nullable Long workspaceId) {
+        this.workspaceId = workspaceId;
     }
 
     public Instant getCreatedDate() {

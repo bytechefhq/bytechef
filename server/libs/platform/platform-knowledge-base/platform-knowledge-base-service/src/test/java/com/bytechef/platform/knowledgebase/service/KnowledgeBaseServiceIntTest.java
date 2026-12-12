@@ -45,6 +45,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 @KnowledgeBaseIntTestConfigurationSharedMocks
 class KnowledgeBaseServiceIntTest {
 
+    private static final long OTHER_WORKSPACE_ID = 2L;
+    private static final long WORKSPACE_ID = 1L;
+
     @Autowired
     private KnowledgeBaseService knowledgeBaseService;
 
@@ -209,6 +212,90 @@ class KnowledgeBaseServiceIntTest {
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void testCreateKnowledgeBaseWithSameNameInAnotherWorkspace() {
+        knowledgeBaseService.createKnowledgeBase(createKnowledgeBase("support-docs", Environment.DEVELOPMENT));
+
+        KnowledgeBase otherWorkspaceKnowledgeBase = knowledgeBaseService.createKnowledgeBase(
+            createKnowledgeBase("support-docs", Environment.DEVELOPMENT, OTHER_WORKSPACE_ID));
+
+        assertThat(otherWorkspaceKnowledgeBase.getId()).isNotNull();
+        assertThat(otherWorkspaceKnowledgeBase.getWorkspaceId()).isEqualTo(OTHER_WORKSPACE_ID);
+    }
+
+    @Test
+    void testFetchKnowledgeBaseMatchesWorkspaceNameAndEnvironment() {
+        knowledgeBaseService.createKnowledgeBase(createKnowledgeBase("support-docs", Environment.DEVELOPMENT));
+        knowledgeBaseService.createKnowledgeBase(createKnowledgeBase("other-docs", Environment.PRODUCTION));
+        knowledgeBaseService.createKnowledgeBase(
+            createKnowledgeBase("support-docs", Environment.PRODUCTION, OTHER_WORKSPACE_ID));
+
+        KnowledgeBase productionKnowledgeBase = knowledgeBaseService.createKnowledgeBase(
+            createKnowledgeBase("support-docs", Environment.PRODUCTION));
+
+        assertThat(
+            knowledgeBaseService.fetchKnowledgeBase(WORKSPACE_ID, "support-docs", Environment.PRODUCTION.ordinal()))
+                .map(KnowledgeBase::getId)
+                .contains(productionKnowledgeBase.getId());
+        assertThat(
+            knowledgeBaseService.fetchKnowledgeBase(WORKSPACE_ID, "support-docs", Environment.STAGING.ordinal()))
+                .isEmpty();
+        assertThat(
+            knowledgeBaseService.fetchKnowledgeBase(WORKSPACE_ID, "Support-Docs", Environment.PRODUCTION.ordinal()))
+                .isEmpty();
+    }
+
+    @Test
+    void testGetKnowledgeBasesByWorkspaceAndEnvironment() {
+        KnowledgeBase knowledgeBase = knowledgeBaseService.createKnowledgeBase(
+            createKnowledgeBase("support-docs", Environment.DEVELOPMENT));
+
+        knowledgeBaseService.createKnowledgeBase(createKnowledgeBase("support-docs", Environment.PRODUCTION));
+        knowledgeBaseService.createKnowledgeBase(
+            createKnowledgeBase("other-docs", Environment.DEVELOPMENT, OTHER_WORKSPACE_ID));
+
+        assertThat(knowledgeBaseService.getKnowledgeBases(WORKSPACE_ID, Environment.DEVELOPMENT.ordinal()))
+            .extracting(KnowledgeBase::getId)
+            .containsExactly(knowledgeBase.getId());
+    }
+
+    @Test
+    void testGetKnowledgeBasesByNameSpansWorkspaces() {
+        knowledgeBaseService.createKnowledgeBase(createKnowledgeBase("support-docs", Environment.DEVELOPMENT));
+        knowledgeBaseService.createKnowledgeBase(createKnowledgeBase("support-docs", Environment.PRODUCTION));
+        knowledgeBaseService.createKnowledgeBase(
+            createKnowledgeBase("support-docs", Environment.DEVELOPMENT, OTHER_WORKSPACE_ID));
+
+        assertThat(knowledgeBaseService.getKnowledgeBases("support-docs", Environment.DEVELOPMENT.ordinal()))
+            .extracting(KnowledgeBase::getWorkspaceId)
+            .containsExactlyInAnyOrder(WORKSPACE_ID, OTHER_WORKSPACE_ID);
+    }
+
+    @Test
+    void testUpdateKnowledgeBaseKeepsTheWorkspace() {
+        KnowledgeBase knowledgeBase = knowledgeBaseService.createKnowledgeBase(
+            createKnowledgeBase("support-docs", Environment.DEVELOPMENT));
+
+        KnowledgeBase renamedKnowledgeBase = new KnowledgeBase();
+
+        renamedKnowledgeBase.setName("renamed-docs");
+
+        knowledgeBaseService.updateKnowledgeBase(knowledgeBase.getId(), renamedKnowledgeBase);
+
+        KnowledgeBase updatedKnowledgeBase = knowledgeBaseService.getKnowledgeBase(knowledgeBase.getId());
+
+        assertThat(updatedKnowledgeBase.getName()).isEqualTo("renamed-docs");
+        assertThat(updatedKnowledgeBase.getWorkspaceId()).isEqualTo(WORKSPACE_ID);
+    }
+
+    private KnowledgeBase createKnowledgeBase(String name, Environment environment, long workspaceId) {
+        KnowledgeBase knowledgeBase = createKnowledgeBase(name, environment);
+
+        knowledgeBase.setWorkspaceId(workspaceId);
+
+        return knowledgeBase;
+    }
+
     private KnowledgeBase createKnowledgeBase(String name, Environment environment) {
         KnowledgeBase knowledgeBase = createKnowledgeBase(name);
 
@@ -221,6 +308,7 @@ class KnowledgeBaseServiceIntTest {
         KnowledgeBase knowledgeBase = new KnowledgeBase();
 
         knowledgeBase.setName(name);
+        knowledgeBase.setWorkspaceId(WORKSPACE_ID);
 
         return knowledgeBase;
     }

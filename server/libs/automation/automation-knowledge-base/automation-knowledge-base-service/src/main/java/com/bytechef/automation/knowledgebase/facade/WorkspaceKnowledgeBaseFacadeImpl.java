@@ -125,6 +125,7 @@ public class WorkspaceKnowledgeBaseFacadeImpl implements WorkspaceKnowledgeBaseF
         }
 
         knowledgeBase.setEnvironment(environments[(int) environmentId]);
+        knowledgeBase.setWorkspaceId(workspaceId);
 
         KnowledgeBase createdKnowledgeBase = knowledgeBaseService.createKnowledgeBase(knowledgeBase);
 
@@ -176,6 +177,7 @@ public class WorkspaceKnowledgeBaseFacadeImpl implements WorkspaceKnowledgeBaseF
         clone.setMinChunkSizeChars(source.getMinChunkSizeChars());
         clone.setOverlap(source.getOverlap());
         clone.setEnvironment(environments[(int) targetEnvironmentId]);
+        clone.setWorkspaceId(workspaceId);
 
         // Documents intentionally NOT copied. Knowledge base ingestion fans out to async embedding jobs that hit
         // the configured embedding model — copying them in a single facade call would silently spin up a potentially

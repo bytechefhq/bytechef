@@ -23,6 +23,7 @@ import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.Knowl
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_ID;
+import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_NAME;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseVectorStore.createVectorStore;
 import static com.bytechef.component.definition.ComponentDsl.action;
@@ -83,7 +84,8 @@ public final class KnowledgeBaseUpdateAction {
         KnowledgeBaseDocumentChunkService knowledgeBaseDocumentChunkService,
         KnowledgeBaseDocumentFacade knowledgeBaseDocumentFacade,
         KnowledgeBaseDocumentService knowledgeBaseDocumentService,
-        KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseService knowledgeBaseService) {
+        KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseResolver knowledgeBaseResolver,
+        KnowledgeBaseService knowledgeBaseService) {
 
         VectorStore updateVectorStore = createVectorStore(
             knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
@@ -102,16 +104,23 @@ public final class KnowledgeBaseUpdateAction {
                     .required(true),
                 KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
                     "The knowledge base to update documents in.",
-                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseService)),
-                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
-                integer(KNOWLEDGE_BASE_DOCUMENT_ID)
-                    .label("Document")
-                    .description("The document to update in the knowledge base.")
-                    .options(KnowledgeBaseOptionsUtils.documentActionOptions(knowledgeBaseDocumentService,
-                        knowledgeBaseService))
-                    .optionsLookupDependsOn(KNOWLEDGE_BASE_NAME)
-                    .displayCondition(IS_MULTIPLE + "== false")
-                    .required(false),
+                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(
+                    KnowledgeBaseOptionsUtils.knowledgeBaseIdActionOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.documentProperty(
+                    KnowledgeBaseOptionsUtils.documentActionOptions(
+                        knowledgeBaseDocumentService, knowledgeBaseResolver),
+                    KNOWLEDGE_BASE_NAME)
+                    .displayCondition(
+                        IS_MULTIPLE + " == false and " +
+                            KnowledgeBaseOptionsUtils.KNOWLEDGE_BASE_NAME_DISPLAY_CONDITION),
+                KnowledgeBaseOptionsUtils.documentProperty(
+                    KnowledgeBaseOptionsUtils.documentActionOptions(
+                        knowledgeBaseDocumentService, knowledgeBaseResolver),
+                    KNOWLEDGE_BASE_ID)
+                    .displayCondition(
+                        IS_MULTIPLE + " == false and " +
+                            KnowledgeBaseOptionsUtils.KNOWLEDGE_BASE_ID_DISPLAY_CONDITION),
                 integer(KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID)
                     .label("Document Chunk")
                     .description(
@@ -147,8 +156,7 @@ public final class KnowledgeBaseUpdateAction {
             .help("", "https://docs.bytechef.io/reference/components/knowledgeBase_v1#update-documents")
             .perform((MultipleConnectionsPerformFunction) (
                 inputParameters, componentConnections, extensions, context) -> perform(
-                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
-                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    knowledgeBaseResolver.resolveUpdateParameters(inputParameters, context),
                     componentConnections, extensions, context, updateVectorStore,
                     clusterElementDefinitionService));
     }
@@ -230,5 +238,4 @@ public final class KnowledgeBaseUpdateAction {
             })
             .toList();
     }
-
 }

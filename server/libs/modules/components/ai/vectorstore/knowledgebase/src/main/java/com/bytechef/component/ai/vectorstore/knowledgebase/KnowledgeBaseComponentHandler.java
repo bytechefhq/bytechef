@@ -29,6 +29,7 @@ import com.bytechef.component.ai.vectorstore.knowledgebase.action.KnowledgeBaseU
 import com.bytechef.component.ai.vectorstore.knowledgebase.cluster.KnowledgeBaseLoadTool;
 import com.bytechef.component.ai.vectorstore.knowledgebase.cluster.KnowledgeBaseSearchTool;
 import com.bytechef.component.ai.vectorstore.knowledgebase.cluster.KnowledgeBaseUpdateTool;
+import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseResolver;
 import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseVectorStore;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentCategory;
@@ -43,6 +44,7 @@ import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentChunkSer
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentTagService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
+import com.bytechef.platform.knowledgebase.service.KnowledgeBaseWorkspaceResolver;
 import java.util.List;
 import java.util.Map;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -69,6 +71,7 @@ public class KnowledgeBaseComponentHandler implements ComponentHandler {
         KnowledgeBaseDocumentService knowledgeBaseDocumentService,
         KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService,
         KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseService knowledgeBaseService,
+        KnowledgeBaseWorkspaceResolver knowledgeBaseWorkspaceResolver,
         @Qualifier("knowledgeBasePgVectorStore") VectorStore vectorStore) {
 
         this.componentDefinition =
@@ -76,6 +79,9 @@ public class KnowledgeBaseComponentHandler implements ComponentHandler {
                 clusterElementDefinitionService, knowledgeBaseDocumentChunkFacade, knowledgeBaseDocumentChunkService,
                 knowledgeBaseDocumentFacade, knowledgeBaseDocumentService, knowledgeBaseDocumentTagService,
                 knowledgeBaseFileStorage,
+                new KnowledgeBaseResolver(
+                    knowledgeBaseDocumentChunkService, knowledgeBaseDocumentService, knowledgeBaseService,
+                    knowledgeBaseWorkspaceResolver),
                 knowledgeBaseService, vectorStore);
     }
 
@@ -94,8 +100,8 @@ public class KnowledgeBaseComponentHandler implements ComponentHandler {
             KnowledgeBaseDocumentFacade knowledgeBaseDocumentFacade,
             KnowledgeBaseDocumentService knowledgeBaseDocumentService,
             KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService,
-            KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseService knowledgeBaseService,
-            VectorStore vectorStore) {
+            KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseResolver knowledgeBaseResolver,
+            KnowledgeBaseService knowledgeBaseService, VectorStore vectorStore) {
 
             super(
                 component(KNOWLEDGE_BASE)
@@ -106,33 +112,36 @@ public class KnowledgeBaseComponentHandler implements ComponentHandler {
                     .icon("path:assets/knowledge-base.svg")
                     .categories(ComponentCategory.ARTIFICIAL_INTELLIGENCE)
                     .actions(
-                        KnowledgeBaseDeleteAction.of(vectorStore, knowledgeBaseService),
+                        KnowledgeBaseDeleteAction.of(vectorStore, knowledgeBaseResolver),
                         KnowledgeBaseLoadAction.of(
                             vectorStore, clusterElementDefinitionService, knowledgeBaseDocumentChunkService,
                             knowledgeBaseDocumentFacade, knowledgeBaseDocumentService, knowledgeBaseFileStorage,
+                            knowledgeBaseResolver,
                             knowledgeBaseService),
                         KnowledgeBaseSearchAction.of(
-                            vectorStore, knowledgeBaseService, knowledgeBaseDocumentTagService),
+                            vectorStore, knowledgeBaseResolver, knowledgeBaseDocumentTagService),
                         KnowledgeBaseUpdateAction.of(
                             vectorStore, clusterElementDefinitionService, knowledgeBaseDocumentChunkFacade,
                             knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade,
-                            knowledgeBaseDocumentService, knowledgeBaseFileStorage,
+                            knowledgeBaseDocumentService, knowledgeBaseFileStorage, knowledgeBaseResolver,
                             knowledgeBaseService))
                     .clusterElements(
                         KnowledgeBaseLoadTool.of(
                             vectorStore, knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade,
                             knowledgeBaseDocumentService,
-                            knowledgeBaseFileStorage, knowledgeBaseService),
+                            knowledgeBaseFileStorage, knowledgeBaseResolver, knowledgeBaseService),
                         KnowledgeBaseSearchTool.of(
-                            vectorStore, knowledgeBaseService, knowledgeBaseDocumentTagService),
+                            vectorStore, knowledgeBaseResolver, knowledgeBaseDocumentTagService),
                         KnowledgeBaseUpdateTool.of(
                             vectorStore, knowledgeBaseDocumentChunkFacade, knowledgeBaseDocumentChunkService,
                             knowledgeBaseDocumentFacade, knowledgeBaseDocumentService, knowledgeBaseFileStorage,
+                            knowledgeBaseResolver,
                             knowledgeBaseService),
                         KnowledgeBaseVectorStore.of(
                             vectorStore, knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade,
                             knowledgeBaseDocumentService,
-                            knowledgeBaseFileStorage, knowledgeBaseService, knowledgeBaseDocumentTagService)));
+                            knowledgeBaseFileStorage, knowledgeBaseResolver, knowledgeBaseService,
+                            knowledgeBaseDocumentTagService)));
         }
 
         @Override

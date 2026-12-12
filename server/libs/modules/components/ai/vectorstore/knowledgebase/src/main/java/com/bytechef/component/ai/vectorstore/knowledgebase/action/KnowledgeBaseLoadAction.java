@@ -72,6 +72,7 @@ public final class KnowledgeBaseLoadAction {
         KnowledgeBaseDocumentChunkService knowledgeBaseDocumentChunkService,
         KnowledgeBaseDocumentFacade knowledgeBaseDocumentFacade,
         KnowledgeBaseDocumentService knowledgeBaseDocumentService, KnowledgeBaseFileStorage knowledgeBaseFileStorage,
+        KnowledgeBaseResolver knowledgeBaseResolver,
         KnowledgeBaseService knowledgeBaseService) {
 
         VectorStore kbVectorStore = createVectorStore(
@@ -85,15 +86,15 @@ public final class KnowledgeBaseLoadAction {
             .properties(
                 KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
                     "The knowledge base to load documents into.",
-                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseService)),
-                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
+                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(
+                    KnowledgeBaseOptionsUtils.knowledgeBaseIdActionOptions(knowledgeBaseResolver)),
                 ADDITIONAL_METADATA_PROPERTY)
             .help("", "https://docs.bytechef.io/reference/components/knowledgeBase_v1#load-data")
             .perform((MultipleConnectionsPerformFunction) (
                 inputParameters, componentConnections, extensions,
                 context) -> perform(
-                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
-                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    knowledgeBaseResolver.resolveParameters(inputParameters, context),
                     componentConnections, extensions, context, kbVectorStore,
                     clusterElementDefinitionService));
     }
@@ -172,5 +173,4 @@ public final class KnowledgeBaseLoadAction {
             })
             .toList();
     }
-
 }

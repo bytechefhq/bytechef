@@ -52,7 +52,8 @@ public class KnowledgeBaseLoadTool {
         KnowledgeBaseDocumentChunkService knowledgeBaseDocumentChunkService,
         KnowledgeBaseDocumentFacade knowledgeBaseDocumentFacade,
         KnowledgeBaseDocumentService knowledgeBaseDocumentService,
-        KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseService knowledgeBaseService) {
+        KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseResolver knowledgeBaseResolver,
+        KnowledgeBaseService knowledgeBaseService) {
 
         VectorStore kbVectorStore = createVectorStore(
             knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
@@ -66,8 +67,9 @@ public class KnowledgeBaseLoadTool {
             .properties(
                 KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
                     "The knowledge base to load documents into.",
-                    KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService)),
-                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
+                    KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(
+                    KnowledgeBaseOptionsUtils.knowledgeBaseIdOptions(knowledgeBaseResolver)),
                 ADDITIONAL_METADATA_PROPERTY,
                 string(CONTENT)
                     .label("Content")
@@ -79,8 +81,7 @@ public class KnowledgeBaseLoadTool {
                 String content = inputParameters.getRequiredString(CONTENT);
 
                 kbVectorStore.load(
-                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
-                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    knowledgeBaseResolver.resolveParameters(inputParameters, context),
                     ParametersFactory.create(Map.of()),
                     null,
                     () -> List.of(new Document(content)),

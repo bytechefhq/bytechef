@@ -8,4 +8,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-file-storage:platform-knowledge-base-file-storage-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-tag:platform-tag-api"))
+
+    testImplementation(project(":server:libs:core:evaluator:evaluator-api"))
+    testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
 }

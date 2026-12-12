@@ -22,6 +22,7 @@ import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.Knowl
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.IS_MULTIPLE;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_ID;
+import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_NAME;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseVectorStore.createVectorStore;
 import static com.bytechef.component.definition.ComponentDsl.array;
@@ -67,7 +68,8 @@ public class KnowledgeBaseUpdateTool {
         KnowledgeBaseDocumentChunkService knowledgeBaseDocumentChunkService,
         KnowledgeBaseDocumentFacade knowledgeBaseDocumentFacade,
         KnowledgeBaseDocumentService knowledgeBaseDocumentService,
-        KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseService knowledgeBaseService) {
+        KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseResolver knowledgeBaseResolver,
+        KnowledgeBaseService knowledgeBaseService) {
 
         VectorStore kbVectorStore = createVectorStore(
             knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
@@ -87,15 +89,15 @@ public class KnowledgeBaseUpdateTool {
                     .required(true),
                 KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
                     "The knowledge base to update documents in.",
-                    KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService)),
-                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
-                integer(KNOWLEDGE_BASE_DOCUMENT_ID)
-                    .label("Document")
-                    .description("The document to update in the knowledge base.")
-                    .options(
-                        KnowledgeBaseOptionsUtils.documentOptions(knowledgeBaseDocumentService, knowledgeBaseService))
-                    .optionsLookupDependsOn(KNOWLEDGE_BASE_NAME)
-                    .required(false),
+                    KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(
+                    KnowledgeBaseOptionsUtils.knowledgeBaseIdOptions(knowledgeBaseResolver)),
+                KnowledgeBaseOptionsUtils.documentProperty(
+                    KnowledgeBaseOptionsUtils.documentOptions(knowledgeBaseDocumentService, knowledgeBaseResolver),
+                    KNOWLEDGE_BASE_NAME),
+                KnowledgeBaseOptionsUtils.documentProperty(
+                    KnowledgeBaseOptionsUtils.documentOptions(knowledgeBaseDocumentService, knowledgeBaseResolver),
+                    KNOWLEDGE_BASE_ID),
                 integer(KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID)
                     .label("Document Chunk")
                     .description(
@@ -131,8 +133,7 @@ public class KnowledgeBaseUpdateTool {
                 String content = inputParameters.getRequiredString(CONTENT);
 
                 kbVectorStore.update(
-                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
-                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    knowledgeBaseResolver.resolveUpdateParameters(inputParameters, context),
                     ParametersFactory.create(Map.of()),
                     null,
                     () -> List.of(new Document(content)),

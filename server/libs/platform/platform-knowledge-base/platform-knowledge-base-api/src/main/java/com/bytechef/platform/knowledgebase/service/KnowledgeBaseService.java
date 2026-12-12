@@ -46,7 +46,10 @@ public interface KnowledgeBaseService {
      */
     KnowledgeBase getKnowledgeBase(Long id);
 
-    Optional<KnowledgeBase> fetchKnowledgeBase(String name, int environment);
+    /**
+     * Retrieves the knowledge base with the given name in a workspace and environment.
+     */
+    Optional<KnowledgeBase> fetchKnowledgeBase(long workspaceId, String name, int environment);
 
     /**
      * Retrieves a list of all available knowledge bases.
@@ -62,6 +65,16 @@ public interface KnowledgeBaseService {
      * @return a list of {@code KnowledgeBase} objects in the given environment
      */
     List<KnowledgeBase> getKnowledgeBases(int environment);
+
+    /**
+     * Retrieves the knowledge bases of a workspace in the given environment.
+     */
+    List<KnowledgeBase> getKnowledgeBases(long workspaceId, int environment);
+
+    /**
+     * Retrieves the knowledge bases with the given name in the given environment, across all workspaces.
+     */
+    List<KnowledgeBase> getKnowledgeBases(String name, int environment);
 
     /**
      * Updates an existing KnowledgeBase identified by the given ID with the provided new values.
