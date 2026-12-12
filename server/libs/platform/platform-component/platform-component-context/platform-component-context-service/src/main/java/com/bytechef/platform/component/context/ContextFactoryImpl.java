@@ -129,6 +129,17 @@ public class ContextFactoryImpl implements ContextFactory {
         @Nullable ComponentConnection componentConnection, boolean editorEnvironment,
         @Nullable ClusterElementResolverFunction clusterElementResolver) {
 
+        return createClusterElementContext(
+            componentName, componentVersion, clusterElementName, componentConnection, null, editorEnvironment,
+            clusterElementResolver);
+    }
+
+    @Override
+    public ClusterElementContext createClusterElementContext(
+        String componentName, int componentVersion, String clusterElementName,
+        @Nullable ComponentConnection componentConnection, @Nullable String workflowId, boolean editorEnvironment,
+        @Nullable ClusterElementResolverFunction clusterElementResolver) {
+
         return ClusterElementContextImpl
             .builder(
                 componentName, componentVersion, clusterElementName, editorEnvironment, cacheManager, dataStorage,
@@ -138,6 +149,7 @@ public class ContextFactoryImpl implements ContextFactory {
             .componentConnection(componentConnection)
             .logFileStorageWriter(getLogFileStorageWriter(editorEnvironment))
             .publicUrl(publicUrl)
+            .workflowId(workflowId)
             .build();
     }
 

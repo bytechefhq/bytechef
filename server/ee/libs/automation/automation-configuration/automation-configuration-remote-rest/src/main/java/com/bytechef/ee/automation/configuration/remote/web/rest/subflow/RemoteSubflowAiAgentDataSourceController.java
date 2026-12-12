@@ -44,7 +44,9 @@ public class RemoteSubflowAiAgentDataSourceController {
     public ResponseEntity<List<CallableAiAgentEntry>> getCallableAgents(
         @Valid @RequestBody GetCallableAgentsRequest getCallableAgentsRequest) {
 
-        return ResponseEntity.ok(subflowAiAgentDataSource.getCallableAgents(getCallableAgentsRequest.search));
+        return ResponseEntity.ok(
+            subflowAiAgentDataSource.getCallableAgents(
+                getCallableAgentsRequest.callerWorkflowId, getCallableAgentsRequest.search));
     }
 
     @RequestMapping(
@@ -57,7 +59,7 @@ public class RemoteSubflowAiAgentDataSourceController {
                 resolveAgentRequest.editorEnvironment));
     }
 
-    public record GetCallableAgentsRequest(@Nullable String search) {
+    public record GetCallableAgentsRequest(@Nullable String callerWorkflowId, @Nullable String search) {
     }
 
     public record ResolveAgentRequest(

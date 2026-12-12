@@ -51,13 +51,14 @@ class RemoteSubflowAiAgentDataSourceClientTest {
         mockRestServiceServer
             .expect(requestTo("http://configuration-app/remote/subflow-ai-agent-data-source/get-callable-agents"))
             .andExpect(method(HttpMethod.POST))
-            .andExpect(content().json("{\"search\":\"support\"}", JsonCompareMode.LENIENT))
+            .andExpect(
+                content().json("{\"callerWorkflowId\":\"caller-id\",\"search\":\"support\"}", JsonCompareMode.LENIENT))
             .andRespond(
                 withSuccess(
                     "[{\"agentUuid\":\"agent-uuid\",\"title\":\"Support Bot\",\"description\":\"Helps.\"}]",
                     MediaType.APPLICATION_JSON));
 
-        assertThat(remoteSubflowAiAgentDataSourceClient.getCallableAgents("support"))
+        assertThat(remoteSubflowAiAgentDataSourceClient.getCallableAgents("caller-id", "support"))
             .containsExactly(new CallableAiAgentEntry("agent-uuid", "Support Bot", "Helps."));
 
         mockRestServiceServer.verify();

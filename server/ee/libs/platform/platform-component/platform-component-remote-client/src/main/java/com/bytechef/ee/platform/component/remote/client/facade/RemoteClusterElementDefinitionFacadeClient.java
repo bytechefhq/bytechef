@@ -49,7 +49,7 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         String componentName, int componentVersion, String actionName, String propertyName,
         Map<String, ?> inputParameters, Map<String, ?> extensions, List<String> lookupDependsOnPaths,
         String searchText, @Nullable Long connectionId, Map<String, Long> clusterElementConnectionIds,
-        Map<String, Map<String, ?>> clusterElementInputParameters) {
+        Map<String, Map<String, ?>> clusterElementInputParameters, @Nullable String workflowId) {
 
         throw new UnsupportedOperationException();
     }

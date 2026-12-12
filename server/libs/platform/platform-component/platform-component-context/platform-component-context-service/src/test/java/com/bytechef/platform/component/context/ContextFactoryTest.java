@@ -38,6 +38,7 @@ import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLin
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.LogEntryBufferAware;
 import com.bytechef.platform.component.definition.TriggerContextAware;
+import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
 import com.bytechef.platform.component.log.EditorLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.component.log.TriggerLogFileStorage;
@@ -168,6 +169,22 @@ class ContextFactoryTest {
         verify(dataStorage).fetch(
             eq("whatsApp"), eq(DataStorageScope.ACCOUNT), eq(""), eq("conversation"), eq(5L),
             eq(PlatformType.AUTOMATION));
+    }
+
+    @Test
+    void testAnOptionsContextCarriesTheWorkflowIdOfTheEditedWorkflow() {
+        ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
+            "workflow", 1, "callAiAgent", null, "workflowId", true, mock(ClusterElementResolverFunction.class));
+
+        assertThat(((ClusterElementContextAware) clusterElementContext).getWorkflowId()).isEqualTo("workflowId");
+    }
+
+    @Test
+    void testAClusterElementContextWithoutAWorkflowHasNoWorkflowId() {
+        ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
+            "workflow", 1, "callAiAgent", null, true);
+
+        assertThat(((ClusterElementContextAware) clusterElementContext).getWorkflowId()).isNull();
     }
 
     @Test

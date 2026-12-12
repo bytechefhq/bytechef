@@ -35,7 +35,10 @@ import static org.mockito.Mockito.withSettings;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
+import com.bytechef.component.definition.Option;
+import com.bytechef.component.definition.OptionsDataSource;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.Property.StringProperty;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
@@ -44,6 +47,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.CallableAiAgentEntry;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.ResolvedAiAgent;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
@@ -358,6 +362,51 @@ class WorkflowCallAiAgentToolTest {
         verify(subflowResolver, never()).resolveSubflow(any(), any(), anyBoolean());
     }
 
+    @Test
+    void testAgentOptionsListOnlyTheAgentsOfTheCallerWorkflowWorkspace() throws Exception {
+        SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
+
+        when(subflowAiAgentDataSource.getCallableAgents(CALLER_WORKFLOW_ID, "sup"))
+            .thenReturn(List.of(new CallableAiAgentEntry("agent-uuid-1", "Support Agent", "Helps.")));
+
+        ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
+
+        when(clusterElementContext.getWorkflowId()).thenReturn(CALLER_WORKFLOW_ID);
+
+        ClusterElementDefinition.OptionsFunction<String> optionsFunction = getAgentOptionsFunction(
+            subflowAiAgentDataSource);
+
+        List<? extends Option<String>> options = optionsFunction.apply(
+            MockParametersFactory.create(Map.of()), MockParametersFactory.create(Map.of()), Map.of(), "sup",
+            clusterElementContext);
+
+        assertEquals(1, options.size());
+
+        Option<String> option = options.getFirst();
+
+        assertEquals("Support Agent", option.getLabel());
+        assertEquals("agent-uuid-1", option.getValue());
+        verify(subflowAiAgentDataSource).getCallableAgents(CALLER_WORKFLOW_ID, "sup");
+    }
+
+    @Test
+    void testAgentOptionsPassNoCallerWorkflowWhenContextIsNotClusterElementContextAware() throws Exception {
+        SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
+
+        when(subflowAiAgentDataSource.getCallableAgents(null, null))
+            .thenReturn(List.of());
+
+        ClusterElementDefinition.OptionsFunction<String> optionsFunction = getAgentOptionsFunction(
+            subflowAiAgentDataSource);
+
+        List<? extends Option<String>> options = optionsFunction.apply(
+            MockParametersFactory.create(Map.of()), MockParametersFactory.create(Map.of()), Map.of(), null,
+            mock(ClusterElementContext.class));
+
+        assertTrue(options.isEmpty());
+        verify(subflowAiAgentDataSource).getCallableAgents(null, null);
+    }
+
     private static TestAgentContext mockAgentContext() {
         TestAgentContext agentContext = mock(TestAgentContext.class);
 
@@ -380,5 +429,25 @@ class WorkflowCallAiAgentToolTest {
             subflowAiAgentDataSource, subflowResolver, subflowSyncExecutor);
 
         return definition.getElement();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ClusterElementDefinition.OptionsFunction<String> getAgentOptionsFunction(
+        SubflowAiAgentDataSource subflowAiAgentDataSource) {
+
+        ClusterElementDefinition<ToolFunction> definition = WorkflowCallAiAgentTool.of(
+            subflowAiAgentDataSource, mock(SubflowResolver.class), mock(SubflowSyncExecutor.class));
+
+        StringProperty agentUuidProperty = definition.getProperties()
+            .stream()
+            .filter(property -> WorkflowCallAiAgentTool.AGENT_UUID.equals(property.getName()))
+            .map(StringProperty.class::cast)
+            .findFirst()
+            .orElseThrow();
+
+        OptionsDataSource<?> optionsDataSource = agentUuidProperty.getOptionsDataSource()
+            .orElseThrow();
+
+        return (ClusterElementDefinition.OptionsFunction<String>) optionsDataSource.getOptions();
     }
 }

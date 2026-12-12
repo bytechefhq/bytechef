@@ -40,11 +40,23 @@ public interface ClusterElementDefinitionFacade {
         @Nullable Long connectionId, Map<String, Long> clusterElementConnectionIds,
         Map<String, Map<String, ?>> clusterElementInputParameters);
 
+    default List<Option> executeOptions(
+        String componentName, int componentVersion, String actionName, String propertyName,
+        Map<String, ?> inputParameters, Map<String, ?> extensions, List<String> lookupDependsOnPaths,
+        String searchText, @Nullable Long connectionId, Map<String, Long> clusterElementConnectionIds,
+        Map<String, Map<String, ?>> clusterElementInputParameters) {
+
+        return executeOptions(
+            componentName, componentVersion, actionName, propertyName, inputParameters, extensions,
+            lookupDependsOnPaths, searchText, connectionId, clusterElementConnectionIds, clusterElementInputParameters,
+            null);
+    }
+
     List<Option> executeOptions(
         String componentName, int componentVersion, String actionName, String propertyName,
         Map<String, ?> inputParameters, Map<String, ?> extensions, List<String> lookupDependsOnPaths,
         String searchText, @Nullable Long connectionId, Map<String, Long> clusterElementConnectionIds,
-        Map<String, Map<String, ?>> clusterElementInputParameters);
+        Map<String, Map<String, ?>> clusterElementInputParameters, @Nullable String workflowId);
 
     @Nullable
     OutputResponse executeOutput(

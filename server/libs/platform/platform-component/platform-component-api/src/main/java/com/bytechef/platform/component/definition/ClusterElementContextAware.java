@@ -42,6 +42,9 @@ public interface ClusterElementContextAware extends ClusterElementContext, JobCo
      * @param clusterElementFunction the function to apply to the resolved cluster element for processing
      * @return the result of applying the function to the resolved cluster element
      */
+    @Nullable
+    String getWorkflowId();
+
     <T> T resolveClusterElement(
         ClusterElementType clusterElementType, ClusterElementFunction<T> clusterElementFunction);
 

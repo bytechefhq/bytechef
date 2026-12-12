@@ -99,8 +99,8 @@ public class ClusterElementDefinitionFacadeImpl implements ClusterElementDefinit
     public List<Option> executeOptions(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
         Map<String, ?> inputParameters, Map<String, ?> extensions, List<String> lookupDependsOnPaths,
-        String searchText, Long connectionId, Map<String, Long> clusterElementConnectionIds,
-        Map<String, Map<String, ?>> clusterElementInputParameters) {
+        String searchText, @Nullable Long connectionId, Map<String, Long> clusterElementConnectionIds,
+        Map<String, Map<String, ?>> clusterElementInputParameters, @Nullable String workflowId) {
 
         ComponentConnection componentConnection = getComponentConnection(connectionId);
 
@@ -116,7 +116,7 @@ public class ClusterElementDefinitionFacadeImpl implements ClusterElementDefinit
 
         return clusterElementDefinitionService.executeOptions(
             componentName, componentVersion, clusterElementName, propertyName, inputParameters, lookupDependsOnPaths,
-            searchText, componentConnection, clusterElementResolver);
+            searchText, componentConnection, workflowId, clusterElementResolver);
     }
 
     @Override

@@ -320,7 +320,7 @@ class WorkflowNodeOptionFacadeIntTest {
 
         when(clusterElementDefinitionFacade.executeOptions(
             eq("aiAgent"), eq(1), eq("tool"), eq(propertyName), anyMap(), anyMap(), anyList(), isNull(), isNull(),
-            anyMap(), anyMap()))
+            anyMap(), anyMap(), eq(workflow.getId())))
                 .thenReturn(expectedOptions);
 
         List<Option> options = workflowNodeOptionFacade.getClusterElementNodeOptions(
@@ -334,7 +334,7 @@ class WorkflowNodeOptionFacadeIntTest {
 
         verify(clusterElementDefinitionFacade).executeOptions(
             eq("aiAgent"), eq(1), eq("tool"), eq(propertyName), anyMap(), anyMap(), anyList(), isNull(), isNull(),
-            anyMap(), inputParametersArgumentCaptor.capture());
+            anyMap(), inputParametersArgumentCaptor.capture(), eq(workflow.getId()));
 
         Map<String, Map<String, ?>> inputParameters = inputParametersArgumentCaptor.getValue();
 

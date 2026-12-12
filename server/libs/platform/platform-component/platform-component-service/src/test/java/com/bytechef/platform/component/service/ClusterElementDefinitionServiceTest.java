@@ -17,6 +17,7 @@
 package com.bytechef.platform.component.service;
 
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.tool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,6 +63,7 @@ import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunct
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
+import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.ValueProperty;
@@ -720,6 +722,31 @@ class ClusterElementDefinitionServiceTest {
         verify(mcpToolsProvider, times(2)).close();
         verify(contextFactory).createClusterElementContext(
             COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, refreshedComponentConnection, false);
+    }
+
+    @Test
+    void testExecuteOptionsBuildsTheContextWithTheWorkflowId() throws Exception {
+        ClusterElementResolverFunction clusterElementResolver = mock(ClusterElementResolverFunction.class);
+        ClusterElementContext clusterElementContext = mock(ClusterElementContext.class);
+
+        when(contextFactory.createClusterElementContext(
+            COMPONENT_NAME, COMPONENT_VERSION, "callAiAgent", null, "workflowId", true, clusterElementResolver))
+                .thenReturn(clusterElementContext);
+        when(componentDefinitionRegistry.getClusterElementProperty(
+            eq(COMPONENT_NAME), eq(COMPONENT_VERSION), eq("callAiAgent"), eq("agentUuid"), any(), any(), any(),
+            eq(clusterElementContext)))
+                .thenAnswer(ignored -> string("agentUuid")
+                    .options((OptionsFunction<String>) (
+                        inputParameters, connectionParameters, lookupDependsOnPaths, searchText,
+                        context) -> List.of(option("Support Agent", "agent-uuid-1"))));
+
+        List<com.bytechef.platform.component.domain.Option> options = clusterElementDefinitionService.executeOptions(
+            COMPONENT_NAME, COMPONENT_VERSION, "callAiAgent", "agentUuid", Map.of(), List.of(), null, null,
+            "workflowId", clusterElementResolver);
+
+        assertEquals(1, options.size());
+        verify(contextFactory).createClusterElementContext(
+            COMPONENT_NAME, COMPONENT_VERSION, "callAiAgent", null, "workflowId", true, clusterElementResolver);
     }
 
     @Test

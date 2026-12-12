@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  */
 public interface SubflowAiAgentDataSource {
 
-    List<CallableAiAgentEntry> getCallableAgents(String search);
+    List<CallableAiAgentEntry> getCallableAgents(@Nullable String callerWorkflowId, @Nullable String search);
 
     ResolvedAiAgent resolveAgent(String agentUuid, @Nullable String callerWorkflowId, boolean editorEnvironment);
 

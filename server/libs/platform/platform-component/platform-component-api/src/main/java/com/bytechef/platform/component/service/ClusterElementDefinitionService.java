@@ -50,7 +50,8 @@ public interface ClusterElementDefinitionService extends OperationDefinitionServ
     List<Option> executeOptions(
         String componentName, int componentVersion, String actionName, String propertyName,
         Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, String searchText,
-        @Nullable ComponentConnection componentConnection, ClusterElementResolverFunction clusterElementResolver);
+        @Nullable ComponentConnection componentConnection, @Nullable String workflowId,
+        ClusterElementResolverFunction clusterElementResolver);
 
     @Nullable
     OutputResponse executeOutput(
