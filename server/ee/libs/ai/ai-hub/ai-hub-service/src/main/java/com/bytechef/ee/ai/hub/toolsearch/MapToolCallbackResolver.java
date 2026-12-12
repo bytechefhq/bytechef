@@ -17,11 +17,11 @@ import org.springframework.ai.tool.resolution.ToolCallbackResolver;
  *
  * @author Ivica Cardic
  */
-final class MapToolCallbackResolver implements ToolCallbackResolver {
+public final class MapToolCallbackResolver implements ToolCallbackResolver {
 
     private final Map<String, ToolCallback> toolCallbacks;
 
-    MapToolCallbackResolver(Map<String, ToolCallback> toolCallbacks) {
+    public MapToolCallbackResolver(Map<String, ToolCallback> toolCallbacks) {
         this.toolCallbacks = Map.copyOf(toolCallbacks);
     }
 

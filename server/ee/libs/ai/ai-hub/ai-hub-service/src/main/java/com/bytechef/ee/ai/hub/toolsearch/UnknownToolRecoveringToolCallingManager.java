@@ -31,13 +31,13 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  *
  * @author Ivica Cardic
  */
-final class UnknownToolRecoveringToolCallingManager implements ToolCallingManager {
+public final class UnknownToolRecoveringToolCallingManager implements ToolCallingManager {
 
     private static final Logger log = LoggerFactory.getLogger(UnknownToolRecoveringToolCallingManager.class);
 
     private final ToolCallingManager delegate;
 
-    UnknownToolRecoveringToolCallingManager(ToolCallingManager delegate) {
+    public UnknownToolRecoveringToolCallingManager(ToolCallingManager delegate) {
         this.delegate = delegate;
     }
 

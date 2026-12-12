@@ -13,7 +13,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.config.AiHubPgVectorConfiguration;
+import com.bytechef.ee.ai.hub.config.ToolSearchAdvisorConfiguration;
 import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;

@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.ai.hub.toolsearch;
+package com.bytechef.ee.ai.hub.config;
 
 import com.agui.spring.ai.TurnEndingToolCallingManager;
 import com.bytechef.ai.copilot.util.Mode;
@@ -13,13 +13,21 @@ import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.commons.util.MemoizationUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
-import com.bytechef.ee.ai.hub.config.AiHubPgVectorConfiguration;
-import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
+import com.bytechef.ee.ai.hub.toolsearch.CatalogToolIndex;
+import com.bytechef.ee.ai.hub.toolsearch.LazyToolCallingManager;
+import com.bytechef.ee.ai.hub.toolsearch.MapToolCallbackResolver;
+import com.bytechef.ee.ai.hub.toolsearch.RunCatalogToolCallingManager;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogWarmup;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchSessionEvictor;
+import com.bytechef.ee.ai.hub.toolsearch.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -192,7 +200,7 @@ public class ToolSearchAdvisorConfiguration {
             });
     }
 
-    static @Nullable ToolSearchToolCallingAdvisor buildModeAdvisor(
+    public static @Nullable ToolSearchToolCallingAdvisor buildModeAdvisor(
         Mode mode, @Nullable VectorStore toolSearchPgVectorStore, ObservationRegistry observationRegistry,
         @Nullable AiHubGlobalToolCatalog aiHubGlobalToolCatalog,
         @Nullable AiHubClusterElementToolCallbacks aiHubClusterElementToolCallbacks,
