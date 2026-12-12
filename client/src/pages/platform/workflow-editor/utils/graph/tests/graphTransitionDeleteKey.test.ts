@@ -6,7 +6,7 @@ import {
     GRAPH_TRANSITION_EDITOR_ATTRIBUTE,
     findSelectedGraphTransition,
     isCanvasDeleteKeyTarget,
-} from './graphTransitionDeleteKey';
+} from '../graphTransitionDeleteKey';
 
 function buildTransitionEdge(overrides: Partial<Edge> = {}): Edge {
     return {
