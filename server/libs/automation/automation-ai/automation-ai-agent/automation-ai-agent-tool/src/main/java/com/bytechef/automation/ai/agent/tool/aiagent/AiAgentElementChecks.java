@@ -17,7 +17,6 @@
 package com.bytechef.automation.ai.agent.tool.aiagent;
 
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
-import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -26,11 +25,6 @@ import org.jspecify.annotations.Nullable;
  */
 final class AiAgentElementChecks {
 
-    private static final List<String> KINDS = List.of(
-        AiAgentElement.KIND_MODEL, AiAgentElement.KIND_TOOL, AiAgentElement.KIND_SKILL, AiAgentElement.KIND_SUB_AGENT,
-        AiAgentElement.KIND_KNOWLEDGE_BASE, AiAgentElement.KIND_CHAT_MEMORY, AiAgentElement.KIND_APPROVAL_GATE,
-        AiAgentElement.KIND_APPROVAL_TOOL);
-
     private static final String MODEL_PARAM_MODEL = "model";
     private static final String MODEL_PARAM_PROVIDER = "provider";
     private static final String TOOL_PARAM_ACTION_NAME = "actionName";
@@ -38,14 +32,6 @@ final class AiAgentElementChecks {
     private static final String TOOL_PARAM_COMPONENT_VERSION = "componentVersion";
 
     private AiAgentElementChecks() {
-    }
-
-    static @Nullable String kindError(String kind) {
-        if (KINDS.contains(kind)) {
-            return null;
-        }
-
-        return "Unknown element kind '" + kind + "'; use one of " + String.join(", ", KINDS);
     }
 
     static @Nullable String parametersError(String kind, @Nullable Map<String, Object> parameters) {

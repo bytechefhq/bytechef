@@ -62,6 +62,8 @@ public interface AiAgentFacade {
     AiAgentElement addAgentElement(
         long agentId, String kind, Long referenceId, Map<String, Object> parameters, Long connectionId);
 
+    AiAgentElement getAgentElement(long elementId);
+
     void updateAgentElement(long elementId, Map<String, Object> parameters, Long connectionId);
 
     void deleteAgentElement(long elementId);
