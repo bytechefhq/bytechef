@@ -1,17 +1,8 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
  */
 
 package com.bytechef.ee.platform.ai.agent.eval.judge;
@@ -25,12 +16,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A deterministic judge that validates the agent output is valid JSON and contains all required fields from a schema.
+ * @version ee
+ *
+ * @author Ivica Cardic
  */
 public class JsonSchemaJudge extends DeterministicJudge<CompletionEvidence> {
 
@@ -43,6 +37,31 @@ public class JsonSchemaJudge extends DeterministicJudge<CompletionEvidence> {
             "Validates that agent output is valid JSON and contains all required fields from a schema");
 
         this.schema = Collections.unmodifiableMap(schema);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> toSchema(@Nullable Object schema) {
+        if (schema == null) {
+            return Map.of();
+        }
+
+        if (schema instanceof Map<?, ?> schemaMap) {
+            return (Map<String, Object>) schemaMap;
+        }
+
+        if (schema instanceof String schemaText) {
+            if (schemaText.isBlank()) {
+                return Map.of();
+            }
+
+            try {
+                return OBJECT_MAPPER.readValue(schemaText, new TypeReference<>() {});
+            } catch (JacksonException jacksonException) {
+                throw new IllegalArgumentException("'schema' is not a JSON object", jacksonException);
+            }
+        }
+
+        throw new IllegalArgumentException("'schema' must be a JSON object");
     }
 
     @Override
