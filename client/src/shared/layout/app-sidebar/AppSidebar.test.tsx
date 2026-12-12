@@ -245,6 +245,14 @@ describe('AppSidebar', () => {
             expect(hoisted.switchPath).toBe('/embedded/automation-configurations');
         });
 
+        it('moves the redesigned automations page to automation configurations when switching away from development', () => {
+            renderSidebar(true, '/embedded/automations2');
+
+            fireEvent.click(screen.getByRole('button', {name: 'Switch to production'}));
+
+            expect(hoisted.switchPath).toBe('/embedded/automation-configurations');
+        });
+
         it('redirects the automation workflow editor to automation configurations when switching away from development', () => {
             renderSidebar(true, '/embedded/automations/workflow-uuid/editor');
 

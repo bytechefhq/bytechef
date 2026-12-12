@@ -84,7 +84,7 @@ export function AppSidebar({navigation}: AppSidebarProps) {
             return '/embedded/configurations2';
         } else if (isOnPath('/embedded/integrations')) {
             return '/embedded/configurations';
-        } else if (isOnPath('/embedded/automations')) {
+        } else if (isOnPath('/embedded/automations2') || isOnPath('/embedded/automations')) {
             return '/embedded/automation-configurations';
         }
 
