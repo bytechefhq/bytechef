@@ -242,6 +242,7 @@ const Automation = () => {
                                     <WorkflowEditorLayout
                                         internalOnlyVisible={true}
                                         leftSidebarOpen={leftSidebarOpen}
+                                        registerCommands={true}
                                         runDisabled={runDisabled}
                                         showWorkflowInputs={true}
                                     />

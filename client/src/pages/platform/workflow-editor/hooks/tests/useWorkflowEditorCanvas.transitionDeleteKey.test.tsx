@@ -19,6 +19,8 @@ vi.mock('../useHandleDrop', () => ({default: () => [vi.fn(), vi.fn(), vi.fn(), v
 
 vi.mock('../useStickyNotes', () => ({default: () => ({handleAddStickyNote: vi.fn()})}));
 
+vi.mock('../useRegisterWorkflowNodeCommands', () => ({useRegisterWorkflowNodeCommands: vi.fn()}));
+
 vi.mock('../../providers/workflowEditorProvider', () => ({
     useWorkflowEditor: () => ({
         invalidateWorkflowQueries: vi.fn(),

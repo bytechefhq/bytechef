@@ -18,6 +18,9 @@ import CodeWorkflowHeaderActions, {
 import WorkflowActionsButton from '@/pages/platform/workflow-editor/components/WorkflowActionsButton';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
+import {COMMAND_SHORTCUTS} from '@/shared/command-bar/commandShortcuts';
+import {type CommandType} from '@/shared/command-bar/types';
+import {useRegisterCommands} from '@/shared/command-bar/useRegisterCommands';
 import LoadingIndicator from '@/shared/components/LoadingIndicator';
 import PublishPopover from '@/shared/components/PublishPopover';
 import useCopilotCompactHeader from '@/shared/components/copilot/hooks/useCopilotCompactHeader';
@@ -25,7 +28,8 @@ import useCopilotLayoutShifted from '@/shared/components/copilot/hooks/useCopilo
 import LeftSidebarButton from '@/shared/layout/LeftSidebarButton';
 import {UpdateWorkflowMutationType} from '@/shared/types';
 import {onlineManager, useIsMutating} from '@tanstack/react-query';
-import {RefObject, useEffect, useSyncExternalStore} from 'react';
+import {PlayIcon} from 'lucide-react';
+import {RefObject, useEffect, useMemo, useRef, useSyncExternalStore} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
@@ -55,6 +59,8 @@ const ProjectHeader = ({
     runDisabled,
     updateWorkflowMutation,
 }: ProjectHeaderProps) => {
+    const handleRunClickRef = useRef<(() => void) | undefined>(undefined);
+
     const copilotLayoutShifted = useCopilotLayoutShifted();
 
     useCopilotCompactHeader();
@@ -117,6 +123,29 @@ const ProjectHeader = ({
         chatTrigger,
         projectId,
     });
+
+    handleRunClickRef.current = handleRunClick;
+
+    const canRunTest = !embedded && !!project && !runDisabled && !workflowIsRunning;
+
+    const testCommands = useMemo<CommandType[]>(
+        () =>
+            canRunTest
+                ? [
+                      {
+                          actions: [{run: () => handleRunClickRef.current?.(), type: 'callback'}],
+                          group: 'Workflow Editor',
+                          icon: PlayIcon,
+                          id: 'workflowEditor.runTest',
+                          shortcut: COMMAND_SHORTCUTS['workflowEditor.runTest'],
+                          title: chatTrigger ? 'Open test chat' : 'Test workflow',
+                      },
+                  ]
+                : [],
+        [canRunTest, chatTrigger]
+    );
+
+    useRegisterCommands(testCommands);
 
     useEffect(
         () => () => {

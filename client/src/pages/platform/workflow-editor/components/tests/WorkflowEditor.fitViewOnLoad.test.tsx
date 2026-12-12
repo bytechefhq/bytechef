@@ -45,6 +45,8 @@ vi.mock('../../hooks/useWorkflowEditorCanvas', () => ({
     }),
 }));
 
+vi.mock('../../hooks/useRegisterWorkflowNodeCommands', () => ({useRegisterWorkflowNodeCommands: vi.fn()}));
+
 vi.mock('../../edges/GraphConnectionLine', () => ({default: () => null}));
 
 vi.mock('@/pages/platform/workflow-editor/components/properties/graph/GraphTransitionEditorLayer', () => ({

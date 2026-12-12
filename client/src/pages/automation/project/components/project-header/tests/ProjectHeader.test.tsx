@@ -2,6 +2,10 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectHeader from '@/pages/automation/project/components/project-header/ProjectHeader';
 import useProjectHeaderDialogsStore from '@/pages/automation/project/stores/useProjectHeaderDialogsStore';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
+import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
+import {COMMAND_SHORTCUTS} from '@/shared/command-bar/commandShortcuts';
+import {type CommandType} from '@/shared/command-bar/types';
+import {useCommandSourceRegistry} from '@/shared/command-bar/useCommandSourceRegistry';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {UpdateWorkflowMutationType} from '@/shared/types';
 import {act, fireEvent, render, screen} from '@/shared/util/test-utils';
@@ -9,8 +13,10 @@ import {onlineManager} from '@tanstack/react-query';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
+    handleRunClick: vi.fn(),
     isMutating: vi.fn(() => 0),
     navigate: vi.fn(),
+    project: {id: 5, name: 'Brokers'} as {id: number; name: string} | undefined,
 }));
 
 vi.mock('react-router-dom', async (importOriginal) => ({
@@ -27,11 +33,11 @@ vi.mock('@/pages/automation/project/components/project-header/hooks/useProjectHe
     useProjectHeader: () => ({
         handleProjectWorkflowValueChange: vi.fn(),
         handlePublishProjectSubmit: vi.fn(),
-        handleRunClick: vi.fn(),
+        handleRunClick: () => hoisted.handleRunClick(),
         handleShowOutputClick: vi.fn(),
         handleStopClick: vi.fn(),
         hasUnpublishedChanges: true,
-        project: {id: 5, name: 'Brokers'},
+        project: hoisted.project,
         projectWorkflows: [{label: 'Workflow 1', projectWorkflowId: 11}],
         publishProjectMutationIsPending: false,
     }),
@@ -102,7 +108,9 @@ vi.mock('@/shared/components/copilot/hooks/useCopilotLayoutShifted', () => ({
 }));
 
 const renderProjectHeader = (
-    embeddedProps: Partial<Pick<React.ComponentProps<typeof ProjectHeader>, 'embedded'>> = {},
+    headerProps: Partial<
+        Pick<React.ComponentProps<typeof ProjectHeader>, 'chatTrigger' | 'embedded' | 'runDisabled'>
+    > = {},
     projectId = 5,
     projectWorkflowId = 11
 ) =>
@@ -114,13 +122,21 @@ const renderProjectHeader = (
                 projectWorkflowId={projectWorkflowId}
                 runDisabled={false}
                 updateWorkflowMutation={{} as UpdateWorkflowMutationType}
-                {...embeddedProps}
+                {...headerProps}
             />
         </TooltipProvider>
     );
 
+const getCommands = (): CommandType[] =>
+    useCommandSourceRegistry.getState().sources.flatMap((source) => source.getCommands({} as never));
+
 beforeEach(() => {
+    hoisted.handleRunClick.mockReset();
     hoisted.isMutating.mockReturnValue(0);
+    hoisted.project = {id: 5, name: 'Brokers'};
+
+    useCommandSourceRegistry.getState().reset();
+    useWorkflowEditorStore.setState({workflowIsRunning: false});
 
     onlineManager.setOnline(true);
 });
@@ -270,4 +286,83 @@ it('hides the sidebar toggle, breadcrumb, workflow select and Settings but keeps
     expect(screen.getByRole('button', {name: 'Deploy'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Test'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Output'})).toBeInTheDocument();
+});
+
+it('registers a Test workflow command that runs the workflow like the Test button', () => {
+    const {unmount} = renderProjectHeader();
+
+    const commands = getCommands();
+
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toMatchObject({
+        group: 'Workflow Editor',
+        id: 'workflowEditor.runTest',
+        shortcut: COMMAND_SHORTCUTS['workflowEditor.runTest'],
+        title: 'Test workflow',
+    });
+
+    const action = commands[0].actions![0];
+
+    if (action.type !== 'callback') {
+        throw new Error(`Expected a callback action, got "${action.type}".`);
+    }
+
+    void action.run({} as never);
+
+    expect(hoisted.handleRunClick).toHaveBeenCalledTimes(1);
+
+    unmount();
+
+    expect(getCommands()).toEqual([]);
+});
+
+it('names the test command after the chat with a chat trigger', () => {
+    renderProjectHeader({chatTrigger: true});
+
+    expect(getCommands().map((command) => command.title)).toEqual(['Open test chat']);
+});
+
+it('withdraws the test command while a test is running', () => {
+    renderProjectHeader();
+
+    expect(getCommands()).toHaveLength(1);
+
+    act(() => useWorkflowEditorStore.getState().setWorkflowIsRunning(true));
+
+    expect(getCommands()).toEqual([]);
+
+    act(() => useWorkflowEditorStore.getState().setWorkflowIsRunning(false));
+
+    expect(getCommands()).toHaveLength(1);
+});
+
+it.each([
+    ['the run is disabled', {runDisabled: true}],
+    ['the header is embedded', {embedded: true}],
+])('registers no test command while %s', (_reason, headerProps) => {
+    renderProjectHeader(headerProps);
+
+    expect(getCommands()).toEqual([]);
+});
+
+it('registers no test command before the project and its Test button are there', () => {
+    hoisted.project = undefined;
+
+    renderProjectHeader();
+
+    expect(screen.queryByRole('button', {name: 'Test'})).not.toBeInTheDocument();
+    expect(getCommands()).toEqual([]);
+});
+
+it('keeps the registered test command when the header renders again', () => {
+    renderProjectHeader();
+
+    const {sources} = useCommandSourceRegistry.getState();
+
+    expect(getCommands()).toHaveLength(1);
+
+    act(() => onlineManager.setOnline(false));
+
+    expect(screen.getByLabelText('Loading indicator')).toBeInTheDocument();
+    expect(useCommandSourceRegistry.getState().sources).toBe(sources);
 });

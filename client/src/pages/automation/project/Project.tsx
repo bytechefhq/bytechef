@@ -127,6 +127,7 @@ const Project = () => {
                                         enableUndoRedo={true}
                                         leftSidebarOpen={projectLeftSidebarOpen}
                                         onEditSubflowClick={handleEditSubflowClick}
+                                        registerCommands={true}
                                         runDisabled={runDisabled}
                                         showWorkflowInputs={true}
                                     />

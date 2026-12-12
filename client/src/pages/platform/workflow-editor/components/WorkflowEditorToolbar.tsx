@@ -21,6 +21,7 @@ import {
 import {useCallback} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
+import {useRegisterWorkflowCanvasCommands} from '../hooks/useRegisterWorkflowCanvasCommands';
 import useWorkflowUndoRedo from '../hooks/useWorkflowUndoRedo';
 import {useWorkflowEditor} from '../providers/workflowEditorProvider';
 import useLayoutDirectionStore from '../stores/useLayoutDirectionStore';
@@ -33,12 +34,14 @@ interface WorkflowEditorToolbarPropsI {
     enableUndoRedo?: boolean;
     onAddStickyNote?: () => void;
     readOnly?: boolean;
+    registerCommands?: boolean;
 }
 
 const WorkflowEditorToolbar = ({
     enableUndoRedo = false,
     onAddStickyNote,
     readOnly = false,
+    registerCommands = false,
 }: WorkflowEditorToolbarPropsI) => {
     const nodes = useWorkflowDataStore((state) => state.nodes);
 
@@ -95,6 +98,19 @@ const WorkflowEditorToolbar = ({
     const handleToggleLock = useCallback(() => {
         setNodesLocked(!nodesLocked);
     }, [nodesLocked, setNodesLocked]);
+
+    useRegisterWorkflowCanvasCommands({
+        canRedo,
+        canUndo,
+        enableUndoRedo,
+        enabled: registerCommands,
+        onAddNote: onAddStickyNote,
+        onFitView: handleFitView,
+        onRedo: handleRedo,
+        onUndo: handleUndo,
+        onZoomIn: handleZoomIn,
+        onZoomOut: handleZoomOut,
+    });
 
     return (
         <>

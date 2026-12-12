@@ -23,6 +23,7 @@ import {useShallow} from 'zustand/react/shallow';
 import GraphConnectionLine from '../edges/GraphConnectionLine';
 import orderExecutedTriggerFanInEdgesLast from '../edges/orderExecutedTriggerFanInEdgesLast';
 import useDisabledTaskNames from '../hooks/useDisabledTaskNames';
+import {useRegisterWorkflowNodeCommands} from '../hooks/useRegisterWorkflowNodeCommands';
 import useWorkflowEditorCanvas from '../hooks/useWorkflowEditorCanvas';
 import useWorkflowTestNodeStates from '../hooks/useWorkflowTestNodeStates';
 import {WorkflowEditorReadOnlyContext} from '../providers/workflowEditorReadOnlyContext';
@@ -56,6 +57,7 @@ type WorkflowEditorPropsType = {
     leftSidebarOpen?: boolean;
     onFitView?: () => void;
     preview?: boolean;
+    registerCommands?: boolean;
     taskDispatcherDefinitions: TaskDispatcherDefinitionBasic[];
 };
 
@@ -77,6 +79,7 @@ const WorkflowEditor = ({
     preview,
     readOnlyLayoutDirection,
     readOnlyWorkflow,
+    registerCommands = false,
     taskDispatcherDefinitions,
 }: WorkflowEditorPropsType & ConditionalWorkflowEditorPropsType) => {
     const fitsViewOnLoad = fitViewOnLoad || preview;
@@ -125,6 +128,8 @@ const WorkflowEditor = ({
         readOnlyWorkflow,
         taskDispatcherDefinitions,
     });
+
+    useRegisterWorkflowNodeCommands(registerCommands);
 
     const disabledTaskNames = useDisabledTaskNames();
     const workflowTestNodeStates = useWorkflowTestNodeStates();
@@ -229,6 +234,7 @@ const WorkflowEditor = ({
                             enableUndoRedo={enableUndoRedo}
                             onAddStickyNote={readOnlyWorkflow ? undefined : handleAddStickyNote}
                             readOnly={!!readOnlyWorkflow}
+                            registerCommands={registerCommands}
                         />
                     )}
                 </ReactFlow>
