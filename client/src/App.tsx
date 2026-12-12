@@ -159,7 +159,6 @@ function App() {
 
     const canEditWorkspace = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
-    const ff_1023 = useFeatureFlagsStore()('ff-1023');
     const ff_2396 = useFeatureFlagsStore()('ff-2396');
 
     const isAdmin = !!account?.authorities?.includes(AUTHORITIES.ADMIN);
@@ -194,7 +193,6 @@ function App() {
 
     const filteredAutomationNavigation = filterAutomationNavigation({
         aiHubEnabled: ai.hub.enabled,
-        apiPlatformEnabled: ff_1023,
         currentEnvironmentId,
         edition,
         gettingStartedVisible: showAutomationGettingStarted,
