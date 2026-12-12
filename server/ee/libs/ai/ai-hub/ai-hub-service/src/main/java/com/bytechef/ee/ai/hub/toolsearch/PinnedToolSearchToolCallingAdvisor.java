@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
@@ -65,13 +66,15 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
         ToolSearchToolCallingAdvisor.class.getName() + ".cachedToolCallbacks";
 
     private final Supplier<Map<String, ToolCallback>> catalogToolCallbacksSupplier;
-    private final Runnable catalogWarmUp;
+    private final Supplier<List<String>> directToolNamesSupplier;
+    private final Predicate<@Nullable Environment> toolSearchAvailability;
     private final AtomicBoolean toolSearchUnavailableLogged = new AtomicBoolean();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public PinnedToolSearchToolCallingAdvisor(
         ToolCallingManager toolCallingManager, ToolIndex toolIndex, int maxResults, String sessionIdKeyName,
-        Supplier<Map<String, ToolCallback>> catalogToolCallbacksSupplier, Runnable catalogWarmUp) {
+        Supplier<Map<String, ToolCallback>> catalogToolCallbacksSupplier,
+        Supplier<List<String>> directToolNamesSupplier, Predicate<@Nullable Environment> toolSearchAvailability) {
 
         super(
             toolCallingManager, DEFAULT_ORDER, DEFAULT_TOOL_EXECUTION_ELIGIBILITY_CHECKER, toolIndex,
@@ -79,7 +82,8 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
             new LruEvictionStrategy(1000));
 
         this.catalogToolCallbacksSupplier = catalogToolCallbacksSupplier;
-        this.catalogWarmUp = catalogWarmUp;
+        this.directToolNamesSupplier = directToolNamesSupplier;
+        this.toolSearchAvailability = toolSearchAvailability;
     }
 
     @Override
@@ -87,9 +91,11 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
         ChatClientRequest chatClientRequest,
         CallAdvisorChain callAdvisorChain) {
 
-        catalogWarmUp.run();
-
         captureRunCatalogToolCallbacks(chatClientRequest);
+
+        if (!toolSearchAvailability.test(resolveEnvironment(chatClientRequest))) {
+            return markToolSearchUnavailable(chatClientRequest, null);
+        }
 
         ChatClientRequest initialized;
 
@@ -109,9 +115,11 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
         ChatClientRequest chatClientRequest,
         StreamAdvisorChain streamAdvisorChain) {
 
-        catalogWarmUp.run();
-
         captureRunCatalogToolCallbacks(chatClientRequest);
+
+        if (!toolSearchAvailability.test(resolveEnvironment(chatClientRequest))) {
+            return markToolSearchUnavailable(chatClientRequest, null);
+        }
 
         ChatClientRequest initialized;
 
@@ -185,7 +193,7 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
     @Override
     protected ChatClientRequest doBeforeCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
         if (isToolSearchUnavailable(chatClientRequest)) {
-            return withRunCatalogToolCallbacks(chatClientRequest);
+            return withRunCatalogToolCallbacks(withDirectToolCallbacks(chatClientRequest));
         }
 
         return withRunCatalogToolCallbacks(
@@ -198,7 +206,7 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
         StreamAdvisorChain streamAdvisorChain) {
 
         if (isToolSearchUnavailable(chatClientRequest)) {
-            return withRunCatalogToolCallbacks(chatClientRequest);
+            return withRunCatalogToolCallbacks(withDirectToolCallbacks(chatClientRequest));
         }
 
         return withRunCatalogToolCallbacks(
@@ -206,15 +214,19 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
     }
 
     private ChatClientRequest markToolSearchUnavailable(
-        ChatClientRequest chatClientRequest, RuntimeException exception) {
+        ChatClientRequest chatClientRequest, @Nullable RuntimeException exception) {
+
+        String reason = exception == null
+            ? "the tool catalog is not indexed or the environment has no key to embed the search query"
+            : exception.getMessage();
 
         if (toolSearchUnavailableLogged.compareAndSet(false, true)) {
             log.warn(
-                "AI Hub tool search is unavailable, so the catalog tools cannot be found and the turn continues " +
-                    "with the pinned tools only: {}",
-                exception.getMessage(), exception);
+                "AI Hub tool search is unavailable, so the turn gets the catalog tools directly and no component " +
+                    "tools: {}",
+                reason, exception);
         } else if (log.isDebugEnabled()) {
-            log.debug("AI Hub tool search is unavailable: {}", exception.getMessage());
+            log.debug("AI Hub tool search is unavailable: {}", reason);
         }
 
         chatClientRequest.context()
@@ -325,17 +337,49 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
         return chatClientRequest;
     }
 
-    private ChatClientRequest injectPinnedToolCallbacks(ChatClientRequest chatClientRequest) {
-        if (!(chatClientRequest.prompt()
-            .getOptions() instanceof ToolCallingChatOptions toolOptions)) {
+    private ChatClientRequest withDirectToolCallbacks(ChatClientRequest chatClientRequest) {
+        Map<String, ToolCallback> runCatalogToolCallbacks = runCatalogToolCallbacks(chatClientRequest);
 
+        if (runCatalogToolCallbacks == null) {
             return chatClientRequest;
         }
 
+        List<ToolCallback> directToolCallbacks = new ArrayList<>();
+
+        for (String toolName : directToolNamesSupplier.get()) {
+            ToolCallback toolCallback = runCatalogToolCallbacks.get(toolName);
+
+            if (toolCallback != null) {
+                directToolCallbacks.add(toolCallback);
+            }
+        }
+
+        return withToolCallbacks(chatClientRequest, directToolCallbacks);
+    }
+
+    private ChatClientRequest injectPinnedToolCallbacks(ChatClientRequest chatClientRequest) {
         Object pinnedObject = chatClientRequest.context()
             .get(PINNED_TOOL_CALLBACKS_KEY);
 
-        if (!(pinnedObject instanceof List<?> pinnedToolCallbacks) || pinnedToolCallbacks.isEmpty()) {
+        if (!(pinnedObject instanceof List<?> pinnedToolCallbacks)) {
+            return chatClientRequest;
+        }
+
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        for (Object pinned : pinnedToolCallbacks) {
+            toolCallbacks.add((ToolCallback) pinned);
+        }
+
+        return withToolCallbacks(chatClientRequest, toolCallbacks);
+    }
+
+    private static ChatClientRequest withToolCallbacks(
+        ChatClientRequest chatClientRequest, List<ToolCallback> addedToolCallbacks) {
+
+        Prompt prompt = chatClientRequest.prompt();
+
+        if (addedToolCallbacks.isEmpty() || !(prompt.getOptions() instanceof ToolCallingChatOptions toolOptions)) {
             return chatClientRequest;
         }
 
@@ -353,9 +397,7 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
 
         boolean changed = false;
 
-        for (Object pinned : pinnedToolCallbacks) {
-            ToolCallback toolCallback = (ToolCallback) pinned;
-
+        for (ToolCallback toolCallback : addedToolCallbacks) {
             ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
             if (presentToolNames.add(toolDefinition.name())) {
@@ -374,8 +416,7 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
             .build();
 
         return chatClientRequest.mutate()
-            .prompt(chatClientRequest.prompt()
-                .mutate()
+            .prompt(prompt.mutate()
                 .chatOptions(toolOptionsCopy)
                 .build())
             .build();

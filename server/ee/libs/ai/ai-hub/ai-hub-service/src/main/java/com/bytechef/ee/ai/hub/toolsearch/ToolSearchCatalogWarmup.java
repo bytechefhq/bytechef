@@ -35,14 +35,18 @@ final class ToolSearchCatalogWarmup {
         this.globalToolCatalogs = List.copyOf(globalToolCatalogs);
     }
 
-    void warmUp() {
-        if (populated || toolSearchCatalogFeeder == null) {
-            return;
+    boolean warmUp() {
+        if (populated) {
+            return true;
+        }
+
+        if (toolSearchCatalogFeeder == null) {
+            return false;
         }
 
         synchronized (this) {
             if (populated) {
-                return;
+                return true;
             }
 
             try {
@@ -56,9 +60,11 @@ final class ToolSearchCatalogWarmup {
                 populated = true;
             } catch (RuntimeException exception) {
                 log.warn(
-                    "Tool search catalog warm-up failed; search may be degraded until the next turn retries it",
+                    "Tool search catalog warm-up failed; the turn gets the catalog tools directly and the next turn retries it",
                     exception);
             }
+
+            return populated;
         }
     }
 }

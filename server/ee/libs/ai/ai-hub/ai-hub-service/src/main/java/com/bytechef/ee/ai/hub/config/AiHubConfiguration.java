@@ -148,7 +148,7 @@ public class AiHubConfiguration {
         throws AGUIException {
 
         return buildAgent(
-            AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks.pinned(),
+            AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
     }
@@ -165,7 +165,7 @@ public class AiHubConfiguration {
         throws AGUIException {
 
         return buildAgent(
-            AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks.pinned(),
+            AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
     }
@@ -235,6 +235,14 @@ public class AiHubConfiguration {
             .toList();
     }
 
+    static List<ToolCallback> agentToolCallbacksWithoutToolSearch(AiHubModeToolCallbacks aiHubModeToolCallbacks) {
+        List<ToolCallback> toolCallbacks = new ArrayList<>(aiHubModeToolCallbacks.pinned());
+
+        toolCallbacks.addAll(catalogToolCallbacks(aiHubModeToolCallbacks));
+
+        return toolCallbacks;
+    }
+
     private static void addAbsent(Map<String, ToolCallback> toolCallbacksByName, List<ToolCallback> toolCallbacks) {
         for (ToolCallback toolCallback : toolCallbacks) {
             ToolDefinition toolDefinition = toolCallback.getToolDefinition();
@@ -280,13 +288,18 @@ public class AiHubConfiguration {
     }
 
     private AiHubSpringAIAgent buildAgent(
-        AiHubAgentType aiHubAgentType, Mode mode, Resource systemPromptResource, List<ToolCallback> toolCallbacks,
-        AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
+        AiHubAgentType aiHubAgentType, Mode mode, Resource systemPromptResource,
+        AiHubModeToolCallbacks aiHubModeToolCallbacks, AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
+
+        ToolSearchToolCallingAdvisor toolSearchToolCallingAdvisor = toolSearchToolCallAdvisorProvider.getIfAvailable();
+
+        List<ToolCallback> toolCallbacks = toolSearchToolCallingAdvisor == null
+            ? agentToolCallbacksWithoutToolSearch(aiHubModeToolCallbacks) : aiHubModeToolCallbacks.pinned();
 
         AiHubSpringAIAgent.Builder builder = AiHubSpringAIAgent.builder()
             .agentId(aiHubAgentType.key())
@@ -303,7 +316,10 @@ public class AiHubConfiguration {
         builder.advisor(aiHubSessionMemory.createResentUserMessageAdvisor());
         builder.advisor(aiHubSessionMemory.createSessionMemoryAdvisor());
         builder.advisor(aiHubSessionMemory.createTurnEndingToolResultAdvisor(aiHubApprovalGate::recordToolCallId));
-        toolSearchToolCallAdvisorProvider.ifAvailable(builder::advisor);
+
+        if (toolSearchToolCallingAdvisor != null) {
+            builder.advisor(toolSearchToolCallingAdvisor);
+        }
 
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
 

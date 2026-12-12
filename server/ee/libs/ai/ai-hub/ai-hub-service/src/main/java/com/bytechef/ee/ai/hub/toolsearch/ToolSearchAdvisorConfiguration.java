@@ -24,12 +24,15 @@ import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
+import com.bytechef.platform.configuration.domain.Environment;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -137,13 +140,16 @@ public class ToolSearchAdvisorConfiguration {
         ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         SecurityContextRehydrator securityContextRehydrator, ToolSearchCatalogWarmup toolSearchCatalogWarmup,
         AiHubApprovalGate aiHubApprovalGate,
-        ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider) {
+        ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
+        ObjectProvider<EmbeddingProviderStatusProvider> copilotEmbeddingProviderStatusProvider) {
 
         return buildModeAdvisor(
             Mode.ASK, toolSearchPgVectorStoreProvider.getIfAvailable(),
             observationRegistryProvider.getIfUnique(() -> ObservationRegistry.NOOP),
             findCatalog(globalToolCatalogProvider, ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID),
-            clusterElementToolCallbacksProvider.getIfAvailable(), securityContextRehydrator, toolSearchCatalogWarmup,
+            clusterElementToolCallbacksProvider.getIfAvailable(), securityContextRehydrator,
+            toolSearchAvailability(toolSearchCatalogWarmup, copilotEmbeddingProviderStatusProvider.getIfAvailable()),
             aiHubApprovalGate);
     }
 
@@ -155,13 +161,16 @@ public class ToolSearchAdvisorConfiguration {
         ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         SecurityContextRehydrator securityContextRehydrator, ToolSearchCatalogWarmup toolSearchCatalogWarmup,
         AiHubApprovalGate aiHubApprovalGate,
-        ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider) {
+        ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
+        ObjectProvider<EmbeddingProviderStatusProvider> copilotEmbeddingProviderStatusProvider) {
 
         return buildModeAdvisor(
             Mode.BUILD, toolSearchPgVectorStoreProvider.getIfAvailable(),
             observationRegistryProvider.getIfUnique(() -> ObservationRegistry.NOOP),
             findCatalog(globalToolCatalogProvider, ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID),
-            clusterElementToolCallbacksProvider.getIfAvailable(), securityContextRehydrator, toolSearchCatalogWarmup,
+            clusterElementToolCallbacksProvider.getIfAvailable(), securityContextRehydrator,
+            toolSearchAvailability(toolSearchCatalogWarmup, copilotEmbeddingProviderStatusProvider.getIfAvailable()),
             aiHubApprovalGate);
     }
 
@@ -188,7 +197,7 @@ public class ToolSearchAdvisorConfiguration {
         @Nullable AiHubGlobalToolCatalog aiHubGlobalToolCatalog,
         @Nullable AiHubClusterElementToolCallbacks aiHubClusterElementToolCallbacks,
         SecurityContextRehydrator securityContextRehydrator,
-        ToolSearchCatalogWarmup toolSearchCatalogWarmup, AiHubApprovalGate aiHubApprovalGate) {
+        Predicate<@Nullable Environment> toolSearchAvailability, AiHubApprovalGate aiHubApprovalGate) {
 
         if (aiHubGlobalToolCatalog == null) {
             return null;
@@ -196,8 +205,8 @@ public class ToolSearchAdvisorConfiguration {
 
         if (toolSearchPgVectorStore == null) {
             log.warn(
-                "AI Hub tool search is unavailable, so the {} catalog tools of session {} and the cluster element " +
-                    "tools cannot be reached and the agent runs with its pinned tools only",
+                "AI Hub tool search is unavailable, so the agent gets the {} catalog tools of session {} directly " +
+                    "and no cluster element tools",
                 aiHubGlobalToolCatalog.toolCallbacks()
                     .size(),
                 aiHubGlobalToolCatalog.sessionId());
@@ -213,9 +222,25 @@ public class ToolSearchAdvisorConfiguration {
                 mode, aiHubGlobalToolCatalog, aiHubClusterElementToolCallbacks, securityContextRehydrator,
                 aiHubApprovalGate));
 
+        Supplier<List<String>> directToolNamesSupplier = MemoizationUtils.memoize(
+            () -> aiHubGlobalToolCatalog.toolCallbacks()
+                .stream()
+                .map(toolCallback -> toolCallback.getToolDefinition()
+                    .name())
+                .toList());
+
         return new PinnedToolSearchToolCallingAdvisor(
             buildToolCallingManager(observationRegistry, callbackMapSupplier), searcher, MAX_SEARCH_RESULTS,
-            ChatMemory.CONVERSATION_ID, callbackMapSupplier, toolSearchCatalogWarmup::warmUp);
+            ChatMemory.CONVERSATION_ID, callbackMapSupplier, directToolNamesSupplier, toolSearchAvailability);
+    }
+
+    static Predicate<@Nullable Environment> toolSearchAvailability(
+        ToolSearchCatalogWarmup toolSearchCatalogWarmup,
+        @Nullable EmbeddingProviderStatusProvider copilotEmbeddingProviderStatusProvider) {
+
+        return environment -> toolSearchCatalogWarmup.warmUp() &&
+            (environment == null || copilotEmbeddingProviderStatusProvider == null ||
+                copilotEmbeddingProviderStatusProvider.isEmbeddingActive(environment.ordinal()));
     }
 
     static Map<String, ToolCallback> catalogCallbackMap(

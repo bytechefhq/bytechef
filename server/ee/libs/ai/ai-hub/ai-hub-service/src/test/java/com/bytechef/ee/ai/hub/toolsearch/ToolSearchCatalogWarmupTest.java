@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.ai.hub.toolsearch;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -30,7 +31,7 @@ class ToolSearchCatalogWarmupTest {
     void testWarmUpIsNoOpWhenFeederAbsent() {
         ToolSearchCatalogWarmup toolSearchCatalogWarmup = new ToolSearchCatalogWarmup(null, List.of());
 
-        toolSearchCatalogWarmup.warmUp();
+        assertThat(toolSearchCatalogWarmup.warmUp()).isFalse();
 
         verifyNoInteractions(toolSearchCatalogFeeder);
     }
@@ -61,9 +62,9 @@ class ToolSearchCatalogWarmupTest {
         ToolSearchCatalogWarmup toolSearchCatalogWarmup =
             new ToolSearchCatalogWarmup(toolSearchCatalogFeeder, List.of(askCatalog));
 
-        toolSearchCatalogWarmup.warmUp();
-        toolSearchCatalogWarmup.warmUp();
-        toolSearchCatalogWarmup.warmUp();
+        assertThat(toolSearchCatalogWarmup.warmUp()).isFalse();
+        assertThat(toolSearchCatalogWarmup.warmUp()).isTrue();
+        assertThat(toolSearchCatalogWarmup.warmUp()).isTrue();
 
         verify(toolSearchCatalogFeeder, times(2)).populateGlobalTools("ask-session", askCatalog.toolCallbacks());
     }

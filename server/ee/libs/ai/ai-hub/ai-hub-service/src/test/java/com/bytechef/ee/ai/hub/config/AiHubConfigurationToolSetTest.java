@@ -33,6 +33,7 @@ class AiHubConfigurationToolSetTest {
     @Test
     void testAskPinsOnlyItsCoreTools() throws AGUIException {
         AiHubSpringAIAgent askAgent = AiHubAgentFixtures.withBuildWorkflow()
+            .withToolSearch()
             .askAgent();
 
         assertThat(toolNames(askAgent)).containsExactlyInAnyOrder(
@@ -52,6 +53,21 @@ class AiHubConfigurationToolSetTest {
     }
 
     @Test
+    void testAgentsGetTheirCatalogToolsDirectlyWithoutToolSearch() throws AGUIException {
+        AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow();
+
+        AiHubModeToolCallbacks askToolCallbacks = aiHubAgentFixtures.askToolCallbacks();
+        AiHubModeToolCallbacks buildToolCallbacks = aiHubAgentFixtures.buildToolCallbacks();
+
+        assertThat(toolNames(aiHubAgentFixtures.askAgent()))
+            .doesNotHaveDuplicates()
+            .containsExactlyInAnyOrderElementsOf(contributedToolNames(askToolCallbacks.toolCallbacks()));
+        assertThat(toolNames(aiHubAgentFixtures.buildAgent()))
+            .doesNotHaveDuplicates()
+            .containsExactlyInAnyOrderElementsOf(contributedToolNames(buildToolCallbacks.toolCallbacks()));
+    }
+
+    @Test
     void testAskToolsAreReadOnly() {
         AiHubModeToolCallbacks askToolCallbacks = AiHubAgentFixtures.withBuildWorkflow()
             .askToolCallbacks();
@@ -64,6 +80,7 @@ class AiHubConfigurationToolSetTest {
     @Test
     void testBuildPinsOnlyItsCoreTools() throws AGUIException {
         AiHubSpringAIAgent buildAgent = AiHubAgentFixtures.withBuildWorkflow()
+            .withToolSearch()
             .buildAgent();
 
         assertThat(toolNames(buildAgent)).containsExactlyInAnyOrder(

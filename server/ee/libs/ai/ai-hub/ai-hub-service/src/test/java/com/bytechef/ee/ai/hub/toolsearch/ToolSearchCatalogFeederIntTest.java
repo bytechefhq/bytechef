@@ -249,8 +249,7 @@ class ToolSearchCatalogFeederIntTest {
             new AiHubGlobalToolCatalog(
                 ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID,
                 List.of(toolCallback("listComponents", "List every component"))),
-            null, securityContextRehydrator(), new ToolSearchCatalogWarmup(null, List.of()),
-            passThroughApprovalGate());
+            null, securityContextRehydrator(), environment -> true, passThroughApprovalGate());
 
         assertThat(advisor).isInstanceOf(PinnedToolSearchToolCallingAdvisor.class);
 
@@ -298,8 +297,7 @@ class ToolSearchCatalogFeederIntTest {
             new AiHubGlobalToolCatalog(
                 ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID,
                 List.of(toolCallback("listComponents", "List every component"))),
-            null, securityContextRehydrator(), new ToolSearchCatalogWarmup(null, List.of()),
-            passThroughApprovalGate());
+            null, securityContextRehydrator(), environment -> true, passThroughApprovalGate());
 
         new ToolSearchSessionEvictor(() -> List.of(advisor))
             .onChatDeleted(new AiHubChatDeletedEvent(1L, "conversation-1"));
