@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.automation.configuration.security.constant.PermissionScopeType;
 import com.bytechef.ee.ai.hub.security.AiHubPermissionScopeProvider;
+import com.bytechef.ee.automation.ai.agent.security.AgentPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.PermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.PermissionScopeProvider.ScopeDefinition;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -152,11 +153,11 @@ class PermissionScopeRegistryTest {
 
         private final PermissionScopeRegistry shippedPermissionScopeRegistry = new PermissionScopeRegistry(
             List.<PermissionScopeProvider>of(
-                new A2aPermissionScopeProvider(), new AiHubPermissionScopeProvider(),
-                new ApiKeyPermissionScopeProvider(), new DataTablePermissionScopeProvider(),
-                new DeploymentPermissionScopeProvider(), new KnowledgeBasePermissionScopeProvider(),
-                new McpPermissionScopeProvider(), new ProjectPermissionScopeProvider(),
-                new WorkflowPermissionScopeProvider()));
+                new A2aPermissionScopeProvider(), new AgentPermissionScopeProvider(),
+                new AiHubPermissionScopeProvider(), new ApiKeyPermissionScopeProvider(),
+                new DataTablePermissionScopeProvider(), new DeploymentPermissionScopeProvider(),
+                new KnowledgeBasePermissionScopeProvider(), new McpPermissionScopeProvider(),
+                new ProjectPermissionScopeProvider(), new WorkflowPermissionScopeProvider()));
 
         @Test
         void testEveryScopeNamedByAGateIsRegistered() {
