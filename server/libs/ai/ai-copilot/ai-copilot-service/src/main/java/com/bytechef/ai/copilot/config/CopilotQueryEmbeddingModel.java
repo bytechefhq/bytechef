@@ -17,13 +17,14 @@
 package com.bytechef.ai.copilot.config;
 
 import com.bytechef.platform.ai.llm.Provider;
-import com.bytechef.platform.ai.provider.dto.AiProviderUserCredentialsDTO;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingRequest;
@@ -37,12 +38,12 @@ class CopilotQueryEmbeddingModel implements EmbeddingModel {
     private final AiProviderFacade aiProviderFacade;
     private final Map<Integer, CredentialedEmbeddingModel> delegates = new ConcurrentHashMap<>();
     private final int dimensions;
-    private final Function<AiProviderUserCredentialsDTO, EmbeddingModel> embeddingModelFactory;
+    private final Function<Credentials, EmbeddingModel> embeddingModelFactory;
     private final Provider provider;
 
     CopilotQueryEmbeddingModel(
         AiProviderFacade aiProviderFacade, Provider provider,
-        Function<AiProviderUserCredentialsDTO, EmbeddingModel> embeddingModelFactory, int dimensions) {
+        Function<Credentials, EmbeddingModel> embeddingModelFactory, int dimensions) {
 
         this.aiProviderFacade = aiProviderFacade;
         this.dimensions = dimensions;
@@ -72,23 +73,35 @@ class CopilotQueryEmbeddingModel implements EmbeddingModel {
     private EmbeddingModel resolveDelegate() {
         Environment environment = EnvironmentContext.getCurrentEnvironment();
 
-        AiProviderUserCredentialsDTO userCredentials = aiProviderFacade
-            .fetchUserCredentials(provider.getKey(), environment.ordinal())
+        Credentials credentials = fetchCredentials(aiProviderFacade, provider, environment.ordinal())
             .orElseThrow(() -> new IllegalStateException(
-                "Searching the ByteChef documentation and the AI Hub tool catalog needs the " + provider.getLabel() +
-                    " provider. Activate it for the " + environment +
+                "Searching the ByteChef documentation and the AI Hub tool catalog needs an API key for the " +
+                    provider.getLabel() + " provider. Add one for the " + environment +
                     " environment on the Settings > AI Providers page."));
 
         CredentialedEmbeddingModel credentialedEmbeddingModel = delegates.compute(
             environment.ordinal(),
-            (ignoredOrdinal, current) -> current != null && userCredentials.equals(current.userCredentials())
+            (ignoredOrdinal, current) -> current != null && credentials.equals(current.credentials())
                 ? current
-                : new CredentialedEmbeddingModel(userCredentials, embeddingModelFactory.apply(userCredentials)));
+                : new CredentialedEmbeddingModel(credentials, embeddingModelFactory.apply(credentials)));
 
         return credentialedEmbeddingModel.embeddingModel();
     }
 
-    private record CredentialedEmbeddingModel(
-        AiProviderUserCredentialsDTO userCredentials, EmbeddingModel embeddingModel) {
+    static Optional<Credentials>
+        fetchCredentials(AiProviderFacade aiProviderFacade, Provider provider, int environment) {
+        String apiKey = aiProviderFacade.getApiKey(provider.getKey(), environment);
+
+        if ((apiKey == null || apiKey.isBlank()) && provider.requiresApiKey()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new Credentials(apiKey, aiProviderFacade.getUrl(provider.getKey(), environment)));
+    }
+
+    record Credentials(@Nullable String apiKey, @Nullable String url) {
+    }
+
+    private record CredentialedEmbeddingModel(Credentials credentials, EmbeddingModel embeddingModel) {
     }
 }
