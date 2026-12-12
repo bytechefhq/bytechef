@@ -43,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
 
-    private static final Logger logger = LoggerFactory.getLogger(AutomationSearchFacadeImpl.class);
+    private static final Logger log = LoggerFactory.getLogger(AutomationSearchFacadeImpl.class);
 
     private final List<SearchAssetProvider> providers;
     private final UserService userService;
@@ -77,14 +77,14 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
             .filter(provider -> types.contains(provider.getAssetType()))
             .toList();
 
-        if (logger.isDebugEnabled()) {
+        if (log.isDebugEnabled()) {
             Set<SearchAssetType> providedTypes = requestedProviders.stream()
                 .map(SearchAssetProvider::getAssetType)
                 .collect(Collectors.toSet());
 
             for (SearchAssetType searchAssetType : types) {
                 if (!providedTypes.contains(searchAssetType)) {
-                    logger.debug("No search asset provider is registered for type {}", searchAssetType);
+                    log.debug("No search asset provider is registered for type {}", searchAssetType);
                 }
             }
         }
