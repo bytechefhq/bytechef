@@ -24,10 +24,10 @@ interface ListToolbarProps<FilterType extends string, SortKeyType extends string
     defaultSortDirections: Record<SortKeyType, SortDirectionType>;
     filterLabels: Record<FilterType, string>;
     filters: FilterType[];
-    groupLabel: string;
-    grouped: boolean;
+    groupLabel?: string;
+    grouped?: boolean;
     onFilterChange: (filter: FilterType) => void;
-    onGroupedChange: (grouped: boolean) => void;
+    onGroupedChange?: (grouped: boolean) => void;
     onSearchTextChange: (searchText: string) => void;
     onSortChange: (sort: ListSortI<SortKeyType>) => void;
     searchInputRef: Ref<HTMLInputElement>;
@@ -126,11 +126,18 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
                         ))}
                     </DropdownMenuRadioGroup>
 
-                    <DropdownMenuSeparator />
+                    {groupLabel && (
+                        <>
+                            <DropdownMenuSeparator />
 
-                    <DropdownMenuCheckboxItem checked={grouped} onCheckedChange={(checked) => onGroupedChange(checked)}>
-                        {groupLabel}
-                    </DropdownMenuCheckboxItem>
+                            <DropdownMenuCheckboxItem
+                                checked={grouped}
+                                onCheckedChange={(checked) => onGroupedChange?.(checked)}
+                            >
+                                {groupLabel}
+                            </DropdownMenuCheckboxItem>
+                        </>
+                    )}
 
                     <DropdownMenuSeparator />
 

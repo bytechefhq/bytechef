@@ -19,7 +19,7 @@ import A2aServersFilterTitle from './components/A2aServersFilterTitle';
 import A2aServersLeftSidebarNav from './components/A2aServersLeftSidebarNav';
 import useA2aServers from './hooks/useA2aServers';
 
-const A2A_SERVER_STEPS = [
+export const A2A_SERVER_STEPS = [
     {
         id: 'createA2aServer',
         label: 'Create an A2A server',

@@ -42,7 +42,7 @@ const useA2aServers = () => {
         workspaceId: currentWorkspaceId + '',
     });
 
-    const {data: projects} = useGetWorkspaceProjectsQuery({
+    const {data: projects, isLoading: projectsIsLoading} = useGetWorkspaceProjectsQuery({
         apiCollections: false,
         id: currentWorkspaceId!,
         includeAllFields: false,
@@ -111,7 +111,7 @@ const useA2aServers = () => {
     );
 
     return {
-        a2aProjectsIsLoading,
+        a2aProjectsIsLoading: a2aProjectsIsLoading || projectsIsLoading,
         a2aServers,
         a2aServersError,
         a2aServersIsLoading,
