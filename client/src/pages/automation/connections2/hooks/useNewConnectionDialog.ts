@@ -5,8 +5,8 @@ export const useNewConnectionDialog = () => {
 
     const newConnectionOpenerRef = useRef<HTMLElement | null>(null);
 
-    const openNewConnectionDialog = (opener: HTMLElement) => {
-        newConnectionOpenerRef.current = opener;
+    const openNewConnectionDialog = (opener?: HTMLElement) => {
+        newConnectionOpenerRef.current = opener ?? null;
 
         setNewConnectionDialogOpen(true);
     };

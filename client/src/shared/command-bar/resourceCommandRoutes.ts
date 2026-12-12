@@ -1,5 +1,8 @@
-import {type ReplayableCommandActionType} from '@/shared/command-bar/types';
+import {type CommandContextI, type ReplayableCommandActionType} from '@/shared/command-bar/types';
 import {SearchAssetType} from '@/shared/middleware/graphql';
+import {toRedesignedListPath} from '@/shared/navigation/automationNavigation';
+
+const REDESIGNED_LISTS_FEATURE_FLAG = 'ff-7980';
 
 export interface SearchResultRouteInputI {
     id: string;
@@ -9,27 +12,36 @@ export interface SearchResultRouteInputI {
     type: SearchAssetType;
 }
 
-export const buildSearchResultRoute = (result: SearchResultRouteInputI): string | undefined => {
+export const isRedesignedListsEnabled = (context: CommandContextI): boolean =>
+    context.isFeatureEnabled(REDESIGNED_LISTS_FEATURE_FLAG);
+
+export const buildSearchResultRoute = (
+    result: SearchResultRouteInputI,
+    redesignedListsEnabled = false
+): string | undefined => {
+    const listPath = (path: string) => (redesignedListsEnabled ? toRedesignedListPath(path) : path);
     const type = result.type;
 
     switch (type) {
         case SearchAssetType.ApiCollection:
         case SearchAssetType.ApiEndpoint:
-            return '/automation/api-platform/api-collections';
+            return listPath('/automation/api-platform/api-collections');
         case SearchAssetType.Connection:
-            return '/automation/connections';
+            return listPath('/automation/connections');
         case SearchAssetType.DataTable:
             return `/automation/datatables/${result.id}`;
         case SearchAssetType.Deployment:
-            return '/automation/deployments';
+            return listPath('/automation/deployments');
         case SearchAssetType.KnowledgeBase:
-            return `/automation/knowledge-bases/${result.id}`;
+            return `${listPath('/automation/knowledge-bases')}/${result.id}`;
         case SearchAssetType.KnowledgeBaseDocument:
-            return result.knowledgeBaseId ? `/automation/knowledge-bases/${result.knowledgeBaseId}` : undefined;
+            return result.knowledgeBaseId
+                ? `${listPath('/automation/knowledge-bases')}/${result.knowledgeBaseId}`
+                : undefined;
         case SearchAssetType.Project:
             return result.projectWorkflowId
                 ? `/automation/projects/${result.id}/project-workflows/${result.projectWorkflowId}`
-                : '/automation/projects';
+                : listPath('/automation/projects');
         case SearchAssetType.Workflow:
             return result.projectId
                 ? `/automation/projects/${result.projectId}/project-workflows/${result.id}`
@@ -42,8 +54,11 @@ export const buildSearchResultRoute = (result: SearchResultRouteInputI): string 
     }
 };
 
-export function buildSearchResultActions(result: SearchResultRouteInputI): ReplayableCommandActionType[] {
-    const to = buildSearchResultRoute(result);
+export function buildSearchResultActions(
+    result: SearchResultRouteInputI,
+    redesignedListsEnabled = false
+): ReplayableCommandActionType[] {
+    const to = buildSearchResultRoute(result, redesignedListsEnabled);
 
     if (!to) {
         return [];

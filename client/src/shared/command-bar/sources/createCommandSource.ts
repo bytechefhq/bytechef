@@ -1,3 +1,4 @@
+import {isRedesignedListsEnabled} from '@/shared/command-bar/resourceCommandRoutes';
 import {whenInAutomation} from '@/shared/command-bar/sources/whenInAutomation';
 import {
     COMMAND_INTENT_KEYS,
@@ -5,6 +6,7 @@ import {
     type CommandIntentKeyType,
     type CommandSourceI,
 } from '@/shared/command-bar/types';
+import {toRedesignedListPath} from '@/shared/navigation/automationNavigation';
 import {FolderIcon, Link2Icon, type LucideIcon, Table2Icon, VectorSquareIcon} from 'lucide-react';
 
 interface CreateCommandDescriptorI {
@@ -54,10 +56,13 @@ const CREATE_COMMAND_DESCRIPTORS: readonly CreateCommandDescriptorI[] = [
 ];
 
 export const createCommandSource: CommandSourceI = {
-    getCommands: () =>
+    getCommands: (context) =>
         CREATE_COMMAND_DESCRIPTORS.map((descriptor) => ({
             actions: [
-                {to: descriptor.to, type: 'navigate'},
+                {
+                    to: isRedesignedListsEnabled(context) ? toRedesignedListPath(descriptor.to) : descriptor.to,
+                    type: 'navigate',
+                },
                 {key: descriptor.intentKey, type: 'intent'},
             ],
             group: descriptor.group,

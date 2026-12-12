@@ -6,6 +6,8 @@ import {useNewConnectionDialog} from '@/pages/automation/connections2/hooks/useN
 import {CONNECTIONS_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {COMMAND_INTENT_KEYS} from '@/shared/command-bar/types';
+import {useCommandIntent} from '@/shared/command-bar/useCommandIntent';
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
@@ -84,6 +86,8 @@ export const Connections2 = () => {
     const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetConnectionTagsQuery();
 
     const {handleNewConnectionDialogClose, newConnectionDialogOpen, openNewConnectionDialog} = useNewConnectionDialog();
+
+    useCommandIntent(COMMAND_INTENT_KEYS.connectionCreate, () => openNewConnectionDialog(), !!componentDefinitions);
 
     const {
         getConnectionOpenChoice,

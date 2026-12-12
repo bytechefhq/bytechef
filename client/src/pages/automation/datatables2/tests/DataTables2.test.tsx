@@ -48,7 +48,9 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
 }));
 
 vi.mock('@/pages/automation/datatables/components/CreateDataTableDialog', () => ({
-    default: ({trigger}: {trigger?: ReactNode}) => <>{trigger}</>,
+    default: ({claimsCreateIntent, trigger}: {claimsCreateIntent?: boolean; trigger?: ReactNode}) => (
+        <span data-claims-create-intent={String(Boolean(claimsCreateIntent))}>{trigger}</span>
+    ),
 }));
 
 vi.mock('@/pages/automation/datatables/components/DataTableListItemDropdownMenu', () => ({
@@ -119,6 +121,26 @@ describe('DataTables2', () => {
             tagsByTableData: [],
         };
         hoisted.sidebarState = {isLoading: false, tagId: null, tags: [{id: '7', name: 'finance'}]};
+    });
+
+    it('lets the header create dialog claim the create data table command', () => {
+        renderPage();
+
+        expect(screen.getByRole('button', {name: 'New Table'}).parentElement).toHaveAttribute(
+            'data-claims-create-intent',
+            'true'
+        );
+    });
+
+    it('lets the empty state create dialog claim the create data table command', () => {
+        hoisted.dataTablesState = {...hoisted.dataTablesState, filteredTables: [], tables: []};
+
+        renderPage();
+
+        expect(screen.getByRole('button', {name: 'Create Table'}).parentElement).toHaveAttribute(
+            'data-claims-create-intent',
+            'true'
+        );
     });
 
     it('lists the tables by name with their columns counted', () => {

@@ -14,7 +14,7 @@ vi.mock('@/shared/middleware/graphqlFetcher', () => ({
 
 const context: CommandContextI = {
     edition: EditionType.EE,
-    isFeatureEnabled: () => true,
+    isFeatureEnabled: (featureFlag) => featureFlag === 'ff-1023',
     knowledgeBaseEnabled: true,
     pathname: '/automation/projects',
     platformMode: PlatformType.AUTOMATION,
@@ -114,6 +114,20 @@ describe('resourceCommandSource', () => {
             {limit: RESOURCE_RESULT_LIMIT, query: 'my', types: [SearchAssetType.Workflow]},
             {signal: abortController.signal}
         );
+    });
+
+    it('opens the redesigned page of a result when the redesigned lists are on', async () => {
+        fetcherMock.mockReturnValue(async () => ({
+            automationSearch: [{id: '13', name: 'Slack account', type: SearchAssetType.Connection}],
+        }));
+
+        const openConnection = resourceCommandSource
+            .getCommands({...context, isFeatureEnabled: () => true})
+            .find((command) => command.id === 'resource.open.CONNECTION')!;
+
+        const [resultCommand] = await openConnection.children!.resolve('', new AbortController().signal);
+
+        expect(resultCommand.actions).toEqual([{to: '/automation/connections2', type: 'navigate'}]);
     });
 
     it('maps a result to a command, preferring the label and showing the description', async () => {

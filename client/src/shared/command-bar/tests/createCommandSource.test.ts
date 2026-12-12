@@ -7,7 +7,7 @@ import {describe, expect, it} from 'vitest';
 
 const context: CommandContextI = {
     edition: EditionType.EE,
-    isFeatureEnabled: () => true,
+    isFeatureEnabled: () => false,
     knowledgeBaseEnabled: true,
     pathname: '/automation/datatables',
     platformMode: PlatformType.AUTOMATION,
@@ -32,6 +32,19 @@ describe('createCommandSource', () => {
             ]);
         }
     );
+
+    it.each([
+        {id: 'create.project', to: '/automation/projects2'},
+        {id: 'create.connection', to: '/automation/connections2'},
+        {id: 'create.dataTable', to: '/automation/datatables2'},
+        {id: 'create.knowledgeBase', to: '/automation/knowledge-bases2'},
+    ])('navigates $id to $to when the redesigned lists are on', ({id, to}) => {
+        const command = createCommandSource
+            .getCommands({...context, isFeatureEnabled: (featureFlag) => featureFlag === 'ff-7980'})
+            .find((candidate) => candidate.id === id)!;
+
+        expect(command.actions![0]).toEqual({to, type: 'navigate'});
+    });
 
     it('exposes a create command for each supported resource', () => {
         expect(createCommandSource.getCommands(context).map((command) => command.id)).toEqual(
