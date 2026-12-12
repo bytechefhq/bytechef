@@ -1,7 +1,11 @@
 import WorkflowNodeDropdownMenu from '@/pages/platform/workflow-editor/components/WorkflowNodeDropdownMenu';
+import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
+import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
+import {GRAPH_TRANSITION_EDGE_TYPE} from '@/shared/constants';
 import {NodeDataType} from '@/shared/types';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {type Edge} from '@xyflow/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
@@ -25,12 +29,26 @@ const actionNode = {
 
 const triggerNode = {...actionNode, trigger: true} as NodeDataType;
 
+const toolNode = {...actionNode, clusterElementType: 'tools'} as NodeDataType;
+
 const copiedNode = {
     componentName: 'slack',
     label: 'Slack',
     name: 'slack_1',
     workflowNodeName: 'slack_1',
 } as NodeDataType;
+
+const selectedTransitionEdge: Edge = {
+    data: {graphId: 'graph_1', index: 0, to: 'task_2'},
+    id: 'graph_1-transition-0',
+    selected: true,
+    source: 'task_1',
+    target: 'task_2',
+    type: GRAPH_TRANSITION_EDGE_TYPE,
+};
+
+const openNodePanel = (currentNode: NodeDataType) =>
+    useWorkflowNodeDetailsPanelStore.setState({currentNode, workflowNodeDetailsPanelOpen: true});
 
 const renderWorkflowNodeDropdownMenu = (
     props: Partial<Parameters<typeof WorkflowNodeDropdownMenu>[0]> = {},
@@ -68,7 +86,13 @@ const openMenu = async () => {
 beforeEach(() => {
     windowResizeObserver();
 
-    useWorkflowEditorStore.setState({copiedNode: undefined, nodeShortcutsEnabled: false});
+    useWorkflowDataStore.setState({edges: [], isBorrowedByReadOnlyCanvas: false});
+    useWorkflowEditorStore.setState({
+        clusterElementsCanvasOpen: false,
+        copiedNode: undefined,
+        nodeShortcutsEnabled: false,
+    });
+    useWorkflowNodeDetailsPanelStore.getState().reset();
 });
 
 afterEach(() => {
@@ -177,8 +201,10 @@ describe('WorkflowNodeDropdownMenu', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 
-    it('should show the key of each action that has one while node shortcuts work', async () => {
+    it('should show the key of each action that has one on the node with the open panel', async () => {
         useWorkflowEditorStore.setState({copiedNode, nodeShortcutsEnabled: true});
+
+        openNodePanel(actionNode);
 
         renderWorkflowNodeDropdownMenu({canPaste: true, onToggleDisabled: vi.fn(), showDisableAction: true});
 
@@ -204,6 +230,8 @@ describe('WorkflowNodeDropdownMenu', () => {
     it('should keep the key of Paste After outside the part that a long node name shortens', async () => {
         useWorkflowEditorStore.setState({copiedNode, nodeShortcutsEnabled: true});
 
+        openNodePanel(actionNode);
+
         renderWorkflowNodeDropdownMenu({canPaste: true});
 
         await openMenu();
@@ -214,15 +242,54 @@ describe('WorkflowNodeDropdownMenu', () => {
         expect(shortcut.parentElement).toBe(screen.getByRole('menuitem', {name: /Paste After/}));
     });
 
-    it('should show no keys for a cluster element, where they do not work', async () => {
+    it.each<[string, () => void]>([
+        ['another node has the open panel', () => openNodePanel(copiedNode)],
+        ['no panel is open', () => useWorkflowNodeDetailsPanelStore.setState({workflowNodeDetailsPanelOpen: false})],
+        [
+            'the agent panel is open',
+            () => useWorkflowNodeDetailsPanelStore.setState({aiAgentNodeDetailsPanelOpen: true}),
+        ],
+        ['the cluster canvas is open', () => useWorkflowEditorStore.setState({clusterElementsCanvasOpen: true})],
+        [
+            'a read-only sheet covers the editor',
+            () => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: true}),
+        ],
+        ['a transition is selected', () => useWorkflowDataStore.setState({edges: [selectedTransitionEdge]})],
+        ['the editor registers no commands', () => useWorkflowEditorStore.setState({nodeShortcutsEnabled: false})],
+    ])('should show no keys while %s', async (_reason, deactivateNodeCommands) => {
         useWorkflowEditorStore.setState({nodeShortcutsEnabled: true});
 
-        renderWorkflowNodeDropdownMenu({}, {...actionNode, clusterElementType: 'tools'});
+        openNodePanel(actionNode);
+        deactivateNodeCommands();
+
+        renderWorkflowNodeDropdownMenu();
 
         await openMenu();
 
         expect(screen.getByRole('menuitem', {name: 'Delete'})).toHaveTextContent(/^Delete$/);
         expect(screen.getByRole('menuitem', {name: 'Copy'})).toHaveTextContent(/^Copy$/);
+    });
+
+    it('should show only the Delete key on an inline tool with the open panel', async () => {
+        useWorkflowEditorStore.setState({copiedNode, nodeShortcutsEnabled: true});
+
+        openNodePanel(toolNode);
+
+        renderWorkflowNodeDropdownMenu({canPaste: true, onToggleDisabled: vi.fn(), showDisableAction: true}, toolNode);
+
+        await openMenu();
+
+        expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([
+            'Cut',
+            'Replace',
+            'Copy',
+            'Paste AfterSlack (slack_1)',
+            'Rename',
+            'Disable',
+            'Reset position',
+            'Info',
+            'DeleteDelete',
+        ]);
     });
 
     it('should not offer Delete when deleting is not allowed', async () => {

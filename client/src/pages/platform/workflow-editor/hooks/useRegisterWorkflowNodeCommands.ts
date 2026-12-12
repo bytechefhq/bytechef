@@ -1,3 +1,4 @@
+import {useNodeCommandsActive} from '@/pages/platform/workflow-editor/hooks/useNodeCommandsActive';
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
@@ -74,31 +75,23 @@ function copyNode(nodeData: NodeDataType): void {
 export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
     const dependenciesRef = useRef<NodeActionDependenciesI | undefined>(undefined);
 
-    const {aiAgentNodeDetailsPanelOpen, workflowNodeDetailsPanelOpen, workflowNodeName} =
-        useWorkflowNodeDetailsPanelStore(
-            useShallow((state) => ({
-                aiAgentNodeDetailsPanelOpen: state.aiAgentNodeDetailsPanelOpen,
-                workflowNodeDetailsPanelOpen: state.workflowNodeDetailsPanelOpen,
-                workflowNodeName: state.currentNode?.workflowNodeName,
-            }))
-        );
-    const {clusterElementsCanvasOpen, copiedNode, copiedWorkflowId, setNodeShortcutsEnabled} = useWorkflowEditorStore(
+    const workflowNodeName = useWorkflowNodeDetailsPanelStore((state) => state.currentNode?.workflowNodeName);
+    const {copiedNode, copiedWorkflowId, setNodeShortcutsEnabled} = useWorkflowEditorStore(
         useShallow((state) => ({
-            clusterElementsCanvasOpen: state.clusterElementsCanvasOpen,
             copiedNode: state.copiedNode,
             copiedWorkflowId: state.copiedWorkflowId,
             setNodeShortcutsEnabled: state.setNodeShortcutsEnabled,
         }))
     );
-    const {isBorrowedByReadOnlyCanvas, nodeData, workflow} = useWorkflowDataStore(
+    const {nodeData, workflow} = useWorkflowDataStore(
         useShallow((state) => ({
-            isBorrowedByReadOnlyCanvas: state.isBorrowedByReadOnlyCanvas,
             nodeData: state.nodes.find((node) => node.id === workflowNodeName)?.data as NodeDataType | undefined,
             workflow: state.workflow,
         }))
     );
 
     const ff_2396 = useFeatureFlagsStore()('ff-2396');
+    const nodeCommandsActive = useNodeCommandsActive(workflowNodeName);
     const {cancelWorkflowQueries, invalidateWorkflowQueries, updateWorkflowMutation} = useWorkflowEditor();
     const queryClient = useQueryClient();
 
@@ -119,14 +112,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
     const nodeShortcutsActive = enabled && ff_2396;
 
     const commands = useMemo<CommandType[]>(() => {
-        if (
-            !enabled ||
-            !workflowNodeDetailsPanelOpen ||
-            aiAgentNodeDetailsPanelOpen ||
-            clusterElementsCanvasOpen ||
-            isBorrowedByReadOnlyCanvas ||
-            !workflowNodeName
-        ) {
+        if (!enabled || !nodeCommandsActive || !workflowNodeName) {
             return [];
         }
 
@@ -255,19 +241,16 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
 
         return nodeCommands;
     }, [
-        aiAgentNodeDetailsPanelOpen,
         canCopy,
         canCut,
         canDelete,
         canPaste,
         canToggleDisabled,
-        clusterElementsCanvasOpen,
         copiedNodeLabel,
         disabled,
         enabled,
-        isBorrowedByReadOnlyCanvas,
+        nodeCommandsActive,
         nodeLabel,
-        workflowNodeDetailsPanelOpen,
         workflowNodeName,
     ]);
 
