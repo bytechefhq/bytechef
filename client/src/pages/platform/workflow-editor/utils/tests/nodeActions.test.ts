@@ -226,6 +226,19 @@ describe('pasteNodeAfter', () => {
         });
     });
 
+    it('pastes after the each of a task even when the each is not on the canvas', () => {
+        useWorkflowDataStore.setState({nodes: []});
+
+        pasteNodeAfter({...TASK_DATA, eachData: {eachId: 'each_1', index: 0}}, dependencies);
+
+        expect(pasteNode).toHaveBeenCalledExactlyOnceWith({
+            cancelWorkflowQueries: dependencies.cancelWorkflowQueries,
+            sourceNodeName: 'each_1',
+            taskDispatcherContext: undefined,
+            updateWorkflowMutation: dependencies.updateWorkflowMutation,
+        });
+    });
+
     it('passes no dispatcher context when pasting after a task dispatcher', () => {
         const loopData: NodeDataType = {
             componentName: 'loop',
