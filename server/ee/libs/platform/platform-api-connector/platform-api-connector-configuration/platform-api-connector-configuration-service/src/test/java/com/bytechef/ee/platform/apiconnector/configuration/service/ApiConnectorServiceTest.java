@@ -47,6 +47,24 @@ class ApiConnectorServiceTest {
         assertThat(updatedApiConnector.getTitle()).isEqualTo("new title");
     }
 
+    @Test
+    void testUpdateKeepsTheCallersVersionSoAConcurrentChangeIsDetected() {
+        ApiConnector persistedApiConnector = createApiConnector("old");
+
+        persistedApiConnector.setVersion(4);
+
+        when(apiConnectorRepository.findById(1L)).thenReturn(Optional.of(persistedApiConnector));
+        when(apiConnectorRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ApiConnector apiConnector = createApiConnector("new");
+
+        apiConnector.setVersion(3);
+
+        ApiConnector updatedApiConnector = apiConnectorService.update(apiConnector);
+
+        assertThat(updatedApiConnector.getVersion()).isEqualTo(3);
+    }
+
     private static ApiConnector createApiConnector(String name) {
         ApiConnector apiConnector = new ApiConnector();
 

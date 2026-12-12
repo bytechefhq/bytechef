@@ -21,7 +21,15 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ApiConnectorFacade {
 
+    boolean cancelGenerationJob(String jobId);
+
+    ApiConnector createApiConnector(ApiConnector apiConnector);
+
     ApiConnector createApiConnector(String componentName, @Nullable String icon, String specification);
+
+    void deleteApiConnector(long id);
+
+    ApiConnector enableApiConnector(long id, boolean enable);
 
     Optional<ApiConnectorGenerationJob> fetchGenerationJob(String jobId);
 
@@ -35,6 +43,8 @@ public interface ApiConnectorFacade {
 
     ApiConnectorGenerationJob startGenerateFromDocumentationPreview(
         String documentationUrl, @Nullable String userPrompt);
+
+    ApiConnector updateApiConnector(ApiConnector apiConnector);
 
     ApiConnector updateApiConnector(
         long id, @Nullable String componentName, @Nullable String icon, String specification,

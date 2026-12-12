@@ -85,19 +85,19 @@ public class ApiConnectorGraphQlController {
         apiConnector.setIcon(input.icon());
         apiConnector.setConnectorVersion(input.connectorVersion());
 
-        return apiConnectorService.create(apiConnector);
+        return apiConnectorFacade.createApiConnector(apiConnector);
     }
 
     @MutationMapping
     public boolean deleteApiConnector(@Argument long id) {
-        apiConnectorService.delete(id);
+        apiConnectorFacade.deleteApiConnector(id);
 
         return true;
     }
 
     @MutationMapping
     public boolean enableApiConnector(@Argument long id, @Argument boolean enable) {
-        apiConnectorService.enableApiConnector(id, enable);
+        apiConnectorFacade.enableApiConnector(id, enable);
 
         return true;
     }
@@ -127,7 +127,7 @@ public class ApiConnectorGraphQlController {
                 .intValue());
         }
 
-        return apiConnectorService.update(apiConnector);
+        return apiConnectorFacade.updateApiConnector(apiConnector);
     }
 
     @MutationMapping
@@ -161,7 +161,7 @@ public class ApiConnectorGraphQlController {
 
     @MutationMapping
     public boolean cancelGenerationJob(@Argument String jobId) {
-        return apiConnectorGenerationJobService.requestCancellation(jobId);
+        return apiConnectorFacade.cancelGenerationJob(jobId);
     }
 
     private GenerationJobStatusRecord toGenerationJobStatusRecord(ApiConnectorGenerationJob job) {

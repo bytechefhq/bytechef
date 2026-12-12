@@ -27,6 +27,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -37,11 +38,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authorization.method.AuthorizationManagerBeforeMethodInterceptor;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -171,6 +175,60 @@ class ApiConnectorFacadeTest {
     }
 
     @Test
+    void testCreateApiConnectorRemovesTheStoredFilesWhenTheSaveFails() {
+        when(apiConnectorService.create(any())).thenThrow(new IllegalStateException("duplicate name"));
+
+        assertThatThrownBy(() -> apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION))
+            .isInstanceOf(IllegalStateException.class);
+
+        verify(apiConnectorFileStorage).deleteApiConnectorDefinition(newDefinition);
+        verify(apiConnectorFileStorage).deleteApiConnectorSpecification(newSpecification);
+    }
+
+    @Test
+    void testDeleteApiConnectorDeletesTheConnectorAndItsFiles() {
+        when(apiConnectorService.getApiConnector(1L)).thenReturn(createApiConnector(1L));
+
+        apiConnectorFacade.deleteApiConnector(1L);
+
+        verify(apiConnectorService).delete(1L);
+        verify(apiConnectorFileStorage).deleteApiConnectorDefinition(oldDefinition);
+        verify(apiConnectorFileStorage).deleteApiConnectorSpecification(oldSpecification);
+    }
+
+    @Test
+    void testFileCleanupWaitsForTheTransactionOutcome() {
+        ApiConnector apiConnector = createApiConnector(1L);
+
+        when(apiConnectorService.getApiConnector(1L)).thenReturn(apiConnector);
+        when(apiConnectorService.fetchApiConnector("pet.store", 1)).thenReturn(Optional.of(apiConnector));
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            apiConnectorFacade.updateApiConnector(1L, null, null, SPECIFICATION, 3);
+
+            verify(apiConnectorFileStorage, never()).deleteApiConnectorDefinition(any());
+
+            List<TransactionSynchronization> transactionSynchronizations =
+                TransactionSynchronizationManager.getSynchronizations();
+
+            assertThat(transactionSynchronizations).hasSize(1);
+
+            TransactionSynchronization transactionSynchronization = transactionSynchronizations.getFirst();
+
+            transactionSynchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(apiConnectorFileStorage).deleteApiConnectorDefinition(newDefinition);
+        verify(apiConnectorFileStorage).deleteApiConnectorSpecification(newSpecification);
+        verify(apiConnectorFileStorage, never()).deleteApiConnectorDefinition(oldDefinition);
+        verify(apiConnectorFileStorage, never()).deleteApiConnectorSpecification(oldSpecification);
+    }
+
+    @Test
     void testImportOpenApiSpecificationReplacesAnExistingConnector() {
         ApiConnector apiConnector = createApiConnector(1L);
 
@@ -240,6 +298,63 @@ class ApiConnectorFacadeTest {
     }
 
     @Test
+    void testUpdateApiConnectorReportsAConcurrentChangeAndRemovesTheNewFiles() {
+        ApiConnector apiConnector = createApiConnector(1L);
+
+        when(apiConnectorService.getApiConnector(1L)).thenReturn(apiConnector);
+        when(apiConnectorService.fetchApiConnector("pet.store", 1)).thenReturn(Optional.of(apiConnector));
+        when(apiConnectorService.update(any())).thenThrow(new OptimisticLockingFailureException("stale"));
+
+        assertThatThrownBy(() -> apiConnectorFacade.updateApiConnector(1L, null, null, SPECIFICATION, 3))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("modified by someone else");
+
+        verify(apiConnectorFileStorage).deleteApiConnectorDefinition(newDefinition);
+        verify(apiConnectorFileStorage).deleteApiConnectorSpecification(newSpecification);
+        verify(apiConnectorFileStorage, never()).deleteApiConnectorDefinition(oldDefinition);
+        verify(apiConnectorFileStorage, never()).deleteApiConnectorSpecification(oldSpecification);
+    }
+
+    @Test
+    void testUpdateApiConnectorDetailsKeepsTheFilesWhenTheNameIsUnchanged() {
+        when(apiConnectorService.getApiConnector(1L)).thenReturn(createApiConnector(1L));
+
+        ApiConnector apiConnector = createApiConnector(1L);
+
+        apiConnector.setTitle("Pets");
+        apiConnector.setVersion(2);
+
+        ApiConnector updatedApiConnector = apiConnectorFacade.updateApiConnector(apiConnector);
+
+        assertThat(updatedApiConnector.getTitle()).isEqualTo("Pets");
+        assertThat(updatedApiConnector.getVersion()).isEqualTo(2);
+        assertThat(updatedApiConnector.getDefinition()).isEqualTo(oldDefinition);
+
+        verify(apiConnectorFileStorage, never()).storeApiConnectorDefinition(anyString(), anyString());
+        verify(apiConnectorFileStorage, never()).deleteApiConnectorDefinition(any());
+    }
+
+    @Test
+    void testUpdateApiConnectorDetailsRegeneratesTheDefinitionOnRename() {
+        when(apiConnectorService.getApiConnector(1L)).thenReturn(createApiConnector(1L));
+        when(apiConnectorFileStorage.readApiConnectorSpecification(oldSpecification)).thenReturn(SPECIFICATION);
+
+        ApiConnector apiConnector = createApiConnector(1L);
+
+        apiConnector.setName("pet-shop");
+        apiConnector.setTitle("Pet Shop");
+
+        ApiConnector updatedApiConnector = apiConnectorFacade.updateApiConnector(apiConnector);
+
+        assertThat(updatedApiConnector.getName()).isEqualTo("pet.shop");
+        assertThat(updatedApiConnector.getTitle()).isEqualTo("Pet Shop");
+        assertThat(updatedApiConnector.getDefinition()).isEqualTo(newDefinition);
+
+        verify(apiConnectorFileStorage).deleteApiConnectorDefinition(oldDefinition);
+        verify(apiConnectorFileStorage).deleteApiConnectorSpecification(oldSpecification);
+    }
+
+    @Test
     void testUpdateApiConnectorRejectsAnInvalidSpecification() {
         ApiConnector apiConnector = createApiConnector(1L);
 
@@ -267,8 +382,20 @@ class ApiConnectorFacadeTest {
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> apiConnectorFacade.updateApiConnector(1L, null, null, SPECIFICATION, null))
             .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> apiConnectorFacade.updateApiConnector(createApiConnector(1L)))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> apiConnectorFacade.createApiConnector(createApiConnector(1L)))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> apiConnectorFacade.deleteApiConnector(1L))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> apiConnectorFacade.enableApiConnector(1L, true))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> apiConnectorFacade.cancelGenerationJob("job-1"))
+            .isInstanceOf(AccessDeniedException.class);
 
-        verifyNoInteractions(apiConnectorService, apiConnectorGenerationJobFacade, apiConnectorAiService);
+        verifyNoInteractions(
+            apiConnectorService, apiConnectorGenerationJobFacade, apiConnectorGenerationJobService,
+            apiConnectorAiService);
     }
 
     private static void authenticate(String authority) {

@@ -120,6 +120,7 @@ class AuditDataContractTest {
         Map.entry("AiHubChatFacadeImpl.updateChat", CHAT_METADATA),
         Map.entry("ApiCollectionPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ApiCollectionPromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("ApiConnectorFacadeImpl.cancelGenerationJob", SUGGESTION),
         Map.entry("ApiConnectorFacadeImpl.startGenerateFromDocumentationPreview", SUGGESTION),
         Map.entry("AutomationConfigurationPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("AutomationConfigurationPromotionContributor.promote", RECORDED_BY_CALLER),

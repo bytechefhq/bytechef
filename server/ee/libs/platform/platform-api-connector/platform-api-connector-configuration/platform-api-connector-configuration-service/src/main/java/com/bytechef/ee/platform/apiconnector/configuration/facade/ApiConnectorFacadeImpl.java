@@ -46,14 +46,19 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -93,6 +98,28 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     }
 
     @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public boolean cancelGenerationJob(String jobId) {
+        return apiConnectorGenerationJobService.requestCancellation(jobId);
+    }
+
+    @Override
+    @Audited(event = ApiConnectorAuditEvents.API_CONNECTOR_CREATED, data = {
+        @AuditData(key = "apiConnectorId", value = "#result?.id"),
+        @AuditData(key = "name", value = "#result?.name")
+    })
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public ApiConnector createApiConnector(ApiConnector apiConnector) {
+        String componentName = convertComponentName(apiConnector.getName());
+
+        validateComponentNameAvailable(null, componentName);
+
+        apiConnector.setName(componentName);
+
+        return apiConnectorService.create(apiConnector);
+    }
+
+    @Override
     @Audited(event = ApiConnectorAuditEvents.API_CONNECTOR_CREATED, data = {
         @AuditData(key = "apiConnectorId", value = "#result?.id"),
         @AuditData(key = "name", value = "#result?.name")
@@ -107,7 +134,41 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
         applySpecification(apiConnector, componentName, icon, specification);
 
-        return apiConnectorService.create(apiConnector);
+        return saveApiConnector(apiConnector, null, null, apiConnectorService::create);
+    }
+
+    @Override
+    @Audited(
+        event = ApiConnectorAuditEvents.API_CONNECTOR_DELETED,
+        data = @AuditData(key = "apiConnectorId", value = "#id"))
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public void deleteApiConnector(long id) {
+        ApiConnector apiConnector = apiConnectorService.getApiConnector(id);
+
+        FileEntry definition = apiConnector.getDefinition();
+        FileEntry specification = apiConnector.getSpecification();
+
+        executeWithFileCleanup(
+            () -> {
+                apiConnectorService.delete(id);
+
+                return apiConnector;
+            },
+            () -> {
+                deleteFileEntry(definition, null, apiConnectorFileStorage::deleteApiConnectorDefinition);
+                deleteFileEntry(specification, null, apiConnectorFileStorage::deleteApiConnectorSpecification);
+            },
+            () -> {});
+    }
+
+    @Override
+    @Audited(event = ApiConnectorAuditEvents.API_CONNECTOR_ENABLED_UPDATED, data = {
+        @AuditData(key = "apiConnectorId", value = "#id"),
+        @AuditData(key = "enabled", value = "#enable")
+    })
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public ApiConnector enableApiConnector(long id, boolean enable) {
+        return apiConnectorService.enableApiConnector(id, enable);
     }
 
     @Override
@@ -156,7 +217,7 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
         applySpecification(apiConnector, componentName, null, specification);
 
-        return apiConnectorService.create(apiConnector);
+        return saveApiConnector(apiConnector, null, null, apiConnectorService::create);
     }
 
     @Override
@@ -179,6 +240,37 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
     @Override
     @Audited(event = ApiConnectorAuditEvents.API_CONNECTOR_UPDATED, data = {
+        @AuditData(key = "apiConnectorId", value = "#apiConnector.id"),
+        @AuditData(key = "name", value = "#result?.name")
+    })
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public ApiConnector updateApiConnector(ApiConnector apiConnector) {
+        ApiConnector curApiConnector = apiConnectorService.getApiConnector(
+            Objects.requireNonNull(apiConnector.getId(), "id"));
+
+        FileEntry oldDefinition = curApiConnector.getDefinition();
+        FileEntry oldSpecification = curApiConnector.getSpecification();
+
+        String componentName = convertComponentName(apiConnector.getName());
+
+        if (!componentName.equals(curApiConnector.getName())) {
+            validateComponentNameAvailable(curApiConnector.getId(), componentName);
+
+            applySpecification(
+                curApiConnector, componentName, null,
+                apiConnectorFileStorage.readApiConnectorSpecification(oldSpecification));
+        }
+
+        curApiConnector.setDescription(apiConnector.getDescription());
+        curApiConnector.setIcon(apiConnector.getIcon());
+        curApiConnector.setTitle(apiConnector.getTitle());
+        curApiConnector.setVersion(apiConnector.getVersion());
+
+        return saveApiConnector(curApiConnector, oldDefinition, oldSpecification, apiConnectorService::update);
+    }
+
+    @Override
+    @Audited(event = ApiConnectorAuditEvents.API_CONNECTOR_UPDATED, data = {
         @AuditData(key = "apiConnectorId", value = "#id"),
         @AuditData(key = "name", value = "#result?.name")
     })
@@ -189,9 +281,7 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
         ApiConnector apiConnector = apiConnectorService.getApiConnector(id);
 
         if (version != null && apiConnector.getVersion() != version) {
-            throw new ConfigurationException(
-                "The API connector was modified by someone else; reload it and reapply the changes",
-                ApiConnectorErrorType.API_CONNECTOR_VERSION_CONFLICT);
+            throw createVersionConflictException();
         }
 
         String componentName = name == null ? apiConnector.getName() : convertComponentName(name);
@@ -254,18 +344,51 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
             ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
     }
 
-    private void deleteReplacedFileEntry(
-        @Nullable FileEntry oldFileEntry, FileEntry newFileEntry, Consumer<FileEntry> deleteConsumer) {
+    private static ConfigurationException createVersionConflictException() {
+        return new ConfigurationException(
+            "The API connector was modified by someone else; reload it and reapply the changes",
+            ApiConnectorErrorType.API_CONNECTOR_VERSION_CONFLICT);
+    }
 
-        if (oldFileEntry == null || Objects.equals(oldFileEntry.getUrl(), newFileEntry.getUrl())) {
+    private void deleteFileEntry(
+        @Nullable FileEntry fileEntry, @Nullable FileEntry keptFileEntry, Consumer<FileEntry> deleteConsumer) {
+
+        if (fileEntry == null ||
+            (keptFileEntry != null && Objects.equals(fileEntry.getUrl(), keptFileEntry.getUrl()))) {
+
             return;
         }
 
         try {
-            deleteConsumer.accept(oldFileEntry);
+            deleteConsumer.accept(fileEntry);
         } catch (RuntimeException exception) {
-            log.warn("Failed to delete API connector file {}", oldFileEntry.getName(), exception);
+            log.warn("Failed to delete API connector file {}", fileEntry.getName(), exception);
         }
+    }
+
+    private static <T> T executeWithFileCleanup(
+        Supplier<T> operation, Runnable commitCleanup, Runnable rollbackCleanup) {
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new FileCleanupSynchronization(commitCleanup, rollbackCleanup));
+
+            return operation.get();
+        }
+
+        T result;
+
+        try {
+            result = operation.get();
+        } catch (RuntimeException exception) {
+            rollbackCleanup.run();
+
+            throw exception;
+        }
+
+        commitCleanup.run();
+
+        return result;
     }
 
     private static String generateDefinition(String name, String title, Path openApiSpecificationPath)
@@ -289,15 +412,34 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
         applySpecification(apiConnector, name, icon, specification);
 
-        ApiConnector updatedApiConnector = apiConnectorService.update(apiConnector);
+        return saveApiConnector(apiConnector, oldDefinition, oldSpecification, apiConnectorService::update);
+    }
 
-        deleteReplacedFileEntry(
-            oldDefinition, updatedApiConnector.getDefinition(), apiConnectorFileStorage::deleteApiConnectorDefinition);
-        deleteReplacedFileEntry(
-            oldSpecification, updatedApiConnector.getSpecification(),
-            apiConnectorFileStorage::deleteApiConnectorSpecification);
+    private ApiConnector saveApiConnector(
+        ApiConnector apiConnector, @Nullable FileEntry oldDefinition, @Nullable FileEntry oldSpecification,
+        Function<ApiConnector, ApiConnector> saveFunction) {
 
-        return updatedApiConnector;
+        FileEntry newDefinition = apiConnector.getDefinition();
+        FileEntry newSpecification = apiConnector.getSpecification();
+
+        return executeWithFileCleanup(
+            () -> {
+                try {
+                    return saveFunction.apply(apiConnector);
+                } catch (OptimisticLockingFailureException exception) {
+                    throw createVersionConflictException();
+                }
+            },
+            () -> {
+                deleteFileEntry(oldDefinition, newDefinition, apiConnectorFileStorage::deleteApiConnectorDefinition);
+                deleteFileEntry(
+                    oldSpecification, newSpecification, apiConnectorFileStorage::deleteApiConnectorSpecification);
+            },
+            () -> {
+                deleteFileEntry(newDefinition, oldDefinition, apiConnectorFileStorage::deleteApiConnectorDefinition);
+                deleteFileEntry(
+                    newSpecification, oldSpecification, apiConnectorFileStorage::deleteApiConnectorSpecification);
+            });
     }
 
     private static void validateComponentName(String componentName) {
@@ -485,5 +627,18 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
         }
 
         return openAPI;
+    }
+
+    private record FileCleanupSynchronization(Runnable commitCleanup, Runnable rollbackCleanup)
+        implements TransactionSynchronization {
+
+        @Override
+        public void afterCompletion(int status) {
+            if (status == STATUS_COMMITTED) {
+                commitCleanup.run();
+            } else if (status == STATUS_ROLLED_BACK) {
+                rollbackCleanup.run();
+            }
+        }
     }
 }
