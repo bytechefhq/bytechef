@@ -37,7 +37,13 @@ import {getNodeLabel} from '../utils/getNodeLabel';
 import {getTask} from '../utils/getTask';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
 import {GRAPH_MEMBER_BOX_WIDTH, GRAPH_MEMBER_NOMINAL_SIZE} from '../utils/graph/graphFrameGeometry';
-import {copyNodeToClipboard, deleteWorkflowNode, getNodeActionAvailability, pasteNodeAfter} from '../utils/nodeActions';
+import {
+    copyNodeToClipboard,
+    deleteWorkflowNode,
+    getNodeActionAvailability,
+    pasteNodeAfter,
+    requestNodeDelete,
+} from '../utils/nodeActions';
 import removeWorkflowNodePosition from '../utils/removeWorkflowNodePosition';
 import saveWorkflowDefinition from '../utils/saveWorkflowDefinition';
 import {toggleNodeDisabled} from '../utils/toggleNodeDisabled';
@@ -173,10 +179,7 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
         [cancelWorkflowQueries, invalidateWorkflowQueries, queryClient, updateWorkflowMutation]
     );
 
-    const handleDelete = useCallback(
-        () => deleteWorkflowNode(data, nodeActionDependencies),
-        [data, nodeActionDependencies]
-    );
+    const handleDelete = useCallback(() => requestNodeDelete(data, data.label), [data]);
 
     const handleRemoveNodePosition = useCallback(
         (nodeName: string) => {
@@ -201,8 +204,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const handleCutNode = useCallback(() => {
         setTimeout(saveNodeToClipboard, 200);
-        handleDelete();
-    }, [handleDelete, saveNodeToClipboard]);
+        deleteWorkflowNode(data, nodeActionDependencies);
+    }, [data, nodeActionDependencies, saveNodeToClipboard]);
 
     const handleToggleDisabledClick = useCallback(() => {
         toggleNodeDisabled({

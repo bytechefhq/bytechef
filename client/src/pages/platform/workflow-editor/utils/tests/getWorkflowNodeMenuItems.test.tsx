@@ -1,5 +1,5 @@
 import {NodeDataType} from '@/shared/types';
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {getWorkflowNodeMenuItems} from '../getWorkflowNodeMenuItems';
 
@@ -10,7 +10,13 @@ const getTriggerMenuItems = (
         disabled = false,
         onToggleDisabled = vi.fn(),
         showDisableAction = false,
-    }: {disabled?: boolean; onToggleDisabled?: () => void; showDisableAction?: boolean} = {}
+        showShortcuts = false,
+    }: {
+        disabled?: boolean;
+        onToggleDisabled?: () => void;
+        showDisableAction?: boolean;
+        showShortcuts?: boolean;
+    } = {}
 ) =>
     getWorkflowNodeMenuItems({
         canPaste: false,
@@ -29,7 +35,38 @@ const getTriggerMenuItems = (
         showInfoAction: false,
         showRenameAction: true,
         showReplaceAction: true,
+        showShortcuts,
     });
+
+const getTaskMenuShortcuts = (showShortcuts: boolean, disabled = false) => {
+    const menuItems = getWorkflowNodeMenuItems({
+        canPaste: true,
+        copiedNode: {componentName: 'slack', name: 'slack_1', workflowNodeName: 'slack_1'},
+        data: {componentName: 'httpClient', disabled, name: 'httpClient_1', workflowNodeName: 'httpClient_1'},
+        hasSavedPosition: true,
+        onCopy: vi.fn(),
+        onCut: vi.fn(),
+        onDelete: vi.fn(),
+        onInfo: vi.fn(),
+        onPaste: vi.fn(),
+        onRename: vi.fn(),
+        onResetPosition: vi.fn(),
+        onSwitch: vi.fn(),
+        onToggleDisabled: vi.fn(),
+        showCopyAction: true,
+        showCutAction: true,
+        showDeleteAction: true,
+        showDisableAction: true,
+        showInfoAction: true,
+        showRenameAction: true,
+        showReplaceAction: true,
+        showShortcuts,
+    });
+
+    return Object.fromEntries(
+        menuItems.flatMap((menuItem) => (menuItem.type === 'item' ? [[menuItem.key, menuItem.shortcut]] : []))
+    );
+};
 
 describe('getWorkflowNodeMenuItems for a trigger', () => {
     it('offers Delete after a separator when the workflow has another trigger', () => {
@@ -89,5 +126,59 @@ describe('getWorkflowNodeMenuItems for a trigger', () => {
         const menuItemKeys = getTriggerMenuItems(false).map((menuItem) => menuItem.key);
 
         expect(menuItemKeys).not.toContain('toggle-disabled');
+    });
+});
+
+describe('getWorkflowNodeMenuItems shortcuts', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it.each([false, true])('gives the shortcut actions of a task their key (disabled: %s)', (disabled) => {
+        expect(getTaskMenuShortcuts(true, disabled)).toEqual({
+            copy: 'Ctrl+C',
+            cut: 'Ctrl+X',
+            delete: 'Delete',
+            info: undefined,
+            paste: 'Ctrl+V',
+            rename: undefined,
+            replace: undefined,
+            'reset-position': undefined,
+            'toggle-disabled': 'D',
+        });
+    });
+
+    it('writes the keys the Mac way on macOS', () => {
+        vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+
+        expect(getTaskMenuShortcuts(true)).toMatchObject({
+            copy: '⌘ C',
+            cut: '⌘ X',
+            delete: '⌫',
+            paste: '⌘ V',
+            'toggle-disabled': 'D',
+        });
+    });
+
+    it('gives no item a key when shortcuts are not shown', () => {
+        const shortcuts = Object.values(getTaskMenuShortcuts(false));
+
+        expect(shortcuts).toHaveLength(9);
+        expect(shortcuts.every((shortcut) => shortcut === undefined)).toBe(true);
+    });
+
+    it('gives Disable and Delete of a trigger their key', () => {
+        const menuItems = getTriggerMenuItems(true, vi.fn(), {showDisableAction: true, showShortcuts: true});
+
+        const shortcuts = menuItems.flatMap((menuItem) =>
+            menuItem.type === 'item' ? [[menuItem.key, menuItem.shortcut]] : []
+        );
+
+        expect(shortcuts).toEqual([
+            ['replace', undefined],
+            ['rename', undefined],
+            ['toggle-disabled', 'D'],
+            ['delete', 'Delete'],
+        ]);
     });
 });

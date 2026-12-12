@@ -111,6 +111,10 @@ export function pasteNodeAfter(nodeData: NodeDataType, dependencies: NodeActionD
     });
 }
 
+export function requestNodeDelete(nodeData: NodeDataType, label?: string): void {
+    useWorkflowEditorStore.getState().setPendingNodeDelete({label, nodeData});
+}
+
 export function deleteWorkflowNode(nodeData: NodeDataType, dependencies: NodeActionDependenciesI): void {
     const {cancelWorkflowQueries, invalidateWorkflowQueries, queryClient, updateWorkflowMutation} = dependencies;
 

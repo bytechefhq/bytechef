@@ -10,6 +10,11 @@ export interface PendingClusterElementDropI {
     placeholderId: string;
 }
 
+export interface PendingNodeDeleteI {
+    label?: string;
+    nodeData: NodeDataType;
+}
+
 export interface WorkflowTestNodeStateI {
     clusterElement?: boolean;
     durationMillis?: number;
@@ -46,11 +51,17 @@ export interface WorkflowEditorI {
     clusterRootComponentDefinitions: Record<string, ComponentDefinition>;
     setClusterRootComponentDefinition: (clusterRootId: string, definition: ComponentDefinition) => void;
 
+    nodeShortcutsEnabled: boolean;
+    setNodeShortcutsEnabled: (nodeShortcutsEnabled: boolean) => void;
+
     nodesLocked: boolean;
     setNodesLocked: (nodesLocked: boolean) => void;
 
     pendingClusterElementDrop: PendingClusterElementDropI | undefined;
     setPendingClusterElementDrop: (pendingClusterElementDrop: PendingClusterElementDropI | undefined) => void;
+
+    pendingNodeDelete: PendingNodeDeleteI | undefined;
+    setPendingNodeDelete: (pendingNodeDelete: PendingNodeDeleteI | undefined) => void;
 
     nestedClusterRootsComponentDefinitions: Record<string, NestedClusterRootComponentDefinitionType>;
     setNestedClusterRootsComponentDefinitions: (
@@ -184,6 +195,12 @@ const useWorkflowEditorStore = create<WorkflowEditorI>()(
                     },
                 })),
 
+            nodeShortcutsEnabled: false,
+            setNodeShortcutsEnabled: (nodeShortcutsEnabled) =>
+                set(() => ({
+                    nodeShortcutsEnabled,
+                })),
+
             nodesLocked: true,
             setNodesLocked: (nodesLocked) =>
                 set(() => ({
@@ -194,6 +211,12 @@ const useWorkflowEditorStore = create<WorkflowEditorI>()(
             setPendingClusterElementDrop: (pendingClusterElementDrop) =>
                 set(() => ({
                     pendingClusterElementDrop,
+                })),
+
+            pendingNodeDelete: undefined,
+            setPendingNodeDelete: (pendingNodeDelete) =>
+                set(() => ({
+                    pendingNodeDelete,
                 })),
 
             nestedClusterRootsComponentDefinitions: {},

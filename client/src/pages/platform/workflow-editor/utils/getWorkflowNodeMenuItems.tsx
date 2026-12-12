@@ -1,3 +1,5 @@
+import {COMMAND_SHORTCUTS} from '@/shared/command-bar/commandShortcuts';
+import {formatShortcut, isMacPlatform} from '@/shared/command-bar/shortcuts';
 import {NodeDataType} from '@/shared/types';
 import {
     ArrowLeftRightIcon,
@@ -20,6 +22,7 @@ export type WorkflowNodeMenuItemType =
           key: string;
           label: ReactNode;
           onSelect: () => void;
+          shortcut?: string;
           type: 'item';
           variant?: 'default' | 'destructive';
       };
@@ -45,13 +48,28 @@ interface GetWorkflowNodeMenuItemsProps {
     showInfoAction: boolean;
     showRenameAction: boolean;
     showReplaceAction: boolean;
+    showShortcuts: boolean;
+}
+
+type NodeActionShortcutsType = Partial<Record<'copy' | 'cut' | 'delete' | 'paste' | 'toggleDisabled', string>>;
+
+function getNodeActionShortcuts(): NodeActionShortcutsType {
+    const isMac = isMacPlatform();
+
+    return {
+        copy: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.copy'], isMac),
+        cut: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.cut'], isMac),
+        delete: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.delete'], isMac),
+        paste: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.paste'], isMac),
+        toggleDisabled: formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.toggleDisabled'], isMac),
+    };
 }
 
 function getPasteMenuLabel(copiedNode: NodeDataType): ReactNode {
     const copiedNodeLabel = copiedNode.label ?? copiedNode.componentName ?? 'Node';
 
     return (
-        <div className="flex w-full flex-col items-start gap-1">
+        <div className="flex w-full min-w-0 flex-col items-start gap-1">
             <div className="flex w-full items-center gap-2 self-stretch text-content-neutral-primary">
                 <ClipboardPlusIcon className="size-4 shrink-0" />
 
@@ -97,8 +115,10 @@ export function getWorkflowNodeMenuItems({
     showInfoAction,
     showRenameAction,
     showReplaceAction,
+    showShortcuts,
 }: GetWorkflowNodeMenuItemsProps): WorkflowNodeMenuItemType[] {
     const menuItems: WorkflowNodeMenuItemType[] = [];
+    const shortcuts = showShortcuts ? getNodeActionShortcuts() : {};
 
     if (data.trigger) {
         menuItems.push({
@@ -127,6 +147,7 @@ export function getWorkflowNodeMenuItems({
                 key: 'toggle-disabled',
                 label: data.disabled ? 'Enable' : 'Disable',
                 onSelect: onToggleDisabled,
+                shortcut: shortcuts.toggleDisabled,
                 type: 'item',
             });
         }
@@ -149,6 +170,7 @@ export function getWorkflowNodeMenuItems({
                     key: 'delete',
                     label: 'Delete',
                     onSelect: onDelete,
+                    shortcut: shortcuts.delete,
                     type: 'item',
                     variant: 'destructive',
                 }
@@ -164,6 +186,7 @@ export function getWorkflowNodeMenuItems({
             key: 'cut',
             label: 'Cut',
             onSelect: onCut,
+            shortcut: shortcuts.cut,
             type: 'item',
         });
     }
@@ -184,6 +207,7 @@ export function getWorkflowNodeMenuItems({
             key: 'copy',
             label: 'Copy',
             onSelect: onCopy,
+            shortcut: shortcuts.copy,
             type: 'item',
         });
     }
@@ -194,6 +218,7 @@ export function getWorkflowNodeMenuItems({
             key: 'paste',
             label: getPasteMenuLabel(copiedNode),
             onSelect: onPaste,
+            shortcut: shortcuts.paste,
             type: 'item',
         });
     }
@@ -224,6 +249,7 @@ export function getWorkflowNodeMenuItems({
             key: 'toggle-disabled',
             label: data.disabled ? 'Enable' : 'Disable',
             onSelect: onToggleDisabled,
+            shortcut: shortcuts.toggleDisabled,
             type: 'item',
         });
     }
@@ -256,6 +282,7 @@ export function getWorkflowNodeMenuItems({
             key: 'delete',
             label: 'Delete',
             onSelect: onDelete,
+            shortcut: shortcuts.delete,
             type: 'item',
             variant: 'destructive',
         });
