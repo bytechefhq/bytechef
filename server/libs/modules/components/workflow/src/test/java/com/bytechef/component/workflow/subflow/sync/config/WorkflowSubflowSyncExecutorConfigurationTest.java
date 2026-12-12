@@ -35,6 +35,7 @@ import com.bytechef.atlas.coordinator.event.listener.SharedApplicationEventListe
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
+import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolver;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -116,7 +117,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
 
-        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L))
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L, null))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage(AgentSubflowLauncher.tooDeepMessage(MAX_SUBFLOW_DEPTH));
 
@@ -132,7 +133,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
 
-        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L))
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L, null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("resolved");
     }
@@ -144,9 +145,42 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
 
-        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, null))
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, null, null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("resolved");
+    }
+
+    @Test
+    void testTheJobCarriesTheEnvironmentOfTheCaller() {
+        JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
+            "workflow-1", "trigger_1", Map.of("amount", 5), 2, 1L);
+
+        assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("workflow-1");
+        assertThat(jobParametersDTO.getInputs()).isEqualTo(Map.of("trigger_1", Map.of("amount", 5)));
+        assertThat(jobParametersDTO.getMetadata()).isEqualTo(
+            Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, 2, MetadataConstants.ENVIRONMENT_ID, 1L));
+    }
+
+    @Test
+    void testTheJobHasNoEnvironmentWhenTheCallerHasNone() {
+        JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
+            "workflow-1", "trigger_1", Map.of(), 1, null);
+
+        assertThat(jobParametersDTO.getMetadata()).isEqualTo(Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, 1));
+    }
+
+    @Test
+    void testTheStepsOfTheJobGetTheEnvironmentBeforeTheOtherProcessorsRun() {
+        TaskDispatcherPreSendProcessor taskDispatcherPreSendProcessor = mock(TaskDispatcherPreSendProcessor.class);
+
+        List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors =
+            WorkflowSubflowSyncExecutorConfiguration.getTaskDispatcherPreSendProcessors(
+                jobService, List.of(taskDispatcherPreSendProcessor));
+
+        assertThat(taskDispatcherPreSendProcessors).hasSize(2);
+        assertThat(taskDispatcherPreSendProcessors.getFirst())
+            .isInstanceOf(SubflowEnvironmentTaskDispatcherPreSendProcessor.class);
+        assertThat(taskDispatcherPreSendProcessors.getLast()).isSameAs(taskDispatcherPreSendProcessor);
     }
 
     @Test
@@ -162,7 +196,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
 
-        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L))
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L, 2L))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("created under the principal");
 
@@ -175,6 +209,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
         JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
 
         assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("deployed-workflow-id");
+        assertThat(jobParametersDTO.getMetadata()).containsEntry(MetadataConstants.ENVIRONMENT_ID, 2L);
     }
 
     @Test
@@ -186,7 +221,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
 
-        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, 1L))
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, 1L, 2L))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("unlinked");
 

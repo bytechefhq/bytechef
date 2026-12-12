@@ -111,6 +111,16 @@ final class SubflowToolSupport {
         return null;
     }
 
+    static @Nullable Long findCallerEnvironmentId(ClusterElementContext context, String clusterElementName) {
+        ActionContext agentActionContext = resolveAgentActionContext(context, clusterElementName);
+
+        if (agentActionContext instanceof ActionContextAware actionContextAware) {
+            return actionContextAware.getEnvironmentId();
+        }
+
+        return null;
+    }
+
     static @Nullable String findCallerWorkflowId(ClusterElementContext context, String clusterElementName) {
         ActionContext agentActionContext = resolveAgentActionContext(context, clusterElementName);
 
@@ -123,11 +133,11 @@ final class SubflowToolSupport {
 
     static @Nullable Object executeSynchronously(
         SubflowSyncExecutor subflowSyncExecutor, String workflowUuid, Map<String, ?> inputs,
-        boolean editorEnvironment, @Nullable Long callerJobId) {
+        boolean editorEnvironment, @Nullable Long callerJobId, @Nullable Long environmentId) {
 
         try {
             return subflowSyncExecutor.execute(
-                workflowUuid, NEW_WORKFLOW_CALL, inputs, editorEnvironment, callerJobId);
+                workflowUuid, NEW_WORKFLOW_CALL, inputs, editorEnvironment, callerJobId, environmentId);
         } catch (RuntimeException exception) {
             log.warn("Synchronous sub-workflow {} failed", workflowUuid, exception);
 

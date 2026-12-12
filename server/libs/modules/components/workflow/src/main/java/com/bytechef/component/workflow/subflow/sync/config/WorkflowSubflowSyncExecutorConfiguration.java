@@ -82,6 +82,7 @@ import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEvent
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -139,7 +140,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
             getTaskCompletionHandlerFactories(
                 contextService, coordinatorEventPublisher, counterService, evaluator, jobService, taskExecutionService,
                 taskFileStorage),
-            getTaskDispatcherAdapterFactories(evaluator), taskDispatcherPreSendProcessors,
+            getTaskDispatcherAdapterFactories(evaluator),
+            getTaskDispatcherPreSendProcessors(jobService, taskDispatcherPreSendProcessors),
             getTaskDispatcherResolverFactories(
                 childJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
                 jobService, subflowResolver, taskExecutionService, taskFileStorage),
@@ -150,7 +152,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
             @Override
             public @Nullable Object execute(
                 String workflowUuid, String triggerName, Map<String, ?> inputs, boolean editorEnvironment,
-                @Nullable Long callerJobId) {
+                @Nullable Long callerJobId, @Nullable Long environmentId) {
 
                 int depth = getSubflowDepth(jobService, callerJobId) + 1;
 
@@ -159,9 +161,6 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 }
 
                 Subflow subflow = subflowResolver.resolveSubflow(workflowUuid, triggerName, editorEnvironment);
-
-                Map<String, Object> jobInputs = Map.of(subflow.inputsName(), inputs);
-                Map<String, Object> jobMetadata = Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, depth);
 
                 Optional<ChildJobTarget> childJobTargetOptional = fetchChildJobTarget(
                     childJobPrincipalFactory, callerJobId, editorEnvironment, subflow.workflowId());
@@ -174,13 +173,16 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                     PrincipalJobFacade principalJobFacade = principalJobFacadeProvider.getObject();
 
                     job = jobSyncExecutor.execute(
-                        new JobParametersDTO(childJobTarget.workflowId(), jobInputs, jobMetadata),
+                        createJobParameters(
+                            childJobTarget.workflowId(), subflow.inputsName(), inputs, depth, environmentId),
                         jobParametersDTO -> principalJobFacade.createSyncJob(
                             jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION),
                         true, taskExecutionCompleteEvent -> {});
                 } else {
                     job = jobSyncExecutor.execute(
-                        new JobParametersDTO(subflow.workflowId(), jobInputs, jobMetadata), true);
+                        createJobParameters(
+                            subflow.workflowId(), subflow.inputsName(), inputs, depth, environmentId),
+                        true);
                 }
 
                 if (job.getOutputs() == null) {
@@ -205,12 +207,37 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         };
     }
 
+    static JobParametersDTO createJobParameters(
+        String workflowId, String inputsName, Map<String, ?> inputs, int depth, @Nullable Long environmentId) {
+
+        Map<String, Object> metadata = new HashMap<>();
+
+        metadata.put(SubflowRequestConstants.SUBFLOW_DEPTH, depth);
+
+        if (environmentId != null) {
+            metadata.put(MetadataConstants.ENVIRONMENT_ID, environmentId);
+        }
+
+        return new JobParametersDTO(workflowId, Map.of(inputsName, inputs), metadata);
+    }
+
     static SimpleAsyncTaskExecutor createTaskExecutor() {
         SimpleAsyncTaskExecutor taskExecutor = new SimpleAsyncTaskExecutor();
 
         taskExecutor.setTaskDecorator(new TenantTaskDecorator());
 
         return taskExecutor;
+    }
+
+    static List<TaskDispatcherPreSendProcessor> getTaskDispatcherPreSendProcessors(
+        JobService jobService, List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors) {
+
+        List<TaskDispatcherPreSendProcessor> allTaskDispatcherPreSendProcessors = new ArrayList<>();
+
+        allTaskDispatcherPreSendProcessors.add(new SubflowEnvironmentTaskDispatcherPreSendProcessor(jobService));
+        allTaskDispatcherPreSendProcessors.addAll(taskDispatcherPreSendProcessors);
+
+        return allTaskDispatcherPreSendProcessors;
     }
 
     static String suspendingTaskMessage(String taskName, String taskType) {
