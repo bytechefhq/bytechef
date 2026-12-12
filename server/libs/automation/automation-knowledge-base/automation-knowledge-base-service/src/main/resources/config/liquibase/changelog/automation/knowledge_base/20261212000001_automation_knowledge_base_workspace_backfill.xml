@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd"
+                   logicalFilePath="config/liquibase/changelog/automation/knowledge_base/20261212000001_automation_knowledge_base_workspace_backfill.xml">
+
+    <changeSet id="20261212000001-1" author="Ivica Cardic">
+        <sql>
+            UPDATE knowledge_base
+            SET workspace_id = (
+                SELECT MIN(workspace_knowledge_base.workspace_id)
+                FROM workspace_knowledge_base
+                WHERE workspace_knowledge_base.knowledge_base_id = knowledge_base.id
+            )
+            WHERE workspace_id IS NULL
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261212000001-2" author="Ivica Cardic">
+        <addForeignKeyConstraint
+            baseColumnNames="workspace_id"
+            baseTableName="knowledge_base"
+            constraintName="fk_knowledge_base_workspace"
+            referencedColumnNames="id"
+            referencedTableName="workspace"/>
+    </changeSet>
+</databaseChangeLog>

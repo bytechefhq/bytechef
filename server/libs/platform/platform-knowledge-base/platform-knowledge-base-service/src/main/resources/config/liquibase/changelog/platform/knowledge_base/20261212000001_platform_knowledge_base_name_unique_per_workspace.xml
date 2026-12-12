@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd"
+                   logicalFilePath="config/liquibase/changelog/platform/knowledge_base/20261212000001_platform_knowledge_base_name_unique_per_workspace.xml">
+
+    <changeSet id="20261212000001-1" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="knowledge_base" columnName="workspace_id"/>
+            </not>
+        </preConditions>
+
+        <addColumn tableName="knowledge_base">
+            <column name="workspace_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="20261212000001-2" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <uniqueConstraintExists tableName="knowledge_base" constraintName="uk_knowledge_base_name_environment"/>
+        </preConditions>
+
+        <dropUniqueConstraint tableName="knowledge_base" constraintName="uk_knowledge_base_name_environment"/>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261212000001-3" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <uniqueConstraintExists tableName="knowledge_base"
+                                        constraintName="uk_knowledge_base_workspace_name_environment"/>
+            </not>
+        </preConditions>
+
+        <addUniqueConstraint tableName="knowledge_base" columnNames="workspace_id, name, environment"
+                             constraintName="uk_knowledge_base_workspace_name_environment"/>
+    </changeSet>
+</databaseChangeLog>
