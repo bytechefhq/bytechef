@@ -11,10 +11,7 @@ import {FIRST_RUN_JOURNEY, useNewProjectActions} from '@/pages/automation/projec
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
-import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/components/list2/listSort';
-import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
-import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
-import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
+import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
@@ -32,23 +29,18 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
+import CategoryGroupedRows from './components/CategoryGroupedRows';
 import ProjectDeploymentRows from './components/ProjectDeploymentRows';
 import ProjectListSkeleton, {ProjectListColumnHeader} from './components/ProjectListSkeleton';
 import ProjectRow from './components/ProjectRow';
 import {PROJECT_ROW_GRID_CLASS_NAME} from './components/projectRowGrid';
+import {useProjectListControls} from './hooks/useProjectListControls';
 import {
-    DEFAULT_PROJECT_SORT,
-    DEFAULT_PROJECT_SORT_DIRECTIONS,
     EMPTY_PROJECT_STATUS_FILTER_MESSAGES,
-    PROJECT_SORT_KEYS,
-    PROJECT_SORT_KEY_LABELS,
     PROJECT_STATUS_FILTERS,
     PROJECT_STATUS_FILTER_LABELS,
-    type ProjectSortKeyType,
     type ProjectStatusFilterType,
     countProjectsByStatusFilter,
-    getProjectSortDirectionLabel,
-    groupProjectsByCategory,
     matchesProjectSearch,
     matchesProjectStatusFilter,
     sortProjects,
@@ -79,14 +71,11 @@ const Projects2 = () => {
 
     const location = useLocation();
 
-    const [listSearchText, setListSearchText] = useState('');
     const [openProjects, setOpenProjects] = useState<Map<number, OpenProjectI>>(() =>
         getInitialOpenProjects(searchParams, location.state)
     );
-    const [searchText, setSearchText] = useState('');
 
     const scrollToProjectIdRef = useRef<number | undefined>(openProjects.keys().next().value);
-    const searchInputRef = useRef<HTMLInputElement>(null);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const ff_1039 = useFeatureFlagsStore()('ff-1039');
@@ -101,8 +90,6 @@ const Projects2 = () => {
         },
     });
 
-    useSlashToSearch(searchInputRef);
-
     const categoryId = searchParams.get('categoryId');
     const tagId = searchParams.get('tagId');
 
@@ -110,15 +97,6 @@ const Projects2 = () => {
     const currentTagId = tagId ? Number.parseInt(tagId) : undefined;
 
     const hasSidebarFilter = currentCategoryId !== undefined || currentTagId !== undefined;
-
-    const statusFilter = parseListFilter<ProjectStatusFilterType>(
-        searchParams.get('status'),
-        PROJECT_STATUS_FILTERS,
-        'all'
-    );
-    const sortKeyParam = searchParams.get('sort');
-    const sortDirectionParam = searchParams.get('dir');
-    const groupByCategory = searchParams.get('group') === 'category';
 
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({
         actionDefinitions: true,
@@ -161,7 +139,20 @@ const Projects2 = () => {
 
     const maxRowCount = projects?.length ?? 0;
 
-    const {updateListSearchParams} = useListSearchParams(maxRowCount);
+    const {
+        groupByCategory,
+        handleClearListFilters,
+        handleColumnSortClick,
+        listSearchText,
+        sort,
+        statusFilter,
+        toolbarProps,
+        updateListSearchParams,
+    } = useProjectListControls<ProjectStatusFilterType>({
+        allStatusFilter: 'all',
+        maxRowCount,
+        statusFilters: PROJECT_STATUS_FILTERS,
+    });
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 
@@ -169,18 +160,6 @@ const Projects2 = () => {
         categoriesIsLoading || projectGitConfigurationsIsLoading || projectsIsLoading || tagsIsLoading;
 
     const isFirstRun = !hasSidebarFilter && projects?.length === 0;
-
-    const sort = useMemo(
-        () =>
-            parseSort<ProjectSortKeyType>(
-                sortKeyParam,
-                sortDirectionParam,
-                PROJECT_SORT_KEYS,
-                DEFAULT_PROJECT_SORT,
-                DEFAULT_PROJECT_SORT_DIRECTIONS
-            ),
-        [sortDirectionParam, sortKeyParam]
-    );
 
     const searchedProjects = useMemo(
         () => (projects ?? []).filter((project) => matchesProjectSearch(project, listSearchText)),
@@ -228,34 +207,6 @@ const Projects2 = () => {
         },
         []
     );
-
-    const handleStatusFilterChange = (nextStatusFilter: ProjectStatusFilterType) =>
-        updateListSearchParams({status: nextStatusFilter === 'all' ? undefined : nextStatusFilter});
-
-    const handleSortChange = (nextSort: ListSortI<ProjectSortKeyType>) =>
-        updateListSearchParams({
-            dir: nextSort.direction === DEFAULT_PROJECT_SORT_DIRECTIONS[nextSort.key] ? undefined : nextSort.direction,
-            sort: nextSort.key === DEFAULT_PROJECT_SORT.key ? undefined : nextSort.key,
-        });
-
-    const handleColumnSortClick = (key: ProjectSortKeyType) =>
-        handleSortChange(getNextSort(sort, key, DEFAULT_PROJECT_SORT_DIRECTIONS));
-
-    const handleGroupByCategoryChange = (nextGroupByCategory: boolean) =>
-        updateListSearchParams({group: nextGroupByCategory ? 'category' : undefined});
-
-    const handleSearchTextChange = (nextSearchText: string) => {
-        setSearchText(nextSearchText);
-
-        runListViewTransition(() => setListSearchText(nextSearchText), maxRowCount);
-    };
-
-    const handleClearListFilters = () => {
-        setSearchText('');
-        setListSearchText('');
-
-        handleStatusFilterChange('all');
-    };
 
     const renderProjectRow = (project: Project) => {
         const openProject = openProjects.get(project.id!);
@@ -351,24 +302,11 @@ const Projects2 = () => {
                                     {showList && (
                                         <ListToolbar
                                             counts={statusCounts}
-                                            defaultSortDirections={DEFAULT_PROJECT_SORT_DIRECTIONS}
+                                            {...toolbarProps}
                                             filterLabels={PROJECT_STATUS_FILTER_LABELS}
                                             filters={PROJECT_STATUS_FILTERS}
-                                            groupLabel="Group by category"
-                                            grouped={groupByCategory}
-                                            onFilterChange={handleStatusFilterChange}
-                                            onGroupedChange={handleGroupByCategoryChange}
-                                            onSearchTextChange={handleSearchTextChange}
-                                            onSortChange={handleSortChange}
-                                            searchInputRef={searchInputRef}
                                             searchLabel="Search projects"
                                             searchPlaceholder="Search projects"
-                                            searchText={searchText}
-                                            sort={sort}
-                                            sortDirectionLabel={getProjectSortDirectionLabel}
-                                            sortKeyLabels={PROJECT_SORT_KEY_LABELS}
-                                            sortKeys={PROJECT_SORT_KEYS}
-                                            statusFilter={statusFilter}
                                         />
                                     )}
 
@@ -423,47 +361,14 @@ const Projects2 = () => {
                             )}
 
                             {visibleProjects.length > 0 ? (
-                                groupByCategory ? (
-                                    <ul>
-                                        {groupProjectsByCategory(visibleProjects).map((categoryGroup) => (
-                                            <li
-                                                className="border-b border-stroke-neutral-secondary last:border-b-0"
-                                                key={categoryGroup.categoryId ?? 'none'}
-                                            >
-                                                <h3
-                                                    className={twMerge(
-                                                        PROJECT_ROW_GRID_CLASS_NAME,
-                                                        'min-h-10 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary/60 py-1.5'
-                                                    )}
-                                                    style={{
-                                                        viewTransitionName: `project-category-${categoryGroup.categoryId ?? 'none'}`,
-                                                    }}
-                                                >
-                                                    <span className="col-[2/-1] flex min-w-0 items-center gap-2">
-                                                        <FolderIcon
-                                                            aria-hidden="true"
-                                                            className="size-4 flex-none text-content-neutral-secondary"
-                                                        />
-
-                                                        <span className="truncate text-sm font-semibold text-content-neutral-primary">
-                                                            {categoryGroup.categoryName}
-                                                        </span>
-
-                                                        <span className="text-xs text-content-neutral-secondary tabular-nums">
-                                                            {categoryGroup.projects.length}
-                                                        </span>
-                                                    </span>
-                                                </h3>
-
-                                                <ul aria-label={categoryGroup.categoryName}>
-                                                    {categoryGroup.projects.map(renderProjectRow)}
-                                                </ul>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : (
-                                    <ul aria-label="Projects">{visibleProjects.map(renderProjectRow)}</ul>
-                                )
+                                <CategoryGroupedRows
+                                    entries={visibleProjects}
+                                    grouped={groupByCategory}
+                                    label="Projects"
+                                    renderRow={renderProjectRow}
+                                    rowGridClassName={PROJECT_ROW_GRID_CLASS_NAME}
+                                    viewTransitionNamePrefix="project"
+                                />
                             ) : (
                                 <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
                                     <p className="text-sm text-content-neutral-secondary">

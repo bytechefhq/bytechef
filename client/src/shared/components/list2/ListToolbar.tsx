@@ -20,7 +20,7 @@ export const LIST_CONTAINER_CLASS_NAME = '@container/list2';
 
 export const LIST_BODY_CLASS_NAME = 'flex w-full flex-col gap-3 self-start px-4 pt-1 pb-6 3xl:mx-auto 3xl:w-4/5';
 
-interface ListToolbarProps<FilterType extends string, SortKeyType extends string> {
+export interface ListToolbarProps<FilterType extends string, SortKeyType extends string> {
     attentionFilter?: FilterType;
     counts: Record<FilterType, number>;
     defaultSortDirections: Record<SortKeyType, SortDirectionType>;
