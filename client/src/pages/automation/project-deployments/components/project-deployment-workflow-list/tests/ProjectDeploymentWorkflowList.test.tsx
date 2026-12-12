@@ -99,6 +99,29 @@ describe('ProjectDeploymentWorkflowList', () => {
         ]);
     });
 
+    it('leaves out its Workflows heading when asked to', () => {
+        const {rerender} = renderWorkflowList([{enabled: true, workflowId: 'workflow1'} as ProjectDeploymentWorkflow]);
+
+        expect(screen.getByRole('heading', {name: 'Workflows'})).toBeInTheDocument();
+
+        rerender(
+            <ProjectDeploymentWorkflowList
+                componentDefinitions={[]}
+                environmentId={1}
+                hideTitle
+                projectDeploymentEnabled
+                projectDeploymentId={3}
+                projectDeploymentWorkflows={[{enabled: true, workflowId: 'workflow1'} as ProjectDeploymentWorkflow]}
+                projectId={7}
+                projectName="Sales"
+                projectVersion={2}
+                taskDispatcherDefinitions={[]}
+            />
+        );
+
+        expect(screen.queryByRole('heading', {name: 'Workflows'})).not.toBeInTheDocument();
+    });
+
     it('explains how to enable a workflow when none is enabled', () => {
         renderWorkflowList([{enabled: false, workflowId: 'workflow2'} as ProjectDeploymentWorkflow]);
 

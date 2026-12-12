@@ -14,6 +14,7 @@ const ProjectDeploymentWorkflowList = ({
     componentDefinitions,
     environmentId,
     hideOpenInProject,
+    hideTitle = false,
     projectDeploymentEnabled,
     projectDeploymentId,
     projectDeploymentWorkflows,
@@ -25,6 +26,7 @@ const ProjectDeploymentWorkflowList = ({
     componentDefinitions?: ComponentDefinitionBasic[];
     environmentId: number;
     hideOpenInProject?: boolean;
+    hideTitle?: boolean;
     projectDeploymentEnabled: boolean;
     projectDeploymentId: number;
     projectDeploymentWorkflows: Array<ProjectDeploymentWorkflow>;
@@ -164,8 +166,8 @@ const ProjectDeploymentWorkflowList = ({
     };
 
     return (
-        <div className="pt-3 pb-2">
-            <h3 className="flex justify-start pl-3 text-sm heading-tertiary">Workflows</h3>
+        <div className={hideTitle ? undefined : 'pt-3 pb-2'}>
+            {!hideTitle && <h3 className="flex justify-start pl-3 text-sm heading-tertiary">Workflows</h3>}
 
             {enabledWorkflows.length === 0 ? (
                 <p className="py-4 pl-3 text-sm text-muted-foreground">

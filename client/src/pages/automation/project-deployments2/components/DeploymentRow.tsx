@@ -149,9 +149,15 @@ const DeploymentRow = ({
         );
     } else if (projectDeployment.lastExecutionStartDate) {
         lastRun = (
-            <span className="text-sm whitespace-nowrap text-content-neutral-secondary">
-                {`Running since ${format(projectDeployment.lastExecutionStartDate, DATE_FORMAT)}`}
-            </span>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <span className="cursor-default truncate text-sm text-content-neutral-secondary" data-interactive>
+                        Running
+                    </span>
+                </TooltipTrigger>
+
+                <TooltipContent>{`Running since ${format(projectDeployment.lastExecutionStartDate, DATE_TIME_FORMAT)}`}</TooltipContent>
+            </Tooltip>
         );
     }
 
@@ -159,7 +165,8 @@ const DeploymentRow = ({
         <li
             className={twMerge(
                 'border-b border-stroke-neutral-secondary last:border-b-0',
-                !embedded && 'bg-background'
+                !embedded && 'bg-background',
+                embedded && open && isExpandable && 'border-b-0'
             )}
             data-project-deployment-id={projectDeployment.id}
             style={{viewTransitionName: `project-deployment-${projectDeployment.id}`}}
@@ -178,6 +185,7 @@ const DeploymentRow = ({
                         className={twMerge(
                             DEPLOYMENT_ROW_GRID_CLASS_NAME,
                             'min-h-12 py-2 @4xl/list2:py-1.5',
+                            embedded && 'pr-[1.1875rem]',
                             isExpandable && 'cursor-pointer'
                         )}
                         onClick={
@@ -258,7 +266,7 @@ const DeploymentRow = ({
                                     onClick={openChangeProjectVersion}
                                     size="sm"
                                     title="Update to the latest published version"
-                                    variant="outline"
+                                    variant="secondary"
                                 />
                             )}
                         </div>
@@ -294,16 +302,12 @@ const DeploymentRow = ({
                     )}
 
                     {isExpandable && (
-                        <CollapsibleContent className="pr-3 pb-3 pl-12">
-                            <div
-                                className={twMerge(
-                                    !embedded &&
-                                        'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-3'
-                                )}
-                            >
+                        <CollapsibleContent className="pr-1.5 pb-3 pl-12">
+                            <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3 [&_li]:pr-1.5 [&_li>div:last-child]:gap-x-3">
                                 <ProjectDeploymentWorkflowList
                                     componentDefinitions={componentDefinitions}
                                     environmentId={projectDeployment.environmentId!}
+                                    hideTitle
                                     projectDeploymentEnabled={projectDeploymentEnabled}
                                     projectDeploymentId={projectDeployment.id!}
                                     projectDeploymentWorkflows={deploymentWorkflows}
