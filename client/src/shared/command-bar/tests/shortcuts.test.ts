@@ -96,8 +96,13 @@ describe('shortcuts', () => {
 
         expect(formatShortcut(shortcut, false)).toBe('Ctrl+Shift+Z');
         expect(formatShortcut(COMMAND_SHORTCUTS['workflowEditor.runTest'], true)).toBe('⌘ ↵');
-        expect(formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.delete'], true)).toBe('⌦');
-        expect(formatShortcut(COMMAND_SHORTCUTS['workflowEditor.node.delete'], false)).toBe('Delete');
+    });
+
+    it('formats the delete shortcut as the Mac delete key on macOS and Delete elsewhere', () => {
+        const shortcut = COMMAND_SHORTCUTS['workflowEditor.node.delete'];
+
+        expect(formatShortcut(shortcut, true)).toBe('⌫');
+        expect(formatShortcut(shortcut, false)).toBe('Delete');
     });
 
     it('ALL_SHORTCUT_CHORDS contains every chord in COMMAND_SHORTCUTS', () => {
