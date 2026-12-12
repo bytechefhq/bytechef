@@ -79,6 +79,8 @@ class AuditDataContractTest {
     private static final String RESULT_VARIABLE = "result";
     private static final List<String> READ_METHOD_PREFIXES = List.of(
         "count", "exists", "fetch", "find", "get", "has", "is", "list", "load", "read", "search");
+    private static final String AGENT_EVALUATION =
+        "agent evaluation tests, scenarios, judges, tool simulations and runs are test data and are not recorded";
     private static final String CHAT_ARTIFACT = "chat artifact references are chat content and are not recorded";
     private static final String CHAT_METADATA = "chat title, pin and archive changes are not recorded";
     private static final String CHAT_TURN = "chat messages, turns and runs are not recorded";
@@ -99,7 +101,8 @@ class AuditDataContractTest {
     private static final String WORKFLOW_INPUTS = "workflow input or connection values";
     private static final Map<String, String> UNAUDITED_GUARDED_CLASSES = Map.of(
         "com.bytechef.ee.embedded.configuration.facade.WebhookTriggerTestFacadeImpl",
-        "editor-time webhook trigger test");
+        "editor-time webhook trigger test",
+        "com.bytechef.ee.platform.ai.agent.eval.facade.AiAgentEvalFacadeImpl", AGENT_EVALUATION);
     private static final Map<String, String> UNAUDITED_GUARDED_METHODS = Map.ofEntries(
         Map.entry("A2aProjectWorkflowFacadeImpl.updateA2aProjectWorkflowSkill", TOOL_SETTING),
         Map.entry("A2aServerFacadeImpl.updateA2aServerTags", TAGS),
