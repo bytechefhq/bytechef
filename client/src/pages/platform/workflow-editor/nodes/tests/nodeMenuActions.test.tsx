@@ -10,6 +10,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import useWorkflowDataStore from '../../stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '../../stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '../../stores/useWorkflowNodeDetailsPanelStore';
+import buildWorkflowGraph from '../../utils/buildWorkflowGraph';
+import getAllTasksRecursively from '../../utils/getAllTasksRecursively';
 import {setWorkflowMutating} from '../../utils/workflowMutationGuard';
 import AiAgentNode from '../AiAgentNode';
 import WorkflowNode from '../WorkflowNode';
@@ -92,6 +94,8 @@ const COPIED_NODE: NodeDataType = {
     workflowNodeName: 'httpClient_1',
 };
 
+const SECOND_TASK: WorkflowTask = {label: 'Second', name: 'mailchimp_1', type: 'mailchimp/v1/subscribe'};
+
 const NODE_KINDS = [
     {Component: AiAgentNode, kind: 'AiAgentNode', task: AI_AGENT_TASK},
     {Component: WorkflowNode, kind: 'WorkflowNode', task: SLACK_TASK},
@@ -125,6 +129,38 @@ function setWorkflowTasks(definitionTasks: Array<WorkflowTask>, tasks = definiti
     });
 }
 
+function setCanvasWorkflow(definitionTasks: Array<WorkflowTask>) {
+    const tasks = getAllTasksRecursively(definitionTasks);
+
+    setWorkflowTasks(definitionTasks, tasks);
+
+    const {nodes} = buildWorkflowGraph({
+        canvasWidth: 800,
+        componentDefinitions: [],
+        taskDispatcherDefinitions: [],
+        tasks,
+        triggers: [],
+    });
+
+    useWorkflowDataStore.setState({nodes});
+}
+
+function getCanvasNodeData(name: string): NodeDataType {
+    const canvasNode = useWorkflowDataStore.getState().nodes.find((node) => node.id === name);
+
+    return canvasNode?.data as NodeDataType;
+}
+
+function pasteAfterCanvasNode(Component: typeof WorkflowNode, name: string): Array<WorkflowTask> {
+    useWorkflowEditorStore.setState({copiedNode: COPIED_NODE, copiedWorkflowId: 'workflow-1'});
+
+    const {onPaste} = renderNode(Component, getCanvasNodeData(name));
+
+    act(() => onPaste());
+
+    return getSavedTasks();
+}
+
 function renderNode(Component: typeof WorkflowNode, data: NodeDataType): RecordedMenuProps {
     render(
         <QueryClientProvider client={new QueryClient()}>
@@ -151,24 +187,27 @@ function getTaskNames(tasks: Array<WorkflowTask>) {
     return tasks.map((task) => task.name);
 }
 
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+
+    setWorkflowMutating('workflow-1', false);
+
+    useWorkflowEditorStore.setState({
+        copiedNode: undefined,
+        copiedWorkflowId: undefined,
+        rootClusterElementNodeData: undefined,
+    });
+    useWorkflowNodeDetailsPanelStore.setState({currentNode: undefined, workflowNodeDetailsPanelOpen: false});
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 describe.each(NODE_KINDS)('$kind menu actions', ({Component, task}) => {
     beforeEach(() => {
-        vi.useFakeTimers();
-        vi.clearAllMocks();
-
-        setWorkflowMutating('workflow-1', false);
         setWorkflowTasks([task, LAST_TASK]);
-
-        useWorkflowEditorStore.setState({
-            copiedNode: undefined,
-            copiedWorkflowId: undefined,
-            rootClusterElementNodeData: undefined,
-        });
-        useWorkflowNodeDetailsPanelStore.setState({currentNode: undefined, workflowNodeDetailsPanelOpen: false});
-    });
-
-    afterEach(() => {
-        vi.useRealTimers();
     });
 
     it('offers copy, cut, delete and disable in both menus', () => {
@@ -284,5 +323,67 @@ describe.each(NODE_KINDS)('$kind menu actions', ({Component, task}) => {
 
         expect(getTaskNames(savedTasks)).toEqual(['each_1', 'httpClient_1', 'logger_1']);
         expect(savedTasks[0].parameters?.iteratee).toMatchObject({name: task.name});
+    });
+
+    it('pastes inside the loop, after the each that holds the node', () => {
+        const eachTask: WorkflowTask = {name: 'each_1', parameters: {iteratee: task}, type: 'each/v1'};
+
+        setCanvasWorkflow([
+            {name: 'loop_1', parameters: {iteratee: [eachTask, SECOND_TASK]}, type: 'loop/v1'},
+            LAST_TASK,
+        ]);
+
+        const savedTasks = pasteAfterCanvasNode(Component, task.name);
+        const loopSubtasks: Array<WorkflowTask> = savedTasks[0].parameters?.iteratee;
+
+        expect(getTaskNames(savedTasks)).toEqual(['loop_1', 'logger_1']);
+        expect(getTaskNames(loopSubtasks)).toEqual(['each_1', 'httpClient_1', 'mailchimp_1']);
+        expect(loopSubtasks[0]).toEqual(eachTask);
+    });
+
+    it('pastes after the outer each when the node is in an each of an each', () => {
+        const outerEachTask: WorkflowTask = {
+            name: 'each_1',
+            parameters: {iteratee: {name: 'each_2', parameters: {iteratee: task}, type: 'each/v1'}},
+            type: 'each/v1',
+        };
+
+        setCanvasWorkflow([outerEachTask, LAST_TASK]);
+
+        const savedTasks = pasteAfterCanvasNode(Component, task.name);
+
+        expect(getTaskNames(savedTasks)).toEqual(['each_1', 'httpClient_1', 'logger_1']);
+        expect(savedTasks[0]).toEqual(outerEachTask);
+    });
+});
+
+describe('WorkflowNode paste after a task dispatcher', () => {
+    const conditionTask: WorkflowTask = {
+        name: 'condition_1',
+        parameters: {caseFalse: [], caseTrue: [SLACK_TASK]},
+        type: 'condition/v1',
+    };
+
+    it('pastes after a condition nested in a loop, inside that loop', () => {
+        setCanvasWorkflow([
+            {name: 'loop_1', parameters: {iteratee: [conditionTask, SECOND_TASK]}, type: 'loop/v1'},
+            LAST_TASK,
+        ]);
+
+        const savedTasks = pasteAfterCanvasNode(WorkflowNode, 'condition_1');
+        const loopSubtasks: Array<WorkflowTask> = savedTasks[0].parameters?.iteratee;
+
+        expect(getTaskNames(savedTasks)).toEqual(['loop_1', 'logger_1']);
+        expect(getTaskNames(loopSubtasks)).toEqual(['condition_1', 'httpClient_1', 'mailchimp_1']);
+        expect(loopSubtasks[0]).toEqual(conditionTask);
+    });
+
+    it('pastes after a top-level condition, leaving its branches alone', () => {
+        setCanvasWorkflow([conditionTask, LAST_TASK]);
+
+        const savedTasks = pasteAfterCanvasNode(WorkflowNode, 'condition_1');
+
+        expect(getTaskNames(savedTasks)).toEqual(['condition_1', 'httpClient_1', 'logger_1']);
+        expect(savedTasks[0]).toEqual(conditionTask);
     });
 });
