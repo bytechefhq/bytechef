@@ -26,6 +26,9 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnEEVersion
 public class ApiConnectorAgentToolCallbackContributorConfiguration {
 
+    private static final Set<String> APPROVAL_REQUIRED_TOOL_NAMES = Set.of(
+        "updateApiConnector", "updateApiConnectorEndpoints");
+
     private static final Set<String> PINNED_TOOL_NAMES = Set.of("createApiConnector", "listApiConnectors");
 
     @Bean
@@ -41,7 +44,7 @@ public class ApiConnectorAgentToolCallbackContributorConfiguration {
 
             return switch (scope) {
                 case AI_HUB -> ContributedToolCallback.of(apiConnectorToolCallbacksFactory.writeToolCallbacks(),
-                    PINNED_TOOL_NAMES, Set.of());
+                    PINNED_TOOL_NAMES, APPROVAL_REQUIRED_TOOL_NAMES);
                 case AI_HUB_ASK -> ContributedToolCallback.of(apiConnectorToolCallbacksFactory.readToolCallbacks(),
                     PINNED_TOOL_NAMES, Set.of());
                 default -> List.of();

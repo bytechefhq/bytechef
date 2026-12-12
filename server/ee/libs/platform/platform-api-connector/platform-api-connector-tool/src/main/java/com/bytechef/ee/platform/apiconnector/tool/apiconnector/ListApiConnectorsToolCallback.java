@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.apiconnector.tool.apiconnector;
 
+import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorEndpoint;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.ApiConnectorDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -53,10 +54,11 @@ public class ListApiConnectorsToolCallback
     }
 
     private static ApiConnectorSummary toSummary(ApiConnectorDTO apiConnector) {
+        List<ApiConnectorEndpoint> endpoints = apiConnector.endpoints();
+
         return new ApiConnectorSummary(
             apiConnector.id(), apiConnector.name(), apiConnector.title(), apiConnector.description(),
-            apiConnector.enabled(), apiConnector.version(), apiConnector.endpoints()
-                .size());
+            apiConnector.enabled(), apiConnector.version(), endpoints.size());
     }
 
     public record ListApiConnectorsInput() {

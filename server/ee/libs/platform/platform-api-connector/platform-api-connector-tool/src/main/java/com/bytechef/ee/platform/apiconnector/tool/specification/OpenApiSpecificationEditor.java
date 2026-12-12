@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.apiconnector.tool.specification;
 
+import com.bytechef.commons.util.JsonUtils;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.representer.Representer;
+import tools.jackson.core.JacksonException;
 
 /**
  * @version ee
@@ -37,6 +39,8 @@ import org.yaml.snakeyaml.representer.Representer;
 public class OpenApiSpecificationEditor {
 
     private static final Set<String> HTTP_METHODS = Set.of("delete", "get", "patch", "post", "put");
+    private static final Set<String> PATH_ITEM_OPERATION_KEYS = Set.of(
+        "$ref", "delete", "get", "head", "options", "patch", "post", "put", "trace");
     private static final String OPERATION_ID = "operationId";
     private static final String PATHS = "paths";
     private static final String SUMMARY = "summary";
@@ -52,14 +56,10 @@ public class OpenApiSpecificationEditor {
     public static OpenApiSpecificationEditor parse(String specification) {
         Yaml yaml = createYaml();
 
-        Node node;
+        String trimmedSpecification = specification.strip();
 
-        try {
-            node = yaml.compose(new StringReader(specification));
-        } catch (YAMLException exception) {
-            throw new IllegalArgumentException(
-                "The specification is not valid YAML or JSON: " + exception.getMessage(), exception);
-        }
+        Node node = trimmedSpecification.startsWith("{") ? composeJson(yaml, trimmedSpecification)
+            : composeYaml(yaml, specification);
 
         if (!(node instanceof MappingNode mappingNode)) {
             throw new IllegalArgumentException("The specification is not an OpenAPI document");
@@ -118,9 +118,9 @@ public class OpenApiSpecificationEditor {
 
         String operationKey = toKey(httpMethod);
 
-        MappingNode pathsNode = getOrAddMappingNode(rootNode, PATHS);
+        MappingNode pathsNode = addMappingNodeIfAbsent(rootNode, PATHS);
 
-        MappingNode pathItemNode = getOrAddMappingNode(pathsNode, path);
+        MappingNode pathItemNode = addMappingNodeIfAbsent(pathsNode, path);
 
         putNode(pathItemNode, operationKey, yaml.represent(operation));
     }
@@ -137,11 +137,11 @@ public class OpenApiSpecificationEditor {
         }
 
         boolean hasOperations = operationTuples.stream()
-            .anyMatch(operationTuple -> HTTP_METHODS.contains(getKey(operationTuple)));
+            .anyMatch(operationTuple -> PATH_ITEM_OPERATION_KEYS.contains(getKey(operationTuple)));
 
-        if (!hasOperations) {
-            MappingNode pathsNode = getOrAddMappingNode(rootNode, PATHS);
+        MappingNode pathsNode = fetchMappingNode(rootNode, PATHS);
 
+        if (!hasOperations && pathsNode != null) {
             List<NodeTuple> pathTuples = pathsNode.getValue();
 
             pathTuples.removeIf(pathTuple -> path.equals(getKey(pathTuple)));
@@ -152,6 +152,42 @@ public class OpenApiSpecificationEditor {
         return serialize(rootNode);
     }
 
+    private static MappingNode addMappingNodeIfAbsent(MappingNode parentNode, String key) {
+        MappingNode mappingNode = fetchMappingNode(parentNode, key);
+
+        if (mappingNode != null && !isEmpty(mappingNode)) {
+            return mappingNode;
+        }
+
+        MappingNode newMappingNode = new MappingNode(Tag.MAP, new ArrayList<>(), FlowStyle.BLOCK);
+
+        putNode(parentNode, key, newMappingNode);
+
+        return newMappingNode;
+    }
+
+    private static Node composeJson(Yaml yaml, String specification) {
+        Object document;
+
+        try {
+            document = JsonUtils.read(specification, Object.class);
+        } catch (JacksonException exception) {
+            throw new IllegalArgumentException(
+                "The specification is not valid JSON: " + exception.getOriginalMessage(), exception);
+        }
+
+        return yaml.represent(document);
+    }
+
+    private static Node composeYaml(Yaml yaml, String specification) {
+        try {
+            return yaml.compose(new StringReader(specification));
+        } catch (YAMLException exception) {
+            throw new IllegalArgumentException(
+                "The specification is not valid YAML or JSON: " + exception.getMessage(), exception);
+        }
+    }
+
     private static IllegalArgumentException createEndpointNotFoundException(String path, String httpMethod) {
         return new IllegalArgumentException("The specification has no endpoint %s %s".formatted(httpMethod, path));
     }
@@ -160,9 +196,12 @@ public class OpenApiSpecificationEditor {
         DumperOptions dumperOptions = new DumperOptions();
 
         dumperOptions.setDefaultFlowStyle(FlowStyle.BLOCK);
+        dumperOptions.setProcessComments(true);
         dumperOptions.setSplitLines(false);
 
         LoaderOptions loaderOptions = new LoaderOptions();
+
+        loaderOptions.setProcessComments(true);
 
         return new Yaml(
             new SafeConstructor(loaderOptions), new Representer(dumperOptions), dumperOptions, loaderOptions);
@@ -188,20 +227,6 @@ public class OpenApiSpecificationEditor {
 
     private static String getKey(NodeTuple nodeTuple) {
         return nodeTuple.getKeyNode() instanceof ScalarNode scalarNode ? scalarNode.getValue() : "";
-    }
-
-    private static MappingNode getOrAddMappingNode(MappingNode parentNode, String key) {
-        MappingNode mappingNode = fetchMappingNode(parentNode, key);
-
-        if (mappingNode != null && !isEmpty(mappingNode)) {
-            return mappingNode;
-        }
-
-        MappingNode newMappingNode = new MappingNode(Tag.MAP, new ArrayList<>(), FlowStyle.BLOCK);
-
-        putNode(parentNode, key, newMappingNode);
-
-        return newMappingNode;
     }
 
     private MappingNode getPathItemNode(String path, String httpMethod) {

@@ -11,16 +11,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ee.platform.apiconnector.tool.specification.OpenApiSpecificationEditor.Endpoint;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class OpenApiSpecificationEditorTest {
 
     private static final String SPECIFICATION = """
@@ -143,6 +146,68 @@ class OpenApiSpecificationEditorTest {
         openApiSpecificationEditor.removeEndpoint("/pets/{id}", "DELETE");
 
         assertThat(openApiSpecificationEditor.toSpecification()).doesNotContain("/pets/{id}");
+    }
+
+    @Test
+    void testRemoveEndpointKeepsAPathWithOtherOperations() {
+        OpenApiSpecificationEditor openApiSpecificationEditor = OpenApiSpecificationEditor.parse("""
+            openapi: 3.0.0
+            paths:
+              /pets:
+                parameters:
+                  - name: tenant
+                    in: header
+                head:
+                  operationId: checkPets
+                get:
+                  operationId: listPets
+            """);
+
+        openApiSpecificationEditor.removeEndpoint("/pets", "GET");
+
+        assertThat(openApiSpecificationEditor.toSpecification()).contains("/pets:", "name: tenant", "checkPets")
+            .doesNotContain("listPets");
+    }
+
+    @Test
+    void testPutEndpointWritesAJsonSpecificationAsBlockYaml() {
+        OpenApiSpecificationEditor openApiSpecificationEditor = OpenApiSpecificationEditor.parse(
+            "{\n\t\"openapi\": \"3.0.0\",\n\t\"info\": {\"title\": \"Pets\", \"version\": \"1\"},\n" +
+                "\t\"paths\": {\"/pets\": {\"get\": {\"operationId\": \"listPets\"}}}\n}");
+
+        openApiSpecificationEditor.putEndpoint("/owners", "GET", createOperation("listOwners"));
+
+        String specification = openApiSpecificationEditor.toSpecification();
+
+        assertThat(specification).doesNotContain("{", "}")
+            .contains("openapi: 3.0.0");
+        OpenApiSpecificationEditor reparsedOpenApiSpecificationEditor = OpenApiSpecificationEditor.parse(specification);
+
+        assertThat(reparsedOpenApiSpecificationEditor.getEndpoints()).extracting(Endpoint::operationId)
+            .containsExactly("listPets", "listOwners");
+    }
+
+    @Test
+    void testPutEndpointKeepsComments() {
+        OpenApiSpecificationEditor openApiSpecificationEditor = OpenApiSpecificationEditor.parse("""
+            openapi: 3.0.0
+            # Public endpoints only
+            paths:
+              /pets:
+                get:
+                  operationId: listPets
+            """);
+
+        openApiSpecificationEditor.putEndpoint("/owners", "GET", createOperation("listOwners"));
+
+        assertThat(openApiSpecificationEditor.toSpecification()).contains("# Public endpoints only");
+    }
+
+    @Test
+    void testParseRejectsInvalidJson() {
+        assertThatThrownBy(() -> OpenApiSpecificationEditor.parse("{\"paths\": "))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageStartingWith("The specification is not valid JSON");
     }
 
     @Test
