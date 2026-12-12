@@ -753,7 +753,8 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
                 }
             }
         } else {
-            if (removeParameters && hasExpressionVariable(displayCondition, parameterPath) &&
+            if (removeParameters && !parameterPath.equals(property.getName()) &&
+                hasExpressionVariable(displayCondition, parameterPath) &&
                 !displayConditionMap.containsKey(displayCondition)) {
 
                 removeParameter(property.getName(), null, parameterMap);
