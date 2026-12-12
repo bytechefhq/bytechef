@@ -1,6 +1,6 @@
 import {SidebarProvider} from '@/components/ui/sidebar';
 import {render, screen} from '@/shared/util/test-utils';
-import {fireEvent} from '@testing-library/react';
+import {fireEvent, within} from '@testing-library/react';
 import {
     ActivityIcon,
     FolderIcon,
@@ -108,7 +108,9 @@ describe('AppSidebar', () => {
     it('keeps the badge on the icon when the sidebar is collapsed', () => {
         renderSidebar(false, '/automation/projects', [{...navigation[0], badge: 'Beta'}, ...navigation.slice(1)]);
 
-        expect(screen.getByRole('link', {name: 'AI Hub Beta'})).toContainElement(screen.getByText('Beta'));
+        const link = screen.getByRole('link', {name: 'AI Hub Beta'});
+
+        expect(within(link).getByText('Beta')).toBeInTheDocument();
     });
 
     it('links each item to its href', () => {
@@ -136,7 +138,7 @@ describe('AppSidebar', () => {
         it('renders the search entry in the header below the header row', () => {
             renderSidebar(true);
 
-            const search = screen.getByRole('button', {name: 'Search Preview'});
+            const search = screen.getByRole('button', {name: 'Search Beta'});
             const header = search.closest('[data-sidebar="header"]')!;
 
             expect(header).toContainElement(screen.getByTestId('workspace-select'));
@@ -149,7 +151,7 @@ describe('AppSidebar', () => {
         it('keeps the search entry on the minimized sidebar', () => {
             renderSidebar(false);
 
-            expect(screen.getByRole('button', {name: 'Search Preview'})).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Search Beta'})).toBeInTheDocument();
         });
     });
 
