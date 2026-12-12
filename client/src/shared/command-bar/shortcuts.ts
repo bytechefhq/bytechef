@@ -45,7 +45,7 @@ export const CANVAS_ONLY_CHORDS: ReadonlySet<string> = new Set([
 export function isMacPlatform(): boolean {
     const userAgentData = (navigator as Navigator & {userAgentData?: {platform?: string}}).userAgentData;
 
-    return (userAgentData?.platform ?? navigator.platform ?? '').includes('Mac');
+    return (userAgentData?.platform || navigator.platform || '').toLowerCase().includes('mac');
 }
 
 function parseChord(chord: string): ParsedChordI {
