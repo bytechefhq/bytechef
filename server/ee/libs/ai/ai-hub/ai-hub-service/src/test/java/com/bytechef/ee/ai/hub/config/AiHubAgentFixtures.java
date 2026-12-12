@@ -68,6 +68,9 @@ import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollection
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
+import com.bytechef.ee.platform.apiconnector.tool.ApiConnectorToolCallbacksFactory;
+import com.bytechef.ee.platform.apiconnector.tool.config.ApiConnectorAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.platform.component.rule.ComponentRuleService;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
 import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleAgentToolCallbackContributorConfiguration;
@@ -136,6 +139,8 @@ public final class AiHubAgentFixtures {
     public final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
     public final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
         new ApiCollectionToolCallbacksFactory(mock(ApiCollectionFacade.class));
+    public final ApiConnectorToolCallbacksFactory apiConnectorToolCallbacksFactory =
+        new ApiConnectorToolCallbacksFactory(mock(ApiConnectorFacade.class));
     public final ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory =
         new ComponentRuleToolCallbacksFactory(
             mock(ComponentRuleService.class), mock(ComponentDefinitionService.class),
@@ -336,6 +341,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(knowledgeBaseToolCallbacksFactory)),
             new ApiCollectionAgentToolCallbackContributorConfiguration().apiCollectionAgentToolCallbackContributor(
                 availableProvider(apiCollectionToolCallbacksFactory)),
+            new ApiConnectorAgentToolCallbackContributorConfiguration().apiConnectorAgentToolCallbackContributor(
+                availableProvider(apiConnectorToolCallbacksFactory)),
             new ComponentRuleAgentToolCallbackContributorConfiguration().componentRuleAgentToolCallbackContributor(
                 availableProvider(componentRuleToolCallbacksFactory)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
