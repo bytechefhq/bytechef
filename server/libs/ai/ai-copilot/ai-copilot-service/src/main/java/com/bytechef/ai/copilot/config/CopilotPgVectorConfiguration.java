@@ -18,13 +18,14 @@ package com.bytechef.ai.copilot.config;
 
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.config.ApplicationProperties.Ai.Copilot.Embedding.Provider;
 import com.bytechef.pgvector.util.PgVectorSchemaUtils;
+import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.BatchingStrategy;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -127,8 +128,11 @@ public class CopilotPgVectorConfiguration {
         ApplicationProperties.Ai.Copilot.Embedding embedding = ai.getCopilot()
             .getEmbedding();
 
-        if (embedding.getProvider() == Provider.OLLAMA) {
-            return ollamaEmbeddingModel(ai);
+        if (embedding.getProvider() == ApplicationProperties.Ai.Copilot.Embedding.Provider.OLLAMA) {
+            ApplicationProperties.Ai.Provider.Ollama ollama = ai.getProvider()
+                .getOllama();
+
+            return ollamaEmbeddingModel(ai, ollama.getApiKey(), ollama.getUrl());
         }
 
         String apiKey = embedding.getApiKey();
@@ -146,16 +150,10 @@ public class CopilotPgVectorConfiguration {
     public EmbeddingProviderStatusProvider copilotEmbeddingProviderStatusProvider(
         ApplicationProperties applicationProperties, AiProviderFacade aiProviderFacade) {
 
-        ApplicationProperties.Ai ai = applicationProperties.getAi();
+        Provider provider = queryEmbeddingProvider(applicationProperties.getAi());
 
-        ApplicationProperties.Ai.Copilot.Embedding embedding = ai.getCopilot()
-            .getEmbedding();
-
-        if (embedding.getProvider() == Provider.OLLAMA) {
-            return environment -> true;
-        }
-
-        return environment -> CopilotQueryEmbeddingModel.hasApiKey(aiProviderFacade, environment);
+        return environment -> aiProviderFacade.fetchUserCredentials(provider.getKey(), environment)
+            .isPresent();
     }
 
     @Bean(defaultCandidate = false)
@@ -165,31 +163,38 @@ public class CopilotPgVectorConfiguration {
 
         ApplicationProperties.Ai ai = applicationProperties.getAi();
 
-        ApplicationProperties.Ai.Copilot.Embedding embedding = ai.getCopilot()
-            .getEmbedding();
+        Provider provider = queryEmbeddingProvider(ai);
 
-        if (embedding.getProvider() == Provider.OLLAMA) {
-            return ollamaEmbeddingModel(ai);
+        if (provider == Provider.OLLAMA) {
+            return new CopilotQueryEmbeddingModel(
+                aiProviderFacade, provider,
+                userCredentials -> ollamaEmbeddingModel(ai, userCredentials.apiKey(), userCredentials.url()),
+                properties.getDimensions());
         }
 
         String model = openAiEmbeddingModelName(ai);
 
         return new CopilotQueryEmbeddingModel(
-            aiProviderFacade, apiKey -> openAiEmbeddingModel(apiKey, model), properties.getDimensions());
+            aiProviderFacade, provider, userCredentials -> openAiEmbeddingModel(userCredentials.apiKey(), model),
+            properties.getDimensions());
     }
 
-    private static EmbeddingModel ollamaEmbeddingModel(ApplicationProperties.Ai ai) {
+    private static Provider queryEmbeddingProvider(ApplicationProperties.Ai ai) {
+        ApplicationProperties.Ai.Copilot.Embedding embedding = ai.getCopilot()
+            .getEmbedding();
+
+        return embedding.getProvider() == ApplicationProperties.Ai.Copilot.Embedding.Provider.OLLAMA
+            ? Provider.OLLAMA : Provider.OPEN_AI;
+    }
+
+    private static EmbeddingModel ollamaEmbeddingModel(
+        ApplicationProperties.Ai ai, @Nullable String apiKey, @Nullable String url) {
+
         String model = ai.getProvider()
             .getEmbedding()
             .getOllama()
             .getOptions()
             .getModel();
-
-        ApplicationProperties.Ai.Provider.Ollama ollama = ai.getProvider()
-            .getOllama();
-
-        String apiKey = ollama.getApiKey();
-        String url = ollama.getUrl();
 
         OllamaApi.Builder ollamaApiBuilder = OllamaApi.builder();
 

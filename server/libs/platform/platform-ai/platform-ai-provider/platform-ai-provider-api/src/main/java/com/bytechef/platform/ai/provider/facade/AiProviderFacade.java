@@ -20,7 +20,9 @@ import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
 import com.bytechef.platform.ai.provider.dto.AiDefaultModelWithApiKeyDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderCatalogItemDTO;
 import com.bytechef.platform.ai.provider.dto.AiProviderDTO;
+import com.bytechef.platform.ai.provider.dto.AiProviderUserCredentialsDTO;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
@@ -28,6 +30,8 @@ import java.util.List;
 public interface AiProviderFacade {
 
     void deleteAiProvider(int id, int environment);
+
+    Optional<AiProviderUserCredentialsDTO> fetchUserCredentials(String provider, int environment);
 
     AiDefaultModelDTO getAiDefaultChatModel(int environmentId);
 
