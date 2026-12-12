@@ -39,14 +39,10 @@ import useWorkflowNodeDetailsPanelStore from '../stores/useWorkflowNodeDetailsPa
 import {mapHandlePosition} from '../utils/directionUtils';
 import {getDisabledNodeReferences} from '../utils/getDisabledNodeReferences';
 import {getTask} from '../utils/getTask';
-import {getContextFromTaskNodeData} from '../utils/getTaskDispatcherContext';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
 import {GRAPH_MEMBER_BOX_WIDTH} from '../utils/graph/graphFrameGeometry';
-import handleDeleteTask from '../utils/handleDeleteTask';
-import handleDeleteTrigger from '../utils/handleDeleteTrigger';
 import isBetaComponent from '../utils/isBetaComponent';
-import isTriggerEnabled from '../utils/isTriggerEnabled';
-import pasteNode from '../utils/pasteNode';
+import {copyNodeToClipboard, deleteWorkflowNode, getNodeActionAvailability, pasteNodeAfter} from '../utils/nodeActions';
 import removeWorkflowNodePosition from '../utils/removeWorkflowNodePosition';
 import {resolveMainClusterRootName} from '../utils/resolveClusterRootId';
 import resolveTargetTriggerName from '../utils/resolveTargetTriggerName';
@@ -630,10 +626,7 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
         nestedClusterRootsComponentDefinitions,
         renamingNodeName,
         rootClusterElementNodeData,
-        setCopiedNode,
-        setCopiedWorkflowId,
         setRenamingNodeName,
-        setRootClusterElementNodeData,
     } = useWorkflowEditorStore(
         useShallow((state) => ({
             clusterRootComponentDefinitions: state.clusterRootComponentDefinitions,
@@ -642,10 +635,7 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
             nestedClusterRootsComponentDefinitions: state.nestedClusterRootsComponentDefinitions,
             renamingNodeName: state.renamingNodeName,
             rootClusterElementNodeData: state.rootClusterElementNodeData,
-            setCopiedNode: state.setCopiedNode,
-            setCopiedWorkflowId: state.setCopiedWorkflowId,
             setRenamingNodeName: state.setRenamingNodeName,
-            setRootClusterElementNodeData: state.setRootClusterElementNodeData,
         }))
     );
 
@@ -680,20 +670,7 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const {tasks: workflowTasks, triggers: workflowTriggers} = workflow;
 
-    const triggerCount = workflowTriggers?.length ?? 0;
-
-    const isManualTrigger = !!data.trigger && data.componentName === 'manual';
-
-    const enabledTriggerCount = useMemo(
-        () => (workflowTriggers ?? []).filter((workflowTrigger) => isTriggerEnabled(workflowTrigger)).length,
-        [workflowTriggers]
-    );
-
-    const isLastEnabledTrigger = (isManualTrigger || !data.disabled) && enabledTriggerCount <= 1;
-
-    const showTriggerDisableAction = !isManualTrigger && (!!data.disabled || enabledTriggerCount > 1);
-
-    const showTriggerDeleteAction = triggerCount > 1 && !isLastEnabledTrigger;
+    const nodeActionAvailability = getNodeActionAvailability(data, workflow, copiedWorkflowId, copiedNode);
 
     const nodeLabel = useMemo(
         () =>
@@ -769,48 +746,14 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
         [data.parameters, disabledTaskNames, isEffectivelyDisabled]
     );
 
-    const handleDeleteNodeClick = useCallback(
-        (nodeData: NodeDataType) => {
-            if (!nodeData) {
-                return;
-            }
+    const nodeActionDependencies = useMemo(
+        () => ({cancelWorkflowQueries, invalidateWorkflowQueries, queryClient, updateWorkflowMutation}),
+        [cancelWorkflowQueries, invalidateWorkflowQueries, queryClient, updateWorkflowMutation]
+    );
 
-            if (nodeData.trigger) {
-                handleDeleteTrigger({
-                    cancelWorkflowQueries: cancelWorkflowQueries!,
-                    invalidateWorkflowQueries: invalidateWorkflowQueries!,
-                    triggerName: nodeData.name,
-                    updateWorkflowMutation: updateWorkflowMutation!,
-                    workflow,
-                });
-
-                return;
-            }
-
-            handleDeleteTask({
-                cancelWorkflowQueries: cancelWorkflowQueries!,
-                currentNode,
-                data: nodeData,
-                invalidateWorkflowQueries: invalidateWorkflowQueries!,
-                queryClient,
-                rootClusterElementNodeData,
-                setCurrentNode,
-                setRootClusterElementNodeData,
-                updateWorkflowMutation: updateWorkflowMutation!,
-                workflow,
-            });
-        },
-        [
-            cancelWorkflowQueries,
-            currentNode,
-            invalidateWorkflowQueries,
-            queryClient,
-            rootClusterElementNodeData,
-            setCurrentNode,
-            setRootClusterElementNodeData,
-            updateWorkflowMutation,
-            workflow,
-        ]
+    const handleDelete = useCallback(
+        () => deleteWorkflowNode(data, nodeActionDependencies),
+        [data, nodeActionDependencies]
     );
 
     const handleToggleDisabledClick = useCallback(() => {
@@ -936,10 +879,10 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
         setRenamingNodeName(data.name);
     }, [data.name, nodeLabel, setRenameValue, setRenamingNodeName]);
 
-    const saveNodeToClipboard = useCallback(() => {
-        setCopiedNode({...data, label: nodeLabel ?? data.label});
-        setCopiedWorkflowId(workflow.id);
-    }, [data, nodeLabel, setCopiedNode, setCopiedWorkflowId, workflow.id]);
+    const saveNodeToClipboard = useCallback(
+        () => copyNodeToClipboard(data, nodeLabel ?? data.label, workflow.id!),
+        [data, nodeLabel, workflow.id]
+    );
 
     const handleCopyNode = useCallback(() => {
         setTimeout(saveNodeToClipboard, 200);
@@ -947,21 +890,13 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const handleCutNode = useCallback(() => {
         setTimeout(saveNodeToClipboard, 200);
-        handleDeleteNodeClick(data);
-    }, [handleDeleteNodeClick, saveNodeToClipboard, data]);
+        handleDelete();
+    }, [handleDelete, saveNodeToClipboard]);
 
-    const handlePasteNode = useCallback(() => {
-        const taskDispatcherContext = data.taskDispatcher ? undefined : getContextFromTaskNodeData(data, 1);
-
-        pasteNode({
-            cancelWorkflowQueries: cancelWorkflowQueries!,
-            sourceNodeName: data.name,
-            taskDispatcherContext,
-            updateWorkflowMutation: updateWorkflowMutation!,
-        });
-    }, [cancelWorkflowQueries, data, updateWorkflowMutation]);
-
-    const handleDelete = useCallback(() => handleDeleteNodeClick(data), [data, handleDeleteNodeClick]);
+    const handlePasteNode = useCallback(
+        () => pasteNodeAfter(data, nodeActionDependencies),
+        [data, nodeActionDependencies]
+    );
 
     const handleResetPosition = useCallback(
         () => handleRemoveNodePosition(data.name),
@@ -1027,8 +962,8 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
             onToggleDisabled={handleToggleDisabledClick}
             showCopyAction
             showCutAction
-            showDeleteAction={!data.trigger || showTriggerDeleteAction}
-            showDisableAction={!data.trigger || showTriggerDisableAction}
+            showDeleteAction={nodeActionAvailability.delete}
+            showDisableAction={nodeActionAvailability.disable}
             showInfoAction
             showRenameAction
             trigger={kebabButton}
@@ -1045,7 +980,7 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
             onRename={handleStartRename}
             onResetPosition={() => handleRemoveSavedClusterElementPosition(data.workflowNodeName)}
             onSwitch={handleSwitch}
-            showDeleteAction
+            showDeleteAction={nodeActionAvailability.delete}
             showInfoAction
             showRenameAction
             showReplaceAction={!data.multipleClusterElementsNode}
@@ -1106,8 +1041,8 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
                     onToggleDisabled={handleToggleDisabledClick}
                     showCopyAction={!data.trigger}
                     showCutAction={!data.trigger}
-                    showDeleteAction={!data.trigger || showTriggerDeleteAction}
-                    showDisableAction={!data.trigger || showTriggerDisableAction}
+                    showDeleteAction={nodeActionAvailability.delete}
+                    showDisableAction={nodeActionAvailability.disable}
                     showInfoAction
                     showRenameAction
                 >
@@ -1132,7 +1067,7 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
                     onRename={handleStartRename}
                     onResetPosition={() => handleRemoveSavedClusterElementPosition(data.workflowNodeName)}
                     onSwitch={handleSwitch}
-                    showDeleteAction
+                    showDeleteAction={nodeActionAvailability.delete}
                     showInfoAction
                     showRenameAction
                     showReplaceAction={!data.multipleClusterElementsNode}
@@ -1161,8 +1096,8 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
                     onToggleDisabled={handleToggleDisabledClick}
                     showCopyAction
                     showCutAction
-                    showDeleteAction
-                    showDisableAction
+                    showDeleteAction={nodeActionAvailability.delete}
+                    showDisableAction={nodeActionAvailability.disable}
                     showInfoAction
                     showRenameAction
                 >

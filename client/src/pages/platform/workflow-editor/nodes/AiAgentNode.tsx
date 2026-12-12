@@ -37,8 +37,7 @@ import {getNodeLabel} from '../utils/getNodeLabel';
 import {getTask} from '../utils/getTask';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
 import {GRAPH_MEMBER_BOX_WIDTH, GRAPH_MEMBER_NOMINAL_SIZE} from '../utils/graph/graphFrameGeometry';
-import handleDeleteTask from '../utils/handleDeleteTask';
-import pasteNode from '../utils/pasteNode';
+import {copyNodeToClipboard, deleteWorkflowNode, getNodeActionAvailability, pasteNodeAfter} from '../utils/nodeActions';
 import removeWorkflowNodePosition from '../utils/removeWorkflowNodePosition';
 import saveWorkflowDefinition from '../utils/saveWorkflowDefinition';
 import {toggleNodeDisabled} from '../utils/toggleNodeDisabled';
@@ -68,17 +67,14 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
             workflow: state.workflow,
         }))
     );
-    const {copiedNode, copiedWorkflowId, renamingNodeName, setCopiedNode, setCopiedWorkflowId, setRenamingNodeName} =
-        useWorkflowEditorStore(
-            useShallow((state) => ({
-                copiedNode: state.copiedNode,
-                copiedWorkflowId: state.copiedWorkflowId,
-                renamingNodeName: state.renamingNodeName,
-                setCopiedNode: state.setCopiedNode,
-                setCopiedWorkflowId: state.setCopiedWorkflowId,
-                setRenamingNodeName: state.setRenamingNodeName,
-            }))
-        );
+    const {copiedNode, copiedWorkflowId, renamingNodeName, setRenamingNodeName} = useWorkflowEditorStore(
+        useShallow((state) => ({
+            copiedNode: state.copiedNode,
+            copiedWorkflowId: state.copiedWorkflowId,
+            renamingNodeName: state.renamingNodeName,
+            setRenamingNodeName: state.setRenamingNodeName,
+        }))
+    );
 
     const clusterElementsViewMode = useClusterElementsViewMode();
     const collapsed = useClusterFrameCollapsedStore((state) =>
@@ -172,21 +168,14 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
         [data.label, data.title, data.workflowNodeName, workflowTasks, workflowTriggers]
     );
 
-    const handleDeleteNodeClick = useCallback(
-        (nodeData: NodeDataType) => {
-            if (nodeData) {
-                handleDeleteTask({
-                    cancelWorkflowQueries: cancelWorkflowQueries!,
-                    currentNode,
-                    data: nodeData,
-                    invalidateWorkflowQueries: invalidateWorkflowQueries!,
-                    queryClient,
-                    updateWorkflowMutation: updateWorkflowMutation!,
-                    workflow,
-                });
-            }
-        },
-        [cancelWorkflowQueries, currentNode, invalidateWorkflowQueries, queryClient, updateWorkflowMutation, workflow]
+    const nodeActionDependencies = useMemo(
+        () => ({cancelWorkflowQueries, invalidateWorkflowQueries, queryClient, updateWorkflowMutation}),
+        [cancelWorkflowQueries, invalidateWorkflowQueries, queryClient, updateWorkflowMutation]
+    );
+
+    const handleDelete = useCallback(
+        () => deleteWorkflowNode(data, nodeActionDependencies),
+        [data, nodeActionDependencies]
     );
 
     const handleRemoveNodePosition = useCallback(
@@ -201,10 +190,10 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
         [incrementLayoutResetCounter, invalidateWorkflowQueries, updateWorkflowMutation]
     );
 
-    const saveNodeToClipboard = useCallback(() => {
-        setCopiedNode({...data, label: nodeLabel ?? data.label});
-        setCopiedWorkflowId(workflow.id);
-    }, [data, nodeLabel, setCopiedNode, setCopiedWorkflowId, workflow.id]);
+    const saveNodeToClipboard = useCallback(
+        () => copyNodeToClipboard(data, nodeLabel ?? data.label, workflow.id!),
+        [data, nodeLabel, workflow.id]
+    );
 
     const handleCopyNode = useCallback(() => {
         setTimeout(saveNodeToClipboard, 200);
@@ -212,10 +201,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
     const handleCutNode = useCallback(() => {
         setTimeout(saveNodeToClipboard, 200);
-        handleDeleteNodeClick(data);
-    }, [handleDeleteNodeClick, saveNodeToClipboard, data]);
-
-    const handleDelete = useCallback(() => handleDeleteNodeClick(data), [data, handleDeleteNodeClick]);
+        handleDelete();
+    }, [handleDelete, saveNodeToClipboard]);
 
     const handleToggleDisabledClick = useCallback(() => {
         toggleNodeDisabled({
@@ -225,13 +212,10 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
         });
     }, [data.workflowNodeName, queryClient, updateWorkflowMutation]);
 
-    const handlePasteNode = useCallback(() => {
-        pasteNode({
-            cancelWorkflowQueries: cancelWorkflowQueries!,
-            sourceNodeName: data.name,
-            updateWorkflowMutation: updateWorkflowMutation!,
-        });
-    }, [cancelWorkflowQueries, data.name, updateWorkflowMutation]);
+    const handlePasteNode = useCallback(
+        () => pasteNodeAfter(data, nodeActionDependencies),
+        [data, nodeActionDependencies]
+    );
 
     const handleResetPosition = useCallback(
         () => handleRemoveNodePosition(data.name),
@@ -340,6 +324,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
         [copiedNode, copiedWorkflowId, workflow.id]
     );
 
+    const nodeActionAvailability = getNodeActionAvailability(data, workflow, copiedWorkflowId, copiedNode);
+
     const isHorizontal = layoutDirection === 'LR';
 
     const isEffectivelyDisabled = Boolean(data.disabled) || disabledTaskNames.has(data.workflowNodeName);
@@ -361,8 +347,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
             onToggleDisabled={handleToggleDisabledClick}
             showCopyAction
             showCutAction
-            showDeleteAction
-            showDisableAction
+            showDeleteAction={nodeActionAvailability.delete}
+            showDisableAction={nodeActionAvailability.disable}
             showInfoAction
             showRenameAction
             trigger={
@@ -395,8 +381,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
                 onToggleDisabled={handleToggleDisabledClick}
                 showCopyAction
                 showCutAction
-                showDeleteAction
-                showDisableAction
+                showDeleteAction={nodeActionAvailability.delete}
+                showDisableAction={nodeActionAvailability.disable}
                 showInfoAction
                 showRenameAction
             >
