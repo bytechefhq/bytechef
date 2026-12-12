@@ -23,6 +23,7 @@ import {type NodeDataType} from '@/shared/types';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, renderHook} from '@testing-library/react';
 import {type Edge} from '@xyflow/react';
+import {PowerIcon, PowerOffIcon} from 'lucide-react';
 import {type ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -164,7 +165,7 @@ function resetStores(): void {
 
     featureFlagsStore.setState({featureFlags: {'ff-2396': true}, loadingFlags: {}});
 
-    useWorkflowDataStore.setState({edges: [], nodes: []});
+    useWorkflowDataStore.setState({edges: [], isBorrowedByReadOnlyCanvas: false, nodes: []});
     useWorkflowEditorStore.setState({
         clusterElementsCanvasOpen: false,
         copiedNode: undefined,
@@ -262,6 +263,24 @@ describe('useRegisterWorkflowNodeCommands availability', () => {
         expect(getCommands()).toEqual([]);
     });
 
+    it('registers nothing while a read-only sheet borrows the canvas', () => {
+        useWorkflowEditorStore.setState({copiedNode: COPIED_NODE, copiedWorkflowId: 'workflow-1'});
+
+        openNode(TASK_DATA);
+
+        renderNodeCommands();
+
+        expect(getCommands()).toHaveLength(5);
+
+        act(() => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: true}));
+
+        expect(getCommands()).toEqual([]);
+
+        act(() => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: false}));
+
+        expect(getCommands()).toHaveLength(5);
+    });
+
     it('registers nothing when the open node is not on the canvas', () => {
         openNode(TASK_DATA);
 
@@ -337,6 +356,19 @@ describe('useRegisterWorkflowNodeCommands availability', () => {
         act(() => openNode(TASK_DATA));
 
         expect(getCommand('workflowEditor.node.toggleDisabled').title).toBe('Disable node');
+    });
+
+    it.each([
+        ['Disable node', false, PowerOffIcon],
+        ['Enable node', true, PowerIcon],
+    ])('titles the toggle "%s" after the live node when the panel node is stale', (title, disabled, icon) => {
+        openNode({...TASK_DATA, disabled});
+
+        useWorkflowNodeDetailsPanelStore.setState({currentNode: {...TASK_DATA, disabled: !disabled}});
+
+        renderNodeCommands();
+
+        expect(getCommand('workflowEditor.node.toggleDisabled')).toMatchObject({icon, title});
     });
 
     it('names the node by its label in the workflow', () => {
@@ -496,6 +528,28 @@ describe('useRegisterWorkflowNodeCommands actions', () => {
         expect(commands).toHaveLength(5);
 
         act(() => useWorkflowDataStore.setState({edges: [SELECTED_TRANSITION_EDGE]}));
+
+        commands.forEach(runCommand);
+
+        expect(nodeActions.copyNodeToClipboard).not.toHaveBeenCalled();
+        expect(nodeActions.deleteWorkflowNode).not.toHaveBeenCalled();
+        expect(nodeActions.pasteNodeAfter).not.toHaveBeenCalled();
+        expect(nodeActions.requestNodeDelete).not.toHaveBeenCalled();
+        expect(toggleNodeDisabled).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when a read-only sheet has borrowed the canvas by the time a command runs', () => {
+        useWorkflowEditorStore.setState({copiedNode: COPIED_NODE, copiedWorkflowId: 'workflow-1'});
+
+        openNode(TASK_DATA);
+
+        renderNodeCommands();
+
+        const commands = getCommands();
+
+        expect(commands).toHaveLength(5);
+
+        act(() => useWorkflowDataStore.setState({isBorrowedByReadOnlyCanvas: true}));
 
         commands.forEach(runCommand);
 

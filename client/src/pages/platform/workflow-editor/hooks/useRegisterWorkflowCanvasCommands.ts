@@ -1,3 +1,4 @@
+import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {COMMAND_SHORTCUTS} from '@/shared/command-bar/commandShortcuts';
 import {type CommandType} from '@/shared/command-bar/types';
@@ -25,6 +26,7 @@ export function useRegisterWorkflowCanvasCommands(props: UseRegisterWorkflowCanv
 
     const propsRef = useRef(props);
 
+    const isBorrowedByReadOnlyCanvas = useWorkflowDataStore((state) => state.isBorrowedByReadOnlyCanvas);
     const clusterElementsCanvasOpen = useWorkflowEditorStore((state) => state.clusterElementsCanvasOpen);
 
     propsRef.current = props;
@@ -32,7 +34,7 @@ export function useRegisterWorkflowCanvasCommands(props: UseRegisterWorkflowCanv
     const canAddNote = !!onAddNote;
 
     const commands = useMemo<CommandType[]>(() => {
-        if (!enabled || clusterElementsCanvasOpen) {
+        if (!enabled || clusterElementsCanvasOpen || isBorrowedByReadOnlyCanvas) {
             return [];
         }
 
@@ -97,7 +99,7 @@ export function useRegisterWorkflowCanvasCommands(props: UseRegisterWorkflowCanv
         }
 
         return canvasCommands;
-    }, [canAddNote, canRedo, canUndo, clusterElementsCanvasOpen, enableUndoRedo, enabled]);
+    }, [canAddNote, canRedo, canUndo, clusterElementsCanvasOpen, enableUndoRedo, enabled, isBorrowedByReadOnlyCanvas]);
 
     useRegisterCommands(commands);
 }
