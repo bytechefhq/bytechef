@@ -80,6 +80,8 @@ export function AppSidebar({navigation}: AppSidebarProps) {
             return '/automation/project-deployments2';
         } else if (isOnPath('/automation/projects')) {
             return '/automation/deployments';
+        } else if (isOnPath('/embedded/integrations2')) {
+            return '/embedded/configurations2';
         } else if (isOnPath('/embedded/integrations')) {
             return '/embedded/configurations';
         } else if (isOnPath('/embedded/automations')) {

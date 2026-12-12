@@ -4,6 +4,7 @@ import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/aut
 import loadEmbeddedIndexRedirect from '@/ee/pages/embedded/getting-started/loadEmbeddedIndexRedirect';
 import {EMBEDDED_GETTING_STARTED_ROUTE_PATH} from '@/ee/pages/embedded/getting-started/resolveEmbeddedIndexRedirect';
 import DevelopmentIntegrationInstanceConfigurationsRedirect from '@/ee/pages/embedded/integration-instance-configurations/DevelopmentIntegrationInstanceConfigurationsRedirect';
+import ConfigurationListSkeleton from '@/ee/pages/embedded/integration-instance-configurations2/components/ConfigurationListSkeleton';
 import IntegrationListSkeleton from '@/ee/pages/embedded/integrations2/components/IntegrationListSkeleton';
 import AcceptInvitation from '@/pages/account/public/AcceptInvitation';
 import AccountErrorPage from '@/pages/account/public/AccountErrorPage';
@@ -172,6 +173,9 @@ const EmbeddedIntegrationWorkflowExecutions = lazy(() =>
 const GitConfiguration = lazy(() => import('@/ee/pages/settings/platform/git-configuration/GitConfiguration'));
 const IntegrationInstanceConfigurations = lazy(
     () => import('@/ee/pages/embedded/integration-instance-configurations/IntegrationInstanceConfigurations')
+);
+const IntegrationInstanceConfigurations2 = lazy(
+    () => import('@/ee/pages/embedded/integration-instance-configurations2/IntegrationInstanceConfigurations2')
 );
 const Integration = lazy(() => import('@/ee/pages/embedded/integration/Integration'));
 const Integrations = lazy(() => import('@/ee/pages/embedded/integrations/Integrations'));
@@ -1271,7 +1275,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     loader: async () =>
-                                        redirectOutsideDevelopmentEnvironment('/embedded/configurations'),
+                                        redirectOutsideDevelopmentEnvironment('/embedded/configurations2'),
                                     path: 'integrations2',
                                 },
                                 {
@@ -1321,6 +1325,28 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'configurations',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={<ConfigurationListSkeleton />}
+                                                                sidebarSections={['Integrations', 'Tags']}
+                                                                title="Configurations"
+                                                            />
+                                                        }
+                                                    >
+                                                        <IntegrationInstanceConfigurations2 />
+                                                    </LazyLoadWrapper>
+                                                </DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'configurations2',
                                 },
                                 {
                                     element: (

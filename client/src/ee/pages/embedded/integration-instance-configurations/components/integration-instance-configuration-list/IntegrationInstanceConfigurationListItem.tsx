@@ -1,38 +1,13 @@
-import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
-import LoadingIcon from '@/components/LoadingIcon';
-import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {CollapsibleTrigger} from '@/components/ui/collapsible';
-import {
-    CONFIGURATIONS_LOAD_FAILED_REASON,
-    NO_OTHER_CONFIGURATION_REASON,
-} from '@/ee/pages/embedded/connected-users/components/move-connected-users-dialog/moveConnectedUsersReasons';
-import IntegrationInstanceConfigurationListItemDropdownMenu from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-list/IntegrationInstanceConfigurationListItemDropdownMenu';
-import {useIntegrationInstanceConfigurationsEnabledStore} from '@/ee/pages/embedded/integration-instance-configurations/stores/useIntegrationInstanceConfigurationsEnabledStore';
-import {IntegrationInstanceConfiguration, IntegrationStatus, Tag} from '@/ee/shared/middleware/embedded/configuration';
-import {
-    useDeleteIntegrationInstanceConfigurationMutation,
-    useEnableIntegrationInstanceConfigurationMutation,
-    useUpdateIntegrationInstanceConfigurationTagsMutation,
-} from '@/ee/shared/mutations/embedded/integrationInstanceConfigurations.mutations';
-import {IntegrationInstanceConfigurationTagKeys} from '@/ee/shared/queries/embedded/integrationInstanceConfigurationTags.queries';
-import {
-    IntegrationInstanceConfigurationKeys,
-    useGetIntegrationInstanceConfigurationsQuery,
-} from '@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries';
-import {useGetIntegrationVersionsQuery} from '@/ee/shared/queries/embedded/integrationVersions.queries';
-import {IntegrationKeys} from '@/ee/shared/queries/embedded/integrations.queries';
+import {IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
-import {useAnalytics} from '@/shared/hooks/useAnalytics';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useQueryClient} from '@tanstack/react-query';
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useMemo, useRef} from 'react';
 import InlineSVG from 'react-inlinesvg';
 
-import IntegrationInstanceConfigurationDialog from '../integration-instance-configuration-dialog/IntegrationInstanceConfigurationDialog';
-import IntegrationInstanceConfigurationMoveUsersDialog from './IntegrationInstanceConfigurationMoveUsersDialog';
+import {useIntegrationInstanceConfigurationListItemActions} from './useIntegrationInstanceConfigurationListItemActions';
 
 interface IntegrationInstanceConfigurationListItemProps {
     integrationInstanceConfiguration: IntegrationInstanceConfiguration;
@@ -47,87 +22,12 @@ const IntegrationInstanceConfigurationListItem = ({
     showIntegrationIcon = true,
     showTags = true,
 }: IntegrationInstanceConfigurationListItemProps) => {
-    const [showEditDialog, setShowEditDialog] = useState(false);
-    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-    const [showMoveUsersDialog, setShowMoveUsersDialog] = useState(false);
-    const [showUpdateIntegrationVersionDialog, setShowUpdateIntegrationVersionDialog] = useState(false);
-    const setIntegrationInstanceConfigurationEnabled = useIntegrationInstanceConfigurationsEnabledStore(
-        ({setIntegrationInstanceConfigurationEnabled}) => setIntegrationInstanceConfigurationEnabled
-    );
-
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-
     const workflowsCollapsibleTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-    const {data: integrationVersions} = useGetIntegrationVersionsQuery(
-        integrationInstanceConfiguration.integrationId!,
-        integrationInstanceConfiguration.integrationId != null
-    );
+    const {dialogs, enabledSwitch, menu, newerVersionAvailable, updateIntegrationInstanceConfigurationTagsMutation} =
+        useIntegrationInstanceConfigurationListItemActions(integrationInstanceConfiguration);
 
     const workflowCount = integrationInstanceConfiguration.integrationInstanceConfigurationWorkflows?.length ?? 0;
-
-    const lastPublishedIntegrationVersion = (integrationVersions ?? [])
-        .filter((integrationVersion) => integrationVersion.status === IntegrationStatus.Published)
-        .reduce((lastVersion, integrationVersion) => Math.max(lastVersion, integrationVersion.version ?? 0), 0);
-
-    const newerVersionAvailable =
-        integrationInstanceConfiguration.integrationVersion != null &&
-        lastPublishedIntegrationVersion > integrationInstanceConfiguration.integrationVersion;
-
-    const {captureIntegrationInstanceConfigurationEnabled} = useAnalytics();
-
-    const queryClient = useQueryClient();
-
-    const deleteIntegrationInstanceConfigurationMutation = useDeleteIntegrationInstanceConfigurationMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationInstanceConfigurationKeys.integrationInstanceConfigurations,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationInstanceConfigurationTagKeys.integrationInstanceConfigurationTags,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationKeys.integrations,
-            });
-        },
-    });
-
-    const updateIntegrationInstanceConfigurationTagsMutation = useUpdateIntegrationInstanceConfigurationTagsMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationInstanceConfigurationKeys.integrationInstanceConfigurations,
-            });
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationInstanceConfigurationTagKeys.integrationInstanceConfigurationTags,
-            });
-        },
-    });
-
-    const enableIntegrationInstanceConfigurationMutation = useEnableIntegrationInstanceConfigurationMutation({
-        onSuccess: (_, variables) => {
-            if (variables.enable) {
-                captureIntegrationInstanceConfigurationEnabled();
-            }
-
-            void queryClient.invalidateQueries({
-                queryKey: IntegrationInstanceConfigurationKeys.integrationInstanceConfigurations,
-            });
-        },
-    });
-
-    const {data: integrationConfigurations, isError: integrationConfigurationsError} =
-        useGetIntegrationInstanceConfigurationsQuery(
-            {environmentId: currentEnvironmentId, integrationId: integrationInstanceConfiguration.integrationId},
-            integrationInstanceConfiguration.integrationId != null
-        );
-
-    const moveTargetConfigurations = useMemo(
-        () =>
-            (integrationConfigurations ?? []).filter(
-                (otherConfiguration) => otherConfiguration.id !== integrationInstanceConfiguration.id
-            ),
-        [integrationConfigurations, integrationInstanceConfiguration.id]
-    );
 
     const lastExecutionDate = useMemo(
         () =>
@@ -147,16 +47,6 @@ const IntegrationInstanceConfigurationListItem = ({
             ),
         [integrationInstanceConfiguration.integrationInstanceConfigurationWorkflows]
     );
-
-    const moveUsersDisabledReason = useMemo(() => {
-        if (integrationConfigurationsError) {
-            return CONFIGURATIONS_LOAD_FAILED_REASON;
-        }
-
-        return integrationConfigurations && moveTargetConfigurations.length === 0
-            ? NO_OTHER_CONFIGURATION_REASON
-            : undefined;
-    }, [integrationConfigurations, integrationConfigurationsError, moveTargetConfigurations.length]);
 
     const handleIntegrationInstanceConfigurationListItemClick = useCallback((event: React.MouseEvent) => {
         const target = event.target as HTMLElement;
@@ -182,24 +72,6 @@ const IntegrationInstanceConfigurationListItem = ({
 
         workflowsCollapsibleTriggerRef.current?.click();
     }, []);
-
-    const handleOnCheckedChange = (value: boolean) => {
-        enableIntegrationInstanceConfigurationMutation.mutate(
-            {
-                enable: value,
-                id: integrationInstanceConfiguration.id!,
-            },
-            {
-                onSuccess: () => {
-                    setIntegrationInstanceConfigurationEnabled(
-                        integrationInstanceConfiguration.id!,
-                        !integrationInstanceConfiguration.enabled
-                    );
-                    integrationInstanceConfiguration!.enabled = !integrationInstanceConfiguration.enabled;
-                },
-            }
-        );
-    };
 
     return (
         <>
@@ -279,15 +151,7 @@ const IntegrationInstanceConfigurationListItem = ({
                         </Tooltip>
 
                         <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
-                            <div className="flex items-center">
-                                {enableIntegrationInstanceConfigurationMutation.isPending && <LoadingIcon />}
-
-                                <Switch
-                                    checked={integrationInstanceConfiguration.enabled}
-                                    disabled={enableIntegrationInstanceConfigurationMutation.isPending}
-                                    onCheckedChange={handleOnCheckedChange}
-                                />
-                            </div>
+                            {enabledSwitch}
 
                             <Tooltip>
                                 <TooltipTrigger className="flex items-center text-sm text-content-neutral-secondary">
@@ -304,56 +168,12 @@ const IntegrationInstanceConfigurationListItem = ({
                             </Tooltip>
                         </div>
 
-                        <IntegrationInstanceConfigurationListItemDropdownMenu
-                            integrationInstanceConfigurationId={integrationInstanceConfiguration.id!}
-                            integrationInstanceConfigurationName={integrationInstanceConfiguration.name}
-                            moveUsersDisabled={!integrationConfigurations}
-                            moveUsersDisabledReason={moveUsersDisabledReason}
-                            onDeleteClick={() => setShowDeleteDialog(true)}
-                            onEditClick={() => setShowEditDialog(true)}
-                            onMoveUsersClick={() => setShowMoveUsersDialog(true)}
-                            onUpdateIntegrationVersionClick={() => setShowUpdateIntegrationVersionDialog(true)}
-                        />
+                        {menu}
                     </div>
                 </div>
             </div>
 
-            {showDeleteDialog && (
-                <AlertDialog
-                    description="This action cannot be undone. This will permanently delete the instance configuration. The integration and its workflows are not affected."
-                    isPending={deleteIntegrationInstanceConfigurationMutation.isPending}
-                    onCancel={() => setShowDeleteDialog(false)}
-                    onConfirm={() => {
-                        if (integrationInstanceConfiguration.id) {
-                            deleteIntegrationInstanceConfigurationMutation.mutate(integrationInstanceConfiguration.id);
-                        }
-                    }}
-                    open
-                />
-            )}
-
-            {showEditDialog && (
-                <IntegrationInstanceConfigurationDialog
-                    integrationInstanceConfiguration={integrationInstanceConfiguration}
-                    onClose={() => setShowEditDialog(false)}
-                />
-            )}
-
-            {showMoveUsersDialog && (
-                <IntegrationInstanceConfigurationMoveUsersDialog
-                    configuration={integrationInstanceConfiguration}
-                    onClose={() => setShowMoveUsersDialog(false)}
-                    targetConfigurations={moveTargetConfigurations}
-                />
-            )}
-
-            {showUpdateIntegrationVersionDialog && (
-                <IntegrationInstanceConfigurationDialog
-                    integrationInstanceConfiguration={integrationInstanceConfiguration}
-                    onClose={() => setShowUpdateIntegrationVersionDialog(false)}
-                    updateIntegrationVersion={true}
-                />
-            )}
+            {dialogs}
         </>
     );
 };

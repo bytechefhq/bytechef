@@ -2,7 +2,13 @@ import DevelopmentIntegrationInstanceConfigurationsRedirect from '@/ee/pages/emb
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {render, screen} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
-import {beforeEach, describe, expect, it} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+const hoisted = vi.hoisted(() => ({enabledFlags: [] as string[]}));
+
+vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
+    useFeatureFlagsStore: () => (flag: string) => hoisted.enabledFlags.includes(flag),
+}));
 
 const IntegrationsLocation = () => {
     const location = useLocation();
@@ -26,6 +32,8 @@ const renderRedirect = (initialEntry: string | {pathname: string; search: string
                 />
 
                 <Route element={<IntegrationsLocation />} path="/embedded/integrations" />
+
+                <Route element={<IntegrationsLocation />} path="/embedded/integrations2" />
             </Routes>
         </MemoryRouter>
     );
@@ -33,6 +41,15 @@ const renderRedirect = (initialEntry: string | {pathname: string; search: string
 describe('DevelopmentIntegrationInstanceConfigurationsRedirect', () => {
     beforeEach(() => {
         environmentStore.setState({currentEnvironmentId: 0});
+        hoisted.enabledFlags = [];
+    });
+
+    it('redirects to the redesigned Integrations page behind ff-7980', () => {
+        hoisted.enabledFlags = ['ff-7980'];
+
+        renderRedirect('/embedded/configurations?integrationId=7');
+
+        expect(screen.getByText('/embedded/integrations2?integrationId=7&tab=configurations none')).toBeInTheDocument();
     });
 
     it('redirects to the integration configurations tab in development', () => {

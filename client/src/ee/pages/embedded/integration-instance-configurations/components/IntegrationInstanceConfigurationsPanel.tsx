@@ -5,7 +5,7 @@ import IntegrationInstanceConfigurationDialog from '@/ee/pages/embedded/integrat
 import IntegrationInstanceConfigurationList from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-list/IntegrationInstanceConfigurationList';
 import IntegrationPublishDialog from '@/ee/pages/embedded/integrations/components/IntegrationPublishDialog';
 import {isIntegrationConfigurable} from '@/ee/pages/embedded/shared/integrationPublication';
-import {Integration, IntegrationInstanceConfiguration} from '@/ee/shared/middleware/embedded/configuration';
+import {Integration, IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
 import {useGetIntegrationInstanceConfigurationTagsQuery} from '@/ee/shared/queries/embedded/integrationInstanceConfigurationTags.queries';
 import {useGetIntegrationInstanceConfigurationsQuery} from '@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries';
@@ -13,18 +13,30 @@ import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/provide
 import PublishButton from '@/shared/components/PublishButton';
 import WorkflowGroupCardSkeleton from '@/shared/components/WorkflowGroupCardSkeleton';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
 import {AlertTriangleIcon, SendIcon, Settings2Icon} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {ReactNode, useMemo, useState} from 'react';
+
+export interface IntegrationInstanceConfigurationsRenderContextI {
+    componentDefinitions?: ComponentDefinitionBasic[];
+    tags?: Tag[];
+    taskDispatcherDefinitions?: TaskDispatcherDefinition[];
+}
 
 interface IntegrationInstanceConfigurationsPanelProps {
     enabled: boolean;
     integration: Integration;
+    renderConfigurations?: (
+        integrationInstanceConfigurations: IntegrationInstanceConfiguration[],
+        context: IntegrationInstanceConfigurationsRenderContextI
+    ) => ReactNode;
 }
 
 const IntegrationInstanceConfigurationsPanel = ({
     enabled,
     integration,
+    renderConfigurations,
 }: IntegrationInstanceConfigurationsPanelProps) => {
     const [showPublishIntegrationDialog, setShowPublishIntegrationDialog] = useState(false);
 
@@ -136,18 +148,26 @@ const IntegrationInstanceConfigurationsPanel = ({
                         useGetComponentDefinitionsQuery: useGetComponentDefinitionsQuery,
                     }}
                 >
-                    <IntegrationInstanceConfigurationList
-                        componentDefinitions={componentDefinitions}
-                        divided
-                        expandAll
-                        integration={integration}
-                        integrationInstanceConfigurations={sortedIntegrationInstanceConfigurations}
-                        showIntegrationIcon={false}
-                        showOpenInIntegration
-                        showTags={false}
-                        tags={tags ?? []}
-                        taskDispatcherDefinitions={taskDispatcherDefinitions}
-                    />
+                    {renderConfigurations ? (
+                        renderConfigurations(sortedIntegrationInstanceConfigurations, {
+                            componentDefinitions,
+                            tags,
+                            taskDispatcherDefinitions,
+                        })
+                    ) : (
+                        <IntegrationInstanceConfigurationList
+                            componentDefinitions={componentDefinitions}
+                            divided
+                            expandAll
+                            integration={integration}
+                            integrationInstanceConfigurations={sortedIntegrationInstanceConfigurations}
+                            showIntegrationIcon={false}
+                            showOpenInIntegration
+                            showTags={false}
+                            tags={tags ?? []}
+                            taskDispatcherDefinitions={taskDispatcherDefinitions}
+                        />
+                    )}
                 </WorkflowReadOnlyProvider>
             )}
 

@@ -7,6 +7,7 @@ import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middl
 const IntegrationInstanceConfigurationWorkflowList = ({
     componentDefinitions,
     componentName,
+    hideTitle = false,
     integrationId,
     integrationInstanceConfigurationId,
     integrationInstanceConfigurationName,
@@ -18,6 +19,7 @@ const IntegrationInstanceConfigurationWorkflowList = ({
 }: {
     componentDefinitions?: ComponentDefinitionBasic[];
     componentName: string;
+    hideTitle?: boolean;
     integrationId: number;
     integrationInstanceConfigurationId: number;
     integrationInstanceConfigurationName?: string;
@@ -72,10 +74,12 @@ const IntegrationInstanceConfigurationWorkflowList = ({
             ))}
         </div>
     ) : (
-        <div className="pt-3 pb-2">
-            <h3 className="flex justify-start px-3 text-sm font-semibold text-content-neutral-tertiary uppercase">
-                Workflows
-            </h3>
+        <div className={hideTitle ? undefined : 'pt-3 pb-2'}>
+            {!hideTitle && (
+                <h3 className="flex justify-start px-3 text-sm font-semibold text-content-neutral-tertiary uppercase">
+                    Workflows
+                </h3>
+            )}
 
             <ul className="divide-y divide-stroke-neutral-primary">
                 {workflows
