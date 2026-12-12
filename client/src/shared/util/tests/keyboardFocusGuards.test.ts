@@ -3,6 +3,8 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {
     LAYERED_SURFACE_SELECTOR,
     isCanvasFocus,
+    isCanvasKeysBlockingPanelOpen,
+    isInsideCanvasKeysBlockingPanel,
     isInsideLayeredSurface,
     isLayeredSurfaceOpen,
     isTextEntryElement,
@@ -89,6 +91,39 @@ describe('isLayeredSurfaceOpen', () => {
         document.body.innerHTML = `<div data-state="open" role="${role}"></div>`;
 
         expect(isLayeredSurfaceOpen()).toBe(false);
+    });
+});
+
+describe('isInsideCanvasKeysBlockingPanel', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    it('reports an element in a marked panel', () => {
+        document.body.innerHTML = '<div data-canvas-keys-blocked=""><span id="target"></span></div>';
+
+        expect(isInsideCanvasKeysBlockingPanel(document.getElementById('target'))).toBe(true);
+    });
+
+    it('reports nothing outside a marked panel', () => {
+        document.body.innerHTML = '<span id="target"></span>';
+
+        expect(isInsideCanvasKeysBlockingPanel(document.getElementById('target'))).toBe(false);
+        expect(isInsideCanvasKeysBlockingPanel(null)).toBe(false);
+    });
+});
+
+describe('isCanvasKeysBlockingPanelOpen', () => {
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    it('reports a marked panel anywhere in the document', () => {
+        expect(isCanvasKeysBlockingPanelOpen()).toBe(false);
+
+        document.body.innerHTML = '<div data-canvas-keys-blocked=""></div>';
+
+        expect(isCanvasKeysBlockingPanelOpen()).toBe(true);
     });
 });
 

@@ -29,6 +29,7 @@ import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCop
 import {ISSUES_SIDEBAR_EXIT_DURATION} from '@/shared/constants';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
+import {CANVAS_KEYS_BLOCKED_ATTRIBUTE} from '@/shared/util/keyboardFocusGuards';
 import {useQueryClient} from '@tanstack/react-query';
 import {Suspense, lazy, useCallback, useEffect, useMemo, useState} from 'react';
 import {useParams} from 'react-router-dom';
@@ -449,6 +450,7 @@ const WorkflowEditorLayout = ({
                             'absolute top-[15px] bottom-6 z-10 w-screen max-w-workflow-node-details-panel-width overflow-hidden rounded-lg border border-stroke-neutral-secondary bg-surface-main',
                             copilotLayoutShifted ? 'right-[57px]' : 'right-[69px]'
                         )}
+                        {...{[CANVAS_KEYS_BLOCKED_ATTRIBUTE]: ''}}
                     >
                         <AiAgentTestingPanel
                             contentClassName="rounded-none bg-transparent"

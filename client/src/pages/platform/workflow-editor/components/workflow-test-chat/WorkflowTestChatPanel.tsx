@@ -4,6 +4,7 @@ import {Thread} from '@/components/assistant-ui/thread';
 import {WorkflowTestChatRuntimeProvider} from '@/pages/platform/workflow-editor/components/workflow-test-chat/runtime-providers/WorkflowTestChatRuntimeProvider';
 import useWorkflowTestChatStore from '@/pages/platform/workflow-editor/stores/useWorkflowTestChatStore';
 import useCopilotLayoutShifted from '@/shared/components/copilot/hooks/useCopilotLayoutShifted';
+import {CANVAS_KEYS_BLOCKED_ATTRIBUTE} from '@/shared/util/keyboardFocusGuards';
 import {MessageSquareXIcon, XIcon} from 'lucide-react';
 import {useEffect} from 'react';
 import {twMerge} from 'tailwind-merge';
@@ -46,6 +47,7 @@ const WorkflowTestChatPanel = () => {
                 'absolute inset-y-4 top-[15px] bottom-6 z-10 w-screen max-w-workflow-node-details-panel-width overflow-hidden rounded-lg border border-stroke-neutral-secondary bg-background',
                 copilotLayoutShifted ? 'right-[57px]' : 'right-[69px]'
             )}
+            {...{[CANVAS_KEYS_BLOCKED_ATTRIBUTE]: ''}}
         >
             <div className="flex h-full flex-col divide-y divide-stroke-neutral-secondary bg-surface-main">
                 <header className="flex items-center p-4 text-lg font-medium">

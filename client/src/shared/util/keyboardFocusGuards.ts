@@ -1,3 +1,7 @@
+export const CANVAS_KEYS_BLOCKED_ATTRIBUTE = 'data-canvas-keys-blocked';
+
+const CANVAS_KEYS_BLOCKED_SELECTOR = `[${CANVAS_KEYS_BLOCKED_ATTRIBUTE}]`;
+
 export const LAYERED_SURFACE_SELECTOR = [
     '[role="dialog"]',
     '[role="alertdialog"]',
@@ -43,10 +47,22 @@ export function isLayeredSurfaceOpen(): boolean {
     return !!document.querySelector(OPEN_LAYERED_SURFACE_SELECTOR);
 }
 
+export function isInsideCanvasKeysBlockingPanel(element: Element | null): boolean {
+    return !!element?.closest(CANVAS_KEYS_BLOCKED_SELECTOR);
+}
+
+export function isCanvasKeysBlockingPanelOpen(): boolean {
+    return !!document.querySelector(CANVAS_KEYS_BLOCKED_SELECTOR);
+}
+
+export function isInsideCanvas(element: Element | null): boolean {
+    return !!element?.closest('.react-flow');
+}
+
 export function isCanvasFocus(element: Element | null): boolean {
     if (!element || element === document.body) {
         return true;
     }
 
-    return !!element.closest('.react-flow');
+    return isInsideCanvas(element);
 }

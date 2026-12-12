@@ -14,6 +14,9 @@ import {type NavigationType} from '@/shared/navigation/automationNavigation';
 import {resolvePlatformMode} from '@/shared/navigation/platformMode';
 import {
     isCanvasFocus,
+    isCanvasKeysBlockingPanelOpen,
+    isInsideCanvas,
+    isInsideCanvasKeysBlockingPanel,
     isInsideLayeredSurface,
     isLayeredSurfaceOpen,
     isTextEntryElement,
@@ -42,6 +45,7 @@ export function useCommandBarWiring({
 }: UseCommandBarWiringProps): void {
     const contextRef = useRef<CommandContextI | undefined>(undefined);
     const navigateRef = useRef<NavigateFunction | undefined>(undefined);
+    const usingPanelRef = useRef(false);
 
     const currentType = usePlatformTypeStore((state) => state.currentType);
     const discardIntentUnlessAt = useCommandIntentStore((state) => state.discardUnlessAt);
@@ -84,6 +88,19 @@ export function useCommandBarWiring({
 
         const isMac = isMacPlatform();
 
+        const handlePressOrFocus = ({target}: Event) => {
+            const element = target instanceof Element ? target : null;
+
+            if (isInsideCanvasKeysBlockingPanel(element)) {
+                usingPanelRef.current = true;
+            } else if (
+                !isCanvasKeysBlockingPanelOpen() ||
+                (isInsideCanvas(element) && !isInsideLayeredSurface(element))
+            ) {
+                usingPanelRef.current = false;
+            }
+        };
+
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented) {
                 return;
@@ -113,7 +130,10 @@ export function useCommandBarWiring({
                 return;
             }
 
-            if (CANVAS_ONLY_CHORDS.has(chord) && !isCanvasFocus(activeElement)) {
+            if (
+                CANVAS_ONLY_CHORDS.has(chord) &&
+                (!isCanvasFocus(activeElement) || (usingPanelRef.current && isCanvasKeysBlockingPanelOpen()))
+            ) {
                 return;
             }
 
@@ -150,9 +170,15 @@ export function useCommandBarWiring({
         };
 
         document.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('focusin', handlePressOrFocus, true);
+        document.addEventListener('pointerdown', handlePressOrFocus, true);
 
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
+            document.removeEventListener('focusin', handlePressOrFocus, true);
+            document.removeEventListener('pointerdown', handlePressOrFocus, true);
+
+            usingPanelRef.current = false;
         };
     }, [enabled, setCommandBarOpen]);
 }

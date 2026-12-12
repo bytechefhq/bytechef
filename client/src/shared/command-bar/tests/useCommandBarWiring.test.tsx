@@ -64,6 +64,10 @@ function registerShortcutCommand(
     commandSourceRegistry.registerCommandSource({getCommands: () => [command], id: 'test-shortcut'});
 }
 
+function press(selector: string): void {
+    document.querySelector(selector)!.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true}));
+}
+
 function pressKey(init: KeyboardEventInit, target: Element | Document = document): KeyboardEvent {
     const keyDownEvent = new KeyboardEvent('keydown', {bubbles: true, cancelable: true, ...init});
 
@@ -257,6 +261,115 @@ describe('useCommandBarWiring shortcuts', () => {
         pressKey({key: 'd'});
 
         expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    describe('around a panel that blocks canvas keys', () => {
+        const run = vi.fn();
+
+        beforeEach(() => {
+            run.mockClear();
+
+            document.body.innerHTML = `
+                <div class="react-flow"><div id="canvas"></div><button id="node"></button></div>
+                <div data-canvas-keys-blocked="" id="panel"><button id="test"></button></div>
+                <div data-canvas-keys-blocked="" id="data-pill-panel"></div>
+                <div role="listbox"><div id="option"></div></div>
+                <div id="overlay"></div>
+            `;
+
+            renderWiring('/automation/projects');
+            registerShortcutCommand(run, ['d']);
+        });
+
+        it('runs a canvas-only key before any press', () => {
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).toHaveBeenCalledTimes(1);
+        });
+
+        it('stays off after a press in the panel until the canvas is pressed', () => {
+            press('#panel');
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).not.toHaveBeenCalled();
+
+            press('#canvas');
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['a menu option', '#option'],
+            ['a dialog overlay', '#overlay'],
+        ])('stays off after a press in the panel and then on %s', (_target, selector) => {
+            press('#panel');
+            press(selector);
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).not.toHaveBeenCalled();
+        });
+
+        it('stays off when the pressed panel closes while another panel is open', () => {
+            press('#data-pill-panel');
+
+            document.querySelector('#data-pill-panel')!.remove();
+
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).not.toHaveBeenCalled();
+        });
+
+        it('runs again once no panel is open', () => {
+            press('#panel');
+
+            document.querySelector('#panel')!.remove();
+            document.querySelector('#data-pill-panel')!.remove();
+
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).toHaveBeenCalledTimes(1);
+        });
+
+        it('runs for a panel opened from outside the canvas after the used one closed', () => {
+            const panel = document.querySelector('#panel')!;
+
+            press('#panel');
+
+            panel.remove();
+            document.querySelector('#data-pill-panel')!.remove();
+
+            press('#overlay');
+
+            document.body.appendChild(panel);
+
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).toHaveBeenCalledTimes(1);
+        });
+
+        it('stays off when a panel button reached with the keyboard loses focus', () => {
+            const testButton = document.querySelector<HTMLButtonElement>('#test')!;
+
+            testButton.focus();
+            testButton.blur();
+
+            pressKey({key: 'd'}, document.body);
+
+            expect(run).not.toHaveBeenCalled();
+        });
+
+        it('runs again when focus moves from the panel to a canvas node', () => {
+            const nodeButton = document.querySelector<HTMLButtonElement>('#node')!;
+
+            press('#panel');
+
+            nodeButton.focus();
+
+            pressKey({key: 'd'}, nodeButton);
+
+            expect(run).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('runs mod+z with focus on a panel button', () => {
