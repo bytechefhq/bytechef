@@ -213,6 +213,14 @@ describe('AppSidebar', () => {
             expect(hoisted.switchPath).toBe('/automation/deployments');
         });
 
+        it('moves the redesigned projects page to the redesigned deployments page when switching away from development', () => {
+            renderSidebar(true, '/automation/projects2');
+
+            fireEvent.click(screen.getByRole('button', {name: 'Switch to production'}));
+
+            expect(hoisted.switchPath).toBe('/automation/project-deployments2');
+        });
+
         it('redirects the integration editor to configurations when switching away from development', () => {
             renderSidebar(true, '/embedded/integrations/1/integration-workflows/2');
 

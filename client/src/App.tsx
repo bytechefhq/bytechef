@@ -161,6 +161,7 @@ function App() {
 
     const ff_1023 = useFeatureFlagsStore()('ff-1023');
     const ff_2396 = useFeatureFlagsStore()('ff-2396');
+    const ff_7980 = useFeatureFlagsStore()('ff-7980');
 
     const isAdmin = !!account?.authorities?.includes(AUTHORITIES.ADMIN);
     const isAutomationMode = platformMode === PlatformType.AUTOMATION;
@@ -199,6 +200,7 @@ function App() {
         edition,
         gettingStartedVisible: showAutomationGettingStarted,
         knowledgeBaseEnabled: ai.knowledgeBase.enabled,
+        redesignedListsEnabled: ff_7980,
     });
 
     const filteredEmbeddedNavigation = embeddedNavigation.filter((navItem) => {

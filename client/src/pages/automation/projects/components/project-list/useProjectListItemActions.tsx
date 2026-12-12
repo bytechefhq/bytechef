@@ -1,0 +1,599 @@
+import AlertDialog from '@/components/AlertDialog';
+import Button from '@/components/Button/Button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/DropdownMenu/DropdownMenu';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import {ButtonGroup} from '@/components/ui/button-group';
+import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
+import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
+import {ProjectShareDialog} from '@/pages/automation/project/components/ProjectShareDialog';
+import {useConvertN8nToWorkflow} from '@/pages/automation/project/hooks/useConverterN8nToWorkflow';
+import handleImportN8nWorkflow from '@/pages/automation/project/utils/handleImportN8nWorkflow';
+import handleImportWorkflow from '@/pages/automation/project/utils/handleImportWorkflow';
+import ProjectPublishDialog from '@/pages/automation/projects/components/ProjectPublishDialog';
+import ProjectListItemNewDeploymentMenuItem from '@/pages/automation/projects/components/project-list/ProjectListItemNewDeploymentMenuItem';
+import ProjectListItemPublishMenuItem from '@/pages/automation/projects/components/project-list/ProjectListItemPublishMenuItem';
+import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import EEVersion from '@/shared/edition/EEVersion';
+import {ProjectGitConfigurationI, getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
+import {useAnalytics} from '@/shared/hooks/useAnalytics';
+import {useHasEnabledAiProvider} from '@/shared/hooks/useHasEnabledAiProvider';
+import {Project} from '@/shared/middleware/automation/configuration';
+import {useUpdateProjectTagsMutation} from '@/shared/mutations/automation/projectTags.mutations';
+import {useDeleteProjectMutation, useDuplicateProjectMutation} from '@/shared/mutations/automation/projects.mutations';
+import {useCreateProjectWorkflowMutation} from '@/shared/mutations/automation/workflows.mutations';
+import {ProjectCategoryKeys} from '@/shared/queries/automation/projectCategories.queries';
+import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
+import {ProjectTagKeys} from '@/shared/queries/automation/projectTags.queries';
+import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
+import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
+import {useQueryClient} from '@tanstack/react-query';
+import {
+    ChevronDownIcon,
+    CopyPlusIcon,
+    DownloadIcon,
+    EditIcon,
+    EllipsisVerticalIcon,
+    GitBranchIcon,
+    GitPullRequestArrowIcon,
+    LayoutTemplateIcon,
+    LoaderCircleIcon,
+    PlusIcon,
+    Share2Icon,
+    Trash2Icon,
+    UploadIcon,
+    WorkflowIcon,
+} from 'lucide-react';
+import {MouseEvent, ReactNode, Suspense, lazy, useRef, useState} from 'react';
+import {useNavigate} from 'react-router-dom';
+import {toast} from 'sonner';
+
+import ProjectDialog from '../ProjectDialog';
+
+const ProjectGitConfigurationDialog = lazy(
+    () => import('@/ee/pages/automation/project/components/ProjectGitConfigurationDialog')
+);
+
+interface UseProjectListItemActionsProps {
+    activeTab?: ProjectListItemTabType;
+    onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
+    project: Project;
+    projectGitConfiguration?: ProjectGitConfigurationI;
+}
+
+interface ProjectListItemActionsI {
+    deploymentDialogOpen: boolean;
+    dialogs: ReactNode;
+    menu: ReactNode;
+    tabActions: ReactNode;
+    updateProjectTagsMutation: ReturnType<typeof useUpdateProjectTagsMutation>;
+}
+
+export const useProjectListItemActions = ({
+    activeTab,
+    onTabChange,
+    project,
+    projectGitConfiguration,
+}: UseProjectListItemActionsProps): ProjectListItemActionsI => {
+    const [isImportingN8nWorkflow, setIsImportingN8nWorkflow] = useState(false);
+    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+    const [showEditDialog, setShowEditDialog] = useState(false);
+    const [showProjectDeploymentDialog, setShowProjectDeploymentDialog] = useState(false);
+    const [showProjectGitConfigurationDialog, setShowProjectGitConfigurationDialog] = useState(false);
+    const [showProjectShareDialog, setShowProjectShareDialog] = useState(false);
+    const [showPublishProjectDialog, setShowPublishProjectDialog] = useState(false);
+    const [showWorkflowDialog, setShowWorkflowDialog] = useState(false);
+
+    const converterHiddenFileInputRef = useRef<HTMLInputElement>(null);
+    const hiddenFileInputRef = useRef<HTMLInputElement>(null);
+
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+    const templatesSubmissionForm = useApplicationInfoStore((state) => state.templatesSubmissionForm.projects);
+    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+
+    const {captureProjectWorkflowCreated, captureProjectWorkflowImported} = useAnalytics();
+
+    const navigate = useNavigate();
+
+    const openSavedProjectDeployment = useOpenSavedProjectDeployment({
+        onDevelopmentDeploymentSaved: (projectDeploymentId) => onTabChange('deployments', projectDeploymentId),
+        projectId: project.id,
+    });
+
+    const projectDeploymentsQuery = useGetWorkspaceProjectDeploymentsQuery(
+        {
+            id: currentWorkspaceId ?? 0,
+            projectId: project.id ?? 0,
+        },
+        false
+    );
+
+    const ff_1039 = useFeatureFlagsStore()('ff-1039');
+
+    const queryClient = useQueryClient();
+
+    const {convertN8nWorkflow} = useConvertN8nToWorkflow();
+    const {hasEnabledAiProvider, isPending: isAiProviderCheckPending} = useHasEnabledAiProvider();
+
+    const importN8nWorkflowDisabled = !isAiProviderCheckPending && !hasEnabledAiProvider;
+    const deploymentCount = project.developmentDeploymentCount;
+    const workflowCount = project.projectWorkflowIds?.length ?? 0;
+    const hasWorkflows = workflowCount > 0;
+    const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
+
+    const createProjectWorkflowMutation = useCreateProjectWorkflowMutation({
+        onSuccess: (response) => {
+            captureProjectWorkflowCreated();
+
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+
+            void navigate(`/automation/projects/${project.id}/project-workflows/${response.projectWorkflowId}`);
+        },
+    });
+
+    const deleteProjectMutation = useDeleteProjectMutation({
+        onSuccess: (_, projectId) => {
+            void queryClient.cancelQueries({queryKey: ProjectKeys.project(projectId)});
+            queryClient.removeQueries({queryKey: ProjectKeys.project(projectId)});
+
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+            void queryClient.invalidateQueries({
+                queryKey: ProjectCategoryKeys.projectCategories(currentWorkspaceId!),
+            });
+            void queryClient.invalidateQueries({
+                queryKey: ProjectTagKeys.projectTags,
+            });
+
+            setShowDeleteDialog(false);
+        },
+    });
+
+    const duplicateProjectMutation = useDuplicateProjectMutation({
+        onSuccess: () => {
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+
+            toast('Project duplicated successfully.');
+        },
+    });
+
+    const importProjectWorkflowMutation = useCreateProjectWorkflowMutation({
+        onSuccess: () => {
+            captureProjectWorkflowImported();
+
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.project(project.id!)});
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+
+            if (hiddenFileInputRef.current) {
+                hiddenFileInputRef.current.value = '';
+            }
+
+            toast('Workflow is imported.');
+
+            if (!activeTab) {
+                onTabChange('workflows');
+            }
+        },
+    });
+
+    const pullProjectFromGitMutation = getProjectGitApi().usePullProjectFromGitMutation({
+        onSuccess: () => {
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+
+            toast('Project pulled from git repository successfully.');
+        },
+    });
+
+    const updateProjectGitConfigurationMutation = getProjectGitApi().useUpdateProjectGitConfigurationMutation({});
+
+    const updateProjectTagsMutation = useUpdateProjectTagsMutation({
+        onSuccess: () => {
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+            void queryClient.invalidateQueries({
+                queryKey: ProjectTagKeys.projectTags,
+            });
+        },
+    });
+
+    const handleUpdateProjectGitConfigurationSubmit = ({
+        onSuccess,
+        projectGitConfiguration,
+    }: {
+        projectGitConfiguration: {branch: string; enabled: boolean};
+        onSuccess: () => void;
+    }) => {
+        updateProjectGitConfigurationMutation.mutate(
+            {
+                id: project.id!,
+                projectGitConfiguration,
+            },
+            {
+                onSuccess,
+            }
+        );
+    };
+
+    const handlePullProjectFromGitClick = () => {
+        pullProjectFromGitMutation.mutate({id: project.id!});
+    };
+
+    const handleNewDeploymentClick = () => {
+        if (!currentWorkspaceId || !project.id) {
+            return;
+        }
+
+        setShowProjectDeploymentDialog(true);
+
+        void projectDeploymentsQuery.refetch();
+    };
+
+    const menu = (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button
+                    aria-label="More Project Actions"
+                    data-testid={`${project.id}-moreProjectActionsButton`}
+                    icon={<EllipsisVerticalIcon />}
+                    size="icon"
+                    variant="ghost"
+                />
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent align="end">
+                <DropdownMenuGroup aria-label="Project Actions">
+                    <DropdownMenuItem
+                        aria-label="Edit Project"
+                        icon={<EditIcon />}
+                        label="Edit"
+                        onClick={() => setShowEditDialog(true)}
+                    />
+
+                    <ProjectListItemPublishMenuItem
+                        hasWorkflows={hasWorkflows}
+                        onClick={() => setShowPublishProjectDialog(true)}
+                    />
+
+                    <DropdownMenuItem
+                        aria-label="Duplicate Project"
+                        icon={<CopyPlusIcon />}
+                        label="Duplicate"
+                        onClick={() => duplicateProjectMutation.mutate(project.id!)}
+                    />
+
+                    <DropdownMenuItem
+                        aria-label="Share Project"
+                        icon={<Share2Icon />}
+                        label="Share"
+                        onClick={() => setShowProjectShareDialog(true)}
+                    />
+
+                    {templatesSubmissionForm && (
+                        <DropdownMenuItem
+                            aria-label="Share with Community"
+                            icon={<Share2Icon />}
+                            label="Share with Community"
+                            onClick={() => window.open(templatesSubmissionForm, '_blank')}
+                        />
+                    )}
+
+                    <DropdownMenuItem
+                        aria-label="Export Project"
+                        icon={<DownloadIcon />}
+                        label="Export"
+                        onClick={() =>
+                            (window.location.href = `/api/automation/internal/projects/${project.id}/export`)
+                        }
+                    />
+                </DropdownMenuGroup>
+
+                <DropdownMenuSeparator />
+
+                <DropdownMenuGroup aria-label="Workflow Actions">
+                    <DropdownMenuItem
+                        aria-label="New Workflow"
+                        icon={<PlusIcon />}
+                        label="New Workflow"
+                        onSelect={() => setShowWorkflowDialog(true)}
+                    />
+
+                    <DropdownMenuItem
+                        aria-label="Import Workflow"
+                        icon={<UploadIcon />}
+                        label="Import Workflow"
+                        onSelect={() => hiddenFileInputRef.current?.click()}
+                    />
+
+                    {hasWorkflows && (
+                        <DropdownMenuItem
+                            aria-label="View Workflows"
+                            icon={<WorkflowIcon />}
+                            label="View Workflows"
+                            onClick={() =>
+                                navigate(
+                                    `/automation/projects/${project?.id}/project-workflows/${project?.projectWorkflowIds![0]}`
+                                )
+                            }
+                        />
+                    )}
+                </DropdownMenuGroup>
+
+                <DropdownMenuSeparator />
+
+                <DropdownMenuGroup aria-label="Deployment Actions">
+                    <ProjectListItemNewDeploymentMenuItem
+                        hasWorkflows={hasWorkflows}
+                        isPublished={isPublished}
+                        onClick={handleNewDeploymentClick}
+                    />
+                </DropdownMenuGroup>
+
+                <DropdownMenuSeparator />
+
+                {ff_1039 && (
+                    <EEVersion hidden={true}>
+                        <DropdownMenuItem
+                            aria-label="Pull Project from Git"
+                            disabled={!projectGitConfiguration?.enabled}
+                            icon={<GitPullRequestArrowIcon />}
+                            label="Pull Project from Git"
+                            onClick={handlePullProjectFromGitClick}
+                        />
+
+                        <DropdownMenuItem
+                            aria-label="Git Configuration"
+                            icon={<GitBranchIcon />}
+                            label="Git Configuration"
+                            onClick={() => setShowProjectGitConfigurationDialog(true)}
+                        />
+
+                        <DropdownMenuSeparator />
+                    </EEVersion>
+                )}
+
+                <DropdownMenuItem
+                    aria-label="Delete Project"
+                    icon={<Trash2Icon />}
+                    label="Delete"
+                    onClick={(event: MouseEvent) => {
+                        setShowDeleteDialog(true);
+
+                        event.stopPropagation();
+                    }}
+                    variant="destructive"
+                />
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+
+    let tabActions: ReactNode = undefined;
+
+    if (activeTab === 'workflows' && hasWorkflows && !project.codeWorkflow) {
+        tabActions = (
+            <ButtonGroup aria-label="Workflow Creation Actions">
+                <Button
+                    aria-label="Create Workflow"
+                    onClick={(event) => {
+                        event.stopPropagation();
+
+                        setShowWorkflowDialog(true);
+                    }}
+                    size="sm"
+                    variant="secondary"
+                >
+                    <PlusIcon />
+                    New Workflow
+                </Button>
+
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button
+                            aria-label="More Workflow Creation Actions"
+                            icon={
+                                isImportingN8nWorkflow ? (
+                                    <LoaderCircleIcon className="animate-spin text-primary" />
+                                ) : (
+                                    <ChevronDownIcon />
+                                )
+                            }
+                            size="sm"
+                            variant="secondary"
+                        >
+                            <> </>
+                        </Button>
+                    </DropdownMenuTrigger>
+
+                    <DropdownMenuContent align="end">
+                        {workflowTemplatesEnabled && (
+                            <DropdownMenuItem
+                                aria-label="Create Workflow from Template"
+                                icon={<LayoutTemplateIcon />}
+                                label="From Template"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+
+                                    void navigate(`/automation/projects/${project.id}/templates`);
+                                }}
+                            />
+                        )}
+
+                        <DropdownMenuItem
+                            aria-label="Import Workflow"
+                            icon={<UploadIcon />}
+                            label="Import Workflow"
+                            onClick={(event) => {
+                                event.stopPropagation();
+
+                                if (hiddenFileInputRef.current) {
+                                    hiddenFileInputRef.current.click();
+                                }
+                            }}
+                        />
+
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span className="block">
+                                    <DropdownMenuItem
+                                        aria-label="Import n8n Workflow"
+                                        disabled={importN8nWorkflowDisabled}
+                                        icon={<UploadIcon />}
+                                        label="Import n8n Workflow"
+                                        onClick={() => {
+                                            if (converterHiddenFileInputRef.current) {
+                                                converterHiddenFileInputRef.current.click();
+                                            }
+                                        }}
+                                    />
+                                </span>
+                            </TooltipTrigger>
+
+                            {importN8nWorkflowDisabled && (
+                                <TooltipContent>Enable an AI provider to import n8n workflows.</TooltipContent>
+                            )}
+                        </Tooltip>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </ButtonGroup>
+        );
+    } else if (activeTab === 'deployments' && isPublished && deploymentCount !== 0) {
+        tabActions = (
+            <ProjectDeploymentDialog
+                onSuccess={(projectDeploymentId) => onTabChange('deployments', projectDeploymentId)}
+                projectDeployment={{
+                    environmentId: DEVELOPMENT_ENVIRONMENT,
+                    name: project.name,
+                    projectId: project.id,
+                }}
+                redirectOnSubmit={false}
+                triggerNode={
+                    <Button aria-label="Create Deployment" size="sm" variant="secondary">
+                        <PlusIcon />
+                        New Deployment
+                    </Button>
+                }
+            />
+        );
+    }
+
+    const dialogs = (
+        <>
+            <AlertDialog
+                ariaLabel="Confirm Project Deletion"
+                description="This action cannot be undone. This will permanently delete the project and workflows it contains."
+                isPending={deleteProjectMutation.isPending}
+                onCancel={() => setShowDeleteDialog(false)}
+                onConfirm={() => {
+                    if (project.id) {
+                        deleteProjectMutation.mutate(project.id);
+                    }
+                }}
+                open={showDeleteDialog}
+            />
+
+            {showEditDialog && <ProjectDialog onClose={() => setShowEditDialog(false)} project={project} />}
+
+            {showProjectDeploymentDialog && (
+                <ProjectDeploymentDialog
+                    onClose={() => setShowProjectDeploymentDialog(false)}
+                    onSuccess={openSavedProjectDeployment}
+                    projectDeployment={{
+                        name: project.name,
+                        projectId: project.id,
+                    }}
+                    projectDeployments={projectDeploymentsQuery.data}
+                    projectDeploymentsLoading={projectDeploymentsQuery.isFetching}
+                    redirectOnSubmit={false}
+                />
+            )}
+
+            {showProjectGitConfigurationDialog && (
+                <EEVersion hidden={true}>
+                    <Suspense fallback={null}>
+                        <ProjectGitConfigurationDialog
+                            onClose={() => setShowProjectGitConfigurationDialog(false)}
+                            onUpdateProjectGitConfigurationSubmit={handleUpdateProjectGitConfigurationSubmit}
+                            projectGitConfiguration={projectGitConfiguration}
+                            projectId={project.id!}
+                        />
+                    </Suspense>
+                </EEVersion>
+            )}
+
+            {showProjectShareDialog && (
+                <ProjectShareDialog
+                    onOpenChange={() => setShowProjectShareDialog(false)}
+                    open={showProjectShareDialog}
+                    projectId={project.id!}
+                    projectUuid={project.uuid!}
+                    projectVersion={project.lastProjectVersion!}
+                />
+            )}
+
+            {showPublishProjectDialog && !!project.id && (
+                <ProjectPublishDialog onClose={() => setShowPublishProjectDialog(false)} project={project} />
+            )}
+
+            {showWorkflowDialog && (
+                <WorkflowDialog
+                    createWorkflowMutation={createProjectWorkflowMutation}
+                    onClose={() => setShowWorkflowDialog(false)}
+                    parentId={project.id}
+                    useGetWorkflowQuery={useGetWorkflowQuery}
+                />
+            )}
+
+            <input
+                accept=".json,.yaml,.yml"
+                alt="file"
+                className="hidden"
+                data-testid={`${project.id}-importWorkflowHiddenInput`}
+                onChange={(event) => handleImportWorkflow(event, project.id!, importProjectWorkflowMutation)}
+                ref={hiddenFileInputRef}
+                type="file"
+            />
+
+            <input
+                accept=".json"
+                className="hidden"
+                onChange={async (event) => {
+                    if (!event.target.files?.length) return;
+
+                    try {
+                        setIsImportingN8nWorkflow(true);
+                        await handleImportN8nWorkflow(
+                            event,
+                            project.id!,
+                            importProjectWorkflowMutation,
+                            convertN8nWorkflow
+                        );
+                    } finally {
+                        setIsImportingN8nWorkflow(false);
+
+                        if (converterHiddenFileInputRef.current) {
+                            converterHiddenFileInputRef.current.value = '';
+                        }
+                    }
+                }}
+                ref={converterHiddenFileInputRef}
+                type="file"
+            />
+        </>
+    );
+
+    return {
+        deploymentDialogOpen: showProjectDeploymentDialog,
+        dialogs,
+        menu,
+        tabActions,
+        updateProjectTagsMutation,
+    };
+};

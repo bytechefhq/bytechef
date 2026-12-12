@@ -1,0 +1,34 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {render, screen, within} from '@/shared/util/test-utils';
+import {MemoryRouter} from 'react-router-dom';
+import {describe, expect, it} from 'vitest';
+
+import ListPageSkeleton from '../ListPageSkeleton';
+
+const renderSkeleton = (sidebarSections: string[]) =>
+    render(
+        <TooltipProvider>
+            <MemoryRouter>
+                <ListPageSkeleton sidebarSections={sidebarSections} title="Projects" />
+            </MemoryRouter>
+        </TooltipProvider>
+    );
+
+describe('ListPageSkeleton', () => {
+    it('shows the sidebar title with a placeholder for each sidebar section', () => {
+        renderSkeleton(['Categories', 'Tags']);
+
+        expect(screen.getByText('Projects')).toBeInTheDocument();
+        expect(
+            within(screen.getByLabelText('Categories')).getByTestId('left-sidebar-nav-skeleton')
+        ).toBeInTheDocument();
+        expect(within(screen.getByLabelText('Tags')).getByTestId('left-sidebar-nav-skeleton')).toBeInTheDocument();
+    });
+
+    it('shows the header and list placeholders instead of loading dots', () => {
+        renderSkeleton(['Tags']);
+
+        expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
+        expect(screen.getByTestId('list-page-skeleton')).toBeInTheDocument();
+    });
+});

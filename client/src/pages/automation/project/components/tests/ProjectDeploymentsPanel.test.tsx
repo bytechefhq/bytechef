@@ -157,6 +157,29 @@ describe('ProjectDeploymentsPanel', () => {
         environmentStore.setState({currentEnvironmentId: 0});
     });
 
+    it('draws the environment deployments with the given renderer instead of the default list', () => {
+        render(
+            <TooltipProvider>
+                <ProjectDeploymentsPanel
+                    enabled
+                    onProjectDeploymentSaved={onProjectDeploymentSaved}
+                    project={project}
+                    renderDeployments={(projectDeployments) => (
+                        <ul data-testid="custom-deployment-rows">
+                            {projectDeployments.map((projectDeployment) => (
+                                <li key={projectDeployment.id}>{projectDeployment.name}</li>
+                            ))}
+                        </ul>
+                    )}
+                />
+            </TooltipProvider>
+        );
+
+        expect(screen.getByTestId('custom-deployment-rows')).toHaveTextContent('Orders Dev');
+        expect(screen.queryByText('Orders Prod')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('project-deployment-list')).not.toBeInTheDocument();
+    });
+
     it('shows a single skeleton card however many deployments are known', () => {
         hoisted.isLoading = true;
         hoisted.projectDeployments = undefined;

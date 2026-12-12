@@ -417,7 +417,7 @@ describe('Projects menus', () => {
 
             await userEvent.click(screen.getByRole('menuitem', {name: 'From Template'}));
 
-            expect(mockProjectsState.navigate).toHaveBeenCalledWith('templates');
+            expect(mockProjectsState.navigate).toHaveBeenCalledWith('/automation/projects/templates');
         });
 
         it('should hide From Template when workflow templates are turned off', async () => {

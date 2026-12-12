@@ -1,0 +1,177 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {Project} from '@/shared/middleware/automation/configuration';
+import {render, screen, userEvent, waitFor} from '@/shared/util/test-utils';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {MemoryRouter} from 'react-router-dom';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import Projects2 from '../Projects2';
+
+const hoisted = vi.hoisted(() => ({
+    projects: [] as unknown[],
+    projectsIsLoading: false,
+    tagsIsLoading: false,
+}));
+
+vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
+    useWorkspaceStore: (selector: (state: {currentWorkspaceId: number}) => unknown) =>
+        selector({currentWorkspaceId: 1}),
+}));
+
+vi.mock('@/shared/queries/automation/projectCategories.queries', () => ({
+    useGetProjectCategoriesQuery: () => ({data: [], error: null, isLoading: false}),
+}));
+
+vi.mock('@/shared/queries/automation/projectTags.queries', () => ({
+    useGetProjectTagsQuery: () => ({
+        data: hoisted.tagsIsLoading ? undefined : [],
+        error: null,
+        isLoading: hoisted.tagsIsLoading,
+    }),
+}));
+
+vi.mock('@/shared/queries/automation/projects.queries', () => ({
+    ProjectKeys: {
+        filteredProjects: (filters: object) => ['projects', filters],
+        projects: ['projects'],
+    },
+    useGetWorkspaceProjectsQuery: () => ({
+        data: hoisted.projectsIsLoading ? undefined : hoisted.projects,
+        error: null,
+        isLoading: hoisted.projectsIsLoading,
+    }),
+}));
+
+vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
+    useGetComponentDefinitionsQuery: () => ({data: []}),
+}));
+
+vi.mock('@/shared/queries/platform/taskDispatcherDefinitions.queries', () => ({
+    useGetTaskDispatcherDefinitionsQuery: () => ({data: []}),
+}));
+
+vi.mock('@/pages/automation/project/loadProject', () => ({default: vi.fn()}));
+
+vi.mock('@/pages/automation/projects/components/useNewProjectActions', () => ({
+    FIRST_RUN_JOURNEY: {stage: 'create_project', stepStatuses: {}},
+    useNewProjectActions: () => ({
+        dialogs: null,
+        emptyStateButton: <button type="button">Create Project</button>,
+        headerButton: <button type="button">New Project</button>,
+    }),
+}));
+
+vi.mock('@/pages/automation/journey/automationJourneySteps', () => ({
+    PROJECTS_DOCUMENTATION_URL: 'https://docs',
+    getAutomationJourneySteps: () => [],
+}));
+
+vi.mock('@/components/JourneySteps/JourneySteps', () => ({default: () => null}));
+
+vi.mock('../components/ProjectRow', () => ({
+    default: ({project}: {project: Project}) => (
+        <li data-list2-row="" data-testid="project-row">
+            {project.name}
+        </li>
+    ),
+}));
+
+const publishedDate = new Date('2026-01-01');
+
+const project = (overrides: Partial<Project>) =>
+    ({
+        name: 'Project',
+        projectWorkflowIds: [1],
+        tags: [],
+        unpublishedChanges: false,
+        workspaceId: 1,
+        ...overrides,
+    }) as Project;
+
+const renderPage = () =>
+    render(
+        <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+            <TooltipProvider>
+                <MemoryRouter initialEntries={['/automation/projects2']}>
+                    <Projects2 />
+                </MemoryRouter>
+            </TooltipProvider>
+        </QueryClientProvider>
+    );
+
+const getRowNames = () => screen.queryAllByTestId('project-row').map((row) => row.textContent);
+
+beforeEach(() => {
+    hoisted.projectsIsLoading = false;
+    hoisted.tagsIsLoading = false;
+    hoisted.projects = [
+        project({id: 1, lastPublishedDate: publishedDate, name: 'Billing sync', unpublishedChanges: true}),
+        project({id: 2, lastPublishedDate: publishedDate, name: 'CRM import', unpublishedChanges: true}),
+        project({id: 3, lastPublishedDate: publishedDate, name: 'Daily digest'}),
+        project({description: 'Weekly report draft', id: 4, name: 'Analytics', unpublishedChanges: true}),
+    ];
+});
+
+describe('Projects2', () => {
+    it('shows a header placeholder above the list placeholder while the projects load', () => {
+        hoisted.projectsIsLoading = true;
+
+        renderPage();
+
+        expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'New Project'})).not.toBeInTheDocument();
+    });
+
+    it('shows placeholder rows in the sidebar while its tags are still loading', () => {
+        hoisted.tagsIsLoading = true;
+
+        renderPage();
+
+        expect(screen.getByTestId('left-sidebar-nav-skeleton')).toBeInTheDocument();
+    });
+
+    it('puts the search and the filter menu in the page header', () => {
+        renderPage();
+
+        expect(screen.getByRole('searchbox', {name: 'Search projects'}).closest('header')).not.toBeNull();
+        expect(screen.getByRole('button', {name: /^Filter and sort/}).closest('header')).not.toBeNull();
+    });
+
+    it('shows each status with its count in the filter menu', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: /^Filter and sort/}));
+
+        expect(screen.getByRole('menuitemradio', {name: /^All\s*4$/})).toBeInTheDocument();
+        expect(screen.getByRole('menuitemradio', {name: /^Unpublished changes\s*2$/})).toBeInTheDocument();
+        expect(screen.getByRole('menuitemradio', {name: /^Published\s*1$/})).toBeInTheDocument();
+        expect(screen.getByRole('menuitemradio', {name: /^Never published\s*1$/})).toBeInTheDocument();
+        expect(screen.getByRole('menuitemcheckbox', {name: 'Group by category'})).toBeInTheDocument();
+    });
+
+    it('lists only never-published projects under Never published', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: /^Filter and sort/}));
+        await userEvent.click(screen.getByRole('menuitemradio', {name: /^Never published\s*1$/}));
+
+        await waitFor(() => expect(getRowNames()).toEqual(['Analytics']));
+    });
+
+    it('filters by name or description as the user types', async () => {
+        renderPage();
+
+        await userEvent.type(screen.getByRole('searchbox', {name: 'Search projects'}), 'report');
+
+        await waitFor(() => expect(getRowNames()).toEqual(['Analytics']));
+    });
+
+    it('shows the first-run empty state when the workspace has no projects', () => {
+        hoisted.projects = [];
+
+        renderPage();
+
+        expect(screen.getByText('Create your first project')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Create Project'})).toBeInTheDocument();
+    });
+});

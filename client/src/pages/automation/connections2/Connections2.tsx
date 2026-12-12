@@ -8,9 +8,9 @@ import {CONNECTIONS_DOCUMENTATION_URL} from '@/pages/automation/journey/automati
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
+import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
-import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {Connection} from '@/shared/middleware/automation/configuration';
@@ -135,8 +135,6 @@ export const Connections2 = () => {
         id: currentWorkspaceId!,
         tagId: tagId ? parseInt(tagId) : undefined,
     });
-
-    const initialLoadComplete = useInitialLoadComplete(connectionsIsLoading);
 
     const {
         data: unfilteredConnections,
@@ -447,39 +445,60 @@ export const Connections2 = () => {
     return (
         <LayoutContainer
             header={
-                !isFirstRun && (
-                    <Header
-                        centerTitle={true}
-                        position="main"
-                        right={
-                            componentDefinitions && (
-                                <Button
-                                    aria-label="New Connection"
-                                    onClick={(event) => openNewConnectionDialog(event.currentTarget)}
-                                    onFocus={preloadConnectionDialog}
-                                    onPointerEnter={preloadConnectionDialog}
-                                >
-                                    <PlusIcon className="sm:hidden" />
+                listIsLoading || !firstListReady ? (
+                    <ListHeaderSkeleton />
+                ) : (
+                    !isFirstRun && (
+                        <Header
+                            centerTitle={true}
+                            position="main"
+                            right={
+                                <div className="flex items-center gap-2">
+                                    {showList && componentDefinitions && (
+                                        <ConnectionsToolbar
+                                            counts={statusCounts}
+                                            groupByApp={groupByApp}
+                                            onGroupByAppChange={handleGroupByAppChange}
+                                            onSearchTextChange={handleSearchTextChange}
+                                            onSortChange={handleSortChange}
+                                            onStatusFilterChange={handleStatusFilterChange}
+                                            searchInputRef={searchInputRef}
+                                            searchText={searchText}
+                                            sort={sort}
+                                            statusFilter={statusFilter}
+                                        />
+                                    )}
 
-                                    <span className="hidden sm:inline">New Connection</span>
-                                </Button>
-                            )
-                        }
-                        title={
-                            <h1 className="flex items-baseline gap-2">
-                                <span className="truncate font-semibold">{pageTitle}</span>
+                                    {componentDefinitions && (
+                                        <Button
+                                            aria-label="New Connection"
+                                            onClick={(event) => openNewConnectionDialog(event.currentTarget)}
+                                            onFocus={preloadConnectionDialog}
+                                            onPointerEnter={preloadConnectionDialog}
+                                        >
+                                            <PlusIcon className="sm:hidden" />
 
-                                {connections && (
-                                    <span
-                                        aria-label={`${connections.length} ${connections.length === 1 ? 'connection' : 'connections'}`}
-                                        className="text-base font-medium text-content-neutral-secondary tabular-nums"
-                                    >
-                                        {connections.length}
-                                    </span>
-                                )}
-                            </h1>
-                        }
-                    />
+                                            <span className="hidden sm:inline">New Connection</span>
+                                        </Button>
+                                    )}
+                                </div>
+                            }
+                            title={
+                                <h1 className="flex items-baseline gap-2">
+                                    <span className="truncate font-semibold">{pageTitle}</span>
+
+                                    {connections && (
+                                        <span
+                                            aria-label={`${connections.length} ${connections.length === 1 ? 'connection' : 'connections'}`}
+                                            className="text-base font-medium text-content-neutral-secondary tabular-nums"
+                                        >
+                                            {connections.length}
+                                        </span>
+                                    )}
+                                </h1>
+                            }
+                        />
+                    )
                 )
             }
             leftSidebarBody={
@@ -495,7 +514,7 @@ export const Connections2 = () => {
                 />
             }
             leftSidebarHeader={<Header position="sidebar" title="Connections" />}
-            leftSidebarHidden={!initialLoadComplete || isFirstRun}
+            leftSidebarHidden={isFirstRun}
             leftSidebarWidth="64"
         >
             {newConnectionDialogOpen && componentDefinitions && (
@@ -521,19 +540,6 @@ export const Connections2 = () => {
                         )}
                     >
                         <style>{LIST_VIEW_TRANSITION_CSS}</style>
-
-                        <ConnectionsToolbar
-                            counts={statusCounts}
-                            groupByApp={groupByApp}
-                            onGroupByAppChange={handleGroupByAppChange}
-                            onSearchTextChange={handleSearchTextChange}
-                            onSortChange={handleSortChange}
-                            onStatusFilterChange={handleStatusFilterChange}
-                            searchInputRef={searchInputRef}
-                            searchText={searchText}
-                            sort={sort}
-                            statusFilter={statusFilter}
-                        />
 
                         <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
                             {visibleConnections.length > 0 && (
@@ -850,16 +856,6 @@ const ConnectionListSkeleton = () => (
             'flex w-full flex-col gap-3 self-start px-4 3xl:mx-auto 3xl:w-4/5'
         )}
     >
-        <div className="flex gap-1.5">
-            <Skeleton className="h-7 w-16 rounded-full" />
-
-            <Skeleton className="h-7 w-20 rounded-full" />
-
-            <Skeleton className="h-7 w-20 rounded-full" />
-
-            <Skeleton className="h-7 w-20 rounded-full" />
-        </div>
-
         <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
             <ConnectionListColumnHeader />
 

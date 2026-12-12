@@ -12,14 +12,21 @@ import PublishButton from '@/shared/components/PublishButton';
 import WorkflowGroupCardSkeleton from '@/shared/components/WorkflowGroupCardSkeleton';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
-import {Project} from '@/shared/middleware/automation/configuration';
+import {Project, ProjectDeployment, Tag} from '@/shared/middleware/automation/configuration';
+import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetProjectDeploymentTagsQuery} from '@/shared/queries/automation/projectDeploymentTags.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {AlertTriangleIcon, Layers3Icon, RocketIcon, SendIcon} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {ReactNode, useMemo, useState} from 'react';
+
+export interface ProjectDeploymentsRenderContextI {
+    componentDefinitions?: ComponentDefinitionBasic[];
+    tags?: Tag[];
+    taskDispatcherDefinitions?: TaskDispatcherDefinition[];
+}
 
 interface ProjectDeploymentsPanelProps {
     enabled: boolean;
@@ -28,6 +35,10 @@ interface ProjectDeploymentsPanelProps {
     hideOpenWorkflowInProject?: boolean;
     onProjectDeploymentSaved: (projectDeploymentId: number) => void;
     project: Project;
+    renderDeployments?: (
+        projectDeployments: ProjectDeployment[],
+        context: ProjectDeploymentsRenderContextI
+    ) => ReactNode;
 }
 
 const ProjectDeploymentsPanel = ({
@@ -37,6 +48,7 @@ const ProjectDeploymentsPanel = ({
     hideOpenWorkflowInProject = false,
     onProjectDeploymentSaved,
     project,
+    renderDeployments,
 }: ProjectDeploymentsPanelProps) => {
     const [showPublishProjectDialog, setShowPublishProjectDialog] = useState(false);
 
@@ -161,18 +173,26 @@ const ProjectDeploymentsPanel = ({
                         useGetComponentDefinitionsQuery: useGetComponentDefinitionsQuery,
                     }}
                 >
-                    <ProjectDeploymentList
-                        componentDefinitions={componentDefinitions}
-                        divided
-                        expandAll={expandAll}
-                        hideOpenWorkflowInProject={hideOpenWorkflowInProject}
-                        newlyCreatedDeploymentId={expandedProjectDeploymentId}
-                        project={project}
-                        projectDeployments={environmentProjectDeployments}
-                        showTags={false}
-                        tags={tags ?? []}
-                        taskDispatcherDefinitions={taskDispatcherDefinitions}
-                    />
+                    {renderDeployments ? (
+                        renderDeployments(environmentProjectDeployments, {
+                            componentDefinitions,
+                            tags,
+                            taskDispatcherDefinitions,
+                        })
+                    ) : (
+                        <ProjectDeploymentList
+                            componentDefinitions={componentDefinitions}
+                            divided
+                            expandAll={expandAll}
+                            hideOpenWorkflowInProject={hideOpenWorkflowInProject}
+                            newlyCreatedDeploymentId={expandedProjectDeploymentId}
+                            project={project}
+                            projectDeployments={environmentProjectDeployments}
+                            showTags={false}
+                            tags={tags ?? []}
+                            taskDispatcherDefinitions={taskDispatcherDefinitions}
+                        />
+                    )}
 
                     <ProjectDeploymentWorkflowExecutionsSheet />
                 </WorkflowReadOnlyProvider>

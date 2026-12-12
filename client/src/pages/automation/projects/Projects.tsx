@@ -1,92 +1,46 @@
-import Button from '@/components/Button/Button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/DropdownMenu/DropdownMenu';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
-import {ButtonGroup} from '@/components/ui/button-group';
 import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/automation/journey/automationJourneySteps';
-import {getAutomationJourney} from '@/pages/automation/journey/getAutomationJourney';
 import loadProject from '@/pages/automation/project/loadProject';
-import handleImportProject from '@/pages/automation/project/utils/handleImportProject';
 import ProjectsFilterTitle from '@/pages/automation/projects/components/ProjectsFilterTitle';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
-import {useAnalytics} from '@/shared/hooks/useAnalytics';
-import useButtonGroupDropdownAlign from '@/shared/hooks/useButtonGroupDropdownAlign';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
-import {useImportProjectMutation} from '@/shared/mutations/automation/projects.mutations';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetProjectCategoriesQuery} from '@/shared/queries/automation/projectCategories.queries';
 import {useGetProjectTagsQuery} from '@/shared/queries/automation/projectTags.queries';
 import {ProjectKeys, useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
-import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {
-    ChevronDownIcon,
-    CodeIcon,
-    FileUpIcon,
-    FilterXIcon,
-    FolderIcon,
-    LayoutTemplateIcon,
-    PlusIcon,
-    UploadIcon,
-} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {FilterXIcon, FolderIcon} from 'lucide-react';
+import {useEffect, useState} from 'react';
 import {useLocation, useNavigate, useSearchParams} from 'react-router-dom';
-import {toast} from 'sonner';
 
-import NewCodeWorkflowDialog from './components/NewCodeWorkflowDialog';
-import ProjectDialog from './components/ProjectDialog';
 import ProjectList from './components/project-list/ProjectList';
+import {FIRST_RUN_JOURNEY, useNewProjectActions} from './components/useNewProjectActions';
 
 export enum Type {
     Category,
     Tag,
 }
 
-// A workspace without projects is always at the first step.
-const FIRST_RUN_JOURNEY = getAutomationJourney([], []);
-
 const Projects = () => {
     const [newlyCreatedProjectId, setNewlyCreatedProjectId] = useState<number | undefined>();
-    const [showImportCodeWorkflowDialog, setShowImportCodeWorkflowDialog] = useState(false);
-    const [showNewCodeWorkflowDialog, setShowNewCodeWorkflowDialog] = useState(false);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-    const isEnterpriseEdition = useApplicationInfoStore((state) => state.application?.edition === EditionType.EE);
-    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const [searchParams] = useSearchParams();
-    const fileInputRef = useRef<HTMLInputElement>(null);
     const {pathname, search, state: locationState} = useLocation();
     const navigate = useNavigate();
-    const {captureEmptyStateAction, captureProjectImported} = useAnalytics();
-
-    const {alignOffset, buttonGroupRef, dropdownMenuTriggerRef, handleOpenChange} = useButtonGroupDropdownAlign();
 
     const queryClient = useQueryClient();
 
-    const importProjectMutation = useImportProjectMutation({
-        onSuccess: () => {
-            captureProjectImported();
-
-            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
-
-            toast('Project is imported.');
-        },
-    });
+    const newProjectActions = useNewProjectActions({onProjectCreated: setNewlyCreatedProjectId});
 
     const ff_1039 = useFeatureFlagsStore()('ff-1039');
 
@@ -148,54 +102,6 @@ const Projects = () => {
 
     const isFirstRun = !isFiltered && projects?.length === 0;
 
-    const createMenuItems = (
-        <>
-            <ProjectDialog
-                onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
-                project={undefined}
-                triggerNode={
-                    <DropdownMenuItem
-                        icon={<PlusIcon />}
-                        label="New Project"
-                        onSelect={(event) => event.preventDefault()}
-                    />
-                }
-            />
-
-            {workflowTemplatesEnabled && (
-                <DropdownMenuItem
-                    icon={<LayoutTemplateIcon />}
-                    label="From Template"
-                    onClick={() => navigate(`templates`)}
-                />
-            )}
-
-            <DropdownMenuItem
-                icon={<UploadIcon />}
-                label="Import Project"
-                onClick={() => fileInputRef.current?.click()}
-            />
-
-            {isEnterpriseEdition && (
-                <>
-                    <DropdownMenuSeparator />
-
-                    <DropdownMenuItem
-                        icon={<CodeIcon />}
-                        label="New Code Project"
-                        onClick={() => setShowNewCodeWorkflowDialog(true)}
-                    />
-
-                    <DropdownMenuItem
-                        icon={<FileUpIcon />}
-                        label="Import Code Project"
-                        onClick={() => setShowImportCodeWorkflowDialog(true)}
-                    />
-                </>
-            )}
-        </>
-    );
-
     // A project template import hands over the project it created: open and mark it like a project made here, then
     // drop the navigation state so a reload doesn't replay the arrival.
     useEffect(() => {
@@ -225,32 +131,7 @@ const Projects = () => {
                         <Header
                             centerTitle={true}
                             position="main"
-                            right={
-                                <ButtonGroup>
-                                    <ProjectDialog
-                                        onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
-                                        project={undefined}
-                                        triggerNode={
-                                            <Button
-                                                aria-label="Create Project"
-                                                onSelect={(event) => event.preventDefault()}
-                                            >
-                                                New Project
-                                            </Button>
-                                        }
-                                    />
-
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button aria-label="More create options">
-                                                <ChevronDownIcon />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-
-                                        <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-                                    </DropdownMenu>
-                                </ButtonGroup>
-                            }
+                            right={newProjectActions.headerButton}
                             title={
                                 <ProjectsFilterTitle
                                     categories={categories}
@@ -301,39 +182,7 @@ const Projects = () => {
                     />
                 ) : (
                     <EmptyState
-                        actions={
-                            <ButtonGroup className="mx-auto" ref={buttonGroupRef}>
-                                <ProjectDialog
-                                    onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
-                                    project={undefined}
-                                    triggerNode={
-                                        <Button
-                                            aria-label="Create Project"
-                                            label="Create Project"
-                                            onClick={() =>
-                                                captureEmptyStateAction(
-                                                    'projects',
-                                                    'create_project',
-                                                    FIRST_RUN_JOURNEY.stage
-                                                )
-                                            }
-                                        />
-                                    }
-                                />
-
-                                <DropdownMenu onOpenChange={handleOpenChange}>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button aria-label="More create options" ref={dropdownMenuTriggerRef}>
-                                            <ChevronDownIcon />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-
-                                    <DropdownMenuContent align="start" alignOffset={alignOffset}>
-                                        {createMenuItems}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </ButtonGroup>
-                        }
+                        actions={newProjectActions.emptyStateButton}
                         description="A project groups related workflows. Build and test a workflow inside it, then publish and deploy it so it runs on its own."
                         docsLink={{href: PROJECTS_DOCUMENTATION_URL, label: 'How projects work'}}
                         icon={<FolderIcon />}
@@ -347,27 +196,7 @@ const Projects = () => {
                 )}
             </PageLoader>
 
-            <input
-                accept=".zip"
-                onChange={(event) => handleImportProject(event, currentWorkspaceId!, importProjectMutation)}
-                ref={fileInputRef}
-                style={{display: 'none'}}
-                type="file"
-            />
-
-            {showImportCodeWorkflowDialog && (
-                <ImportCodeWorkflowDialog
-                    deployUrl="/api/automation/internal/projects/deploy"
-                    description="Upload a built code project. If a project with the same name exists, it is redeployed."
-                    fileFieldName="projectFile"
-                    formFields={{workspaceId: String(currentWorkspaceId)}}
-                    onClose={() => setShowImportCodeWorkflowDialog(false)}
-                    onImported={() => queryClient.invalidateQueries({queryKey: ProjectKeys.projects})}
-                    title="Import Code Project"
-                />
-            )}
-
-            {showNewCodeWorkflowDialog && <NewCodeWorkflowDialog onClose={() => setShowNewCodeWorkflowDialog(false)} />}
+            {newProjectActions.dialogs}
         </LayoutContainer>
     );
 };

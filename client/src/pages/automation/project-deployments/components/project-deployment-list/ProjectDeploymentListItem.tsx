@@ -1,35 +1,14 @@
-import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
-import LoadingIcon from '@/components/LoadingIcon';
-import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {CollapsibleTrigger} from '@/components/ui/collapsible';
-import ProjectDeploymentListItemDropdownMenu from '@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentListItemDropdownMenu';
-import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
+import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
-import EEVersion from '@/shared/edition/EEVersion';
-import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {ProjectDeployment, ProjectStatus, Tag} from '@/shared/middleware/automation/configuration';
-import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
-import {useUpdateProjectDeploymentTagsMutation} from '@/shared/mutations/automation/projectDeploymentTags.mutations';
-import {
-    useDeleteProjectDeploymentMutation,
-    useEnableProjectDeploymentMutation,
-} from '@/shared/mutations/automation/projectDeployments.mutations';
-import {ProjectDeploymentTagKeys} from '@/shared/queries/automation/projectDeploymentTags.queries';
-import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetProjectVersionsQuery} from '@/shared/queries/automation/projectVersions.queries';
-import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
-import {useQueryClient} from '@tanstack/react-query';
-import {Suspense, lazy, useCallback, useRef, useState} from 'react';
+import {useCallback, useRef} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 import TagList from '../../../../../shared/components/TagList';
-import ProjectDeploymentDialog from '../project-deployment-dialog/ProjectDeploymentDialog';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
 
 interface ProjectDeploymentListItemProps {
     projectDeployment: ProjectDeployment;
@@ -42,64 +21,15 @@ const ProjectDeploymentListItem = ({
     remainingTags,
     showTags = true,
 }: ProjectDeploymentListItemProps) => {
-    const [showEditDialog, setShowEditDialog] = useState(false);
-    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-    const [showChangeProjectVersionDialog, setShowChangeProjectVersionDialog] = useState(false);
-    const [showPromotionDialog, setShowPromotionDialog] = useState(false);
-
     const workflowsCollapsibleTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-    const setProjectDeploymentEnabled = useProjectDeploymentsEnabledStore(
-        ({setProjectDeploymentEnabled}) => setProjectDeploymentEnabled
-    );
-
-    const {captureProjectDeploymentEnabled} = useAnalytics();
+    const {dialogs, enabledSwitch, menu, updateProjectDeploymentTagsMutation} =
+        useProjectDeploymentListItemActions(projectDeployment);
 
     const {data: projectVersions} = useGetProjectVersionsQuery(
         projectDeployment.projectId!,
         projectDeployment.projectId != null
     );
-
-    const queryClient = useQueryClient();
-
-    const environmentsQuery = useEnvironmentsQuery();
-
-    const deleteProjectDeploymentMutation = useDeleteProjectDeploymentMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
-            void queryClient.invalidateQueries({queryKey: ProjectDeploymentTagKeys.projectDeploymentTags});
-            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
-        },
-    });
-
-    const updateProjectDeploymentTagsMutation = useUpdateProjectDeploymentTagsMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
-            void queryClient.invalidateQueries({queryKey: ProjectDeploymentTagKeys.projectDeploymentTags});
-        },
-    });
-
-    const enableProjectDeploymentMutation = useEnableProjectDeploymentMutation({
-        onSuccess: (_, variables) => {
-            if (variables.enable) {
-                captureProjectDeploymentEnabled();
-            }
-
-            void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
-        },
-    });
-
-    const handleOnCheckedChange = (value: boolean) => {
-        enableProjectDeploymentMutation.mutate(
-            {enable: value, id: projectDeployment.id!},
-            {
-                onSuccess: () => {
-                    setProjectDeploymentEnabled(projectDeployment.id!, !projectDeployment.enabled);
-                    projectDeployment!.enabled = !projectDeployment.enabled;
-                },
-            }
-        );
-    };
 
     const handleProjectDeploymentListItemClick = useCallback((event: React.MouseEvent) => {
         const target = event.target as HTMLElement;
@@ -128,19 +58,9 @@ const ProjectDeploymentListItem = ({
 
     const workflowCount = projectDeployment.projectDeploymentWorkflows?.length ?? 0;
 
-    const enabledProjectDeploymentWorkflows =
-        projectDeployment.projectDeploymentWorkflows?.filter((workflow) => workflow.enabled) ?? [];
-
-    const enabledWorkflowCount = enabledProjectDeploymentWorkflows.length;
-
-    const isDeploymentSwitchDisabled =
-        enableProjectDeploymentMutation.isPending || (enabledWorkflowCount < 1 && !projectDeployment.enabled);
-
     const lastPublishedProjectVersion = (projectVersions ?? [])
         .filter((projectVersion) => projectVersion.status === ProjectStatus.Published)
         .reduce((lastVersion, projectVersion) => Math.max(lastVersion, projectVersion.version ?? 0), 0);
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
 
     const newerVersionAvailable =
         projectDeployment.projectVersion != null && lastPublishedProjectVersion > projectDeployment.projectVersion;
@@ -221,16 +141,7 @@ const ProjectDeploymentListItem = ({
                         </Tooltip>
 
                         <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
-                            <div className="flex items-center">
-                                {enableProjectDeploymentMutation.isPending && <LoadingIcon />}
-
-                                <Switch
-                                    checked={projectDeployment.enabled}
-                                    disabled={isDeploymentSwitchDisabled}
-                                    onCheckedChange={handleOnCheckedChange}
-                                    onClick={(event) => event.stopPropagation()}
-                                />
-                            </div>
+                            {enabledSwitch}
 
                             <Tooltip>
                                 <TooltipTrigger className="flex items-center text-sm text-content-neutral-secondary">
@@ -251,67 +162,12 @@ const ProjectDeploymentListItem = ({
                             </Tooltip>
                         </div>
 
-                        <ProjectDeploymentListItemDropdownMenu
-                            onChangeProjectVersionClick={() => setShowChangeProjectVersionDialog(true)}
-                            onDeleteClick={() => setShowDeleteDialog(true)}
-                            onEditClick={() => setShowEditDialog(true)}
-                            onPromoteClick={() => setShowPromotionDialog(true)}
-                            showPromoteToEnvironment={showPromoteToEnvironment}
-                        />
+                        {menu}
                     </div>
                 </div>
             </div>
 
-            {showDeleteDialog && (
-                <AlertDialog
-                    description="This action cannot be undone. This will permanently delete the deployment. The project and its workflows are not affected."
-                    isPending={deleteProjectDeploymentMutation.isPending}
-                    onCancel={() => setShowDeleteDialog(false)}
-                    onConfirm={() => {
-                        if (projectDeployment.id) {
-                            deleteProjectDeploymentMutation.mutate(projectDeployment.id);
-                        }
-                    }}
-                    open
-                />
-            )}
-
-            {showEditDialog && (
-                <ProjectDeploymentDialog
-                    onClose={() => setShowEditDialog(false)}
-                    projectDeployment={projectDeployment}
-                    redirectOnSubmit={false}
-                />
-            )}
-
-            {showChangeProjectVersionDialog && (
-                <ProjectDeploymentDialog
-                    changeProjectVersion={true}
-                    onClose={() => setShowChangeProjectVersionDialog(false)}
-                    projectDeployment={projectDeployment}
-                    redirectOnSubmit={false}
-                />
-            )}
-
-            {showPromotionDialog && projectDeployment.id != null && projectDeployment.environmentId != null && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({
-                                    queryKey: ProjectDeploymentKeys.projectDeployments,
-                                });
-                            }}
-                            resourceType={PromotionResourceType.ProjectDeployment}
-                            sourceEnvironmentId={projectDeployment.environmentId}
-                            sourceId={String(projectDeployment.id)}
-                            sourceName={projectDeployment.name}
-                            targetListPath={`/automation/deployments?projectId=${projectDeployment.projectId}`}
-                        />
-                    </Suspense>
-                </EEVersion>
-            )}
+            {dialogs}
         </>
     );
 };

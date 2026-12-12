@@ -26,6 +26,7 @@ import PrebuiltTemplatesRoute from '@/pages/automation/templates/components/Preb
 import TriggerForm from '@/pages/automation/trigger-form/TriggerForm';
 import {AccessControl} from '@/shared/auth/AccessControl';
 import PrivateRoute from '@/shared/auth/PrivateRoute';
+import ListPageSkeleton from '@/shared/components/list2/ListPageSkeleton';
 import {AUTHORITIES} from '@/shared/constants';
 import EEVersion from '@/shared/edition/EEVersion';
 import ErrorPage from '@/shared/error/ErrorPage';
@@ -86,10 +87,12 @@ const McpServers = lazy(() => import('@/pages/automation/mcp-servers/McpServers'
 const Notifications = lazy(() => import('@/pages/settings/platform/notifications/Notifications'));
 const Project = lazy(loadProject);
 const ProjectDeployments = lazy(() => import('@/pages/automation/project-deployments/ProjectDeployments'));
+const ProjectDeployments2 = lazy(() => import('@/pages/automation/project-deployments2/ProjectDeployments2'));
 const ProjectTemplate = lazy(() => import('@/pages/automation/template/project-template/ProjectTemplate'));
 const ProjectTemplateDetail = lazy(() => import('@/pages/automation/template/project-template/ProjectTemplateDetail'));
 const ProjectTemplates = lazy(() => import('@/pages/automation/templates/project-templates/ProjectTemplates'));
 const Projects = lazy(() => import('@/pages/automation/projects/Projects'));
+const Projects2 = lazy(() => import('@/pages/automation/projects2/Projects2'));
 const Sessions = lazy(() => import('@/pages/account/settings/Sessions'));
 const ApprovalTasks = lazy(() => import('@/pages/automation/approval-tasks/ApprovalTasks'));
 const Chat = lazy(() => import('@/pages/automation/chats/Chat'));
@@ -701,6 +704,25 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        sidebarSections={['Categories', 'Tags']}
+                                                        title="Projects"
+                                                    />
+                                                }
+                                            >
+                                                <Projects2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    loader: async () =>
+                                        redirectOutsideDevelopmentEnvironment('/automation/project-deployments2'),
+                                    path: 'projects2',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <LazyLoadWrapper>
                                                 <Project />
                                             </LazyLoadWrapper>
@@ -777,6 +799,25 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'deployments',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <DevelopmentProjectDeploymentsRedirect projectsPath="/automation/projects2">
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            sidebarSections={['Projects', 'Tags']}
+                                                            title="Deployments"
+                                                        />
+                                                    }
+                                                >
+                                                    <ProjectDeployments2 />
+                                                </LazyLoadWrapper>
+                                            </DevelopmentProjectDeploymentsRedirect>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'project-deployments2',
                                 },
                                 {
                                     children: [
@@ -868,7 +909,14 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        sidebarSections={['Components', 'Tags']}
+                                                        title="Connections"
+                                                    />
+                                                }
+                                            >
                                                 <AutomationConnections2 />
                                             </LazyLoadWrapper>
                                         </PrivateRoute>
