@@ -7,13 +7,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
-import LazyLoadSVG from '@/components/LazyLoadSVG/LazyLoadSVG';
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
-import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
-import isCollapsibleRowClick, {
-    ROW_INTERACTIVE_SELECTORS,
-} from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {CollapsibleContent} from '@/components/ui/collapsible';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {Connection, Tag} from '@/shared/middleware/automation/configuration';
 import {
@@ -32,8 +26,7 @@ import {ConnectionKeys, useGetConnectionTagsQuery} from '@/shared/queries/automa
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {format} from 'date-fns';
-import {ComponentIcon, EditIcon, EllipsisVerticalIcon, KeyRoundIcon, Link2OffIcon, Trash2Icon} from 'lucide-react';
+import {EditIcon, EllipsisVerticalIcon, KeyRoundIcon, Link2OffIcon, Trash2Icon} from 'lucide-react';
 import {memo, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 import {twMerge} from 'tailwind-merge';
@@ -41,10 +34,11 @@ import {twMerge} from 'tailwind-merge';
 import {getConnectionHealth} from '../utils/connectionStatus';
 import {type ConnectionWorkflowUsageI, countDistinctWorkflows, getWorkflowKey} from '../utils/connectionWorkflows';
 import {runListViewTransition} from '../utils/listViewTransition';
+import ConnectionRowFrame, {ConnectionCreatedDateCell, ConnectionRowComponentIcon} from './ConnectionRowFrame';
 import ConnectionRowTags from './ConnectionRowTags';
 import ConnectionUsageList, {getUsageLabel} from './ConnectionUsageList';
 import LazyConnectionDialog, {preloadConnectionDialog} from './LazyConnectionDialog';
-import {CONNECTION_ROW_AREA_CLASS_NAMES, CONNECTION_ROW_GRID_CLASS_NAME} from './connectionRowGrid';
+import {CONNECTION_ROW_AREA_CLASS_NAMES} from './connectionRowGrid';
 import {
     ConnectionFixLine,
     ConnectionReconnectedLine,
@@ -53,12 +47,6 @@ import {
 } from './connectionRowParts';
 
 const CONNECTION_WORKFLOWS_QUERY_KEY = ['ConnectionWorkflows'];
-
-const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', 'textarea', '[role="dialog"]'];
-
-const CREATED_DATE_FORMAT = 'MMM d, yyyy';
-
-const CREATED_DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 const DISCONNECT_PREVIEW_COUNT = 5;
 
@@ -311,179 +299,10 @@ const ConnectionRow = memo(
         };
 
         return (
-            <li
-                className="border-b border-stroke-neutral-secondary bg-background last:border-b-0"
-                data-connection-row
-                style={{viewTransitionName: `connection-${connection.id}`}}
-            >
-                <Collapsible onOpenChange={handleOpenChange} open={open}>
-                    <div
-                        className={twMerge(
-                            'group/list-row transition-colors',
-                            open && isExpandable
-                                ? 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
-                                : 'hover:bg-surface-neutral-primary-hover'
-                        )}
-                    >
-                        <div
-                            className={twMerge(
-                                CONNECTION_ROW_GRID_CLASS_NAME,
-                                'min-h-12 py-2 @4xl/connections:py-1.5',
-                                isExpandable && 'cursor-pointer'
-                            )}
-                            onClick={
-                                isExpandable
-                                    ? (event) => {
-                                          if (isCollapsibleRowClick(event, INTERACTIVE_SELECTORS)) {
-                                              handleOpenChange(!open);
-                                          }
-                                      }
-                                    : undefined
-                            }
-                            role="presentation"
-                        >
-                            <div className={CONNECTION_ROW_AREA_CLASS_NAMES.expand}>
-                                {isExpandable && <ListItemExpandButton className="mr-0" label={expandLabel} />}
-                            </div>
-
-                            <div
-                                className={twMerge(
-                                    CONNECTION_ROW_AREA_CLASS_NAMES.name,
-                                    'flex min-w-0 items-center gap-2'
-                                )}
-                            >
-                                {nested ? (
-                                    <span aria-hidden="true" className="size-5 flex-none" />
-                                ) : (
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <span aria-label={componentTitle} className="flex-none" role="img">
-                                                {componentDefinition?.icon ? (
-                                                    <LazyLoadSVG
-                                                        className="size-5"
-                                                        preloader={<ComponentIcon className="size-5" />}
-                                                        src={componentDefinition.icon}
-                                                    />
-                                                ) : (
-                                                    <ComponentIcon className="size-5" />
-                                                )}
-                                            </span>
-                                        </TooltipTrigger>
-
-                                        <TooltipContent>{componentTitle}</TooltipContent>
-                                    </Tooltip>
-                                )}
-
-                                <span className="truncate text-sm font-medium" title={connection.name}>
-                                    {connection.name}
-                                </span>
-                            </div>
-
-                            <div
-                                className={twMerge(
-                                    CONNECTION_ROW_AREA_CLASS_NAMES.tags,
-                                    nested && '@max-4xl/connections:pl-7'
-                                )}
-                            >
-                                {hasTags && <span className="sr-only">Tags: </span>}
-
-                                {connection.id !== undefined && (
-                                    <ConnectionRowTags
-                                        connectionId={connection.id}
-                                        connectionName={connection.name}
-                                        remainingTags={remainingTags}
-                                        tags={connection.tags ?? []}
-                                    />
-                                )}
-                            </div>
-
-                            <div className={CONNECTION_ROW_AREA_CLASS_NAMES.status}>
-                                <ConnectionStatusLabel health={health} />
-                            </div>
-
-                            <div className={CONNECTION_ROW_AREA_CLASS_NAMES.date}>
-                                {connection.createdDate && (
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <span
-                                                className="cursor-default text-sm whitespace-nowrap text-content-neutral-secondary tabular-nums"
-                                                data-interactive
-                                            >
-                                                <span className="sr-only">Created </span>
-
-                                                {format(connection.createdDate, CREATED_DATE_FORMAT)}
-                                            </span>
-                                        </TooltipTrigger>
-
-                                        <TooltipContent>
-                                            {`Created ${format(connection.createdDate, CREATED_DATE_TIME_FORMAT)}`}
-
-                                            {connection.createdBy && ` by ${connection.createdBy}`}
-                                        </TooltipContent>
-                                    </Tooltip>
-                                )}
-                            </div>
-
-                            <div className={CONNECTION_ROW_AREA_CLASS_NAMES.menu}>
-                                <DropdownMenu
-                                    onOpenChange={(menuOpen) => {
-                                        if (menuOpen) {
-                                            preloadConnectionDialog();
-                                        }
-                                    }}
-                                >
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            aria-label={`Actions for ${connection.name}`}
-                                            icon={<EllipsisVerticalIcon />}
-                                            size="icon"
-                                            variant="ghost"
-                                        />
-                                    </DropdownMenuTrigger>
-
-                                    <DropdownMenuContent align="end" className="w-60">
-                                        <DropdownMenuItem
-                                            icon={<EditIcon />}
-                                            label="Edit"
-                                            onClick={() => setEditDialogMode('details')}
-                                        />
-
-                                        {health.credentialsInvalid && canReplaceCredentials && (
-                                            <DropdownMenuItem
-                                                icon={<KeyRoundIcon />}
-                                                label="Reconnect"
-                                                onClick={() => setEditDialogMode('credentials')}
-                                            />
-                                        )}
-
-                                        <DropdownMenuSeparator />
-
-                                        {health.inUse && (
-                                            <DropdownMenuItem
-                                                icon={<Link2OffIcon />}
-                                                label="Disconnect from all workflows"
-                                                onClick={() => setShowDisconnectDialog(true)}
-                                            />
-                                        )}
-
-                                        <DropdownMenuItem
-                                            disabled={health.inUse}
-                                            icon={<Trash2Icon />}
-                                            label="Delete"
-                                            onClick={() => setShowDeleteDialog(true)}
-                                            variant="destructive"
-                                        />
-
-                                        {health.inUse && (
-                                            <p className="px-2 pt-0.5 pb-1.5 pl-8 text-xs text-content-neutral-secondary">
-                                                Disconnect it from all workflows before deleting it.
-                                            </p>
-                                        )}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </div>
-                        </div>
-
+            <ConnectionRowFrame
+                connectionId={connection.id}
+                details={
+                    <>
                         {health.credentialsInvalid && (
                             <ConnectionFixLine
                                 canReconnect={canReplaceCredentials}
@@ -510,78 +329,175 @@ const ConnectionRow = memo(
                                 />
                             </CollapsibleContent>
                         )}
-                    </div>
-                </Collapsible>
-
-                {deleteDialogMounted && (
-                    <AlertDialog
-                        confirmLabel="Delete connection"
-                        description="No workflow uses it, so nothing breaks. You can’t undo this."
-                        isPending={deleteConnectionMutation.isPending}
-                        onCancel={() => setShowDeleteDialog(false)}
-                        onConfirm={handleDeleteConfirm}
-                        open={showDeleteDialog}
-                        title={`Delete ${connection.name}?`}
-                    />
-                )}
-
-                {disconnectDialogMounted && (
-                    <AlertDialog
-                        confirmIcon={<Link2OffIcon />}
-                        confirmLabel="Disconnect from all"
-                        description={
-                            <DisconnectFromAllDescription
-                                connectionWorkflows={connectionWorkflows}
-                                isLoading={connectionWorkflowsLoading}
+                    </>
+                }
+                dialogs={
+                    <>
+                        {deleteDialogMounted && (
+                            <AlertDialog
+                                confirmLabel="Delete connection"
+                                description="No workflow uses it, so nothing breaks. You can’t undo this."
+                                isPending={deleteConnectionMutation.isPending}
+                                onCancel={() => setShowDeleteDialog(false)}
+                                onConfirm={handleDeleteConfirm}
+                                open={showDeleteDialog}
+                                title={`Delete ${connection.name}?`}
                             />
-                        }
-                        isPending={disconnectConnectionMutation.isPending}
-                        onCancel={() => setShowDisconnectDialog(false)}
-                        onConfirm={handleDisconnectFromAllConfirm}
-                        open={showDisconnectDialog}
-                        title={`Disconnect ${connection.name} from every workflow?`}
-                    />
-                )}
+                        )}
 
-                {disconnectFromWorkflowDialogMounted && (
-                    <AlertDialog
-                        confirmIcon={<Link2OffIcon />}
-                        confirmLabel="Disconnect"
-                        description={
-                            connectionWorkflowToDisconnect?.usage === 'DEPLOYMENT'
-                                ? 'The deployed workflow keeps running without this connection, so its steps that need it fail until you pick another one.'
-                                : 'The workflow editor stops using this connection when testing the workflow.'
-                        }
-                        isPending={disconnectConnectionFromWorkflowMutation.isPending}
-                        onCancel={() => setConnectionWorkflowToDisconnect(undefined)}
-                        onConfirm={handleDisconnectFromWorkflowConfirm}
-                        open={!!connectionWorkflowToDisconnect}
-                        title={`Disconnect ${connection.name} from “${connectionWorkflowToDisconnect?.workflowName}”?`}
-                    />
-                )}
+                        {disconnectDialogMounted && (
+                            <AlertDialog
+                                confirmIcon={<Link2OffIcon />}
+                                confirmLabel="Disconnect from all"
+                                description={
+                                    <DisconnectFromAllDescription
+                                        connectionWorkflows={connectionWorkflows}
+                                        isLoading={connectionWorkflowsLoading}
+                                    />
+                                }
+                                isPending={disconnectConnectionMutation.isPending}
+                                onCancel={() => setShowDisconnectDialog(false)}
+                                onConfirm={handleDisconnectFromAllConfirm}
+                                open={showDisconnectDialog}
+                                title={`Disconnect ${connection.name} from every workflow?`}
+                            />
+                        )}
 
-                {editDialogMode && (
-                    <LazyConnectionDialog
-                        componentDefinitions={componentDefinitions}
-                        connection={connection}
-                        connectionPropertiesEditable
-                        connectionTagsQueryKey={ConnectionKeys.connectionTags}
-                        connectionsQueryKey={ConnectionKeys.connections}
-                        onClose={() => setEditDialogMode(undefined)}
-                        startInCredentialsMode={editDialogMode === 'credentials'}
-                        title={
-                            editDialogMode === 'credentials'
-                                ? `Reconnect ${connection.name}`
-                                : `Edit ${connection.name}`
-                        }
-                        useGetConnectionTagsQuery={useGetConnectionTagsQuery}
-                        useUpdateConnectionCredentialsMutation={
-                            canReplaceCredentials ? useUpdateConnectionCredentialsMutation : undefined
-                        }
-                        useUpdateConnectionMutation={useUpdateConnectionMutation}
+                        {disconnectFromWorkflowDialogMounted && (
+                            <AlertDialog
+                                confirmIcon={<Link2OffIcon />}
+                                confirmLabel="Disconnect"
+                                description={
+                                    connectionWorkflowToDisconnect?.usage === 'DEPLOYMENT'
+                                        ? 'The deployed workflow keeps running without this connection, so its steps that need it fail until you pick another one.'
+                                        : 'The workflow editor stops using this connection when testing the workflow.'
+                                }
+                                isPending={disconnectConnectionFromWorkflowMutation.isPending}
+                                onCancel={() => setConnectionWorkflowToDisconnect(undefined)}
+                                onConfirm={handleDisconnectFromWorkflowConfirm}
+                                open={!!connectionWorkflowToDisconnect}
+                                title={`Disconnect ${connection.name} from “${connectionWorkflowToDisconnect?.workflowName}”?`}
+                            />
+                        )}
+
+                        {editDialogMode && (
+                            <LazyConnectionDialog
+                                componentDefinitions={componentDefinitions}
+                                connection={connection}
+                                connectionPropertiesEditable
+                                connectionTagsQueryKey={ConnectionKeys.connectionTags}
+                                connectionsQueryKey={ConnectionKeys.connections}
+                                onClose={() => setEditDialogMode(undefined)}
+                                startInCredentialsMode={editDialogMode === 'credentials'}
+                                title={
+                                    editDialogMode === 'credentials'
+                                        ? `Reconnect ${connection.name}`
+                                        : `Edit ${connection.name}`
+                                }
+                                useGetConnectionTagsQuery={useGetConnectionTagsQuery}
+                                useUpdateConnectionCredentialsMutation={
+                                    canReplaceCredentials ? useUpdateConnectionCredentialsMutation : undefined
+                                }
+                                useUpdateConnectionMutation={useUpdateConnectionMutation}
+                            />
+                        )}
+                    </>
+                }
+                expandLabel={expandLabel}
+                isExpandable={isExpandable}
+                onOpenChange={handleOpenChange}
+                open={open}
+            >
+                <div className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.name, 'flex min-w-0 items-center gap-2')}>
+                    <ConnectionRowComponentIcon
+                        componentIcon={componentDefinition?.icon}
+                        componentTitle={componentTitle}
+                        nested={nested}
                     />
-                )}
-            </li>
+
+                    <span className="truncate text-sm font-medium" title={connection.name}>
+                        {connection.name}
+                    </span>
+                </div>
+
+                <div className={twMerge(CONNECTION_ROW_AREA_CLASS_NAMES.tags, nested && '@max-4xl/connections:pl-7')}>
+                    {hasTags && <span className="sr-only">Tags: </span>}
+
+                    {connection.id !== undefined && (
+                        <ConnectionRowTags
+                            connectionId={connection.id}
+                            connectionName={connection.name}
+                            remainingTags={remainingTags}
+                            tags={connection.tags ?? []}
+                        />
+                    )}
+                </div>
+
+                <div className={CONNECTION_ROW_AREA_CLASS_NAMES.status}>
+                    <ConnectionStatusLabel health={health} />
+                </div>
+
+                <ConnectionCreatedDateCell createdBy={connection.createdBy} createdDate={connection.createdDate} />
+
+                <div className={CONNECTION_ROW_AREA_CLASS_NAMES.menu}>
+                    <DropdownMenu
+                        onOpenChange={(menuOpen) => {
+                            if (menuOpen) {
+                                preloadConnectionDialog();
+                            }
+                        }}
+                    >
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                aria-label={`Actions for ${connection.name}`}
+                                icon={<EllipsisVerticalIcon />}
+                                size="icon"
+                                variant="ghost"
+                            />
+                        </DropdownMenuTrigger>
+
+                        <DropdownMenuContent align="end" className="w-60">
+                            <DropdownMenuItem
+                                icon={<EditIcon />}
+                                label="Edit"
+                                onClick={() => setEditDialogMode('details')}
+                            />
+
+                            {health.credentialsInvalid && canReplaceCredentials && (
+                                <DropdownMenuItem
+                                    icon={<KeyRoundIcon />}
+                                    label="Reconnect"
+                                    onClick={() => setEditDialogMode('credentials')}
+                                />
+                            )}
+
+                            <DropdownMenuSeparator />
+
+                            {health.inUse && (
+                                <DropdownMenuItem
+                                    icon={<Link2OffIcon />}
+                                    label="Disconnect from all workflows"
+                                    onClick={() => setShowDisconnectDialog(true)}
+                                />
+                            )}
+
+                            <DropdownMenuItem
+                                disabled={health.inUse}
+                                icon={<Trash2Icon />}
+                                label="Delete"
+                                onClick={() => setShowDeleteDialog(true)}
+                                variant="destructive"
+                            />
+
+                            {health.inUse && (
+                                <p className="px-2 pt-0.5 pb-1.5 pl-8 text-xs text-content-neutral-secondary">
+                                    Disconnect it from all workflows before deleting it.
+                                </p>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+            </ConnectionRowFrame>
         );
     }
 );
