@@ -14,7 +14,7 @@ vi.mock('@/shared/middleware/graphqlFetcher', () => ({
 
 const context: CommandContextI = {
     edition: EditionType.EE,
-    isFeatureEnabled: (featureFlag) => featureFlag === 'ff-1023',
+    isFeatureEnabled: () => false,
     knowledgeBaseEnabled: true,
     pathname: '/automation/projects',
     platformMode: PlatformType.AUTOMATION,
@@ -219,15 +219,11 @@ describe('resourceCommandSource', () => {
         expect(ids).toContain(`resource.open.${SearchAssetType.DataTable}`);
     });
 
-    it('hides the API Platform commands while the API Platform feature flag is off', () => {
-        const ids = collectCommands([resourceCommandSource], {
-            ...context,
-            isFeatureEnabled: (featureFlag) => featureFlag !== 'ff-1023',
-        }).map((command) => command.id);
+    it('shows the API Platform commands in the Enterprise Edition with no feature flag on', () => {
+        const ids = collectCommands([resourceCommandSource], context).map((command) => command.id);
 
-        expect(ids).not.toContain(`resource.open.${SearchAssetType.ApiCollection}`);
-        expect(ids).not.toContain(`resource.open.${SearchAssetType.ApiEndpoint}`);
-        expect(ids).toContain(`resource.open.${SearchAssetType.Workflow}`);
+        expect(ids).toContain(`resource.open.${SearchAssetType.ApiCollection}`);
+        expect(ids).toContain(`resource.open.${SearchAssetType.ApiEndpoint}`);
     });
 
     it('hides the API Platform commands in the Community Edition', () => {

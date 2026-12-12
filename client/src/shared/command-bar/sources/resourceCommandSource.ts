@@ -25,8 +25,6 @@ import {
     ZapIcon,
 } from 'lucide-react';
 
-const API_PLATFORM_FEATURE_FLAG = 'ff-1023';
-
 export const RESOURCE_RESULT_LIMIT = 20;
 
 interface ResourceCommandDescriptorI {
@@ -38,8 +36,7 @@ interface ResourceCommandDescriptorI {
     type: SearchAssetType;
 }
 
-const isApiPlatformAvailable = (context: CommandContextI) =>
-    context.edition === EditionType.EE && context.isFeatureEnabled(API_PLATFORM_FEATURE_FLAG);
+const isApiPlatformAvailable = (context: CommandContextI) => context.edition === EditionType.EE;
 
 export const RESOURCE_COMMAND_DESCRIPTORS: readonly ResourceCommandDescriptorI[] = [
     {
