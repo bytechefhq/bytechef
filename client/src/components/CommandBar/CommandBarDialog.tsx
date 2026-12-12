@@ -28,6 +28,8 @@ import {useNavigate} from 'react-router-dom';
 const UNGROUPED = 'Commands';
 
 const GROUP_ORDER = [
+    'Node',
+    'Workflow Editor',
     'Workflows',
     'Projects',
     'Connections',
@@ -35,8 +37,6 @@ const GROUP_ORDER = [
     'Deployments',
     'API Platform',
     'Knowledge Base',
-    'Workflow Editor',
-    'Node',
     UNGROUPED,
     'Navigation',
 ];

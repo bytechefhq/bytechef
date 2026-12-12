@@ -580,21 +580,25 @@ describe('CommandBarDialog', () => {
         expect(document.querySelector('[data-slot="command-shortcut"]')).toBeNull();
     });
 
-    it('places the Node group after Workflow Editor and before the ungrouped commands', () => {
+    it('places the Node and Workflow Editor groups first, below the recents', () => {
+        addWorkflowRecent();
+
         registerCommands([
+            openWorkflowCommand(undefined, {group: 'Workflows'}),
             {actions: [{to: '/other', type: 'navigate'}], id: 'other', title: 'Other command'},
-            {actions: [{to: '/node', type: 'navigate'}], group: 'Node', id: 'node', title: 'Node command'},
             {
                 actions: [{to: '/editor', type: 'navigate'}],
                 group: 'Workflow Editor',
                 id: 'editor',
                 title: 'Editor command',
             },
+            {actions: [{to: '/node', type: 'navigate'}], group: 'Node', id: 'node', title: 'Node command'},
         ]);
 
         renderDialog();
 
-        expectBefore(screen.getByText('Workflow Editor'), screen.getByText('Node'));
-        expectBefore(screen.getByText('Node'), screen.getByText('Commands'));
+        const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map((heading) => heading.textContent);
+
+        expect(headings).toEqual(['Recent', 'Node', 'Workflow Editor', 'Workflows', 'Commands']);
     });
 });
