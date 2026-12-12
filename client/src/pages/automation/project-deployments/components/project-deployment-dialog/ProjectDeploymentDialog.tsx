@@ -293,7 +293,7 @@ const ProjectDeploymentDialog = ({
             return false;
         }
 
-        return getWorkflowComponentConnections(workflow).length > 0;
+        return getWorkflowComponentConnections(workflow, workflows).length > 0;
     });
 
     const queryClient = useQueryClient();
@@ -521,7 +521,7 @@ const ProjectDeploymentDialog = ({
             const workflowConnections = projectDeploymentWorkflows[workflowIndex]?.connections ?? [];
 
             synchronizeGroupedConnections({
-                componentConnections: getWorkflowComponentConnections(workflow),
+                componentConnections: getWorkflowComponentConnections(workflow, workflows),
                 getConnectionId: (index) => workflowConnections[index]?.connectionId,
                 setConnectionId: (index, connectionId) =>
                     setValue(
@@ -594,18 +594,25 @@ const ProjectDeploymentDialog = ({
 
         initializedProjectKeyRef.current = projectKey;
 
-        const projectDeploymentWorkflows: ProjectDeploymentWorkflow[] = workflows.map((workflow) => {
-            const projectDeploymentWorkflow = effectiveProjectDeployment?.projectDeploymentWorkflows?.find(
-                (projectDeploymentWorkflow) => projectDeploymentWorkflow.workflowUuid === workflow.workflowUuid
+        const findStoredProjectDeploymentWorkflow = (workflowUuid?: string) =>
+            effectiveProjectDeployment?.projectDeploymentWorkflows?.find(
+                (projectDeploymentWorkflow) => projectDeploymentWorkflow.workflowUuid === workflowUuid
             );
+
+        const projectDeploymentWorkflows: ProjectDeploymentWorkflow[] = workflows.map((workflow) => {
+            const projectDeploymentWorkflow = findStoredProjectDeploymentWorkflow(workflow.workflowUuid);
 
             setWorkflowEnabled(workflow.id!, !!(projectDeploymentWorkflow && projectDeploymentWorkflow.enabled));
 
-            const componentConnections = getWorkflowComponentConnections(workflow);
+            const componentConnections = getWorkflowComponentConnections(workflow, workflows);
 
             const newProjectDeploymentWorkflowConnections: ProjectDeploymentWorkflowConnection[] =
                 componentConnections.map((componentConnection) => {
-                    const existingConnection = projectDeploymentWorkflow?.connections?.find(
+                    const owningProjectDeploymentWorkflow = componentConnection.subflowWorkflowUuid
+                        ? findStoredProjectDeploymentWorkflow(componentConnection.subflowWorkflowUuid)
+                        : projectDeploymentWorkflow;
+
+                    const existingConnection = owningProjectDeploymentWorkflow?.connections?.find(
                         (projectDeploymentWorkflowConnection) =>
                             projectDeploymentWorkflowConnection.workflowNodeName ===
                                 componentConnection.workflowNodeName &&
