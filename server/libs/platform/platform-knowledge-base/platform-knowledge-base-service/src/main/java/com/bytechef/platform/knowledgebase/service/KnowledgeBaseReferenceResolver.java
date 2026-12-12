@@ -20,7 +20,9 @@ import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.workflow.validator.ResourceReferenceResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -33,10 +35,14 @@ import org.springframework.stereotype.Component;
 public class KnowledgeBaseReferenceResolver implements ResourceReferenceResolver {
 
     private final KnowledgeBaseService knowledgeBaseService;
+    private final KnowledgeBaseWorkspaceResolver knowledgeBaseWorkspaceResolver;
 
     @SuppressFBWarnings("EI")
-    public KnowledgeBaseReferenceResolver(KnowledgeBaseService knowledgeBaseService) {
+    public KnowledgeBaseReferenceResolver(
+        KnowledgeBaseService knowledgeBaseService, KnowledgeBaseWorkspaceResolver knowledgeBaseWorkspaceResolver) {
+
         this.knowledgeBaseService = knowledgeBaseService;
+        this.knowledgeBaseWorkspaceResolver = knowledgeBaseWorkspaceResolver;
     }
 
     @Override
@@ -46,15 +52,24 @@ public class KnowledgeBaseReferenceResolver implements ResourceReferenceResolver
 
     @Override
     @Nullable
-    @SuppressWarnings("PMD.UnusedFormalParameter")
     public String findProblem(String reference, long environmentId, @Nullable String workflowId) {
+        OptionalLong workspaceId = workflowId == null
+            ? OptionalLong.empty() : knowledgeBaseWorkspaceResolver.resolveByWorkflowId(workflowId);
+
+        if (workspaceId.isEmpty()) {
+            List<KnowledgeBase> knowledgeBases = knowledgeBaseService.getKnowledgeBases(reference, (int) environmentId);
+
+            return knowledgeBases.isEmpty()
+                ? "Knowledge base '" + reference + "' does not exist in this environment" : null;
+        }
+
         Optional<KnowledgeBase> knowledgeBaseOptional = knowledgeBaseService.fetchKnowledgeBase(
-            reference, (int) environmentId);
+            workspaceId.getAsLong(), reference, (int) environmentId);
 
         if (knowledgeBaseOptional.isPresent()) {
             return null;
         }
 
-        return "Knowledge base '" + reference + "' does not exist in this environment";
+        return "Knowledge base '" + reference + "' does not exist in this workspace and environment";
     }
 }

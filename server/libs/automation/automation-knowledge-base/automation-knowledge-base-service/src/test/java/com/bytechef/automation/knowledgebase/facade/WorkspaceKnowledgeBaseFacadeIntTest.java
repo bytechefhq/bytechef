@@ -145,6 +145,20 @@ class WorkspaceKnowledgeBaseFacadeIntTest {
     }
 
     @Test
+    void testCreateAndCloneStoreTheWorkspaceOnTheKnowledgeBase() {
+        KnowledgeBase knowledgeBase = workspaceKnowledgeBaseFacade.createWorkspaceKnowledgeBase(
+            newKnowledgeBase("Workspace Docs"), WORKSPACE_ID, DEVELOPMENT_ENVIRONMENT_ID);
+
+        KnowledgeBase clonedKnowledgeBase = workspaceKnowledgeBaseFacade.cloneWorkspaceKnowledgeBase(
+            knowledgeBase.getId(), WORKSPACE_ID, STAGING_ENVIRONMENT_ID, null);
+
+        assertThat(knowledgeBaseRepository.findAllById(List.of(knowledgeBase.getId(), clonedKnowledgeBase.getId())))
+            .hasSize(2)
+            .extracting(KnowledgeBase::getWorkspaceId)
+            .containsOnly(WORKSPACE_ID);
+    }
+
+    @Test
     void testCreateWithAnInvalidEnvironmentRecordsAnError() {
         KnowledgeBase knowledgeBase = newKnowledgeBase("Support articles");
 

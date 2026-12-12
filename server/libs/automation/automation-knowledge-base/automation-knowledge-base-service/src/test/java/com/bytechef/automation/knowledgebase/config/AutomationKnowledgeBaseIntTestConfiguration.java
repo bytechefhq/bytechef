@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.config.ApplicationProperties;
@@ -118,6 +119,11 @@ public class AutomationKnowledgeBaseIntTestConfiguration {
     @Bean
     ProjectOwnershipService projectOwnershipService() {
         return mock(ProjectOwnershipService.class);
+    }
+
+    @Bean
+    ProjectService projectService() {
+        return mock(ProjectService.class);
     }
 
     @Bean

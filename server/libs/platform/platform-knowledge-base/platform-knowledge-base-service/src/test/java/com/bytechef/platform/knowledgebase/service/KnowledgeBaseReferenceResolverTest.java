@@ -23,7 +23,9 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
+import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,7 +34,10 @@ import org.junit.jupiter.api.Test;
 class KnowledgeBaseReferenceResolverTest {
 
     private final KnowledgeBaseService knowledgeBaseService = mock(KnowledgeBaseService.class);
-    private final KnowledgeBaseReferenceResolver resolver = new KnowledgeBaseReferenceResolver(knowledgeBaseService);
+    private final KnowledgeBaseWorkspaceResolver knowledgeBaseWorkspaceResolver =
+        mock(KnowledgeBaseWorkspaceResolver.class);
+    private final KnowledgeBaseReferenceResolver resolver = new KnowledgeBaseReferenceResolver(
+        knowledgeBaseService, knowledgeBaseWorkspaceResolver);
 
     @Test
     void resourceTypeIsKnowledgeBase() {
@@ -40,17 +45,38 @@ class KnowledgeBaseReferenceResolverTest {
     }
 
     @Test
-    void existingKnowledgeBaseInEnvironmentResolves() {
-        when(knowledgeBaseService.fetchKnowledgeBase("Docs", 1)).thenReturn(Optional.of(new KnowledgeBase()));
+    void existingKnowledgeBaseInWorkspaceAndEnvironmentResolves() {
+        when(knowledgeBaseWorkspaceResolver.resolveByWorkflowId("workflow-1")).thenReturn(OptionalLong.of(7L));
+        when(knowledgeBaseService.fetchKnowledgeBase(7L, "Docs", 1)).thenReturn(Optional.of(new KnowledgeBase()));
 
         assertNull(resolver.findProblem("Docs", 1L, "workflow-1"));
     }
 
     @Test
-    void knowledgeBaseMissingInEnvironmentIsReported() {
-        when(knowledgeBaseService.fetchKnowledgeBase("Docs", 1)).thenReturn(Optional.empty());
+    void knowledgeBaseOfAnotherWorkspaceIsReported() {
+        when(knowledgeBaseWorkspaceResolver.resolveByWorkflowId("workflow-1")).thenReturn(OptionalLong.of(7L));
+        when(knowledgeBaseService.fetchKnowledgeBase(7L, "Docs", 1)).thenReturn(Optional.empty());
+        when(knowledgeBaseService.getKnowledgeBases("Docs", 1)).thenReturn(List.of(new KnowledgeBase()));
 
         assertEquals(
-            "Knowledge base 'Docs' does not exist in this environment", resolver.findProblem("Docs", 1L, "workflow-1"));
+            "Knowledge base 'Docs' does not exist in this workspace and environment",
+            resolver.findProblem("Docs", 1L, "workflow-1"));
+    }
+
+    @Test
+    void unknownWorkspaceFallsBackToTheEnvironment() {
+        when(knowledgeBaseWorkspaceResolver.resolveByWorkflowId("workflow-1")).thenReturn(OptionalLong.empty());
+        when(knowledgeBaseService.getKnowledgeBases("Docs", 1)).thenReturn(List.of(new KnowledgeBase()));
+
+        assertNull(resolver.findProblem("Docs", 1L, "workflow-1"));
+        assertNull(resolver.findProblem("Docs", 1L, null));
+    }
+
+    @Test
+    void knowledgeBaseMissingInEnvironmentIsReportedWithoutAWorkspace() {
+        when(knowledgeBaseService.getKnowledgeBases("Docs", 1)).thenReturn(List.of());
+
+        assertEquals(
+            "Knowledge base 'Docs' does not exist in this environment", resolver.findProblem("Docs", 1L, null));
     }
 }
