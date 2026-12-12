@@ -1,5 +1,6 @@
 import {GRAPH_TRANSITION_EDGE_TYPE} from '@/shared/constants';
 import {GraphTransitionType} from '@/shared/types';
+import {LAYERED_SURFACE_SELECTOR, isTextEntryElement} from '@/shared/util/keyboardFocusGuards';
 import {Edge} from '@xyflow/react';
 
 export interface SelectedGraphTransitionI {
@@ -37,40 +38,11 @@ export function findSelectedGraphTransition(edges: Edge[]): SelectedGraphTransit
     };
 }
 
-export function isTextEntryElement(element: Element | null): boolean {
-    if (!element) {
-        return false;
-    }
-
-    if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.tagName === 'SELECT') {
-        return true;
-    }
-
-    if ((element as HTMLElement).isContentEditable) {
-        return true;
-    }
-
-    const contentEditableAttribute = element.getAttribute('contenteditable');
-
-    return (
-        contentEditableAttribute === '' ||
-        contentEditableAttribute === 'true' ||
-        contentEditableAttribute === 'plaintext-only'
-    );
-}
-
 export const GRAPH_TRANSITION_EDITOR_ATTRIBUTE = 'data-graph-transition-editor';
 
 const GRAPH_TRANSITION_EDITOR_SELECTOR = `[${GRAPH_TRANSITION_EDITOR_ATTRIBUTE}]`;
 
-const LAYERED_SURFACE_SELECTOR = [
-    '[role="dialog"]',
-    '[role="alertdialog"]',
-    '[role="listbox"]',
-    '[role="menu"]',
-    '[role="combobox"]',
-    GRAPH_TRANSITION_EDITOR_SELECTOR,
-].join(',');
+const DELETE_KEY_LAYERED_SURFACE_SELECTOR = `${LAYERED_SURFACE_SELECTOR},${GRAPH_TRANSITION_EDITOR_SELECTOR}`;
 
 export function isCanvasDeleteKeyTarget(element: Element | null): boolean {
     if (!element || element === document.body) {
@@ -81,5 +53,5 @@ export function isCanvasDeleteKeyTarget(element: Element | null): boolean {
         return false;
     }
 
-    return !element.closest(LAYERED_SURFACE_SELECTOR);
+    return !element.closest(DELETE_KEY_LAYERED_SURFACE_SELECTOR);
 }

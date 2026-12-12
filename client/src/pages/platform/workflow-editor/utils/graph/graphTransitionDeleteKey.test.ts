@@ -6,7 +6,6 @@ import {
     GRAPH_TRANSITION_EDITOR_ATTRIBUTE,
     findSelectedGraphTransition,
     isCanvasDeleteKeyTarget,
-    isTextEntryElement,
 } from './graphTransitionDeleteKey';
 
 function buildTransitionEdge(overrides: Partial<Edge> = {}): Edge {
@@ -40,28 +39,6 @@ describe('findSelectedGraphTransition', () => {
 
     it('ignores a transition edge carrying no graph id or index', () => {
         expect(findSelectedGraphTransition([buildTransitionEdge({data: {}})])).toBeUndefined();
-    });
-});
-
-describe('isTextEntryElement', () => {
-    it('reports nothing focused as not a text entry', () => {
-        expect(isTextEntryElement(null)).toBe(false);
-    });
-
-    it.each(['input', 'textarea', 'select'])('reports a focused %s as a text entry', (tagName) => {
-        expect(isTextEntryElement(document.createElement(tagName))).toBe(true);
-    });
-
-    it('reports a contenteditable element as a text entry', () => {
-        const editableElement = document.createElement('div');
-
-        editableElement.setAttribute('contenteditable', 'true');
-
-        expect(isTextEntryElement(editableElement)).toBe(true);
-    });
-
-    it('reports a plain element as not a text entry', () => {
-        expect(isTextEntryElement(document.createElement('div'))).toBe(false);
     });
 });
 
