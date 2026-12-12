@@ -64,6 +64,7 @@ import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.ai.util.ToolCallHolder;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -949,6 +950,34 @@ public abstract class AbstractAiAgentChatAction {
             new CodeFenceStrippingAdvisor());
     }
 
+    private static ToolCallback createToolCallRecordingToolCallback(ToolCallback delegate) {
+        return new ToolCallback() {
+
+            private final ToolDefinition toolDefinition = delegate.getToolDefinition();
+
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return toolDefinition;
+            }
+
+            @Override
+            public ToolMetadata getToolMetadata() {
+                return delegate.getToolMetadata();
+            }
+
+            @Override
+            public String call(String toolInput) {
+                return ToolCallHolder.record(toolDefinition.name(), toolInput, () -> delegate.call(toolInput));
+            }
+
+            @Override
+            public String call(String toolInput, @Nullable ToolContext toolContext) {
+                return ToolCallHolder.record(
+                    toolDefinition.name(), toolInput, () -> delegate.call(toolInput, toolContext));
+            }
+        };
+    }
+
     private static ToolCallback createSimulationAwareToolCallback(
         ToolCallback delegate, Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
         ActionContext context) {
@@ -1258,6 +1287,10 @@ public abstract class AbstractAiAgentChatAction {
                         toolCallback, toolSimulations, chatModel, context))
                     .toList();
             }
+
+            clusterElementCallbacks = clusterElementCallbacks.stream()
+                .map(AbstractAiAgentChatAction::createToolCallRecordingToolCallback)
+                .toList();
 
             if (toolExecutionListener != null) {
                 clusterElementCallbacks = clusterElementCallbacks.stream()

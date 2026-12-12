@@ -26,21 +26,23 @@ import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentJudge;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentJudgeVerdict;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioJudge;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentScenarioToolSimulation;
-import com.bytechef.ee.platform.ai.agent.eval.facade.AiAgentEvalRunFacade;
-import com.bytechef.ee.platform.ai.agent.eval.file.storage.AiAgentEvalFileStorage;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentEvalScenarioDTO;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentEvalScenarioInputDTO;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentEvalTranscriptDTO;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentJudgeInputDTO;
+import com.bytechef.ee.platform.ai.agent.eval.dto.AiAgentToolSimulationInputDTO;
+import com.bytechef.ee.platform.ai.agent.eval.facade.AiAgentEvalFacade;
+import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalOwnershipService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalResultService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalRunService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalScenarioService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentEvalTestService;
-import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentJudgeService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentJudgeVerdictService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioJudgeService;
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioToolSimulationService;
-import com.bytechef.file.storage.domain.FileEntry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -52,67 +54,63 @@ import org.springframework.stereotype.Controller;
  * @author Ivica Cardic
  */
 @Controller
-@SuppressFBWarnings("EI") // Spring GraphQL controllers intentionally return domain objects for serialization
+@SuppressFBWarnings("EI")
 class AiAgentEvalGraphQlController {
 
-    private final AiAgentEvalFileStorage agentEvalFileStorage;
-    private final AiAgentEvalResultService agentEvalResultService;
-    private final AiAgentEvalRunFacade agentEvalRunFacade;
-    private final AiAgentEvalRunService agentEvalRunService;
-    private final AiAgentEvalScenarioService agentEvalScenarioService;
-    private final AiAgentEvalTestService agentEvalTestService;
-    private final AiAgentJudgeService agentJudgeService;
-    private final AiAgentJudgeVerdictService agentJudgeVerdictService;
-    private final AiAgentScenarioJudgeService agentScenarioJudgeService;
-    private final AiAgentScenarioToolSimulationService agentScenarioToolSimulationService;
+    private final AiAgentEvalFacade aiAgentEvalFacade;
+    private final AiAgentEvalOwnershipService aiAgentEvalOwnershipService;
+    private final AiAgentEvalResultService aiAgentEvalResultService;
+    private final AiAgentEvalScenarioService aiAgentEvalScenarioService;
+    private final AiAgentJudgeVerdictService aiAgentJudgeVerdictService;
+    private final AiAgentScenarioJudgeService aiAgentScenarioJudgeService;
+    private final AiAgentScenarioToolSimulationService aiAgentScenarioToolSimulationService;
 
     AiAgentEvalGraphQlController(
-        AiAgentEvalFileStorage agentEvalFileStorage, AiAgentEvalResultService agentEvalResultService,
-        AiAgentEvalRunFacade agentEvalRunFacade, AiAgentEvalRunService agentEvalRunService,
-        AiAgentEvalScenarioService agentEvalScenarioService, AiAgentEvalTestService agentEvalTestService,
-        AiAgentJudgeService agentJudgeService, AiAgentJudgeVerdictService agentJudgeVerdictService,
-        AiAgentScenarioJudgeService agentScenarioJudgeService,
-        AiAgentScenarioToolSimulationService agentScenarioToolSimulationService) {
+        AiAgentEvalFacade aiAgentEvalFacade, AiAgentEvalOwnershipService aiAgentEvalOwnershipService,
+        AiAgentEvalResultService aiAgentEvalResultService, AiAgentEvalScenarioService aiAgentEvalScenarioService,
+        AiAgentJudgeVerdictService aiAgentJudgeVerdictService,
+        AiAgentScenarioJudgeService aiAgentScenarioJudgeService,
+        AiAgentScenarioToolSimulationService aiAgentScenarioToolSimulationService) {
 
-        this.agentEvalFileStorage = agentEvalFileStorage;
-        this.agentEvalResultService = agentEvalResultService;
-        this.agentEvalRunFacade = agentEvalRunFacade;
-        this.agentEvalRunService = agentEvalRunService;
-        this.agentEvalScenarioService = agentEvalScenarioService;
-        this.agentEvalTestService = agentEvalTestService;
-        this.agentJudgeService = agentJudgeService;
-        this.agentJudgeVerdictService = agentJudgeVerdictService;
-        this.agentScenarioJudgeService = agentScenarioJudgeService;
-        this.agentScenarioToolSimulationService = agentScenarioToolSimulationService;
+        this.aiAgentEvalFacade = aiAgentEvalFacade;
+        this.aiAgentEvalOwnershipService = aiAgentEvalOwnershipService;
+        this.aiAgentEvalResultService = aiAgentEvalResultService;
+        this.aiAgentEvalScenarioService = aiAgentEvalScenarioService;
+        this.aiAgentJudgeVerdictService = aiAgentJudgeVerdictService;
+        this.aiAgentScenarioJudgeService = aiAgentScenarioJudgeService;
+        this.aiAgentScenarioToolSimulationService = aiAgentScenarioToolSimulationService;
     }
-
-    // Query mappings
 
     @QueryMapping
     List<AiAgentJudge> aiAgentJudges(@Argument String workflowId, @Argument String workflowNodeName) {
-        return agentJudgeService.getAgentJudges(workflowId, workflowNodeName);
+        return aiAgentEvalFacade.getAgentJudges(workflowId, workflowNodeName);
     }
 
     @QueryMapping
     List<AiAgentEvalTest> aiAgentEvalTests(@Argument String workflowId, @Argument String workflowNodeName) {
-        return agentEvalTestService.getAgentEvalTests(workflowId, workflowNodeName);
+        return aiAgentEvalFacade.getTests(workflowId, workflowNodeName);
     }
 
     @QueryMapping
     @Nullable
-    AiAgentEvalTest aiAgentEvalTest(@Argument Long id) {
-        return agentEvalTestService.fetchAgentEvalTest(id)
-            .orElse(null);
+    AiAgentEvalTest aiAgentEvalTest(@Argument long id) {
+        Optional<String> workflowId = aiAgentEvalOwnershipService.fetchTestWorkflowId(id);
+
+        if (workflowId.isEmpty()) {
+            return null;
+        }
+
+        return aiAgentEvalFacade.getTest(workflowId.get(), id);
     }
 
     @QueryMapping
     List<AiAgentEvalRun> aiAgentEvalRuns(
-        @Argument Long agentEvalTestId, @Argument @Nullable Integer limit,
-        @Argument @Nullable Integer offset) {
+        @Argument long agentEvalTestId, @Argument @Nullable Integer limit, @Argument @Nullable Integer offset) {
 
-        List<AiAgentEvalRun> runs = agentEvalRunService.getAgentEvalRuns(agentEvalTestId);
+        List<AiAgentEvalRun> runs = aiAgentEvalFacade.getRuns(
+            aiAgentEvalOwnershipService.getTestWorkflowId(agentEvalTestId), agentEvalTestId);
 
-        int startIndex = (offset != null) ? offset : 0;
+        int startIndex = Objects.requireNonNullElse(offset, 0);
 
         if (startIndex > 0) {
             runs = runs.subList(Math.min(startIndex, runs.size()), runs.size());
@@ -127,320 +125,222 @@ class AiAgentEvalGraphQlController {
 
     @QueryMapping
     @Nullable
-    AiAgentEvalRun aiAgentEvalRun(@Argument Long id) {
-        return agentEvalRunService.fetchAgentEvalRun(id)
-            .orElse(null);
+    AiAgentEvalRun aiAgentEvalRun(@Argument long id) {
+        Optional<String> workflowId = aiAgentEvalOwnershipService.fetchRunWorkflowId(id);
+
+        if (workflowId.isEmpty()) {
+            return null;
+        }
+
+        return aiAgentEvalFacade.getEvalRun(workflowId.get(), id);
     }
 
     @QueryMapping
     @Nullable
-    AiAgentEvalResult aiAgentEvalResult(@Argument Long id) {
-        return agentEvalResultService.fetchAgentEvalResult(id)
-            .orElse(null);
+    AiAgentEvalResult aiAgentEvalResult(@Argument long id) {
+        Optional<String> workflowId = aiAgentEvalOwnershipService.fetchResultWorkflowId(id);
+
+        if (workflowId.isEmpty()) {
+            return null;
+        }
+
+        return aiAgentEvalFacade.getResult(workflowId.get(), id);
     }
 
     @QueryMapping
     @Nullable
     String aiAgentEvalResultTranscript(@Argument long id) {
-        AiAgentEvalResult aiAgentEvalResult = agentEvalResultService.getAgentEvalResult(id);
+        Optional<String> workflowId = aiAgentEvalOwnershipService.fetchResultWorkflowId(id);
 
-        FileEntry transcriptFileEntry = aiAgentEvalResult.getTranscriptFileEntry();
-
-        if (transcriptFileEntry == null) {
+        if (workflowId.isEmpty()) {
             return null;
         }
 
-        byte[] bytes = agentEvalFileStorage.readTranscriptFile(transcriptFileEntry);
+        AiAgentEvalTranscriptDTO transcript = aiAgentEvalFacade.getTranscript(workflowId.get(), id);
 
-        return new String(bytes, StandardCharsets.UTF_8);
+        return transcript.transcript();
     }
-
-    // Mutation mappings - AiAgentJudge
 
     @MutationMapping
     AiAgentJudge createAiAgentJudge(
         @Argument String workflowId, @Argument String workflowNodeName, @Argument String name,
         @Argument AiAgentJudgeType type, @Argument Map<String, Object> configuration) {
 
-        AiAgentJudge agentJudge = new AiAgentJudge();
-
-        agentJudge.setWorkflowId(workflowId);
-        agentJudge.setWorkflowNodeName(workflowNodeName);
-        agentJudge.setName(name);
-        agentJudge.setType(type);
-        agentJudge.setConfiguration(configuration);
-
-        return agentJudgeService.createAiAgentJudge(agentJudge);
+        return aiAgentEvalFacade.createAgentJudge(
+            workflowId, workflowNodeName, new AiAgentJudgeInputDTO(name, type, configuration), true);
     }
 
     @MutationMapping
     AiAgentJudge updateAiAgentJudge(
-        @Argument Long id, @Argument @Nullable String name,
-        @Argument @Nullable Map<String, Object> configuration) {
+        @Argument long id, @Argument @Nullable String name, @Argument @Nullable Map<String, Object> configuration) {
 
-        AiAgentJudge agentJudge = agentJudgeService.getAgentJudge(id);
-
-        if (name != null) {
-            agentJudge.setName(name);
-        }
-
-        if (configuration != null) {
-            agentJudge.setConfiguration(configuration);
-        }
-
-        return agentJudgeService.updateAiAgentJudge(agentJudge);
+        return aiAgentEvalFacade.updateAgentJudge(
+            aiAgentEvalOwnershipService.getAgentJudgeWorkflowId(id), id,
+            new AiAgentJudgeInputDTO(name, null, configuration), true);
     }
 
     @MutationMapping
-    boolean deleteAiAgentJudge(@Argument Long id) {
-        agentJudgeService.deleteAiAgentJudge(id);
+    boolean deleteAiAgentJudge(@Argument long id) {
+        aiAgentEvalFacade.deleteAgentJudge(aiAgentEvalOwnershipService.getAgentJudgeWorkflowId(id), id);
 
         return true;
     }
-
-    // Mutation mappings - AiAgentEvalTest
 
     @MutationMapping
     AiAgentEvalTest createAiAgentEvalTest(
         @Argument String workflowId, @Argument String workflowNodeName, @Argument String name,
         @Argument @Nullable String description) {
 
-        AiAgentEvalTest aiAgentEvalTest = new AiAgentEvalTest();
-
-        aiAgentEvalTest.setWorkflowId(workflowId);
-        aiAgentEvalTest.setWorkflowNodeName(workflowNodeName);
-        aiAgentEvalTest.setName(name);
-        aiAgentEvalTest.setDescription(description);
-
-        return agentEvalTestService.createAiAgentEvalTest(aiAgentEvalTest);
+        return aiAgentEvalFacade.createTest(workflowId, workflowNodeName, name, description);
     }
 
     @MutationMapping
     AiAgentEvalTest updateAiAgentEvalTest(
-        @Argument Long id, @Argument @Nullable String name, @Argument @Nullable String description) {
+        @Argument long id, @Argument @Nullable String name, @Argument @Nullable String description) {
 
-        AiAgentEvalTest aiAgentEvalTest = agentEvalTestService.getAgentEvalTest(id);
-
-        if (name != null) {
-            aiAgentEvalTest.setName(name);
-        }
-
-        if (description != null) {
-            aiAgentEvalTest.setDescription(description);
-        }
-
-        return agentEvalTestService.updateAiAgentEvalTest(aiAgentEvalTest);
+        return aiAgentEvalFacade.updateTest(aiAgentEvalOwnershipService.getTestWorkflowId(id), id, name, description);
     }
 
     @MutationMapping
-    boolean deleteAiAgentEvalTest(@Argument Long id) {
-        agentEvalTestService.deleteAiAgentEvalTest(id);
+    boolean deleteAiAgentEvalTest(@Argument long id) {
+        aiAgentEvalFacade.deleteTest(aiAgentEvalOwnershipService.getTestWorkflowId(id), id);
 
         return true;
     }
 
-    // Mutation mappings - AiAgentEvalScenario
-
     @MutationMapping
     AiAgentEvalScenario createAiAgentEvalScenario(
-        @Argument Long agentEvalTestId, @Argument String name, @Argument AiAgentScenarioType type,
+        @Argument long agentEvalTestId, @Argument String name, @Argument AiAgentScenarioType type,
         @Argument @Nullable String userMessage, @Argument @Nullable String expectedOutput,
         @Argument @Nullable String personaPrompt, @Argument @Nullable Integer maxTurns,
         @Argument @Nullable Integer numberOfRuns) {
 
-        AiAgentEvalScenario aiAgentEvalScenario = new AiAgentEvalScenario();
+        AiAgentEvalScenarioInputDTO scenarioInput = new AiAgentEvalScenarioInputDTO(
+            name, type, userMessage, expectedOutput, personaPrompt, maxTurns, numberOfRuns, null, null);
 
-        aiAgentEvalScenario.setAgentEvalTestId(agentEvalTestId);
-        aiAgentEvalScenario.setName(name);
-        aiAgentEvalScenario.setType(type);
-        aiAgentEvalScenario.setUserMessage(userMessage);
-        aiAgentEvalScenario.setExpectedOutput(expectedOutput);
-        aiAgentEvalScenario.setPersonaPrompt(personaPrompt);
+        List<AiAgentEvalScenarioDTO> scenarios = aiAgentEvalFacade.createScenarios(
+            aiAgentEvalOwnershipService.getTestWorkflowId(agentEvalTestId), agentEvalTestId, List.of(scenarioInput));
 
-        if (maxTurns != null) {
-            aiAgentEvalScenario.setMaxTurns(maxTurns);
-        }
+        AiAgentEvalScenarioDTO scenario = scenarios.getFirst();
 
-        if (numberOfRuns != null) {
-            aiAgentEvalScenario.setNumberOfRuns(numberOfRuns);
-        }
-
-        return agentEvalScenarioService.createAiAgentEvalScenario(aiAgentEvalScenario);
+        return scenario.scenario();
     }
 
     @MutationMapping
     AiAgentEvalScenario updateAiAgentEvalScenario(
-        @Argument Long id, @Argument @Nullable String name, @Argument @Nullable String userMessage,
+        @Argument long id, @Argument @Nullable String name, @Argument @Nullable String userMessage,
         @Argument @Nullable String expectedOutput, @Argument @Nullable String personaPrompt,
         @Argument @Nullable Integer maxTurns, @Argument @Nullable Integer numberOfRuns) {
 
-        AiAgentEvalScenario aiAgentEvalScenario = agentEvalScenarioService.getAgentEvalScenario(id);
+        AiAgentEvalScenarioInputDTO scenarioInput = new AiAgentEvalScenarioInputDTO(
+            name, null, userMessage, expectedOutput, personaPrompt, maxTurns, numberOfRuns, null, null);
 
-        if (name != null) {
-            aiAgentEvalScenario.setName(name);
-        }
-
-        if (userMessage != null) {
-            aiAgentEvalScenario.setUserMessage(userMessage);
-        }
-
-        if (expectedOutput != null) {
-            aiAgentEvalScenario.setExpectedOutput(expectedOutput);
-        }
-
-        if (personaPrompt != null) {
-            aiAgentEvalScenario.setPersonaPrompt(personaPrompt);
-        }
-
-        if (maxTurns != null) {
-            aiAgentEvalScenario.setMaxTurns(maxTurns);
-        }
-
-        if (numberOfRuns != null) {
-            aiAgentEvalScenario.setNumberOfRuns(numberOfRuns);
-        }
-
-        return agentEvalScenarioService.updateAiAgentEvalScenario(aiAgentEvalScenario);
+        return aiAgentEvalFacade.updateScenario(
+            aiAgentEvalOwnershipService.getScenarioWorkflowId(id), id, scenarioInput);
     }
 
     @MutationMapping
-    boolean deleteAiAgentEvalScenario(@Argument Long id) {
-        agentEvalScenarioService.deleteAiAgentEvalScenario(id);
+    boolean deleteAiAgentEvalScenario(@Argument long id) {
+        aiAgentEvalFacade.deleteScenario(aiAgentEvalOwnershipService.getScenarioWorkflowId(id), id);
 
         return true;
     }
 
-    // Mutation mappings - AiAgentScenarioJudge
-
     @MutationMapping
     AiAgentScenarioJudge createAiAgentScenarioJudge(
-        @Argument Long agentEvalScenarioId, @Argument String name, @Argument AiAgentJudgeType type,
+        @Argument long agentEvalScenarioId, @Argument String name, @Argument AiAgentJudgeType type,
         @Argument Map<String, Object> configuration) {
 
-        AiAgentScenarioJudge agentScenarioJudge = new AiAgentScenarioJudge();
-
-        agentScenarioJudge.setAgentEvalScenarioId(agentEvalScenarioId);
-        agentScenarioJudge.setName(name);
-        agentScenarioJudge.setType(type);
-        agentScenarioJudge.setConfiguration(configuration);
-
-        return agentScenarioJudgeService.createAiAgentScenarioJudge(agentScenarioJudge);
+        return aiAgentEvalFacade.createScenarioJudge(
+            aiAgentEvalOwnershipService.getScenarioWorkflowId(agentEvalScenarioId), agentEvalScenarioId,
+            new AiAgentJudgeInputDTO(name, type, configuration), true);
     }
 
     @MutationMapping
     AiAgentScenarioJudge updateAiAgentScenarioJudge(
-        @Argument Long id, @Argument @Nullable String name,
-        @Argument @Nullable Map<String, Object> configuration) {
+        @Argument long id, @Argument @Nullable String name, @Argument @Nullable Map<String, Object> configuration) {
 
-        AiAgentScenarioJudge agentScenarioJudge = agentScenarioJudgeService.getAgentScenarioJudge(id);
-
-        if (name != null) {
-            agentScenarioJudge.setName(name);
-        }
-
-        if (configuration != null) {
-            agentScenarioJudge.setConfiguration(configuration);
-        }
-
-        return agentScenarioJudgeService.updateAiAgentScenarioJudge(agentScenarioJudge);
+        return aiAgentEvalFacade.updateScenarioJudge(
+            aiAgentEvalOwnershipService.getScenarioJudgeWorkflowId(id), id,
+            new AiAgentJudgeInputDTO(name, null, configuration), true);
     }
 
     @MutationMapping
-    boolean deleteAiAgentScenarioJudge(@Argument Long id) {
-        agentScenarioJudgeService.deleteAiAgentScenarioJudge(id);
+    boolean deleteAiAgentScenarioJudge(@Argument long id) {
+        aiAgentEvalFacade.deleteScenarioJudge(aiAgentEvalOwnershipService.getScenarioJudgeWorkflowId(id), id);
 
         return true;
     }
 
-    // Mutation mappings - AiAgentScenarioToolSimulation
-
     @MutationMapping
     AiAgentScenarioToolSimulation createAiAgentScenarioToolSimulation(
-        @Argument Long agentEvalScenarioId, @Argument String toolName,
-        @Argument String responsePrompt, @Argument @Nullable String simulationModel) {
+        @Argument long agentEvalScenarioId, @Argument String toolName, @Argument String responsePrompt,
+        @Argument @Nullable String simulationModel) {
 
-        AiAgentScenarioToolSimulation toolSimulation = new AiAgentScenarioToolSimulation();
-
-        toolSimulation.setAgentEvalScenarioId(agentEvalScenarioId);
-        toolSimulation.setToolName(toolName);
-        toolSimulation.setResponsePrompt(responsePrompt);
-        toolSimulation.setSimulationModel(simulationModel);
-
-        return agentScenarioToolSimulationService.createAiAgentScenarioToolSimulation(toolSimulation);
+        return aiAgentEvalFacade.saveToolSimulation(
+            aiAgentEvalOwnershipService.getScenarioWorkflowId(agentEvalScenarioId), agentEvalScenarioId,
+            new AiAgentToolSimulationInputDTO(toolName, responsePrompt, simulationModel));
     }
 
     @MutationMapping
     AiAgentScenarioToolSimulation updateAiAgentScenarioToolSimulation(
-        @Argument Long id, @Argument @Nullable String toolName,
-        @Argument @Nullable String responsePrompt, @Argument @Nullable String simulationModel) {
+        @Argument long id, @Argument @Nullable String toolName, @Argument @Nullable String responsePrompt,
+        @Argument @Nullable String simulationModel) {
 
-        AiAgentScenarioToolSimulation toolSimulation =
-            agentScenarioToolSimulationService.getAgentScenarioToolSimulation(id);
-
-        if (toolName != null) {
-            toolSimulation.setToolName(toolName);
-        }
-
-        if (responsePrompt != null) {
-            toolSimulation.setResponsePrompt(responsePrompt);
-        }
-
-        toolSimulation.setSimulationModel(simulationModel);
-
-        return agentScenarioToolSimulationService.updateAiAgentScenarioToolSimulation(toolSimulation);
+        return aiAgentEvalFacade.updateToolSimulation(
+            aiAgentEvalOwnershipService.getToolSimulationWorkflowId(id), id,
+            new AiAgentToolSimulationInputDTO(toolName, responsePrompt, simulationModel));
     }
 
     @MutationMapping
-    boolean deleteAiAgentScenarioToolSimulation(@Argument Long id) {
-        agentScenarioToolSimulationService.deleteAiAgentScenarioToolSimulation(id);
+    boolean deleteAiAgentScenarioToolSimulation(@Argument long id) {
+        aiAgentEvalFacade.deleteToolSimulation(aiAgentEvalOwnershipService.getToolSimulationWorkflowId(id), id);
 
         return true;
     }
 
-    // Mutation mappings - AiAgentEvalRun
-
     @MutationMapping
     AiAgentEvalRun startAiAgentEvalRun(
-        @Argument Long agentEvalTestId, @Argument String name, @Argument Long environmentId,
+        @Argument long agentEvalTestId, @Argument String name, @Argument long environmentId,
         @Argument @Nullable List<Long> scenarioIds, @Argument @Nullable List<Long> aiAgentJudgeIds) {
 
-        return agentEvalRunFacade.startEvalRun(agentEvalTestId, name, environmentId, scenarioIds, aiAgentJudgeIds);
+        return aiAgentEvalFacade.startRun(
+            aiAgentEvalOwnershipService.getTestWorkflowId(agentEvalTestId), agentEvalTestId, name, environmentId,
+            Objects.requireNonNullElse(scenarioIds, List.of()), Objects.requireNonNullElse(aiAgentJudgeIds, List.of()));
     }
 
     @MutationMapping
-    AiAgentEvalRun cancelAiAgentEvalRun(@Argument Long id) {
-        return agentEvalRunFacade.cancelEvalRun(id);
+    AiAgentEvalRun cancelAiAgentEvalRun(@Argument long id) {
+        return aiAgentEvalFacade.cancelRun(aiAgentEvalOwnershipService.getRunWorkflowId(id), id);
     }
-
-    // Schema mappings - nested fields
 
     @SchemaMapping(typeName = "AiAgentEvalTest", field = "scenarios")
     List<AiAgentEvalScenario> agentEvalTestScenarios(AiAgentEvalTest aiAgentEvalTest) {
-        return agentEvalScenarioService.getAgentEvalScenarios(aiAgentEvalTest.getId());
+        return aiAgentEvalScenarioService.getAgentEvalScenarios(aiAgentEvalTest.getId());
     }
 
     @SchemaMapping(typeName = "AiAgentEvalScenario", field = "judges")
     List<AiAgentScenarioJudge> agentEvalScenarioJudges(AiAgentEvalScenario aiAgentEvalScenario) {
-        return agentScenarioJudgeService.getAgentScenarioJudges(aiAgentEvalScenario.getId());
+        return aiAgentScenarioJudgeService.getAgentScenarioJudges(aiAgentEvalScenario.getId());
     }
 
     @SchemaMapping(typeName = "AiAgentEvalScenario", field = "toolSimulations")
     List<AiAgentScenarioToolSimulation> scenarioToolSimulations(AiAgentEvalScenario scenario) {
-        return agentScenarioToolSimulationService.getAgentScenarioToolSimulations(scenario.getId());
+        return aiAgentScenarioToolSimulationService.getAgentScenarioToolSimulations(scenario.getId());
     }
 
     @SchemaMapping(typeName = "AiAgentEvalRun", field = "results")
     List<AiAgentEvalResult> agentEvalRunResults(AiAgentEvalRun aiAgentEvalRun) {
-        return agentEvalResultService.getAgentEvalResults(aiAgentEvalRun.getId());
+        return aiAgentEvalResultService.getAgentEvalResults(aiAgentEvalRun.getId());
     }
 
     @SchemaMapping(typeName = "AiAgentEvalResult", field = "verdicts")
     List<AiAgentJudgeVerdict> agentEvalResultVerdicts(AiAgentEvalResult aiAgentEvalResult) {
-        return agentJudgeVerdictService.getAgentJudgeVerdicts(aiAgentEvalResult.getId());
+        return aiAgentJudgeVerdictService.getAgentJudgeVerdicts(aiAgentEvalResult.getId());
     }
 
     @SchemaMapping(typeName = "AiAgentEvalResult", field = "scenario")
     AiAgentEvalScenario agentEvalResultScenario(AiAgentEvalResult aiAgentEvalResult) {
-        return agentEvalScenarioService.getAgentEvalScenario(aiAgentEvalResult.getAgentEvalScenarioId());
+        return aiAgentEvalScenarioService.getAgentEvalScenario(aiAgentEvalResult.getAgentEvalScenarioId());
     }
 }
