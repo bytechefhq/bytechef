@@ -38,16 +38,20 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
+import com.bytechef.platform.workflow.execution.PendingWebhookEnables.PendingWebhookEnable;
 import com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.domain.TriggerState;
 import com.bytechef.platform.workflow.execution.repository.TriggerStateRepository;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -63,6 +67,9 @@ class TriggerLifecycleFacadeIntTest {
         PlatformType.EMBEDDED, 1L, "4f1c4b0e-8f53-4c41-9c33-5d4c2b8a1f10", "trigger_1");
 
     private static final WorkflowNodeType WORKFLOW_NODE_TYPE = WorkflowNodeType.ofType("slack/v1/newMessage");
+
+    @Autowired
+    private CacheManager cacheManager;
 
     @MockitoBean
     private TriggerDefinitionFacade triggerDefinitionFacade;
@@ -266,5 +273,46 @@ class TriggerLifecycleFacadeIntTest {
         when(triggerDefinitionFacade.executeWebhookEnable(
             eq("slack"), eq(1), eq("newMessage"), anyMap(), anyString(), eq(7L), anyString(), anyLong()))
                 .thenReturn(webhookEnableOutput);
+    }
+
+    @Test
+    void testExecuteTriggerEnableIsPendingWhileTheProviderIsCalled() {
+        mockTriggerDefinition(TriggerType.DYNAMIC_WEBHOOK);
+
+        PendingWebhookEnables pendingWebhookEnables = new PendingWebhookEnables(cacheManager);
+        AtomicReference<PendingWebhookEnable> pendingWebhookEnableReference = new AtomicReference<>();
+
+        when(triggerDefinitionFacade.executeWebhookEnable(
+            eq("slack"), eq(1), eq("newMessage"), anyMap(), anyString(), eq(7L), anyString(), anyLong()))
+                .thenAnswer(invocation -> {
+                    Optional<PendingWebhookEnable> pendingWebhookEnable = pendingWebhookEnables.fetch(
+                        WORKFLOW_EXECUTION_ID);
+
+                    pendingWebhookEnableReference.set(pendingWebhookEnable.orElse(null));
+
+                    return new WebhookEnableOutput(Map.of("webhookId", "hook-1"), null);
+                });
+
+        executeTriggerEnable();
+
+        assertThat(pendingWebhookEnableReference.get()).isEqualTo(
+            new PendingWebhookEnable("slack", 1, "newMessage", Map.of("channel", "#ops"), 7L));
+    }
+
+    @Test
+    void testExecuteTriggerEnableIsNoLongerPendingWhenTheProviderRejectsIt() {
+        mockTriggerDefinition(TriggerType.DYNAMIC_WEBHOOK);
+
+        IllegalStateException enableFailure = new IllegalStateException("rejected");
+
+        when(triggerDefinitionFacade.executeWebhookEnable(
+            eq("slack"), eq(1), eq("newMessage"), anyMap(), anyString(), eq(7L), anyString(), anyLong()))
+                .thenThrow(enableFailure);
+
+        assertThatThrownBy(this::executeTriggerEnable).isSameAs(enableFailure);
+
+        PendingWebhookEnables pendingWebhookEnables = new PendingWebhookEnables(cacheManager);
+
+        assertThat(pendingWebhookEnables.fetch(WORKFLOW_EXECUTION_ID)).isEmpty();
     }
 }
