@@ -112,15 +112,18 @@ public class WhatsAppIncomingMessageUtils {
         return getString(media, "filename");
     }
 
+    private static boolean isApprovalReply(String id) {
+        return APPROVAL_REPLY_PREFIXES.stream()
+            .anyMatch(id::startsWith);
+    }
+
     private static @Nullable String getInteractiveReplyTitle(Map<?, ?> interactive) {
         for (String type : List.of("button_reply", "list_reply")) {
             Object reply = interactive.get(type);
 
             String id = getString(reply, ID);
 
-            if (id != null && APPROVAL_REPLY_PREFIXES.stream()
-                .anyMatch(id::startsWith)) {
-
+            if (id != null && isApprovalReply(id)) {
                 return null;
             }
 

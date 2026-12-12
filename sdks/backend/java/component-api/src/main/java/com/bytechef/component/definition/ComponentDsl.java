@@ -52,6 +52,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -902,9 +903,9 @@ public final class ComponentDsl {
             Objects.requireNonNull(name, "'name' must not be null");
             Objects.requireNonNull(trigger, "'trigger' must not be null");
 
-            if (!NAME_PATTERN.matcher(name)
-                .matches()) {
+            Matcher nameMatcher = NAME_PATTERN.matcher(name);
 
+            if (!nameMatcher.matches()) {
                 throw new IllegalArgumentException(
                     "Agent channel name '%s' is invalid, the name must match %s".formatted(name, NAME_PATTERN));
             }
