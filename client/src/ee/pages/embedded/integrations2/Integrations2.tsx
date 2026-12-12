@@ -54,6 +54,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNavigate, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
+import IntegrationConfigurationRows from './components/IntegrationConfigurationRows';
 import IntegrationListSkeleton, {IntegrationListColumnHeader} from './components/IntegrationListSkeleton';
 import IntegrationRow2 from './components/IntegrationRow2';
 import {INTEGRATION_ROW_GRID_CLASS_NAME} from './components/integrationRowGrid';
@@ -314,7 +315,20 @@ const Integrations2 = () => {
             <IntegrationRow2
                 activeTab={openIntegrations.get(integration.id!)}
                 componentVersion={componentVersion}
-                configurationsContent={<IntegrationInstanceConfigurationsPanel enabled integration={integration} />}
+                configurationsContent={
+                    <IntegrationInstanceConfigurationsPanel
+                        enabled
+                        integration={integration}
+                        renderConfigurations={(configurations, configurationContext) => (
+                            <IntegrationConfigurationRows
+                                componentDefinitions={configurationContext.componentDefinitions}
+                                configurations={configurations}
+                                tags={configurationContext.tags}
+                                taskDispatcherDefinitions={configurationContext.taskDispatcherDefinitions}
+                            />
+                        )}
+                    />
+                }
                 dateKind={sort.key === 'published' ? 'published' : 'modified'}
                 integration={integration}
                 key={integration.id}

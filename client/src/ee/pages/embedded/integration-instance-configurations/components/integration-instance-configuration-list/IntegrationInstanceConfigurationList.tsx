@@ -1,11 +1,10 @@
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
 import {Integration, IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
-import {useMcpIntegrationInstanceConfigurationsQuery} from '@/shared/middleware/graphql';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
-import {useMemo} from 'react';
 
 import IntegrationInstanceConfigurationWorkflowList from '../integration-instance-configuration-workflow-list/IntegrationInstanceConfigurationWorkflowList';
 import IntegrationInstanceConfigurationListItem from './IntegrationInstanceConfigurationListItem';
+import {useMcpWorkflowIdsByConfigurationId} from './useMcpWorkflowIdsByConfigurationId';
 
 const IntegrationInstanceConfigurationList = ({
     componentDefinitions,
@@ -30,35 +29,7 @@ const IntegrationInstanceConfigurationList = ({
     tags: Tag[];
     taskDispatcherDefinitions?: TaskDispatcherDefinition[];
 }) => {
-    const {data: mcpIntegrationInstanceConfigurationsData} = useMcpIntegrationInstanceConfigurationsQuery();
-
-    const mcpWorkflowIdsByConfigurationId = useMemo(() => {
-        const result = new Map<number, Set<string>>();
-
-        const mcpConfigurations =
-            mcpIntegrationInstanceConfigurationsData?.mcpIntegrationInstanceConfigurations?.filter(
-                (configuration) => configuration != null
-            ) || [];
-
-        for (const mcpConfiguration of mcpConfigurations) {
-            const configurationId = Number(mcpConfiguration.integrationInstanceConfigurationId);
-
-            const workflowIds =
-                mcpConfiguration.mcpIntegrationInstanceConfigurationWorkflows
-                    ?.filter((mcpWorkflow) => mcpWorkflow?.integrationInstanceConfigurationWorkflow?.workflowId != null)
-                    .map((mcpWorkflow) => mcpWorkflow!.integrationInstanceConfigurationWorkflow!.workflowId!) || [];
-
-            const existingSet = result.get(configurationId) || new Set<string>();
-
-            for (const workflowId of workflowIds) {
-                existingSet.add(workflowId);
-            }
-
-            result.set(configurationId, existingSet);
-        }
-
-        return result;
-    }, [mcpIntegrationInstanceConfigurationsData]);
+    const mcpWorkflowIdsByConfigurationId = useMcpWorkflowIdsByConfigurationId();
 
     return (
         <>

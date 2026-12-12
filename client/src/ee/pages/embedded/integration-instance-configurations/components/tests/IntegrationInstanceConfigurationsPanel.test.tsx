@@ -133,6 +133,28 @@ describe('IntegrationInstanceConfigurationsPanel', () => {
         expect(list).toHaveTextContent('AlphaZeta');
     });
 
+    it('hands the sorted configurations to a custom renderer instead of the list', () => {
+        hoisted.integrationInstanceConfigurations = [
+            {environmentId: 0, id: 2, integrationId: 7, integrationVersion: 1, name: 'Zeta'},
+            {environmentId: 0, id: 1, integrationId: 7, integrationVersion: 1, name: 'Alpha'},
+        ] as IntegrationInstanceConfiguration[];
+
+        render(
+            <TooltipProvider>
+                <IntegrationInstanceConfigurationsPanel
+                    enabled
+                    integration={integration}
+                    renderConfigurations={(configurations) => (
+                        <p>{configurations.map((configuration) => configuration.name).join(', ')}</p>
+                    )}
+                />
+            </TooltipProvider>
+        );
+
+        expect(screen.getByText('Alpha, Zeta')).toBeInTheDocument();
+        expect(screen.queryByTestId('integration-instance-configuration-list')).not.toBeInTheDocument();
+    });
+
     it('offers creating a Development configuration when there is none and the integration is published', () => {
         renderPanel();
 
