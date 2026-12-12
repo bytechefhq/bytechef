@@ -5,6 +5,9 @@ import {twMerge} from 'tailwind-merge';
 
 import {type ConnectionWorkflowUsageI, countDistinctWorkflows} from '../utils/connectionWorkflows';
 
+const getParentLabel = (connectionWorkflow: ConnectionWorkflowUsageI, parentLabel: string) =>
+    connectionWorkflow.parentConnectedUser ? 'Connected user' : parentLabel;
+
 export const getUsageLabel = (connectionWorkflow: ConnectionWorkflowUsageI) =>
     connectionWorkflow.usage === 'DEPLOYMENT' ? 'Deployed' : 'Test runs only';
 
@@ -42,6 +45,7 @@ interface ConnectionUsageListProps {
     credentialsInvalid: boolean;
     isLoading: boolean;
     onDisconnectClick?: (connectionWorkflow: ConnectionWorkflowUsageI) => void;
+    parentLabel?: string;
 }
 
 /**
@@ -56,6 +60,7 @@ const ConnectionUsageList = ({
     credentialsInvalid,
     isLoading,
     onDisconnectClick,
+    parentLabel = 'Project',
 }: ConnectionUsageListProps) => {
     if (isLoading) {
         return (
@@ -125,7 +130,7 @@ const ConnectionUsageList = ({
                                 <button
                                     className="max-w-full rounded text-left font-medium wrap-break-word text-content-neutral-primary underline decoration-stroke-neutral-secondary underline-offset-4 hover:text-content-brand-primary hover:decoration-current focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none"
                                     onClick={connectionWorkflow.onOpenClick}
-                                    title={`Open ${connectionWorkflow.workflowName} in its project`}
+                                    title={`Open ${connectionWorkflow.workflowName} in its ${getParentLabel(connectionWorkflow, parentLabel).toLowerCase()}`}
                                     type="button"
                                 >
                                     {connectionWorkflow.workflowName}
@@ -141,7 +146,7 @@ const ConnectionUsageList = ({
                             className="min-w-0 text-xs wrap-break-word text-content-neutral-secondary [grid-area:project] @lg/usage:truncate"
                             title={connectionWorkflow.parentName}
                         >
-                            <span className="sr-only">Project: </span>
+                            <span className="sr-only">{`${getParentLabel(connectionWorkflow, parentLabel)}: `}</span>
 
                             {connectionWorkflow.parentName}
 

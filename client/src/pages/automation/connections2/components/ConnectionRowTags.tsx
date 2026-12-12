@@ -7,7 +7,7 @@ import {useUpdateConnectionTagsMutation} from '@/shared/mutations/automation/con
 import {ConnectionKeys} from '@/shared/queries/automation/connections.queries';
 import {useQueryClient} from '@tanstack/react-query';
 import {PlusIcon, TagIcon} from 'lucide-react';
-import {useState} from 'react';
+import {type ComponentProps, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 const VISIBLE_TAG_COUNT = 2;
@@ -37,21 +37,24 @@ interface ConnectionRowTagsProps {
     tags: Tag[];
 }
 
+interface ConnectionRowTagListProps extends ConnectionRowTagsProps {
+    editable?: boolean;
+    updateTagsMutation?: ComponentProps<typeof TagList>['updateTagsMutation'];
+}
+
 /**
  * Up to two tag chips and a "+N" chip for the rest. Editing lives in a popover behind a button that shows on row
  * hover or keyboard focus, so a page that is mostly read does not repeat an "Add tag" button on every row.
  */
-const ConnectionRowTags = ({connectionId, connectionName, remainingTags, tags}: ConnectionRowTagsProps) => {
+export const ConnectionRowTagList = ({
+    connectionId,
+    connectionName,
+    editable = true,
+    remainingTags,
+    tags,
+    updateTagsMutation,
+}: ConnectionRowTagListProps) => {
     const [editorOpen, setEditorOpen] = useState(false);
-
-    const queryClient = useQueryClient();
-
-    const updateConnectionTagsMutation = useUpdateConnectionTagsMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ConnectionKeys.connections});
-            void queryClient.invalidateQueries({queryKey: ConnectionKeys.connectionTags});
-        },
-    });
 
     const visibleTags = tags.slice(0, VISIBLE_TAG_COUNT);
 
@@ -91,60 +94,75 @@ const ConnectionRowTags = ({connectionId, connectionName, remainingTags, tags}: 
                 </Tooltip>
             )}
 
-            <Popover onOpenChange={setEditorOpen} open={editorOpen}>
-                <PopoverTrigger asChild>
-                    {hasTags ? (
-                        <Button
-                            aria-label={`Edit tags of ${connectionName}`}
-                            className={EDIT_BUTTON_CLASS_NAME}
-                            icon={<TagIcon />}
-                            size="iconXxs"
-                            variant="ghost"
+            {editable && updateTagsMutation && (
+                <Popover onOpenChange={setEditorOpen} open={editorOpen}>
+                    <PopoverTrigger asChild>
+                        {hasTags ? (
+                            <Button
+                                aria-label={`Edit tags of ${connectionName}`}
+                                className={EDIT_BUTTON_CLASS_NAME}
+                                icon={<TagIcon />}
+                                size="iconXxs"
+                                variant="ghost"
+                            />
+                        ) : (
+                            <Button
+                                aria-label={`Add a tag to ${connectionName}`}
+                                className={EDIT_BUTTON_CLASS_NAME}
+                                icon={<PlusIcon />}
+                                label="Tag"
+                                size="xxs"
+                                variant="ghost"
+                            />
+                        )}
+                    </PopoverTrigger>
+
+                    <PopoverContent
+                        align="start"
+                        aria-label={`Tags of ${connectionName}`}
+                        className="w-auto max-w-md p-2"
+                        onOpenAutoFocus={(event) => {
+                            // Radix focuses the first button, which is the remove button of the first tag, so a stray
+                            // Enter would remove it. Start on "Add tag" instead.
+                            event.preventDefault();
+
+                            const addTagButton = Array.from(
+                                (event.currentTarget as HTMLElement).querySelectorAll('button')
+                            ).find((button) => button.textContent?.trim() === 'Add tag');
+
+                            addTagButton?.focus();
+                        }}
+                    >
+                        <TagList
+                            getRequest={(id, updatedTags) => ({
+                                id: id!,
+                                updateTagsRequest: {
+                                    tags: updatedTags,
+                                },
+                            })}
+                            id={connectionId}
+                            remainingTags={remainingTags}
+                            tags={tags}
+                            updateTagsMutation={updateTagsMutation}
                         />
-                    ) : (
-                        <Button
-                            aria-label={`Add a tag to ${connectionName}`}
-                            className={EDIT_BUTTON_CLASS_NAME}
-                            icon={<PlusIcon />}
-                            label="Tag"
-                            size="xxs"
-                            variant="ghost"
-                        />
-                    )}
-                </PopoverTrigger>
-
-                <PopoverContent
-                    align="start"
-                    aria-label={`Tags of ${connectionName}`}
-                    className="w-auto max-w-md p-2"
-                    onOpenAutoFocus={(event) => {
-                        // Radix focuses the first button, which is the remove button of the first tag, so a stray
-                        // Enter would remove it. Start on "Add tag" instead.
-                        event.preventDefault();
-
-                        const addTagButton = Array.from(
-                            (event.currentTarget as HTMLElement).querySelectorAll('button')
-                        ).find((button) => button.textContent?.trim() === 'Add tag');
-
-                        addTagButton?.focus();
-                    }}
-                >
-                    <TagList
-                        getRequest={(id, updatedTags) => ({
-                            id: id!,
-                            updateTagsRequest: {
-                                tags: updatedTags,
-                            },
-                        })}
-                        id={connectionId}
-                        remainingTags={remainingTags}
-                        tags={tags}
-                        updateTagsMutation={updateConnectionTagsMutation}
-                    />
-                </PopoverContent>
-            </Popover>
+                    </PopoverContent>
+                </Popover>
+            )}
         </div>
     );
+};
+
+const ConnectionRowTags = (props: ConnectionRowTagsProps) => {
+    const queryClient = useQueryClient();
+
+    const updateConnectionTagsMutation = useUpdateConnectionTagsMutation({
+        onSuccess: () => {
+            void queryClient.invalidateQueries({queryKey: ConnectionKeys.connections});
+            void queryClient.invalidateQueries({queryKey: ConnectionKeys.connectionTags});
+        },
+    });
+
+    return <ConnectionRowTagList {...props} updateTagsMutation={updateConnectionTagsMutation} />;
 };
 
 export default ConnectionRowTags;
