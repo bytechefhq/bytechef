@@ -102,7 +102,53 @@ const subflowWorkflow = {
     workflowUuid: 'subflow-uuid',
 } as Workflow;
 
-const renderChangeProjectVersion = async (subflowConnections: ProjectDeploymentWorkflow['connections']) => {
+const nestedSubflowWorkflow = {
+    id: 'nested-subflow-v2',
+    label: 'Nested subflow',
+    tasks: [
+        {
+            connections: [
+                {
+                    componentName: 'httpClient',
+                    componentVersion: 1,
+                    key: 'httpClient',
+                    required: true,
+                    workflowNodeName: 'httpClient_1',
+                },
+            ],
+            name: 'httpClient_1',
+            type: 'httpClient/v1/get',
+        },
+    ],
+    triggers: [],
+    workflowUuid: 'nested-subflow-uuid',
+} as Workflow;
+
+const subflowCallingNestedSubflowWorkflow = {
+    ...subflowWorkflow,
+    tasks: [
+        ...(subflowWorkflow.tasks ?? []),
+        {
+            name: 'subflow_2',
+            parameters: {workflowUuid: 'nested-subflow-uuid'},
+            type: 'subflow/v1/call',
+        },
+    ],
+} as Workflow;
+
+const parentWithoutOwnConnectionsWorkflow = {
+    ...parentWorkflow,
+    tasks: parentWorkflow.tasks?.filter((task) => task.type.startsWith('subflow')),
+} as Workflow;
+
+const parentProjectDeploymentWorkflow: ProjectDeploymentWorkflow = {
+    connections: [{connectionId: 7, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_1'}],
+    enabled: true,
+    workflowId: 'parent-v1',
+    workflowUuid: 'parent-uuid',
+};
+
+const renderChangeProjectVersion = async (projectDeploymentWorkflows: ProjectDeploymentWorkflow[]) => {
     render(
         <MemoryRouter>
             <TooltipProvider>
@@ -112,26 +158,7 @@ const renderChangeProjectVersion = async (subflowConnections: ProjectDeploymentW
                         enabled: true,
                         id: 21,
                         name: 'Payments',
-                        projectDeploymentWorkflows: [
-                            {
-                                connections: [
-                                    {
-                                        connectionId: 7,
-                                        workflowConnectionKey: 'googleMail',
-                                        workflowNodeName: 'googleMail_1',
-                                    },
-                                ],
-                                enabled: true,
-                                workflowId: 'parent-v1',
-                                workflowUuid: 'parent-uuid',
-                            },
-                            {
-                                connections: subflowConnections,
-                                enabled: true,
-                                workflowId: 'subflow-v1',
-                                workflowUuid: 'subflow-uuid',
-                            },
-                        ],
+                        projectDeploymentWorkflows,
                         projectId: 5,
                         projectVersion: 1,
                     }}
@@ -143,13 +170,21 @@ const renderChangeProjectVersion = async (subflowConnections: ProjectDeploymentW
     await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
 };
 
-const getSubmittedSubflowWorkflow = async () => {
+const renderChangeProjectVersionWithSubflowConnections = (
+    subflowConnections: ProjectDeploymentWorkflow['connections']
+) =>
+    renderChangeProjectVersion([
+        parentProjectDeploymentWorkflow,
+        {connections: subflowConnections, enabled: true, workflowId: 'subflow-v1', workflowUuid: 'subflow-uuid'},
+    ]);
+
+const getSubmittedWorkflow = async (workflowId: string) => {
     await waitFor(() => expect(hoisted.updateMutate).toHaveBeenCalledTimes(1));
 
     const submittedDeployment = hoisted.updateMutate.mock.calls[0][0] as ProjectDeployment;
 
     return submittedDeployment.projectDeploymentWorkflows?.find(
-        (projectDeploymentWorkflow) => projectDeploymentWorkflow.workflowId === 'subflow-v2'
+        (projectDeploymentWorkflow) => projectDeploymentWorkflow.workflowId === workflowId
     );
 };
 
@@ -163,13 +198,13 @@ beforeEach(() => {
 
 describe('ProjectDeploymentDialog subflow connections', () => {
     it("keeps a subflow's stored connections when the project version changes", async () => {
-        await renderChangeProjectVersion([
+        await renderChangeProjectVersionWithSubflowConnections([
             {connectionId: 9, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_2'},
         ]);
 
         await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
 
-        const submittedSubflowWorkflow = await getSubmittedSubflowWorkflow();
+        const submittedSubflowWorkflow = await getSubmittedWorkflow('subflow-v2');
 
         expect(submittedSubflowWorkflow).toEqual(
             expect.objectContaining({
@@ -180,12 +215,12 @@ describe('ProjectDeploymentDialog subflow connections', () => {
     });
 
     it("applies a grouped connection to the subflow's nodes too", async () => {
-        await renderChangeProjectVersion([]);
+        await renderChangeProjectVersionWithSubflowConnections([]);
 
         await userEvent.click(await screen.findByRole('switch', {name: 'Group Connections'}));
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-        const submittedSubflowWorkflow = await getSubmittedSubflowWorkflow();
+        const submittedSubflowWorkflow = await getSubmittedWorkflow('subflow-v2');
 
         expect(submittedSubflowWorkflow).toEqual(
             expect.objectContaining({
@@ -193,5 +228,50 @@ describe('ProjectDeploymentDialog subflow connections', () => {
                 enabled: true,
             })
         );
+    });
+
+    it("keeps a nested subflow's stored connections when the project version changes", async () => {
+        hoisted.workflows = [parentWorkflow, subflowCallingNestedSubflowWorkflow, nestedSubflowWorkflow];
+
+        await renderChangeProjectVersion([
+            parentProjectDeploymentWorkflow,
+            {
+                connections: [{connectionId: 9, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_2'}],
+                enabled: true,
+                workflowId: 'subflow-v1',
+                workflowUuid: 'subflow-uuid',
+            },
+            {
+                connections: [
+                    {connectionId: 11, workflowConnectionKey: 'httpClient', workflowNodeName: 'httpClient_1'},
+                ],
+                enabled: true,
+                workflowId: 'nested-subflow-v1',
+                workflowUuid: 'nested-subflow-uuid',
+            },
+        ]);
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+        const submittedNestedSubflowWorkflow = await getSubmittedWorkflow('nested-subflow-v2');
+
+        expect(submittedNestedSubflowWorkflow).toEqual(
+            expect.objectContaining({
+                connections: [
+                    {connectionId: 11, workflowConnectionKey: 'httpClient', workflowNodeName: 'httpClient_1'},
+                ],
+                enabled: true,
+            })
+        );
+    });
+
+    it('offers Group Connections when only a newly called subflow has connections', async () => {
+        hoisted.workflows = [parentWithoutOwnConnectionsWorkflow, subflowWorkflow];
+
+        await renderChangeProjectVersion([
+            {connections: [], enabled: true, workflowId: 'parent-v1', workflowUuid: 'parent-uuid'},
+        ]);
+
+        expect(await screen.findByRole('switch', {name: 'Group Connections'})).toBeInTheDocument();
     });
 });
