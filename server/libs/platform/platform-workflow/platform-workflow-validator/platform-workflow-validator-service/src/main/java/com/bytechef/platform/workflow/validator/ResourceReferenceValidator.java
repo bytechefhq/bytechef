@@ -39,10 +39,22 @@ class ResourceReferenceValidator {
             return;
         }
 
+        validate(
+            parametersJsonNode, parametersJsonNode, taskDefinition, pathPrefix, resourceReferenceProvider, errors,
+            warnings);
+    }
+
+    private static void validate(
+        JsonNode parametersJsonNode, JsonNode rootParametersJsonNode, List<PropertyInfo> taskDefinition,
+        String pathPrefix, WorkflowValidator.ResourceReferenceProvider resourceReferenceProvider, StringBuilder errors,
+        StringBuilder warnings) {
+
         for (PropertyInfo propertyInfo : taskDefinition) {
             String propertyName = propertyInfo.name();
 
-            if (propertyName == null || !parametersJsonNode.has(propertyName)) {
+            if (propertyName == null || !parametersJsonNode.has(propertyName) ||
+                !isVisible(propertyInfo, rootParametersJsonNode)) {
+
                 continue;
             }
 
@@ -53,12 +65,21 @@ class ResourceReferenceValidator {
                 validateReference(
                     valueJsonNode, propertyPath, propertyInfo.resourceType(), resourceReferenceProvider, errors,
                     warnings);
-            } else if ("OBJECT".equalsIgnoreCase(propertyInfo.type()) && propertyInfo.nestedProperties() != null) {
+            } else if ("OBJECT".equalsIgnoreCase(propertyInfo.type()) && propertyInfo.nestedProperties() != null &&
+                valueJsonNode.isObject()) {
+
                 validate(
-                    valueJsonNode, propertyInfo.nestedProperties(), propertyPath, resourceReferenceProvider, errors,
-                    warnings);
+                    valueJsonNode, rootParametersJsonNode, propertyInfo.nestedProperties(), propertyPath,
+                    resourceReferenceProvider, errors, warnings);
             }
         }
+    }
+
+    private static boolean isVisible(PropertyInfo propertyInfo, JsonNode rootParametersJsonNode) {
+        DisplayConditionEvaluator.DisplayConditionResult displayConditionResult = DisplayConditionEvaluator.evaluate(
+            propertyInfo.displayCondition(), rootParametersJsonNode);
+
+        return displayConditionResult.shouldShow();
     }
 
     private static void validateReference(
