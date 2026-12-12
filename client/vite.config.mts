@@ -71,7 +71,7 @@ export default ({mode}) => {
             },
         },
         server: {
-            allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.dev'],
+            allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.dev'],
             host: '127.0.0.1',
             proxy: {
                 '/.well-known': {
