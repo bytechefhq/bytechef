@@ -8,17 +8,22 @@
 package com.bytechef.ee.platform.apiconnector.configuration.facade;
 
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnector;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorEndpoint;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorEndpoint.HttpMethod;
+import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorGenerationJob;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.ApiConnectorDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.ee.platform.apiconnector.configuration.generator.OpenApiGenerator;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorAiService;
+import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.swagger.parser.OpenAPIParser;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -35,11 +40,18 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * @version ee
@@ -51,27 +63,56 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
+    private static final Logger log = LoggerFactory.getLogger(ApiConnectorFacadeImpl.class);
+
+    private static final int CONNECTOR_VERSION = 1;
+    private static final String GENERATED_COMPONENT_NAME = "connector";
+
     private final ApiConnectorAiService apiConnectorAiService;
     private final ApiConnectorFileStorage apiConnectorFileStorage;
+    private final ApiConnectorGenerationJobFacade apiConnectorGenerationJobFacade;
+    private final ApiConnectorGenerationJobService apiConnectorGenerationJobService;
     private final ApiConnectorService apiConnectorService;
 
     @SuppressFBWarnings("EI")
     public ApiConnectorFacadeImpl(
         @Nullable ApiConnectorAiService apiConnectorAiService,
         ApiConnectorFileStorage apiConnectorFileStorage,
+        @Nullable ApiConnectorGenerationJobFacade apiConnectorGenerationJobFacade,
+        ApiConnectorGenerationJobService apiConnectorGenerationJobService,
         ApiConnectorService apiConnectorService) {
 
         this.apiConnectorAiService = apiConnectorAiService;
         this.apiConnectorFileStorage = apiConnectorFileStorage;
+        this.apiConnectorGenerationJobFacade = apiConnectorGenerationJobFacade;
+        this.apiConnectorGenerationJobService = apiConnectorGenerationJobService;
         this.apiConnectorService = apiConnectorService;
     }
 
     @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public ApiConnector createApiConnector(String name, @Nullable String icon, String specification) {
+        String componentName = convertComponentName(name);
+
+        validateComponentNameAvailable(null, componentName);
+
+        ApiConnector apiConnector = new ApiConnector();
+
+        applySpecification(apiConnector, componentName, icon, specification);
+
+        return apiConnectorService.create(apiConnector);
+    }
+
+    @Override
+    public Optional<ApiConnectorGenerationJob> fetchGenerationJob(String jobId) {
+        return apiConnectorGenerationJobService.get(jobId);
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public ApiConnector generateFromDocumentation(String name, String documentationUrl) {
         if (apiConnectorAiService == null) {
-            throw new ConfigurationException(
-                "AI service is not configured. Please configure bytechef.ai.copilot settings.",
-                ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+            throw createAiServiceNotConfiguredException();
         }
 
         String specification = apiConnectorAiService.generateOpenApiSpecification(documentationUrl);
@@ -80,63 +121,65 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     }
 
     @Override
+    public ApiConnectorDTO getApiConnector(long id) {
+        return toApiConnectorDTO(apiConnectorService.getApiConnector(id));
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public ApiConnector importOpenApiSpecification(String name, String specification) {
-        name = convertComponentName(name);
+        String componentName = convertComponentName(name);
 
-        Path openApiSpecificationPath;
+        Optional<ApiConnector> apiConnectorOptional = apiConnectorService.fetchApiConnector(
+            componentName, CONNECTOR_VERSION);
 
-        try {
-            openApiSpecificationPath = Files.createTempFile("open_api_specification", ".yaml");
-        } catch (IOException e) {
-            throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+        if (apiConnectorOptional.isPresent()) {
+            return replaceSpecification(apiConnectorOptional.get(), componentName, null, specification);
         }
 
-        try {
-            Files.writeString(openApiSpecificationPath, specification);
-        } catch (IOException e) {
-            throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+        ApiConnector apiConnector = new ApiConnector();
+
+        applySpecification(apiConnector, componentName, null, specification);
+
+        return apiConnectorService.create(apiConnector);
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public ApiConnectorGenerationJob startGenerateFromDocumentationPreview(
+        String documentationUrl, @Nullable String userPrompt) {
+
+        if (apiConnectorGenerationJobFacade == null) {
+            throw createAiServiceNotConfiguredException();
         }
 
-        OpenAPI openAPI = parseOpenAPIFile(openApiSpecificationPath.toString());
+        ApiConnectorGenerationJob apiConnectorGenerationJob = apiConnectorGenerationJobService.create(
+            documentationUrl);
 
-        Path definitionFilePath;
+        apiConnectorGenerationJobFacade.generateOpenApiSpecificationAsync(
+            apiConnectorGenerationJob.getId(), documentationUrl, userPrompt);
 
-        try {
-            definitionFilePath = OpenApiGenerator.generate(name, openApiSpecificationPath);
-        } catch (Exception e) {
-            throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+        return apiConnectorGenerationJob;
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public ApiConnector updateApiConnector(
+        long id, @Nullable String name, @Nullable String icon, String specification, @Nullable Integer version) {
+
+        ApiConnector apiConnector = apiConnectorService.getApiConnector(id);
+
+        if (version != null && apiConnector.getVersion() != version) {
+            throw new ConfigurationException(
+                "The API connector was modified by someone else; reload it and reapply the changes",
+                ApiConnectorErrorType.API_CONNECTOR_VERSION_CONFLICT);
         }
 
-        ApiConnector apiConnector = apiConnectorService.fetchApiConnector(name, 1)
-            .orElse(null);
-        boolean isNew = false;
+        String componentName = name == null ? apiConnector.getName() : convertComponentName(name);
 
-        if (apiConnector == null) {
-            apiConnector = new ApiConnector();
-            isNew = true;
-        }
+        validateComponentNameAvailable(id, componentName);
 
-        apiConnector.setName(name);
-        apiConnector.setConnectorVersion(1);
-
-        try {
-            apiConnector.setDefinition(
-                apiConnectorFileStorage.storeApiConnectorDefinition(
-                    "definition.json", Files.readString(definitionFilePath)));
-        } catch (IOException e) {
-            throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
-        }
-
-        apiConnector.setDescription(getDescription(openAPI.getInfo()));
-        apiConnector.setSpecification(
-            apiConnectorFileStorage.storeApiConnectorSpecification("specification.yaml", specification));
-        apiConnector.setTitle(getTitle(name, openAPI.getInfo()));
-
-        if (isNew) {
-            return apiConnectorService.create(apiConnector);
-        } else {
-            return apiConnectorService.update(apiConnector);
-        }
+        return replaceSpecification(apiConnector, componentName, icon, specification);
     }
 
     @Override
@@ -145,6 +188,125 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
             .stream()
             .map(this::toApiConnectorDTO)
             .toList();
+    }
+
+    private void applySpecification(
+        ApiConnector apiConnector, String name, @Nullable String icon, String specification) {
+
+        Path openApiSpecificationPath;
+
+        try {
+            openApiSpecificationPath = Files.createTempFile("open_api_specification", ".yaml");
+
+            Files.writeString(openApiSpecificationPath, specification);
+        } catch (IOException e) {
+            throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+        }
+
+        OpenAPI openAPI = parseOpenAPIFile(openApiSpecificationPath.toString());
+
+        String title = getTitle(name, openAPI.getInfo());
+
+        String definition;
+
+        try {
+            definition = generateDefinition(name, title, openApiSpecificationPath);
+        } catch (Exception e) {
+            throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+        }
+
+        apiConnector.setConnectorVersion(CONNECTOR_VERSION);
+        apiConnector.setDefinition(
+            apiConnectorFileStorage.storeApiConnectorDefinition("definition.json", definition));
+        apiConnector.setDescription(getDescription(openAPI.getInfo()));
+        apiConnector.setName(name);
+        apiConnector.setSpecification(
+            apiConnectorFileStorage.storeApiConnectorSpecification("specification.yaml", specification));
+        apiConnector.setTitle(title);
+
+        if (icon != null) {
+            apiConnector.setIcon(icon);
+        }
+    }
+
+    private static ConfigurationException createAiServiceNotConfiguredException() {
+        return new ConfigurationException(
+            "AI service is not configured. Please configure bytechef.ai.copilot settings.",
+            ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+    }
+
+    private void deleteReplacedFileEntry(
+        @Nullable FileEntry oldFileEntry, FileEntry newFileEntry, Consumer<FileEntry> deleteConsumer) {
+
+        if (oldFileEntry == null || Objects.equals(oldFileEntry.getUrl(), newFileEntry.getUrl())) {
+            return;
+        }
+
+        try {
+            deleteConsumer.accept(oldFileEntry);
+        } catch (RuntimeException exception) {
+            log.warn("Failed to delete API connector file {}", oldFileEntry.getName(), exception);
+        }
+    }
+
+    private static String generateDefinition(String name, String title, Path openApiSpecificationPath)
+        throws Exception {
+
+        Path definitionPath = OpenApiGenerator.generate(GENERATED_COMPONENT_NAME, openApiSpecificationPath);
+
+        ObjectNode definitionNode = (ObjectNode) JsonUtils.readTree(Files.readString(definitionPath));
+
+        definitionNode.put("name", name);
+        definitionNode.put("title", title);
+
+        return JsonUtils.write(definitionNode);
+    }
+
+    private ApiConnector replaceSpecification(
+        ApiConnector apiConnector, String name, @Nullable String icon, String specification) {
+
+        FileEntry oldDefinition = apiConnector.getDefinition();
+        FileEntry oldSpecification = apiConnector.getSpecification();
+
+        applySpecification(apiConnector, name, icon, specification);
+
+        ApiConnector updatedApiConnector = apiConnectorService.update(apiConnector);
+
+        deleteReplacedFileEntry(
+            oldDefinition, updatedApiConnector.getDefinition(), apiConnectorFileStorage::deleteApiConnectorDefinition);
+        deleteReplacedFileEntry(
+            oldSpecification, updatedApiConnector.getSpecification(),
+            apiConnectorFileStorage::deleteApiConnectorSpecification);
+
+        return updatedApiConnector;
+    }
+
+    private static void validateComponentName(String componentName) {
+        if (StringUtils.isBlank(componentName) || !componentName.matches("[a-z0-9.]+") ||
+            componentName.contains("..") || StringUtils.startsWith(componentName, ".") ||
+            StringUtils.endsWith(componentName, ".")) {
+
+            throw new ConfigurationException(
+                "Invalid API connector name; only letters, digits, spaces, hyphens, underscores and dots are allowed",
+                ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+        }
+    }
+
+    private void validateComponentNameAvailable(@Nullable Long id, String componentName) {
+        Optional<ApiConnector> apiConnectorOptional = apiConnectorService.fetchApiConnector(
+            componentName, CONNECTOR_VERSION);
+
+        if (apiConnectorOptional.isEmpty()) {
+            return;
+        }
+
+        ApiConnector apiConnector = apiConnectorOptional.get();
+
+        if (!Objects.equals(apiConnector.getId(), id)) {
+            throw new ConfigurationException(
+                "An API connector named '%s' already exists".formatted(componentName),
+                ApiConnectorErrorType.API_CONNECTOR_NAME_ALREADY_EXISTS);
+        }
     }
 
     private ApiConnectorDTO toApiConnectorDTO(ApiConnector apiConnector) {
@@ -254,6 +416,8 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
         componentName = StringUtils.replaceChars(componentName, " ", "");
 
+        validateComponentName(componentName);
+
         return componentName;
     }
 
@@ -265,7 +429,7 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
         String title = info.getTitle();
 
         if (StringUtils.isEmpty(title)) {
-            String[] items = componentName.split("-");
+            String[] items = componentName.split("\\.");
 
             title = Arrays.stream(items)
                 .map(StringUtils::capitalize)

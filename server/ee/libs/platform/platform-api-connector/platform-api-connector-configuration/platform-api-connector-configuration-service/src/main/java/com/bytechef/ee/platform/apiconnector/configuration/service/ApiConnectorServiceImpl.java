@@ -75,10 +75,12 @@ public class ApiConnectorServiceImpl implements ApiConnectorService {
 
         ApiConnector curApiConnector = getApiConnector(apiConnector.getId());
 
+        curApiConnector.setDefinition(apiConnector.getDefinition());
         curApiConnector.setDescription(apiConnector.getDescription());
-        curApiConnector.setSpecification(apiConnector.getSpecification());
-        curApiConnector.setIcon(curApiConnector.getIcon());
+        curApiConnector.setIcon(apiConnector.getIcon());
         curApiConnector.setName(apiConnector.getName());
+        curApiConnector.setSpecification(apiConnector.getSpecification());
+        curApiConnector.setTitle(apiConnector.getTitle());
 
         return apiConnectorRepository.save(curApiConnector);
     }
