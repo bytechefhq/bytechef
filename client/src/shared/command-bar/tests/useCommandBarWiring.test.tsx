@@ -18,14 +18,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 const automationNavigation: NavigationType[] = [{href: '/automation/projects', icon: FolderIcon, name: 'Projects'}];
 const embeddedNavigation: NavigationType[] = [{href: '/embedded/integrations', icon: PlugIcon, name: 'Integrations'}];
 
-function renderWiring(pathname: string, enabled = true) {
+function renderWiring(pathname: string) {
     const wrapper = ({children}: {children: ReactNode}) => (
         <MemoryRouter initialEntries={[pathname]}>{children}</MemoryRouter>
     );
 
     return renderHook(
         () => {
-            useCommandBarWiring({automationNavigation, embeddedNavigation, enabled});
+            useCommandBarWiring({automationNavigation, embeddedNavigation});
 
             return useNavigate();
         },
@@ -107,15 +107,6 @@ describe('useCommandBarWiring', () => {
         renderWiring('/settings/account');
 
         expect(registeredCommandIds()).toContain('navigation./embedded/integrations');
-    });
-
-    it('registers nothing and ignores the shortcut while disabled', () => {
-        renderWiring('/automation/projects', false);
-
-        fireEvent.keyDown(document, {key: 'k', metaKey: true});
-
-        expect(registeredCommandIds()).toEqual([]);
-        expect(useCommandBarStore.getState().open).toBe(false);
     });
 
     it('opens the palette on Cmd+K and on Ctrl+K', () => {

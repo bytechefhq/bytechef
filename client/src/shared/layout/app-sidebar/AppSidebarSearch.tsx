@@ -2,7 +2,6 @@ import Badge from '@/components/Badge/Badge';
 import {SidebarMenuButton, useSidebar} from '@/components/ui/sidebar';
 import {formatShortcut, isMacPlatform} from '@/shared/command-bar/shortcuts';
 import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {SearchIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
@@ -12,12 +11,6 @@ export function AppSidebarSearch() {
     const setOpen = useCommandBarStore((state) => state.setOpen);
 
     const {isMobile, setOpenMobile, state} = useSidebar();
-
-    const isEnabled = useFeatureFlagsStore()('ff-2396');
-
-    if (!isEnabled) {
-        return null;
-    }
 
     const collapsed = state === 'collapsed' && !isMobile;
     const isMac = isMacPlatform();

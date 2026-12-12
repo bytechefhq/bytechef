@@ -18,7 +18,6 @@ import {GRAPH_TRANSITION_EDGE_TYPE} from '@/shared/constants';
 import {type WorkflowTrigger} from '@/shared/middleware/platform/configuration';
 import {type NavigationType} from '@/shared/navigation/automationNavigation';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
-import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {type NodeDataType} from '@/shared/types';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, renderHook} from '@testing-library/react';
@@ -162,8 +161,6 @@ function resetStores(): void {
     useCommandBarStore.getState().setOpen(false);
     useCommandSourceRegistry.getState().reset();
     usePlatformTypeStore.setState({currentType: PlatformType.AUTOMATION});
-
-    featureFlagsStore.setState({featureFlags: {'ff-2396': true}, loadingFlags: {}});
 
     useWorkflowDataStore.setState({edges: [], isBorrowedByReadOnlyCanvas: false, nodes: []});
     useWorkflowEditorStore.setState({
@@ -612,14 +609,6 @@ describe('useRegisterWorkflowNodeCommands menu shortcuts', () => {
         expect(useWorkflowEditorStore.getState().nodeShortcutsEnabled).toBe(false);
     });
 
-    it('keeps the menu shortcuts hidden while the feature flag is off', () => {
-        featureFlagsStore.setState({featureFlags: {'ff-2396': false}});
-
-        renderNodeCommands();
-
-        expect(useWorkflowEditorStore.getState().nodeShortcutsEnabled).toBe(false);
-    });
-
     it('keeps the menu shortcuts of the main editor while a read-only canvas comes and goes', () => {
         renderNodeCommands();
 
@@ -665,7 +654,6 @@ describe('useRegisterWorkflowNodeCommands from the keyboard', () => {
                 useCommandBarWiring({
                     automationNavigation: NO_NAVIGATION,
                     embeddedNavigation: NO_NAVIGATION,
-                    enabled: true,
                 });
                 useRegisterWorkflowNodeCommands(true);
             },

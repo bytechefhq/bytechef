@@ -3,7 +3,6 @@ import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {type CommandContextI} from '@/shared/command-bar/types';
 import {collectCommands, useCommandSourceRegistry} from '@/shared/command-bar/useCommandSourceRegistry';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
-import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {type NodeDataType} from '@/shared/types';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
@@ -101,8 +100,6 @@ function getCommandIds(): string[] {
 describe('WorkflowEditorLayout command registration', () => {
     beforeEach(() => {
         useCommandSourceRegistry.getState().reset();
-
-        featureFlagsStore.setState({featureFlags: {'ff-2396': true}, loadingFlags: {}});
 
         useWorkflowDataStore.setState({
             edges: [],

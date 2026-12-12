@@ -92,7 +92,6 @@ function App() {
 
     const canEditWorkspace = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
-    const ff_2396 = useFeatureFlagsStore()('ff-2396');
     const ff_7980 = useFeatureFlagsStore()('ff-7980');
 
     const isAdmin = !!account?.authorities?.includes(AUTHORITIES.ADMIN);
@@ -186,7 +185,6 @@ function App() {
     useCommandBarWiring({
         automationNavigation: filteredAutomationNavigation,
         embeddedNavigation: filteredEmbeddedNavigation,
-        enabled: ff_2396,
     });
 
     const standaloneRoute = isStandaloneRoute(location.pathname);
@@ -268,7 +266,7 @@ function App() {
                     </div>
                 </SidebarInset>
 
-                {ff_2396 && commandBarOpen && (
+                {commandBarOpen && (
                     <ErrorBoundary fallback={<CommandBarErrorFallback />}>
                         <Suspense fallback={null}>
                             <CommandBarDialog />
