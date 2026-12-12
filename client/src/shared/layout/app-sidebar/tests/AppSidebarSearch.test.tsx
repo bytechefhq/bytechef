@@ -89,13 +89,13 @@ describe('AppSidebarSearch', () => {
     });
 
     describe('minimized', () => {
-        it('keeps the button and its name, without the visible label', () => {
+        it('keeps the Preview badge on the icon, without the visible label and shortcut', () => {
             renderSearch(false);
 
             const button = screen.getByRole('button', {name: 'Search Preview'});
 
-            expect(button).toBeInTheDocument();
-            expect(button.textContent).toBe('');
+            expect(button).toContainElement(screen.getByText('Preview'));
+            expect(button.textContent).toBe('Preview');
         });
 
         it('opens the command bar on click', async () => {
