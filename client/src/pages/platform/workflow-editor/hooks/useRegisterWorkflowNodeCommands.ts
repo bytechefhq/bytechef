@@ -36,10 +36,18 @@ function getNodeMenuLabel(nodeData: NodeDataType, workflow: Workflow): string | 
     });
 }
 
+function hasSelectedGraphTransition(): boolean {
+    return !!findSelectedGraphTransition(useWorkflowDataStore.getState().edges);
+}
+
 function findActionableNodeData(
     workflowNodeName: string,
     action: keyof NodeActionAvailabilityI
 ): NodeDataType | undefined {
+    if (hasSelectedGraphTransition()) {
+        return undefined;
+    }
+
     const nodeData = getWorkflowNodeData(workflowNodeName);
 
     if (!nodeData) {
@@ -139,6 +147,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.copy'],
                 subtitle: nodeLabel,
                 title: 'Copy node',
+                when: () => !hasSelectedGraphTransition(),
             });
         }
 
@@ -163,6 +172,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.cut'],
                 subtitle: nodeLabel,
                 title: 'Cut node',
+                when: () => !hasSelectedGraphTransition(),
             });
         }
 
@@ -186,6 +196,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.paste'],
                 subtitle: copiedNodeLabel,
                 title: 'Paste after node',
+                when: () => !hasSelectedGraphTransition(),
             });
         }
 
@@ -209,6 +220,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.toggleDisabled'],
                 subtitle: nodeLabel,
                 title: disabled ? 'Enable node' : 'Disable node',
+                when: () => !hasSelectedGraphTransition(),
             });
         }
 
@@ -232,7 +244,7 @@ export function useRegisterWorkflowNodeCommands(enabled: boolean): void {
                 shortcut: COMMAND_SHORTCUTS['workflowEditor.node.delete'],
                 subtitle: nodeLabel,
                 title: 'Delete node',
-                when: () => !findSelectedGraphTransition(useWorkflowDataStore.getState().edges),
+                when: () => !hasSelectedGraphTransition(),
             });
         }
 

@@ -116,13 +116,14 @@ vi.mock('@/pages/platform/workflow-editor/stores/useWorkflowDataStore', () => ({
 }));
 
 vi.mock('@/pages/platform/workflow-editor/WorkflowEditorLayout', () => ({
-    default: function WorkflowEditorLayoutMock() {
+    default: function WorkflowEditorLayoutMock({registerCommands}: {registerCommands?: boolean}) {
         const {platformType, useGetComponentDefinitionsQuery} = useWorkflowEditor();
 
         return (
             <div
                 data-component-definitions-source={useGetComponentDefinitionsQuery!({}).data?.[0]?.name}
                 data-platform-type={platformType}
+                data-register-commands={registerCommands}
                 data-testid="workflow-editor-layout"
             />
         );
@@ -244,6 +245,12 @@ describe('Automation', () => {
         renderAutomation();
 
         expect(screen.getByTestId('workflow-editor-layout')).toHaveAttribute('data-platform-type', 'EMBEDDED');
+    });
+
+    it('lets the editor register its commands', () => {
+        renderAutomation();
+
+        expect(screen.getByTestId('workflow-editor-layout')).toHaveAttribute('data-register-commands', 'true');
     });
 
     it('renders the left sidebar with the project select', () => {
