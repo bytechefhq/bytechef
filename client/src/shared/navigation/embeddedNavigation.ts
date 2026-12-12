@@ -4,6 +4,7 @@ const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
     '/embedded/app-events': '/embedded/app-events2',
     '/embedded/automations': '/embedded/automations2',
     '/embedded/configurations': '/embedded/configurations2',
+    '/embedded/connected-users': '/embedded/connected-users2',
     '/embedded/connections': '/embedded/connections2',
     '/embedded/integrations': '/embedded/integrations2',
     '/embedded/mcp-servers': '/embedded/mcp-servers2',

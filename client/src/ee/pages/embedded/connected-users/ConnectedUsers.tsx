@@ -56,7 +56,7 @@ export function DatePickerWithRange({
 }: {
     onSelect: (dateRange: DateRange | undefined) => void;
     value: DateRange | undefined;
-} & HTMLAttributes<HTMLDivElement>) {
+} & Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'>) {
     const [date, setDate] = useState<DateRange | undefined>(value);
 
     return (
@@ -121,7 +121,7 @@ const IntegrationLabel = ({
     </div>
 );
 
-const CONNECTED_USER_STEPS = [
+export const CONNECTED_USER_STEPS = [
     {id: 'addConnectedUser', label: 'Add a connected user', status: 'current' as const},
     {id: 'provisionIntegration', label: 'Provision an integration', status: 'upcoming' as const},
     {id: 'connectAccount', label: 'Connect their account', status: 'upcoming' as const},
