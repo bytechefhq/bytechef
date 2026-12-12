@@ -3,6 +3,7 @@ import {PRODUCTION_ENVIRONMENT, STAGING_ENVIRONMENT} from '@/shared/constants';
 import {ProjectDeployment, ResponseError, Workflow} from '@/shared/middleware/automation/configuration';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {act, render, screen, userEvent, waitFor} from '@/shared/util/test-utils';
+import {QueryClient} from '@tanstack/react-query';
 import {ReactNode} from 'react';
 import {UseFormSetValue} from 'react-hook-form';
 import {MemoryRouter} from 'react-router-dom';
@@ -16,7 +17,8 @@ const hoisted = vi.hoisted(() => ({
     findTestConnectionId: vi.fn(),
     getProjectDeployment: vi.fn(),
     updateMutate: vi.fn(),
-    updateMutationProps: undefined as {onError?: (error: Error, variables: ProjectDeployment) => void} | undefined,
+    updateMutationProps: undefined as
+        {onError?: (error: Error, variables: ProjectDeployment) => void; onSuccess?: () => void} | undefined,
     workflows: [
         {
             id: 'workflow-v1',
@@ -413,6 +415,32 @@ describe('ProjectDeploymentDialog', () => {
         expect(
             screen.queryByText('This deployment changed after you opened this dialog. Click Save to try again.')
         ).not.toBeInTheDocument();
+    });
+
+    it('refreshes the agent deployments after saving a deployment', () => {
+        const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+        render(
+            <MemoryRouter>
+                <TooltipProvider>
+                    <ProjectDeploymentDialog
+                        projectDeployment={{name: 'Webhooks', projectId: 5}}
+                        projectDeployments={[{...projectDeployments[1], version: 2}]}
+                        projectDeploymentsLoading={false}
+                        showTabs
+                    />
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        act(() => {
+            hoisted.updateMutationProps?.onSuccess?.();
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectDeployments']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgentDeployments']});
+
+        invalidateQueriesSpy.mockRestore();
     });
 
     it('does not show the conflict message for other update errors', async () => {

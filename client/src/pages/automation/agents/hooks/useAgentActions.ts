@@ -24,6 +24,8 @@ const useAgentActions = ({agentId, navigateOnDelete}: UseAgentActionsProps) => {
         onSuccess: () => {
             invalidateAgentQueries(queryClient);
 
+            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+
             if (navigateOnDelete) {
                 void navigate('/automation/projects');
             }
