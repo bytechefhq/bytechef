@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.ai.hub.toolsearch;
+package com.bytechef.ee.ai.hub.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -24,6 +24,7 @@ import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
@@ -32,6 +33,10 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogWarmup;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchSessionEvictor;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;

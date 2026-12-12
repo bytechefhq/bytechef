@@ -26,7 +26,8 @@ public class ToolSearchSessionEvictor {
 
     private final Supplier<List<ToolSearchToolCallingAdvisor>> toolSearchToolCallingAdvisorsSupplier;
 
-    ToolSearchSessionEvictor(Supplier<List<ToolSearchToolCallingAdvisor>> toolSearchToolCallingAdvisorsSupplier) {
+    public ToolSearchSessionEvictor(
+        Supplier<List<ToolSearchToolCallingAdvisor>> toolSearchToolCallingAdvisorsSupplier) {
         this.toolSearchToolCallingAdvisorsSupplier = toolSearchToolCallingAdvisorsSupplier;
     }
 

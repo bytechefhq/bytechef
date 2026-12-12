@@ -28,14 +28,14 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  *
  * @author Ivica Cardic
  */
-final class RunCatalogToolCallingManager implements ToolCallingManager {
+public final class RunCatalogToolCallingManager implements ToolCallingManager {
 
-    static final String RUN_CATALOG_TOOL_CALLBACKS_KEY =
+    public static final String RUN_CATALOG_TOOL_CALLBACKS_KEY =
         RunCatalogToolCallingManager.class.getName() + ".runCatalogToolCallbacks";
 
     private final ToolCallingManager delegate;
 
-    RunCatalogToolCallingManager(ToolCallingManager delegate) {
+    public RunCatalogToolCallingManager(ToolCallingManager delegate) {
         this.delegate = delegate;
     }
 

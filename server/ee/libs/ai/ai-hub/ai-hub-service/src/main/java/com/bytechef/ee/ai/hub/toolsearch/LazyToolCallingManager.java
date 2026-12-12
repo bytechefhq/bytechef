@@ -22,11 +22,11 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  *
  * @author Ivica Cardic
  */
-final class LazyToolCallingManager implements ToolCallingManager {
+public final class LazyToolCallingManager implements ToolCallingManager {
 
     private final Supplier<ToolCallingManager> delegateSupplier;
 
-    LazyToolCallingManager(Supplier<ToolCallingManager> delegateSupplier) {
+    public LazyToolCallingManager(Supplier<ToolCallingManager> delegateSupplier) {
         this.delegateSupplier = MemoizationUtils.memoize(delegateSupplier);
     }
 

@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Ivica Cardic
  */
-final class ToolSearchCatalogWarmup {
+public final class ToolSearchCatalogWarmup {
 
     private static final Logger log = LoggerFactory.getLogger(ToolSearchCatalogWarmup.class);
 
@@ -28,14 +28,14 @@ final class ToolSearchCatalogWarmup {
     private volatile boolean populated;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    ToolSearchCatalogWarmup(
+    public ToolSearchCatalogWarmup(
         @Nullable ToolSearchCatalogFeeder toolSearchCatalogFeeder, List<AiHubGlobalToolCatalog> globalToolCatalogs) {
 
         this.toolSearchCatalogFeeder = toolSearchCatalogFeeder;
         this.globalToolCatalogs = List.copyOf(globalToolCatalogs);
     }
 
-    boolean warmUp() {
+    public boolean warmUp() {
         if (populated) {
             return true;
         }

@@ -5,10 +5,11 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.ai.hub.toolsearch;
+package com.bytechef.ee.ai.hub.advisor;
 
 import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.commons.util.NumberUtils;
+import com.bytechef.ee.ai.hub.toolsearch.RunCatalogToolCallingManager;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.context.EnvironmentContextThreadLocalAccessor;
@@ -87,7 +88,7 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
     }
 
     @Override
-    protected ChatClientRequest doInitializeLoop(
+    public ChatClientRequest doInitializeLoop(
         ChatClientRequest chatClientRequest,
         CallAdvisorChain callAdvisorChain) {
 
