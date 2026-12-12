@@ -88,7 +88,7 @@ const EnvironmentSelect = ({getSwitchPath, variant = 'default'}: EnvironmentSele
                         'h-auto gap-1 p-2 hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:ring-sidebar-ring/50 data-[state=open]:bg-sidebar-accent dark:hover:bg-sidebar-accent',
                         isCompact && 'px-1',
                         isIcon &&
-                            'size-auto rounded-full p-0 hover:bg-transparent data-[state=open]:bg-transparent dark:hover:bg-transparent'
+                            '-m-1 size-7 p-0 group-data-[collapsible=icon]:-m-2 group-data-[collapsible=icon]:size-9'
                     )}
                     variant="ghost"
                 >
