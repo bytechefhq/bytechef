@@ -17,16 +17,21 @@
 package com.bytechef.component.twilio.trigger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
 import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -54,5 +59,26 @@ class TwilioNewWhatsappMessageTriggerTest {
 
         assertEquals(mockedObject, result);
         verify(mockedWebhookBody).getContent();
+    }
+
+    @Test
+    void testWebhookRequestRecordsTheTimeOfTheSendersMessage() {
+        TriggerContext.Data mockedData = mock(TriggerContext.Data.class);
+
+        when(mockedTriggerContext.data(any())).thenAnswer(
+            invocation -> {
+                ContextFunction<TriggerContext.Data, ?> dataFunction = invocation.getArgument(0);
+
+                return dataFunction.apply(mockedData);
+            });
+        when(mockedWebhookBody.getContent())
+            .thenReturn(Map.of("From", "whatsapp:+385911234567", "To", "whatsapp:+15554449999", "Body", "hi"));
+
+        TwilioNewWhatsappMessageTrigger.webhookRequest(
+            mockedParameters, mockedParameters, mockedHttpHeaders, mockedHttpParameters, mockedWebhookBody,
+            mockedWebhookMethod, mockedWebhookEnableOutput, mockedTriggerContext);
+
+        verify(mockedData).put(
+            eq(TriggerContext.Data.Scope.ACCOUNT), eq("conversation:15554449999:385911234567"), anyMap());
     }
 }

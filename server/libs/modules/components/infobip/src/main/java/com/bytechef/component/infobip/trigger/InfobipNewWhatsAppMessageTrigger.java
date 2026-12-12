@@ -21,6 +21,8 @@ import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.infobip.constant.InfobipConstants.CONFIGURATION_KEY;
+import static com.bytechef.component.infobip.constant.InfobipConstants.FALLBACK_TEMPLATE_LANGUAGE;
+import static com.bytechef.component.infobip.constant.InfobipConstants.FALLBACK_TEMPLATE_NAME;
 import static com.bytechef.component.infobip.constant.InfobipConstants.FROM;
 import static com.bytechef.component.infobip.constant.InfobipConstants.KEYWORD;
 import static com.bytechef.component.infobip.constant.InfobipConstants.KEYWORD_PROPERTY;
@@ -29,6 +31,7 @@ import static com.bytechef.component.infobip.constant.InfobipConstants.MESSAGE_I
 import static com.bytechef.component.infobip.constant.InfobipConstants.NUMBER;
 import static com.bytechef.component.infobip.constant.InfobipConstants.RESULTS;
 import static com.bytechef.component.infobip.constant.InfobipConstants.SIMPLIFIED_OUTPUT;
+import static com.bytechef.component.infobip.constant.InfobipConstants.TO;
 import static com.bytechef.component.infobip.util.InfobipUtils.getWebhookEnableOutput;
 import static com.bytechef.component.infobip.util.InfobipUtils.unsubscribeWebhook;
 
@@ -44,11 +47,13 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.infobip.util.InfobipWhatsAppMessageUtils;
+import com.bytechef.messaging.commons.ReplyWindowUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Monika Kušter
@@ -72,6 +77,21 @@ public class InfobipNewWhatsAppMessageTrigger {
                         "caption as message, the messageId and the downloaded files as attachments, instead of " +
                         "Infobip's raw payload. Messages without text and files are ignored.")
                 .defaultValue(false)
+                .advancedOption(true),
+            string(FALLBACK_TEMPLATE_NAME)
+                .label("Reply Template")
+                .description(
+                    "Used by an AI agent channel: the approved template to reply with when the sender's last message " +
+                        "is older than 24 hours. If its body has a placeholder, the placeholder is filled with the " +
+                        "reply.")
+                .required(false)
+                .advancedOption(true),
+            string(FALLBACK_TEMPLATE_LANGUAGE)
+                .label("Reply Template Language")
+                .description(
+                    "Language code of the reply template, e.g. en or hr. When blank, the template's language is " +
+                        "looked up by name.")
+                .required(false)
                 .advancedOption(true))
         .output()
         .agentRequest(
@@ -106,8 +126,12 @@ public class InfobipNewWhatsAppMessageTrigger {
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
         WebhookBody body, WebhookMethod method, Parameters output, TriggerContext triggerContext) {
 
+        Object rawContent = body.getContent();
+
+        registerInboundMessages(rawContent, triggerContext);
+
         if (!inputParameters.getBoolean(SIMPLIFIED_OUTPUT, false)) {
-            return body.getContent();
+            return rawContent;
         }
 
         Map<String, Object> content = body.getContent(new TypeReference<>() {});
@@ -143,5 +167,18 @@ public class InfobipNewWhatsAppMessageTrigger {
         }
 
         return requests;
+    }
+
+    private static void registerInboundMessages(@Nullable Object content, TriggerContext triggerContext) {
+        if (!(content instanceof Map<?, ?> contentMap) || !(contentMap.get(RESULTS) instanceof List<?> results)) {
+            return;
+        }
+
+        for (Object result : results) {
+            if (result instanceof Map<?, ?> resultMap && resultMap.get(FROM) != null) {
+                ReplyWindowUtils.registerInboundMessage(
+                    ReplyWindowUtils.getConversationKey(resultMap.get(TO), resultMap.get(FROM)), triggerContext);
+            }
+        }
     }
 }

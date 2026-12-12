@@ -123,8 +123,11 @@ class InfobipNewWhatsAppMessageTriggerAgentChannelTest {
         AgentReplyDefinition agentReplyDefinition = getAgentReplyDefinition();
 
         assertEquals(
-            Map.of("number", "from"), agentReplyDefinition.getChannelParameters(),
-            "the channel row's number fills the action's from, replacing the inbound results.to mapped today");
+            Map.of(
+                "number", "from", "fallbackTemplateName", "fallbackTemplateName", "fallbackTemplateLanguage",
+                "fallbackTemplateLanguage"),
+            agentReplyDefinition.getChannelParameters(),
+            "the channel row's number fills the action's from and its reply template fills the fallback template");
         assertEquals(
             Map.of(), agentReplyDefinition.getFixedParameters(),
             "sendWhatsappTextMessage needs no property pinned to a constant: from, to and text are all reachable");

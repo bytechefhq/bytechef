@@ -1773,7 +1773,8 @@
     "agentReplyDefinition": {
       "attachmentsProperty": null,
       "channelParameters": {
-        "number": "From"
+        "number": "From",
+        "fallbackContentSid": "fallbackContentSid"
       },
       "conversationIdProperty": "To",
       "fixedParameters": {
@@ -3293,6 +3294,31 @@
       "placeholder": null,
       "regex": null,
       "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "Approved content template to send when the recipient's last message is older than 24 hours. If the template has a variable, the variable is filled with the message, shortened to fit.",
+      "displayCondition": "useTemplate == false",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Fallback Template",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "fallbackContentSid",
+      "options": [ ],
+      "optionsDataSource": {
+        "options": { },
+        "optionsLookupDependsOn": [ ]
+      },
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
       "type": "STRING"
     } ],
     "resumePerform": null,
@@ -6741,6 +6767,31 @@
       "regex": null,
       "required": true,
       "type": "STRING"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "Approved content template to send when the recipient's last message is older than 24 hours. If the template has a variable, the variable is filled with the message, shortened to fit.",
+      "displayCondition": "useTemplate == false",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Fallback Template",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "fallbackContentSid",
+      "options": [ ],
+      "optionsDataSource": {
+        "options": { },
+        "optionsLookupDependsOn": [ ]
+      },
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "Send WhatsApp Message",
     "type": {
@@ -7278,6 +7329,28 @@
       "placeholder": null,
       "required": false,
       "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "Used by an AI agent channel: the SID of the approved content template to reply with when the sender's last message is older than 24 hours. If the template has a variable, the variable is filled with the reply.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Reply Template",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "fallbackContentSid",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "New WhatsApp Message",
     "type": "STATIC_WEBHOOK",

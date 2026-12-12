@@ -37,6 +37,7 @@ public class TwilioConstants {
     public static final String BODY = "Body";
     public static final String DATE_TIME = "dateTime";
     public static final String DOWNLOAD_ATTACHMENTS = "downloadAttachments";
+    public static final String FALLBACK_CONTENT_SID = "fallbackContentSid";
     public static final String FROM = "From";
     public static final String MESSAGE_SID = "MessageSid";
     public static final String NUMBER = "number";

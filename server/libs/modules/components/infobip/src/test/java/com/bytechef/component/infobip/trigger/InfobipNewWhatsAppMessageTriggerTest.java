@@ -20,9 +20,14 @@ import static com.bytechef.component.infobip.constant.InfobipConstants.NUMBER;
 import static com.bytechef.component.infobip.constant.InfobipConstants.SIMPLIFIED_OUTPUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.Context.ContextFunction;
+import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TypeReference;
@@ -80,6 +85,27 @@ class InfobipNewWhatsAppMessageTriggerTest extends AbstractInfobipTriggerTest {
             payload,
             InfobipNewWhatsAppMessageTrigger.dynamicWebhookRequest(
                 mockedParameters, null, null, null, webhookBody, null, null, null));
+    }
+
+    @Test
+    void testDynamicWebhookRequestRecordsTheTimeOfTheSendersMessage() {
+        TriggerContext.Data mockedData = mock(TriggerContext.Data.class);
+        WebhookBody webhookBody = mock(WebhookBody.class);
+
+        when(mockedTriggerContext.data(any())).thenAnswer(
+            invocation -> {
+                ContextFunction<TriggerContext.Data, ?> dataFunction = invocation.getArgument(0);
+
+                return dataFunction.apply(mockedData);
+            });
+        when(webhookBody.getContent())
+            .thenReturn(getPayload(Map.of("from", "385915555555", "to", "441134960000", "messageId", "1")));
+
+        InfobipNewWhatsAppMessageTrigger.dynamicWebhookRequest(
+            mockedParameters, null, null, null, webhookBody, null, null, mockedTriggerContext);
+
+        verify(mockedData).put(
+            eq(TriggerContext.Data.Scope.ACCOUNT), eq("conversation:441134960000:385915555555"), anyMap());
     }
 
     @Test

@@ -39,6 +39,8 @@ public class InfobipConstants {
     public static final String DESCRIPTION = "description";
     public static final String DESTINATION = "destination";
     public static final String DESTINATIONS = "destinations";
+    public static final String FALLBACK_TEMPLATE_LANGUAGE = "fallbackTemplateLanguage";
+    public static final String FALLBACK_TEMPLATE_NAME = "fallbackTemplateName";
     public static final String FROM = "from";
     public static final String GROUP_ID = "groupId";
     public static final String GROUP_NAME = "groupName";
