@@ -60,6 +60,38 @@ class ResourceReferenceValidatorTest {
     }
 
     @Test
+    void hiddenReferenceIsNotChecked() {
+        PropertyInfo namePropertyInfo = new PropertyInfo(
+            "knowledgeBase", "STRING", null, true, true,
+            "getOrDefault(${knowledgeBaseId}, '') == '' " +
+                "or getOrDefault(${knowledgeBase}, '') != ''",
+            null, null, "KNOWLEDGE_BASE");
+        PropertyInfo idPropertyInfo = new PropertyInfo(
+            "knowledgeBaseId", "INTEGER", null, true, true,
+            "getOrDefault(${knowledgeBaseId}, '') != '' " +
+                "and getOrDefault(${knowledgeBase}, '') == ''",
+            null, null, "KNOWLEDGE_BASE_ID");
+
+        StringBuilder errors = new StringBuilder();
+
+        ResourceReferenceValidator.validate(
+            JsonUtils.readTree("{\"knowledgeBase\":\"Docs\",\"knowledgeBaseId\":10}"),
+            List.of(namePropertyInfo, idPropertyInfo), "",
+            (resourceType, reference) -> "KNOWLEDGE_BASE_ID".equals(resourceType) ? "missing " + reference : null,
+            errors, new StringBuilder());
+
+        assertEquals("", errors.toString());
+
+        ResourceReferenceValidator.validate(
+            JsonUtils.readTree("{\"knowledgeBaseId\":10}"), List.of(namePropertyInfo, idPropertyInfo), "",
+            (resourceType, reference) -> "KNOWLEDGE_BASE_ID".equals(resourceType) ? "missing " + reference : null,
+            errors, new StringBuilder());
+
+        assertEquals(
+            "Resource referenced by property 'knowledgeBaseId' is not available: missing 10", errors.toString());
+    }
+
+    @Test
     void unsetRequiredResourcePropertyIsAMissingResourceNotAMissingProperty() {
         StringBuilder errors = new StringBuilder();
         StringBuilder warnings = new StringBuilder();

@@ -33,6 +33,15 @@ class WorkflowValidatorEmptyRequiredValueTest {
     private static final List<PropertyInfo> TASK_DEFINITION = List.of(
         new PropertyInfo("name", "STRING", null, true, true, null, null));
 
+    private static final List<PropertyInfo> NAME_OR_LEGACY_ID_DEFINITION = List.of(
+        new PropertyInfo(
+            "knowledgeBase", "STRING", null, true, true,
+            "(getOrDefault(${knowledgeBaseId}, '') == '' or getOrDefault(${knowledgeBase}, '') != '')", null),
+        new PropertyInfo(
+            "knowledgeBaseId", "INTEGER", null, false, true,
+            "getOrDefault(${knowledgeBaseId}, '') != '' and getOrDefault(${knowledgeBase}, '') == ''", null),
+        new PropertyInfo("query", "STRING", null, false, true, null, null));
+
     @Test
     void validateTaskParametersReportsARequiredPropertyClearedToNull() {
         StringBuilder errors = new StringBuilder();
@@ -74,6 +83,30 @@ class WorkflowValidatorEmptyRequiredValueTest {
                 new PropertyInfo("name", "STRING", null, true, true, null, null),
                 new PropertyInfo("note", "STRING", null, false, true, null, null)),
             errors, warnings);
+
+        assertEquals("", errors.toString());
+        assertEquals("", warnings.toString());
+    }
+
+    @Test
+    void validateTaskParametersReportsAStepWithNeitherANameNorAnId() {
+        StringBuilder errors = new StringBuilder();
+
+        TaskValidator.validateTaskParameters(
+            "knowledgeBase_1", "{\"query\": \"refunds\"}", NAME_OR_LEGACY_ID_DEFINITION, errors, new StringBuilder());
+
+        assertEquals("[knowledgeBase_1] Missing required property: knowledgeBase", errors.toString());
+    }
+
+    @Test
+    void validateTaskParametersAcceptsAStepThatOnlyHasTheLegacyId() {
+        StringBuilder errors = new StringBuilder();
+        StringBuilder warnings = new StringBuilder();
+
+        TaskValidator.validateTaskParameters(
+            "knowledgeBase_1", "{\"knowledgeBaseId\": 10, \"query\": \"refunds\"}", NAME_OR_LEGACY_ID_DEFINITION,
+            errors,
+            warnings);
 
         assertEquals("", errors.toString());
         assertEquals("", warnings.toString());
