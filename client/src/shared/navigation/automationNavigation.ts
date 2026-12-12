@@ -118,6 +118,7 @@ const REDESIGNED_LIST_HREFS: Record<string, string> = {
     '/automation/connections': '/automation/connections2',
     '/automation/datatables': '/automation/datatables2',
     '/automation/deployments': '/automation/project-deployments2',
+    '/automation/knowledge-bases': '/automation/knowledge-bases2',
     '/automation/mcp-servers': '/automation/mcp-servers2',
     '/automation/projects': '/automation/projects2',
 };

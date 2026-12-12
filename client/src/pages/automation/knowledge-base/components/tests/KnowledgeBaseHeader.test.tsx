@@ -4,6 +4,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import KnowledgeBaseHeader from '../KnowledgeBaseHeader';
 
+const hoisted = vi.hoisted(() => ({listPath: '/automation/knowledge-bases'}));
+
+vi.mock('../hooks/useKnowledgeBasesListPath', () => ({
+    default: () => hoisted.listPath,
+}));
+
 vi.mock('@/shared/layout/Header', () => ({
     default: ({title}: {centerTitle?: boolean; position?: string; title: React.ReactNode}) => (
         <header data-testid="header">{title}</header>
@@ -12,6 +18,8 @@ vi.mock('@/shared/layout/Header', () => ({
 
 beforeEach(() => {
     windowResizeObserver();
+
+    hoisted.listPath = '/automation/knowledge-bases';
 });
 
 afterEach(() => {
@@ -33,6 +41,17 @@ describe('KnowledgeBaseHeader', () => {
         expect(screen.getByRole('link', {name: 'Knowledge Bases'})).toHaveAttribute(
             'href',
             '/automation/knowledge-bases'
+        );
+    });
+
+    it('links the breadcrumb to the redesigned list behind the flag', () => {
+        hoisted.listPath = '/automation/knowledge-bases2';
+
+        renderKnowledgeBaseHeader('Test KB');
+
+        expect(screen.getByRole('link', {name: 'Knowledge Bases'})).toHaveAttribute(
+            'href',
+            '/automation/knowledge-bases2'
         );
     });
 

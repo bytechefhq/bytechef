@@ -3,6 +3,8 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useNavigate} from 'react-router-dom';
 import {toast} from 'sonner';
 
+import useKnowledgeBasesListPath from './useKnowledgeBasesListPath';
+
 interface UseKnowledgeBaseDeleteAlertDialogProps {
     knowledgeBaseId: string;
     onClose: () => void;
@@ -14,6 +16,7 @@ export default function useKnowledgeBaseDeleteAlertDialog({
 }: UseKnowledgeBaseDeleteAlertDialogProps) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const listPath = useKnowledgeBasesListPath();
 
     const deleteKnowledgeBaseMutation = useDeleteKnowledgeBaseMutation({
         onSuccess: () => {
@@ -21,7 +24,7 @@ export default function useKnowledgeBaseDeleteAlertDialog({
 
             toast('Knowledge base deleted successfully.');
 
-            void navigate('/automation/knowledge-bases');
+            void navigate(listPath);
         },
     });
 

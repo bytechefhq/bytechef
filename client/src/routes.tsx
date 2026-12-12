@@ -21,6 +21,7 @@ import loadAutomationIndexRedirect, {
     ensureApplicationInfoLoaded,
 } from '@/pages/automation/getting-started/loadAutomationIndexRedirect';
 import {AUTOMATION_GETTING_STARTED_ROUTE_PATH} from '@/pages/automation/getting-started/resolveAutomationIndexRedirect';
+import KnowledgeBaseListSkeleton from '@/pages/automation/knowledge-bases2/components/KnowledgeBaseListSkeleton';
 import DevelopmentProjectDeploymentsRedirect from '@/pages/automation/project-deployments/DevelopmentProjectDeploymentsRedirect';
 import DeploymentListSkeleton from '@/pages/automation/project-deployments2/components/DeploymentListSkeleton';
 import loadProject from '@/pages/automation/project/loadProject';
@@ -87,6 +88,8 @@ const DataTable = lazy(() => import('@/pages/automation/datatable/DataTable'));
 const Home = lazy(() => import('@/pages/home/Home'));
 const KnowledgeBase = lazy(() => import('@/pages/automation/knowledge-base/KnowledgeBase'));
 const KnowledgeBases = lazy(() => import('@/pages/automation/knowledge-bases/KnowledgeBases'));
+const KnowledgeBases2 = lazy(() => import('@/pages/automation/knowledge-bases2/KnowledgeBases2'));
+const KnowledgeBase2 = lazy(() => import('@/pages/automation/knowledge-bases2/KnowledgeBase2'));
 const McpServer = lazy(() => import('@/pages/settings/platform/mcp-server/McpServer'));
 const A2aServers = lazy(() => import('@/pages/automation/a2a-servers/A2aServers'));
 const A2aServers2 = lazy(() => import('@/pages/automation/a2a-servers2/A2aServers2'));
@@ -1053,6 +1056,34 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'knowledge-bases',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        list={<KnowledgeBaseListSkeleton />}
+                                                        sidebarSections={['Tags']}
+                                                        title="Knowledge Bases"
+                                                    />
+                                                }
+                                            >
+                                                <KnowledgeBases2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'knowledge-bases2',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper>
+                                                <KnowledgeBase2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'knowledge-bases2/:id',
                                 },
                                 {
                                     element: (
