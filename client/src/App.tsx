@@ -3,6 +3,7 @@ import {Toaster} from '@/components/ui/sonner';
 import useFetchInterceptor from '@/config/useFetchInterceptor';
 import useEmbeddedGettingStartedCompleted from '@/ee/pages/embedded/getting-started/hooks/useEmbeddedGettingStartedCompleted';
 import shouldShowEmbeddedGettingStarted from '@/ee/pages/embedded/getting-started/shouldShowEmbeddedGettingStarted';
+import {useCloseIntegrationsLeftSidebarOnLeave} from '@/ee/pages/embedded/integration/hooks/useCloseIntegrationsLeftSidebarOnLeave';
 import {useUserGuiding} from '@/hooks/useUserGuiding';
 import useAutomationGettingStartedCompleted from '@/pages/automation/getting-started/hooks/useAutomationGettingStartedCompleted';
 import shouldShowAutomationGettingStarted from '@/pages/automation/getting-started/shouldShowAutomationGettingStarted';
@@ -238,6 +239,7 @@ function App() {
 
     const standaloneRoute = isStandaloneRoute(location.pathname);
 
+    useCloseIntegrationsLeftSidebarOnLeave(location.pathname);
     useCloseProjectsLeftSidebarOnLeave(location.pathname);
     useClearRetainedListStatesOnLeave(location.pathname);
 
