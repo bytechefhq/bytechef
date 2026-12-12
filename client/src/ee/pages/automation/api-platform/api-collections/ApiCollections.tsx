@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
 import EmptyList from '@/components/EmptyList';
 import PageLoader from '@/components/PageLoader';
+import ApiPlatformLeftSidebarHeader from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarHeader';
 import ApiPlatformLeftSidebarNav from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarNav';
 import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog';
 import ApiCollectionsFilterTitle from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionsFilterTitle';
@@ -103,7 +104,7 @@ const ApiCollections = () => {
                     tagsIsLoading={tagsIsLoading}
                 />
             }
-            leftSidebarHeader={<Header title="API Collections" />}
+            leftSidebarHeader={<ApiPlatformLeftSidebarHeader />}
             leftSidebarWidth="64"
         >
             <PageLoader
