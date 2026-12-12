@@ -5,7 +5,6 @@ import McpComponentDialog from '@/pages/automation/mcp-servers/components/mcp-co
 import McpServerToolsContent from '@/pages/automation/mcp-servers/components/mcp-server-list/McpServerToolsContent';
 import useMcpServerListItem from '@/pages/automation/mcp-servers/components/mcp-server-list/hooks/useMcpServerListItem';
 import ServerRow from '@/pages/automation/servers2/components/ServerRow';
-import TagList from '@/shared/components/TagList';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
@@ -14,6 +13,8 @@ import EEVersion from '@/shared/edition/EEVersion';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {Suspense, lazy, useState} from 'react';
+
+import McpServerTagList from './McpServerTagList';
 
 const EnvironmentPromotionDialog = lazy(
     () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
@@ -45,7 +46,6 @@ const McpServerRow2 = ({
         handleOnCheckedChange,
         isEnablePending,
         isPending,
-        mcpServerTagIds,
         setShowDeleteDialog,
         setShowEditDialog,
         setShowPromotionDialog,
@@ -80,18 +80,9 @@ const McpServerRow2 = ({
                 onOpen={() => setSheetOpen(true)}
                 selected={sheetOpen}
                 tags={
-                    <TagList
-                        getRequest={(id, tagList) => ({
-                            id: id!,
-                            tags: tagList || [],
-                        })}
-                        id={Number.parseInt(mcpServer.id)}
-                        remainingTags={tags
-                            ?.filter((tag) => !mcpServerTagIds?.includes(tag.id))
-                            .map((tag) => ({id: Number.parseInt(tag.id), name: tag.name}))}
-                        tags={(mcpServer.tags ?? [])
-                            .filter((tag): tag is Tag => !!tag)
-                            .map((tag) => ({id: Number.parseInt(tag.id), name: tag.name}))}
+                    <McpServerTagList
+                        mcpServer={mcpServer}
+                        tags={tags}
                         updateTagsMutation={updateMcpServerTagsMutation}
                     />
                 }

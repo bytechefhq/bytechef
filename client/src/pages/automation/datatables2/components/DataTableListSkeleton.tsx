@@ -1,11 +1,7 @@
 import {Skeleton} from '@/components/ui/skeleton';
-import {
-    DEFAULT_SERVER_SORT_DIRECTIONS,
-    type ServerSortKeyType,
-    getServerSortDirectionLabel,
-    getServerSortKeyLabels,
-} from '@/pages/automation/servers2/utils/serverStatus';
-import ListColumnSortButton, {LIST_COLUMN_HEADER_TEXT_CLASS_NAME} from '@/shared/components/list2/ListColumnSortButton';
+import ServerSortableColumnLabel from '@/pages/automation/servers2/components/ServerSortableColumnLabel';
+import {type ServerSortKeyType, getServerSortKeyLabels} from '@/pages/automation/servers2/utils/serverStatus';
+import {LIST_COLUMN_HEADER_TEXT_CLASS_NAME} from '@/shared/components/list2/ListColumnSortButton';
 import {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {type ListSortI} from '@/shared/components/list2/listSort';
 import {twMerge} from 'tailwind-merge';
@@ -24,24 +20,14 @@ interface DataTableListColumnHeaderProps {
 export const DataTableListColumnHeader = ({onColumnSortClick, sort}: DataTableListColumnHeaderProps) => {
     const sortKeyLabels = getServerSortKeyLabels(DATA_TABLE_COLUMNS_LABEL);
 
-    const renderSortableColumn = (key: ServerSortKeyType) => {
-        const label = sortKeyLabels[key];
-
-        if (!onColumnSortClick || !sort) {
-            return <span className={LIST_COLUMN_HEADER_TEXT_CLASS_NAME}>{label}</span>;
-        }
-
-        return (
-            <ListColumnSortButton<ServerSortKeyType>
-                defaultDirection={DEFAULT_SERVER_SORT_DIRECTIONS[key]}
-                directionLabel={getServerSortDirectionLabel}
-                label={label}
-                onSortClick={onColumnSortClick}
-                sort={sort}
-                sortKey={key}
-            />
-        );
-    };
+    const renderSortableColumn = (key: ServerSortKeyType) => (
+        <ServerSortableColumnLabel
+            label={sortKeyLabels[key]}
+            onColumnSortClick={onColumnSortClick}
+            sort={sort}
+            sortKey={key}
+        />
+    );
 
     return (
         <div

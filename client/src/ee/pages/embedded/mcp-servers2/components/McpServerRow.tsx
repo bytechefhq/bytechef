@@ -4,8 +4,8 @@ import McpServerDialog from '@/ee/pages/embedded/mcp-servers/components/McpServe
 import McpComponentDialog from '@/ee/pages/embedded/mcp-servers/components/mcp-component-dialog/McpComponentDialog';
 import McpServerToolsContent from '@/ee/pages/embedded/mcp-servers/components/mcp-server-list/McpServerToolsContent';
 import useMcpServerListItem from '@/ee/pages/embedded/mcp-servers/components/mcp-server-list/hooks/useMcpServerListItem';
+import McpServerTagList from '@/pages/automation/mcp-servers2/components/McpServerTagList';
 import ServerRow from '@/pages/automation/servers2/components/ServerRow';
-import TagList from '@/shared/components/TagList';
 import McpServerConfigurationCode from '@/shared/components/mcp-server/McpServerConfigurationCode';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
@@ -36,7 +36,6 @@ const McpServerRow = ({
         handleOnCheckedChange,
         isEnablePending,
         isPending,
-        mcpServerTagIds,
         setShowDeleteDialog,
         setShowEditDialog,
         showDeleteDialog,
@@ -64,18 +63,9 @@ const McpServerRow = ({
                 onOpen={() => setSheetOpen(true)}
                 selected={sheetOpen}
                 tags={
-                    <TagList
-                        getRequest={(id, tagList) => ({
-                            id: id!,
-                            tags: tagList || [],
-                        })}
-                        id={Number.parseInt(mcpServer.id)}
-                        remainingTags={tags
-                            ?.filter((tag) => !mcpServerTagIds?.includes(tag.id))
-                            .map((tag) => ({id: Number.parseInt(tag.id), name: tag.name}))}
-                        tags={(mcpServer.tags ?? [])
-                            .filter((tag): tag is Tag => !!tag)
-                            .map((tag) => ({id: Number.parseInt(tag.id), name: tag.name}))}
+                    <McpServerTagList
+                        mcpServer={mcpServer}
+                        tags={tags}
                         updateTagsMutation={updateEmbeddedMcpServerTagsMutation}
                     />
                 }

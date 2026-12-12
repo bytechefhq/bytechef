@@ -1,3 +1,4 @@
+import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
 import {Connection, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -22,16 +23,6 @@ import {
 } from '../utils/connectionStatus';
 import {runListViewTransition, shouldAnimateList} from '../utils/listViewTransition';
 
-const isTypingTarget = (target: EventTarget | null) =>
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName));
-
-// A dialog, menu or popover owns its keys (a menu's typeahead, for one), and the search box sits behind it.
-const OVERLAY_SELECTOR = '[role="alertdialog"], [role="dialog"], [role="listbox"], [role="menu"]';
-
-const isInsideOverlay = (target: EventTarget | null) =>
-    (target instanceof Element && !!target.closest(OVERLAY_SELECTOR)) || !!document.querySelector(OVERLAY_SELECTOR);
-
 interface UseConnectionListPropsI<ConnectionType extends Connection> {
     componentDefinitions?: ComponentDefinitionBasic[];
     connections?: ConnectionType[];
@@ -55,6 +46,8 @@ export const useConnectionList = <ConnectionType extends Connection>({
     const searchInputRef = useRef<HTMLInputElement>(null);
 
     const [searchParams, setSearchParams] = useSearchParams();
+
+    useSlashToSearch(searchInputRef);
 
     const statusFilter = parseStatusFilter(searchParams.get('status'));
     const sortKeyParam = searchParams.get('sort');
@@ -253,32 +246,6 @@ export const useConnectionList = <ConnectionType extends Connection>({
                 : nextIds;
         });
     }, [connections]);
-
-    useEffect(() => {
-        const handleKeyDown = (event: KeyboardEvent) => {
-            const searchInput = searchInputRef.current;
-
-            if (
-                event.key !== '/' ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.defaultPrevented ||
-                !searchInput ||
-                isTypingTarget(event.target) ||
-                isInsideOverlay(event.target)
-            ) {
-                return;
-            }
-
-            event.preventDefault();
-
-            searchInput.focus();
-        };
-
-        document.addEventListener('keydown', handleKeyDown);
-
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, []);
 
     const listBodyProps: Omit<ConnectionListBodyProps<ConnectionType>, 'renderConnectionRow'> = {
         attentionCountByComponent,
