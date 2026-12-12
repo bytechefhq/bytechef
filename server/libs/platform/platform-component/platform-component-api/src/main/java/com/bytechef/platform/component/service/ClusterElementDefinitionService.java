@@ -24,6 +24,7 @@ import com.bytechef.platform.component.definition.datastream.ClusterElementResol
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import java.time.Duration;
 import java.util.List;
@@ -66,15 +67,18 @@ public interface ClusterElementDefinitionService extends OperationDefinitionServ
 
     Object executeTool(
         String componentName, String clusterElementName, Map<String, ?> inputParameters,
-        @Nullable ComponentConnection componentConnection, boolean editorEnvironment);
+        @Nullable ComponentConnection componentConnection, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment);
 
     Object executeTool(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
-        @Nullable ComponentConnection componentConnection, boolean editorEnvironment);
+        @Nullable ComponentConnection componentConnection, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment);
 
     Object executeTool(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
-        Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections, boolean editorEnvironment);
+        Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections, @Nullable Long environmentId,
+        @Nullable PlatformType type, boolean editorEnvironment);
 
     /**
      * Executes a tool inside a parent action's task execution. The tool's context is derived from the parent via

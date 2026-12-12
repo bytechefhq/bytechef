@@ -48,6 +48,7 @@ import com.bytechef.component.definition.TriggerDefinition.PollFunction;
 import com.bytechef.component.definition.TriggerDefinition.PollOutput;
 import com.bytechef.component.definition.TriggerDefinition.PropertiesFunction;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDisableConsumer;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookRequestFunction;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateFunction;
@@ -62,6 +63,7 @@ import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.TriggerOutput;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -578,7 +580,7 @@ public class TriggerDefinitionServiceTest {
 
         WebhookValidateResponse webhookValidateResponse = triggerDefinitionService.executeWebhookValidate(
             "testComponent", 1, "testTrigger", Collections.emptyMap(), createWebhookRequest(),
-            createComponentConnection());
+            createComponentConnection(), 1L, PlatformType.AUTOMATION);
 
         assertEquals(401, webhookValidateResponse.status());
 
@@ -611,10 +613,42 @@ public class TriggerDefinitionServiceTest {
 
         WebhookValidateResponse webhookValidateResponse = triggerDefinitionService.executeWebhookValidate(
             "testComponent", 1, "testTrigger", Collections.emptyMap(), createWebhookRequest(),
-            createComponentConnection());
+            createComponentConnection(), 1L, PlatformType.AUTOMATION);
 
         assertEquals(200, webhookValidateResponse.status());
         assertEquals(1, validateCalls.get());
+    }
+
+    @Test
+    public void testExecuteWebhookDisableCreatesTriggerContextWithEnvironment() {
+        TriggerDefinition mockTriggerDefinition = mock(TriggerDefinition.class);
+
+        AtomicReference<TriggerContext> triggerContextReference = new AtomicReference<>();
+
+        WebhookDisableConsumer webhookDisableConsumer = (
+            inputParameters, connectionParameters, outputParameters, workflowExecutionId, context) -> {
+
+            triggerContextReference.set(context);
+        };
+
+        when(mockTriggerDefinition.getWebhookDisable()).thenReturn(Optional.of(webhookDisableConsumer));
+        when(componentDefinitionRegistry.getTriggerDefinition("testComponent", 1, "testTrigger"))
+            .thenReturn(mockTriggerDefinition);
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 3L, "workflowUuid", "testTrigger");
+
+        when(contextFactory.createTriggerContext(
+            "testComponent", 1, "testTrigger", 3L, "workflowUuid", null, 5L, PlatformType.AUTOMATION, false))
+                .thenReturn(triggerContext);
+
+        TriggerDefinitionServiceImpl triggerDefinitionService = new TriggerDefinitionServiceImpl(
+            componentDefinitionRegistry, contextFactory, eventPublisher);
+
+        triggerDefinitionService.executeWebhookDisable(
+            "testComponent", 1, "testTrigger", Map.of(), workflowExecutionId.toString(), Map.of(), null, 5L);
+
+        assertSame(triggerContext, triggerContextReference.get());
     }
 
     @Test
@@ -640,7 +674,7 @@ public class TriggerDefinitionServiceTest {
 
         WebhookValidateResponse webhookValidateResponse = triggerDefinitionService.executeWebhookValidateOnEnable(
             "testComponent", 1, "testTrigger", Collections.emptyMap(), createWebhookRequest(),
-            createComponentConnection());
+            createComponentConnection(), 1L, PlatformType.AUTOMATION);
 
         assertEquals(401, webhookValidateResponse.status());
         assertNotNull(connectionParametersReference.get());

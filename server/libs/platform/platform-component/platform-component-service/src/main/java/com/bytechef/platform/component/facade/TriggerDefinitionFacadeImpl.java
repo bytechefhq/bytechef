@@ -67,34 +67,37 @@ public class TriggerDefinitionFacadeImpl implements TriggerDefinitionFacade {
     @Override
     public WebhookEnableOutput executeDynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName, Map<String, ?> outputParameters,
-        Long connectionId) {
+        Long connectionId, String workflowExecutionId, long environmentId) {
 
         ComponentConnection componentConnection = getComponentConnection(connectionId);
 
         return triggerDefinitionService.executeDynamicWebhookRefresh(
-            componentName, componentVersion, triggerName, componentConnection, outputParameters);
+            componentName, componentVersion, triggerName, componentConnection, outputParameters, workflowExecutionId,
+            environmentId);
     }
 
     @Override
     public void executeListenerDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Long connectionId) {
+        String workflowExecutionId, Long connectionId, long environmentId) {
 
         ComponentConnection componentConnection = getComponentConnection(connectionId);
 
         triggerDefinitionService.executeListenerDisable(
-            componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, componentConnection);
+            componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, componentConnection,
+            environmentId);
     }
 
     @Override
     public void executeListenerEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Long connectionId) {
+        String workflowExecutionId, Long connectionId, long environmentId) {
 
         ComponentConnection componentConnection = getComponentConnection(connectionId);
 
         triggerDefinitionService.executeListenerEnable(
-            componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, componentConnection);
+            componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, componentConnection,
+            environmentId);
     }
 
     @Override
@@ -138,13 +141,13 @@ public class TriggerDefinitionFacadeImpl implements TriggerDefinitionFacade {
     @Override
     public void executeWebhookDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Map<String, ?> outputParameters, Long connectionId) {
+        String workflowExecutionId, Map<String, ?> outputParameters, Long connectionId, long environmentId) {
 
         ComponentConnection componentConnection = getComponentConnection(connectionId);
 
         triggerDefinitionService.executeWebhookDisable(
             componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, outputParameters,
-            componentConnection);
+            componentConnection, environmentId);
     }
 
     @Override
@@ -170,24 +173,25 @@ public class TriggerDefinitionFacadeImpl implements TriggerDefinitionFacade {
     @Override
     public WebhookValidateResponse executeWebhookValidate(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, Long connectionId) {
+        WebhookRequest webhookRequest, Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type) {
 
         ComponentConnection componentConnection = getComponentConnection(connectionId);
 
         return triggerDefinitionService.executeWebhookValidate(
-            componentName, componentVersion, triggerName, inputParameters,
-            webhookRequest, componentConnection);
+            componentName, componentVersion, triggerName, inputParameters, webhookRequest, componentConnection,
+            environmentId, type);
     }
 
     @Override
     public WebhookValidateResponse executeWebhookValidateOnEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, Long connectionId) {
+        WebhookRequest webhookRequest, Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type) {
 
         ComponentConnection componentConnection = getComponentConnection(connectionId);
 
         return triggerDefinitionService.executeWebhookValidateOnEnable(
-            componentName, componentVersion, triggerName, inputParameters, webhookRequest, componentConnection);
+            componentName, componentVersion, triggerName, inputParameters, webhookRequest, componentConnection,
+            environmentId, type);
     }
 
     private ComponentConnection getComponentConnection(Long connectionId) {

@@ -70,6 +70,7 @@ import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.exception.ClusterElementDefinitionErrorType;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.util.PropertyUtils;
 import com.bytechef.platform.util.SchemaUtils;
@@ -247,14 +248,15 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
     @Override
     public Object executeTool(
         String componentName, String clusterElementName, Map<String, ?> inputParameters,
-        @Nullable ComponentConnection componentConnection, boolean editorEnvironment) {
+        @Nullable ComponentConnection componentConnection, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment) {
 
         ComponentDefinition componentDefinition = componentDefinitionRegistry.getComponentDefinition(
             componentName, null);
 
         return executeTool(
             componentName, componentDefinition.getVersion(), clusterElementName, inputParameters, componentConnection,
-            editorEnvironment);
+            environmentId, type, editorEnvironment);
     }
 
     @Override
@@ -262,10 +264,11 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
     public Object executeTool(
         @ComponentNameParam String componentName, int componentVersion, String clusterElementName,
         Map<String, ?> inputParameters, @ConnectionParam @Nullable ComponentConnection componentConnection,
-        boolean editorEnvironment) {
+        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment) {
 
         ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
-            componentName, componentVersion, clusterElementName, componentConnection, editorEnvironment);
+            componentName, componentVersion, clusterElementName, componentConnection, environmentId, type,
+            editorEnvironment);
 
         return doExecuteTool(
             componentName, componentVersion, clusterElementName, inputParameters, componentConnection,
@@ -275,11 +278,12 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
     @Override
     public Object executeTool(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
-        Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections, boolean editorEnvironment) {
+        Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections, @Nullable Long environmentId,
+        @Nullable PlatformType type, boolean editorEnvironment) {
 
         ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
             componentName, componentVersion, clusterElementName, getFirstConnection(componentConnections),
-            editorEnvironment);
+            environmentId, type, editorEnvironment);
 
         return doExecuteTool(
             componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,

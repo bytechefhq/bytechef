@@ -34,6 +34,7 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -88,15 +89,17 @@ class ClusterElementToolCallbackTest {
             .thenReturn(List.of(connection(11L, "Team Slack")));
         when(workspaceConnectionFacade.getConnections(eq(OTHER_WORKSPACE_ID), anyString(), any(), any(), any()))
             .thenReturn(List.of(connection(22L, "Other Slack")));
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq(1), eq("sendMessage"), anyMap(), eq(11L)))
-            .thenReturn(Map.of("ok", true));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), anyMap(), eq(11L), eq(ENVIRONMENT_ID), eq(PlatformType.AUTOMATION)))
+                .thenReturn(Map.of("ok", true));
 
         String result = clusterElementToolCallback.call("{\"text\":\"hi\"}", toolContext(WORKSPACE_ID));
 
         assertThat(result).isEqualTo("{\"ok\":true}");
-        verify(clusterElementDefinitionFacade).executeTool("slack", 1, "sendMessage", Map.of("text", "hi"), 11L);
+        verify(clusterElementDefinitionFacade).executeTool(
+            "slack", 1, "sendMessage", Map.of("text", "hi"), 11L, ENVIRONMENT_ID, PlatformType.AUTOMATION);
         verify(clusterElementDefinitionFacade, never()).executeTool(
-            anyString(), anyInt(), anyString(), anyMap(), eq(22L));
+            anyString(), anyInt(), anyString(), anyMap(), eq(22L), anyLong(), any());
     }
 
     @Test
@@ -135,14 +138,16 @@ class ClusterElementToolCallbackTest {
     void testTheConnectionChosenByIdRunsWithoutTheReservedArgument() {
         when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
             .thenReturn(List.of(connection(11L, "Team Slack"), connection(12L, "Ops Slack")));
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq(1), eq("sendMessage"), anyMap(), eq(12L)))
-            .thenReturn(Map.of("ok", true));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), anyMap(), eq(12L), eq(ENVIRONMENT_ID), eq(PlatformType.AUTOMATION)))
+                .thenReturn(Map.of("ok", true));
 
         String result = clusterElementToolCallback.call(
             "{\"text\":\"hi\",\"connectionId\":12}", toolContext(WORKSPACE_ID));
 
         assertThat(result).isEqualTo("{\"ok\":true}");
-        verify(clusterElementDefinitionFacade).executeTool("slack", 1, "sendMessage", Map.of("text", "hi"), 12L);
+        verify(clusterElementDefinitionFacade).executeTool(
+            "slack", 1, "sendMessage", Map.of("text", "hi"), 12L, ENVIRONMENT_ID, PlatformType.AUTOMATION);
     }
 
     @Test
@@ -189,8 +194,9 @@ class ClusterElementToolCallbackTest {
     void testAComponentWithoutAConnectionRunsWithoutLookingOneUp() {
         when(connectionDefinitionService.getConnectionDefinition("slack", 1))
             .thenThrow(new NoSuchElementException("no connection"));
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq(1), eq("sendMessage"), anyMap(), isNull()))
-            .thenReturn("done");
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), anyMap(), isNull(), eq(ENVIRONMENT_ID), eq(PlatformType.AUTOMATION)))
+                .thenReturn("done");
 
         assertThat(clusterElementToolCallback.call("{}", toolContext(WORKSPACE_ID))).isEqualTo("\"done\"");
         verifyNoInteractions(workspaceConnectionFacade);
@@ -236,7 +242,7 @@ class ClusterElementToolCallbackTest {
 
         verify(clusterElementDefinitionService, times(1)).getClusterElementDefinition("slack", 1, "sendMessage");
         verify(clusterElementDefinitionFacade, never()).executeTool(
-            anyString(), anyInt(), anyString(), anyMap(), anyLong());
+            anyString(), anyInt(), anyString(), anyMap(), anyLong(), anyLong(), any());
     }
 
     private static ToolContext toolContext(long workspaceId) {

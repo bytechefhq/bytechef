@@ -120,6 +120,13 @@ public class DynamicWebhookTriggerRefreshJob implements Job {
         return WorkflowNodeType.ofType(workflowTrigger.getType());
     }
 
+    private long getEnvironmentId(WorkflowExecutionId workflowExecutionId) {
+        JobPrincipalAccessor jobPrincipalAccessor =
+            jobPrincipalAccessorRegistry.getJobPrincipalAccessor(workflowExecutionId.getType());
+
+        return jobPrincipalAccessor.getEnvironmentId(workflowExecutionId.getJobPrincipalId());
+    }
+
     private Instant refreshDynamicWebhookTrigger(WorkflowExecutionId workflowExecutionId, Long connectionId) {
         WorkflowNodeType workflowNodeType = getComponentOperation(workflowExecutionId);
         WebhookEnableOutput output = OptionalUtils.get(triggerStateFacade.fetchValue(workflowExecutionId));
@@ -127,7 +134,8 @@ public class DynamicWebhookTriggerRefreshJob implements Job {
 
         output = remoteTriggerDefinitionFacade.executeDynamicWebhookRefresh(
             workflowNodeType.name(), workflowNodeType.version(),
-            workflowNodeType.operation(), output.parameters(), connectionId);
+            workflowNodeType.operation(), output.parameters(), connectionId, workflowExecutionId.toString(),
+            getEnvironmentId(workflowExecutionId));
 
         if (output != null) {
             triggerStateFacade.save(workflowExecutionId, output);

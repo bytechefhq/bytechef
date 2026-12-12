@@ -43,6 +43,7 @@ import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.component.log.TriggerLogFileStorage;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
@@ -141,6 +142,32 @@ class ContextFactoryTest {
         verify(logFileStorage).storeLogEntries(eq(1L), eq(10L), anyList());
         verify(editorLogFileStorage).storeLogEntries(eq(2L), eq(20L), anyList());
         verify(triggerLogFileStorage, never()).storeLogEntries(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void testAToolCallContextReadsComponentDataInItsEnvironment() {
+        DataStorage dataStorage = mock(DataStorage.class);
+
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
+
+        ContextFactory toolContextFactory = new ContextFactoryImpl(
+            mock(ApplicationContext.class), mock(ApplicationProperties.class), mock(CacheManager.class), dataStorage,
+            editorLogFileStorage, mock(EditorTempFileStorage.class), mock(ApplicationEventPublisher.class),
+            approvalTokensProvider, logFileStorage, mock(TempFileStorage.class), mock(Tracer.class),
+            triggerLogFileStorage);
+
+        ClusterElementContext clusterElementContext = toolContextFactory.createClusterElementContext(
+            "whatsApp", 1, "sendMessage", null, 5L, PlatformType.AUTOMATION, false);
+
+        ActionContext actionContext = ((ClusterElementContextAware) clusterElementContext).toActionContext(
+            "whatsApp", 1, "sendMessage", null);
+
+        actionContext.data(data -> data.fetch(ActionContext.Data.Scope.ACCOUNT, "conversation"));
+
+        verify(dataStorage).fetch(
+            eq("whatsApp"), eq(DataStorageScope.ACCOUNT), eq(""), eq("conversation"), eq(5L),
+            eq(PlatformType.AUTOMATION));
     }
 
     @Test

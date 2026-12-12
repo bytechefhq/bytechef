@@ -64,15 +64,15 @@ public interface TriggerDefinitionFacade {
      */
     TriggerDefinition.WebhookEnableOutput executeDynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName, Map<String, ?> outputParameters,
-        @Nullable Long connectionId);
+        @Nullable Long connectionId, String workflowExecutionId, long environmentId);
 
     void executeListenerDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, @Nullable Long connectionId);
+        String workflowExecutionId, @Nullable Long connectionId, long environmentId);
 
     void executeListenerEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, @Nullable Long connectionId);
+        String workflowExecutionId, @Nullable Long connectionId, long environmentId);
 
     default List<Option> executeOptions(
         String componentName, int componentVersion, String triggerName, String propertyName,
@@ -108,7 +108,7 @@ public interface TriggerDefinitionFacade {
 
     void executeWebhookDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Map<String, ?> outputParameters, @Nullable Long connectionId);
+        String workflowExecutionId, Map<String, ?> outputParameters, @Nullable Long connectionId, long environmentId);
 
     TriggerDefinition.WebhookEnableOutput executeWebhookEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
@@ -120,9 +120,11 @@ public interface TriggerDefinitionFacade {
 
     WebhookValidateResponse executeWebhookValidate(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, @Nullable Long connectionId);
+        WebhookRequest webhookRequest, @Nullable Long connectionId, @Nullable Long environmentId,
+        @Nullable PlatformType type);
 
     WebhookValidateResponse executeWebhookValidateOnEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, @Nullable Long connectionId);
+        WebhookRequest webhookRequest, @Nullable Long connectionId, @Nullable Long environmentId,
+        @Nullable PlatformType type);
 }

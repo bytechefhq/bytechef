@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -96,8 +97,10 @@ class ToolFacadeIntTest {
 
         ArgumentCaptor<Map<String, ?>> captor = ArgumentCaptor.forClass(Map.class);
 
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq("send"), captor.capture(), eq(7L)))
-            .thenReturn("ok");
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq("send"), captor.capture(), eq(7L), eq((long) Environment.PRODUCTION.ordinal()),
+            eq(PlatformType.EMBEDDED)))
+                .thenReturn("ok");
 
         Map<String, Object> input = new HashMap<>();
 
@@ -121,8 +124,9 @@ class ToolFacadeIntTest {
         IntegrationInstance integrationInstance = embeddedExecutionIntTestSupport.createIntegrationInstance(
             connectedUserId, "slack", Environment.PRODUCTION, 7L);
 
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq("send"), any(), eq(7L)))
-            .thenReturn("ok");
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq("send"), any(), eq(7L), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenReturn("ok");
 
         toolFacade.executeTool(
             "user-1", "slack_send", Map.of(), integrationInstance.getId(), Environment.PRODUCTION);
@@ -150,8 +154,9 @@ class ToolFacadeIntTest {
 
         stubComponentDefinition(null);
 
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq("send"), any(), isNull()))
-            .thenThrow(new IllegalStateException("Channel not found"));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq("send"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenThrow(new IllegalStateException("Channel not found"));
 
         assertThatThrownBy(
             () -> toolFacade.executeTool("user-1", "slack_send", Map.of(), null, Environment.PRODUCTION))
@@ -173,8 +178,9 @@ class ToolFacadeIntTest {
 
         stubComponentDefinition(connection(true));
 
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq("send"), any(), isNull()))
-            .thenThrow(new IllegalStateException("Connection is required"));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq("send"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenThrow(new IllegalStateException("Connection is required"));
 
         assertThatThrownBy(
             () -> toolFacade.executeTool("user-1", "slack_send", Map.of(), null, Environment.PRODUCTION))
@@ -196,8 +202,9 @@ class ToolFacadeIntTest {
 
         stubComponentDefinition(null);
 
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq("send"), any(), isNull()))
-            .thenReturn("ok");
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq("send"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenReturn("ok");
 
         Object result = toolFacade.executeTool("user-1", "slack_send", Map.of(), null, Environment.PRODUCTION);
 
@@ -213,8 +220,9 @@ class ToolFacadeIntTest {
 
         stubComponentDefinition(connection(false));
 
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq("send"), any(), isNull()))
-            .thenReturn("ok");
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq("send"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenReturn("ok");
 
         Object result = toolFacade.executeTool("user-1", "slack_send", Map.of(), null, Environment.PRODUCTION);
 

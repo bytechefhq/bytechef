@@ -382,7 +382,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
         return pendingWebhookEnables.fetch(workflowExecutionId)
             .map(pendingWebhookEnable -> webhookWorkflowSyncExecutor.validateOnEnable(
-                pendingWebhookEnable, webhookRequest))
+                workflowExecutionId, pendingWebhookEnable, webhookRequest))
             .orElseGet(WebhookValidateResponse::badRequest);
     }
 

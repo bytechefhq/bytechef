@@ -160,7 +160,7 @@ public class JobRunrSchedulerJobs {
 
             output = triggerDefinitionFacade.executeDynamicWebhookRefresh(
                 workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
-                output.parameters(), connectionId);
+                output.parameters(), connectionId, workflowExecutionId, getEnvironmentId(parsedWorkflowExecutionId));
 
             if (output == null) {
                 return;
@@ -343,6 +343,15 @@ public class JobRunrSchedulerJobs {
 
             return null;
         }
+    }
+
+    private long getEnvironmentId(WorkflowExecutionId workflowExecutionId) {
+        JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistryProvider.getObject();
+
+        JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(
+            workflowExecutionId.getType());
+
+        return jobPrincipalAccessor.getEnvironmentId(workflowExecutionId.getJobPrincipalId());
     }
 
     private WorkflowNodeType getWorkflowNodeType(WorkflowExecutionId workflowExecutionId) {

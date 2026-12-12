@@ -19,6 +19,7 @@ import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.util.JsonSchemaGeneratorUtils;
+import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -120,9 +121,9 @@ public class ClusterElementToolCallback implements ToolCallback {
 
             AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(toolContext);
 
-            if (invocationContext == null || invocationContext.workspaceId() == null ||
-                invocationContext.environmentId() == null) {
+            Long environmentId = invocationContext == null ? null : invocationContext.environmentId();
 
+            if (invocationContext == null || invocationContext.workspaceId() == null || environmentId == null) {
                 return ToolErrors.toolError(
                     "This chat has no workspace and environment, so " + toolName + " cannot run.");
             }
@@ -135,7 +136,7 @@ public class ClusterElementToolCallback implements ToolCallback {
 
             Object result = clusterElementDefinitionFacade.executeTool(
                 componentName, componentVersion, clusterElementName, inputParameters,
-                connectionResolution.connectionId());
+                connectionResolution.connectionId(), environmentId, PlatformType.AUTOMATION);
 
             return JsonUtils.write(result);
         } catch (JacksonException exception) {

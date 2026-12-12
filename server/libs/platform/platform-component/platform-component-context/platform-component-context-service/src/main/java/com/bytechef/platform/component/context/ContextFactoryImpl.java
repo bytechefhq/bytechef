@@ -142,6 +142,25 @@ public class ContextFactoryImpl implements ContextFactory {
     }
 
     @Override
+    public ClusterElementContext createClusterElementContext(
+        String componentName, int componentVersion, String clusterElementName,
+        @Nullable ComponentConnection componentConnection, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment) {
+
+        return ClusterElementContextImpl
+            .builder(
+                componentName, componentVersion, clusterElementName, editorEnvironment, cacheManager, dataStorage,
+                eventPublisher, getHttpClientExecutor(editorEnvironment), getTempFileStorage(editorEnvironment))
+            .approvalTokens(approvalTokensProvider.getIfAvailable())
+            .componentConnection(componentConnection)
+            .environmentId(environmentId)
+            .logFileStorageWriter(getLogFileStorageWriter(editorEnvironment))
+            .publicUrl(publicUrl)
+            .type(type)
+            .build();
+    }
+
+    @Override
     public TriggerContext createTriggerContext(
         String componentName, int componentVersion, String triggerName, @Nullable Long jobPrincipalId,
         @Nullable String workflowUuid, @Nullable ComponentConnection componentConnection, @Nullable Long environmentId,

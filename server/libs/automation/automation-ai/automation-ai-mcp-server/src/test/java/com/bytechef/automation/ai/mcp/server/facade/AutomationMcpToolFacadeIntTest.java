@@ -720,16 +720,18 @@ class AutomationMcpToolFacadeIntTest {
         givenEnabledMcpServer();
 
         when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
-        when(clusterElementDefinitionFacade.executeTool(eq("slack"), eq(1), eq("sendMessage"), any(), isNull()))
-            .thenAnswer(invocation -> {
-                executedSkippingChecks.set(AutomationAuthorizationContext.isSkipChecks());
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
+                .thenAnswer(invocation -> {
+                    executedSkippingChecks.set(AutomationAuthorizationContext.isSkipChecks());
 
-                return Map.of("ok", true);
-            });
+                    return Map.of("ok", true);
+                });
 
         functionToolCallback.call("{}");
 
-        verify(clusterElementDefinitionFacade).executeTool(eq("slack"), eq(1), eq("sendMessage"), any(), isNull());
+        verify(clusterElementDefinitionFacade).executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION));
         assertThat(executedSkippingChecks).isFalse();
         assertThat(AutomationAuthorizationContext.isSkipChecks()).isFalse();
     }
@@ -748,7 +750,7 @@ class AutomationMcpToolFacadeIntTest {
             .hasCauseInstanceOf(ConfigurationException.class);
 
         verify(clusterElementDefinitionFacade, never())
-            .executeTool(anyString(), anyInt(), anyString(), any(), any());
+            .executeTool(anyString(), anyInt(), anyString(), any(), any(), anyLong(), any());
     }
 
     @Test
@@ -764,7 +766,7 @@ class AutomationMcpToolFacadeIntTest {
             .hasCauseInstanceOf(ConfigurationException.class);
 
         verify(clusterElementDefinitionFacade, never())
-            .executeTool(anyString(), anyInt(), anyString(), any(), any());
+            .executeTool(anyString(), anyInt(), anyString(), any(), any(), anyLong(), any());
     }
 
     // The tool name is optional, so a tool configured without one still has to reach the model under a callable
@@ -1582,7 +1584,8 @@ class AutomationMcpToolFacadeIntTest {
         ArgumentCaptor<Map<String, Object>> parametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
 
         verify(clusterElementDefinitionFacade).executeTool(
-            eq("slack"), eq(1), eq("sendMessage"), parametersArgumentCaptor.capture(), isNull());
+            eq("slack"), eq(1), eq("sendMessage"), parametersArgumentCaptor.capture(), isNull(), anyLong(),
+            eq(PlatformType.AUTOMATION));
 
         return parametersArgumentCaptor.getValue();
     }

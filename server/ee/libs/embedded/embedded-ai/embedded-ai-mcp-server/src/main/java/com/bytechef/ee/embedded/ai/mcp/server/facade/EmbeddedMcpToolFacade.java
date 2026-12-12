@@ -623,7 +623,8 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             return externalInvocationRecorder.record(
                 eventBuilder,
                 () -> clusterElementDefinitionFacade.executeTool(
-                    componentName, componentVersion, clusterElementName, mergedParameters, connectionId));
+                    componentName, componentVersion, clusterElementName, mergedParameters, connectionId,
+                    environment.ordinal(), PlatformType.EMBEDDED));
         };
     }
 

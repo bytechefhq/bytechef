@@ -31,6 +31,7 @@ import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -150,20 +151,22 @@ public class ClusterElementDefinitionFacadeImpl implements ClusterElementDefinit
 
     @Override
     public Object executeTool(
-        String componentName, String clusterElementName, Map<String, ?> inputParameters, @Nullable Long connectionId) {
+        String componentName, String clusterElementName, Map<String, ?> inputParameters, @Nullable Long connectionId,
+        long environmentId, PlatformType type) {
 
         return clusterElementDefinitionService.executeTool(
-            componentName, clusterElementName, inputParameters, getComponentConnection(connectionId), false);
+            componentName, clusterElementName, inputParameters, getComponentConnection(connectionId), environmentId,
+            type, false);
     }
 
     @Override
     public Object executeTool(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
-        @Nullable Long connectionId) {
+        @Nullable Long connectionId, long environmentId, PlatformType type) {
 
         return clusterElementDefinitionService.executeTool(
             componentName, componentVersion, clusterElementName, inputParameters, getComponentConnection(connectionId),
-            false);
+            environmentId, type, false);
     }
 
     private ClusterElementResolverFunction createClusterElementResolver(

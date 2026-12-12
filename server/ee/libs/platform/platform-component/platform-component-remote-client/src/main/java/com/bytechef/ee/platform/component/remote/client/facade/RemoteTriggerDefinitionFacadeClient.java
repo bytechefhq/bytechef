@@ -59,37 +59,41 @@ public class RemoteTriggerDefinitionFacadeClient extends AbstractWorkerClient im
     @Override
     public WebhookEnableOutput executeDynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName,
-        Map<String, ?> outputParameters, Long connectionId) {
+        Map<String, ?> outputParameters, Long connectionId, String workflowExecutionId, long environmentId) {
 
         return defaultRestClient.post(
             uriBuilder -> toUri(
                 uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-dynamic-webhook-refresh"),
-            new DynamicWebhookRefresh(componentName, componentVersion, triggerName, outputParameters, connectionId),
+            new DynamicWebhookRefresh(
+                componentName, componentVersion, triggerName, outputParameters, connectionId, workflowExecutionId,
+                environmentId),
             WebhookEnableOutput.class);
     }
 
     @Override
     public void executeListenerDisable(
         String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId) {
+        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId, long environmentId) {
 
         defaultRestClient.post(
             uriBuilder -> toUri(
                 uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-listener-disable"),
             new ListenerDisableRequest(
-                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId));
+                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId,
+                environmentId));
     }
 
     @Override
     public void executeListenerEnable(
         String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId) {
+        Map<String, ?> inputParameters, String workflowExecutionId, Long connectionId, long environmentId) {
 
         defaultRestClient.post(
             uriBuilder -> toUri(
                 uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-listener-enable"),
             new ListenerEnableRequest(
-                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId));
+                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId,
+                environmentId));
     }
 
     @Override
@@ -137,15 +141,14 @@ public class RemoteTriggerDefinitionFacadeClient extends AbstractWorkerClient im
     public void executeWebhookDisable(
         String componentName, int componentVersion, String triggerName,
         Map<String, ?> inputParameters, String workflowExecutionId,
-        Map<String, ?> outputParameters,
-        Long connectionId) {
+        Map<String, ?> outputParameters, Long connectionId, long environmentId) {
 
         defaultRestClient.post(
             uriBuilder -> toUri(
                 uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-webhook-disable"),
             new DynamicWebhookDisableRequest(
                 componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, outputParameters,
-                connectionId));
+                connectionId, environmentId));
     }
 
     @Override
@@ -177,28 +180,30 @@ public class RemoteTriggerDefinitionFacadeClient extends AbstractWorkerClient im
     @Override
     public WebhookValidateResponse executeWebhookValidate(
         String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters, WebhookRequest webhookRequest, Long connectionId) {
+        Map<String, ?> inputParameters, WebhookRequest webhookRequest, Long connectionId,
+        @Nullable Long environmentId, @Nullable PlatformType type) {
 
         return defaultRestClient.post(
             uriBuilder -> toUri(
                 uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-webhook-validate"),
             new WebhookValidateRequest(
-                componentName, componentVersion, triggerName, inputParameters, webhookRequest,
-                connectionId),
+                componentName, componentVersion, triggerName, inputParameters, webhookRequest, connectionId,
+                environmentId, type),
             WebhookValidateResponse.class);
     }
 
     @Override
     public WebhookValidateResponse executeWebhookValidateOnEnable(
         String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters, WebhookRequest webhookRequest, Long connectionId) {
+        Map<String, ?> inputParameters, WebhookRequest webhookRequest, Long connectionId,
+        @Nullable Long environmentId, @Nullable PlatformType type) {
 
         return defaultRestClient.post(
             uriBuilder -> toUri(
                 uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-webhook-validate-on-enable"),
             new WebhookValidateRequest(
-                componentName, componentVersion, triggerName, inputParameters, webhookRequest,
-                connectionId),
+                componentName, componentVersion, triggerName, inputParameters, webhookRequest, connectionId,
+                environmentId, type),
             WebhookValidateResponse.class);
     }
 
@@ -219,7 +224,7 @@ public class RemoteTriggerDefinitionFacadeClient extends AbstractWorkerClient im
 
     private record DynamicWebhookDisableRequest(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Map<String, ?> outputParameters, Long connectionIdd) {
+        String workflowExecutionId, Map<String, ?> outputParameters, Long connectionId, long environmentId) {
     }
 
     private record DynamicWebhookEnableRequest(
@@ -229,17 +234,17 @@ public class RemoteTriggerDefinitionFacadeClient extends AbstractWorkerClient im
 
     private record DynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName, Map<String, ?> outputParameters,
-        Long connectionId) {
+        Long connectionId, String workflowExecutionId, long environmentId) {
     }
 
     private record ListenerDisableRequest(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Long connectionId) {
+        String workflowExecutionId, Long connectionId, long environmentId) {
     }
 
     private record ListenerEnableRequest(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Long connectionI) {
+        String workflowExecutionId, Long connectionId, long environmentId) {
     }
 
     private record TriggerRequest(
@@ -254,6 +259,6 @@ public class RemoteTriggerDefinitionFacadeClient extends AbstractWorkerClient im
 
     private record WebhookValidateRequest(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, Long connectionId) {
+        WebhookRequest webhookRequest, Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type) {
     }
 }
