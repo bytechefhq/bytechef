@@ -70,7 +70,7 @@ function isChordApplicable(chord: string, isMac: boolean): boolean {
 }
 
 function matchesKey(event: KeyboardEvent, key: string): boolean {
-    if (IGNORE_SHIFT_KEYS.has(key) || key === '=') {
+    if (IGNORE_SHIFT_KEYS.has(key)) {
         return event.key === key || event.code === NUMPAD_CODES[key];
     }
 
