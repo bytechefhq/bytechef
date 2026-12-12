@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -43,6 +44,31 @@ public class JsonSchemaJudge extends DeterministicJudge<CompletionEvidence> {
             "Validates that agent output is valid JSON and contains all required fields from a schema");
 
         this.schema = Collections.unmodifiableMap(schema);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> toSchema(@Nullable Object schema) {
+        if (schema == null) {
+            return Map.of();
+        }
+
+        if (schema instanceof Map<?, ?> schemaMap) {
+            return (Map<String, Object>) schemaMap;
+        }
+
+        if (schema instanceof String schemaText) {
+            if (schemaText.isBlank()) {
+                return Map.of();
+            }
+
+            try {
+                return OBJECT_MAPPER.readValue(schemaText, new TypeReference<>() {});
+            } catch (JacksonException jacksonException) {
+                throw new IllegalArgumentException("'schema' is not a JSON object", jacksonException);
+            }
+        }
+
+        throw new IllegalArgumentException("'schema' must be a JSON object");
     }
 
     @Override

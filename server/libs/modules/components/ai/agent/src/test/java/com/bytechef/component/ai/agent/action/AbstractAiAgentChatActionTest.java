@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.agent.action;
 
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
+import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,6 +62,7 @@ import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.ai.util.ToolCallHolder;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -2432,6 +2434,37 @@ class AbstractAiAgentChatActionTest {
 
         assertThat(events).extracting(ClusterElementCallEvent::type)
             .containsExactly(ClusterElementCallEvent.Type.STARTED, ClusterElementCallEvent.Type.COMPLETED);
+    }
+
+    @Test
+    void testSimulatedAndRealToolCallsAreRecordedForTheTranscript() throws Exception {
+        List<ToolCallHolder.ToolCall> toolCalls;
+
+        ToolCallHolder.start();
+
+        try {
+            List<ToolCallback> toolCallbacks = buildToolCallbacks(
+                Map.of(TOOL_SIMULATIONS, Map.of("httpClient_1", Map.of(RESPONSE_PROMPT, "Return 42"))),
+                "httpClient_1", "slack_1");
+
+            findToolCallback(toolCallbacks, "httpClient_1").call("{\"id\":1}");
+            findToolCallback(toolCallbacks, "slack_1").call("{}");
+        } finally {
+            toolCalls = ToolCallHolder.getAndClear();
+
+            ClusterElementCallRecorder.getInstance()
+                .drain(TOOL_CALL_TASK_EXECUTION_ID);
+        }
+
+        assertThat(toolCalls)
+            .extracting(ToolCallHolder.ToolCall::name, ToolCallHolder.ToolCall::input)
+            .containsExactly(tuple("httpClient_1", "{\"id\":1}"), tuple("slack_1", "{}"));
+
+        ToolCallHolder.ToolCall simulatedToolCall = toolCalls.getFirst();
+        ToolCallHolder.ToolCall realToolCall = toolCalls.getLast();
+
+        assertThat(simulatedToolCall.output()).isNotEqualTo("called");
+        assertThat(realToolCall.output()).isEqualTo("called");
     }
 
     @Test

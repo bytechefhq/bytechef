@@ -90,6 +90,55 @@ class AgentJudgeFactoryTest {
     }
 
     @Test
+    void testCreateContainsTextJudgeReadsTheNegatedFlagOfAJudgeSavedWithoutMode() {
+        Judge mustContainJudge = agentJudgeFactory.createJudge(
+            "containsHello", AiAgentJudgeType.CONTAINS_TEXT, Map.of("mustNotContain", false, "text", "hello"), null,
+            () -> buildEvidence("hello world"));
+
+        Judgment mustContainJudgment = mustContainJudge.judge();
+
+        assertEquals(JudgmentStatus.PASS, mustContainJudgment.status());
+
+        Judge mustNotContainJudge = agentJudgeFactory.createJudge(
+            "noHello", AiAgentJudgeType.CONTAINS_TEXT, Map.of("mustNotContain", true, "text", "hello"), null,
+            () -> buildEvidence("hello world"));
+
+        Judgment mustNotContainJudgment = mustNotContainJudge.judge();
+
+        assertEquals(JudgmentStatus.FAIL, mustNotContainJudgment.status());
+    }
+
+    @Test
+    void testCreateRegexMatchJudgeReadsTheNegatedFlagOfAJudgeSavedWithoutMode() {
+        Judge mustMatchJudge = agentJudgeFactory.createJudge(
+            "digits", AiAgentJudgeType.REGEX_MATCH, Map.of("mustNotMatch", false, "pattern", "\\d+"), null,
+            () -> buildEvidence("order 42"));
+
+        Judgment mustMatchJudgment = mustMatchJudge.judge();
+
+        assertEquals(JudgmentStatus.PASS, mustMatchJudgment.status());
+
+        Judge mustNotMatchJudge = agentJudgeFactory.createJudge(
+            "noDigits", AiAgentJudgeType.REGEX_MATCH, Map.of("mustNotMatch", true, "pattern", "\\d+"), null,
+            () -> buildEvidence("order 42"));
+
+        Judgment mustNotMatchJudgment = mustNotMatchJudge.judge();
+
+        assertEquals(JudgmentStatus.FAIL, mustNotMatchJudgment.status());
+    }
+
+    @Test
+    void testCreateJsonSchemaJudgeFromASchemaSavedAsText() {
+        Judge judge = agentJudgeFactory.createJudge(
+            "jsonCheck", AiAgentJudgeType.JSON_SCHEMA, Map.of("schema", "{\"required\": [\"name\"]}"), null,
+            () -> buildEvidence("{\"age\": 30}"));
+
+        Judgment judgment = judge.judge();
+
+        assertEquals(JudgmentStatus.FAIL, judgment.status());
+    }
+
+    @Test
     void testCreateRegexMatchJudge() {
         Map<String, Object> configuration = Map.of("pattern", "\\d{3}-\\d{4}", "mode", "MUST_MATCH");
 
