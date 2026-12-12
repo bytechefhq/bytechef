@@ -18,6 +18,8 @@ package com.bytechef.component.whatsapp.util;
 
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.APP_SECRET;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.BUSINESS_ACCOUNT_ID;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.ID;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.MESSAGES;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.PHONE_NUMBER_ID;
 
 import com.bytechef.component.definition.Context.Http;
@@ -35,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -168,7 +171,73 @@ public class WhatsAppWebhookUtils {
             return WebhookValidateResponse.unauthorized();
         }
 
+        List<?> changeValues = getChangeValues(
+            body == null ? null : body.getContent(), connectionParameters.getRequiredString(PHONE_NUMBER_ID));
+
+        logFailedStatuses(changeValues);
+
+        if (!containsMessages(changeValues)) {
+            return WebhookValidateResponse.ignore();
+        }
+
         return WebhookValidateResponse.ok();
+    }
+
+    public static List<?> getChangeValues(@Nullable Object content, String phoneNumberId) {
+        List<Object> changeValues = new ArrayList<>();
+
+        for (Object entry : getList(content, "entry")) {
+            for (Object change : getList(entry, "changes")) {
+                Object value = change instanceof Map<?, ?> changeMap ? changeMap.get("value") : null;
+
+                if (value != null && isForPhoneNumber(value, phoneNumberId)) {
+                    changeValues.add(value);
+                }
+            }
+        }
+
+        return changeValues;
+    }
+
+    public static List<?> getList(@Nullable Object object, String key) {
+        if (object instanceof Map<?, ?> map && map.get(key) instanceof List<?> list) {
+            return list;
+        }
+
+        return List.of();
+    }
+
+    private static boolean containsMessages(List<?> changeValues) {
+        for (Object changeValue : changeValues) {
+            List<?> messages = getList(changeValue, MESSAGES);
+
+            if (!messages.isEmpty()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isForPhoneNumber(Object value, String phoneNumberId) {
+        if (value instanceof Map<?, ?> valueMap && valueMap.get("metadata") instanceof Map<?, ?> metadata) {
+            Object messagePhoneNumberId = metadata.get("phone_number_id");
+
+            return messagePhoneNumberId == null || phoneNumberId.equals(messagePhoneNumberId.toString());
+        }
+
+        return true;
+    }
+
+    private static void logFailedStatuses(List<?> changeValues) {
+        for (Object changeValue : changeValues) {
+            for (Object status : getList(changeValue, "statuses")) {
+                if (status instanceof Map<?, ?> statusMap && "failed".equals(statusMap.get("status"))) {
+                    log.warn(
+                        "WhatsApp did not deliver the message {}: {}", statusMap.get(ID), statusMap.get("errors"));
+                }
+            }
+        }
     }
 
     private static WebhookValidateResponse answerChallenge(HttpParameters parameters, String verifyToken) {

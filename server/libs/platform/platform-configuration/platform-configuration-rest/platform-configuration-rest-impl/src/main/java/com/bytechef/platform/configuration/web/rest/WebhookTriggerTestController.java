@@ -115,7 +115,7 @@ public class WebhookTriggerTestController {
                     ? webhookTriggerTestFacade.validate(workflowExecutionId, webhookRequest, environmentId)
                     : WebhookValidateResponse.ok();
 
-                if (webhookValidateResponse.status() == HttpStatus.OK.value()) {
+                if (webhookValidateResponse.status() == HttpStatus.OK.value() && !webhookValidateResponse.ignored()) {
                     workflowNodeTestOutputFacade.saveWorkflowNodeTestOutput(
                         workflowExecutionId, environmentId, webhookRequest.asValidated());
 

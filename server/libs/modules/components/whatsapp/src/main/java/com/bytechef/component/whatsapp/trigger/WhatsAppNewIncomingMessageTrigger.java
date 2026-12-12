@@ -51,16 +51,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * @author Luka Ljubić
  */
 public class WhatsAppNewIncomingMessageTrigger {
-
-    private static final Logger log = LoggerFactory.getLogger(WhatsAppNewIncomingMessageTrigger.class);
 
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("messageReceived")
         .title("Message Received")
@@ -122,20 +117,13 @@ public class WhatsAppNewIncomingMessageTrigger {
         List<Map<String, Object>> requests = new ArrayList<>();
         String senderNumber = getDigits(inputParameters.getString(SENDER_NUMBER));
 
-        for (Object entry : getList(content, "entry")) {
-            for (Object change : getList(entry, "changes")) {
-                Object value = change instanceof Map<?, ?> changeMap ? changeMap.get("value") : null;
+        List<?> changeValues = WhatsAppWebhookUtils.getChangeValues(
+            content, connectionParameters.getRequiredString(PHONE_NUMBER_ID));
 
-                if (!isForPhoneNumber(value, connectionParameters.getRequiredString(PHONE_NUMBER_ID))) {
-                    continue;
-                }
-
-                logFailedMessages(value);
-
-                for (Object message : getList(value, MESSAGES)) {
-                    if (message instanceof Map<?, ?> messageMap) {
-                        addRequest(requests, messageMap, senderNumber, connectionParameters, context);
-                    }
+        for (Object changeValue : changeValues) {
+            for (Object message : WhatsAppWebhookUtils.getList(changeValue, MESSAGES)) {
+                if (message instanceof Map<?, ?> messageMap) {
+                    addRequest(requests, messageMap, senderNumber, connectionParameters, context);
                 }
             }
         }
@@ -177,32 +165,6 @@ public class WhatsAppNewIncomingMessageTrigger {
         request.put(MESSAGE_ID, messageId == null ? "" : messageId);
 
         requests.add(request);
-    }
-
-    private static boolean isForPhoneNumber(@Nullable Object value, String phoneNumberId) {
-        if (value instanceof Map<?, ?> valueMap && valueMap.get("metadata") instanceof Map<?, ?> metadata) {
-            Object messagePhoneNumberId = metadata.get("phone_number_id");
-
-            return messagePhoneNumberId == null || phoneNumberId.equals(messagePhoneNumberId.toString());
-        }
-
-        return true;
-    }
-
-    private static void logFailedMessages(@Nullable Object value) {
-        for (Object status : getList(value, "statuses")) {
-            if (status instanceof Map<?, ?> statusMap && "failed".equals(statusMap.get("status"))) {
-                log.warn("WhatsApp did not deliver the message {}: {}", statusMap.get(ID), statusMap.get("errors"));
-            }
-        }
-    }
-
-    private static List<?> getList(@Nullable Object object, String key) {
-        if (object instanceof Map<?, ?> map && map.get(key) instanceof List<?> list) {
-            return list;
-        }
-
-        return List.of();
     }
 
     protected static WebhookEnableOutput webhookEnable(

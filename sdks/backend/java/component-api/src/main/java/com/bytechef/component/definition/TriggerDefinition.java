@@ -862,7 +862,11 @@ public interface TriggerDefinition {
     }
 
     @SuppressFBWarnings("EI")
-    record WebhookValidateResponse(Object body, Map<String, List<String>> headers, int status) {
+    record WebhookValidateResponse(Object body, Map<String, List<String>> headers, int status, boolean ignored) {
+
+        public WebhookValidateResponse(Object body, Map<String, List<String>> headers, int status) {
+            this(body, headers, status, false);
+        }
 
         public WebhookValidateResponse(int status) {
             this(null, null, status);
@@ -874,6 +878,10 @@ public interface TriggerDefinition {
 
         public static WebhookValidateResponse badRequest() {
             return new WebhookValidateResponse(HttpStatus.BAD_REQUEST.getValue());
+        }
+
+        public static WebhookValidateResponse ignore() {
+            return new WebhookValidateResponse(null, null, HttpStatus.OK.getValue(), true);
         }
 
         public static WebhookValidateResponse ok() {
