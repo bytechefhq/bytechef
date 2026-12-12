@@ -44,6 +44,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.slack.util.SlackFileUtils;
+import com.bytechef.component.slack.util.SlackWebhookUtils;
 import com.bytechef.messaging.commons.AttachmentUtils;
 import java.util.HashMap;
 import java.util.List;
@@ -77,6 +78,7 @@ public class SlackNewMessageTrigger {
                 .threadId(THREAD_ID))
         .webhookRequest(SlackNewMessageTrigger::webhookRequest)
         .webhookValidateOnEnable(SlackAnyEventTrigger::webhookValidateOnEnable)
+        .webhookValidateWithConnection(SlackWebhookUtils::validate)
         .help("", "https://docs.bytechef.io/reference/components/slack_v1#new-message");
 
     private SlackNewMessageTrigger() {

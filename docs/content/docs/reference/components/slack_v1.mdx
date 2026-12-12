@@ -27,7 +27,7 @@ Version: 1
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | clientId | Client Id | STRING |  | true |
 | clientSecret | Client Secret | STRING |  | true |
-| signingSecret | Signing Secret | STRING | The Slack app's signing secret. When set, approval request messages use in-place Approve/Discard buttons resolved directly in Slack; configure the app's Interactivity Request URL to &lt;public-url&gt;/slack/interactivity. When unset, buttons link to the hosted approval form. | false |
+| signingSecret | Signing Secret | STRING | The Slack app's signing secret. When set, approval request messages use in-place Approve/Discard buttons resolved directly in Slack; configure the app's Interactivity Request URL to &lt;public-url&gt;/slack/interactivity. When unset, buttons link to the hosted approval form. The New Message and Any Event triggers require it to verify that Slack sent the request. | false |
 
 
 
@@ -67,6 +67,10 @@ Version: 1
 
 - To pass files from a message to the agent, the app also needs the `files:read` scope. Without it, the agent gets the message without the files.
 - Slack shows that the agent is working only in assistant threads. The app needs the `assistant:write` scope for that.
+
+## Verify event requests
+
+Copy the **Signing Secret** from **Basic Information** > **App Credentials** of your Slack app into the connection's **Signing Secret**. The **New Message** and **Any Event** triggers then reject requests that Slack did not sign or that are older than five minutes. Without a Signing Secret the triggers reject every request, so set it before you enable them.
 
 
 

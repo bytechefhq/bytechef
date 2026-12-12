@@ -16003,7 +16003,7 @@
     "webhookRawBody": false,
     "webhookRequest": { },
     "webhookResponse": null,
-    "webhookValidate": null,
+    "webhookValidate": { },
     "webhookValidateOnEnable": null,
     "workflowNodeDescription": null,
     "workflowSyncExecution": false

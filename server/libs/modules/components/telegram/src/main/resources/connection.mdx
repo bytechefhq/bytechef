@@ -14,3 +14,7 @@ Helpful links:
 <div style={{ position: 'relative', height:0, width: '100%', overflow: 'hidden', zIndex: 49, boxSizing: 'border-box', paddingBottom: 'calc(50.05219207% + 32px)'}}>
     <iframe src="https://www.guidejar.com/embed/Xj4qVoAGKo5eL8kED2gw?type=1&controls=on" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0, border: 'none'}} allowFullScreen></iframe>
 </div>
+
+### Webhook secret token
+
+When the **New Message** trigger is enabled, ByteChef registers its webhook with a secret token derived from the Bot Token, and rejects requests that do not carry it. A workflow enabled before this check was added must be disabled and enabled once, so Telegram learns the secret token.

@@ -29,6 +29,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.slack.util.SlackWebhookUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -44,6 +45,7 @@ public class SlackAnyEventTrigger {
         .output()
         .webhookRequest(SlackAnyEventTrigger::webhookRequest)
         .webhookValidateOnEnable(SlackAnyEventTrigger::webhookValidateOnEnable)
+        .webhookValidateWithConnection(SlackWebhookUtils::validate)
         .help("", "https://docs.bytechef.io/reference/components/slack_v1#any-event");
 
     private SlackAnyEventTrigger() {
