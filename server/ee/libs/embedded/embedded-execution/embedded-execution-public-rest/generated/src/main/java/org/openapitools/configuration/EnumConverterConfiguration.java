@@ -10,6 +10,7 @@ import com.bytechef.ee.embedded.execution.public_.web.rest.model.ExternalInvocat
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.ExternalInvocationStatusModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.TriggerSubscriptionErrorCodeModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.TriggerSubscriptionStatusModel;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionStatusModel;
 
 import jakarta.annotation.Generated;
 
@@ -24,7 +25,7 @@ import org.springframework.core.convert.converter.Converter;
  * correct conversion if the OpenAPI specification is using an `enumPropertyNaming` other than
  * `original` or the specification has an integer enum.
  */
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-18T09:21:09.459814+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T15:39:02.294934+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Configuration(value = "org.openapitools.configuration.enumConverterConfiguration")
 public class EnumConverterConfiguration {
 
@@ -79,6 +80,15 @@ public class EnumConverterConfiguration {
             @Override
             public TriggerSubscriptionStatusModel convert(String source) {
                 return TriggerSubscriptionStatusModel.fromValue(source);
+            }
+        };
+    }
+    @Bean(name = "org.openapitools.configuration.EnumConverterConfiguration.workflowExecutionStatusConverter")
+    Converter<String, WorkflowExecutionStatusModel> workflowExecutionStatusConverter() {
+        return new Converter<String, WorkflowExecutionStatusModel>() {
+            @Override
+            public WorkflowExecutionStatusModel convert(String source) {
+                return WorkflowExecutionStatusModel.fromValue(source);
             }
         };
     }
