@@ -9,14 +9,15 @@ package com.bytechef.ee.automation.apiplatform.configuration.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-
 import com.agui.core.exception.AGUIException;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
+import com.bytechef.ee.automation.apiplatform.configuration.tool.GetApiCollectionToolCallback;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -47,32 +48,39 @@ final class ApiCollectionAgentConfigurationTest {
     private final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
         new ApiCollectionToolCallbacksFactory(mock(ApiCollectionFacade.class), mock(ProjectFacade.class));
 
+    private final GetApiCollectionToolCallback getApiCollectionToolCallback =
+        new GetApiCollectionToolCallback(mock(ApiCollectionFacade.class), mock(ProjectWorkflowFacade.class));
+
     @Test
     void testAskAgentUsesReadToolsAndBuildAgentUsesWriteTools() throws AGUIException {
         SliceSpringAIAgent askAgent = configuration.apiCollectionAskSpringAIAgent(
-            mock(ChatMemory.class), mock(ChatModel.class), apiCollectionToolCallbacksFactory,
-            securityContextRehydrator, emptyProvider());
+            mock(ChatMemory.class), mock(ChatModel.class), mock(ApiCollectionFacade.class),
+            mock(ProjectWorkflowFacade.class), apiCollectionToolCallbacksFactory, securityContextRehydrator,
+            emptyProvider());
 
         SliceSpringAIAgent buildAgent = configuration.apiCollectionBuildSpringAIAgent(
-            mock(ChatMemory.class), mock(ChatModel.class), apiCollectionToolCallbacksFactory,
-            securityContextRehydrator, emptyProvider());
+            mock(ChatMemory.class), mock(ChatModel.class), mock(ApiCollectionFacade.class),
+            mock(ProjectWorkflowFacade.class), apiCollectionToolCallbacksFactory, securityContextRehydrator,
+            emptyProvider());
 
         assertThat(askAgent.getAgentId()).isEqualTo("api_collection_ask");
         assertThat(buildAgent.getAgentId()).isEqualTo("api_collection_build");
 
         List<String> buildToolNames = toolNames(
-            configuration.buildToolCallbacks(securityContextRehydrator, apiCollectionToolCallbacksFactory));
+            configuration.buildToolCallbacks(
+                securityContextRehydrator, apiCollectionToolCallbacksFactory, getApiCollectionToolCallback));
 
         assertThat(buildToolNames).containsExactlyInAnyOrder(
-            "listApiCollections", "createApiCollection");
+            "listApiCollections", "createApiCollection", "getApiCollection");
     }
 
     @Test
     void testAskAgentToolsAreReadOnly() {
         List<String> askToolNames = toolNames(
-            configuration.askToolCallbacks(securityContextRehydrator, apiCollectionToolCallbacksFactory));
+            configuration.askToolCallbacks(
+                securityContextRehydrator, apiCollectionToolCallbacksFactory, getApiCollectionToolCallback));
 
-        assertThat(askToolNames).containsExactly("listApiCollections");
+        assertThat(askToolNames).containsExactly("listApiCollections", "getApiCollection");
     }
 
     @Test
@@ -110,13 +118,15 @@ final class ApiCollectionAgentConfigurationTest {
 
     @Test
     void testPanelToolCallbacksRehydrateTheSecurityContext() {
-        assertThat(configuration.askToolCallbacks(securityContextRehydrator, apiCollectionToolCallbacksFactory))
-            .isNotEmpty()
-            .allMatch(RehydrateContextToolCallback.class::isInstance);
+        assertThat(configuration.askToolCallbacks(
+            securityContextRehydrator, apiCollectionToolCallbacksFactory, getApiCollectionToolCallback))
+                .isNotEmpty()
+                .allMatch(RehydrateContextToolCallback.class::isInstance);
 
-        assertThat(configuration.buildToolCallbacks(securityContextRehydrator, apiCollectionToolCallbacksFactory))
-            .isNotEmpty()
-            .allMatch(RehydrateContextToolCallback.class::isInstance);
+        assertThat(configuration.buildToolCallbacks(
+            securityContextRehydrator, apiCollectionToolCallbacksFactory, getApiCollectionToolCallback))
+                .isNotEmpty()
+                .allMatch(RehydrateContextToolCallback.class::isInstance);
     }
 
     private static ApiCollectionAgentConfiguration createConfiguration() {
