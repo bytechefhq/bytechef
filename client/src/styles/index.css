@@ -21,6 +21,17 @@
     --animate-accordion-up: accordion-up var(--tw-animation-duration, var(--tw-duration, 0.2s)) var(--tw-ease, ease-out)
         var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal)
         forwards;
+    --animate-reveal-after-delay: reveal-after-delay 0s linear 400ms both;
+
+    @keyframes reveal-after-delay {
+        from {
+            visibility: hidden;
+        }
+
+        to {
+            visibility: visible;
+        }
+    }
 }
 
 @layer utilities {

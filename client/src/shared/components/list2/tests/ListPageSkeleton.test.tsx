@@ -36,6 +36,15 @@ describe('ListPageSkeleton', () => {
         expect(within(screen.getByTestId('list-page-skeleton')).getByLabelText('Loading projects')).toBeInTheDocument();
     });
 
+    it('marks the page as loading so its layout waits before showing the placeholders', () => {
+        renderSkeleton(['Tags']);
+
+        expect(screen.getByTestId('list-header-skeleton')).toHaveAttribute('data-list-loading');
+        expect(screen.getByTestId('layout-container')).toHaveClass(
+            'has-[[data-list-loading]]:animate-reveal-after-delay'
+        );
+    });
+
     it('leaves the sidebar out for a page without one', () => {
         renderSkeleton([]);
 
