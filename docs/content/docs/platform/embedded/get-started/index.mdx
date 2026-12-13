@@ -56,7 +56,7 @@ In the **Development** environment, an admin of an EE instance sees **Embedded**
 | **Per-user connection store** | Each end user has their own credentials, kept separately per environment (Development, Staging, Production). |
 | **App Events** | Define events in your product (for example `user.signed_up` or `order.placed`) and start the workflows that subscribe to them. |
 | **Permission expressions** | Limit integrations and individual workflows to a subset of connected users with a SpEL expression. |
-| **AI workflow generation** | Generate a workflow for a connected user from a natural-language prompt with `POST /api/embedded/v1/automation/workflows/generate`. Requires AI Copilot (`BYTECHEF_AI_COPILOT_ENABLED=true`). |
+| **AI workflow generation** | Generate a workflow for a connected user from a natural-language prompt with `POST /api/embedded/v1/automation/workflows/generate`. Requires AI Copilot, which is on by default, and an [AI provider](/platform/settings/ai/ai-providers). |
 | **Workflow execution history** | Every run, step by step, in the ByteChef admin UI under **Embedded** → **Workflow Executions**. Execution history is not part of the public API. |
 | **MCP Servers** | Expose components and workflows as Model Context Protocol tool servers for AI agents. See [MCP Servers](/platform/embedded/configure/mcp-servers). |
 

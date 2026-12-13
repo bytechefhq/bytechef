@@ -11,7 +11,7 @@ expected to change before release, so no image is taken while the page is still 
 
 The AI Copilot is an AI assistant built into the ByteChef editor. Use it to understand, design, build, and debug automation workflows, and to fill in individual fields, without leaving the editor.
 
-> The AI Copilot is an Enterprise Edition feature and is disabled by default. See [Enabling Copilot](#enabling-copilot).
+> The AI Copilot is an Enterprise Edition feature and is on by default. It needs an AI provider before it can answer. See [Setting up Copilot](#setting-up-copilot).
 
 There are three ways to use Copilot:
 
@@ -187,14 +187,16 @@ The documentation corpus is **instance-global**: it is the same for every worksp
 
 ---
 
-## Enabling Copilot
+## Setting up Copilot
 
-Copilot is disabled by default. Use either of the following methods to turn it on.
+Copilot is on by default, but it needs a chat model from an AI provider. Until a provider is set up for the environment, the Copilot panel shows **No AI provider set up** instead of the chat. Admins get a button to the AI Providers page; other users are asked to contact an administrator. Use either of the following methods to set up a provider.
+
+To turn Copilot off, set `BYTECHEF_AI_COPILOT_ENABLED=false`.
 
 ### From AI Providers
 
 Activate a provider on the [AI Providers](/platform/settings/ai/ai-providers) settings page and give it
-credentials. Providers are activated **per environment**, so Copilot can be enabled in Development
+credentials. Providers are activated **per environment**, so Copilot can work in Development
 and not in Production. The key is stored and rotated in ByteChef instead of in the deployment
 configuration.
 
@@ -203,13 +205,12 @@ provider catalog as the [model picker](#choosing-the-model).
 
 ### From environment variables
 
-Set the following variables to enable Copilot at startup, for example on an air-gapped installation
+Set the following variables to give Copilot a provider at startup, for example on an air-gapped installation
 or a deployment whose configuration is managed outside ByteChef.
 
 #### Anthropic (default provider)
 
 ```bash
-BYTECHEF_AI_COPILOT_ENABLED="true"
 BYTECHEF_AI_PROVIDER_ANTHROPIC_API_KEY="sk-..."
 ```
 
@@ -239,6 +240,8 @@ The embedding key only builds the index. Each search uses the same provider, wit
 The embedding key is never used for a search. When OpenAI has no key in either place, Copilot answers without the documentation in that environment. Activating a different embedding provider does not help, because a search must use the provider that built the index. With `OLLAMA`, the server that searches also needs the embedding model that built the index.
 
 When `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` is not set, documentation indexing is skipped (the server still starts) and runs on the first restart after you set it.
+
+The documentation index lives in a pgvector database set with `BYTECHEF_AI_VECTORSTORE_PGVECTOR_URL`. Without one, the server still starts and Copilot answers without the documentation.
 
 The [AI Hub](/platform/automation/build/hub) uses the same provider and keys to index and search its tool catalog, and the management MCP server uses them for its documentation search.
 

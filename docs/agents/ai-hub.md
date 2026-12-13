@@ -8,7 +8,8 @@ Modules: `server/ee/libs/ai/ai-hub/{ai-hub-api,ai-hub-service,ai-hub-rest,ai-hub
 
 ## Gate
 
-Every hub bean is `@ConditionalOnAiHub`, which is `bytechef.ai.hub.enabled` AND `bytechef.ai.copilot.enabled`. The
+Every hub bean is `@ConditionalOnAiHub`, which is `bytechef.ai.hub.enabled` AND `bytechef.ai.copilot.enabled`; both
+default to `true` in `application-bytechef.yml`. The
 one exception is the `AiHubJdbcRepositoryConfiguration` auto-configuration, which only enables the hub's Spring Data
 JDBC repositories. The
 `buildWorkflow` and `importWorkflow` delegates come from the Copilot's sub-agents, so `AiHubConfiguration`
@@ -18,6 +19,10 @@ JDBC repositories. The
 `info.ai.hub.enabled` in `application.yml` mirrors only `bytechef.ai.hub.enabled`; the client applies the same AND
 when it loads application info (`useApplicationInfoStore`), so the nav entry, the redirect and Settings stay hidden
 while the Copilot is off.
+
+The flags say nothing about AI providers. When no `aiProviderCatalog` entry is `enabled`, `AiHubHomePanel` and the
+Copilot panel show `NoAiProvidersEmptyState` instead of the composer: admins get a button to the AI Providers
+settings, other users a note to ask an administrator.
 
 ## Default page
 
