@@ -1,7 +1,8 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {render, screen, within} from '@/shared/util/test-utils';
+import {SKELETON_DELAY_MS} from '@/shared/layout/LayoutContainer';
+import {act, render, screen, within} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
 import ListPageSkeleton from '../ListPageSkeleton';
 
@@ -40,9 +41,25 @@ describe('ListPageSkeleton', () => {
         renderSkeleton(['Tags']);
 
         expect(screen.getByTestId('list-header-skeleton')).toHaveAttribute('data-list-loading');
-        expect(screen.getByTestId('layout-container')).toHaveClass(
-            'has-[[data-list-loading]]:animate-reveal-after-delay'
-        );
+        expect(screen.getByTestId('layout-container')).toHaveClass('has-[[data-list-loading]]:invisible');
+    });
+
+    it('stops hiding the placeholders once the delay has passed, so swapping them does not blink the page', () => {
+        vi.useFakeTimers();
+
+        window.history.pushState({}, '', '/skeleton-delay');
+
+        try {
+            renderSkeleton(['Tags']);
+
+            act(() => {
+                vi.advanceTimersByTime(SKELETON_DELAY_MS);
+            });
+
+            expect(screen.getByTestId('layout-container')).not.toHaveClass('has-[[data-list-loading]]:invisible');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('leaves the sidebar out for a page without one', () => {

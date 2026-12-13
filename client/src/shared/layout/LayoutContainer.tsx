@@ -5,6 +5,22 @@ import {twMerge} from 'tailwind-merge';
 
 import LeftSidebarToggleContext, {useLeftSidebarToggle} from './LeftSidebarToggleContext';
 
+export const SKELETON_DELAY_MS = 400;
+
+const skeletonDelay = {deadline: 0, location: ''};
+
+const startSkeletonDelay = () => {
+    const now = performance.now();
+    const location = window.location.pathname + window.location.search;
+
+    if (location !== skeletonDelay.location) {
+        skeletonDelay.deadline = now + SKELETON_DELAY_MS;
+        skeletonDelay.location = location;
+    }
+
+    return Math.max(0, skeletonDelay.deadline - now);
+};
+
 interface SidebarContentLayoutProps {
     className?: string;
     footer?: ReactNode;
@@ -87,6 +103,8 @@ const LayoutContainer = ({
     const [leftAsideMounted, setLeftAsideMounted] = useState(asideVisible);
     const [leftAsideSlidIn, setLeftAsideSlidIn] = useState(asideVisible);
     const [leftSidebarTransitionEnabled, setLeftSidebarTransitionEnabled] = useState(!leftSidebarHidden);
+    const [skeletonDelayRemaining] = useState(startSkeletonDelay);
+    const [skeletonDelayPassed, setSkeletonDelayPassed] = useState(skeletonDelayRemaining === 0);
 
     const ownLeftSidebarToggle = useMemo(
         () => ({
@@ -144,6 +162,12 @@ const LayoutContainer = ({
         return () => cancelAnimationFrame(frameId);
     }, [asideVisible, leftSidebarAnimate, leftSidebarTransitionEnabled]);
 
+    useEffect(() => {
+        const timerId = setTimeout(() => setSkeletonDelayPassed(true), skeletonDelayRemaining);
+
+        return () => clearTimeout(timerId);
+    }, [skeletonDelayRemaining]);
+
     // A page hides its sidebar until it has loaded, so revealing it must not slide the content over. Enable the
     // padding transition only a frame after the sidebar first shows, once its padding has painted without one.
     useEffect(() => {
@@ -170,7 +194,8 @@ const LayoutContainer = ({
         <LeftSidebarToggleContext.Provider value={leftSidebarToggle}>
             <div
                 className={twMerge(
-                    'size-full overflow-auto has-[[data-list-loading]]:animate-reveal-after-delay',
+                    'size-full overflow-auto',
+                    !skeletonDelayPassed && 'has-[[data-list-loading]]:invisible',
                     className
                 )}
                 data-testid="layout-container"
