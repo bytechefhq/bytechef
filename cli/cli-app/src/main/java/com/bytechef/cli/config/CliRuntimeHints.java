@@ -20,12 +20,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
+import org.springframework.aot.hint.ResourceHints;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.type.AnnotationMetadata;
 import org.springframework.util.ClassUtils;
 
 /**
@@ -41,6 +43,8 @@ public class CliRuntimeHints implements RuntimeHintsRegistrar {
         "com.bytechef.cli.client.embeddedconfiguration.model",
         "com.bytechef.cli.client.embeddedexecution.model",
         "com.bytechef.cli.client.platformcustomcomponent.model");
+
+    static final String SKELETON_RESOURCES = "skeleton/**";
 
     private static final String COMMAND_PACKAGE = "com.bytechef.cli.command";
 
@@ -63,6 +67,10 @@ public class CliRuntimeHints implements RuntimeHintsRegistrar {
             .toArray(Class<?>[]::new);
 
         bindingReflectionHintsRegistrar.registerReflectionHints(hints.reflection(), commandRecords);
+
+        ResourceHints resourceHints = hints.resources();
+
+        resourceHints.registerPattern(SKELETON_RESOURCES);
     }
 
     private static Class<?>[] findClasses(
@@ -95,8 +103,9 @@ public class CliRuntimeHints implements RuntimeHintsRegistrar {
 
         @Override
         protected boolean isCandidateComponent(AnnotatedBeanDefinition beanDefinition) {
-            return beanDefinition.getMetadata()
-                .isIndependent();
+            AnnotationMetadata metadata = beanDefinition.getMetadata();
+
+            return metadata.isIndependent();
         }
     }
 }

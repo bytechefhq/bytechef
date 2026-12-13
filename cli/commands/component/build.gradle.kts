@@ -36,5 +36,8 @@ dependencies {
     implementation("org.springframework.shell:spring-shell-core:${rootProject.libs.versions.spring.shell.get()}")
 
     testImplementation(project(":cli:cli-app"))
+    testImplementation(project(":sdks:backend:java:component-api"))
+    testImplementation(rootProject.libs.com.google.auto.service.auto.service)
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.junit.jupiter:junit-jupiter-params")
 }

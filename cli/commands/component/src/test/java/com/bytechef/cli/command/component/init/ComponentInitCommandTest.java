@@ -158,8 +158,8 @@ class ComponentInitCommandTest {
 
         assertEquals(1, exitCode);
         assertTrue(
-            errorOutput.contains("'component init' is not available in the native build"),
-            "The refusal should name the command: " + errorOutput);
+            errorOutput.contains("from an OpenAPI specification is not available in the native build"),
+            "The refusal should name the OpenAPI generation: " + errorOutput);
         assertTrue(
             errorOutput.contains("./gradlew :cli:cli-app:installDist"), "The refusal should name the JVM build");
     }
