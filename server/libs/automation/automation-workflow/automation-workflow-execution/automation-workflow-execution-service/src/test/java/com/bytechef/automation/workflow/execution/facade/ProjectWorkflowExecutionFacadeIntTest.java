@@ -60,9 +60,12 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerContributor;
+import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -84,6 +87,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToTypedValueConverter;
 import com.bytechef.commons.data.jdbc.converter.TypedValueToStringConverter;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
@@ -191,10 +195,13 @@ class ProjectWorkflowExecutionFacadeIntTest {
     private ContextService contextService;
 
     @Autowired
-    private OwnedProjectDeploymentIds embeddedProjectDeploymentIds;
+    private OwnedIds embeddedProjectDeploymentIds;
 
     @Autowired
-    private OwnedProjectDeploymentIds mcpProjectDeploymentIds;
+    private OwnedIds embeddedAutomationProjectIds;
+
+    @Autowired
+    private OwnedIds mcpProjectDeploymentIds;
 
     @Autowired
     private ProjectWorkflowExecutionFacade facade;
@@ -264,6 +271,7 @@ class ProjectWorkflowExecutionFacadeIntTest {
 
     @AfterEach
     void afterEach() {
+        embeddedAutomationProjectIds.clear();
         embeddedProjectDeploymentIds.clear();
         mcpProjectDeploymentIds.clear();
     }
@@ -1093,6 +1101,22 @@ class ProjectWorkflowExecutionFacadeIntTest {
         }
 
         @Test
+        void testTheWorkspaceListLeavesOutTriggerExecutionsWithoutAJob() {
+            Job job = saveDeployedJob(workflowId, Job.Status.COMPLETED);
+
+            saveFailedTriggerExecution(getId(projectDeployment), workflowUuid.toString(), "trigger_1");
+
+            Page<WorkflowExecutionDTO> page = facade.getWorkspaceWorkflowExecutions(
+                getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, null,
+                getId(projectDeployment), workflowId, 0);
+
+            assertThat(page.getContent())
+                .extracting(WorkflowExecutionDTO::id)
+                .containsExactly(job.getId());
+            assertThat(page.getTotalElements()).isEqualTo(1);
+        }
+
+        @Test
         void testTheDetailOfATriggerExecutionWhoseWorkflowIsGoneIsNotFound() {
             TriggerExecution triggerExecution = saveFailedTriggerExecution(
                 getId(projectDeployment), UUID.randomUUID()
@@ -1151,6 +1175,215 @@ class ProjectWorkflowExecutionFacadeIntTest {
         }
     }
 
+    @Nested
+    class WorkspaceScopedIntTest {
+
+        private Job job;
+        private Job otherEnvironmentJob;
+        private Job otherWorkspaceJob;
+        private Project otherWorkspaceProject;
+        private ProjectDeployment otherWorkspaceProjectDeployment;
+        private String otherWorkspaceWorkflowId;
+        private Project project;
+        private ProjectDeployment productionProjectDeployment;
+        private ProjectDeployment projectDeployment;
+        private String workflowId;
+
+        @BeforeEach
+        void beforeEach() {
+            project = createProject(workspace);
+            workflowId = createWorkflowId(project);
+            projectDeployment = createProjectDeployment(project, "development");
+            productionProjectDeployment = createProjectDeployment(project, "production", Environment.PRODUCTION);
+
+            Workspace otherWorkspace = workspaceRepository.save(new Workspace("other-execution-workspace"));
+
+            otherWorkspaceProject = createProject(otherWorkspace);
+            otherWorkspaceWorkflowId = createWorkflowId(otherWorkspaceProject);
+            otherWorkspaceProjectDeployment = createProjectDeployment(otherWorkspaceProject, "other-workspace");
+
+            job = saveDeployedJob(workflowId, projectDeployment);
+            otherEnvironmentJob = saveDeployedJob(workflowId, productionProjectDeployment);
+            otherWorkspaceJob = saveDeployedJob(otherWorkspaceWorkflowId, otherWorkspaceProjectDeployment);
+
+            ProjectWorkflowDTO projectWorkflowDTO = mock(ProjectWorkflowDTO.class);
+
+            when(projectWorkflowDTO.getId()).thenReturn(workflowId);
+            when(projectFacade.getWorkspaceProjectWorkflows(getId(workspace))).thenReturn(List.of(projectWorkflowDTO));
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionReturnsAnExecutionOfTheWorkspaceAndEnvironment() {
+            WorkflowExecutionDTO workflowExecutionDTO = facade.getWorkspaceWorkflowExecution(
+                getId(workspace), Environment.DEVELOPMENT.ordinal(), getId(job));
+
+            assertThat(workflowExecutionDTO.id()).isEqualTo(job.getId());
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionHidesAsNotFoundAnExecutionOfAnotherWorkspace() {
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecution(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), getId(otherWorkspaceJob)))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionHidesAsNotFoundAnExecutionOfAnotherEnvironment() {
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecution(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), getId(otherEnvironmentJob)))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionHidesAsNotFoundAnExecutionOfAnOwnedDeployment() {
+            ProjectDeployment mcpProjectDeployment = createProjectDeployment(project, "mcp-server");
+
+            mcpProjectDeploymentIds.add(getId(mcpProjectDeployment));
+
+            Job mcpJob = saveDeployedJob(workflowId, mcpProjectDeployment);
+
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecution(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), getId(mcpJob)))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsHidesAsNotFoundAnOwnedDeployment() {
+            ProjectDeployment embeddedProjectDeployment = createProjectDeployment(project, "connected-user");
+
+            embeddedProjectDeploymentIds.add(getId(embeddedProjectDeployment));
+
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecutions(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, null,
+                    getId(embeddedProjectDeployment), null, 0))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionHidesAsNotFoundAnExecutionOfAnOwnedProject() {
+            embeddedAutomationProjectIds.add(getId(project));
+
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecution(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), getId(job)))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsHidesAsNotFoundADeploymentOfAnOwnedProject() {
+            embeddedAutomationProjectIds.add(getId(project));
+
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecutions(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, null,
+                    getId(projectDeployment), null, 0))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsHidesAsNotFoundAnOwnedProject() {
+            embeddedAutomationProjectIds.add(getId(project));
+
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecutions(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, getId(project), null,
+                    null, 0))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionHidesAsNotFoundAnExecutionWithoutADeployment() {
+            Job testRunJob = saveJob(workflowId, null);
+
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecution(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), getId(testRunJob)))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionHidesAsNotFoundAnUnknownExecution() {
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecution(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), Long.MAX_VALUE))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsListsOnlyExecutionsOfTheWorkspaceAndEnvironment() {
+            Page<WorkflowExecutionDTO> page = facade.getWorkspaceWorkflowExecutions(
+                getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, null, null, null, 0);
+
+            assertThat(page.getContent())
+                .extracting(WorkflowExecutionDTO::id)
+                .containsExactly(job.getId());
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsFilteredByAProjectOfTheWorkspace() {
+            Page<WorkflowExecutionDTO> page = facade.getWorkspaceWorkflowExecutions(
+                getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, getId(project), null, null,
+                0);
+
+            assertThat(page.getContent())
+                .extracting(WorkflowExecutionDTO::id)
+                .containsExactly(job.getId());
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsHidesAsNotFoundAProjectOfAnotherWorkspace() {
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecutions(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null,
+                    getId(otherWorkspaceProject), null, null, 0))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsHidesAsNotFoundADeploymentOfAnotherWorkspace() {
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecutions(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, null,
+                    getId(otherWorkspaceProjectDeployment), null, 0))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsHidesAsNotFoundADeploymentOfAnotherEnvironment() {
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecutions(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, null,
+                    getId(productionProjectDeployment), null, 0))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        void testGetWorkspaceWorkflowExecutionsHidesAsNotFoundAWorkflowOfAnotherWorkspace() {
+            assertThatThrownBy(
+                () -> facade.getWorkspaceWorkflowExecutions(
+                    getId(workspace), Environment.DEVELOPMENT.ordinal(), null, null, null, null, null,
+                    otherWorkspaceWorkflowId, 0))
+                        .isInstanceOf(NotFoundException.class);
+        }
+
+        private Job saveDeployedJob(String jobWorkflowId, ProjectDeployment jobProjectDeployment) {
+            Job deployedJob = new Job();
+
+            deployedJob.setStatus(Job.Status.COMPLETED);
+            deployedJob.setWorkflowId(jobWorkflowId);
+
+            deployedJob = jobRepository.save(deployedJob);
+
+            principalJobService.create(getId(deployedJob), getId(jobProjectDeployment), PlatformType.AUTOMATION);
+
+            return deployedJob;
+        }
+    }
+
     private Project createProject(Workspace projectWorkspace) {
         Project project = Project.builder()
             .name("project-" + UUID.randomUUID())
@@ -1162,6 +1395,17 @@ class ProjectWorkflowExecutionFacadeIntTest {
 
     private ProjectDeployment createProjectDeployment(Project project, String name) {
         return createProjectDeployment(project, name, 1);
+    }
+
+    private ProjectDeployment createProjectDeployment(Project project, String name, Environment environment) {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setEnvironment(environment);
+        projectDeployment.setName(name);
+        projectDeployment.setProjectId(project.getId());
+        projectDeployment.setProjectVersion(1);
+
+        return projectDeploymentService.create(projectDeployment);
     }
 
     private ProjectDeployment createProjectDeployment(Project project, String name, int projectVersion) {
@@ -1283,24 +1527,24 @@ class ProjectWorkflowExecutionFacadeIntTest {
         return taskExecutionRepository.save(taskExecution);
     }
 
-    static class OwnedProjectDeploymentIds {
+    static class OwnedIds {
 
-        private final Set<Long> projectDeploymentIds = ConcurrentHashMap.newKeySet();
+        private final Set<Long> ids = ConcurrentHashMap.newKeySet();
 
-        void add(long projectDeploymentId) {
-            projectDeploymentIds.add(projectDeploymentId);
+        void add(long id) {
+            ids.add(id);
         }
 
         void clear() {
-            projectDeploymentIds.clear();
+            ids.clear();
         }
 
         String getConditionTemplate() {
-            if (projectDeploymentIds.isEmpty()) {
+            if (ids.isEmpty()) {
                 return "%1$s = 0";
             }
 
-            return "%1$s IN (" + projectDeploymentIds.stream()
+            return "%1$s IN (" + ids.stream()
                 .map(String::valueOf)
                 .collect(Collectors.joining(", ")) + ")";
         }
@@ -1321,26 +1565,37 @@ class ProjectWorkflowExecutionFacadeIntTest {
     static class ProjectWorkflowExecutionFacadeIntTestConfiguration {
 
         @Bean
-        OwnedProjectDeploymentIds embeddedProjectDeploymentIds() {
-            return new OwnedProjectDeploymentIds();
+        OwnedIds embeddedProjectDeploymentIds() {
+            return new OwnedIds();
         }
 
         @Bean
         ProjectDeploymentOwnerContributor embeddedProjectDeploymentOwnerContributor(
-            OwnedProjectDeploymentIds embeddedProjectDeploymentIds) {
+            OwnedIds embeddedProjectDeploymentIds) {
 
             return ProjectDeploymentOwnerContributor.of(
                 ProjectDeploymentOwner.EMBEDDED, embeddedProjectDeploymentIds::getConditionTemplate);
         }
 
         @Bean
-        OwnedProjectDeploymentIds mcpProjectDeploymentIds() {
-            return new OwnedProjectDeploymentIds();
+        OwnedIds embeddedAutomationProjectIds() {
+            return new OwnedIds();
+        }
+
+        @Bean
+        ProjectOwnerContributor embeddedAutomationProjectOwnerContributor(OwnedIds embeddedAutomationProjectIds) {
+            return ProjectOwnerContributor.of(
+                ProjectOwner.EMBEDDED_AUTOMATION_PROJECT, embeddedAutomationProjectIds::getConditionTemplate);
+        }
+
+        @Bean
+        OwnedIds mcpProjectDeploymentIds() {
+            return new OwnedIds();
         }
 
         @Bean
         ProjectDeploymentOwnerContributor mcpProjectDeploymentOwnerContributor(
-            OwnedProjectDeploymentIds mcpProjectDeploymentIds) {
+            OwnedIds mcpProjectDeploymentIds) {
 
             return ProjectDeploymentOwnerContributor.of(
                 ProjectDeploymentOwner.MCP_SERVER, mcpProjectDeploymentIds::getConditionTemplate);

@@ -36,6 +36,7 @@ import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerReference;
+import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.automation.configuration.service.ConnectedUserWorkflowCopyResolver;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -44,8 +45,10 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionSource;
+import com.bytechef.automation.workflow.execution.exception.ProjectWorkflowExecutionErrorType;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -74,6 +77,7 @@ import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefi
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -93,6 +97,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -355,6 +360,138 @@ public class ProjectWorkflowExecutionFacadeImpl implements ProjectWorkflowExecut
             true, environmentId, WorkflowExecutionSource.PROJECT_DEPLOYMENT, jobStatus, null, null, connectedUserId,
             null, null,
             workspaceId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public WorkflowExecutionDTO getWorkspaceWorkflowExecution(long workspaceId, long environmentId, long id) {
+        Job job = jobService.fetchJob(id)
+            .orElseThrow(() -> workflowExecutionNotFound(id));
+
+        ProjectDeployment projectDeployment = principalJobService
+            .fetchJobPrincipalId(getRootJobId(job), PlatformType.AUTOMATION)
+            .flatMap(projectDeploymentService::fetchProjectDeployment)
+            .orElseThrow(() -> workflowExecutionNotFound(id));
+
+        if (!isWorkspaceProjectDeployment(projectDeployment, workspaceId, environmentId)) {
+            throw workflowExecutionNotFound(id);
+        }
+
+        WorkflowExecutionDTO workflowExecutionDTO = getWorkflowExecution(id, false);
+
+        Project project = workflowExecutionDTO.project();
+
+        if (project == null || !Objects.equals(project.getWorkspaceId(), workspaceId)) {
+            throw workflowExecutionNotFound(id);
+        }
+
+        return workflowExecutionDTO;
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public Page<WorkflowExecutionDTO> getWorkspaceWorkflowExecutions(
+        long workspaceId, long environmentId, @Nullable Status jobStatus, @Nullable Instant jobStartDate,
+        @Nullable Instant jobEndDate, @Nullable Long projectId, @Nullable Long projectDeploymentId,
+        @Nullable String workflowId, int pageNumber) {
+
+        if (projectId != null && !isWorkspaceProject(projectId, workspaceId)) {
+            throw new NotFoundException(
+                "Project id=%s is not in this workspace".formatted(projectId),
+                ProjectWorkflowExecutionErrorType.LIST_WORKFLOW_EXECUTIONS);
+        }
+
+        if (projectDeploymentId != null) {
+            Optional<ProjectDeployment> projectDeploymentOptional = projectDeploymentService.fetchProjectDeployment(
+                projectDeploymentId);
+
+            boolean workspaceProjectDeployment = projectDeploymentOptional
+                .map(projectDeployment -> isWorkspaceProjectDeployment(projectDeployment, workspaceId, environmentId))
+                .orElse(false);
+
+            if (!workspaceProjectDeployment) {
+                throw new NotFoundException(
+                    "Project deployment id=%s is not in this workspace and environment".formatted(projectDeploymentId),
+                    ProjectWorkflowExecutionErrorType.LIST_WORKFLOW_EXECUTIONS);
+            }
+        }
+
+        if (workflowId != null) {
+            Optional<ProjectWorkflow> projectWorkflowOptional = CollectionUtils.findFirst(
+                projectWorkflowService.getWorkflowProjectWorkflows(List.of(workflowId)),
+                curProjectWorkflow -> Objects.equals(curProjectWorkflow.getWorkflowId(), workflowId));
+
+            boolean workspaceWorkflow = projectWorkflowOptional
+                .map(projectWorkflow -> isWorkspaceProject(projectWorkflow.getProjectId(), workspaceId))
+                .orElse(false);
+
+            if (!workspaceWorkflow) {
+                throw new NotFoundException(
+                    "Workflow id=%s is not in this workspace".formatted(workflowId),
+                    ProjectWorkflowExecutionErrorType.LIST_WORKFLOW_EXECUTIONS);
+            }
+        }
+
+        WorkflowExecutionScopeDTO workflowExecutionScopeDTO = getWorkflowExecutionScope(
+            false, environmentId, WorkflowExecutionSource.PROJECT_DEPLOYMENT, jobStatus, projectId,
+            projectDeploymentId, null, workflowId, null, workspaceId);
+
+        if (workflowExecutionScopeDTO == null) {
+            return Page.empty();
+        }
+
+        Page<WorkflowExecutionRowDTO> rowsPage = workflowExecutionRowService.getWorkflowExecutionRows(
+            jobStatus, jobStartDate, jobEndDate, workflowExecutionScopeDTO.principalIds(), PlatformType.AUTOMATION,
+            workflowExecutionScopeDTO.workflowIds(), true, List.of(), pageNumber);
+
+        List<WorkflowExecutionDTO> workflowExecutionDTOs = toWorkflowExecutionDTOs(rowsPage.getContent(), projectId);
+
+        return new PageImpl<>(workflowExecutionDTOs, rowsPage.getPageable(), rowsPage.getTotalElements());
+    }
+
+    private boolean isWorkspaceProjectDeployment(
+        ProjectDeployment projectDeployment, long workspaceId, long environmentId) {
+
+        Environment environment = projectDeployment.getEnvironment();
+
+        if (environment == null || environment.ordinal() != environmentId) {
+            return false;
+        }
+
+        if (!isWorkspaceProject(Validate.notNull(projectDeployment.getProjectId(), "projectId"), workspaceId)) {
+            return false;
+        }
+
+        Map<Long, ProjectDeploymentOwnerReference> projectDeploymentOwnerReferences =
+            projectOwnershipService.getProjectDeploymentOwnerReferences(
+                List.of(Validate.notNull(projectDeployment.getId(), "id")));
+
+        return projectDeploymentOwnerReferences.isEmpty();
+    }
+
+    private boolean isWorkspaceProject(long projectId, long workspaceId) {
+        Optional<Project> projectOptional = projectService.fetchProject(projectId);
+
+        boolean workspaceProject = projectOptional
+            .map(project -> Objects.equals(project.getWorkspaceId(), workspaceId))
+            .orElse(false);
+
+        if (!workspaceProject) {
+            return false;
+        }
+
+        Set<Long> ownedProjectIds = projectOwnershipService.getOwnedProjectIds(
+            List.of(projectId), EnumSet.allOf(ProjectOwner.class));
+
+        return !ownedProjectIds.contains(projectId);
+    }
+
+    private static NotFoundException workflowExecutionNotFound(long id) {
+        return new NotFoundException(
+            "Workflow execution id=%s is not in this workspace and environment".formatted(id),
+            ProjectWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION);
     }
 
     private @Nullable WorkflowExecutionScopeDTO getWorkflowExecutionScope(
