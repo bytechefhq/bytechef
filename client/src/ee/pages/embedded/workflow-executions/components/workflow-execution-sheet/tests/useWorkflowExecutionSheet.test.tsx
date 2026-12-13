@@ -122,6 +122,18 @@ describe('embedded useWorkflowExecutionSheet', () => {
             expect(state.messages).toEqual([{content: 'editor conversation', role: 'user'}]);
         });
 
+        it('restores the saved conversation when the page is left with the copilot open', () => {
+            const {unmount} = openCopilot();
+
+            unmount();
+
+            const state = useCopilotStore.getState();
+
+            expect(state.conversationStack).toHaveLength(0);
+            expect(state.context).toEqual(originalContext);
+            expect(state.messages).toEqual([{content: 'editor conversation', role: 'user'}]);
+        });
+
         it('restores the saved conversation and closes the copilot when the sheet closes', () => {
             const {result} = openCopilot();
 

@@ -1,7 +1,7 @@
 import {useGetIntegrationWorkflowExecutionQuery} from '@/ee/shared/queries/embedded/workflowExecutions.queries';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {useCallback, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 import useWorkflowExecutionSheetStore from '../../../stores/useWorkflowExecutionSheetStore';
@@ -81,6 +81,15 @@ const useWorkflowExecutionSheet = () => {
 
         setWorkflowExecutionSheetOpen(!workflowExecutionSheetOpen);
     }, [handleCopilotClose, workflowExecutionSheetOpen, setWorkflowExecutionSheetOpen]);
+
+    useEffect(
+        () => () => {
+            useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
+
+            conversationTokenRef.current = null;
+        },
+        []
+    );
 
     return {
         copilotEnabled,
