@@ -6,12 +6,14 @@ import McpServerDialog from '@/ee/pages/embedded/mcp-servers/components/McpServe
 import TagList from '@/shared/components/TagList';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerToolCounts from '@/shared/components/mcp-server/McpServerToolCounts';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {McpServer, Tag} from '@/shared/middleware/graphql';
 import {twMerge} from 'tailwind-merge';
 
 import useMcpServerListItem from './hooks/useMcpServerListItem';
 
 interface McpServerListItemProps {
+    arrived?: boolean;
     mcpServer: McpServer;
     onSelect: () => void;
     selected: boolean;
@@ -19,7 +21,14 @@ interface McpServerListItemProps {
     workflowToolCount: number;
 }
 
-const McpServerListItem = ({mcpServer, onSelect, selected, tags, workflowToolCount}: McpServerListItemProps) => {
+const McpServerListItem = ({
+    arrived = false,
+    mcpServer,
+    onSelect,
+    selected,
+    tags,
+    workflowToolCount,
+}: McpServerListItemProps) => {
     const {
         handleDeleteClick,
         handleMcpServerListItemClick,
@@ -40,8 +49,10 @@ const McpServerListItem = ({mcpServer, onSelect, selected, tags, workflowToolCou
                 aria-current={selected ? 'true' : undefined}
                 className={twMerge(
                     'mb-2 flex w-full cursor-pointer items-center justify-between rounded border border-border/50 px-3 hover:bg-surface-neutral-primary-hover',
-                    selected && 'bg-surface-neutral-primary-hover'
+                    selected && 'bg-surface-neutral-primary-hover',
+                    arrived && LIST_ROW_ARRIVED_CLASS_NAME
                 )}
+                data-list-arrival={arrived || undefined}
                 onClick={(event) => handleMcpServerListItemClick(event)}
                 role="presentation"
             >

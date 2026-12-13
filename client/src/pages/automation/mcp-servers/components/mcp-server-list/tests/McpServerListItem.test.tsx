@@ -1,3 +1,4 @@
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {McpServer} from '@/shared/middleware/graphql';
 import {render, screen} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -204,5 +205,23 @@ describe('McpServerListItem', () => {
         render(<McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected />);
 
         expect(screen.getAllByRole('presentation')[0]).toHaveAttribute('aria-current', 'true');
+    });
+
+    it('marks and highlights the row the Command Bar arrived at', () => {
+        const {container} = render(
+            <McpServerListItem arrived mcpServer={mcpServer} onSelect={vi.fn()} selected={false} />
+        );
+
+        const row = container.querySelector('[data-list-arrival]');
+
+        expect(row).not.toBeNull();
+        expect(row).toHaveClass(LIST_ROW_ARRIVED_CLASS_NAME);
+    });
+
+    it('leaves a row the Command Bar did not arrive at unmarked', () => {
+        const {container} = render(<McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected={false} />);
+
+        expect(container.querySelector('[data-list-arrival]')).toBeNull();
+        expect(container.querySelector('[role="presentation"]')).not.toHaveClass(LIST_ROW_ARRIVED_CLASS_NAME);
     });
 });

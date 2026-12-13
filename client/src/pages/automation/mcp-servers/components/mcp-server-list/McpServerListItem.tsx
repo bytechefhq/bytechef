@@ -7,6 +7,7 @@ import McpServerDialog from '@/pages/automation/mcp-servers/components/McpServer
 import TagList from '@/shared/components/TagList';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerToolCounts from '@/shared/components/mcp-server/McpServerToolCounts';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {twMerge} from 'tailwind-merge';
@@ -15,6 +16,7 @@ import {McpProjectWorkflowItemType} from '../mcp-project-workflow-list/hooks/use
 import useMcpServerListItem from './hooks/useMcpServerListItem';
 
 interface McpServerListItemProps {
+    arrived?: boolean;
     mcpServer: McpServer;
     mcpProjectWorkflows?: McpProjectWorkflowItemType[];
     onSelect: () => void;
@@ -22,7 +24,14 @@ interface McpServerListItemProps {
     tags?: Tag[];
 }
 
-const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, tags}: McpServerListItemProps) => {
+const McpServerListItem = ({
+    arrived = false,
+    mcpProjectWorkflows,
+    mcpServer,
+    onSelect,
+    selected,
+    tags,
+}: McpServerListItemProps) => {
     const {
         handleDeleteClick,
         handleMcpServerListItemClick,
@@ -47,8 +56,10 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, 
                 aria-current={selected ? 'true' : undefined}
                 className={twMerge(
                     'mb-2 flex w-full cursor-pointer items-center justify-between rounded border border-border/50 px-3 hover:bg-surface-neutral-primary-hover',
-                    selected && 'bg-surface-neutral-primary-hover'
+                    selected && 'bg-surface-neutral-primary-hover',
+                    arrived && LIST_ROW_ARRIVED_CLASS_NAME
                 )}
+                data-list-arrival={arrived || undefined}
                 onClick={(event) => handleMcpServerListItemClick(event)}
                 role="presentation"
             >

@@ -4,24 +4,32 @@ import useA2aServerListItemActions from '@/pages/automation/a2a-servers/componen
 import ServerRow from '@/pages/automation/servers2/components/ServerRow';
 import TagList from '@/shared/components/TagList';
 import {A2aServer, Tag} from '@/shared/middleware/graphql';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 interface A2aServerRow2Props {
     a2aServer: A2aServer;
+    arrived?: boolean;
     needsAttention: boolean;
     skillCount?: number;
     tags?: Tag[];
 }
 
-const A2aServerRow2 = ({a2aServer, needsAttention, skillCount, tags}: A2aServerRow2Props) => {
+const A2aServerRow2 = ({a2aServer, arrived = false, needsAttention, skillCount, tags}: A2aServerRow2Props) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const {a2aServerTagIds, dialogs, handleEnabledChange, isEnablePending, menu, updateA2aServerTagsMutation} =
         useA2aServerListItemActions(a2aServer, '/automation/a2a-servers2');
 
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
+
     return (
         <>
             <ServerRow
+                arrived={arrived}
                 description={a2aServer.description}
                 enablePending={isEnablePending}
                 enabled={a2aServer.enabled}

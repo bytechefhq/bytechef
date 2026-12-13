@@ -3,8 +3,9 @@ import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
 import TagList from '@/shared/components/TagList';
 import useMcpServerListItemClick from '@/shared/components/mcp-server/hooks/useMcpServerListItemClick';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {A2aServer, Tag} from '@/shared/middleware/graphql';
-import {useCallback, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 import A2aServerSheet from './A2aServerSheet';
@@ -13,10 +14,11 @@ import useA2aServerListItemActions from './hooks/useA2aServerListItemActions';
 
 interface A2aServerListItemProps {
     a2aServer: A2aServer;
+    arrived?: boolean;
     tags?: Tag[];
 }
 
-const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
+const A2aServerListItem = ({a2aServer, arrived = false, tags}: A2aServerListItemProps) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const handleSheetOpen = useCallback(() => setSheetOpen(true), []);
@@ -30,14 +32,22 @@ const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
 
     const workflowCount = a2aProjects.reduce((total, a2aProject) => total + (a2aProject.workflowIds?.length || 0), 0);
 
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
+
     return (
         <>
             <div
                 aria-current={sheetOpen ? 'true' : undefined}
                 className={twMerge(
                     'mb-2 flex w-full cursor-pointer items-center justify-between rounded border border-border/50 px-3 hover:bg-surface-neutral-primary-hover',
-                    sheetOpen && 'bg-surface-neutral-primary-hover'
+                    sheetOpen && 'bg-surface-neutral-primary-hover',
+                    arrived && LIST_ROW_ARRIVED_CLASS_NAME
                 )}
+                data-list-arrival={arrived || undefined}
                 onClick={handleMcpServerListItemClick}
                 role="presentation"
             >

@@ -9,22 +9,24 @@ import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPa
 import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
 import {McpServer, Tag, useMcpProjectsByServerIdQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 
 import {McpProjectWorkflowItemType} from '../mcp-project-workflow-list/hooks/useMcpProjectList';
 import McpServerToolsContent from './McpServerToolsContent';
 import useMcpServerList from './hooks/useMcpServerList';
 
 interface McpServerListProps {
+    arrivedMcpServerId?: string;
     mcpServers: McpServer[];
     tags?: Tag[];
 }
 
 interface McpServerListEntryProps extends Omit<McpServerTabsProps, 'workflowToolCount'> {
+    arrived: boolean;
     tags?: Tag[];
 }
 
-const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryProps) => {
+const McpServerListEntry = ({arrived, tags, ...mcpServerTabsProps}: McpServerListEntryProps) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const {mcpServer} = mcpServerTabsProps;
@@ -39,9 +41,16 @@ const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryPro
         .flatMap((project) => project?.mcpProjectWorkflows || [])
         .filter((workflow): workflow is NonNullable<typeof workflow> => workflow !== null);
 
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
+
     return (
         <>
             <McpServerListItem
+                arrived={arrived}
                 mcpProjectWorkflows={mcpProjectWorkflows}
                 mcpServer={mcpServer}
                 onSelect={() => setSheetOpen(true)}
@@ -62,7 +71,7 @@ const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryPro
     );
 };
 
-const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
+const McpServerList = ({arrivedMcpServerId, mcpServers, tags}: McpServerListProps) => {
     const {createHandleRefresh, sortedMcpServers} = useMcpServerList(mcpServers);
 
     const {isMcpServerToolsTabEnabled} = useMcpServerCatalogTab();
@@ -77,6 +86,7 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
 
                     return (
                         <McpServerListEntry
+                            arrived={mcpServer.id === arrivedMcpServerId}
                             connectContent={
                                 <McpConnectPanel
                                     authenticationRequired={mcpServer.authenticationRequired}

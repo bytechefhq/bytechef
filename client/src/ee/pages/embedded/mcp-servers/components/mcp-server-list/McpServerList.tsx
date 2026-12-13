@@ -11,7 +11,7 @@ import {
     useMcpIntegrationInstanceConfigurationsByServerIdQuery,
 } from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 import {McpIntegrationInstanceConfigurationWorkflowItemType} from '../mcp-integration-instance-configuration-list/hooks/useMcpIntegrationInstanceConfigurationList';
 import McpServerListItem from './McpServerListItem';
@@ -19,15 +19,17 @@ import McpServerToolsContent from './McpServerToolsContent';
 import useMcpServerList from './hooks/useMcpServerList';
 
 interface McpServerListProps {
+    arrivedMcpServerId?: string;
     mcpServers: McpServer[];
     tags?: Tag[];
 }
 
 interface McpServerListEntryProps extends Omit<McpServerTabsProps, 'workflowToolCount'> {
+    arrived?: boolean;
     tags?: Tag[];
 }
 
-const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryProps) => {
+const McpServerListEntry = ({arrived = false, tags, ...mcpServerTabsProps}: McpServerListEntryProps) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const {mcpServer} = mcpServerTabsProps;
@@ -60,9 +62,16 @@ const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryPro
 
     const workflowToolCount = mcpIntegrationInstanceConfigurationWorkflows.length + mcpAutomationWorkflowCount;
 
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
+
     return (
         <>
             <McpServerListItem
+                arrived={arrived}
                 mcpServer={mcpServer}
                 onSelect={() => setSheetOpen(true)}
                 selected={sheetOpen}
@@ -82,7 +91,7 @@ const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryPro
     );
 };
 
-const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
+const McpServerList = ({arrivedMcpServerId, mcpServers, tags}: McpServerListProps) => {
     const {createHandleRefresh, sortedMcpServers} = useMcpServerList(mcpServers);
 
     return (
@@ -97,6 +106,7 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
 
                     return (
                         <McpServerListEntry
+                            arrived={mcpServer.id !== undefined && String(mcpServer.id) === arrivedMcpServerId}
                             connectContent={
                                 <div className="flex-1 space-y-4">
                                     <h2 className="font-semibold text-foreground">Server URL</h2>

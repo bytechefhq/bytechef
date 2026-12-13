@@ -19,6 +19,7 @@ import {
 } from '@/pages/automation/servers2/utils/serverStatus';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {A2aServer} from '@/shared/middleware/graphql';
@@ -91,6 +92,17 @@ const A2aServers2 = () => {
     const listIsLoading = a2aServersIsLoading || tagsIsLoading;
     const isFirstRun = !listIsLoading && !a2aServersError && !hasSidebarFilter && a2aServers.length === 0;
     const showList = !listIsLoading && a2aServers.length > 0;
+
+    const visibleA2aServerIds = useMemo(
+        () => (listIsLoading ? undefined : visibleServers.map((visibleServer) => visibleServer.id)),
+        [listIsLoading, visibleServers]
+    );
+
+    const {arrivedId: arrivedA2aServerId} = useListArrival({
+        itemIds: visibleA2aServerIds,
+        itemName: 'A2A server',
+        paramName: 'a2aServerId',
+    });
 
     const pageTitle = useMemo(() => {
         if (filterData.id && filterData.type === A2aServersFilterType.Project) {
@@ -179,6 +191,7 @@ const A2aServers2 = () => {
                             renderServer={(serverEntry: A2aServerEntryI) => (
                                 <A2aServerRow2
                                     a2aServer={serverEntry.a2aServer}
+                                    arrived={serverEntry.id === arrivedA2aServerId}
                                     key={serverEntry.id}
                                     needsAttention={needsAttention(serverEntry)}
                                     skillCount={serverEntry.toolCount}

@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
@@ -41,7 +42,10 @@ const A2A_SERVERS = [
 const hoisted = vi.hoisted(() => ({
     a2aProjectsByServerId: {} as Record<string, unknown>,
     a2aServersState: {} as Record<string, unknown>,
+    toast: vi.fn(),
 }));
+
+vi.mock('sonner', () => ({toast: hoisted.toast}));
 
 vi.mock('@/pages/automation/a2a-servers/hooks/useA2aServers', async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -195,5 +199,41 @@ describe('A2aServers2', () => {
 
         expect(screen.getByText('No matching A2A servers')).toBeInTheDocument();
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'false');
+    });
+
+    it('opens and highlights the A2A server the Command Bar picked', async () => {
+        hoisted.toast.mockReset();
+
+        renderPage('/automation/a2a-servers2?a2aServerId=2');
+
+        expect(await screen.findByRole('dialog', {name: 'Billing Agent'})).toBeInTheDocument();
+        expect(screen.queryByRole('dialog', {name: 'Support Agent'})).not.toBeInTheDocument();
+
+        const arrivedRow = document.querySelector('[data-list-arrival]');
+
+        expect(arrivedRow).toHaveAttribute('data-server-id', '2');
+        expect(arrivedRow?.firstElementChild).toHaveClass(LIST_ROW_ARRIVED_CLASS_NAME);
+        expect(hoisted.toast).not.toHaveBeenCalled();
+    });
+
+    it('tells the user when the picked A2A server is not in this list', () => {
+        hoisted.toast.mockReset();
+
+        renderPage('/automation/a2a-servers2?a2aServerId=9');
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(document.querySelector('[data-list-arrival]')).toBeNull();
+        expect(hoisted.toast).toHaveBeenCalledWith(
+            'The A2A server is not in this list. It may belong to another environment.'
+        );
+    });
+
+    it('waits for the A2A servers to load before resolving the picked one', () => {
+        hoisted.toast.mockReset();
+        hoisted.a2aServersState.a2aServersIsLoading = true;
+
+        renderPage('/automation/a2a-servers2?a2aServerId=2');
+
+        expect(hoisted.toast).not.toHaveBeenCalled();
     });
 });

@@ -1,6 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
@@ -45,7 +46,10 @@ const MCP_SERVERS = [
 const hoisted = vi.hoisted(() => ({
     mcpProjectsByServerId: {} as Record<string, unknown>,
     mcpServersState: {} as Record<string, unknown>,
+    toast: vi.fn(),
 }));
+
+vi.mock('sonner', () => ({toast: hoisted.toast}));
 
 vi.mock('@/pages/automation/mcp-servers/hooks/useMcpServers', () => ({
     default: () => hoisted.mcpServersState,
@@ -226,5 +230,41 @@ describe('McpServers2', () => {
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['workspaceMcpServers']});
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['mcpProjects']});
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['mcpProjectsByServerId']});
+    });
+
+    it('opens and highlights the MCP server the Command Bar picked', async () => {
+        hoisted.toast.mockReset();
+
+        renderPage('/automation/mcp-servers2?mcpServerId=2');
+
+        expect(await screen.findByRole('dialog', {name: 'Billing'})).toBeInTheDocument();
+        expect(screen.queryByRole('dialog', {name: 'Support Desk'})).not.toBeInTheDocument();
+
+        const arrivedRow = document.querySelector('[data-list-arrival]');
+
+        expect(arrivedRow).toHaveAttribute('data-server-id', '2');
+        expect(arrivedRow?.firstElementChild).toHaveClass(LIST_ROW_ARRIVED_CLASS_NAME);
+        expect(hoisted.toast).not.toHaveBeenCalled();
+    });
+
+    it('tells the user when the picked MCP server is not in this list', () => {
+        hoisted.toast.mockReset();
+
+        renderPage('/automation/mcp-servers2?mcpServerId=9');
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(document.querySelector('[data-list-arrival]')).toBeNull();
+        expect(hoisted.toast).toHaveBeenCalledWith(
+            'The MCP server is not in this list. It may belong to another environment.'
+        );
+    });
+
+    it('waits for the MCP servers to load before resolving the picked one', () => {
+        hoisted.toast.mockReset();
+        hoisted.mcpServersState.mcpServersIsLoading = true;
+
+        renderPage('/automation/mcp-servers2?mcpServerId=2');
+
+        expect(hoisted.toast).not.toHaveBeenCalled();
     });
 });

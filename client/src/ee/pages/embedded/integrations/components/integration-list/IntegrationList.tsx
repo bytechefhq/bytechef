@@ -3,13 +3,16 @@ import IntegrationInstanceConfigurationsPanel from '@/ee/pages/embedded/integrat
 import IntegrationInstanceConfigurationWorkflowExecutionsSheet from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-workflow-executions-sheet/IntegrationInstanceConfigurationWorkflowExecutionsSheet';
 import IntegrationListItem from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationListItem';
 import {IntegrationListItemTabType} from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationListItemTabs';
+import {getIntegrationArrivalTab} from '@/ee/pages/embedded/integrations/utils/getIntegrationArrivalTab';
 import {Integration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import {LIST_ROW_ARRIVED_CLASS_NAME, useListArrival} from '@/shared/hooks/useListArrival';
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {useSearchParams} from 'react-router-dom';
+import {twMerge} from 'tailwind-merge';
 
 import IntegrationWorkflowList from '../integration-workflow-list/IntegrationWorkflowList';
 
@@ -78,6 +81,31 @@ const IntegrationList = ({
         [setOpenIntegrations]
     );
 
+    const integrationIds = useMemo(() => integrations.map((integration) => integration.id), [integrations]);
+
+    const handleIntegrationArrive = (arrivedIntegrationId: string) => {
+        const integration = integrations.find(
+            (listedIntegration) => String(listedIntegration.id) === arrivedIntegrationId
+        );
+
+        if (!integration?.id) {
+            return;
+        }
+
+        const tab = openIntegrations.get(integration.id) ?? getIntegrationArrivalTab(integration);
+
+        if (tab) {
+            handleTabChange(integration.id, tab);
+        }
+    };
+
+    const {arrivedId: arrivedIntegrationId} = useListArrival({
+        itemIds: integrationIds,
+        itemName: 'integration',
+        onArrive: handleIntegrationArrive,
+        paramName: 'integrationId',
+    });
+
     useEffect(() => {
         if (!searchParams.has('integrationId') && !searchParams.has('tab')) {
             return;
@@ -122,11 +150,16 @@ const IntegrationList = ({
                       )?.version ?? 1)
                     : undefined;
                 const integrationTagIds = integration.tags?.map((tag) => tag.id);
+                const arrived = integration.id !== undefined && String(integration.id) === arrivedIntegrationId;
 
                 return (
                     <Collapsible
-                        className="group/integration mb-2 rounded border border-border/50"
+                        className={twMerge(
+                            'group/integration mb-2 rounded border border-border/50',
+                            arrived && LIST_ROW_ARRIVED_CLASS_NAME
+                        )}
                         data-integration-id={integration.id}
+                        data-list-arrival={arrived || undefined}
                         key={integration.id}
                         onOpenChange={(open) => handleTabChange(integration.id!, open ? 'workflows' : undefined)}
                         open={!!activeTab}

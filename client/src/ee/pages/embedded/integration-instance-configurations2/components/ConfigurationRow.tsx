@@ -11,6 +11,7 @@ import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransit
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {format} from 'date-fns';
 import {twMerge} from 'tailwind-merge';
@@ -25,6 +26,7 @@ const DATE_FORMAT = 'MMM d, yyyy';
 const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 interface ConfigurationRowProps {
+    arrived?: boolean;
     componentDefinitions?: ComponentDefinitionBasic[];
     configuration: IntegrationInstanceConfiguration;
     embedded?: boolean;
@@ -40,6 +42,7 @@ interface ConfigurationRowProps {
 const pluralize = (count: number, singular: string) => `${count} ${singular}${count === 1 ? '' : 's'}`;
 
 const ConfigurationRow = ({
+    arrived = false,
     componentDefinitions,
     configuration,
     embedded = false,
@@ -92,6 +95,7 @@ const ConfigurationRow = ({
                 embedded && open && isExpandable && 'border-b-0'
             )}
             data-configuration-id={configuration.id}
+            data-list-arrival={arrived || undefined}
             style={{viewTransitionName: `integration-configuration-${configuration.id}`}}
             {...{[LIST_ROW_DATA_ATTRIBUTE]: ''}}
         >
@@ -101,7 +105,8 @@ const ConfigurationRow = ({
                         'group/list-row transition-colors',
                         open && isExpandable
                             ? !embedded && 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
-                            : 'hover:bg-surface-neutral-primary-hover'
+                            : 'hover:bg-surface-neutral-primary-hover',
+                        arrived && LIST_ROW_ARRIVED_CLASS_NAME
                     )}
                 >
                     <div

@@ -13,6 +13,7 @@ import {needsAttention} from '@/pages/automation/servers2/utils/serverStatus';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {McpServer} from '@/shared/middleware/graphql';
@@ -69,6 +70,17 @@ const McpServers2 = () => {
         tags,
         tagsIsLoading,
         workflowToolCounts,
+    });
+
+    const visibleMcpServerIds = useMemo(
+        () => (listIsLoading ? undefined : serverList.visibleServers.map((visibleServer) => visibleServer.id)),
+        [listIsLoading, serverList.visibleServers]
+    );
+
+    const {arrivedId: arrivedMcpServerId} = useListArrival({
+        itemIds: visibleMcpServerIds,
+        itemName: 'MCP server',
+        paramName: 'mcpServerId',
     });
 
     const workflowReadOnlyValue = useMemo(() => ({useGetComponentDefinitionsQuery}), []);
@@ -136,6 +148,7 @@ const McpServers2 = () => {
                     listIsLoading={listIsLoading}
                     renderServer={(serverEntry) => (
                         <McpServerRow2
+                            arrived={serverEntry.id === arrivedMcpServerId}
                             key={serverEntry.id}
                             mcpServer={serverEntry.mcpServer}
                             mcpServerToolsTabEnabled={isMcpServerToolsTabEnabled}

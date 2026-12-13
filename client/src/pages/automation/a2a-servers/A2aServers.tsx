@@ -7,11 +7,13 @@ import {A2A_SERVERS_DOCUMENTATION_URL} from '@/pages/automation/journey/automati
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {A2aServer} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {NetworkIcon} from 'lucide-react';
+import {useMemo} from 'react';
 
 import A2aServerDialog from './components/A2aServerDialog';
 import A2aServerList from './components/A2aServerList';
@@ -47,12 +49,30 @@ const A2aServers = () => {
 
     const isFirstRun = !a2aServersIsLoading && !tagsIsLoading && !a2aServersError && a2aServers.length === 0;
 
+    const visibleA2aServerIds = useMemo(
+        () =>
+            a2aServersIsLoading || tagsIsLoading
+                ? undefined
+                : (filteredA2aServers as A2aServer[]).map((a2aServer) => a2aServer.id),
+        [a2aServersIsLoading, filteredA2aServers, tagsIsLoading]
+    );
+
+    const {arrivedId: arrivedA2aServerId} = useListArrival({
+        itemIds: visibleA2aServerIds,
+        itemName: 'A2A server',
+        paramName: 'a2aServerId',
+    });
+
     let pageContent;
 
     if (filteredA2aServers.length > 0) {
         pageContent = (
             <WorkflowReadOnlyProvider value={{useGetComponentDefinitionsQuery}}>
-                <A2aServerList a2aServers={filteredA2aServers as A2aServer[]} tags={tags} />
+                <A2aServerList
+                    a2aServers={filteredA2aServers as A2aServer[]}
+                    arrivedA2aServerId={arrivedA2aServerId}
+                    tags={tags}
+                />
 
                 <ProjectDeploymentWorkflowExecutionsSheet />
             </WorkflowReadOnlyProvider>

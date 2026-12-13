@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {A2aServer} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor} from '@testing-library/react';
@@ -75,11 +76,15 @@ const a2aServer = {
 const openDetailsSheet = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole('button', {name: /2 skills/}));
 
-const renderListItem = (listedA2aServer: A2aServer = a2aServer, queryClient: QueryClient = new QueryClient()) =>
+const renderListItem = (
+    listedA2aServer: A2aServer = a2aServer,
+    queryClient: QueryClient = new QueryClient(),
+    arrived = false
+) =>
     render(
         <QueryClientProvider client={queryClient}>
             <TooltipProvider>
-                <A2aServerListItem a2aServer={listedA2aServer} />
+                <A2aServerListItem a2aServer={listedA2aServer} arrived={arrived} />
             </TooltipProvider>
         </QueryClientProvider>
     );
@@ -329,5 +334,23 @@ describe('A2aServerListItem', () => {
             sourceName: 'Sales agent',
             targetListPath: '/automation/a2a-servers',
         });
+    });
+
+    it('opens the details sheet and highlights the row the Command Bar arrived at', async () => {
+        const {container} = renderListItem(a2aServer, new QueryClient(), true);
+
+        expect(await screen.findByRole('tab', {name: 'Connect'})).toBeInTheDocument();
+
+        const row = container.querySelector('[data-list-arrival]');
+
+        expect(row).not.toBeNull();
+        expect(row).toHaveClass(LIST_ROW_ARRIVED_CLASS_NAME);
+    });
+
+    it('keeps the details sheet closed and the row unmarked when the Command Bar did not arrive at it', () => {
+        const {container} = renderListItem();
+
+        expect(screen.queryByRole('tab', {name: 'Connect'})).not.toBeInTheDocument();
+        expect(container.querySelector('[data-list-arrival]')).toBeNull();
     });
 });

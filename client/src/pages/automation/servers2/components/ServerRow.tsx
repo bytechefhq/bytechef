@@ -5,6 +5,7 @@ import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransit
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {format} from 'date-fns';
 import {AlertTriangleIcon} from 'lucide-react';
 import {ReactNode} from 'react';
@@ -25,6 +26,7 @@ const DATE_FORMAT = 'MMM d, yyyy';
 const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 interface ServerRowProps {
+    arrived?: boolean;
     description?: string | null;
     enabled: boolean;
     enablePending?: boolean;
@@ -43,6 +45,7 @@ interface ServerRowProps {
 }
 
 const ServerRow = ({
+    arrived = false,
     description,
     enablePending = false,
     enabled,
@@ -78,6 +81,7 @@ const ServerRow = ({
         <li
             aria-current={selected ? 'true' : undefined}
             className="border-b border-stroke-neutral-secondary bg-background last:border-b-0"
+            data-list-arrival={arrived || undefined}
             data-server-id={id}
             style={{viewTransitionName: `${viewTransitionPrefix}-${id}`}}
             {...{[LIST_ROW_DATA_ATTRIBUTE]: ''}}
@@ -86,7 +90,8 @@ const ServerRow = ({
                 className={twMerge(
                     SERVER_ROW_GRID_CLASS_NAME,
                     'min-h-12 cursor-pointer py-2 transition-colors hover:bg-surface-neutral-primary-hover @4xl/list2:py-1.5',
-                    selected && 'bg-surface-neutral-primary-hover'
+                    selected && 'bg-surface-neutral-primary-hover',
+                    arrived && LIST_ROW_ARRIVED_CLASS_NAME
                 )}
                 onClick={(event) => {
                     if (isCollapsibleRowClick(event, INTERACTIVE_SELECTORS)) {
