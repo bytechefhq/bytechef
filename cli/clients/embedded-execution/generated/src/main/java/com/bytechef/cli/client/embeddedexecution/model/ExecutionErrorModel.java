@@ -13,9 +13,6 @@
 
 package com.bytechef.cli.client.embeddedexecution.model;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
@@ -30,7 +27,6 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
-import com.bytechef.cli.client.embeddedexecution.ApiClient;
 /**
  * The error that terminated an execution.
  */
@@ -38,7 +34,7 @@ import com.bytechef.cli.client.embeddedexecution.ApiClient;
   ExecutionErrorModel.JSON_PROPERTY_MESSAGE,
   ExecutionErrorModel.JSON_PROPERTY_STACK_TRACE
 })
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class ExecutionErrorModel {
   public static final String JSON_PROPERTY_MESSAGE = "message";
   @jakarta.annotation.Nullable
@@ -144,55 +140,6 @@ public class ExecutionErrorModel {
    */
   private String toIndentedString(Object o) {
     return o == null ? "null" : o.toString().replace("\n", "\n    ");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @return URL query string
-   */
-  public String toUrlQueryString() {
-    return toUrlQueryString(null);
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    String suffix = "";
-    String containerSuffix = "";
-    String containerPrefix = "";
-    if (prefix == null) {
-      // style=form, explode=true, e.g. /pet?name=cat&type=manx
-      prefix = "";
-    } else {
-      // deepObject style e.g. /pet?id[name]=cat&id[type]=manx
-      prefix = prefix + "[";
-      suffix = "]";
-      containerSuffix = "]";
-      containerPrefix = "[";
-    }
-
-    StringJoiner joiner = new StringJoiner("&");
-
-    // add `message` to the URL query string
-    if (getMessage() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%smessage%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getMessage()))));
-    }
-
-    // add `stackTrace` to the URL query string
-    if (getStackTrace() != null) {
-      for (int i = 0; i < getStackTrace().size(); i++) {
-        joiner.add(String.format(java.util.Locale.ROOT, "%sstackTrace%s%s=%s", prefix, suffix,
-            "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
-            ApiClient.urlEncode(ApiClient.valueToString(getStackTrace().get(i)))));
-      }
-    }
-
-    return joiner.toString();
   }
 }
 

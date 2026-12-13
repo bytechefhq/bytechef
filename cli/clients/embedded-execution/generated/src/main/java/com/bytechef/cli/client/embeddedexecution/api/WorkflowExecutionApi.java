@@ -50,7 +50,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class WorkflowExecutionApi {
   /**
    * Utility class for extending HttpRequest.Builder functionality.
@@ -300,8 +300,8 @@ public class WorkflowExecutionApi {
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
    * @param status The status of an execution. (optional)
-   * @param startDate Return only executions that started at or after this instant. (optional)
-   * @param endDate Return only executions that started at or before this instant. (optional)
+   * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
+   * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
    * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
    * @return PageModel
@@ -317,8 +317,8 @@ public class WorkflowExecutionApi {
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
    * @param status The status of an execution. (optional)
-   * @param startDate Return only executions that started at or after this instant. (optional)
-   * @param endDate Return only executions that started at or before this instant. (optional)
+   * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
+   * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
    * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
    * @param headers Optional headers to include in the request
@@ -336,8 +336,8 @@ public class WorkflowExecutionApi {
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
    * @param status The status of an execution. (optional)
-   * @param startDate Return only executions that started at or after this instant. (optional)
-   * @param endDate Return only executions that started at or before this instant. (optional)
+   * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
+   * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
    * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
    * @return ApiResponse&lt;PageModel&gt;
@@ -353,8 +353,8 @@ public class WorkflowExecutionApi {
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
    * @param status The status of an execution. (optional)
-   * @param startDate Return only executions that started at or after this instant. (optional)
-   * @param endDate Return only executions that started at or before this instant. (optional)
+   * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
+   * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
    * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
    * @param headers Optional headers to include in the request

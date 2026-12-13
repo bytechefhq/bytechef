@@ -13,9 +13,6 @@
 
 package com.bytechef.cli.client.embeddedexecution.model;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
@@ -30,7 +27,6 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
-import com.bytechef.cli.client.embeddedexecution.ApiClient;
 /**
  * A page of a list of objects. It carries information about the position of the sublist inside the entire list.
  */
@@ -42,7 +38,7 @@ import com.bytechef.cli.client.embeddedexecution.ApiClient;
   PageModel.JSON_PROPERTY_TOTAL_ELEMENTS,
   PageModel.JSON_PROPERTY_CONTENT
 })
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class PageModel {
   public static final String JSON_PROPERTY_NUMBER = "number";
   @jakarta.annotation.Nullable
@@ -268,75 +264,6 @@ public class PageModel {
    */
   private String toIndentedString(Object o) {
     return o == null ? "null" : o.toString().replace("\n", "\n    ");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @return URL query string
-   */
-  public String toUrlQueryString() {
-    return toUrlQueryString(null);
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    String suffix = "";
-    String containerSuffix = "";
-    String containerPrefix = "";
-    if (prefix == null) {
-      // style=form, explode=true, e.g. /pet?name=cat&type=manx
-      prefix = "";
-    } else {
-      // deepObject style e.g. /pet?id[name]=cat&id[type]=manx
-      prefix = prefix + "[";
-      suffix = "]";
-      containerSuffix = "]";
-      containerPrefix = "[";
-    }
-
-    StringJoiner joiner = new StringJoiner("&");
-
-    // add `number` to the URL query string
-    if (getNumber() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%snumber%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getNumber()))));
-    }
-
-    // add `size` to the URL query string
-    if (getSize() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%ssize%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getSize()))));
-    }
-
-    // add `numberOfElements` to the URL query string
-    if (getNumberOfElements() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%snumberOfElements%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getNumberOfElements()))));
-    }
-
-    // add `totalPages` to the URL query string
-    if (getTotalPages() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%stotalPages%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getTotalPages()))));
-    }
-
-    // add `totalElements` to the URL query string
-    if (getTotalElements() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%stotalElements%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getTotalElements()))));
-    }
-
-    // add `content` to the URL query string
-    if (getContent() != null) {
-      for (int i = 0; i < getContent().size(); i++) {
-        joiner.add(String.format(java.util.Locale.ROOT, "%scontent%s%s=%s", prefix, suffix,
-            "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
-            ApiClient.urlEncode(ApiClient.valueToString(getContent().get(i)))));
-      }
-    }
-
-    return joiner.toString();
   }
 }
 

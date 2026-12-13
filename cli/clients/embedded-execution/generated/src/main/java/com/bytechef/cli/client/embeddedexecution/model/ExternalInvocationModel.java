@@ -13,15 +13,12 @@
 
 package com.bytechef.cli.client.embeddedexecution.model;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
-import com.bytechef.cli.client.embeddedexecution.model.ToolInvocationKindModel;
-import com.bytechef.cli.client.embeddedexecution.model.ToolInvocationOutcomeModel;
-import com.bytechef.cli.client.embeddedexecution.model.ToolInvocationSurfaceModel;
+import com.bytechef.cli.client.embeddedexecution.model.ExternalInvocationKindModel;
+import com.bytechef.cli.client.embeddedexecution.model.ExternalInvocationSourceModel;
+import com.bytechef.cli.client.embeddedexecution.model.ExternalInvocationStatusModel;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -32,28 +29,27 @@ import java.util.Arrays;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
-import com.bytechef.cli.client.embeddedexecution.ApiClient;
 /**
- * A record of a single tool invocation.
+ * A record of a single external invocation.
  */
 @JsonPropertyOrder({
-  ToolInvocationModel.JSON_PROPERTY_COMPONENT_NAME,
-  ToolInvocationModel.JSON_PROPERTY_COMPONENT_VERSION,
-  ToolInvocationModel.JSON_PROPERTY_CREATED_DATE,
-  ToolInvocationModel.JSON_PROPERTY_DURATION_MS,
-  ToolInvocationModel.JSON_PROPERTY_ERROR_MESSAGE,
-  ToolInvocationModel.JSON_PROPERTY_ERROR_TYPE,
-  ToolInvocationModel.JSON_PROPERTY_ID,
-  ToolInvocationModel.JSON_PROPERTY_INTEGRATION_INSTANCE_ID,
-  ToolInvocationModel.JSON_PROPERTY_JOB_ID,
-  ToolInvocationModel.JSON_PROPERTY_KIND,
-  ToolInvocationModel.JSON_PROPERTY_OPERATION_NAME,
-  ToolInvocationModel.JSON_PROPERTY_OUTCOME,
-  ToolInvocationModel.JSON_PROPERTY_SURFACE,
-  ToolInvocationModel.JSON_PROPERTY_TOOL_NAME
+  ExternalInvocationModel.JSON_PROPERTY_COMPONENT_NAME,
+  ExternalInvocationModel.JSON_PROPERTY_COMPONENT_VERSION,
+  ExternalInvocationModel.JSON_PROPERTY_CREATED_DATE,
+  ExternalInvocationModel.JSON_PROPERTY_DURATION_MS,
+  ExternalInvocationModel.JSON_PROPERTY_ERROR_MESSAGE,
+  ExternalInvocationModel.JSON_PROPERTY_ERROR_TYPE,
+  ExternalInvocationModel.JSON_PROPERTY_ID,
+  ExternalInvocationModel.JSON_PROPERTY_INTEGRATION_INSTANCE_ID,
+  ExternalInvocationModel.JSON_PROPERTY_INVOCATION_NAME,
+  ExternalInvocationModel.JSON_PROPERTY_JOB_ID,
+  ExternalInvocationModel.JSON_PROPERTY_KIND,
+  ExternalInvocationModel.JSON_PROPERTY_OPERATION_NAME,
+  ExternalInvocationModel.JSON_PROPERTY_SOURCE,
+  ExternalInvocationModel.JSON_PROPERTY_STATUS
 })
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
-public class ToolInvocationModel {
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
+public class ExternalInvocationModel {
   public static final String JSON_PROPERTY_COMPONENT_NAME = "componentName";
   @jakarta.annotation.Nullable
   private String componentName;
@@ -86,34 +82,34 @@ public class ToolInvocationModel {
   @jakarta.annotation.Nullable
   private Long integrationInstanceId;
 
+  public static final String JSON_PROPERTY_INVOCATION_NAME = "invocationName";
+  @jakarta.annotation.Nullable
+  private String invocationName;
+
   public static final String JSON_PROPERTY_JOB_ID = "jobId";
   @jakarta.annotation.Nullable
   private Long jobId;
 
   public static final String JSON_PROPERTY_KIND = "kind";
   @jakarta.annotation.Nullable
-  private ToolInvocationKindModel kind;
+  private ExternalInvocationKindModel kind;
 
   public static final String JSON_PROPERTY_OPERATION_NAME = "operationName";
   @jakarta.annotation.Nullable
   private String operationName;
 
-  public static final String JSON_PROPERTY_OUTCOME = "outcome";
+  public static final String JSON_PROPERTY_SOURCE = "source";
   @jakarta.annotation.Nullable
-  private ToolInvocationOutcomeModel outcome;
+  private ExternalInvocationSourceModel source;
 
-  public static final String JSON_PROPERTY_SURFACE = "surface";
+  public static final String JSON_PROPERTY_STATUS = "status";
   @jakarta.annotation.Nullable
-  private ToolInvocationSurfaceModel surface;
+  private ExternalInvocationStatusModel status;
 
-  public static final String JSON_PROPERTY_TOOL_NAME = "toolName";
-  @jakarta.annotation.Nullable
-  private String toolName;
-
-  public ToolInvocationModel() { 
+  public ExternalInvocationModel() { 
   }
 
-  public ToolInvocationModel componentName(@jakarta.annotation.Nullable String componentName) {
+  public ExternalInvocationModel componentName(@jakarta.annotation.Nullable String componentName) {
     this.componentName = componentName;
     return this;
   }
@@ -137,7 +133,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel componentVersion(@jakarta.annotation.Nullable Integer componentVersion) {
+  public ExternalInvocationModel componentVersion(@jakarta.annotation.Nullable Integer componentVersion) {
     this.componentVersion = componentVersion;
     return this;
   }
@@ -161,7 +157,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel createdDate(@jakarta.annotation.Nullable OffsetDateTime createdDate) {
+  public ExternalInvocationModel createdDate(@jakarta.annotation.Nullable OffsetDateTime createdDate) {
     this.createdDate = createdDate;
     return this;
   }
@@ -185,7 +181,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel durationMs(@jakarta.annotation.Nullable Integer durationMs) {
+  public ExternalInvocationModel durationMs(@jakarta.annotation.Nullable Integer durationMs) {
     this.durationMs = durationMs;
     return this;
   }
@@ -209,7 +205,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel errorMessage(@jakarta.annotation.Nullable String errorMessage) {
+  public ExternalInvocationModel errorMessage(@jakarta.annotation.Nullable String errorMessage) {
     this.errorMessage = errorMessage;
     return this;
   }
@@ -233,7 +229,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel errorType(@jakarta.annotation.Nullable String errorType) {
+  public ExternalInvocationModel errorType(@jakarta.annotation.Nullable String errorType) {
     this.errorType = errorType;
     return this;
   }
@@ -257,7 +253,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel id(@jakarta.annotation.Nullable Long id) {
+  public ExternalInvocationModel id(@jakarta.annotation.Nullable Long id) {
     this.id = id;
     return this;
   }
@@ -281,7 +277,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel integrationInstanceId(@jakarta.annotation.Nullable Long integrationInstanceId) {
+  public ExternalInvocationModel integrationInstanceId(@jakarta.annotation.Nullable Long integrationInstanceId) {
     this.integrationInstanceId = integrationInstanceId;
     return this;
   }
@@ -305,7 +301,31 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel jobId(@jakarta.annotation.Nullable Long jobId) {
+  public ExternalInvocationModel invocationName(@jakarta.annotation.Nullable String invocationName) {
+    this.invocationName = invocationName;
+    return this;
+  }
+
+  /**
+   * The name the caller invoked: a tool name for MCP and tool calls, an action name for action calls.
+   * @return invocationName
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_INVOCATION_NAME, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public String getInvocationName() {
+    return invocationName;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_INVOCATION_NAME, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setInvocationName(@jakarta.annotation.Nullable String invocationName) {
+    this.invocationName = invocationName;
+  }
+
+
+  public ExternalInvocationModel jobId(@jakarta.annotation.Nullable Long jobId) {
     this.jobId = jobId;
     return this;
   }
@@ -329,7 +349,7 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel kind(@jakarta.annotation.Nullable ToolInvocationKindModel kind) {
+  public ExternalInvocationModel kind(@jakarta.annotation.Nullable ExternalInvocationKindModel kind) {
     this.kind = kind;
     return this;
   }
@@ -341,19 +361,19 @@ public class ToolInvocationModel {
   @jakarta.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_KIND, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public ToolInvocationKindModel getKind() {
+  public ExternalInvocationKindModel getKind() {
     return kind;
   }
 
 
   @JsonProperty(value = JSON_PROPERTY_KIND, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setKind(@jakarta.annotation.Nullable ToolInvocationKindModel kind) {
+  public void setKind(@jakarta.annotation.Nullable ExternalInvocationKindModel kind) {
     this.kind = kind;
   }
 
 
-  public ToolInvocationModel operationName(@jakarta.annotation.Nullable String operationName) {
+  public ExternalInvocationModel operationName(@jakarta.annotation.Nullable String operationName) {
     this.operationName = operationName;
     return this;
   }
@@ -377,80 +397,56 @@ public class ToolInvocationModel {
   }
 
 
-  public ToolInvocationModel outcome(@jakarta.annotation.Nullable ToolInvocationOutcomeModel outcome) {
-    this.outcome = outcome;
+  public ExternalInvocationModel source(@jakarta.annotation.Nullable ExternalInvocationSourceModel source) {
+    this.source = source;
     return this;
   }
 
   /**
-   * Get outcome
-   * @return outcome
+   * Get source
+   * @return source
    */
   @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_OUTCOME, required = false)
+  @JsonProperty(value = JSON_PROPERTY_SOURCE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public ToolInvocationOutcomeModel getOutcome() {
-    return outcome;
+  public ExternalInvocationSourceModel getSource() {
+    return source;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_OUTCOME, required = false)
+  @JsonProperty(value = JSON_PROPERTY_SOURCE, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setOutcome(@jakarta.annotation.Nullable ToolInvocationOutcomeModel outcome) {
-    this.outcome = outcome;
+  public void setSource(@jakarta.annotation.Nullable ExternalInvocationSourceModel source) {
+    this.source = source;
   }
 
 
-  public ToolInvocationModel surface(@jakarta.annotation.Nullable ToolInvocationSurfaceModel surface) {
-    this.surface = surface;
+  public ExternalInvocationModel status(@jakarta.annotation.Nullable ExternalInvocationStatusModel status) {
+    this.status = status;
     return this;
   }
 
   /**
-   * Get surface
-   * @return surface
+   * Get status
+   * @return status
    */
   @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_SURFACE, required = false)
+  @JsonProperty(value = JSON_PROPERTY_STATUS, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public ToolInvocationSurfaceModel getSurface() {
-    return surface;
+  public ExternalInvocationStatusModel getStatus() {
+    return status;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_SURFACE, required = false)
+  @JsonProperty(value = JSON_PROPERTY_STATUS, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setSurface(@jakarta.annotation.Nullable ToolInvocationSurfaceModel surface) {
-    this.surface = surface;
-  }
-
-
-  public ToolInvocationModel toolName(@jakarta.annotation.Nullable String toolName) {
-    this.toolName = toolName;
-    return this;
-  }
-
-  /**
-   * The name of the tool.
-   * @return toolName
-   */
-  @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_TOOL_NAME, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public String getToolName() {
-    return toolName;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_TOOL_NAME, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setToolName(@jakarta.annotation.Nullable String toolName) {
-    this.toolName = toolName;
+  public void setStatus(@jakarta.annotation.Nullable ExternalInvocationStatusModel status) {
+    this.status = status;
   }
 
 
   /**
-   * Return true if this ToolInvocation object is equal to o.
+   * Return true if this ExternalInvocation object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -460,32 +456,32 @@ public class ToolInvocationModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    ToolInvocationModel toolInvocation = (ToolInvocationModel) o;
-    return Objects.equals(this.componentName, toolInvocation.componentName) &&
-        Objects.equals(this.componentVersion, toolInvocation.componentVersion) &&
-        Objects.equals(this.createdDate, toolInvocation.createdDate) &&
-        Objects.equals(this.durationMs, toolInvocation.durationMs) &&
-        Objects.equals(this.errorMessage, toolInvocation.errorMessage) &&
-        Objects.equals(this.errorType, toolInvocation.errorType) &&
-        Objects.equals(this.id, toolInvocation.id) &&
-        Objects.equals(this.integrationInstanceId, toolInvocation.integrationInstanceId) &&
-        Objects.equals(this.jobId, toolInvocation.jobId) &&
-        Objects.equals(this.kind, toolInvocation.kind) &&
-        Objects.equals(this.operationName, toolInvocation.operationName) &&
-        Objects.equals(this.outcome, toolInvocation.outcome) &&
-        Objects.equals(this.surface, toolInvocation.surface) &&
-        Objects.equals(this.toolName, toolInvocation.toolName);
+    ExternalInvocationModel externalInvocation = (ExternalInvocationModel) o;
+    return Objects.equals(this.componentName, externalInvocation.componentName) &&
+        Objects.equals(this.componentVersion, externalInvocation.componentVersion) &&
+        Objects.equals(this.createdDate, externalInvocation.createdDate) &&
+        Objects.equals(this.durationMs, externalInvocation.durationMs) &&
+        Objects.equals(this.errorMessage, externalInvocation.errorMessage) &&
+        Objects.equals(this.errorType, externalInvocation.errorType) &&
+        Objects.equals(this.id, externalInvocation.id) &&
+        Objects.equals(this.integrationInstanceId, externalInvocation.integrationInstanceId) &&
+        Objects.equals(this.invocationName, externalInvocation.invocationName) &&
+        Objects.equals(this.jobId, externalInvocation.jobId) &&
+        Objects.equals(this.kind, externalInvocation.kind) &&
+        Objects.equals(this.operationName, externalInvocation.operationName) &&
+        Objects.equals(this.source, externalInvocation.source) &&
+        Objects.equals(this.status, externalInvocation.status);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(componentName, componentVersion, createdDate, durationMs, errorMessage, errorType, id, integrationInstanceId, jobId, kind, operationName, outcome, surface, toolName);
+    return Objects.hash(componentName, componentVersion, createdDate, durationMs, errorMessage, errorType, id, integrationInstanceId, invocationName, jobId, kind, operationName, source, status);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class ToolInvocationModel {\n");
+    sb.append("class ExternalInvocationModel {\n");
     sb.append("    componentName: ").append(toIndentedString(componentName)).append("\n");
     sb.append("    componentVersion: ").append(toIndentedString(componentVersion)).append("\n");
     sb.append("    createdDate: ").append(toIndentedString(createdDate)).append("\n");
@@ -494,12 +490,12 @@ public class ToolInvocationModel {
     sb.append("    errorType: ").append(toIndentedString(errorType)).append("\n");
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
     sb.append("    integrationInstanceId: ").append(toIndentedString(integrationInstanceId)).append("\n");
+    sb.append("    invocationName: ").append(toIndentedString(invocationName)).append("\n");
     sb.append("    jobId: ").append(toIndentedString(jobId)).append("\n");
     sb.append("    kind: ").append(toIndentedString(kind)).append("\n");
     sb.append("    operationName: ").append(toIndentedString(operationName)).append("\n");
-    sb.append("    outcome: ").append(toIndentedString(outcome)).append("\n");
-    sb.append("    surface: ").append(toIndentedString(surface)).append("\n");
-    sb.append("    toolName: ").append(toIndentedString(toolName)).append("\n");
+    sb.append("    source: ").append(toIndentedString(source)).append("\n");
+    sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("}");
     return sb.toString();
   }
@@ -510,111 +506,6 @@ public class ToolInvocationModel {
    */
   private String toIndentedString(Object o) {
     return o == null ? "null" : o.toString().replace("\n", "\n    ");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @return URL query string
-   */
-  public String toUrlQueryString() {
-    return toUrlQueryString(null);
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    String suffix = "";
-    String containerSuffix = "";
-    String containerPrefix = "";
-    if (prefix == null) {
-      // style=form, explode=true, e.g. /pet?name=cat&type=manx
-      prefix = "";
-    } else {
-      // deepObject style e.g. /pet?id[name]=cat&id[type]=manx
-      prefix = prefix + "[";
-      suffix = "]";
-      containerSuffix = "]";
-      containerPrefix = "[";
-    }
-
-    StringJoiner joiner = new StringJoiner("&");
-
-    // add `componentName` to the URL query string
-    if (getComponentName() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%scomponentName%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getComponentName()))));
-    }
-
-    // add `componentVersion` to the URL query string
-    if (getComponentVersion() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%scomponentVersion%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getComponentVersion()))));
-    }
-
-    // add `createdDate` to the URL query string
-    if (getCreatedDate() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%screatedDate%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getCreatedDate()))));
-    }
-
-    // add `durationMs` to the URL query string
-    if (getDurationMs() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sdurationMs%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getDurationMs()))));
-    }
-
-    // add `errorMessage` to the URL query string
-    if (getErrorMessage() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%serrorMessage%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getErrorMessage()))));
-    }
-
-    // add `errorType` to the URL query string
-    if (getErrorType() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%serrorType%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getErrorType()))));
-    }
-
-    // add `id` to the URL query string
-    if (getId() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sid%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getId()))));
-    }
-
-    // add `integrationInstanceId` to the URL query string
-    if (getIntegrationInstanceId() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sintegrationInstanceId%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getIntegrationInstanceId()))));
-    }
-
-    // add `jobId` to the URL query string
-    if (getJobId() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sjobId%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getJobId()))));
-    }
-
-    // add `kind` to the URL query string
-    if (getKind() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%skind%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getKind()))));
-    }
-
-    // add `operationName` to the URL query string
-    if (getOperationName() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%soperationName%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getOperationName()))));
-    }
-
-    // add `outcome` to the URL query string
-    if (getOutcome() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%soutcome%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getOutcome()))));
-    }
-
-    // add `surface` to the URL query string
-    if (getSurface() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%ssurface%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getSurface()))));
-    }
-
-    // add `toolName` to the URL query string
-    if (getToolName() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%stoolName%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getToolName()))));
-    }
-
-    return joiner.toString();
   }
 }
 

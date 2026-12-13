@@ -18,6 +18,7 @@ import com.bytechef.cli.client.automation.ApiResponse;
 import com.bytechef.cli.client.automation.Configuration;
 import com.bytechef.cli.client.automation.Pair;
 
+import com.bytechef.cli.client.automation.model.EnvironmentModel;
 import java.io.File;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -171,49 +172,57 @@ public class ProjectCodeWorkflowApi {
   /**
    * Deploy a new code based project
    * Deploy a new code based project.
-   * @param workspaceId The id of a workspace this project will belong. (optional)
-   * @param projectFile The file of a code-native project. (optional)
+   * @param workspaceId The id of a workspace this project will belong. (required)
+   * @param projectFile The file of a code-native project. (required)
+   * @param xEnvironment The environment. (optional)
+   * @param enable Whether to make the published project live in the environment: create and enable its deployment when it has none there, otherwise move the existing one to the published version and enable it. (optional, default to false)
    * @throws ApiException if fails to make API call
    */
-  public void deployProject(@jakarta.annotation.Nullable Long workspaceId, @jakarta.annotation.Nullable File projectFile) throws ApiException {
-    deployProject(workspaceId, projectFile, null);
+  public void deployProject(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull File projectFile, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable Boolean enable) throws ApiException {
+    deployProject(workspaceId, projectFile, xEnvironment, enable, null);
   }
 
   /**
    * Deploy a new code based project
    * Deploy a new code based project.
-   * @param workspaceId The id of a workspace this project will belong. (optional)
-   * @param projectFile The file of a code-native project. (optional)
+   * @param workspaceId The id of a workspace this project will belong. (required)
+   * @param projectFile The file of a code-native project. (required)
+   * @param xEnvironment The environment. (optional)
+   * @param enable Whether to make the published project live in the environment: create and enable its deployment when it has none there, otherwise move the existing one to the published version and enable it. (optional, default to false)
    * @param headers Optional headers to include in the request
    * @throws ApiException if fails to make API call
    */
-  public void deployProject(@jakarta.annotation.Nullable Long workspaceId, @jakarta.annotation.Nullable File projectFile, Map<String, String> headers) throws ApiException {
-    deployProjectWithHttpInfo(workspaceId, projectFile, headers);
+  public void deployProject(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull File projectFile, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable Boolean enable, Map<String, String> headers) throws ApiException {
+    deployProjectWithHttpInfo(workspaceId, projectFile, xEnvironment, enable, headers);
   }
 
   /**
    * Deploy a new code based project
    * Deploy a new code based project.
-   * @param workspaceId The id of a workspace this project will belong. (optional)
-   * @param projectFile The file of a code-native project. (optional)
+   * @param workspaceId The id of a workspace this project will belong. (required)
+   * @param projectFile The file of a code-native project. (required)
+   * @param xEnvironment The environment. (optional)
+   * @param enable Whether to make the published project live in the environment: create and enable its deployment when it has none there, otherwise move the existing one to the published version and enable it. (optional, default to false)
    * @return ApiResponse&lt;Void&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<Void> deployProjectWithHttpInfo(@jakarta.annotation.Nullable Long workspaceId, @jakarta.annotation.Nullable File projectFile) throws ApiException {
-    return deployProjectWithHttpInfo(workspaceId, projectFile, null);
+  public ApiResponse<Void> deployProjectWithHttpInfo(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull File projectFile, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable Boolean enable) throws ApiException {
+    return deployProjectWithHttpInfo(workspaceId, projectFile, xEnvironment, enable, null);
   }
 
   /**
    * Deploy a new code based project
    * Deploy a new code based project.
-   * @param workspaceId The id of a workspace this project will belong. (optional)
-   * @param projectFile The file of a code-native project. (optional)
+   * @param workspaceId The id of a workspace this project will belong. (required)
+   * @param projectFile The file of a code-native project. (required)
+   * @param xEnvironment The environment. (optional)
+   * @param enable Whether to make the published project live in the environment: create and enable its deployment when it has none there, otherwise move the existing one to the published version and enable it. (optional, default to false)
    * @param headers Optional headers to include in the request
    * @return ApiResponse&lt;Void&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<Void> deployProjectWithHttpInfo(@jakarta.annotation.Nullable Long workspaceId, @jakarta.annotation.Nullable File projectFile, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = deployProjectRequestBuilder(workspaceId, projectFile, headers);
+  public ApiResponse<Void> deployProjectWithHttpInfo(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull File projectFile, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable Boolean enable, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = deployProjectRequestBuilder(workspaceId, projectFile, xEnvironment, enable, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
           localVarRequestBuilder.build(),
@@ -249,14 +258,40 @@ public class ProjectCodeWorkflowApi {
     }
   }
 
-  private HttpRequest.Builder deployProjectRequestBuilder(@jakarta.annotation.Nullable Long workspaceId, @jakarta.annotation.Nullable File projectFile, Map<String, String> headers) throws ApiException {
+  private HttpRequest.Builder deployProjectRequestBuilder(@jakarta.annotation.Nonnull Long workspaceId, @jakarta.annotation.Nonnull File projectFile, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable Boolean enable, Map<String, String> headers) throws ApiException {
+    // verify the required parameter 'workspaceId' is set
+    if (workspaceId == null) {
+      throw new ApiException(400, "Missing the required parameter 'workspaceId' when calling deployProject");
+    }
+    // verify the required parameter 'projectFile' is set
+    if (projectFile == null) {
+      throw new ApiException(400, "Missing the required parameter 'projectFile' when calling deployProject");
+    }
 
     HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
 
     String localVarPath = "/projects/deploy";
 
-    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
+    List<Pair> localVarQueryParams = new ArrayList<>();
+    StringJoiner localVarQueryStringJoiner = new StringJoiner("&");
+    String localVarQueryParameterBaseName;
+    localVarQueryParameterBaseName = "enable";
+    localVarQueryParams.addAll(ApiClient.parameterToPairs("enable", enable));
 
+    if (!localVarQueryParams.isEmpty() || localVarQueryStringJoiner.length() != 0) {
+      StringJoiner queryJoiner = new StringJoiner("&");
+      localVarQueryParams.forEach(p -> queryJoiner.add(p.getName() + '=' + p.getValue()));
+      if (localVarQueryStringJoiner.length() != 0) {
+        queryJoiner.add(localVarQueryStringJoiner.toString());
+      }
+      localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath + '?' + queryJoiner.toString()));
+    } else {
+      localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
+    }
+
+    if (xEnvironment != null) {
+      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
+    }
     localVarRequestBuilder.header("Accept", "application/json");
 
     MultipartEntityBuilder multiPartBuilder = MultipartEntityBuilder.create();
