@@ -22,6 +22,7 @@ interface ProjectItemProps {
     agentsContent: ReactNode;
     defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
+    firstAgentPath?: string;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
     projectGitConfiguration?: ProjectGitConfigurationI;
@@ -36,6 +37,7 @@ const ProjectListItem = ({
     agentsContent,
     defaultTab = 'workflows',
     deploymentsContent,
+    firstAgentPath,
     onTabChange,
     project,
     projectGitConfiguration,
@@ -60,7 +62,11 @@ const ProjectListItem = ({
     const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
     const showPublishedBadge = isPublished && !project.unpublishedChanges;
 
-    const projectUrl = `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}?${searchParams}`;
+    const projectUrl = hasWorkflows
+        ? javaCodeWorkflow
+            ? undefined
+            : `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}?${searchParams}`
+        : firstAgentPath;
 
     const handleProjectListItemClick = useCallback(
         (event: MouseEvent) => {
@@ -107,7 +113,7 @@ const ProjectListItem = ({
                         data-testid="project-item"
                     >
                         <div className="flex items-center gap-2">
-                            {hasWorkflows && !javaCodeWorkflow ? (
+                            {projectUrl ? (
                                 <Link
                                     aria-label="Project title link"
                                     className="group/title"

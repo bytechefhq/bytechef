@@ -57,7 +57,11 @@ const onTabChange = vi.fn();
 const renderProjectListItem = (
     activeTab?: ProjectListItemTabType,
     projectOverrides: Partial<Project> = {},
-    {agentCount = 0, defaultTab}: {agentCount?: number; defaultTab?: ProjectListItemTabType} = {}
+    {
+        agentCount = 0,
+        defaultTab,
+        firstAgentPath,
+    }: {agentCount?: number; defaultTab?: ProjectListItemTabType; firstAgentPath?: string} = {}
 ) =>
     render(
         <MemoryRouter>
@@ -69,6 +73,7 @@ const renderProjectListItem = (
                         agentsContent={<div>Agents content</div>}
                         defaultTab={defaultTab}
                         deploymentsContent={<div>Deployments content</div>}
+                        firstAgentPath={firstAgentPath}
                         onTabChange={onTabChange}
                         project={{...project, ...projectOverrides}}
                         remainingTags={[]}
@@ -181,6 +186,16 @@ it('shows a plain title for a project without workflows', () => {
     renderProjectListItem(undefined, {projectWorkflowIds: []});
 
     expect(screen.queryByLabelText('Project title link')).not.toBeInTheDocument();
+});
+
+it('links the title of a project that only has agents to its first agent', () => {
+    renderProjectListItem(
+        undefined,
+        {projectWorkflowIds: []},
+        {agentCount: 2, firstAgentPath: '/automation/projects/7/agents/22'}
+    );
+
+    expect(screen.getByLabelText('Project title link')).toHaveAttribute('href', '/automation/projects/7/agents/22');
 });
 
 it('offers New Workflow on the workflows tab', () => {

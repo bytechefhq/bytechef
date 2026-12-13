@@ -3,6 +3,7 @@ import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
+import getProjectAgentSummaries from '@/pages/automation/agents/utils/getProjectAgentSummaries';
 import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import loadProject from '@/pages/automation/project/loadProject';
@@ -196,17 +197,7 @@ const Projects2 = () => {
 
     const {agents} = useAgents();
 
-    const agentCountsByProjectId = useMemo(() => {
-        const counts = new Map<number, number>();
-
-        for (const agent of agents) {
-            const agentProjectId = +agent.projectId;
-
-            counts.set(agentProjectId, (counts.get(agentProjectId) ?? 0) + 1);
-        }
-
-        return counts;
-    }, [agents]);
+    const agentSummariesByProjectId = useMemo(() => getProjectAgentSummaries(agents), [agents]);
 
     const handleTabChange = useCallback(
         (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
@@ -228,7 +219,8 @@ const Projects2 = () => {
     const renderProjectRow = (project: Project) => {
         const openProject = openProjects.get(project.id!);
         const projectTagIds = project.tags?.map((tag) => tag.id);
-        const agentCount = agentCountsByProjectId.get(project.id!) ?? 0;
+        const agentSummary = agentSummariesByProjectId.get(project.id!);
+        const agentCount = agentSummary?.count ?? 0;
 
         return (
             <ProjectRow
@@ -261,6 +253,7 @@ const Projects2 = () => {
                         )}
                     />
                 }
+                firstAgentPath={agentSummary?.firstAgentPath}
                 key={project.id}
                 onTabChange={(tab, expandedProjectDeploymentId) =>
                     handleTabChange(project.id!, tab, expandedProjectDeploymentId)
