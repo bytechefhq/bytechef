@@ -59,6 +59,7 @@ Authorization: Bearer <your-workspace-api-key>
 A workspace API key belongs to one workspace and one environment, and so does every call made with it. Create one key per environment; for an agent that builds and tests workflows, that is one Development key.
 
 - The tools act with your own permissions in that workspace. A tool you have no permission for fails, exactly as the same action fails in the UI. This holds for an admin's own workspace key too: it does not carry tenant administration rights.
+- Tools that only an admin can use, such as the code workflow and custom component tools, are not listed for the key and cannot be called with it.
 - A tool that names another workspace, or an object that belongs to another workspace, is refused. `listWorkspaces` returns only the key's workspace.
 - Tools that take an `environment` argument default to the key's environment. Naming another environment is refused.
 - To state the environment explicitly, add an `X-ENVIRONMENT` header (`DEVELOPMENT`, `STAGING` or `PRODUCTION`). It must match the key's environment, or the request is rejected with `401`.
@@ -70,11 +71,11 @@ Tools that act on an object by its id, such as an MCP server or a deployment, ch
 
 An admin can create an API key in Embedded mode under **Settings** → **API Keys** and send it as a Bearer header. The key belongs to one environment and fixes it, like a workspace key, but it has no workspace:
 
-- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest), the Embedded code workflow tools (`listIntegrationCodeWorkflows`, `getIntegrationCodeWorkflowSource`, `createIntegrationCodeWorkflow`, `updateIntegrationCodeWorkflowSource`) and the component, task and documentation lookups. Any other tool is refused.
+- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest), the Embedded code workflow tools (`listIntegrationCodeWorkflows`, `getIntegrationCodeWorkflowSource`, `createIntegrationCodeWorkflow`, `updateIntegrationCodeWorkflowSource`) and the component, task and documentation lookups. Any other tool is not listed for the key and is refused.
 - The integration and automation tools require a tenant admin, so the key works only while its owner is one.
 - An `X-ENVIRONMENT` header must match the key's environment, or the request is rejected with `401`.
 
-A workspace API key, in turn, is refused by the integration and automation tools.
+A workspace API key, in turn, does not see the integration and automation tools and is refused by them.
 
 ### Admin API key (administration scripts)
 
