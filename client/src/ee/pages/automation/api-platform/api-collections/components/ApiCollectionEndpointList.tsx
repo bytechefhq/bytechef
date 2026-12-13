@@ -47,7 +47,7 @@ const ApiCollectionEndpointList = ({
                         {apiCollectionEndpoints?.map((apiCollectionEndpoint) => (
                             <li
                                 className={twMerge(
-                                    'flex items-center justify-between rounded-md p-2 px-3 transition-colors hover:bg-surface-neutral-primary-hover',
+                                    'group/open-in flex items-center justify-between rounded-md p-2 px-3 transition-colors hover:bg-surface-neutral-primary-hover',
                                     apiCollectionEndpoint.id === arrivedEndpointId && LIST_ROW_ARRIVED_CLASS_NAME
                                 )}
                                 data-list-arrival={apiCollectionEndpoint.id === arrivedEndpointId || undefined}

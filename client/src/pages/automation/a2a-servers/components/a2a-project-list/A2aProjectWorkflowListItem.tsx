@@ -95,7 +95,7 @@ const A2aProjectWorkflowListItem = ({
     };
 
     return (
-        <div className="-mx-3 flex min-h-12 items-center gap-2 px-3 py-1 hover:bg-surface-neutral-primary-hover">
+        <div className="group/open-in -mx-3 flex min-h-12 items-center gap-2 px-3 py-1 hover:bg-surface-neutral-primary-hover">
             <WorkflowToolRowLabel
                 canOpenExecutions={canOpenExecutions}
                 filteredComponentNames={filteredComponentNames}
