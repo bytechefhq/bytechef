@@ -32,7 +32,7 @@ const McpWorkflowToolsSection = ({
 
         {!isLoading && isEmpty && <p className="px-3 py-2.5 text-sm text-content-neutral-secondary">{emptyMessage}</p>}
 
-        {!isLoading && !isEmpty && <div className="divide-y divide-stroke-neutral-primary">{children}</div>}
+        {!isLoading && !isEmpty && <div className="mt-2 flex flex-col gap-3">{children}</div>}
     </section>
 );
 

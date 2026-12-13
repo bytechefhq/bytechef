@@ -28,7 +28,7 @@ const McpComponentList = ({mcpServer}: {mcpServer: McpServer}) => {
     }
 
     return (
-        <div className="divide-y divide-stroke-neutral-primary">
+        <div className="flex flex-col gap-3">
             {sortedComponents.map((mcpComponent) => (
                 <McpComponentListItem key={mcpComponent.id} mcpComponent={mcpComponent} mcpServer={mcpServer} />
             ))}

@@ -31,8 +31,8 @@ const McpAutomationProjectConfigurationListItem = ({
 
     return (
         <>
-            <div>
-                <div className="flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
+            <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
+                <div className="flex items-center gap-2.5 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary px-3 py-1">
                     <WorkflowIcon className="size-6 shrink-0 text-content-neutral-secondary" />
 
                     <span className="min-w-0 flex-1 truncate text-sm">
@@ -63,7 +63,7 @@ const McpAutomationProjectConfigurationListItem = ({
                     />
                 </div>
 
-                <div className="divide-y divide-stroke-neutral-primary px-3 py-2">
+                <div className="divide-y divide-stroke-neutral-primary px-3">
                     {mcpAutomationProjectConfiguration.workflows.map((workflow) => (
                         <McpAutomationProjectConfigurationWorkflowListItem
                             environmentId={mcpServer?.environmentId}

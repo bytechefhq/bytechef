@@ -23,7 +23,7 @@ const A2aProjectList = ({a2aServer}: A2aProjectListProps) => {
     }
 
     return (
-        <div className="divide-y divide-stroke-neutral-primary">
+        <div className="flex flex-col gap-3">
             {a2aProjects.map((a2aProject) => (
                 <A2aProjectListItem a2aProject={a2aProject} a2aServer={a2aServer} key={a2aProject.id} />
             ))}

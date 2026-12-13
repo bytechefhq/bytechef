@@ -70,9 +70,9 @@ const McpServerToolListItem = ({
             title={title}
         >
             {toolSelection.filterType === 'all' ? (
-                <p className="text-sm text-content-neutral-secondary">Every tool of this MCP server is exposed.</p>
+                <p className="py-3 text-sm text-content-neutral-secondary">Every tool of this MCP server is exposed.</p>
             ) : (
-                <fieldset className="border-0 p-0">
+                <fieldset className="border-0 px-0 py-3">
                     <p className="mb-1 text-sm text-content-neutral-secondary">
                         {toolSelection.filterType === 'include' ? 'Included tools' : 'Excluded tools'}
                     </p>
