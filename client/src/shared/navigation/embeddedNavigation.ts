@@ -11,6 +11,8 @@ const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
     '/embedded/trigger-subscriptions': '/embedded/trigger-subscriptions2',
 };
 
+export const toRedesignedEmbeddedListPath = (path: string): string => REDESIGNED_EMBEDDED_LIST_HREFS[path] ?? path;
+
 export const toRedesignedEmbeddedNavigation = (
     navigation: NavigationType[],
     redesignedListsEnabled: boolean
