@@ -39,11 +39,13 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.domain.Option;
@@ -112,6 +114,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
     private ActionDefinitionFacade actionDefinitionFacade;
 
     @Autowired
+    private ApiCollectionFacade apiCollectionFacade;
+
+    @Autowired
     private ApplicationContext applicationContext;
 
     @Autowired
@@ -134,6 +139,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     @Autowired
     private ProjectFacade projectFacade;
+
+    @Autowired
+    private ProjectWorkflowFacade projectWorkflowFacade;
 
     @Autowired
     private UserService userService;
@@ -214,12 +222,13 @@ class ManagementMcpWorkflowAuthoringIntTest {
         Map<String, McpSchema.Tool> tools = managementMcpServerConfiguration.toolSpecifications()
             .stream()
             .map(McpServerFeatures.AsyncToolSpecification::tool)
-            .filter(tool -> List.of("queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution")
+            .filter(tool -> List.of(
+                "queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution", "getApiCollection")
                 .contains(tool.name()))
             .collect(Collectors.toMap(McpSchema.Tool::name, Function.identity()));
 
         assertThat(tools).containsOnlyKeys(
-            "queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution");
+            "queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution", "getApiCollection");
         assertThat(tools.values()).allSatisfy(tool -> {
             assertThat(tool.meta()).containsKey("ui");
             assertThat(tool.annotations()

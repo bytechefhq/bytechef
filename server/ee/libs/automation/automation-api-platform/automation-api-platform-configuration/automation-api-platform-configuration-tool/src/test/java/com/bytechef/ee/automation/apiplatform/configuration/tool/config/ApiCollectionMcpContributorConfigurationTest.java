@@ -11,9 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
-import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -36,11 +34,10 @@ class ApiCollectionMcpContributorConfigurationTest {
         .withConfiguration(AutoConfigurations.of(ApiCollectionToolCallbacksFactoryConfiguration.class))
         .withUserConfiguration(ApiCollectionAgentConfiguration.class, ApiCollectionMcpContributorConfiguration.class)
         .withBean(ProjectFacade.class, () -> mock(ProjectFacade.class))
-        .withBean(WorkspaceFacade.class, () -> mock(WorkspaceFacade.class))
         .withPropertyValues("bytechef.edition=ee");
 
     @Test
-    void testContributesTheToolsWhenCopilotAndAiHubAreDisabled() {
+    void testContributesTheToolsTheViewerDoesNotWhenCopilotAndAiHubAreDisabled() {
         applicationContextRunner
             .withBean(ApiCollectionFacade.class, () -> mock(ApiCollectionFacade.class))
             .run(context -> {
@@ -51,21 +48,14 @@ class ApiCollectionMcpContributorConfigurationTest {
 
                 List<ToolCallback> toolCallbacks = mcpServerToolCallbackContributor.getToolCallbacks();
 
-                assertThat(toolCallbacks)
-                    .extracting(ToolCallback::getToolDefinition)
-                    .extracting(ToolDefinition::name)
-                    .containsExactlyInAnyOrder("createApiCollection", "listApiCollections");
+                assertThat(toolCallbacks).hasSize(1);
 
-                for (ToolCallback toolCallback : toolCallbacks) {
-                    ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+                ToolCallback toolCallback = toolCallbacks.getFirst();
 
-                    if ("listApiCollections".equals(toolDefinition.name())) {
-                        assertThat(toolCallback).isInstanceOf(WorkspaceScopedFlatToolCallback.class);
-                        assertThat(toolDefinition.inputSchema()).contains("workspaceId");
-                    } else {
-                        assertThat(toolDefinition.inputSchema()).doesNotContain("workspaceId");
-                    }
-                }
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                assertThat(toolDefinition.name()).isEqualTo("createApiCollection");
+                assertThat(toolDefinition.inputSchema()).doesNotContain("workspaceId");
             });
     }
 
