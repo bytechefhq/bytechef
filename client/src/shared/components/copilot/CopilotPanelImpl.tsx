@@ -82,16 +82,16 @@ export const CopilotPanelContent = ({
 
     const connectedUser = isConnectedUserSource(source || context?.source);
 
+    const catalogEnvironment = context?.environmentId ?? currentEnvironmentId;
+
     const {data: defaultModelData, isPending: isDefaultModelPending} = useAiDefaultModelQuery(
-        {environment: String(currentEnvironmentId)},
+        {environment: String(catalogEnvironment)},
         {enabled: !connectedUser}
     );
 
     const hasEnabledProvider = defaultModelData?.aiDefaultModel != null;
 
     const showNoProvidersEnabled = !connectedUser && !isDefaultModelPending && !hasEnabledProvider;
-
-    const catalogEnvironment = context?.environmentId ?? currentEnvironmentId;
 
     const {data: providerCatalogData} = useAiProviderCatalogQuery(
         {environment: String(catalogEnvironment)},
@@ -236,7 +236,7 @@ export const CopilotPanelContent = ({
                                     <ModelPicker
                                         defaultModel={defaultModelData?.aiDefaultModel?.model ?? null}
                                         defaultProvider={defaultModelData?.aiDefaultModel?.provider ?? null}
-                                        environment={currentEnvironmentId}
+                                        environment={catalogEnvironment}
                                         onChange={(provider, model) => {
                                             writeLastUsedModel(currentWorkspaceId, provider, model);
                                             setSelectedLlm(provider, model);

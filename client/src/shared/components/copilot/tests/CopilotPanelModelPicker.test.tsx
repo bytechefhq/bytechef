@@ -2,28 +2,48 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {readLastUsedModel, writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {CopilotPanelContent} from '@/shared/components/copilot/CopilotPanelImpl';
-import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
-import {render} from '@testing-library/react';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {environmentStore} from '@/shared/stores/useEnvironmentStore';
+import {render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
     catalog: undefined as unknown,
-    pickerProps: [] as Array<{selectedModel: string | null; selectedProvider: string | null}>,
+    environmentsWithProvider: undefined as string[] | undefined,
+    pickerProps: [] as Array<{environment: number; selectedModel: string | null; selectedProvider: string | null}>,
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
-    useAiDefaultModelQuery: () => ({
-        data: {aiDefaultModel: {model: 'claude-sonnet', provider: 'ai.provider.anthropic'}},
+    useAiDefaultModelQuery: ({environment}: {environment: string}) => ({
+        data: {
+            aiDefaultModel:
+                !hoisted.environmentsWithProvider || hoisted.environmentsWithProvider.includes(environment)
+                    ? {model: 'claude-sonnet', provider: 'ai.provider.anthropic'}
+                    : null,
+        },
         isPending: false,
     }),
-    useAiProviderCatalogQuery: () => ({data: hoisted.catalog}),
+    useAiProviderCatalogQuery: ({environment}: {environment: string}) => ({
+        data: hoisted.environmentsWithProvider
+            ? {
+                  aiProviderCatalog: [
+                      {
+                          enabled: hoisted.environmentsWithProvider.includes(environment),
+                          key: 'ai.provider.anthropic',
+                          models: [{name: 'claude-sonnet'}],
+                          supportsModelById: false,
+                      },
+                  ],
+              }
+            : hoisted.catalog,
+    }),
 }));
 
 vi.mock('@/shared/components/ai/model-picker/ModelPicker', () => ({
-    default: (props: {selectedModel: string | null; selectedProvider: string | null}) => {
+    default: (props: {environment: number; selectedModel: string | null; selectedProvider: string | null}) => {
         hoisted.pickerProps.push(props);
 
         return null;
@@ -38,6 +58,8 @@ vi.mock('@/components/assistant-ui/thread', () => ({
     Thread: ({leadingComposerActions}: {leadingComposerActions?: ReactNode}) => <>{leadingComposerActions}</>,
 }));
 
+const DEVELOPMENT = 0;
+const PRODUCTION = 2;
 const WORKSPACE_ID = 1049;
 
 const catalogOffering = (modelName: string) => ({
@@ -65,12 +87,19 @@ const lastPickerProps = () => hoisted.pickerProps.at(-1);
 describe('CopilotPanelContent model picker', () => {
     beforeEach(() => {
         hoisted.catalog = undefined;
+        hoisted.environmentsWithProvider = undefined;
         hoisted.pickerProps = [];
 
         localStorage.clear();
 
         useWorkspaceStore.setState({currentWorkspaceId: WORKSPACE_ID});
-        useCopilotStore.setState({selectedLlmModel: null, selectedLlmProvider: null});
+        environmentStore.setState({currentEnvironmentId: DEVELOPMENT});
+
+        useCopilotStore.setState({
+            context: {mode: MODE.ASK, parameters: {}, source: Source.ASSET_FILE},
+            selectedLlmModel: null,
+            selectedLlmProvider: null,
+        });
 
         writeLastUsedModel(WORKSPACE_ID, 'ai.provider.openAi', 'gpt-4o');
     });
@@ -104,5 +133,31 @@ describe('CopilotPanelContent model picker', () => {
         renderPanel();
 
         expect(lastPickerProps()).toMatchObject({selectedModel: 'o3', selectedProvider: 'ai.provider.openAi'});
+    });
+
+    it('uses the environment of the open item, not the one selected in the toolbar', () => {
+        hoisted.environmentsWithProvider = [String(PRODUCTION)];
+
+        useCopilotStore.setState({
+            context: {environmentId: PRODUCTION, mode: MODE.ASK, parameters: {}, source: Source.ASSET_FILE},
+        });
+
+        renderPanel();
+
+        expect(screen.queryByText(/No AI provider/)).toBeNull();
+        expect(lastPickerProps()).toMatchObject({environment: PRODUCTION});
+    });
+
+    it('shows that no provider is enabled when only the environment selected in the toolbar has one', () => {
+        hoisted.environmentsWithProvider = [String(DEVELOPMENT)];
+
+        useCopilotStore.setState({
+            context: {environmentId: PRODUCTION, mode: MODE.ASK, parameters: {}, source: Source.ASSET_FILE},
+        });
+
+        renderPanel();
+
+        expect(screen.getByText(/No AI provider/)).toBeInTheDocument();
+        expect(lastPickerProps()).toBeUndefined();
     });
 });

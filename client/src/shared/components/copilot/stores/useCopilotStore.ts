@@ -52,6 +52,10 @@ export interface AiAgentCopilotParametersI {
     aiAgentId?: string;
 }
 
+export interface AssetFileCopilotParametersI {
+    assetFileId: string;
+}
+
 export interface McpServerCopilotParametersI {
     mcpServerId: string;
 }
@@ -102,6 +106,7 @@ export interface WorkflowNodeCopilotParametersI {
 export type CopilotContextParametersType =
     | Record<string, never>
     | AiAgentCopilotParametersI
+    | AssetFileCopilotParametersI
     | McpServerCopilotParametersI
     | ScriptCodeEditorCopilotParametersI
     | DataTableCopilotParametersI

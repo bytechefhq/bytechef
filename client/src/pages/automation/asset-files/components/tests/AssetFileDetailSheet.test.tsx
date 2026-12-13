@@ -1,7 +1,12 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {assetFilesStore} from '@/pages/automation/asset-files/stores/useAssetFilesStore';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AssetFileSource} from '@/shared/middleware/graphql';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {act, render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {QueryClient} from '@tanstack/react-query';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AssetFileDetailSheet from '../AssetFileDetailSheet';
@@ -34,6 +39,10 @@ vi.mock('@/shared/middleware/graphql', async () => {
         useUpdateAssetFileTextContentMutation: hoisted.mockUseUpdateAssetFileTextContentMutation,
     };
 });
+
+vi.mock('@/shared/components/copilot/CopilotPanel', () => ({
+    default: ({open}: {open: boolean}) => (open ? <span>Copilot panel</span> : null),
+}));
 
 vi.mock('@/shared/components/MonacoEditorWrapper', () => ({
     default: ({
@@ -70,6 +79,9 @@ const baseFile = {
     tags: [] as Array<{id: string; name: string}>,
 };
 
+const setCopilotEnabled = (enabled: boolean) =>
+    applicationInfoStore.setState((state) => ({ai: {...state.ai, copilot: {...state.ai.copilot, enabled}}}));
+
 beforeEach(() => {
     windowResizeObserver();
 
@@ -89,6 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    setCopilotEnabled(false);
     resetAll();
     vi.clearAllMocks();
 
@@ -543,6 +556,75 @@ describe('AssetFileDetailSheet actions', () => {
         render(<AssetFileDetailSheet />);
 
         expect(await screen.findByTestId('asset-file-csv-preview')).toBeInTheDocument();
+    });
+
+    it('opens the Copilot for the open file', async () => {
+        setCopilotEnabled(true);
+        hoisted.mockUseGetAssetFileQuery.mockReturnValue({data: {assetFile: {...baseFile}}});
+
+        render(
+            <TooltipProvider>
+                <AssetFileDetailSheet />
+            </TooltipProvider>
+        );
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Open Copilot panel'}));
+
+        expect(screen.getByText('Copilot panel')).toBeInTheDocument();
+        expect(useCopilotStore.getState().context).toMatchObject({
+            parameters: {assetFileId: '1'},
+            source: Source.ASSET_FILE,
+        });
+    });
+
+    it('opens the Copilot in the environment of the file, not the selected one', async () => {
+        setCopilotEnabled(true);
+        environmentStore.setState({currentEnvironmentId: 0});
+        hoisted.mockUseGetAssetFileQuery.mockReturnValue({
+            data: {assetFile: {...baseFile, environmentId: '2'}},
+        });
+
+        render(
+            <TooltipProvider>
+                <AssetFileDetailSheet />
+            </TooltipProvider>
+        );
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Open Copilot panel'}));
+
+        expect(useCopilotStore.getState().context).toMatchObject({
+            environmentId: 2,
+            parameters: {assetFileId: '1'},
+            source: Source.ASSET_FILE,
+        });
+    });
+
+    it('has no Copilot button when the Copilot is turned off', async () => {
+        hoisted.mockUseGetAssetFileQuery.mockReturnValue({data: {assetFile: {...baseFile}}});
+
+        render(<AssetFileDetailSheet />);
+
+        expect(await screen.findByTestId('asset-file-markdown-preview')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Open Copilot panel'})).not.toBeInTheDocument();
+    });
+
+    it('refreshes the file after a Copilot turn', () => {
+        const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries').mockResolvedValue();
+
+        hoisted.mockUseGetAssetFileQuery.mockReturnValue({data: {assetFile: {...baseFile}}});
+
+        render(<AssetFileDetailSheet />);
+
+        useCopilotPostTurnRegistry.getState().runFor(Source.ASSET_FILE);
+
+        expect(invalidateQueriesSpy.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+            ['GetAssetFiles'],
+            ['GetAssetFile'],
+            ['GetAssetFileTextContent'],
+            ['GetAssetFileVersions'],
+        ]);
+
+        invalidateQueriesSpy.mockRestore();
     });
 
     it('clears the selection when the sheet is closed', async () => {

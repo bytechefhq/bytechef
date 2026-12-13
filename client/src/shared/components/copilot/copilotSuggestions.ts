@@ -81,8 +81,8 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'List my files',
         },
         {
-            label: 'of a text file',
-            prompt: 'Summarize the contents of a text file in this workspace.',
+            label: 'of this file',
+            prompt: 'Summarize the contents of this file.',
             title: 'Summarize the contents',
         },
         {
