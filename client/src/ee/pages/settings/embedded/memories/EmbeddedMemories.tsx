@@ -1,38 +1,18 @@
+import useEmbeddedMemoryFilters from '@/ee/pages/settings/embedded/memories/hooks/useEmbeddedMemoryFilters';
 import MemoriesPageLayout from '@/pages/automation/ai/memories/components/MemoriesPageLayout';
 import MemoriesTableRow from '@/pages/automation/ai/memories/components/MemoriesTableRow';
-import {filterMemoriesBySearchTerm, findMemory} from '@/pages/automation/ai/memories/components/memoriesTableUtils';
-import MemoryDeleteDialog from '@/pages/automation/ai/memories/dialogs/MemoryDeleteDialog';
-import MemoryDetailDialog from '@/pages/automation/ai/memories/dialogs/MemoryDetailDialog';
-import MemoryEditDialog from '@/pages/automation/ai/memories/dialogs/MemoryEditDialog';
+import {filterMemoriesBySearchTerm} from '@/pages/automation/ai/memories/components/memoriesTableUtils';
+import MemoryDialogs from '@/pages/automation/ai/memories/dialogs/MemoryDialogs';
 import {MemoryDialogDataContext} from '@/pages/automation/ai/memories/dialogs/memoryDialogData';
-import {
-    AI_AUTO_MEMORY_TYPES,
-    AI_AUTO_MEMORY_TYPE_META,
-    AiAutoMemoryTypeType,
-} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
-import {type FilterGroupI} from '@/shared/components/filters/FilterMenu';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
 import {useMemo, useState} from 'react';
 
 import {
     EMBEDDED_MEMORY_DIALOG_DATA,
     EMBEDDED_MEMORY_WORKSPACE_ID,
-    EmbeddedAiAutoMemoryConnectedUserI,
     EmbeddedAiAutoMemoryI,
     getConnectedUserLabel,
-    useEmbeddedAiAutoMemoriesQuery,
-    useEmbeddedAiAutoMemoryConnectedUsersQuery,
 } from './hooks/useEmbeddedAiAutoMemories';
-
-const ALL = 'ALL';
-
-const TYPE_FILTER_OPTIONS = [
-    {label: 'All', value: ALL},
-    ...AI_AUTO_MEMORY_TYPES.map((memoryType) => ({
-        label: AI_AUTO_MEMORY_TYPE_META[memoryType].label,
-        value: memoryType,
-    })),
-];
 
 interface EmbeddedMemoryCellsPropsI {
     memory: EmbeddedAiAutoMemoryI;
@@ -79,88 +59,14 @@ const EmbeddedMemoryCells = ({memory}: EmbeddedMemoryCellsPropsI) => (
 );
 
 const EmbeddedMemories = () => {
-    const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
-    const [editTargetId, setEditTargetId] = useState<number | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
-    const [selectedConnectedUser, setSelectedConnectedUser] = useState<EmbeddedAiAutoMemoryConnectedUserI | null>(null);
-    const [selectedMemoryType, setSelectedMemoryType] = useState<AiAutoMemoryTypeType | null>(null);
-    const [viewTargetId, setViewTargetId] = useState<number | null>(null);
 
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const {currentEnvironmentId, filterGroups, filterLoadError, isLoading, loadError, memories} =
+        useEmbeddedMemoryFilters();
 
-    const {
-        data: connectedUsers,
-        isError: isConnectedUsersError,
-        refetch: refetchConnectedUsers,
-    } = useEmbeddedAiAutoMemoryConnectedUsersQuery(currentEnvironmentId);
-
-    const {
-        data: memories,
-        error: memoriesError,
-        isError: isMemoriesError,
-        isLoading,
-        refetch: refetchMemories,
-    } = useEmbeddedAiAutoMemoriesQuery(
-        currentEnvironmentId,
-        selectedConnectedUser?.id,
-        selectedMemoryType || undefined
-    );
-
-    const connectedUserOptions = useMemo(() => {
-        const listedConnectedUsers = connectedUsers || [];
-
-        if (
-            selectedConnectedUser &&
-            !listedConnectedUsers.some((connectedUser) => connectedUser.id === selectedConnectedUser.id)
-        ) {
-            return [...listedConnectedUsers, selectedConnectedUser];
-        }
-
-        return listedConnectedUsers;
-    }, [connectedUsers, selectedConnectedUser]);
-
-    const filterGroups = useMemo<FilterGroupI[]>(() => {
-        const groups: FilterGroupI[] = [];
-
-        if (connectedUserOptions.length > 0) {
-            groups.push({
-                allValue: ALL,
-                key: 'connectedUser',
-                label: 'Connected User',
-                onChange: (value) =>
-                    setSelectedConnectedUser(
-                        connectedUserOptions.find((connectedUser) => String(connectedUser.id) === value) || null
-                    ),
-                options: [
-                    {label: 'All', value: ALL},
-                    ...connectedUserOptions.map((connectedUser) => ({
-                        label: getConnectedUserLabel(connectedUser),
-                        value: String(connectedUser.id),
-                    })),
-                ],
-                value: selectedConnectedUser ? String(selectedConnectedUser.id) : ALL,
-            });
-        }
-
-        groups.push({
-            allValue: ALL,
-            key: 'type',
-            label: 'Type',
-            onChange: (value) => setSelectedMemoryType(value === ALL ? null : (value as AiAutoMemoryTypeType)),
-            options: TYPE_FILTER_OPTIONS,
-            value: selectedMemoryType || ALL,
-        });
-
-        return groups;
-    }, [connectedUserOptions, selectedConnectedUser, selectedMemoryType]);
+    const dialogTargets = useMemoryDialogTargets(memories);
 
     const filteredMemories = useMemo(() => filterMemoriesBySearchTerm(memories, searchTerm), [memories, searchTerm]);
-
-    const deleteTarget = useMemo(() => findMemory(memories, deleteTargetId), [deleteTargetId, memories]);
-    const editTarget = useMemo(() => findMemory(memories, editTargetId), [editTargetId, memories]);
-    const viewTarget = useMemo(() => findMemory(memories, viewTargetId), [memories, viewTargetId]);
-
-    const showLoadError = isMemoriesError && memories === undefined;
 
     return (
         <MemoryDialogDataContext.Provider value={EMBEDDED_MEMORY_DIALOG_DATA}>
@@ -169,32 +75,18 @@ const EmbeddedMemories = () => {
                 description="Facts integration and automation agents stored for each connected user."
                 emptyStateDescription="Integration and automation agents that use the Auto Memory tool store what they learn about each connected user here. You can inspect, edit or delete each memory."
                 filterGroups={filterGroups}
-                filterLoadError={
-                    isConnectedUsersError
-                        ? {
-                              message: 'Could not load connected users, so the Connected User filter is unavailable.',
-                              onRetry: () => refetchConnectedUsers(),
-                          }
-                        : undefined
-                }
+                filterLoadError={filterLoadError}
                 isLoading={isLoading}
-                loadError={
-                    showLoadError
-                        ? {
-                              message: memoriesError?.message || 'The memories could not be loaded.',
-                              onRetry: () => refetchMemories(),
-                          }
-                        : undefined
-                }
+                loadError={loadError}
                 onSearchTermChange={setSearchTerm}
                 rows={filteredMemories.map((memory) => (
                     <MemoriesTableRow
                         key={memory.id}
                         memory={memory}
                         mutable
-                        onDelete={(target) => setDeleteTargetId(target.id)}
-                        onEdit={(target) => setEditTargetId(target.id)}
-                        onView={(target) => setViewTargetId(target.id)}
+                        onDelete={(target) => dialogTargets.setDeleteTargetId(target.id)}
+                        onEdit={(target) => dialogTargets.setEditTargetId(target.id)}
+                        onView={(target) => dialogTargets.setViewTargetId(target.id)}
                     >
                         <EmbeddedMemoryCells memory={memory} />
                     </MemoriesTableRow>
@@ -202,26 +94,9 @@ const EmbeddedMemories = () => {
                 searchTerm={searchTerm}
                 totalCount={memories?.length ?? 0}
             >
-                <MemoryDetailDialog
-                    memory={viewTarget}
-                    onClose={() => setViewTargetId(null)}
-                    open={viewTarget !== null}
-                    workspaceId={EMBEDDED_MEMORY_WORKSPACE_ID}
-                />
-
-                <MemoryEditDialog
+                <MemoryDialogs
+                    dialogTargets={dialogTargets}
                     environmentId={currentEnvironmentId}
-                    memory={editTarget}
-                    onClose={() => setEditTargetId(null)}
-                    open={editTargetId !== null}
-                    workspaceId={EMBEDDED_MEMORY_WORKSPACE_ID}
-                />
-
-                <MemoryDeleteDialog
-                    environmentId={currentEnvironmentId}
-                    memory={deleteTarget}
-                    onClose={() => setDeleteTargetId(null)}
-                    open={deleteTarget !== null}
                     workspaceId={EMBEDDED_MEMORY_WORKSPACE_ID}
                 />
             </MemoriesPageLayout>
