@@ -11,15 +11,11 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
-import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.ee.platform.component.rule.tool.ComponentRuleAgentType;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
-import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.component.service.ClusterElementDefinitionService;
-import com.bytechef.platform.component.service.ComponentDefinitionService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -28,7 +24,6 @@ import java.util.List;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
@@ -54,20 +49,11 @@ public class ComponentRuleAgentConfiguration {
     private final State state = new State();
 
     @Bean
-    ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory(
-        ComponentRuleFacade componentRuleFacade, ComponentDefinitionService componentDefinitionService,
-        ClusterElementDefinitionService clusterElementDefinitionService, Evaluator evaluator) {
-
-        return new ComponentRuleToolCallbacksFactory(
-            componentRuleFacade, componentDefinitionService, clusterElementDefinitionService, evaluator);
-    }
-
-    @Bean
     SliceSpringAIAgent componentRuleAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel,
         ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder()
@@ -78,7 +64,7 @@ public class ComponentRuleAgentConfiguration {
             .state(state)
             .toolCallbacks(
                 wrapToolCallbacks(securityContextRehydrator, componentRuleToolCallbacksFactory.readToolCallbacks()))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -87,7 +73,7 @@ public class ComponentRuleAgentConfiguration {
         ChatMemory chatMemory, ChatModel chatModel,
         ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder()
@@ -98,7 +84,7 @@ public class ComponentRuleAgentConfiguration {
             .state(state)
             .toolCallbacks(
                 wrapToolCallbacks(securityContextRehydrator, componentRuleToolCallbacksFactory.writeToolCallbacks()))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

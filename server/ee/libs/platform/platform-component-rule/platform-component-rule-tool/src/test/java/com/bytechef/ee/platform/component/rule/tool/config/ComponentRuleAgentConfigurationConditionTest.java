@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.component.rule.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
 import com.bytechef.evaluator.Evaluator;
@@ -40,7 +41,8 @@ class ComponentRuleAgentConfigurationConditionTest {
             addProperties(context, Map.of("bytechef.ai.hub.enabled", "true", "bytechef.edition", "ee"));
 
             context.register(
-                ComponentRuleDependenciesConfiguration.class, ComponentRuleAgentConfiguration.class);
+                ComponentRuleDependenciesConfiguration.class, ComponentRuleToolCallbacksFactoryConfiguration.class,
+                ComponentRuleAgentConfiguration.class);
             context.refresh();
 
             assertThat(context.getBeanNamesForType(ComponentRuleToolCallbacksFactory.class)).hasSize(1);
@@ -55,7 +57,8 @@ class ComponentRuleAgentConfigurationConditionTest {
             addProperties(context, Map.of("bytechef.ai.copilot.enabled", "true", "bytechef.edition", "ee"));
 
             context.register(
-                ComponentRuleDependenciesConfiguration.class, ComponentRuleAgentConfiguration.class);
+                ComponentRuleDependenciesConfiguration.class, ComponentRuleToolCallbacksFactoryConfiguration.class,
+                ComponentRuleAgentConfiguration.class);
             context.refresh();
 
             assertThat(context.getBeanNamesForType(ComponentRuleToolCallbacksFactory.class)).hasSize(1);
@@ -70,10 +73,13 @@ class ComponentRuleAgentConfigurationConditionTest {
             addProperties(context, Map.of("bytechef.edition", "ee"));
 
             context.register(
-                ComponentRuleDependenciesConfiguration.class, ComponentRuleAgentConfiguration.class);
+                ComponentRuleDependenciesConfiguration.class, ComponentRuleToolCallbacksFactoryConfiguration.class,
+                ComponentRuleAgentConfiguration.class);
             context.refresh();
 
-            assertThat(context.getBeanNamesForType(ComponentRuleToolCallbacksFactory.class)).isEmpty();
+            assertThat(context.getBeanNamesForType(ComponentRuleToolCallbacksFactory.class)).hasSize(1);
+            assertThat(context.containsBean("componentRuleAskSpringAIAgent")).isFalse();
+            assertThat(context.containsBean("componentRuleBuildSpringAIAgent")).isFalse();
         }
     }
 
@@ -86,7 +92,8 @@ class ComponentRuleAgentConfigurationConditionTest {
                     "ce"));
 
             context.register(
-                ComponentRuleDependenciesConfiguration.class, ComponentRuleAgentConfiguration.class);
+                ComponentRuleDependenciesConfiguration.class, ComponentRuleToolCallbacksFactoryConfiguration.class,
+                ComponentRuleAgentConfiguration.class);
             context.refresh();
 
             assertThat(context.getBeanNamesForType(ComponentRuleToolCallbacksFactory.class)).isEmpty();
@@ -112,6 +119,11 @@ class ComponentRuleAgentConfigurationConditionTest {
         @Bean
         ChatModel chatModel() {
             return Mockito.mock(ChatModel.class);
+        }
+
+        @Bean
+        OverrideChatClientResolver overrideChatClientResolver() {
+            return Mockito.mock(OverrideChatClientResolver.class);
         }
 
         @Bean
