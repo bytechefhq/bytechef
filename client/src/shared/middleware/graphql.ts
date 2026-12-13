@@ -1644,7 +1644,7 @@ export type AutomationSearchQueryVariables = Exact<{
 
 export type AutomationSearchQuery = { automationSearch: Array<
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
-    | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { collectionId: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
@@ -9486,6 +9486,9 @@ export const AutomationSearchDocument = new TypedDocumentString(`
     ... on WorkflowSearchResult {
       projectId
       label
+    }
+    ... on ApiEndpointSearchResult {
+      collectionId
     }
     ... on KnowledgeBaseDocumentSearchResult {
       knowledgeBaseId
