@@ -24,6 +24,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -41,42 +44,53 @@ import org.springframework.ai.embedding.TokenCountBatchingStrategy;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.io.support.ResourcePatternResolver;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * @author Marko Kriskovic
  */
 @Configuration
 @ConditionalOnCopilot
+@ConditionalOnProperty(prefix = "bytechef.ai.vectorstore", name = "provider", havingValue = "pgvector")
+@ConditionalOnProperty(prefix = "bytechef.ai.vectorstore.pgvector", name = "url")
 class CopilotVectorStoreLoaderConfiguration {
 
     private static final String CATEGORY = "category";
     private static final String CLASSPATH_DOCS_PATTERN = "classpath*:docs/**/*.md*";
     private static final String DOCS = "docs";
+    private static final long DOCS_LOAD_LOCK_KEY = 3_227_000_001L;
+    private static final String LOCK_SQL = "SELECT pg_advisory_lock(?)";
     private static final int MAX_TOKENS = 1536;
     private static final String NAME = "name";
+    private static final String UNLOCK_SQL = "SELECT pg_advisory_unlock(?)";
 
     private static final Logger log = LoggerFactory.getLogger(CopilotVectorStoreLoaderConfiguration.class);
 
     private final TokenCountBatchingStrategy batchingStrategy;
     private final ObjectProvider<VectorStore> copilotDocsLoaderVectorStoreProvider;
     private final CopilotVectorStoreService copilotVectorStoreService;
+    private final JdbcTemplate pgVectorJdbcTemplate;
     private final ResourcePatternResolver resourcePatternResolver;
 
     @SuppressFBWarnings(value = "EI")
     public CopilotVectorStoreLoaderConfiguration(
         CopilotVectorStoreService copilotVectorStoreService,
-        @Qualifier("copilotDocsLoaderVectorStore") ObjectProvider<VectorStore> copilotDocsLoaderVectorStoreProvider) {
+        @Qualifier("copilotDocsLoaderVectorStore") ObjectProvider<VectorStore> copilotDocsLoaderVectorStoreProvider,
+        @Qualifier("pgVectorJdbcTemplate") JdbcTemplate pgVectorJdbcTemplate) {
 
         this.batchingStrategy = new TokenCountBatchingStrategy(
             EncodingType.CL100K_BASE, 8191, 0.1, Document.DEFAULT_CONTENT_FORMATTER, MetadataMode.ALL);
         this.copilotDocsLoaderVectorStoreProvider = copilotDocsLoaderVectorStoreProvider;
         this.copilotVectorStoreService = copilotVectorStoreService;
+        this.pgVectorJdbcTemplate = pgVectorJdbcTemplate;
         this.resourcePatternResolver = new PathMatchingResourcePatternResolver();
     }
 
@@ -92,9 +106,17 @@ class CopilotVectorStoreLoaderConfiguration {
             return;
         }
 
-        List<Map<String, Object>> vectorsMetadataList = getVectorsMetadataList();
+        pgVectorJdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            lockDocsLoad(connection);
 
-        storeDocsDocuments(vectorStore, vectorsMetadataList);
+            try {
+                storeDocsDocuments(vectorStore, getVectorsMetadataList());
+            } finally {
+                unlockDocsLoad(connection);
+            }
+
+            return null;
+        });
     }
 
     private void addDocumentChunks(
@@ -185,6 +207,14 @@ class CopilotVectorStoreLoaderConfiguration {
         }
 
         return List.of();
+    }
+
+    private static void lockDocsLoad(Connection connection) throws SQLException {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(LOCK_SQL)) {
+            preparedStatement.setLong(1, DOCS_LOAD_LOCK_KEY);
+
+            preparedStatement.execute();
+        }
     }
 
     private static String preprocessDocument(String document) {
@@ -320,6 +350,16 @@ class CopilotVectorStoreLoaderConfiguration {
             }
         } catch (IOException ioException) {
             throw new RuntimeException("Error loading docs from classpath", ioException);
+        }
+    }
+
+    private static void unlockDocsLoad(Connection connection) {
+        try (PreparedStatement preparedStatement = connection.prepareStatement(UNLOCK_SQL)) {
+            preparedStatement.setLong(1, DOCS_LOAD_LOCK_KEY);
+
+            preparedStatement.execute();
+        } catch (SQLException sqlException) {
+            log.warn("Could not release the copilot documentation indexing lock", sqlException);
         }
     }
 }

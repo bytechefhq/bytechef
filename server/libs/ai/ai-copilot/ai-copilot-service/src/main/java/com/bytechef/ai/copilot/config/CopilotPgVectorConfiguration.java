@@ -57,6 +57,8 @@ import org.springframework.web.client.RestClient;
     transactionManagerRef = "pgVectorTransactionManager")
 @EnableConfigurationProperties(PgVectorStoreProperties.class)
 @ConditionalOnCopilot
+@ConditionalOnProperty(prefix = "bytechef.ai.vectorstore", name = "provider", havingValue = "pgvector")
+@ConditionalOnProperty(prefix = "bytechef.ai.vectorstore.pgvector", name = "url")
 public class CopilotPgVectorConfiguration {
 
     @Bean

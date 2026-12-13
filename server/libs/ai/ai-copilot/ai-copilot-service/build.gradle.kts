@@ -156,6 +156,7 @@ dependencies {
     implementation(project(":server:libs:core:evaluator:evaluator-api"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
 
+    testImplementation("com.zaxxer:HikariCP")
     testImplementation("org.springframework.ai:spring-ai-model")
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
@@ -165,4 +166,8 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.mockito:mockito-junit-jupiter")
+    testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.testcontainers:postgresql")
+
+    testRuntimeOnly("org.postgresql:postgresql")
 }
