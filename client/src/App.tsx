@@ -26,6 +26,7 @@ import {useClearRetainedListStatesOnLeave} from '@/shared/hooks/useRetainedListS
 import {MobileTopNavigation} from '@/shared/layout/MobileTopNavigation';
 import {TrialBanner} from '@/shared/layout/TrialBanner';
 import {AppSidebar} from '@/shared/layout/app-sidebar/AppSidebar';
+import RedesignedListRedirect from '@/shared/navigation/RedesignedListRedirect';
 import {
     NavigationType,
     automationNavigation,
@@ -253,7 +254,9 @@ function App() {
 
                     <div className="flex size-full">
                         <div className="flex h-full min-w-0 flex-1">
-                            <Outlet />
+                            <RedesignedListRedirect>
+                                <Outlet />
+                            </RedesignedListRedirect>
                         </div>
 
                         {ai.copilot.enabled && (
