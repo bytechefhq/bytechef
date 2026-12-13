@@ -2736,7 +2736,7 @@ export type AiProviderCatalogQueryVariables = Exact<{
 }>;
 
 
-export type AiProviderCatalogQuery = { aiProviderCatalog: Array<{ key: string, name: string, icon: string | null, enabled: boolean, supportsModelById: boolean, models: Array<{ name: string, label: string }> }> };
+export type AiProviderCatalogQuery = { aiProviderCatalog: Array<{ key: string, componentName: string, name: string, icon: string | null, enabled: boolean, supportsModelById: boolean, models: Array<{ name: string, label: string }> }> };
 
 export type ApiConnectorQueryVariables = Exact<{
   id: string | number;
@@ -13320,6 +13320,7 @@ export const AiProviderCatalogDocument = new TypedDocumentString(`
     query aiProviderCatalog($environment: ID!) {
   aiProviderCatalog(environment: $environment) {
     key
+    componentName
     name
     icon
     enabled
