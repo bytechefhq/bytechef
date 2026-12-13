@@ -1450,6 +1450,7 @@ describe('buildStateToSend', () => {
 
 describe('buildStateToSend model selection', () => {
     const anthropicProvider = {
+        componentName: 'anthropic',
         enabled: true,
         icon: null,
         key: 'ai.provider.anthropic',

@@ -57,7 +57,13 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 }));
 
 const {CATALOG_RESULT, DEFINITION_BY_COMPONENT, NO_DEFINITION, PROVIDERS_RESULT} = vi.hoisted(() => ({
-    CATALOG_RESULT: {data: {aiProviderCatalog: [{key: 'openAi', models: [{label: 'GPT-4o', name: 'gpt-4o'}]}]}},
+    CATALOG_RESULT: {
+        data: {
+            aiProviderCatalog: [
+                {componentName: 'openAi', key: 'ai.provider.openAi', models: [{label: 'GPT-4o', name: 'gpt-4o'}]},
+            ],
+        },
+    },
     DEFINITION_BY_COMPONENT: {
         anthropic: {data: {properties: [{name: 'model', options: [{label: 'Opus', value: 'claude-opus-4-1'}]}]}},
         ollama: {data: {properties: [{name: 'model', optionsDataSource: {optionsLookupDependsOn: []}}]}},
