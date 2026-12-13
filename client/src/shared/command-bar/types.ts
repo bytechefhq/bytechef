@@ -22,10 +22,12 @@ export type CommandActionType =
 
 export interface CommandContextI {
     edition: EditionType | undefined;
+    environmentId?: number;
     isFeatureEnabled: (featureFlag: string) => boolean;
     knowledgeBaseEnabled: boolean;
     pathname: string;
     platformMode: PlatformType;
+    workspaceId?: number;
 }
 
 export interface CommandRunContextI {

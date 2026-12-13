@@ -1,12 +1,16 @@
 import {render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import A2aServers from '../A2aServers';
 
 const hoisted = vi.hoisted(() => ({
     mockUseA2aServers: vi.fn(),
+    toast: vi.fn(),
 }));
+
+vi.mock('sonner', () => ({toast: hoisted.toast}));
 
 vi.mock('../hooks/useA2aServers', () => ({
     default: hoisted.mockUseA2aServers,
@@ -39,7 +43,9 @@ vi.mock('../components/A2aServerDialog', () => ({
 }));
 
 vi.mock('../components/A2aServerList', () => ({
-    default: () => <div data-testid="a2a-server-list" />,
+    default: ({arrivedA2aServerId}: {arrivedA2aServerId?: string}) => (
+        <div data-arrived-id={arrivedA2aServerId ?? ''} data-testid="a2a-server-list" />
+    ),
 }));
 
 vi.mock('../components/A2aServersFilterTitle', () => ({
@@ -71,15 +77,23 @@ const a2aServersState = (overrides = {}) => ({
     ...overrides,
 });
 
+const renderPage = (initialEntry = '/automation/a2a-servers') =>
+    render(
+        <MemoryRouter initialEntries={[initialEntry]}>
+            <A2aServers />
+        </MemoryRouter>
+    );
+
 describe('A2aServers', () => {
     beforeEach(() => {
         hoisted.mockUseA2aServers.mockReset();
+        hoisted.toast.mockReset();
     });
 
     it('hides the sidebar and shows the getting-started guide when there are no A2A servers', () => {
         hoisted.mockUseA2aServers.mockReturnValue(a2aServersState());
 
-        render(<A2aServers />);
+        renderPage();
 
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'true');
         expect(screen.getByTestId('header-title')).toHaveTextContent('A2A Servers');
@@ -91,7 +105,7 @@ describe('A2aServers', () => {
     it('keeps the sidebar and shows a no-match state when a filter hides every server', () => {
         hoisted.mockUseA2aServers.mockReturnValue(a2aServersState({a2aServers: [{id: '1', name: 'Agent'}]}));
 
-        render(<A2aServers />);
+        renderPage();
 
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'false');
         expect(screen.getByText('No Matching A2A Servers')).toBeInTheDocument();
@@ -101,8 +115,35 @@ describe('A2aServers', () => {
     it('keeps the sidebar hidden while the tags are still loading on an empty page', () => {
         hoisted.mockUseA2aServers.mockReturnValue(a2aServersState({tagsIsLoading: true}));
 
-        render(<A2aServers />);
+        renderPage();
 
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'true');
+    });
+
+    it('opens the A2A server the Command Bar picked', () => {
+        const a2aServers = [
+            {id: '1', name: 'Support Agent'},
+            {id: '2', name: 'Billing Agent'},
+        ];
+
+        hoisted.mockUseA2aServers.mockReturnValue(a2aServersState({a2aServers, filteredA2aServers: a2aServers}));
+
+        renderPage('/automation/a2a-servers?a2aServerId=2');
+
+        expect(screen.getByTestId('a2a-server-list')).toHaveAttribute('data-arrived-id', '2');
+        expect(hoisted.toast).not.toHaveBeenCalled();
+    });
+
+    it('tells the user when the picked A2A server is not in this list', () => {
+        const a2aServers = [{id: '1', name: 'Support Agent'}];
+
+        hoisted.mockUseA2aServers.mockReturnValue(a2aServersState({a2aServers, filteredA2aServers: a2aServers}));
+
+        renderPage('/automation/a2a-servers?a2aServerId=9');
+
+        expect(screen.getByTestId('a2a-server-list')).toHaveAttribute('data-arrived-id', '');
+        expect(hoisted.toast).toHaveBeenCalledWith(
+            'The A2A server is not in this list. It may belong to another environment.'
+        );
     });
 });

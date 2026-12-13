@@ -10,6 +10,7 @@ import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransit
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import getCodeWorkflowLanguageLabel, {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
 import {ComponentIcon} from 'lucide-react';
 import {ReactNode} from 'react';
@@ -27,6 +28,7 @@ export type IntegrationRowDateKindType = 'modified' | 'published';
 
 interface IntegrationRow2Props {
     activeTab?: IntegrationListItemTabType;
+    arrived?: boolean;
     componentVersion?: number;
     configurationsContent: ReactNode;
     dateKind: IntegrationRowDateKindType;
@@ -40,6 +42,7 @@ const pluralize = (count: number, singular: string) => `${count} ${singular}${co
 
 const IntegrationRow2 = ({
     activeTab,
+    arrived = false,
     componentVersion,
     configurationsContent,
     dateKind,
@@ -93,6 +96,7 @@ const IntegrationRow2 = ({
         <li
             className="border-b border-stroke-neutral-secondary bg-background last:border-b-0"
             data-integration-id={integration.id}
+            data-list-arrival={arrived || undefined}
             style={{viewTransitionName: `integration-${integration.id}`}}
             {...{[LIST_ROW_DATA_ATTRIBUTE]: ''}}
         >
@@ -102,7 +106,8 @@ const IntegrationRow2 = ({
                         'group/list-row transition-colors',
                         open
                             ? 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
-                            : 'hover:bg-surface-neutral-primary-hover'
+                            : 'hover:bg-surface-neutral-primary-hover',
+                        arrived && LIST_ROW_ARRIVED_CLASS_NAME
                     )}
                 >
                     <div

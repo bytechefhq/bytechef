@@ -5,6 +5,7 @@ import {
 } from '@/shared/command-bar/resourceCommandRoutes';
 import {whenInAutomation} from '@/shared/command-bar/sources/whenInAutomation';
 import {type ActionCommandI, type CommandContextI, type CommandSourceI} from '@/shared/command-bar/types';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
     AutomationSearchDocument,
     type AutomationSearchQuery,
@@ -19,7 +20,8 @@ import {
     LayoutTemplateIcon,
     Link2Icon,
     type LucideIcon,
-    RouteIcon,
+    NetworkIcon,
+    ServerIcon,
     Table2Icon,
     VectorSquareIcon,
     ZapIcon,
@@ -68,6 +70,7 @@ export const RESOURCE_COMMAND_DESCRIPTORS: readonly ResourceCommandDescriptorI[]
         type: SearchAssetType.DataTable,
     },
     {
+        available: (context) => context.environmentId !== DEVELOPMENT_ENVIRONMENT,
         group: 'Deployments',
         icon: Layers3Icon,
         placeholder: 'Search by deployment name...',
@@ -83,12 +86,18 @@ export const RESOURCE_COMMAND_DESCRIPTORS: readonly ResourceCommandDescriptorI[]
         type: SearchAssetType.ApiCollection,
     },
     {
-        available: isApiPlatformAvailable,
-        group: 'API Platform',
-        icon: RouteIcon,
-        placeholder: 'Search by endpoint name...',
-        title: 'Open API endpoint',
-        type: SearchAssetType.ApiEndpoint,
+        group: 'Servers',
+        icon: ServerIcon,
+        placeholder: 'Search by MCP server name...',
+        title: 'Open MCP server',
+        type: SearchAssetType.McpServer,
+    },
+    {
+        group: 'Servers',
+        icon: NetworkIcon,
+        placeholder: 'Search by A2A server name...',
+        title: 'Open A2A server',
+        type: SearchAssetType.A2AServer,
     },
     {
         available: (context) => context.knowledgeBaseEnabled,
@@ -104,7 +113,6 @@ type AutomationSearchResultType = AutomationSearchQuery['automationSearch'][numb
 
 function toRouteInput(result: AutomationSearchResultType): SearchResultRouteInputI {
     return {
-        collectionId: 'collectionId' in result ? result.collectionId : undefined,
         id: result.id,
         knowledgeBaseId: 'knowledgeBaseId' in result ? result.knowledgeBaseId : undefined,
         projectId: 'projectId' in result ? result.projectId : undefined,
@@ -137,17 +145,21 @@ async function searchByType(
     query: string,
     type: SearchAssetType,
     signal: AbortSignal,
-    redesignedListsEnabled: boolean
+    context: CommandContextI
 ): Promise<ActionCommandI[]> {
     const data = await fetcher<AutomationSearchQuery, AutomationSearchQueryVariables>(
         AutomationSearchDocument,
         {
+            environmentId: context.environmentId?.toString(),
             limit: RESOURCE_RESULT_LIMIT,
             query,
             types: [type],
+            workspaceId: context.workspaceId?.toString(),
         },
         {signal}
     )();
+
+    const redesignedListsEnabled = isRedesignedListsEnabled(context);
 
     return (data.automationSearch ?? [])
         .map((result) => toResultCommand(result, redesignedListsEnabled))
@@ -160,8 +172,7 @@ export const resourceCommandSource: CommandSourceI = {
             children: {
                 minQueryLength: 0,
                 placeholder: descriptor.placeholder,
-                resolve: (query: string, signal: AbortSignal) =>
-                    searchByType(query, descriptor.type, signal, isRedesignedListsEnabled(context)),
+                resolve: (query: string, signal: AbortSignal) => searchByType(query, descriptor.type, signal, context),
             },
             group: descriptor.group,
             icon: descriptor.icon,

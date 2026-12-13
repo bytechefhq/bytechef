@@ -10,9 +10,10 @@ import McpServerConfigurationCode from '@/shared/components/mcp-server/McpServer
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
 import {McpServer, Tag} from '@/shared/middleware/graphql';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 interface McpServerRowProps {
+    arrived?: boolean;
     mcpServer: McpServer;
     needsAttention: boolean;
     onRefresh: () => void;
@@ -22,6 +23,7 @@ interface McpServerRowProps {
 }
 
 const McpServerRow = ({
+    arrived = false,
     mcpServer,
     needsAttention,
     onRefresh,
@@ -43,9 +45,16 @@ const McpServerRow = ({
         updateEmbeddedMcpServerTagsMutation,
     } = useMcpServerListItem(mcpServer, () => setSheetOpen(true));
 
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
+
     return (
         <>
             <ServerRow
+                arrived={arrived}
                 enablePending={isEnablePending}
                 enabled={mcpServer.enabled}
                 id={mcpServer.id}

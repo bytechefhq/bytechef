@@ -1,12 +1,52 @@
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
 import {Integration, IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
+import {ReactNode, useEffect, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import IntegrationInstanceConfigurationWorkflowList from '../integration-instance-configuration-workflow-list/IntegrationInstanceConfigurationWorkflowList';
 import IntegrationInstanceConfigurationListItem from './IntegrationInstanceConfigurationListItem';
 import {useMcpWorkflowIdsByConfigurationId} from './useMcpWorkflowIdsByConfigurationId';
 
+interface IntegrationInstanceConfigurationCollapsibleProps {
+    arrived: boolean;
+    children: ReactNode;
+    divided: boolean;
+    expandAll: boolean;
+}
+
+const IntegrationInstanceConfigurationCollapsible = ({
+    arrived,
+    children,
+    divided,
+    expandAll,
+}: IntegrationInstanceConfigurationCollapsibleProps) => {
+    const [open, setOpen] = useState(expandAll);
+
+    useEffect(() => {
+        if (arrived) {
+            setOpen(true);
+        }
+    }, [arrived]);
+
+    return (
+        <Collapsible
+            className={twMerge(
+                divided ? 'group' : 'group mb-2 rounded border border-border/50 last:mb-0',
+                arrived && LIST_ROW_ARRIVED_CLASS_NAME
+            )}
+            data-list-arrival={arrived || undefined}
+            onOpenChange={setOpen}
+            open={open}
+        >
+            {children}
+        </Collapsible>
+    );
+};
+
 const IntegrationInstanceConfigurationList = ({
+    arrivedConfigurationId,
     componentDefinitions,
     divided = false,
     expandAll = false,
@@ -18,6 +58,7 @@ const IntegrationInstanceConfigurationList = ({
     tags,
     taskDispatcherDefinitions,
 }: {
+    arrivedConfigurationId?: string;
     componentDefinitions?: ComponentDefinitionBasic[];
     divided?: boolean;
     expandAll?: boolean;
@@ -43,9 +84,13 @@ const IntegrationInstanceConfigurationList = ({
                         }
 
                         return (
-                            <Collapsible
-                                className={divided ? 'group' : 'group mb-2 rounded border border-border/50 last:mb-0'}
-                                defaultOpen={expandAll}
+                            <IntegrationInstanceConfigurationCollapsible
+                                arrived={
+                                    integrationInstanceConfiguration.id !== undefined &&
+                                    String(integrationInstanceConfiguration.id) === arrivedConfigurationId
+                                }
+                                divided={divided}
+                                expandAll={expandAll}
                                 key={integrationInstanceConfiguration.id}
                             >
                                 <IntegrationInstanceConfigurationListItem
@@ -75,7 +120,7 @@ const IntegrationInstanceConfigurationList = ({
                                         taskDispatcherDefinitions={taskDispatcherDefinitions}
                                     />
                                 </CollapsibleContent>
-                            </Collapsible>
+                            </IntegrationInstanceConfigurationCollapsible>
                         );
                     })}
                 </div>

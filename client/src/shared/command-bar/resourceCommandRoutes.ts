@@ -1,11 +1,11 @@
 import {type CommandContextI, type ReplayableCommandActionType} from '@/shared/command-bar/types';
-import {SearchAssetType} from '@/shared/middleware/graphql';
+import {EmbeddedSearchAssetType, SearchAssetType} from '@/shared/middleware/graphql';
 import {toRedesignedListPath} from '@/shared/navigation/automationNavigation';
+import {toRedesignedEmbeddedListPath} from '@/shared/navigation/embeddedNavigation';
 
 const REDESIGNED_LISTS_FEATURE_FLAG = 'ff-7980';
 
 export interface SearchResultRouteInputI {
-    collectionId?: string;
     id: string;
     knowledgeBaseId?: string;
     projectId?: string;
@@ -26,10 +26,10 @@ export const buildSearchResultRoute = (
     switch (type) {
         case SearchAssetType.ApiCollection:
             return `${listPath('/automation/api-platform/api-collections')}?apiCollectionId=${result.id}`;
+        case SearchAssetType.A2AServer:
+            return `${listPath('/automation/a2a-servers')}?a2aServerId=${result.id}`;
         case SearchAssetType.ApiEndpoint:
-            return result.collectionId
-                ? `${listPath('/automation/api-platform/api-collections')}?apiCollectionId=${result.collectionId}&apiEndpointId=${result.id}`
-                : listPath('/automation/api-platform/api-collections');
+            return undefined;
         case SearchAssetType.AssetFile:
             return `/automation/asset-files/${result.id}`;
         case SearchAssetType.Connection:
@@ -40,6 +40,8 @@ export const buildSearchResultRoute = (
             return `${listPath('/automation/deployments')}?projectDeploymentId=${result.id}`;
         case SearchAssetType.KnowledgeBase:
             return `${listPath('/automation/knowledge-bases')}/${result.id}`;
+        case SearchAssetType.McpServer:
+            return `${listPath('/automation/mcp-servers')}?mcpServerId=${result.id}`;
         case SearchAssetType.KnowledgeBaseDocument:
             return result.knowledgeBaseId
                 ? `${listPath('/automation/knowledge-bases')}/${result.knowledgeBaseId}`
@@ -72,3 +74,38 @@ export function buildSearchResultActions(
 
     return [{to, type: 'navigate'}];
 }
+
+export interface EmbeddedSearchResultRouteInputI {
+    id: string;
+    integrationId?: string;
+    type: EmbeddedSearchAssetType;
+}
+
+export const buildEmbeddedSearchResultRoute = (
+    result: EmbeddedSearchResultRouteInputI,
+    redesignedListsEnabled = false,
+    developmentEnvironment = false
+): string => {
+    const listPath = (path: string) => (redesignedListsEnabled ? toRedesignedEmbeddedListPath(path) : path);
+    const type = result.type;
+
+    switch (type) {
+        case EmbeddedSearchAssetType.ConnectedUser:
+            return `${listPath('/embedded/connected-users')}?connectedUserId=${result.id}`;
+        case EmbeddedSearchAssetType.Integration:
+            return `${listPath('/embedded/integrations')}?integrationId=${result.id}`;
+        case EmbeddedSearchAssetType.IntegrationInstanceConfiguration:
+            if (developmentEnvironment && result.integrationId) {
+                return `${listPath('/embedded/integrations')}?integrationId=${result.integrationId}&tab=configurations`;
+            }
+
+            return `${listPath('/embedded/configurations')}?integrationInstanceConfigurationId=${result.id}`;
+        case EmbeddedSearchAssetType.McpServer:
+            return `${listPath('/embedded/mcp-servers')}?mcpServerId=${result.id}`;
+        default: {
+            const unhandledType: never = type;
+
+            return unhandledType;
+        }
+    }
+};

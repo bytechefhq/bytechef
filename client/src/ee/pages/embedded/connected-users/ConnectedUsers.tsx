@@ -17,6 +17,7 @@ import ConnectedUsersFilterTitle from '@/ee/pages/embedded/connected-users/compo
 import ConnectedUsersSelectionBar from '@/ee/pages/embedded/connected-users/components/ConnectedUsersSelectionBar';
 import ConnectedUserSheet from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/ConnectedUserSheet';
 import UpgradeConnectedUsersDialog from '@/ee/pages/embedded/connected-users/components/upgrade-connected-users-dialog/UpgradeConnectedUsersDialog';
+import {useConnectedUserArrival} from '@/ee/pages/embedded/connected-users/hooks/useConnectedUserArrival';
 import {EMBEDDED_CONNECTED_USERS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import {ComponentDefinitionBasic, Integration} from '@/ee/shared/middleware/embedded/configuration';
 import {ConnectedUserFromJSON, type CredentialStatus} from '@/ee/shared/middleware/embedded/connected-user';
@@ -142,6 +143,8 @@ const ConnectedUsers = () => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const navigate = useNavigate();
+
+    useConnectedUserArrival();
 
     const queryClient = useQueryClient();
 

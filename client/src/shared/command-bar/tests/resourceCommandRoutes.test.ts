@@ -1,5 +1,5 @@
-import {buildSearchResultRoute} from '@/shared/command-bar/resourceCommandRoutes';
-import {SearchAssetType} from '@/shared/middleware/graphql';
+import {buildEmbeddedSearchResultRoute, buildSearchResultRoute} from '@/shared/command-bar/resourceCommandRoutes';
+import {EmbeddedSearchAssetType, SearchAssetType} from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
 describe('buildSearchResultRoute', () => {
@@ -39,16 +39,17 @@ describe('buildSearchResultRoute', () => {
         );
     });
 
-    it('routes an API endpoint to its collection, naming both', () => {
-        expect(buildSearchResultRoute({collectionId: '2', id: '4', type: SearchAssetType.ApiEndpoint})).toBe(
-            '/automation/api-platform/api-collections?apiCollectionId=2&apiEndpointId=4'
+    it('routes an MCP or A2A server to its list page, naming the server to open', () => {
+        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.McpServer})).toBe(
+            '/automation/mcp-servers?mcpServerId=4'
+        );
+        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.A2AServer})).toBe(
+            '/automation/a2a-servers?a2aServerId=4'
         );
     });
 
-    it('routes an API endpoint without a collection to the collections list', () => {
-        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.ApiEndpoint})).toBe(
-            '/automation/api-platform/api-collections'
-        );
+    it('gives an API endpoint no route', () => {
+        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.ApiEndpoint})).toBeUndefined();
     });
 
     it('routes a knowledge base document to its knowledge base page', () => {
@@ -65,7 +66,8 @@ describe('buildSearchResultRoute', () => {
     describe('with the redesigned lists', () => {
         it.each([
             [SearchAssetType.ApiCollection, '/automation/api-platform/api-collections2?apiCollectionId=4'],
-            [SearchAssetType.ApiEndpoint, '/automation/api-platform/api-collections2'],
+            [SearchAssetType.A2AServer, '/automation/a2a-servers2?a2aServerId=4'],
+            [SearchAssetType.McpServer, '/automation/mcp-servers2?mcpServerId=4'],
             [SearchAssetType.Connection, '/automation/connections2?connectionId=4'],
             [SearchAssetType.Deployment, '/automation/project-deployments2?projectDeploymentId=4'],
             [SearchAssetType.KnowledgeBase, '/automation/knowledge-bases2/4'],
@@ -98,5 +100,41 @@ describe('buildSearchResultRoute', () => {
 
     it('routes a knowledge base document with no knowledge base id to undefined', () => {
         expect(buildSearchResultRoute({id: '6', type: SearchAssetType.KnowledgeBaseDocument})).toBeUndefined();
+    });
+});
+
+describe('buildEmbeddedSearchResultRoute', () => {
+    it.each([
+        [EmbeddedSearchAssetType.ConnectedUser, '/embedded/connected-users?connectedUserId=4'],
+        [EmbeddedSearchAssetType.Integration, '/embedded/integrations?integrationId=4'],
+        [
+            EmbeddedSearchAssetType.IntegrationInstanceConfiguration,
+            '/embedded/configurations?integrationInstanceConfigurationId=4',
+        ],
+        [EmbeddedSearchAssetType.McpServer, '/embedded/mcp-servers?mcpServerId=4'],
+    ])('routes a %s to its list page, naming the item to open', (type, route) => {
+        expect(buildEmbeddedSearchResultRoute({id: '4', type})).toBe(route);
+    });
+
+    it.each([
+        [EmbeddedSearchAssetType.ConnectedUser, '/embedded/connected-users2?connectedUserId=4'],
+        [EmbeddedSearchAssetType.Integration, '/embedded/integrations2?integrationId=4'],
+        [
+            EmbeddedSearchAssetType.IntegrationInstanceConfiguration,
+            '/embedded/configurations2?integrationInstanceConfigurationId=4',
+        ],
+        [EmbeddedSearchAssetType.McpServer, '/embedded/mcp-servers2?mcpServerId=4'],
+    ])('routes a %s to its redesigned list page', (type, route) => {
+        expect(buildEmbeddedSearchResultRoute({id: '4', type}, true)).toBe(route);
+    });
+
+    it("opens the integration's configurations tab for an instance configuration in Development", () => {
+        expect(
+            buildEmbeddedSearchResultRoute(
+                {id: '4', integrationId: '9', type: EmbeddedSearchAssetType.IntegrationInstanceConfiguration},
+                false,
+                true
+            )
+        ).toBe('/embedded/integrations?integrationId=9&tab=configurations');
     });
 });

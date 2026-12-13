@@ -18,6 +18,7 @@ import NewIntegrationCodeWorkflowDialog from '@/ee/pages/embedded/integrations/c
 import UnifiedApiLeftSidebarNav from '@/ee/pages/embedded/integrations/components/UnifiedApiLeftSidebarNav';
 import {IntegrationListItemTabType} from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationListItemTabs';
 import IntegrationWorkflowList from '@/ee/pages/embedded/integrations/components/integration-workflow-list/IntegrationWorkflowList';
+import {getIntegrationArrivalTab} from '@/ee/pages/embedded/integrations/utils/getIntegrationArrivalTab';
 import {Integration} from '@/ee/shared/middleware/embedded/configuration';
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
 import {useGetIntegrationCategoriesQuery} from '@/ee/shared/queries/embedded/integrationCategories.queries';
@@ -31,6 +32,7 @@ import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/provide
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
@@ -203,6 +205,34 @@ const Integrations2 = () => {
         [setOpenIntegrations]
     );
 
+    const visibleIntegrationIds = useMemo(
+        () => (listIsLoading ? undefined : visibleIntegrations.map((integration) => integration.id)),
+        [listIsLoading, visibleIntegrations]
+    );
+
+    const handleIntegrationArrive = (arrivedIntegrationId: string) => {
+        const integration = visibleIntegrations.find(
+            (visibleIntegration) => String(visibleIntegration.id) === arrivedIntegrationId
+        );
+
+        if (!integration?.id) {
+            return;
+        }
+
+        const tab = openIntegrations.get(integration.id) ?? getIntegrationArrivalTab(integration);
+
+        if (tab) {
+            handleTabChange(integration.id, tab);
+        }
+    };
+
+    const {arrivedId: arrivedIntegrationId} = useListArrival({
+        itemIds: visibleIntegrationIds,
+        itemName: 'integration',
+        onArrive: handleIntegrationArrive,
+        paramName: 'integrationId',
+    });
+
     const handleIntegrationCreated = (integrationId: number | void, usage: IntegrationUsageType) => {
         if (!integrationId) {
             return;
@@ -262,6 +292,7 @@ const Integrations2 = () => {
         return (
             <IntegrationRow2
                 activeTab={openIntegrations.get(integration.id!)}
+                arrived={integration.id !== undefined && String(integration.id) === arrivedIntegrationId}
                 componentVersion={componentVersion}
                 configurationsContent={
                     <IntegrationInstanceConfigurationsPanel

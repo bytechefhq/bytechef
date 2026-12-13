@@ -17,6 +17,7 @@ import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
 import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
@@ -192,6 +193,18 @@ const IntegrationInstanceConfigurations2 = () => {
             return nextOpenConfigurationIds;
         });
 
+    const visibleConfigurationIds = useMemo(
+        () => (listIsLoading ? undefined : visibleConfigurations.map((configuration) => configuration.id)),
+        [listIsLoading, visibleConfigurations]
+    );
+
+    const {arrivedId: arrivedConfigurationId} = useListArrival({
+        itemIds: visibleConfigurationIds,
+        itemName: 'instance configuration',
+        onArrive: (configurationId) => handleOpenChange(Number(configurationId), true),
+        paramName: 'integrationInstanceConfigurationId',
+    });
+
     const handleStatusFilterChange = (nextStatusFilter: ConfigurationStatusFilterType) =>
         updateListSearchParams({status: nextStatusFilter === 'all' ? undefined : nextStatusFilter});
 
@@ -228,6 +241,7 @@ const IntegrationInstanceConfigurations2 = () => {
 
         return (
             <ConfigurationRow
+                arrived={configuration.id !== undefined && String(configuration.id) === arrivedConfigurationId}
                 componentDefinitions={componentDefinitions}
                 configuration={configuration}
                 key={configuration.id}

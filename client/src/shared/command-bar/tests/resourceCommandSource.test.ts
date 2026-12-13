@@ -21,7 +21,6 @@ const context: CommandContextI = {
 };
 
 interface ResourceCommandFixtureI {
-    collectionId?: string;
     id: string;
     name: string;
     projectId?: string;
@@ -41,9 +40,14 @@ const RESOURCE_COMMAND_CASES: ResourceCommandCaseI[] = [
         type: SearchAssetType.ApiCollection,
     },
     {
-        fixture: {collectionId: '10', id: '11', name: 'Get users', type: SearchAssetType.ApiEndpoint},
-        route: '/automation/api-platform/api-collections?apiCollectionId=10&apiEndpointId=11',
-        type: SearchAssetType.ApiEndpoint,
+        fixture: {id: '11', name: 'Agent server', type: SearchAssetType.A2AServer},
+        route: '/automation/a2a-servers?a2aServerId=11',
+        type: SearchAssetType.A2AServer,
+    },
+    {
+        fixture: {id: '12', name: 'Tools server', type: SearchAssetType.McpServer},
+        route: '/automation/mcp-servers?mcpServerId=12',
+        type: SearchAssetType.McpServer,
     },
     {
         fixture: {id: '13', name: 'Slack account', type: SearchAssetType.Connection},
@@ -112,9 +116,27 @@ describe('resourceCommandSource', () => {
 
         expect(fetcherMock).toHaveBeenCalledWith(
             AutomationSearchDocument,
-            {limit: RESOURCE_RESULT_LIMIT, query: 'my', types: [SearchAssetType.Workflow]},
+            {
+                environmentId: undefined,
+                limit: RESOURCE_RESULT_LIMIT,
+                query: 'my',
+                types: [SearchAssetType.Workflow],
+                workspaceId: undefined,
+            },
             {signal: abortController.signal}
         );
+    });
+
+    it('scopes the search to the current workspace and environment', async () => {
+        fetcherMock.mockReturnValue(async () => ({automationSearch: []}));
+
+        const openConnection = resourceCommandSource
+            .getCommands({...context, environmentId: 2, workspaceId: 1049})
+            .find((command) => command.id === 'resource.open.CONNECTION')!;
+
+        await openConnection.children!.resolve('', new AbortController().signal);
+
+        expect(fetcherMock.mock.calls[0][1]).toMatchObject({environmentId: '2', workspaceId: '1049'});
     });
 
     it('opens the redesigned page of a result when the redesigned lists are on', async () => {
@@ -224,7 +246,24 @@ describe('resourceCommandSource', () => {
         const ids = collectCommands([resourceCommandSource], context).map((command) => command.id);
 
         expect(ids).toContain(`resource.open.${SearchAssetType.ApiCollection}`);
-        expect(ids).toContain(`resource.open.${SearchAssetType.ApiEndpoint}`);
+    });
+
+    it('offers no "Open API endpoint" command', () => {
+        const ids = collectCommands([resourceCommandSource], context).map((command) => command.id);
+
+        expect(ids).not.toContain(`resource.open.${SearchAssetType.ApiEndpoint}`);
+    });
+
+    it('hides "Open deployment" in the Development environment, which has no deployments page', () => {
+        const developmentIds = collectCommands([resourceCommandSource], {...context, environmentId: 0}).map(
+            (command) => command.id
+        );
+        const productionIds = collectCommands([resourceCommandSource], {...context, environmentId: 2}).map(
+            (command) => command.id
+        );
+
+        expect(developmentIds).not.toContain(`resource.open.${SearchAssetType.Deployment}`);
+        expect(productionIds).toContain(`resource.open.${SearchAssetType.Deployment}`);
     });
 
     it('hides the API Platform commands in the Community Edition', () => {
@@ -233,7 +272,6 @@ describe('resourceCommandSource', () => {
         );
 
         expect(ids).not.toContain(`resource.open.${SearchAssetType.ApiCollection}`);
-        expect(ids).not.toContain(`resource.open.${SearchAssetType.ApiEndpoint}`);
         expect(ids).toContain(`resource.open.${SearchAssetType.Workflow}`);
     });
 });

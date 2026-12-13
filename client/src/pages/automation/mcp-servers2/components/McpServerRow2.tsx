@@ -12,11 +12,12 @@ import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
 import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPanel';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 import McpServerTagList from './McpServerTagList';
 
 interface McpServerRow2Props {
+    arrived?: boolean;
     mcpServer: McpServer;
     mcpServerToolsTabEnabled: boolean;
     needsAttention: boolean;
@@ -27,6 +28,7 @@ interface McpServerRow2Props {
 }
 
 const McpServerRow2 = ({
+    arrived = false,
     mcpServer,
     mcpServerToolsTabEnabled,
     needsAttention,
@@ -53,9 +55,16 @@ const McpServerRow2 = ({
 
     const queryClient = useQueryClient();
 
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
+
     return (
         <>
             <ServerRow
+                arrived={arrived}
                 enablePending={isEnablePending}
                 enabled={mcpServer.enabled}
                 id={mcpServer.id}

@@ -9,13 +9,14 @@ import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/provide
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {McpServer} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useQueryClient} from '@tanstack/react-query';
 import {ServerIcon} from 'lucide-react';
-import {useEffect} from 'react';
+import {useEffect, useMemo} from 'react';
 
 export const MCP_SERVER_STEPS = [
     {
@@ -63,6 +64,20 @@ const McpServers = () => {
     const initialLoadComplete = useInitialLoadComplete(mcpServersIsLoading || tagsIsLoading);
 
     const isFirstRun = !mcpServersIsLoading && !tagsIsLoading && !mcpServersError && validMcpServers.length === 0;
+
+    const visibleMcpServerIds = useMemo(
+        () =>
+            mcpServersIsLoading || tagsIsLoading
+                ? undefined
+                : (filteredMcpServers as McpServer[]).map((mcpServer) => mcpServer.id),
+        [filteredMcpServers, mcpServersIsLoading, tagsIsLoading]
+    );
+
+    const {arrivedId: arrivedMcpServerId} = useListArrival({
+        itemIds: visibleMcpServerIds,
+        itemName: 'MCP server',
+        paramName: 'mcpServerId',
+    });
 
     useEffect(() => {
         return registerPostTurn(Source.MCP_SERVER, () => {
@@ -124,7 +139,11 @@ const McpServers = () => {
             <PageLoader errors={[mcpServersError, tagsError]} loading={mcpServersIsLoading || tagsIsLoading}>
                 {filteredMcpServers.length > 0 ? (
                     <WorkflowReadOnlyProvider value={{useGetComponentDefinitionsQuery}}>
-                        <McpServerList mcpServers={filteredMcpServers as McpServer[]} tags={tags} />
+                        <McpServerList
+                            arrivedMcpServerId={arrivedMcpServerId}
+                            mcpServers={filteredMcpServers as McpServer[]}
+                            tags={tags}
+                        />
 
                         <ProjectDeploymentWorkflowExecutionsSheet />
                     </WorkflowReadOnlyProvider>

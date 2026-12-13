@@ -14,6 +14,7 @@ import {useGetIntegrationsQuery} from '@/ee/shared/queries/embedded/integrations
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListGroupHeader from '@/shared/components/ListGroupHeader';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
@@ -22,6 +23,7 @@ import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/ta
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {Settings2Icon, TagIcon} from 'lucide-react';
+import {useMemo} from 'react';
 import InlineSVG from 'react-inlinesvg';
 import {useSearchParams} from 'react-router-dom';
 
@@ -111,6 +113,22 @@ const IntegrationInstanceConfigurations = () => {
     const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetIntegrationInstanceConfigurationTagsQuery();
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
+
+    const listedConfigurationIds = useMemo(
+        () =>
+            integrationInstanceConfigurationsLoading
+                ? undefined
+                : (integrationInstanceConfigurations ?? [])
+                      .filter((configuration) => !!configuration.integration)
+                      .map((configuration) => configuration.id),
+        [integrationInstanceConfigurations, integrationInstanceConfigurationsLoading]
+    );
+
+    const {arrivedId: arrivedConfigurationId} = useListArrival({
+        itemIds: listedConfigurationIds,
+        itemName: 'instance configuration',
+        paramName: 'integrationInstanceConfigurationId',
+    });
 
     const hasActiveFilter = !!integrationId || !!tagId;
 
@@ -269,6 +287,7 @@ const IntegrationInstanceConfigurations = () => {
                                             />
 
                                             <IntegrationInstanceConfigurationList
+                                                arrivedConfigurationId={arrivedConfigurationId}
                                                 componentDefinitions={actionTriggerComponentDefinitions}
                                                 integration={integration}
                                                 integrationInstanceConfigurations={integrationInstanceConfigurationMap.get(

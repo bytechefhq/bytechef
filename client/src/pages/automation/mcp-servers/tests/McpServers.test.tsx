@@ -3,6 +3,7 @@ import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpServers from '../McpServers';
@@ -23,7 +24,10 @@ const hoisted = vi.hoisted(() => ({
         uniqueProjects: [],
         validMcpServers: [],
     } as Record<string, unknown>,
+    toast: vi.fn(),
 }));
+
+vi.mock('sonner', () => ({toast: hoisted.toast}));
 
 vi.mock('../hooks/useMcpServers', () => ({
     default: () => hoisted.mcpServersState,
@@ -59,13 +63,31 @@ vi.mock('../components/McpServersLeftSidebarNav', () => ({
     default: () => null,
 }));
 
-const renderMcpServers = () => {
+vi.mock('../components/mcp-server-list/McpServerList', () => ({
+    default: ({arrivedMcpServerId}: {arrivedMcpServerId?: string}) => (
+        <div data-arrived-id={arrivedMcpServerId ?? ''} data-testid="mcp-server-list" />
+    ),
+}));
+
+vi.mock(
+    '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet',
+    () => ({default: () => null})
+);
+
+const MCP_SERVERS = [
+    {id: '1', name: 'Support Desk'},
+    {id: '2', name: 'Billing'},
+];
+
+const renderMcpServers = (initialEntry = '/automation/mcp-servers') => {
     const queryClient = new QueryClient();
     const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
 
     const result = render(
         <QueryClientProvider client={queryClient}>
-            <McpServers />
+            <MemoryRouter initialEntries={[initialEntry]}>
+                <McpServers />
+            </MemoryRouter>
         </QueryClientProvider>
     );
 
@@ -77,6 +99,9 @@ describe('McpServers', () => {
         useCopilotPostTurnRegistry.setState({callbacks: {}});
         hoisted.mcpServersState.mcpServersIsLoading = false;
         hoisted.mcpServersState.tagsIsLoading = false;
+        hoisted.mcpServersState.filteredMcpServers = [];
+        hoisted.mcpServersState.validMcpServers = [];
+        hoisted.toast.mockReset();
     });
 
     it('should refresh the MCP server queries after a copilot turn for the MCP server source', () => {
@@ -124,5 +149,35 @@ describe('McpServers', () => {
         renderMcpServers();
 
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'true');
+    });
+
+    it('should open the MCP server the Command Bar picked', () => {
+        hoisted.mcpServersState.filteredMcpServers = MCP_SERVERS;
+        hoisted.mcpServersState.validMcpServers = MCP_SERVERS;
+
+        renderMcpServers('/automation/mcp-servers?mcpServerId=2');
+
+        expect(screen.getByTestId('mcp-server-list')).toHaveAttribute('data-arrived-id', '2');
+        expect(hoisted.toast).not.toHaveBeenCalled();
+    });
+
+    it('should tell the user when the picked MCP server is not in this list', () => {
+        hoisted.mcpServersState.filteredMcpServers = MCP_SERVERS;
+        hoisted.mcpServersState.validMcpServers = MCP_SERVERS;
+
+        renderMcpServers('/automation/mcp-servers?mcpServerId=9');
+
+        expect(screen.getByTestId('mcp-server-list')).toHaveAttribute('data-arrived-id', '');
+        expect(hoisted.toast).toHaveBeenCalledWith(
+            'The MCP server is not in this list. It may belong to another environment.'
+        );
+    });
+
+    it('should wait for the MCP servers to load before resolving the picked server', () => {
+        hoisted.mcpServersState.mcpServersIsLoading = true;
+
+        renderMcpServers('/automation/mcp-servers?mcpServerId=2');
+
+        expect(hoisted.toast).not.toHaveBeenCalled();
     });
 });

@@ -10,10 +10,12 @@ import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/comp
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {McpServer} from '@/shared/middleware/graphql';
 import {ServerIcon} from 'lucide-react';
+import {useMemo} from 'react';
 
 import McpServerDialog from './components/McpServerDialog';
 import McpServersFilterTitle from './components/McpServersFilterTitle';
@@ -54,6 +56,17 @@ const McpServers = () => {
     const hasActiveFilter = filterData.id !== undefined;
 
     const initialLoadComplete = useInitialLoadComplete(mcpServersIsLoading);
+
+    const filteredMcpServerIds = useMemo(
+        () => (mcpServersIsLoading ? undefined : filteredMcpServers.map((mcpServer) => mcpServer.id)),
+        [filteredMcpServers, mcpServersIsLoading]
+    );
+
+    const {arrivedId: arrivedMcpServerId} = useListArrival({
+        itemIds: filteredMcpServerIds,
+        itemName: 'MCP server',
+        paramName: 'mcpServerId',
+    });
 
     const isFirstRun = !mcpServersIsLoading && !hasActiveFilter && validMcpServers.length === 0;
 
@@ -96,7 +109,11 @@ const McpServers = () => {
             <PageLoader errors={[mcpServersError, tagsError]} loading={mcpServersIsLoading || tagsIsLoading}>
                 {filteredMcpServers.length > 0 ? (
                     <WorkflowReadOnlyProvider value={{useGetComponentDefinitionsQuery}}>
-                        <McpServerList mcpServers={filteredMcpServers as McpServer[]} tags={tags} />
+                        <McpServerList
+                            arrivedMcpServerId={arrivedMcpServerId}
+                            mcpServers={filteredMcpServers as McpServer[]}
+                            tags={tags}
+                        />
 
                         <IntegrationInstanceConfigurationWorkflowExecutionsSheet />
 
