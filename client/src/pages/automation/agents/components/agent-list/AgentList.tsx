@@ -72,6 +72,7 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
             <div
                 className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-3 hover:bg-surface-neutral-primary-hover"
                 onClick={handleRowClick}
+                role="presentation"
             >
                 <div className="flex-1">
                     <div className="flex min-h-8 items-center gap-1.5">

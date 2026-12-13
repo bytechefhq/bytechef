@@ -103,95 +103,98 @@ const AgentListItem = ({agent}: AgentListItemProps) => {
     };
 
     return (
-        <li
-            className="flex cursor-pointer items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover"
-            onClick={handleClick}
-        >
-            <Link
-                aria-label={`Link to agent ${agent.title}`}
-                className="flex min-w-0 flex-1 items-center gap-2"
-                to={getAgentPath(agent)}
+        <li>
+            <div
+                className="flex cursor-pointer items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover"
+                onClick={handleClick}
+                role="presentation"
             >
-                <div className="flex w-80 min-w-0 shrink-0 items-center gap-2 pr-1 text-sm font-semibold">
-                    <BotIcon className="size-4 shrink-0 text-content-neutral-secondary" />
+                <Link
+                    aria-label={`Link to agent ${agent.title}`}
+                    className="flex min-w-0 flex-1 items-center gap-2"
+                    to={getAgentPath(agent)}
+                >
+                    <div className="flex w-80 min-w-0 shrink-0 items-center gap-2 pr-1 text-sm font-semibold">
+                        <BotIcon className="size-4 shrink-0 text-content-neutral-secondary" />
+
+                        <Tooltip>
+                            <TooltipTrigger className="line-clamp-1 min-w-0 flex-1 truncate text-start">
+                                {agent.title}
+                            </TooltipTrigger>
+
+                            <TooltipContent align="start" className="max-w-md break-all">
+                                {agent.title}
+                            </TooltipContent>
+                        </Tooltip>
+                    </div>
+
+                    <AgentChannelChips channels={agent.channels} className="ml-6 hidden sm:flex" />
+                </Link>
+
+                <div className="flex justify-end gap-x-6">
+                    {isScheduledAgent(agent) && (
+                        <span className="mr-6 hidden min-w-0 items-center gap-1 truncate text-sm font-normal text-content-neutral-secondary sm:flex">
+                            <CalendarClockIcon className="size-4 shrink-0" />
+
+                            <span className="truncate">{scheduleSummary || 'Scheduled'}</span>
+                        </span>
+                    )}
 
                     <Tooltip>
-                        <TooltipTrigger className="line-clamp-1 min-w-0 flex-1 truncate text-start">
-                            {agent.title}
+                        <TooltipTrigger className="hidden items-center text-sm text-content-neutral-secondary xl:block">
+                            <span className="text-xs">
+                                {agent.lastModifiedDate &&
+                                    `Modified at ${new Date(agent.lastModifiedDate).toLocaleDateString()} ${new Date(agent.lastModifiedDate).toLocaleTimeString()}`}
+                            </span>
                         </TooltipTrigger>
 
-                        <TooltipContent align="start" className="max-w-md break-all">
-                            {agent.title}
-                        </TooltipContent>
+                        <TooltipContent>Last Modified Date</TooltipContent>
                     </Tooltip>
+
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
+                        </DropdownMenuTrigger>
+
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                                disabled={publishProjectMutation.isPending}
+                                onClick={() =>
+                                    publishProjectMutation.mutate({id: +agent.projectId, publishProjectRequest: {}})
+                                }
+                            >
+                                <SendIcon /> Publish Project
+                            </DropdownMenuItem>
+
+                            <DropdownMenuItem onClick={() => navigate(getAgentPath(agent))}>
+                                <PencilIcon /> Edit
+                            </DropdownMenuItem>
+
+                            <DropdownMenuItem onClick={handleExportClick}>
+                                <DownloadIcon /> Export
+                            </DropdownMenuItem>
+
+                            <DropdownMenuSeparator />
+
+                            <DropdownMenuItem
+                                disabled={deleteAgentMutation.isPending}
+                                onClick={() => setShowDeleteConfirmDialog(true)}
+                                variant="destructive"
+                            >
+                                <Trash2Icon /> Delete
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
 
-                <AgentChannelChips channels={agent.channels} className="ml-6 hidden sm:flex" />
-            </Link>
-
-            <div className="flex justify-end gap-x-6">
-                {isScheduledAgent(agent) && (
-                    <span className="mr-6 hidden min-w-0 items-center gap-1 truncate text-sm font-normal text-content-neutral-secondary sm:flex">
-                        <CalendarClockIcon className="size-4 shrink-0" />
-
-                        <span className="truncate">{scheduleSummary || 'Scheduled'}</span>
-                    </span>
+                {showDeleteConfirmDialog && (
+                    <DeleteAgentAlertDialog
+                        agentTitle={agent.title}
+                        onClose={() => setShowDeleteConfirmDialog(false)}
+                        onDelete={handleConfirmDelete}
+                    />
                 )}
-
-                <Tooltip>
-                    <TooltipTrigger className="hidden items-center text-sm text-content-neutral-secondary xl:block">
-                        <span className="text-xs">
-                            {agent.lastModifiedDate &&
-                                `Modified at ${new Date(agent.lastModifiedDate).toLocaleDateString()} ${new Date(agent.lastModifiedDate).toLocaleTimeString()}`}
-                        </span>
-                    </TooltipTrigger>
-
-                    <TooltipContent>Last Modified Date</TooltipContent>
-                </Tooltip>
-
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
-                    </DropdownMenuTrigger>
-
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                            disabled={publishProjectMutation.isPending}
-                            onClick={() =>
-                                publishProjectMutation.mutate({id: +agent.projectId, publishProjectRequest: {}})
-                            }
-                        >
-                            <SendIcon /> Publish Project
-                        </DropdownMenuItem>
-
-                        <DropdownMenuItem onClick={() => navigate(getAgentPath(agent))}>
-                            <PencilIcon /> Edit
-                        </DropdownMenuItem>
-
-                        <DropdownMenuItem onClick={handleExportClick}>
-                            <DownloadIcon /> Export
-                        </DropdownMenuItem>
-
-                        <DropdownMenuSeparator />
-
-                        <DropdownMenuItem
-                            disabled={deleteAgentMutation.isPending}
-                            onClick={() => setShowDeleteConfirmDialog(true)}
-                            variant="destructive"
-                        >
-                            <Trash2Icon /> Delete
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
             </div>
-
-            {showDeleteConfirmDialog && (
-                <DeleteAgentAlertDialog
-                    agentTitle={agent.title}
-                    onClose={() => setShowDeleteConfirmDialog(false)}
-                    onDelete={handleConfirmDelete}
-                />
-            )}
         </li>
     );
 };
