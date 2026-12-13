@@ -128,7 +128,7 @@ const ConnectionUsageList = ({
                         <span className="min-w-0 text-sm [grid-area:workflow]">
                             {connectionWorkflow.onOpenClick ? (
                                 <button
-                                    className="max-w-full rounded text-left font-medium wrap-break-word text-content-neutral-primary underline decoration-stroke-neutral-secondary underline-offset-4 hover:text-content-brand-primary hover:decoration-current focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none"
+                                    className="max-w-full rounded text-left font-medium wrap-break-word text-content-neutral-primary underline-offset-4 hover:text-content-brand-primary hover:underline focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none"
                                     onClick={connectionWorkflow.onOpenClick}
                                     title={`Open ${connectionWorkflow.workflowName} in its ${getParentLabel(connectionWorkflow, parentLabel).toLowerCase()}`}
                                     type="button"
