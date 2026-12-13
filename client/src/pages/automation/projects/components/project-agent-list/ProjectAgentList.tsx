@@ -19,7 +19,7 @@ const ProjectAgentList = ({project}: ProjectAgentListProps) => {
     );
 
     return (
-        <div className="pt-3">
+        <div>
             {projectAgents.length > 0 ? (
                 <ul className="divide-y divide-stroke-neutral-primary">
                     {projectAgents.map((agent) => (

@@ -4,11 +4,11 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
 import AgentDialog from '@/pages/automation/agents/components/AgentDialog';
 import useImportAiAgent from '@/pages/automation/agents/hooks/useImportAiAgent';
 import {Project} from '@/shared/middleware/automation/configuration';
-import {ChevronDownIcon, LoaderCircleIcon, UploadIcon} from 'lucide-react';
+import {ChevronDownIcon, LoaderCircleIcon, PlusIcon, UploadIcon} from 'lucide-react';
 import {useState} from 'react';
 
 interface ProjectAgentCreationActionsProps {
-    placement: 'emptyState' | 'tabRow';
+    placement: 'emptyState' | 'sidebar' | 'tabRow';
     project: Project;
 }
 
@@ -21,33 +21,60 @@ const ProjectAgentCreationActions = ({placement, project}: ProjectAgentCreationA
     });
 
     const compact = placement === 'tabRow';
+    const sidebar = placement === 'sidebar';
+
+    const importIcon = isImporting ? <LoaderCircleIcon className="animate-spin" /> : <ChevronDownIcon />;
 
     return (
         <>
-            <ButtonGroup aria-label="Agent Creation Actions" className={compact ? undefined : 'mx-auto'}>
-                <Button
-                    aria-label="Create Agent"
-                    onClick={(event) => {
-                        event.stopPropagation();
+            <ButtonGroup
+                aria-label="Agent Creation Actions"
+                className={sidebar ? 'w-full' : compact ? undefined : 'mx-auto'}
+            >
+                {sidebar ? (
+                    <Button
+                        aria-label="Create Agent"
+                        className="flex-1 [&_svg]:size-5"
+                        icon={<PlusIcon />}
+                        label="New Agent"
+                        onClick={() => setShowAgentDialog(true)}
+                        variant="secondary"
+                    />
+                ) : (
+                    <Button
+                        aria-label="Create Agent"
+                        onClick={(event) => {
+                            event.stopPropagation();
 
-                        setShowAgentDialog(true);
-                    }}
-                    size={compact ? 'sm' : undefined}
-                    variant={compact ? 'outline' : 'default'}
-                >
-                    {compact ? 'New Agent' : 'Create Agent'}
-                </Button>
+                            setShowAgentDialog(true);
+                        }}
+                        size={compact ? 'sm' : undefined}
+                        variant={compact ? 'outline' : 'default'}
+                    >
+                        {compact ? 'New Agent' : 'Create Agent'}
+                    </Button>
+                )}
 
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button
-                            aria-label="More Agent Creation Actions"
-                            icon={isImporting ? <LoaderCircleIcon className="animate-spin" /> : <ChevronDownIcon />}
-                            size={compact ? 'sm' : undefined}
-                            variant={compact ? 'outline' : 'default'}
-                        >
-                            <> </>
-                        </Button>
+                        {sidebar ? (
+                            <Button
+                                aria-label="More Agent Creation Actions"
+                                className="data-[state=open]:border-stroke-brand-secondary data-[state=open]:bg-surface-brand-secondary data-[state=open]:text-content-brand-primary [&_svg]:size-5"
+                                icon={importIcon}
+                                size="icon"
+                                variant="secondary"
+                            />
+                        ) : (
+                            <Button
+                                aria-label="More Agent Creation Actions"
+                                icon={importIcon}
+                                size={compact ? 'sm' : undefined}
+                                variant={compact ? 'outline' : 'default'}
+                            >
+                                <> </>
+                            </Button>
+                        )}
                     </DropdownMenuTrigger>
 
                     <DropdownMenuContent align="end" className="p-0">

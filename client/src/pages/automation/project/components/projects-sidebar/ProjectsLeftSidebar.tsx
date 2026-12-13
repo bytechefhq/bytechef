@@ -255,7 +255,7 @@ const ProjectsLeftSidebar = ({
                 </Tabs>
 
                 {activeTab === 'agents' && selectedProject && (
-                    <ProjectAgentCreationActions placement="tabRow" project={selectedProject} />
+                    <ProjectAgentCreationActions placement="sidebar" project={selectedProject} />
                 )}
 
                 {activeTab === 'workflows' && (
