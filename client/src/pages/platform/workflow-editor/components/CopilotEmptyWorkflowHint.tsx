@@ -30,33 +30,14 @@ const CopilotEmptyWorkflowHint = () => {
 
     return (
         <div
-            className="nodrag nopan absolute top-full left-1/2 mt-8 w-max -translate-x-1/2 cursor-default rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-3 text-left shadow-sm"
+            className="nodrag nopan absolute top-full left-1/2 mt-12 flex -translate-x-1/2 cursor-default items-center gap-2 rounded-md border border-stroke-neutral-tertiary bg-surface-main py-1.5 pr-1.5 pl-3 shadow-sm"
             onClick={stopPropagation}
             onContextMenu={stopPropagation}
             onDoubleClick={stopPropagation}
             onKeyDown={stopPropagation}
-            role="note"
         >
-            <div className="flex items-start gap-2">
-                <SparklesIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-content-brand-primary" />
-
-                <p className="flex-1 text-xs text-content-neutral-secondary">
-                    Describe the flow and the Copilot builds it for you.
-                </p>
-
-                <button
-                    aria-label="Close the Copilot hint"
-                    className="text-content-neutral-secondary hover:text-content-neutral-primary"
-                    onClick={() => setDismissed(true)}
-                    type="button"
-                >
-                    <XIcon className="size-3.5" />
-                </button>
-            </div>
-
-            <Button
-                className="mt-2 w-full"
-                label="Build with Copilot"
+            <button
+                className="flex items-center gap-2 text-xs font-medium whitespace-nowrap text-content-neutral-primary hover:text-content-brand-primary"
                 onClick={() =>
                     openCopilot({
                         composerPlaceholder: COMPOSER_PLACEHOLDER,
@@ -64,8 +45,19 @@ const CopilotEmptyWorkflowHint = () => {
                         source: Source.WORKFLOW_EDITOR,
                     })
                 }
-                size="sm"
-                variant="outline"
+                type="button"
+            >
+                <SparklesIcon aria-hidden="true" className="size-4 shrink-0 text-content-brand-primary" />
+                Describe your workflow and Copilot will build it
+            </button>
+
+            <Button
+                aria-label="Close the Copilot hint"
+                icon={<XIcon className="size-auto" />}
+                onClick={() => setDismissed(true)}
+                size="iconXs"
+                title="Dismiss"
+                variant="destructiveGhost"
             />
         </div>
     );
