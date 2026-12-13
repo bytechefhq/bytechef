@@ -39,12 +39,14 @@ interface CopilotPanelProps {
 }
 
 interface CopilotPanelContentProps extends Omit<CopilotPanelProps, 'open'> {
+    hideHeader?: boolean;
     suggestions?: CopilotSuggestionType[];
 }
 
 export const CopilotPanelContent = ({
     className,
     headerClassName,
+    hideHeader = false,
     onClose,
     source,
     suggestions: suggestionsOverride,
@@ -169,44 +171,46 @@ export const CopilotPanelContent = ({
 
     return (
         <div className={twMerge('relative h-full min-h-[50vh] w-[450px] bg-surface-main', className)}>
-            <div
-                className={twMerge(
-                    'flex items-center justify-between',
-                    compactHeader ? 'px-4 py-2.5' : 'p-4',
-                    headerClassName
-                )}
-            >
-                <div className="flex items-center gap-2">
-                    <h4>AI Copilot</h4>
+            {!hideHeader && (
+                <div
+                    className={twMerge(
+                        'flex items-center justify-between',
+                        compactHeader ? 'px-4 py-2.5' : 'p-4',
+                        headerClassName
+                    )}
+                >
+                    <div className="flex items-center gap-2">
+                        <h4>AI Copilot</h4>
 
-                    <BetaBadge />
+                        <BetaBadge />
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    icon={<MessageSquareXIcon />}
+                                    onClick={handleCleanMessages}
+                                    size="icon"
+                                    variant="ghost"
+                                />
+                            </TooltipTrigger>
+
+                            <TooltipContent>Clean messages</TooltipContent>
+                        </Tooltip>
+
+                        <Button
+                            aria-label="Close Copilot panel"
+                            icon={<XIcon />}
+                            onClick={handleCloseClick}
+                            size="icon"
+                            variant="ghost"
+                        />
+                    </div>
                 </div>
+            )}
 
-                <div className="flex items-center gap-1">
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button
-                                icon={<MessageSquareXIcon />}
-                                onClick={handleCleanMessages}
-                                size="icon"
-                                variant="ghost"
-                            />
-                        </TooltipTrigger>
-
-                        <TooltipContent>Clean messages</TooltipContent>
-                    </Tooltip>
-
-                    <Button
-                        aria-label="Close Copilot panel"
-                        icon={<XIcon />}
-                        onClick={handleCloseClick}
-                        size="icon"
-                        variant="ghost"
-                    />
-                </div>
-            </div>
-
-            <div className="absolute inset-x-0 top-16 -bottom-3 -mx-1">
+            <div className={twMerge('absolute inset-x-0 -bottom-3 -mx-1', hideHeader ? 'top-0' : 'top-16')}>
                 {showNoProvidersEnabled ? (
                     <NoAiProvidersEmptyState
                         className="h-full overflow-y-auto px-6"

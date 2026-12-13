@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AiSkill} from '@/shared/middleware/graphql';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
@@ -123,6 +124,17 @@ describe('AiSkills2', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Back to skills'}));
 
         expect(hoisted.handleBackMock).toHaveBeenCalled();
+    });
+
+    it('starts a new composer conversation from the page header', async () => {
+        useCopilotStore.setState({conversationId: 'first-conversation', messages: [{content: 'draft', role: 'user'}]});
+
+        renderAt('/settings/ai/skills2/new');
+
+        await userEvent.click(screen.getByRole('button', {name: 'Clean messages'}));
+
+        expect(useCopilotStore.getState().messages).toEqual([]);
+        expect(useCopilotStore.getState().conversationId).not.toBe('first-conversation');
     });
 
     it('sends the composer back to the list when Copilot is off', () => {
