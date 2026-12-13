@@ -54,7 +54,7 @@ const McpComponentList = ({
     }
 
     return (
-        <div className="divide-y divide-stroke-neutral-primary">
+        <div className="flex flex-col gap-3">
             {sortedComponents.map(({mcpServerCatalogEntry, ...mcpComponent}) =>
                 serversVariant ? (
                     <McpServerToolListItem

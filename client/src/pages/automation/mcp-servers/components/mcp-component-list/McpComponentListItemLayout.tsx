@@ -26,8 +26,8 @@ const McpComponentListItemLayout = ({
     subtitle,
     title,
 }: McpComponentListItemLayoutPropsI) => (
-    <div>
-        <div className="flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
+    <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
+        <div className="flex items-center gap-2.5 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary px-3 py-1">
             {iconSrc ? (
                 <InlineSVG className="size-6 shrink-0" src={iconSrc} />
             ) : (
@@ -67,7 +67,7 @@ const McpComponentListItemLayout = ({
             {dropdownMenu}
         </div>
 
-        <div className="px-3 py-2">{children}</div>
+        <div className="px-3">{children}</div>
 
         {dialog}
     </div>

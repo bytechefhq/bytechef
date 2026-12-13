@@ -90,8 +90,8 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
 
     return (
         <>
-            <div>
-                <div className="flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
+            <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
+                <div className="flex items-center gap-2.5 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary px-3 py-1">
                     <FolderIcon aria-hidden="true" className="size-6 shrink-0 text-content-neutral-secondary" />
 
                     <span className="min-w-0 truncate text-sm font-medium">
@@ -160,7 +160,7 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
                     </div>
                 </div>
 
-                <div className="px-3 py-2">
+                <div className="px-3">
                     <A2aProjectWorkflowList a2aProject={a2aProject} projectName={projectName} />
                 </div>
             </div>

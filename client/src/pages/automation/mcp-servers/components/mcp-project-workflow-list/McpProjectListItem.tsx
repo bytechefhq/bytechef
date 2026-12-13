@@ -35,8 +35,8 @@ const McpProjectListItem = ({mcpProject}: McpProjectListItemProps) => {
 
     return (
         <>
-            <div>
-                <div className="flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
+            <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
+                <div className="flex items-center gap-2.5 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary px-3 py-1">
                     <FolderIcon aria-hidden="true" className="size-6 shrink-0 text-content-neutral-secondary" />
 
                     <span className="min-w-0 truncate text-sm font-medium">
@@ -76,7 +76,7 @@ const McpProjectListItem = ({mcpProject}: McpProjectListItemProps) => {
                     />
                 </div>
 
-                <div className="px-3 py-2">
+                <div className="px-3">
                     <McpProjectWorkflowList
                         mcpProject={mcpProject}
                         mcpProjectWorkflows={mcpProject.mcpProjectWorkflows}

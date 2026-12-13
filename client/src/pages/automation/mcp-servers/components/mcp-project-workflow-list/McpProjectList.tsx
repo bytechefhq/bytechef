@@ -20,7 +20,7 @@ const McpProjectList = ({mcpServer}: McpProjectListProps) => {
     }
 
     return (
-        <div className="divide-y divide-stroke-neutral-primary">
+        <div className="flex flex-col gap-3">
             {mcpProjects.map((mcpProject) => (
                 <McpProjectListItem key={mcpProject.id} mcpProject={mcpProject} />
             ))}
