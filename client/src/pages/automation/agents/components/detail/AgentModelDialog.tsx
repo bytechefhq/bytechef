@@ -91,7 +91,9 @@ const AgentModelDialog = ({
     );
 
     const modelItems = useMemo(() => {
-        const catalogProvider = (catalogData?.aiProviderCatalog ?? []).find((item) => item.key === draftProvider);
+        const catalogProvider = (catalogData?.aiProviderCatalog ?? []).find(
+            (item) => item.componentName === draftProvider
+        );
 
         const catalogLabels = Object.fromEntries(
             (catalogProvider?.models ?? []).map((catalogModel) => [catalogModel.name, catalogModel.label])
