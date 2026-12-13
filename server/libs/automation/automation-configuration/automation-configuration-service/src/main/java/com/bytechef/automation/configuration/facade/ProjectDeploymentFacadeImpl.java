@@ -257,6 +257,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         @AuditData(key = "workflowId", value = "#workflowId"),
         @AuditData(key = "jobId", value = "#result")
     })
+    @PreAuthorize("hasPermission(#id, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
     @Transactional(propagation = Propagation.NEVER)
     public long createProjectDeploymentWorkflowJob(Long id, String workflowId) {
         ProjectDeploymentWorkflow projectDeploymentWorkflow =
