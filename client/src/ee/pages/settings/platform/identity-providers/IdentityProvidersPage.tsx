@@ -3,11 +3,13 @@ import DeleteIdentityProviderAlertDialog from '@/ee/pages/settings/platform/iden
 import IdentityProviderDialog from '@/ee/pages/settings/platform/identity-providers/components/IdentityProviderDialog';
 import IdentityProvidersTable from '@/ee/pages/settings/platform/identity-providers/components/IdentityProvidersTable';
 import useIdentityProviderDialog from '@/ee/pages/settings/platform/identity-providers/components/hooks/useIdentityProviderDialog';
+import useIdentityProvidersTable from '@/ee/pages/settings/platform/identity-providers/components/hooks/useIdentityProvidersTable';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 
 export default function IdentityProvidersPage() {
     const {handleOpenCreate} = useIdentityProviderDialog();
+    const {identityProviders} = useIdentityProvidersTable();
 
     return (
         <LayoutContainer
@@ -16,7 +18,11 @@ export default function IdentityProvidersPage() {
                     centerTitle
                     description="Configure OIDC and SAML identity providers for Single Sign-On."
                     position="main"
-                    right={<PrimaryButton onClick={handleOpenCreate}>Add Identity Provider</PrimaryButton>}
+                    right={
+                        identityProviders.length > 0 && (
+                            <PrimaryButton onClick={handleOpenCreate}>Add Identity Provider</PrimaryButton>
+                        )
+                    }
                     title="Identity Providers"
                 />
             }

@@ -8,6 +8,7 @@ import {useState} from 'react';
 import AuditEventDetailSheet from './components/AuditEventDetailSheet';
 import AuditEventsActiveFilterBadges from './components/AuditEventsActiveFilterBadges';
 import AuditEventsDisabled from './components/AuditEventsDisabled';
+import AuditEventsEmptyState from './components/AuditEventsEmptyState';
 import AuditEventsFilters from './components/AuditEventsFilters';
 import AuditEventsSearch from './components/AuditEventsSearch';
 import AuditEventsTable from './components/AuditEventsTable';
@@ -63,6 +64,8 @@ const AuditEvents = () => {
 
     const content = data?.auditEvents.content || [];
     const totalPages = data?.auditEvents.totalPages || 0;
+
+    const noAuditEventsRecorded = !!data && content.length === 0 && page === 0 && !search && !hasActiveFilters;
 
     if (auditDisabled) {
         return (
@@ -130,7 +133,9 @@ const AuditEvents = () => {
                     </div>
                 )}
 
-                {!isLoading && !isError && (
+                {noAuditEventsRecorded && <AuditEventsEmptyState />}
+
+                {!isLoading && !isError && !noAuditEventsRecorded && (
                     <AuditEventsTable
                         auditEvents={content}
                         onRowClick={(auditEvent) => {

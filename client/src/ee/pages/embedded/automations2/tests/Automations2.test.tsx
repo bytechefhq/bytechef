@@ -251,6 +251,10 @@ describe('Automations2', () => {
 
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'true');
         expect(screen.getByText('Create your first project')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How automations work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/embedded/build/automations'
+        );
     });
 
     it('tells a sidebar filter that matched nothing apart from a first run', () => {

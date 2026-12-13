@@ -9,6 +9,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/c
 import TablePagination from '@/components/TablePagination';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Label} from '@/components/ui/label';
+import {EMBEDDED_WORKFLOW_EXECUTIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import AnyWorkflowExecutionsTable from '@/ee/pages/embedded/workflow-executions/components/AnyWorkflowExecutionsTable';
 import AutomationExecutionsTable from '@/ee/pages/embedded/workflow-executions/components/AutomationExecutionsTable';
 import {useWorkflowExecutions} from '@/ee/pages/embedded/workflow-executions/hooks/useWorkflowExecutions';
@@ -871,6 +872,7 @@ export const WorkflowExecutions = () => {
                 ) : (
                     <EmptyState
                         description="Each time an integration or automation workflow runs for a connected user, the run is recorded here with its status, timing and the output of each step."
+                        docsLink={{href: EMBEDDED_WORKFLOW_EXECUTIONS_DOCUMENTATION_URL, label: 'How executions work'}}
                         icon={<ActivityIcon />}
                         title="No workflow executions yet"
                     >

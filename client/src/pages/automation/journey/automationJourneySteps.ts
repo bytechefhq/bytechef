@@ -4,6 +4,11 @@ import {AUTOMATION_JOURNEY_STEP_IDS, type AutomationJourneyStepIdType} from './g
 
 export const A2A_SERVERS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/automation/deploy/a2a-servers';
 
+export const API_PLATFORM_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/automation/deploy/api-platform';
+
+export const APPROVAL_TASKS_DOCUMENTATION_URL =
+    'https://docs.bytechef.io/platform/automation/build/workflows/human-in-the-loop#approval-tasks-inbox';
+
 export const BUILD_FIRST_AGENT_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/automation/get-started/quick-start/build-first-agent';
 

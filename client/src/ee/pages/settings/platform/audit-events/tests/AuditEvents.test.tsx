@@ -243,7 +243,7 @@ describe('AuditEvents', () => {
         expect(within(dialog).getByText('com.bytechef.ProjectFacade.delete')).toBeInTheDocument();
     });
 
-    it('tells the viewer when no audit events match the filters', () => {
+    it('shows the first-run card with a docs link when no audit events are recorded', () => {
         hoisted.auditEventsQueryResult = {
             data: {auditEvents: {content: [], number: 0, size: 25, totalElements: 0, totalPages: 0}},
             isError: false,
@@ -253,8 +253,29 @@ describe('AuditEvents', () => {
 
         render(<AuditEvents />);
 
-        expect(screen.getByText('No audit events match the current filters.')).toBeInTheDocument();
+        expect(screen.getByText('No audit events yet')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How audit events work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/settings/audit-events'
+        );
+        expect(screen.queryByText('No audit events match the current filters.')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+    });
+
+    it('tells the viewer when no audit events match the filters', async () => {
+        hoisted.auditEventsQueryResult = {
+            data: {auditEvents: {content: [], number: 0, size: 25, totalElements: 0, totalPages: 0}},
+            isError: false,
+            isLoading: false,
+            refetch: hoisted.refetchMock,
+        };
+
+        render(<AuditEvents />);
+
+        await selectMenuItem(/^JOB_COMPLETED/);
+
+        expect(screen.getByText('No audit events match the current filters.')).toBeInTheDocument();
+        expect(screen.queryByText('No audit events yet')).not.toBeInTheDocument();
     });
 
     it('opens the Filter Audit Events menu from the header button', async () => {

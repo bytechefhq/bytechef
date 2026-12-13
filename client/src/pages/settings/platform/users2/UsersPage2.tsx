@@ -8,6 +8,7 @@ import useDeleteUserAlertDialog from '@/pages/settings/platform/users/components
 import useEditUserDialog from '@/pages/settings/platform/users/components/hooks/useEditUserDialog';
 import useInviteUserDialog from '@/pages/settings/platform/users/components/hooks/useInviteUserDialog';
 import useUsersTable from '@/pages/settings/platform/users/components/hooks/useUsersTable';
+import {USERS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListTable from '@/shared/components/list2/ListTable';
@@ -196,6 +197,7 @@ const UsersPage2 = () => {
             <EmptyState
                 actions={<Button label="Invite User" onClick={handleOpenInvite} />}
                 description="Invite people to give them access to this organization."
+                docsLink={{href: USERS_DOCUMENTATION_URL, label: 'How users work'}}
                 icon={<UsersIcon />}
                 title="No Users"
             />

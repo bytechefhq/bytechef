@@ -12,6 +12,7 @@ import AutomationProjectsFilterSidebar, {
     AutomationProjectFilterType,
 } from '@/ee/pages/embedded/automations/components/automation-projects-filter-sidebar/AutomationProjectsFilterSidebar';
 import {useAutomationsPageActions} from '@/ee/pages/embedded/automations/hooks/useAutomationsPageActions';
+import {EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import IntegrationListSkeleton, {
     IntegrationListColumnHeader,
 } from '@/ee/pages/embedded/integrations2/components/IntegrationListSkeleton';
@@ -375,6 +376,7 @@ const Automations2 = () => {
             <EmptyState
                 actions={renderCreateButton('Create Project', 'mx-auto')}
                 description="A project groups the workflow templates that ship with your product. Your connected users start from these templates and adjust their own copies in the embedded workflow builder."
+                docsLink={{href: EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL, label: 'How automations work'}}
                 icon={<FolderIcon />}
                 title="Create your first project"
             >

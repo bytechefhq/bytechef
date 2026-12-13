@@ -4,6 +4,7 @@ import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/c
 import {IdentityProviderType} from '@/shared/middleware/graphql';
 import {EditIcon, Trash2Icon} from 'lucide-react';
 
+import IdentityProvidersEmptyState from './IdentityProvidersEmptyState';
 import useDeleteIdentityProviderAlertDialog from './hooks/useDeleteIdentityProviderAlertDialog';
 import useIdentityProviderDialog from './hooks/useIdentityProviderDialog';
 import useIdentityProvidersTable from './hooks/useIdentityProvidersTable';
@@ -11,7 +12,7 @@ import useIdentityProvidersTable from './hooks/useIdentityProvidersTable';
 const IdentityProvidersTable = () => {
     const {error, identityProviders, isLoading} = useIdentityProvidersTable();
     const {handleOpen: handleOpenDelete} = useDeleteIdentityProviderAlertDialog();
-    const {handleOpenEdit} = useIdentityProviderDialog();
+    const {handleOpenCreate, handleOpenEdit} = useIdentityProviderDialog();
 
     if (error) {
         return <div className="text-destructive">Error: {(error as Error).message}</div>;
@@ -22,6 +23,14 @@ const IdentityProvidersTable = () => {
             <div className="flex items-center justify-center py-12">
                 <p className="text-muted-foreground">Loading identity providers...</p>
             </div>
+        );
+    }
+
+    if (identityProviders.length === 0) {
+        return (
+            <IdentityProvidersEmptyState
+                actions={<Button label="Add Identity Provider" onClick={handleOpenCreate} />}
+            />
         );
     }
 
@@ -107,14 +116,6 @@ const IdentityProvidersTable = () => {
                         </TableCell>
                     </TableRow>
                 ))}
-
-                {identityProviders.length === 0 && (
-                    <TableRow>
-                        <TableCell className="px-4 py-6 text-center text-muted-foreground" colSpan={7}>
-                            No identity providers configured.
-                        </TableCell>
-                    </TableRow>
-                )}
             </TableBody>
         </Table>
     );

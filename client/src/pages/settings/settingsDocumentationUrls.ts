@@ -7,9 +7,13 @@ export const API_CONNECTORS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platfo
 export const CUSTOM_COMPONENTS_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/settings/components/custom-components';
 
+export const IDENTITY_PROVIDERS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/settings/identity-providers';
+
 export const NOTIFICATIONS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/settings/notifications';
 
 export const OAUTH2_CLIENTS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/settings/oauth2-clients';
+
+export const USERS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/settings/users';
 
 export const WORKSPACE_API_KEYS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/automation/settings/api-keys';
 

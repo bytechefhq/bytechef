@@ -98,6 +98,18 @@ describe('UsersPage2', () => {
         vi.clearAllMocks();
     });
 
+    it('shows the first-run card with a docs link when there are no users', () => {
+        hoisted.usersTableState = {...hoisted.usersTableState, totalElements: 0, users: []};
+
+        renderPage();
+
+        expect(screen.getByText('No Users')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How users work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/settings/users'
+        );
+    });
+
     it('lists the users sorted by name with their role, status and a count in the title', () => {
         renderPage();
 
