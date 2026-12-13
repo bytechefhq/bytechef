@@ -186,32 +186,6 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
         );
     }
 
-    if (mimeType === PPTX_MIME_TYPE) {
-        const downloadUrl = getAssetFileContentUrl(fileId, {contentRevision});
-
-        return (
-            <div className="flex size-full flex-col items-center justify-center gap-3 p-8 text-center">
-                <FileTextIcon className="size-12 text-muted-foreground" />
-
-                <div>
-                    <p className="text-sm font-medium">{name}</p>
-
-                    <p className="text-xs text-muted-foreground">PowerPoint presentation</p>
-                </div>
-
-                <a
-                    className="inline-flex items-center gap-1 rounded-md border border-stroke-neutral-secondary bg-surface-main px-3 py-1.5 text-xs font-medium text-content-neutral-primary hover:bg-accent"
-                    data-testid="asset-file-download"
-                    download={name}
-                    href={downloadUrl}
-                >
-                    <DownloadIcon className="size-3.5" />
-                    Download / Open externally
-                </a>
-            </div>
-        );
-    }
-
     if (mimeType === 'application/pdf') {
         return (
             <iframe
@@ -227,26 +201,26 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
         const downloadUrl = getAssetFileContentUrl(fileId, {contentRevision});
 
         return (
-            <div className="flex size-full flex-col">
-                <iframe className="min-h-0 flex-1 border-0 bg-surface-neutral-primary" src={downloadUrl} title={name} />
+            <div className="flex size-full flex-col items-center justify-center gap-3 p-8 text-center">
+                <FileTextIcon className="size-12 text-muted-foreground" />
 
-                <div className="flex shrink-0 items-center justify-between gap-3 border-t border-stroke-neutral-secondary px-4 py-2 text-xs text-muted-foreground">
-                    <span className="truncate">
-                        {name}
+                <div>
+                    <p className="text-sm font-medium">{name}</p>
 
-                        <span className="ml-2 text-content-neutral-tertiary">{mimeType || 'unknown type'}</span>
-                    </span>
-
-                    <a
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-stroke-neutral-secondary bg-surface-main px-2 py-1 font-medium text-content-neutral-primary hover:bg-accent"
-                        data-testid="asset-file-download"
-                        download={name}
-                        href={downloadUrl}
-                    >
-                        <DownloadIcon className="size-3" />
-                        Download
-                    </a>
+                    <p className="text-xs text-muted-foreground">
+                        {mimeType === PPTX_MIME_TYPE ? 'PowerPoint presentation' : mimeType || 'Unknown type'}
+                    </p>
                 </div>
+
+                <a
+                    className="inline-flex items-center gap-1 rounded-md border border-stroke-neutral-secondary bg-surface-main px-3 py-1.5 text-xs font-medium text-content-neutral-primary hover:bg-accent"
+                    data-testid="asset-file-download"
+                    download={name}
+                    href={downloadUrl}
+                >
+                    <DownloadIcon className="size-3.5" />
+                    Download / Open externally
+                </a>
             </div>
         );
     }

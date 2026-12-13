@@ -61,9 +61,14 @@ const AssetFileDetailSheet = () => {
     const fileIdAsString = selectedFileId != null ? String(selectedFileId) : '';
     const enabled = selectedFileId != null;
 
-    const {data: fileData} = useGetAssetFileQuery({id: fileIdAsString}, {enabled});
+    const {
+        data: fileData,
+        error: fileError,
+        isError: isFileError,
+    } = useGetAssetFileQuery({id: fileIdAsString}, {enabled});
 
     const file = fileData?.assetFile ?? null;
+    const isFileUnavailable = isFileError || (fileData != null && file == null);
 
     const isText = file ? isTextMime(file.mimeType) : false;
     const isRenderable = file ? hasRenderedPreview(file.name, file.mimeType) : false;
@@ -325,9 +330,23 @@ const AssetFileDetailSheet = () => {
                         </div>
                     </>
                 ) : (
-                    <div className="flex size-full items-center justify-center">
-                        <span className="text-sm text-muted-foreground">Loading...</span>
-                    </div>
+                    <>
+                        <header className="flex w-full shrink-0 items-center justify-end rounded-t-md border-b border-b-border/50 bg-surface-neutral-primary p-3">
+                            <SheetCloseButton />
+                        </header>
+
+                        <div className="flex min-h-0 flex-1 items-center justify-center p-8 text-center">
+                            {isFileUnavailable ? (
+                                <p className="text-sm text-content-destructive-primary" role="alert">
+                                    {`The file could not be loaded: ${
+                                        fileError instanceof Error ? fileError.message : 'it does not exist anymore'
+                                    }`}
+                                </p>
+                            ) : (
+                                <span className="text-sm text-muted-foreground">Loading...</span>
+                            )}
+                        </div>
+                    </>
                 )}
             </SheetContent>
         </Sheet>

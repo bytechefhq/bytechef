@@ -278,6 +278,41 @@ describe('AssetFileDetailSheet actions', () => {
         expect(screen.getByText('Loading...')).toBeInTheDocument();
     });
 
+    it('can be closed while the file is loading', async () => {
+        hoisted.mockUseGetAssetFileQuery.mockReturnValue({data: undefined});
+
+        render(<AssetFileDetailSheet />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+
+        expect(assetFilesStore.getState().selectedFileId).toBeNull();
+    });
+
+    it('says why the file could not be loaded and can be closed', async () => {
+        hoisted.mockUseGetAssetFileQuery.mockReturnValue({
+            data: undefined,
+            error: new Error('Access is denied'),
+            isError: true,
+        });
+
+        render(<AssetFileDetailSheet />);
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The file could not be loaded: Access is denied');
+        expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+
+        expect(assetFilesStore.getState().selectedFileId).toBeNull();
+    });
+
+    it('says that a file which does not exist anymore could not be loaded', () => {
+        hoisted.mockUseGetAssetFileQuery.mockReturnValue({data: {assetFile: null}});
+
+        render(<AssetFileDetailSheet />);
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The file could not be loaded: it does not exist anymore');
+    });
+
     it('saves the edited text content and refreshes the file', async () => {
         const mutate = vi.fn();
         let onSuccess: () => void = () => {};

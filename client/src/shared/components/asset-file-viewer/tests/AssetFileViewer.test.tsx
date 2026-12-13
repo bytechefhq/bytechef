@@ -143,15 +143,12 @@ describe('AssetFileViewer binary previews', () => {
         );
     });
 
-    it('renders a generic iframe with a download link for other binary files', () => {
+    it('renders only a download link for other binary files', () => {
         mockContent('', 'application/zip');
 
         render(<AssetFileViewer fileId="5" name="archive.zip" viewMode="preview" />);
 
-        expect(screen.getByTitle('archive.zip')).toHaveAttribute(
-            'src',
-            '/api/automation/internal/asset-files/5/content'
-        );
+        expect(screen.queryByTitle('archive.zip')).not.toBeInTheDocument();
         expect(screen.getByText('application/zip')).toBeInTheDocument();
         expect(screen.getByTestId('asset-file-download')).toHaveAttribute('download', 'archive.zip');
     });
@@ -161,7 +158,7 @@ describe('AssetFileViewer binary previews', () => {
 
         render(<AssetFileViewer fileId="6" name="blob" viewMode="preview" />);
 
-        expect(screen.getByText('unknown type')).toBeInTheDocument();
+        expect(screen.getByText('Unknown type')).toBeInTheDocument();
     });
 });
 
