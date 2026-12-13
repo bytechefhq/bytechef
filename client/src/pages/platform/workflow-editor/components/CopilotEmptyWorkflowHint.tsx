@@ -30,7 +30,7 @@ const CopilotEmptyWorkflowHint = () => {
 
     return (
         <div
-            className="nodrag nopan absolute top-full left-1/2 mt-8 w-64 -translate-x-1/2 cursor-default rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-3 text-left shadow-sm"
+            className="nodrag nopan absolute top-full left-1/2 mt-8 w-max -translate-x-1/2 cursor-default rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-3 text-left shadow-sm"
             onClick={stopPropagation}
             onContextMenu={stopPropagation}
             onDoubleClick={stopPropagation}
