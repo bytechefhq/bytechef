@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.mcp.tool;
+package com.bytechef.automation.ai.mcp.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
+import com.bytechef.automation.ai.mcp.tool.ConfigureMcpServerToolCallback;
 import java.lang.reflect.Field;
 import java.util.List;
 import org.junit.jupiter.api.Test;

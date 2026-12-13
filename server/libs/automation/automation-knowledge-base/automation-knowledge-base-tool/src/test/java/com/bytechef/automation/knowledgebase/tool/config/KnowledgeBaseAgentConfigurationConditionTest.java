@@ -69,10 +69,29 @@ class KnowledgeBaseAgentConfigurationConditionTest {
     }
 
     @Test
-    void testActivatesWhenKnowledgeBaseAndOnlyAiHubAreEnabled() {
+    void testBacksOffWhenKnowledgeBaseAndOnlyAiHubAreEnabled() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             addProperties(
                 context, Map.of("bytechef.ai.hub.enabled", "true", "bytechef.ai.knowledge-base.enabled", "true"));
+
+            context.register(
+                UngatedDependenciesConfiguration.class, KnowledgeBaseDependenciesConfiguration.class,
+                KnowledgeBaseToolCallbacksFactoryConfiguration.class, KnowledgeBaseAgentConfiguration.class);
+            context.refresh();
+
+            assertThat(context.containsBean("knowledgeBaseAskSpringAIAgent")).isFalse();
+            assertThat(context.containsBean("knowledgeBaseBuildSpringAIAgent")).isFalse();
+        }
+    }
+
+    @Test
+    void testActivatesWhenKnowledgeBaseCopilotAndAiHubAreEnabled() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            addProperties(
+                context,
+                Map.of(
+                    "bytechef.ai.copilot.enabled", "true", "bytechef.ai.hub.enabled", "true",
+                    "bytechef.ai.knowledge-base.enabled", "true"));
 
             context.register(
                 UngatedDependenciesConfiguration.class, KnowledgeBaseDependenciesConfiguration.class,

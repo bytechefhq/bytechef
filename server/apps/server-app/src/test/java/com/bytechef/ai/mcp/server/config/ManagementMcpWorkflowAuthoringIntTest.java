@@ -96,7 +96,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @SpringBootTest(
     classes = ServerApplication.class,
     properties = {
-        "bytechef.ai.mcp.server.enabled=true", "bytechef.ai.copilot.enabled=false", "bytechef.ai.hub.enabled=false",
+        "bytechef.ai.mcp.server.enabled=true", "bytechef.ai.copilot.enabled=false", "bytechef.ai.hub.enabled=true",
         "bytechef.ai.vectorstore.pgvector.dimensions=768"
     })
 @Import(PostgreSQLContainerConfiguration.class)
@@ -104,7 +104,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     private static final List<String> AGENT_TOOL_NAMES = List.of(
         "buildWorkflow", "importWorkflow", "authorSkill", "debugWorkflowExecution", "configureMcpServer",
-        "buildAiAgent");
+        "buildAiAgent", "buildCodeWorkflow", "buildCustomComponent");
 
     private static final String SETUP_LOGIN = "admin";
     private static final String SLACK_CHANNEL_ID = "C0123456789";

@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.mcp.tool;
+package com.bytechef.automation.ai.mcp.tool.config;
 
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
+import com.bytechef.automation.ai.mcp.tool.ListMcpProjectWorkflowsToolCallback;
+import com.bytechef.automation.ai.mcp.tool.UpdateMcpProjectWorkflowParametersToolCallback;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +30,6 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
@@ -36,7 +38,7 @@ import org.springframework.core.io.Resource;
  * @author Ivica Cardic
  */
 @Configuration
-@ConditionalOnExpression("${bytechef.ai.copilot.enabled} or ${bytechef.ai.hub.enabled}")
+@ConditionalOnCopilot
 public class McpServerSubAgentConfiguration {
 
     @Value("classpath:prompt_mcp_agent.txt")

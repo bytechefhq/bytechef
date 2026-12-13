@@ -41,9 +41,12 @@ class ApiConnectorAgentConfigurationConditionTest {
     private static final String GENERATE_TOOL_NAME = "generateApiConnectorSpecification";
 
     @Test
-    void testActivatesWhenOnlyAiHubIsEnabled() {
+    void testActivatesWhenCopilotAndAiHubAreEnabled() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
-            addProperties(context, Map.of("bytechef.ai.hub.enabled", "true", "bytechef.edition", "ee"));
+            addProperties(
+                context, Map.of(
+                    "bytechef.ai.copilot.enabled", "true", "bytechef.ai.hub.enabled", "true", "bytechef.edition",
+                    "ee"));
 
             context.register(
                 ApiConnectorDependenciesConfiguration.class, ApiConnectorToolConfiguration.class,
@@ -87,6 +90,21 @@ class ApiConnectorAgentConfigurationConditionTest {
 
             assertThat(writeToolNames(context)).contains(GENERATE_TOOL_NAME);
             assertThat(mcpToolNames(context)).contains(GENERATE_TOOL_NAME);
+        }
+    }
+
+    @Test
+    void testBacksOffWhenOnlyAiHubIsEnabled() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            addProperties(context, Map.of("bytechef.ai.hub.enabled", "true", "bytechef.edition", "ee"));
+
+            context.register(
+                ApiConnectorDependenciesConfiguration.class, ApiConnectorToolConfiguration.class,
+                ApiConnectorAgentConfiguration.class);
+            context.refresh();
+
+            assertThat(context.containsBean("apiConnectorAskSpringAIAgent")).isFalse();
+            assertThat(context.containsBean("apiConnectorBuildSpringAIAgent")).isFalse();
         }
     }
 
