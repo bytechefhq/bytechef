@@ -18,7 +18,11 @@ vi.mock('@/pages/automation/projects/components/project-list/useProjectListItemA
 
 const project = {id: 1, name: 'Billing sync', projectWorkflowIds: [11, 12], workspaceId: 1} as Project;
 
-const renderRow = (activeTab?: 'agents' | 'workflows', agentCount = 2) =>
+const renderRow = (
+    activeTab?: 'agents' | 'workflows',
+    agentCount = 2,
+    {firstAgentPath, rowProject = project}: {firstAgentPath?: string; rowProject?: Project} = {}
+) =>
     render(
         <TooltipProvider>
             <MemoryRouter>
@@ -30,8 +34,9 @@ const renderRow = (activeTab?: 'agents' | 'workflows', agentCount = 2) =>
                         agentsContent={<div>Agent list</div>}
                         dateKind="modified"
                         deploymentsContent={<div>Deployment list</div>}
+                        firstAgentPath={firstAgentPath}
                         onTabChange={vi.fn()}
-                        project={project}
+                        project={rowProject}
                         workflowsContent={<div>Workflow list</div>}
                     />
                 </ul>
@@ -40,6 +45,27 @@ const renderRow = (activeTab?: 'agents' | 'workflows', agentCount = 2) =>
     );
 
 describe('ProjectRow', () => {
+    it('links the name to the first workflow', () => {
+        renderRow(undefined, 1, {firstAgentPath: '/automation/projects/1/agents/22'});
+
+        expect(screen.getByRole('link', {name: 'Billing sync'})).toHaveAttribute(
+            'href',
+            '/automation/projects/1/project-workflows/11'
+        );
+    });
+
+    it('links the name of a project that only has agents to its first agent', () => {
+        renderRow(undefined, 1, {
+            firstAgentPath: '/automation/projects/1/agents/22',
+            rowProject: {...project, projectWorkflowIds: []},
+        });
+
+        expect(screen.getByRole('link', {name: 'Billing sync'})).toHaveAttribute(
+            'href',
+            '/automation/projects/1/agents/22'
+        );
+    });
+
     it('lists the agents next to the workflows in the contents column', () => {
         renderRow(undefined, 1);
 

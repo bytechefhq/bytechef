@@ -37,6 +37,7 @@ interface ProjectRowProps {
     agentsContent: ReactNode;
     dateKind: ProjectRowDateKindType;
     deploymentsContent: ReactNode;
+    firstAgentPath?: string;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
     projectGitConfiguration?: ProjectGitConfigurationI;
@@ -53,6 +54,7 @@ const ProjectRow = ({
     agentsContent,
     dateKind,
     deploymentsContent,
+    firstAgentPath,
     onTabChange,
     project,
     projectGitConfiguration,
@@ -71,6 +73,12 @@ const ProjectRow = ({
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const deploymentCount = project.developmentDeploymentCount;
     const javaCodeWorkflow = isJavaCodeWorkflow(project.codeWorkflow, project.codeWorkflowLanguage);
+    const projectUrl =
+        workflowCount > 0
+            ? javaCodeWorkflow
+                ? undefined
+                : `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}`
+            : firstAgentPath;
     const publishedVersion = project.lastProjectVersion ? project.lastProjectVersion - 1 : undefined;
     const date = dateKind === 'published' ? project.lastPublishedDate : project.lastModifiedDate;
     const dateLabel = dateKind === 'published' ? 'Published' : 'Modified';
@@ -127,10 +135,10 @@ const ProjectRow = ({
                                 'flex min-w-0 items-center gap-2 text-sm font-medium'
                             )}
                         >
-                            {workflowCount > 0 && !javaCodeWorkflow ? (
+                            {projectUrl ? (
                                 <Link
                                     className="min-w-0 truncate underline-offset-4 hover:text-content-brand-primary hover:underline"
-                                    to={`/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}`}
+                                    to={projectUrl}
                                 >
                                     {projectName}
                                 </Link>
