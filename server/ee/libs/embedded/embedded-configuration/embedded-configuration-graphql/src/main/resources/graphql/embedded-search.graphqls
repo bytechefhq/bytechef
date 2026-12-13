@@ -1,0 +1,53 @@
+extend type Query {
+    embeddedSearch(
+        query: String!
+        limit: Int
+        """The asset types to search. Omitted or empty searches every type."""
+        types: [EmbeddedSearchAssetType!]
+        """The environment to search in. Omitted searches every environment."""
+        environmentId: ID
+    ): [EmbeddedSearchResult!]!
+}
+
+interface EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+}
+
+enum EmbeddedSearchAssetType {
+    CONNECTED_USER
+    INTEGRATION
+    INTEGRATION_INSTANCE_CONFIGURATION
+    MCP_SERVER
+}
+
+type ConnectedUserSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+}
+
+type EmbeddedMcpServerSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+}
+
+type IntegrationInstanceConfigurationSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+    integrationId: ID!
+}
+
+type IntegrationSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+}

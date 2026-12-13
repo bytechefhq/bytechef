@@ -4,6 +4,10 @@ extend type Query {
         limit: Int
         """The asset types to search. Omitted or empty searches every type."""
         types: [SearchAssetType!]
+        """The workspace to search in. Omitted searches every workspace the user can access."""
+        workspaceId: ID
+        """The environment to search in. Omitted searches every environment."""
+        environmentId: ID
     ): [SearchResult!]!
 }
 
@@ -22,6 +26,8 @@ enum SearchAssetType {
     DEPLOYMENT
     KNOWLEDGE_BASE
     KNOWLEDGE_BASE_DOCUMENT
+    A2A_SERVER
+    MCP_SERVER
     PROJECT
     WORKFLOW
     ASSET_FILE
@@ -100,6 +106,20 @@ type ConnectionSearchResult implements SearchResult {
 }
 
 type AssetFileSearchResult implements SearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: SearchAssetType!
+}
+
+type A2aServerSearchResult implements SearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: SearchAssetType!
+}
+
+type McpServerSearchResult implements SearchResult {
     id: ID!
     name: String!
     description: String
