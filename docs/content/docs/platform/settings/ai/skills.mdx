@@ -150,9 +150,9 @@ If you upload a single file from the **detail view**, ByteChef navigates straigh
 
 > **Coming soon.** Create With AI depends on the AI Copilot, which is on the upcoming release track and not yet available in the latest released version of ByteChef.
 
-Let the AI Copilot generate a skill for you through a conversational interface. Selecting this option opens the Copilot panel - pre-scoped to creating a skill - where you describe the domain knowledge you want to capture and the Copilot iterates with you, validates the SKILL.md format, and creates the skill via the `createAiSkill` tool when you're satisfied.
+Let the AI Copilot build a skill with you through a conversation. Selecting this option opens a composer in place of the skill list, at `/settings/ai/skills/new`. Describe the domain knowledge you want to capture; the Copilot asks about anything it still needs, drafts the skill for you to review, and creates it via the `createAiSkill` tool when you're satisfied.
 
-The Copilot runs in **Build mode** here - it has write access to skills. The list refreshes automatically after each assistant turn so newly-created skills appear without a manual reload.
+The Copilot runs in **Build mode** here - it has write access to skills. Once the reply that created the skill finishes, ByteChef saves it, refreshes the list and opens the new skill's detail page in the same place. The Copilot side panel stays closed, and a conversation you had open in it is left as it was.
 
 > **Note** - *Create With AI* requires the Copilot to be enabled in your deployment. See [AI Copilot](/platform/automation/build/ai-copilot) for setup.
 
