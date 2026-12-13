@@ -6,10 +6,12 @@ import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useA
 import {
     type AiHubTabType,
     aiHubTabsStore,
+    getTabDraftKey,
     getTabResourceId,
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useAiHubChatArtifactsByAiHubChatQuery} from '@/shared/middleware/graphql';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {useCallback} from 'react';
 
 export default function useRemoveContextTab() {
@@ -35,7 +37,11 @@ export default function useRemoveContextTab() {
 
     return useCallback(
         (tab: AiHubTabType) => {
-            if (artifactKeys?.has(`${toArtifactType(tab)}:${getTabResourceId(tab)}`)) {
+            const draftKey = getTabDraftKey(tab);
+
+            const hasUnsavedDraft = draftKey !== undefined && draftKey in useSourceDraftStore.getState().drafts;
+
+            if (hasUnsavedDraft || artifactKeys?.has(`${toArtifactType(tab)}:${getTabResourceId(tab)}`)) {
                 aiHubTabsStore.getState().removeTabFromContext(tab.id);
             } else {
                 aiHubTabsStore.getState().closeTab(tab.id);

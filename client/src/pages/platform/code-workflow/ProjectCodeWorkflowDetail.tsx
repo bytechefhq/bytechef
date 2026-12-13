@@ -3,12 +3,14 @@ import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCo
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useCodeWorkflowSourceQuery, useUpdateCodeWorkflowSourceMutation} from '@/shared/middleware/graphql';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
+import {getCodeWorkflowDraftKey} from '@/shared/stores/useSourceDraftStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useEffect} from 'react';
 
 interface ProjectCodeWorkflowDetailProps {
     headerless?: boolean;
     invalidateWorkflowQueries?: () => void;
+    keepUnsavedDraft?: boolean;
     language: string;
     onCopilotClick?: () => void;
     onTestConfigurationClick?: () => void;
@@ -20,6 +22,7 @@ interface ProjectCodeWorkflowDetailProps {
 const ProjectCodeWorkflowDetail = ({
     headerless,
     invalidateWorkflowQueries,
+    keepUnsavedDraft,
     language,
     onCopilotClick,
     onTestConfigurationClick,
@@ -52,6 +55,7 @@ const ProjectCodeWorkflowDetail = ({
 
     return (
         <CodeWorkflowSourceEditor
+            draftKey={keepUnsavedDraft ? getCodeWorkflowDraftKey(projectId) : undefined}
             error={sourceError}
             headerless={headerless}
             isLoading={sourceLoading}

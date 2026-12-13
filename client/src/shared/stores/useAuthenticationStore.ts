@@ -1,4 +1,5 @@
 import {UserI} from '@/shared/models/user.model';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {getCookie} from '@/shared/util/cookie-utils';
 
 /* eslint-disable sort-keys */
@@ -208,6 +209,8 @@ export const authenticationStore = createStore<AuthenticationI>()(
                     const response = await fetchLogout();
 
                     if (response.status === 200) {
+                        useSourceDraftStore.getState().reset();
+
                         setAuthenticationState({
                             ...initialState,
                             showLogin: true,

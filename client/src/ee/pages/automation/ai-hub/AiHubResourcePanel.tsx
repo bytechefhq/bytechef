@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import UnsavedChangesAlertDialog from '@/components/UnsavedChangesAlertDialog';
 import AiHubAiAgentViewer from '@/ee/pages/automation/ai-hub/AiHubAiAgentViewer';
 import AiHubDataTableViewer from '@/ee/pages/automation/ai-hub/AiHubDataTableViewer';
 import AiHubWorkflowViewer from '@/ee/pages/automation/ai-hub/AiHubWorkflowViewer';
@@ -7,12 +8,18 @@ import WorkflowTabLabel from '@/ee/pages/automation/ai-hub/WorkflowTabLabel';
 import ResourcePickerMenu, {
     ResourcePickerSelectionType,
 } from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
-import {AiHubTabType, aiHubTabsStore, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {
+    AiHubTabType,
+    aiHubTabsStore,
+    getTabDraftKey,
+    useAiHubTabsStore,
+} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import CustomComponentDetail from '@/ee/pages/settings/platform/custom-components/CustomComponentDetail';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ProjectCodeWorkflowDetail from '@/pages/platform/code-workflow/ProjectCodeWorkflowDetail';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {BlocksIcon, BotIcon, CodeIcon, PanelRightIcon, PlusIcon, TableIcon, XIcon} from 'lucide-react';
-import {ReactNode, useEffect, useRef} from 'react';
+import {ReactNode, useEffect, useRef, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -30,11 +37,19 @@ const AiHubResourcePanelTabContent = ({tab}: {tab: AiHubTabType}) => {
         case 'aiAgent':
             return <AiHubAiAgentViewer aiAgentId={tab.aiAgentId} key={tab.aiAgentId} name={tab.name} />;
         case 'codeWorkflow':
-            return <ProjectCodeWorkflowDetail key={tab.projectId} language={tab.language} projectId={tab.projectId} />;
+            return (
+                <ProjectCodeWorkflowDetail
+                    keepUnsavedDraft
+                    key={tab.projectId}
+                    language={tab.language}
+                    projectId={tab.projectId}
+                />
+            );
         case 'customComponent':
             return (
                 <CustomComponentDetail
                     customComponentId={tab.customComponentId}
+                    keepUnsavedDraft
                     key={tab.id}
                     onCustomComponentIdChange={(customComponentId) =>
                         aiHubTabsStore.getState().updateCustomComponentTabId(tab.id, customComponentId)
@@ -55,6 +70,8 @@ const AiHubResourcePanelTabContent = ({tab}: {tab: AiHubTabType}) => {
 };
 
 const AiHubResourcePanel = () => {
+    const [unsavedTabIdToClose, setUnsavedTabIdToClose] = useState<string>();
+
     const activeTabRef = useRef<HTMLDivElement | null>(null);
 
     const {activeTabId, closeTab, openAiAgentTab, openTabs, openWorkflowTab, setActiveTab, setRightPanelOpen} =
@@ -73,7 +90,34 @@ const AiHubResourcePanel = () => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const activeTab = openTabs.find((tab) => tab.id === activeTabId);
+    const unsavedTabToClose = openTabs.find((tab) => tab.id === unsavedTabIdToClose);
     const editorTabs = openTabs.filter(isEditorTab);
+
+    const handleTabClose = (tab: AiHubTabType) => {
+        const draftKey = getTabDraftKey(tab);
+
+        if (draftKey !== undefined && draftKey in useSourceDraftStore.getState().drafts) {
+            setUnsavedTabIdToClose(tab.id);
+
+            return;
+        }
+
+        closeTab(tab.id);
+    };
+
+    const handleUnsavedTabDiscard = () => {
+        if (unsavedTabToClose) {
+            const draftKey = getTabDraftKey(unsavedTabToClose);
+
+            if (draftKey !== undefined) {
+                useSourceDraftStore.getState().clearDraft(draftKey);
+            }
+
+            closeTab(unsavedTabToClose.id);
+        }
+
+        setUnsavedTabIdToClose(undefined);
+    };
 
     const handleResourceSelect = (selection: ResourcePickerSelectionType) => {
         if (selection.kind === 'aiAgent') {
@@ -133,7 +177,7 @@ const AiHubResourcePanel = () => {
                                     <button
                                         aria-label={`Close ${tab.name}`}
                                         className="ml-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                        onClick={() => closeTab(tab.id)}
+                                        onClick={() => handleTabClose(tab)}
                                         type="button"
                                     >
                                         <XIcon className="size-3" />
@@ -191,6 +235,12 @@ const AiHubResourcePanel = () => {
                         <AiHubResourcePanelTabContent tab={activeTab} />
                     </div>
                 )}
+
+                <UnsavedChangesAlertDialog
+                    onCancel={() => setUnsavedTabIdToClose(undefined)}
+                    onClose={handleUnsavedTabDiscard}
+                    open={unsavedTabToClose !== undefined}
+                />
 
                 {!activeTab && (
                     <div className="flex flex-1 items-center justify-center px-4 text-center text-sm text-muted-foreground">

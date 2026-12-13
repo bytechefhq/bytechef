@@ -12,6 +12,7 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {CodeWorkflowLanguage} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import getCodeWorkflowLanguageLabel from '@/shared/util/codeWorkflowLanguage-utils';
 import {Settings2Icon} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -29,6 +30,7 @@ const MONACO_LANGUAGE_BY_CODE_WORKFLOW_LANGUAGE: Record<CodeWorkflowLanguage, st
 const SCRIPT_MONACO_LANGUAGES = ['javascript', 'python', 'ruby'];
 
 export interface CodeWorkflowSourceEditorProps {
+    draftKey?: string;
     embedded?: boolean;
     error?: unknown;
     headerless?: boolean;
@@ -102,6 +104,7 @@ const CodeWorkflowSourceEditorHeader = ({
 );
 
 const CodeWorkflowSourceEditor = ({
+    draftKey,
     embedded,
     error,
     headerless,
@@ -115,10 +118,11 @@ const CodeWorkflowSourceEditor = ({
     testConfigurationDisabled,
     workflowId,
 }: CodeWorkflowSourceEditorProps) => {
-    const [isSourceDirty, setIsSourceDirty] = useState(false);
+    const [initialDraft] = useState(() => (draftKey ? useSourceDraftStore.getState().drafts[draftKey] : undefined));
+    const [isSourceDirty, setIsSourceDirty] = useState(initialDraft !== undefined);
     const [model, setModel] = useState<editor.ITextModel>();
 
-    const latestSourceRef = useRef(source ?? '');
+    const latestSourceRef = useRef(initialDraft?.content ?? source ?? '');
     const onCopilotClickRef = useRef(onCopilotClick);
     const submittedSourceRef = useRef<string | undefined>(undefined);
 
@@ -162,6 +166,10 @@ const CodeWorkflowSourceEditor = ({
                     submittedSourceRef.current = undefined;
 
                     setIsSourceDirty(false);
+
+                    if (draftKey) {
+                        useSourceDraftStore.getState().clearDraft(draftKey);
+                    }
                 }
             })
             .catch(() => {
@@ -176,6 +184,10 @@ const CodeWorkflowSourceEditor = ({
     const handleSourceChange = (value: string | undefined) => {
         setIsSourceDirty(true);
         latestSourceRef.current = value ?? '';
+
+        if (draftKey) {
+            useSourceDraftStore.getState().setDraft(draftKey, {baseSource: source, content: latestSourceRef.current});
+        }
     };
 
     useEffect(() => {
@@ -187,13 +199,32 @@ const CodeWorkflowSourceEditor = ({
 
         submittedSourceRef.current = undefined;
 
+        const draft = draftKey ? useSourceDraftStore.getState().drafts[draftKey] : undefined;
+
         if (submittedSource !== undefined && latestSourceRef.current !== submittedSource) {
+            if (draftKey && draft) {
+                useSourceDraftStore.getState().setDraft(draftKey, {...draft, baseSource: source});
+            }
+
+            return;
+        }
+
+        if (draft && submittedSource === undefined && (source === undefined || draft.baseSource === source)) {
+            latestSourceRef.current = draft.content;
+
+            setIsSourceDirty(true);
+
             return;
         }
 
         latestSourceRef.current = source ?? '';
 
         setIsSourceDirty(false);
+
+        if (draftKey) {
+            useSourceDraftStore.getState().clearDraft(draftKey);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [source]);
 
     useEffect(() => {

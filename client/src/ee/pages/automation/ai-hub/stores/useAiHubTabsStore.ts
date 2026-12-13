@@ -1,3 +1,4 @@
+import {getCodeWorkflowDraftKey, getCustomComponentDraftKey} from '@/shared/stores/useSourceDraftStore';
 import {getRandomId} from '@/shared/util/random-utils';
 import {create} from 'zustand';
 import {devtools, persist} from 'zustand/middleware';
@@ -86,6 +87,18 @@ export interface OpenTabOptionsI {
 
 export function isTabInContext(tab: AiHubTabType): boolean {
     return tab.excludedFromContext !== true;
+}
+
+export function getTabDraftKey(tab: AiHubTabType): string | undefined {
+    if (tab.kind === 'codeWorkflow') {
+        return getCodeWorkflowDraftKey(tab.projectId);
+    }
+
+    if (tab.kind === 'customComponent') {
+        return getCustomComponentDraftKey(tab.customComponentId);
+    }
+
+    return undefined;
 }
 
 export function getTabResourceId(tab: AiHubTabType): string {

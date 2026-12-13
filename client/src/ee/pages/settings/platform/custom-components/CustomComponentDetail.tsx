@@ -25,6 +25,7 @@ import {
     useUpdateCustomComponentSourceMutation,
 } from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {getCustomComponentDraftKey, useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {ArrowLeftIcon, SendIcon, SparklesIcon, ZapIcon} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -252,20 +253,25 @@ const CustomComponentSourceEditor = ({monacoLanguage, onChange, value}: CustomCo
 
 interface CustomComponentDetailProps {
     customComponentId?: string;
+    keepUnsavedDraft?: boolean;
     onCustomComponentIdChange?: (customComponentId: string) => void;
 }
 
 const CustomComponentDetail = ({
     customComponentId: customComponentIdProp,
+    keepUnsavedDraft,
     onCustomComponentIdChange,
 }: CustomComponentDetailProps = {}) => {
     const params = useParams<{id: string}>();
 
     const id = customComponentIdProp ?? params.id ?? '';
 
-    const [isSourceDirty, setIsSourceDirty] = useState(false);
+    const draftKey = keepUnsavedDraft ? getCustomComponentDraftKey(id) : undefined;
 
-    const latestSourceRef = useRef('');
+    const [initialDraft] = useState(() => (draftKey ? useSourceDraftStore.getState().drafts[draftKey] : undefined));
+    const [isSourceDirty, setIsSourceDirty] = useState(initialDraft !== undefined);
+
+    const latestSourceRef = useRef(initialDraft?.content ?? '');
 
     const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
 
@@ -302,11 +308,25 @@ const CustomComponentDetail = ({
 
     const updateCustomComponentSourceMutation = useUpdateCustomComponentSourceMutation({
         onSuccess: (result, variables) => {
-            if (latestSourceRef.current === variables.content) {
+            const savedLatestSource = latestSourceRef.current === variables.content;
+
+            if (savedLatestSource) {
                 setIsSourceDirty(false);
             }
 
             const updatedId = result.updateCustomComponentSource.id;
+
+            if (keepUnsavedDraft) {
+                const {clearDraft, setDraft} = useSourceDraftStore.getState();
+
+                clearDraft(getCustomComponentDraftKey(String(variables.id)));
+
+                if (!savedLatestSource) {
+                    setDraft(getCustomComponentDraftKey(updatedId || String(variables.id)), {
+                        content: latestSourceRef.current,
+                    });
+                }
+            }
 
             if (updatedId && updatedId !== id) {
                 void queryClient.invalidateQueries({queryKey: ['customComponents']});
@@ -366,6 +386,10 @@ const CustomComponentDetail = ({
     const handleSourceChange = (value: string | undefined) => {
         setIsSourceDirty(true);
         latestSourceRef.current = value ?? '';
+
+        if (draftKey) {
+            useSourceDraftStore.getState().setDraft(draftKey, {content: latestSourceRef.current});
+        }
     };
 
     useEffect(() => {

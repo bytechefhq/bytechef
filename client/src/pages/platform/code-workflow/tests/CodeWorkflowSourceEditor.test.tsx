@@ -5,6 +5,7 @@ import {
     unregisterCompletionContext,
 } from '@/shared/components/monaco/completion/completionContextRegistry';
 import {CodeWorkflowLanguage} from '@/shared/middleware/graphql';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {act, fireEvent, render, resetAll, screen, waitFor} from '@/shared/util/test-utils';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
@@ -53,6 +54,7 @@ vi.mock('@/shared/components/monaco/completion/useComponentCatalog', () => ({
 }));
 
 afterEach(() => {
+    useSourceDraftStore.getState().reset();
     unregisterCompletionContext('inmemory://test');
     resetAll();
     vi.clearAllMocks();
@@ -441,6 +443,165 @@ describe('CodeWorkflowSourceEditor', () => {
         await waitFor(() => {
             expect(useCodeWorkflowHeaderStore.getState().onTestConfigurationClick).toBe(onTestConfigurationClick);
         });
+    });
+
+    it('restores unsaved code when an editor with a draft key mounts again', async () => {
+        const firstRender = render(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={vi.fn()}
+                source="saved"
+            />
+        );
+
+        fireEvent.change(await screen.findByTestId('monaco-editor-mock'), {target: {value: 'unsaved'}});
+
+        firstRender.unmount();
+
+        render(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={vi.fn()}
+                source="saved"
+            />
+        );
+
+        expect(await screen.findByTestId('monaco-editor-mock')).toHaveValue('unsaved');
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    });
+
+    it('keeps the draft while the saved source is still loading', async () => {
+        useSourceDraftStore.getState().setDraft('codeWorkflow:7', {baseSource: 'saved', content: 'unsaved'});
+
+        const {rerender} = render(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={vi.fn()}
+            />
+        );
+
+        rerender(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={vi.fn()}
+                source="saved"
+            />
+        );
+
+        expect(await screen.findByTestId('monaco-editor-mock')).toHaveValue('unsaved');
+    });
+
+    it('drops a draft whose saved source has changed since', async () => {
+        useSourceDraftStore.getState().setDraft('codeWorkflow:7', {baseSource: 'saved', content: 'unsaved'});
+
+        render(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={vi.fn()}
+                source="changed by Copilot"
+            />
+        );
+
+        expect(await screen.findByTestId('monaco-editor-mock')).toHaveValue('changed by Copilot');
+        expect(useSourceDraftStore.getState().drafts).toEqual({});
+    });
+
+    it('clears the draft once the code is saved', async () => {
+        const onSave = vi.fn().mockResolvedValue(undefined);
+
+        render(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={onSave}
+                source="saved"
+            />
+        );
+
+        fireEvent.change(await screen.findByTestId('monaco-editor-mock'), {target: {value: 'unsaved'}});
+
+        expect(useSourceDraftStore.getState().drafts['codeWorkflow:7']).toEqual({
+            baseSource: 'saved',
+            content: 'unsaved',
+        });
+
+        fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(useSourceDraftStore.getState().drafts).toEqual({}));
+    });
+
+    it('keeps code typed during a save as a draft of the refreshed source', async () => {
+        let resolveSave: () => void = () => {};
+
+        const onSave = vi.fn(() => new Promise<void>((resolve) => (resolveSave = resolve)));
+
+        const {rerender} = render(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={onSave}
+                source="saved"
+            />
+        );
+
+        const editor = await screen.findByTestId('monaco-editor-mock');
+
+        fireEvent.change(editor, {target: {value: 'first edit'}});
+        fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+        fireEvent.change(editor, {target: {value: 'second edit'}});
+
+        rerender(
+            <CodeWorkflowSourceEditor
+                draftKey="codeWorkflow:7"
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={onSave}
+                source="first edit"
+            />
+        );
+
+        await act(async () => resolveSave());
+
+        expect(useSourceDraftStore.getState().drafts['codeWorkflow:7']).toEqual({
+            baseSource: 'first edit',
+            content: 'second edit',
+        });
+    });
+
+    it('keeps no draft without a draft key', async () => {
+        render(
+            <CodeWorkflowSourceEditor
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onSave={vi.fn()}
+                source="saved"
+            />
+        );
+
+        fireEvent.change(await screen.findByTestId('monaco-editor-mock'), {target: {value: 'unsaved'}});
+
+        expect(useSourceDraftStore.getState().drafts).toEqual({});
     });
 
     it('publishes a Copilot handler that calls the latest one passed in', async () => {
