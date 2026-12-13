@@ -1,0 +1,11 @@
+query embeddedSearch($query: String!, $limit: Int, $types: [EmbeddedSearchAssetType!], $environmentId: ID) {
+    embeddedSearch(query: $query, limit: $limit, types: $types, environmentId: $environmentId) {
+        id
+        name
+        description
+        type
+        ... on IntegrationInstanceConfigurationSearchResult {
+            integrationId
+        }
+    }
+}
