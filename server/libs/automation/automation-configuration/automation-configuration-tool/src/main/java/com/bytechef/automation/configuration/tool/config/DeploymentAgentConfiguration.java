@@ -20,6 +20,7 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.AiAgentSpringAIAgent;
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
@@ -33,7 +34,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
@@ -42,7 +42,7 @@ import org.springframework.core.io.Resource;
  * @author Ivica Cardic
  */
 @Configuration
-@ConditionalOnExpression("${bytechef.ai.copilot.enabled:false} or ${bytechef.ai.hub.enabled:false}")
+@ConditionalOnCopilot
 public class DeploymentAgentConfiguration {
 
     @Value("classpath:prompt_deployment_ask.txt")

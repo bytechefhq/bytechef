@@ -20,6 +20,7 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.automation.assetfile.tool.AssetFileAgentType;
 import com.bytechef.automation.assetfile.tool.AssetFileCopilotSource;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
@@ -34,7 +35,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -44,7 +44,7 @@ import org.springframework.core.io.Resource;
  * @author Ivica Cardic
  */
 @Configuration
-@ConditionalOnExpression("${bytechef.ai.copilot.enabled:false} or ${bytechef.ai.hub.enabled:false}")
+@ConditionalOnCopilot
 @ConditionalOnProperty(prefix = "bytechef.asset-file", name = "enabled", havingValue = "true")
 public class AssetFileAgentConfiguration {
 

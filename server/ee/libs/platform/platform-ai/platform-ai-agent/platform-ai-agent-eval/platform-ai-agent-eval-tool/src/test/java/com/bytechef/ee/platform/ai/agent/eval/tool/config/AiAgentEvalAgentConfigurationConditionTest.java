@@ -34,9 +34,12 @@ import org.springframework.core.env.MutablePropertySources;
 class AiAgentEvalAgentConfigurationConditionTest {
 
     @Test
-    void testActivatesWhenOnlyAiHubIsEnabled() {
+    void testActivatesWhenCopilotAndAiHubAreEnabled() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
-            addProperties(context, Map.of("bytechef.ai.hub.enabled", "true", "bytechef.edition", "ee"));
+            addProperties(
+                context, Map.of(
+                    "bytechef.ai.copilot.enabled", "true", "bytechef.ai.hub.enabled", "true", "bytechef.edition",
+                    "ee"));
 
             context.register(
                 AiAgentEvalDependenciesConfiguration.class, AiAgentEvalToolCallbacksFactoryConfiguration.class,
@@ -46,6 +49,21 @@ class AiAgentEvalAgentConfigurationConditionTest {
             assertThat(context.getBeanNamesForType(AiAgentEvalToolCallbacksFactory.class)).hasSize(1);
             assertThat(context.containsBean("aiAgentEvalAskSpringAIAgent")).isTrue();
             assertThat(context.containsBean("aiAgentEvalBuildSpringAIAgent")).isTrue();
+        }
+    }
+
+    @Test
+    void testBacksOffWhenOnlyAiHubIsEnabled() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            addProperties(context, Map.of("bytechef.ai.hub.enabled", "true", "bytechef.edition", "ee"));
+
+            context.register(
+                AiAgentEvalDependenciesConfiguration.class, AiAgentEvalAgentConfiguration.class);
+            context.refresh();
+
+            assertThat(context.getBeanNamesForType(AiAgentEvalToolCallbacksFactory.class)).isEmpty();
+            assertThat(context.containsBean("aiAgentEvalAskSpringAIAgent")).isFalse();
+            assertThat(context.containsBean("aiAgentEvalBuildSpringAIAgent")).isFalse();
         }
     }
 
