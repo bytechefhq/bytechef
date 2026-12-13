@@ -38,6 +38,7 @@ type AiAgent {
     channels: [AiAgentChannel!]!
     elements: [AiAgentElement!]!
     settings: Map
+    createdDate: String
     lastModifiedDate: String
     draftWorkflowId: String!
 }

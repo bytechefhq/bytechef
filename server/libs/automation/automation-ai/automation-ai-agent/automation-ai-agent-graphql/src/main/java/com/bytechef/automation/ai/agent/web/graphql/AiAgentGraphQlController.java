@@ -242,6 +242,11 @@ public class AiAgentGraphQlController {
             return agentDTO.settings();
         }
 
+        public @Nullable Instant createdDate() {
+            return agentDTO.agent()
+                .getCreatedDate();
+        }
+
         public @Nullable Instant lastModifiedDate() {
             return agentDTO.agent()
                 .getLastModifiedDate();
