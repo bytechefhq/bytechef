@@ -18,8 +18,13 @@ export const LIST_ROW_CONTENT_CLASS_NAME = 'min-h-12 py-2 @4xl/list2:py-1.5';
 
 export const LIST_ROW_HOVER_CLASS_NAME = 'cursor-pointer transition-colors hover:bg-surface-neutral-primary-hover';
 
-export const LIST_ROW_NAME_LINK_CLASS_NAME =
-    'min-w-0 truncate rounded-sm text-left text-sm font-medium underline-offset-4 group-hover/list-row:underline focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none';
+export const LIST_ROW_NAME_BUTTON_CLASS_NAME =
+    'min-w-0 truncate rounded-sm text-left text-sm font-medium focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none';
+
+export const LIST_ROW_NAME_LINK_CLASS_NAME = twMerge(
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
+    'underline-offset-4 group-hover/list-row:underline'
+);
 
 export const listRowAttributes = (viewTransitionName: string) => ({
     [LIST_ROW_DATA_ATTRIBUTE]: '',

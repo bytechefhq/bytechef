@@ -6,7 +6,7 @@ import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
     LIST_ROW_HOVER_CLASS_NAME,
-    LIST_ROW_NAME_LINK_CLASS_NAME,
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
@@ -50,7 +50,7 @@ const AuditEventRow2 = ({auditEvent, onSelect}: AuditEventRow2Props) => {
             >
                 <div className={AUDIT_EVENT_ROW_AREA_CLASS_NAMES.eventType}>
                     <button
-                        className={LIST_ROW_NAME_LINK_CLASS_NAME}
+                        className={LIST_ROW_NAME_BUTTON_CLASS_NAME}
                         onClick={() => onSelect(auditEvent)}
                         title={auditEvent.eventType}
                         type="button"

@@ -15,7 +15,7 @@ import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
     LIST_ROW_HOVER_CLASS_NAME,
-    LIST_ROW_NAME_LINK_CLASS_NAME,
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
@@ -87,7 +87,7 @@ const WorkspaceRow2 = ({isCurrentWorkspace, onOpen, workspace}: WorkspaceRow2Pro
                     <div className="flex min-w-0 items-center gap-2">
                         <button
                             aria-current={isCurrentWorkspace || undefined}
-                            className={LIST_ROW_NAME_LINK_CLASS_NAME}
+                            className={LIST_ROW_NAME_BUTTON_CLASS_NAME}
                             onClick={handleOpenClick}
                             type="button"
                         >

@@ -11,7 +11,7 @@ import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
     LIST_ROW_HOVER_CLASS_NAME,
-    LIST_ROW_NAME_LINK_CLASS_NAME,
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
@@ -57,7 +57,7 @@ const UserRow2 = ({onDelete, onEdit, user}: UserRow2Props) => {
             >
                 <div className={USER_ROW_AREA_CLASS_NAMES.name}>
                     {handleEditClick ? (
-                        <button className={LIST_ROW_NAME_LINK_CLASS_NAME} onClick={handleEditClick} type="button">
+                        <button className={LIST_ROW_NAME_BUTTON_CLASS_NAME} onClick={handleEditClick} type="button">
                             {displayName}
                         </button>
                     ) : (
