@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -49,6 +50,9 @@ public final class Skeleton {
     public static final String VERSION = "__VERSION__";
     public static final String MAIN_JAVA_DIRECTORY = FILE_NAME + "/src/main/java/" + PACKAGE_PATH + "/";
     public static final String TEST_JAVA_DIRECTORY = FILE_NAME + "/src/test/java/" + PACKAGE_PATH + "/";
+
+    private static final String DISPLAY_NAME = "__DISPLAY_NAME__";
+    private static final String NAME = "__NAME__";
 
     private static final String BYTECHEF_PACKAGE = "com.bytechef";
     private static final Pattern NAME_PATTERN = Pattern.compile("[a-zA-Z][a-zA-Z0-9]{0,127}");
@@ -110,14 +114,20 @@ public final class Skeleton {
         String packageName = basePackageName == null
             ? "com.example." + camelCaseName.toLowerCase(Locale.ROOT) : basePackageName;
 
-        if (!SourceVersion.isName(packageName)) {
-            throw new CliException(1, "The package '" + packageName + "' is not a valid Java package name.");
-        }
+        requireJavaPackageName(packageName);
 
         if (packageName.equals(BYTECHEF_PACKAGE) || packageName.startsWith(BYTECHEF_PACKAGE + ".")) {
             throw new CliException(
                 1, "The server does not load classes in com.bytechef packages from a custom jar. Pass another "
                     + "--base-package-name.");
+        }
+
+        return packageName;
+    }
+
+    public static String requireJavaPackageName(String packageName) {
+        if (!SourceVersion.isName(packageName)) {
+            throw new CliException(1, "The package '" + packageName + "' is not a valid Java package name.");
         }
 
         return packageName;
@@ -143,6 +153,28 @@ public final class Skeleton {
         }
 
         return skeletonFiles;
+    }
+
+    public static List<Path> writeCodeWorkflow(
+        CodeWorkflow codeWorkflow, Language language, String name, String outputPath, int version) {
+
+        String camelCaseName = toCamelCase(name);
+        String directory = "skeleton/" + codeWorkflow.directory + "/";
+
+        Map<String, String> placeholders = new LinkedHashMap<>();
+
+        placeholders.put(FILE_NAME, name);
+        placeholders.put(DISPLAY_NAME, name);
+        placeholders.put(NAME, codeWorkflow == CodeWorkflow.INTEGRATION ? camelCaseName : name);
+        placeholders.put(VERSION, String.valueOf(version));
+
+        List<SkeletonFile> skeletonFiles = switch (language) {
+            case JAVASCRIPT -> List.of(new SkeletonFile(directory + "starter.js", FILE_NAME + ".js"));
+            case PYTHON -> List.of(new SkeletonFile(directory + "starter.py", FILE_NAME + ".py"));
+            case JAVA -> codeWorkflowJavaFiles(codeWorkflow, directory, camelCaseName, placeholders);
+        };
+
+        return write(outputPath, placeholders, skeletonFiles);
     }
 
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The output path is supplied by the CLI user.")
@@ -171,6 +203,32 @@ public final class Skeleton {
         }
 
         return targetPaths;
+    }
+
+    private static List<SkeletonFile> codeWorkflowJavaFiles(
+        CodeWorkflow codeWorkflow, String directory, String camelCaseName, Map<String, String> placeholders) {
+
+        String packageName = toPackageName(null, camelCaseName);
+
+        placeholders.put(PACKAGE_PATH, packageName.replace('.', '/'));
+        placeholders.put(PACKAGE, packageName);
+        placeholders.put(CLASS_NAME, toClassName(camelCaseName));
+
+        String handler = codeWorkflow.handler;
+
+        List<SkeletonFile> skeletonFiles = javaProjectFiles(List.of(codeWorkflow.library, "workflow-api.jar"));
+
+        skeletonFiles.add(
+            new SkeletonFile(directory + "java/" + handler + ".java",
+                MAIN_JAVA_DIRECTORY + CLASS_NAME + handler + ".java"));
+        skeletonFiles.add(
+            new SkeletonFile("skeleton/project/java/MyWorkflow.java",
+                MAIN_JAVA_DIRECTORY + "workflow/MyWorkflow.java"));
+        skeletonFiles.add(
+            new SkeletonFile(
+                directory + "java/" + handler + "Test.java", TEST_JAVA_DIRECTORY + CLASS_NAME + handler + "Test.java"));
+
+        return skeletonFiles;
     }
 
     private static boolean isPosix() {
@@ -236,6 +294,22 @@ public final class Skeleton {
             }
         } catch (IOException exception) {
             throw new CliException(1, "Could not write " + targetPath + ": " + exception.getMessage());
+        }
+    }
+
+    public enum CodeWorkflow {
+
+        INTEGRATION("integration", "IntegrationHandler", "integration-api.jar"),
+        PROJECT("project", "ProjectHandler", "project-api.jar");
+
+        private final String directory;
+        private final String handler;
+        private final String library;
+
+        CodeWorkflow(String directory, String handler, String library) {
+            this.directory = directory;
+            this.handler = handler;
+            this.library = library;
         }
     }
 

@@ -40,4 +40,5 @@ dependencies {
 
     testImplementation(project(":cli:cli-app"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.junit.jupiter:junit-jupiter-params")
 }

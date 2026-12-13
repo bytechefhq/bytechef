@@ -21,6 +21,7 @@ import com.bytechef.cli.client.embeddedconfiguration.model.AutomationProjectCode
 import com.bytechef.cli.core.config.CliConfig;
 import com.bytechef.cli.core.error.CliException;
 import com.bytechef.cli.core.output.OutputRenderer;
+import com.bytechef.cli.core.skeleton.Skeleton;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.nio.file.Path;
@@ -61,9 +62,10 @@ public class EmbeddedCodeWorkflowCommand {
         CliConfig config = resolve(profile, host, token, environment);
 
         try {
-            AutomationProjectCodeWorkflowDeployResultModel result =
+            AutomationProjectCodeWorkflowDeployResultModel result = EmbeddedSupport.required(
                 EmbeddedConfigurationClientFactory.automationProjectCodeWorkflowApi(config)
-                    .deployAutomationProjectCodeWorkflow(projectFile, null, release);
+                    .deployAutomationProjectCodeWorkflow(projectFile, null, release),
+                "the deployed project");
 
             OutputRenderer outputRenderer = new OutputRenderer(System.out);
 
@@ -76,8 +78,30 @@ public class EmbeddedCodeWorkflowCommand {
                     outputRenderer.message("WARNING: " + warning);
                 }
             }
-        } catch (ApiException e) {
-            throw EmbeddedConfigurationClientFactory.toCliException(e);
+        } catch (ApiException exception) {
+            throw EmbeddedConfigurationClientFactory.toCliException(exception);
+        }
+    }
+
+    @Command(
+        name = "embedded code-workflow init",
+        description = "Write a JavaScript, Python or Java catalog project skeleton to deploy with 'embedded "
+            + "code-workflow deploy'.")
+    public void codeWorkflowInit(
+        @Option(longName = "java", description = "write a Java Gradle project", defaultValue = "false") boolean java,
+        @Option(longName = "js", description = "write a JavaScript file", defaultValue = "false") boolean javascript,
+        @Option(longName = "name", shortName = 'n', description = "project name", required = true) String name,
+        @Option(
+            longName = "output-path", shortName = 'o', description = "where to write the generated files",
+            required = true) String outputPath,
+        @Option(longName = "python", description = "write a Python file", defaultValue = "false") boolean python,
+        @Option(longName = "version", shortName = 'v', defaultValue = "1") int version) {
+
+        List<Path> paths = Skeleton.writeCodeWorkflow(
+            Skeleton.CodeWorkflow.PROJECT, Skeleton.language(java, javascript, python), name, outputPath, version);
+
+        for (Path path : paths) {
+            System.out.println(path);
         }
     }
 
@@ -98,8 +122,8 @@ public class EmbeddedCodeWorkflowCommand {
                 EmbeddedConfigurationClientFactory.automationProjectCodeWorkflowApi(config)
                     .listAutomationProjectCodeWorkflows(),
                 output);
-        } catch (ApiException e) {
-            throw EmbeddedConfigurationClientFactory.toCliException(e);
+        } catch (ApiException exception) {
+            throw EmbeddedConfigurationClientFactory.toCliException(exception);
         }
     }
 
@@ -132,8 +156,32 @@ public class EmbeddedCodeWorkflowCommand {
                 .deployIntegrationCodeWorkflow(integrationFile, null, enable);
 
             new OutputRenderer(System.out).message("Integration deployed.");
-        } catch (ApiException e) {
-            throw EmbeddedConfigurationClientFactory.toCliException(e);
+        } catch (ApiException exception) {
+            throw EmbeddedConfigurationClientFactory.toCliException(exception);
+        }
+    }
+
+    @Command(
+        name = "embedded integration init",
+        description = "Write a JavaScript, Python or Java code integration skeleton to deploy with 'embedded "
+            + "integration deploy'.")
+    public void integrationInit(
+        @Option(longName = "java", description = "write a Java Gradle project", defaultValue = "false") boolean java,
+        @Option(longName = "js", description = "write a JavaScript file", defaultValue = "false") boolean javascript,
+        @Option(
+            longName = "name", shortName = 'n',
+            description = "integration name; its camelCase form is the component name", required = true) String name,
+        @Option(
+            longName = "output-path", shortName = 'o', description = "where to write the generated files",
+            required = true) String outputPath,
+        @Option(longName = "python", description = "write a Python file", defaultValue = "false") boolean python,
+        @Option(longName = "version", shortName = 'v', defaultValue = "1") int version) {
+
+        List<Path> paths = Skeleton.writeCodeWorkflow(
+            Skeleton.CodeWorkflow.INTEGRATION, Skeleton.language(java, javascript, python), name, outputPath, version);
+
+        for (Path path : paths) {
+            System.out.println(path);
         }
     }
 
