@@ -4,8 +4,9 @@ import {readLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedMod
 import CopilotPanel, {CopilotPanelContent} from '@/shared/components/copilot/CopilotPanelImpl';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
-import {AI_PROVIDERS_LINK_LABEL} from '@/shared/constants';
+import {AI_PROVIDERS_LINK_LABEL, AUTHORITIES} from '@/shared/constants';
 import {AI_PROVIDERS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
@@ -15,6 +16,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 const hoisted = vi.hoisted(() => ({
     defaultModel: null as {model: string; provider: string} | null,
     isPending: false,
+    providerEnabled: true,
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
@@ -24,7 +26,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
         data: {
             aiProviderCatalog: [
                 {
-                    enabled: true,
+                    enabled: hoisted.providerEnabled,
                     icon: null,
                     key: 'ai.provider.openAi',
                     models: [],
@@ -108,6 +110,7 @@ describe('CopilotPanelImpl', () => {
     beforeEach(() => {
         hoisted.defaultModel = {model: 'claude-test', provider: 'ai.provider.anthropic'};
         hoisted.isPending = false;
+        hoisted.providerEnabled = true;
 
         localStorage.clear();
 
@@ -135,10 +138,16 @@ describe('CopilotPanelImpl', () => {
         const user = userEvent.setup();
 
         hoisted.defaultModel = null;
+        hoisted.providerEnabled = false;
+
+        authenticationStore.setState({
+            account: {activated: true, authorities: [AUTHORITIES.ADMIN], login: 'admin'},
+            authenticated: true,
+        });
 
         renderInRouter(<CopilotPanelContent />);
 
-        expect(screen.getByText('No AI providers enabled')).toBeInTheDocument();
+        expect(screen.getByText('No AI provider set up')).toBeInTheDocument();
         expect(screen.queryByTestId('thread')).not.toBeInTheDocument();
         expect(screen.getByRole('link', {name: 'How to set up AI providers'})).toHaveAttribute(
             'href',
@@ -155,7 +164,7 @@ describe('CopilotPanelImpl', () => {
 
         expect(screen.getByTestId('thread')).toBeInTheDocument();
         expect(screen.getByText('Ask the Copilot')).toBeInTheDocument();
-        expect(screen.queryByText('No AI providers enabled')).not.toBeInTheDocument();
+        expect(screen.queryByText('No AI provider set up')).not.toBeInTheDocument();
     });
 
     it('switches the global panel between Ask and Build mode', async () => {

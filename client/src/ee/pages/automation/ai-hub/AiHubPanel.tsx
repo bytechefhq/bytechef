@@ -12,6 +12,7 @@ import AiHubThread from '@/ee/pages/automation/ai-hub/messages/AiHubThread';
 import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
 import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import NoAiProvidersEmptyState from '@/shared/components/ai/NoAiProvidersEmptyState';
 import ModelPicker from '@/shared/components/ai/model-picker/ModelPicker';
 import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {findAvailableRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
@@ -54,10 +55,15 @@ const AiHubPanel = () => {
 
     const isWorkflowChat = isWebhookBridgedChat(currentChat?.kind);
 
+    const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
+
+    const showNoProvidersEnabled =
+        !isWorkflowChat && aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
+
     const shownLlmSelection =
         chatLlmSelection?.provider != null && chatLlmSelection.model != null
             ? chatLlmSelection
-            : findAvailableRememberedModel(currentWorkspaceId, providerCatalogData?.aiProviderCatalog);
+            : findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
 
     return (
         <div className="relative flex size-full min-h-[50vh] flex-col overflow-x-hidden">
@@ -122,7 +128,10 @@ const AiHubPanel = () => {
 
             <div className="relative -mr-1 flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1">
-                    <AiHubThread contentInsetRight={artifactsCardVisible} showSuggestions={!isWorkflowChat} />
+                    <AiHubThread
+                        contentInsetRight={artifactsCardVisible}
+                        showSuggestions={!isWorkflowChat && !showNoProvidersEnabled}
+                    />
                 </div>
 
                 <div
@@ -131,25 +140,31 @@ const AiHubPanel = () => {
                         artifactsCardVisible && 'pr-68'
                     )}
                 >
-                    <AiHubChatComposer
-                        modelPicker={
-                            !isWorkflowChat && currentChatId != null && currentWorkspaceId != null ? (
-                                <ModelPicker
-                                    defaultModel={defaultModelData?.aiDefaultModel?.model ?? null}
-                                    defaultProvider={defaultModelData?.aiDefaultModel?.provider ?? null}
-                                    environment={currentEnvironmentId}
-                                    onChange={(provider, model) => {
-                                        writeLastUsedModel(currentWorkspaceId, provider, model);
-                                        setChatLlmSelection(currentChatId, provider, model);
-                                    }}
-                                    onSelectWorkflowChat={onSelectWorkflowChat}
-                                    selectedModel={shownLlmSelection?.model ?? null}
-                                    selectedProvider={shownLlmSelection?.provider ?? null}
-                                    workflowChats={workflowChats}
-                                />
-                            ) : null
-                        }
-                    />
+                    {showNoProvidersEnabled ? (
+                        <div className="flex justify-center px-4 py-6">
+                            <NoAiProvidersEmptyState description="Basil needs a model from an AI provider, such as OpenAI or Anthropic, to answer questions and build workflows. Set one up for this environment before you continue this chat." />
+                        </div>
+                    ) : (
+                        <AiHubChatComposer
+                            modelPicker={
+                                !isWorkflowChat && currentChatId != null && currentWorkspaceId != null ? (
+                                    <ModelPicker
+                                        defaultModel={defaultModelData?.aiDefaultModel?.model ?? null}
+                                        defaultProvider={defaultModelData?.aiDefaultModel?.provider ?? null}
+                                        environment={currentEnvironmentId}
+                                        onChange={(provider, model) => {
+                                            writeLastUsedModel(currentWorkspaceId, provider, model);
+                                            setChatLlmSelection(currentChatId, provider, model);
+                                        }}
+                                        onSelectWorkflowChat={onSelectWorkflowChat}
+                                        selectedModel={shownLlmSelection?.model ?? null}
+                                        selectedProvider={shownLlmSelection?.provider ?? null}
+                                        workflowChats={workflowChats}
+                                    />
+                                ) : null
+                            }
+                        />
+                    )}
                 </div>
             </div>
         </div>

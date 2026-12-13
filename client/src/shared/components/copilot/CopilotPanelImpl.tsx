@@ -84,19 +84,19 @@ export const CopilotPanelContent = ({
 
     const catalogEnvironment = context?.environmentId ?? currentEnvironmentId;
 
-    const {data: defaultModelData, isPending: isDefaultModelPending} = useAiDefaultModelQuery(
+    const {data: defaultModelData} = useAiDefaultModelQuery(
         {environment: String(catalogEnvironment)},
         {enabled: !connectedUser}
     );
-
-    const hasEnabledProvider = defaultModelData?.aiDefaultModel != null;
-
-    const showNoProvidersEnabled = !connectedUser && !isDefaultModelPending && !hasEnabledProvider;
-
     const {data: providerCatalogData} = useAiProviderCatalogQuery(
         {environment: String(catalogEnvironment)},
         {enabled: !connectedUser && catalogEnvironment >= 0}
     );
+
+    const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
+
+    const showNoProvidersEnabled =
+        !connectedUser && aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
 
     const suggestions = suggestionsOverride ?? getCopilotSuggestions(source ?? context?.source);
 
@@ -105,8 +105,8 @@ export const CopilotPanelContent = ({
             return {model: selectedLlmModel, provider: selectedLlmProvider};
         }
 
-        return findAvailableRememberedModel(currentWorkspaceId, providerCatalogData?.aiProviderCatalog);
-    }, [currentWorkspaceId, providerCatalogData, selectedLlmModel, selectedLlmProvider]);
+        return findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
+    }, [aiProviderCatalog, currentWorkspaceId, selectedLlmModel, selectedLlmProvider]);
 
     const handleCleanMessages = () => {
         resetMessages();
@@ -214,7 +214,7 @@ export const CopilotPanelContent = ({
                 {showNoProvidersEnabled ? (
                     <NoAiProvidersEmptyState
                         className="h-full overflow-y-auto px-6"
-                        description="The AI Copilot answers questions and builds workflows with a model from an AI provider. Enable a provider, such as OpenAI or Anthropic, for this environment to start chatting."
+                        description="The AI Copilot needs a model from an AI provider, such as OpenAI or Anthropic. Set one up for this environment before you start chatting."
                     />
                 ) : (
                     <CopilotRuntimeProvider source={source} suggestions={suggestions}>

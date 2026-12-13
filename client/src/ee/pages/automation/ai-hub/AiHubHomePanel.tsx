@@ -20,7 +20,7 @@ const AiHubHomePanel = () => {
 
     const {onSelectWorkflowChat, workflowChats} = useAiHubChatLaunchers();
 
-    const {data: defaultModelData, isPending: isDefaultModelPending} = useAiDefaultModelQuery({
+    const {data: defaultModelData} = useAiDefaultModelQuery({
         environment: String(currentEnvironmentId),
     });
     const {data: providerCatalogData} = useAiProviderCatalogQuery(
@@ -28,12 +28,14 @@ const AiHubHomePanel = () => {
         {enabled: currentEnvironmentId >= 0}
     );
 
-    const hasEnabledProvider = defaultModelData?.aiDefaultModel != null;
+    const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
+
+    const showNoProvidersEnabled = aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
 
     const shownLlmSelection =
         draftLlmSelection?.provider != null && draftLlmSelection.model != null
             ? draftLlmSelection
-            : findAvailableRememberedModel(currentWorkspaceId, providerCatalogData?.aiProviderCatalog);
+            : findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
 
     return (
         <div className="relative flex size-full flex-col bg-background">
@@ -42,8 +44,8 @@ const AiHubHomePanel = () => {
             </div>
 
             <div className="flex flex-1 items-center justify-center px-4">
-                {!isDefaultModelPending && !hasEnabledProvider ? (
-                    <NoAiProvidersEmptyState description="Basil answers questions about your projects and builds workflows with a model from an AI provider. Enable a provider, such as OpenAI or Anthropic, for this environment to start chatting.">
+                {showNoProvidersEnabled ? (
+                    <NoAiProvidersEmptyState description="Basil needs a model from an AI provider, such as OpenAI or Anthropic, to answer questions and build workflows. Set one up for this environment before you start chatting.">
                         {workflowChats.length > 0 && (
                             <section
                                 aria-labelledby="ai-hub-workflow-chats-heading"
