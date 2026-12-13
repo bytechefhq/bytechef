@@ -152,7 +152,11 @@ describe('AssetFiles', () => {
 
         renderPage();
 
-        expect(screen.getByText('No Files')).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'Upload your first file'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How files work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/automation/data/asset-files'
+        );
         expect(screen.queryByTestId('asset-file-search')).not.toBeInTheDocument();
     });
 
@@ -171,7 +175,7 @@ describe('AssetFiles', () => {
 
         renderPage();
 
-        expect(screen.queryByText('No Files')).not.toBeInTheDocument();
+        expect(screen.queryByText('Upload your first file')).not.toBeInTheDocument();
         expect(screen.queryByTestId('asset-file-upload-zone')).not.toBeInTheDocument();
     });
 
@@ -186,7 +190,7 @@ describe('AssetFiles', () => {
         renderPage();
 
         expect(screen.getByText('Some error occurred.')).toBeInTheDocument();
-        expect(screen.queryByText('No Files')).not.toBeInTheDocument();
+        expect(screen.queryByText('Upload your first file')).not.toBeInTheDocument();
     });
 
     it('filters files by the search query', async () => {
@@ -251,7 +255,7 @@ describe('AssetFiles', () => {
 
         renderPage('/files?tagId=10');
 
-        expect(screen.getByText('No Files')).toBeInTheDocument();
+        expect(screen.getByText('Upload your first file')).toBeInTheDocument();
         expect(screen.getByText('No tags.')).toBeInTheDocument();
     });
 
