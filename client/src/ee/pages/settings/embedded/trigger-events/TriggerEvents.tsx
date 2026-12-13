@@ -22,7 +22,14 @@ const TriggerEvents = () => {
     return (
         <PageLoader errors={[webhookSettingsError]} loading={webhookSettingsLoading}>
             <LayoutContainer
-                header={<Header centerTitle position="main" title="Trigger Events" />}
+                header={
+                    <Header
+                        centerTitle
+                        description="Set a webhook URL to receive trigger events for this environment."
+                        position="main"
+                        title="Trigger Events"
+                    />
+                }
                 leftSidebarOpen={false}
             >
                 <div className="flex w-full max-w-3xl flex-col gap-y-8 p-4">
@@ -32,16 +39,12 @@ const TriggerEvents = () => {
                         webhookUrl={webhookSettings?.webhookUrl || ''}
                     />
 
-                    {webhookSettings?.webhookUrl ? (
+                    {webhookSettings?.webhookUrl && (
                         <TriggerEventsSigningSecret
                             environmentId={environmentId}
                             key={environmentId}
                             signingSecret={webhookSettings.signingSecret || undefined}
                         />
-                    ) : (
-                        <p className="rounded-md border border-dashed border-stroke-neutral-secondary p-6 text-center text-sm text-content-neutral-secondary">
-                            Set a webhook URL to receive trigger events for this environment.
-                        </p>
                     )}
                 </div>
             </LayoutContainer>
