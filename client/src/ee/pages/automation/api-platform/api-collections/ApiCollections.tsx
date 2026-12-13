@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
-import EmptyList from '@/components/EmptyList';
+import EmptyState from '@/components/EmptyState/EmptyState';
+import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import ApiPlatformLeftSidebarHeader from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarHeader';
 import ApiPlatformLeftSidebarNav from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarNav';
@@ -8,6 +9,7 @@ import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collecti
 import ApiCollectionsFilterTitle from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionsFilterTitle';
 import {useGetApiCollectionTagsQuery} from '@/ee/shared/mutations/automation/apiCollectionTags.queries';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import {API_PLATFORM_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
@@ -20,6 +22,16 @@ import {Link2Icon} from 'lucide-react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 
 import ApiCollectionList from './components/ApiCollectionList';
+
+export const API_COLLECTION_STEPS = [
+    {
+        id: 'createApiCollection',
+        label: 'Create an API collection',
+        status: 'current' as const,
+    },
+    {id: 'addEndpoints', label: 'Add endpoints', status: 'upcoming' as const},
+    {id: 'callEndpoints', label: 'Call them with an API client key', status: 'upcoming' as const},
+];
 
 export enum Type {
     ApiKeys,
@@ -126,12 +138,15 @@ const ApiCollections = () => {
                 ) : isFiltered ? (
                     <EmptyFilterResult entityName="API collections" entityTitle="API Collections" />
                 ) : (
-                    <EmptyList
-                        button={<ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />}
-                        icon={<Link2Icon className="size-12 text-content-neutral-tertiary" />}
-                        message="You do not have any API Collections created yet."
-                        title="No API Collections"
-                    />
+                    <EmptyState
+                        actions={<ApiCollectionDialog triggerNode={<Button label="Create API Collection" />} />}
+                        description="An API collection publishes workflows of one project deployment as REST endpoints under a shared context path. Each endpoint runs its workflow when it is called."
+                        docsLink={{href: API_PLATFORM_DOCUMENTATION_URL, label: 'How the API Platform works'}}
+                        icon={<Link2Icon />}
+                        title="Create your first API collection"
+                    >
+                        <JourneySteps aria-label="Getting started" steps={API_COLLECTION_STEPS} />
+                    </EmptyState>
                 )}
             </PageLoader>
         </LayoutContainer>

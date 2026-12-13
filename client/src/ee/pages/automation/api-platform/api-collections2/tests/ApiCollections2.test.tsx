@@ -231,6 +231,12 @@ describe('ApiCollections2', () => {
 
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'true');
         expect(screen.getByText('Create your first API collection')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How the API Platform works/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/automation/deploy/api-platform'
+        );
+        expect(screen.getByRole('list', {name: 'Getting started'})).toBeInTheDocument();
+        expect(screen.getByText('Add endpoints')).toBeInTheDocument();
     });
 
     it('tells a sidebar filter that matched nothing apart from a first run', () => {
