@@ -7,7 +7,13 @@ import {defineConfig} from 'vite';
 import {viteSingleFile} from 'vite-plugin-singlefile';
 import svgr from 'vite-plugin-svgr';
 
-const MCP_APP_NAMES = ['ai-agent-viewer', 'data-table-viewer', 'file-viewer', 'workflow-editor'];
+const MCP_APP_NAMES = [
+    'ai-agent-viewer',
+    'data-table-viewer',
+    'file-viewer',
+    'workflow-editor',
+    'workflow-execution-viewer',
+];
 
 export default defineConfig(({mode}) => {
     if (!MCP_APP_NAMES.includes(mode)) {
