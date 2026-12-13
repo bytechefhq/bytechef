@@ -6,12 +6,17 @@ ByteChef **public REST API** for automation resources.
 ## Configure a profile
 
 ```bash
-bytechef configure --host https://app.bytechef.io --token <public-api-token> \
-  --environment PRODUCTION --workspace-id 1
+bytechef configure --host https://app.bytechef.io --token-file - \
+  --environment PRODUCTION --workspace-id 1 < token.txt
 ```
 
+`--token-file` reads the API token from a file, or from standard input when it is `-`, so the token stays out of the
+shell history and the process list. `--token <public-api-token>` also works. Pass exactly one of the two.
+
 Credentials are stored in `~/.bytechef/config` (INI format, file mode `600`), one section per named
-profile. Select a profile with `--profile <name>` (defaults to `default`).
+profile. Select a profile with `--profile <name>` (defaults to `default`). A `--profile` that is not in the file exits
+4 and lists the profiles that are; it never falls back to `default`. `configure` replaces the file in one step, so a
+failed write leaves the previous file as it was. Trailing slashes are dropped from the host.
 
 Every value can be overridden per command, in this precedence:
 
@@ -19,6 +24,8 @@ Every value can be overridden per command, in this precedence:
 2. environment variable (`BYTECHEF_HOST`, `BYTECHEF_TOKEN`, `BYTECHEF_ENVIRONMENT`,
    `BYTECHEF_WORKSPACE_ID`)
 3. the selected profile in `~/.bytechef/config`
+
+An unknown environment, a workspace id that is not a number or a config file that cannot be read exits 4.
 
 ## Automation commands
 
@@ -38,7 +45,49 @@ bytechef automation project deploy --workspace-id 1 --project-file ./project.zip
 
 # Pull a project from its git repository
 bytechef automation project pull --id 5
+
+# List, read and delete projects; get shows the versions and the workflows of the draft version
+bytechef automation project list --workspace-id 1 --output table
+bytechef automation project get --id 5
+bytechef automation project delete --id 5
+
+# Deploy a published project version to the API key's environment
+bytechef automation project-deployment create --project-id 5 --project-version 2 --workflows-file ./workflows.json --enable
+bytechef automation project-deployment list --project-id 5 --output table
+bytechef automation project-deployment get --id 7
+bytechef automation project-deployment update-version --id 7 --project-version 3
+bytechef automation project-deployment enable|disable|delete --id 7
+
+# List and delete the workflows of a project's draft version
+bytechef automation workflow list --project-id 5 --output table
+bytechef automation workflow delete --id <workflow-id>
+
+# Run a deployed workflow; prints the execution id
+bytechef automation workflow run --project-deployment-id 7 --workflow-id <workflow-id>
+
+# Create a connection; the parameters come from a file or from standard input
+bytechef automation connection create --name Store --component-name shopify --parameters-file ./parameters.json
+bytechef automation connection delete --id 12
 ```
+
+`--workflows-file` is a JSON list that configures the workflows of a deployment:
+
+```json
+[
+  {
+    "workflowUuid": "<uuid from project get>",
+    "inputs": {"limit": 5},
+    "connections": [{"connectionId": 12, "workflowNodeName": "crm_1", "workflowConnectionKey": "hubspot"}]
+  }
+]
+```
+
+A workflow that still needs an input or a connection stays disabled in the deployment. `--workflows-file` and
+`--parameters-file` accept `-` for standard input, so connection credentials never have to be typed on the command
+line or written to disk. Connections that need a sign-in in the browser have to be created in ByteChef.
+
+These commands need an automation API key and act in its workspace and environment. `project delete` is refused while
+the project is deployed to another environment, and `connection delete` while something uses the connection.
 
 Requests are sent to `<host>/api/automation/v1` with `Authorization: Bearer <token>` and
 `X-Environment: <environment>` headers.
@@ -191,7 +240,7 @@ outside DEVELOPMENT too. The version and deployment commands (`version create`, 
 it deployed the app.
 
 ```bash
-bytechef configure --profile dev --host https://app.bytechef.io --token <automation-api-key> \
+bytechef configure --profile dev --host https://app.bytechef.io --token-file automation-api-key.txt \
   --environment DEVELOPMENT --workspace-id 1
 
 # In the app's directory
@@ -362,12 +411,22 @@ bytechef embedded tool execute --external-user-id user-42 --data '{"name":"my_to
 bytechef embedded action execute --external-user-id user-42 --component-name slack \
   --component-version 1 --action-name sendMessage --data @input.json
 
+# Component triggers and trigger subscriptions
+bytechef embedded trigger list --external-user-id user-42 --component-name mailchimp --component-version 1
+bytechef embedded trigger-subscription list --external-user-id user-42
+bytechef embedded trigger-subscription create --external-user-id user-42 --component-name mailchimp \
+  --component-version 1 --trigger-name subscribe --data '{"input":{"listId":"abc"}}'
+bytechef embedded trigger-subscription update --external-user-id user-42 --id 7 --data @subscription.json
+bytechef embedded trigger-subscription get|enable|disable|delete --external-user-id user-42 --id 7
+
 # Connected user and connections
 bytechef embedded user update --external-user-id user-42 --data '{"name":"New Name"}'
 bytechef embedded connection list --external-user-id user-42 --component-name slack
 ```
 
-Commands that take a request body accept `--data` as either literal JSON or `@path/to/file.json`.
+Commands that take a request body accept `--data` as literal JSON, `@path/to/file.json`, or `-` to read it from
+standard input. `integration-instance create` takes only a file or `-`, because its body can hold connection
+credentials.
 List commands accept `--output table` for a compact summary (JSON is the default), plus the API's
 filter flags: `execution list` takes `--status/--start-date/--end-date/--integration-instance-configuration-id`,
 `tool list` takes `--categories/--components/--tools`, and `connection list` takes `--connection-ids`
@@ -388,7 +447,7 @@ inbound-call model doesn't fit a CLI.
 Deploy-once, reference-per-user catalog projects (the tenant-wide counterpart to the connected-user-scoped
 `embedded integration`/`embedded workflow` commands above). These hit `<host>/api/embedded/v1/automation-project-code-workflows`
 and `<host>/api/embedded/v1/integration-code-workflows`, authenticated with the profile's API token (configured via
-`bytechef configure --token ...`), with no `--external-user-id`.
+`bytechef configure`), with no `--external-user-id`.
 
 Unlike the other embedded commands, these act for your own ByteChef user rather than for a connected
 user, so the profile token must be an **API Key whose owning user holds the admin authority**. An Admin

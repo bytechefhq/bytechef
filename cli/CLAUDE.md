@@ -27,3 +27,7 @@ Regenerate the CLI's OpenAPI clients with each project's **`generateClient`** ta
 default `openApiGenerate`, which is unconfigured and fails with "generator name must be specified".
 Generated Java sources are committed and deliberately not wired to `compileJava`; regenerate manually
 when an `openapi.yaml` changes. The surrounding `docs/`, `gradlew`, `pom.xml` scaffolding is gitignored.
+
+A new command class must be added to `@EnableCommand` in `CliApplication`: without it the command prints the help and
+exits 0. Spring Shell names the bean of a command after its Java method, so the method name must be unique across all
+command classes; a duplicate stops the whole CLI from starting.
