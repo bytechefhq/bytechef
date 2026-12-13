@@ -75,6 +75,23 @@ const WORKFLOW_EXECUTION_SUGGESTIONS: CopilotSuggestionType[] = [
 ];
 
 export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]>> = {
+    [Source.A2A_SERVER]: [
+        {
+            label: 'this A2A server exposes',
+            prompt: 'List the skills this A2A server exposes.',
+            title: 'List the skills',
+        },
+        {
+            label: 'so other agents know when to call them',
+            prompt: 'Rewrite the skill descriptions so other agents know when to call them.',
+            title: 'Rewrite the skill descriptions',
+        },
+        {
+            label: 'from a published project',
+            prompt: 'Add workflows from a published project as skills.',
+            title: 'Add workflows',
+        },
+    ],
     [Source.AI_AGENT]: [
         {
             label: 'does and which tools it uses.',
@@ -187,6 +204,7 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
     ],
     [Source.CODE_WORKFLOW]: CODE_WORKFLOW_SUGGESTIONS,
     [Source.CODE_WORKFLOW_EMBEDDED]: CODE_WORKFLOW_SUGGESTIONS,
+    [Source.CODE_WORKFLOW_EMBEDDED_AUTOMATION]: CODE_WORKFLOW_SUGGESTIONS,
     [Source.COMPONENT_RULE]: [
         {
             label: 'between BLOCK, REQUIRE_APPROVAL and TAG',
@@ -312,6 +330,23 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'that start with a verb',
             prompt: 'Use snake_case tool names that start with a verb.',
             title: 'Use snake_case tool names',
+        },
+    ],
+    [Source.MCP_SERVER_EMBEDDED]: [
+        {
+            label: 'this MCP server exposes',
+            prompt: 'List the tools this MCP server exposes.',
+            title: 'List the tools',
+        },
+        {
+            label: 'to this MCP server',
+            prompt: 'Add the workflows of an integration instance configuration to this MCP server.',
+            title: 'Add workflows',
+        },
+        {
+            label: 'before it calls a tool',
+            prompt: 'Require users to authorize each tool before it is called.',
+            title: 'Require tool authorization',
         },
     ],
     [Source.PROJECT]: [

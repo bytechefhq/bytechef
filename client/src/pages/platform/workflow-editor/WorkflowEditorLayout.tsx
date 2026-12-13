@@ -330,6 +330,7 @@ const WorkflowEditorLayout = ({
                             headerless
                             invalidateWorkflowQueries={invalidateWorkflowQueries}
                             language={codeWorkflowLanguage}
+                            onCopilotClick={showCopilot ? handleCopilotClick : undefined}
                             onTestConfigurationClick={() => setShowCodeWorkflowTestConfigurationDialog(true)}
                             testConfigurationDisabled={testConfigurationDisabled}
                             workflowId={workflow.id}

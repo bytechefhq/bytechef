@@ -116,7 +116,15 @@ describe('getCopilotSuggestions', () => {
 
     it('offers code suggestions for code workflows and custom components', () => {
         expect(getCopilotSuggestions(Source.CODE_WORKFLOW_EMBEDDED)).toBe(getCopilotSuggestions(Source.CODE_WORKFLOW));
+        expect(getCopilotSuggestions(Source.CODE_WORKFLOW_EMBEDDED_AUTOMATION)).toBe(
+            getCopilotSuggestions(Source.CODE_WORKFLOW)
+        );
         expect(prompts(Source.CUSTOM_COMPONENT)).toContain('Explain what this component does.');
+    });
+
+    it('offers suggestions on the A2A server and Embedded MCP server panels', () => {
+        expect(prompts(Source.A2A_SERVER)).toContain('List the skills this A2A server exposes.');
+        expect(prompts(Source.MCP_SERVER_EMBEDDED)).toContain('List the tools this MCP server exposes.');
     });
 
     it('returns no suggestions for a source without an entry', () => {
