@@ -23,6 +23,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -34,6 +36,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.automation.ai.tool.GrantingPermissionService;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -45,11 +48,13 @@ import com.bytechef.automation.workflow.execution.tool.model.WorkflowExecutionSu
 import com.bytechef.error.ExecutionError;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
@@ -283,6 +288,92 @@ class WorkflowExecutionToolsTest {
             .hasMessageContaining("was not found in this chat's project");
 
         verifyNoInteractions(facade);
+    }
+
+    @Test
+    void testGetWorkflowExecutionHidesARunDeployedInAnotherEnvironment() {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setEnvironment(Environment.PRODUCTION);
+
+        when(facade.getWorkflowExecution(7L)).thenReturn(newWorkspaceExecution(projectDeployment));
+
+        ToolContext toolContext = new ToolContext(
+            Map.of(
+                WorkflowExecutionToolContextKeys.WORKSPACE_ID, 42L,
+                WorkflowExecutionToolContextKeys.ENVIRONMENT_ID, (long) Environment.DEVELOPMENT.ordinal()));
+
+        assertThatThrownBy(() -> workflowExecutionTools.getWorkflowExecution(7L, toolContext))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("Workflow execution 7 not found");
+
+        verify(facade, never()).getWorkflowExecutionTaskExecution(anyLong(), anyLong());
+    }
+
+    @Test
+    void testGetWorkflowExecutionHidesATestRunOutsideTheDevelopmentEnvironment() {
+        when(facade.getWorkflowExecution(7L)).thenReturn(newWorkspaceExecution(null));
+
+        ToolContext productionToolContext = new ToolContext(
+            Map.of(
+                WorkflowExecutionToolContextKeys.WORKSPACE_ID, 42L,
+                WorkflowExecutionToolContextKeys.ENVIRONMENT_ID, (long) Environment.PRODUCTION.ordinal()));
+
+        assertThatThrownBy(() -> workflowExecutionTools.getWorkflowExecution(7L, productionToolContext))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("Workflow execution 7 not found");
+
+        ToolContext developmentToolContext = new ToolContext(
+            Map.of(
+                WorkflowExecutionToolContextKeys.WORKSPACE_ID, 42L,
+                WorkflowExecutionToolContextKeys.ENVIRONMENT_ID, (long) Environment.DEVELOPMENT.ordinal()));
+
+        assertThat(workflowExecutionTools.getWorkflowExecution(7L, developmentToolContext)
+            .id()).isEqualTo(7L);
+    }
+
+    @Test
+    void testScopedRunCannotReadARunDeployedInAnotherEnvironment() {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setEnvironment(Environment.PRODUCTION);
+
+        Job job = new Job();
+
+        job.setId(7L);
+        job.setStatus(Job.Status.COMPLETED);
+
+        Project project = new Project();
+
+        project.setId(OWN_PROJECT_ID);
+
+        when(facade.getWorkflowExecution(7L)).thenReturn(
+            new WorkflowExecutionDTO(
+                7L, project, projectDeployment, null, new JobDTO(job, Map.of(), List.of()), null, null));
+
+        ToolContext toolContext = new ToolContext(
+            Map.of(
+                ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, OWN_PROJECT_ID,
+                WorkflowExecutionToolContextKeys.ENVIRONMENT_ID, (long) Environment.DEVELOPMENT.ordinal()));
+
+        assertThatThrownBy(() -> workflowExecutionTools.getWorkflowExecution(7L, toolContext))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("Workflow execution 7 not found");
+    }
+
+    private static WorkflowExecutionDTO newWorkspaceExecution(@Nullable ProjectDeployment projectDeployment) {
+        Job job = new Job();
+
+        job.setId(7L);
+        job.setStatus(Job.Status.COMPLETED);
+
+        Project project = new Project();
+
+        project.setName("Demo");
+        project.setWorkspaceId(42L);
+
+        return new WorkflowExecutionDTO(
+            7L, project, projectDeployment, null, new JobDTO(job, Map.of(), List.of()), null, null);
     }
 
     private static WorkflowExecutionDTO newExecution(long projectId) {

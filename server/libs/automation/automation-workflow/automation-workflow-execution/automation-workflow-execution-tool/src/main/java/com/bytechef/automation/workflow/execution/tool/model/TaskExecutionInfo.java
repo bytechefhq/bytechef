@@ -19,6 +19,7 @@ package com.bytechef.automation.workflow.execution.tool.model;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -30,6 +31,9 @@ public record TaskExecutionInfo(
     @JsonProperty("name") @JsonPropertyDescription("The task name (workflow task label or type)") @Nullable String name,
     @JsonProperty("type") @JsonPropertyDescription("The component/action type, e.g. httpClient/v1/get") @Nullable String type,
     @JsonProperty("status") @JsonPropertyDescription("The task execution status") @Nullable String status,
+    @JsonProperty("startDate") @JsonPropertyDescription("When the task started") @Nullable Instant startDate,
+    @JsonProperty("endDate") @JsonPropertyDescription("When the task ended") @Nullable Instant endDate,
+    @JsonProperty("executionTime") @JsonPropertyDescription("How long the task ran, in milliseconds") long executionTime,
     @JsonProperty("input") @JsonPropertyDescription("The resolved task input") @Nullable Map<String, ?> input,
     @JsonProperty("output") @JsonPropertyDescription("The task output value") @Nullable Object output,
     @JsonProperty("error") @JsonPropertyDescription("The error message if the task failed") @Nullable String error) {

@@ -19,6 +19,7 @@ package com.bytechef.automation.workflow.execution.tool;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.execution.domain.Job.Status;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.automation.workflow.execution.exception.ProjectWorkflowExecutionErrorType;
@@ -30,6 +31,7 @@ import com.bytechef.automation.workflow.execution.tool.model.WorkflowExecutionSu
 import com.bytechef.error.ExecutionError;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
@@ -84,8 +86,11 @@ public class WorkflowExecutionTools {
                     workflowExecutionId);
 
                 Project project = execution == null ? null : execution.project();
+                Long environmentId = asLong(toolContext, WorkflowExecutionToolContextKeys.ENVIRONMENT_ID);
 
-                if (project == null || !scopedProjectId.equals(project.getId())) {
+                if (project == null || !scopedProjectId.equals(project.getId()) ||
+                    !isInEnvironment(execution, environmentId)) {
+
                     throw new ExecutionException(
                         "Workflow execution " + workflowExecutionId + " not found",
                         ProjectWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION);
@@ -110,8 +115,11 @@ public class WorkflowExecutionTools {
 
             Project project = execution == null ? null : execution.project();
             Long executionWorkspaceId = project == null ? null : project.getWorkspaceId();
+            Long environmentId = asLong(toolContext, WorkflowExecutionToolContextKeys.ENVIRONMENT_ID);
 
-            if (executionWorkspaceId == null || !workspaceId.equals(executionWorkspaceId)) {
+            if (executionWorkspaceId == null || !workspaceId.equals(executionWorkspaceId) ||
+                !isInEnvironment(execution, environmentId)) {
+
                 throw new ExecutionException(
                     "Workflow execution " + workflowExecutionId + " not found",
                     ProjectWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION);
@@ -199,7 +207,7 @@ public class WorkflowExecutionTools {
         }
     }
 
-    private static WorkflowExecutionDetailInfo toDetailInfo(WorkflowExecutionDTO execution) {
+    private WorkflowExecutionDetailInfo toDetailInfo(WorkflowExecutionDTO execution) {
         JobDTO job = execution.job();
         Workflow workflow = execution.workflow();
         Project project = execution.project();
@@ -207,7 +215,7 @@ public class WorkflowExecutionTools {
         List<TaskExecutionInfo> taskExecutionInfos = job == null || job.taskExecutions() == null ? List.of()
             : job.taskExecutions()
                 .stream()
-                .map(WorkflowExecutionTools::toTaskExecutionInfo)
+                .map(taskExecution -> toTaskExecutionInfo(fetchTaskExecutionWithData(execution.id(), taskExecution)))
                 .toList();
 
         return new WorkflowExecutionDetailInfo(
@@ -224,12 +232,36 @@ public class WorkflowExecutionTools {
             taskExecutionInfos);
     }
 
+    private TaskExecutionDTO fetchTaskExecutionWithData(long workflowExecutionId, TaskExecutionDTO taskExecution) {
+        Long taskExecutionId = taskExecution.id();
+
+        if (taskExecutionId == null) {
+            return taskExecution;
+        }
+
+        try {
+            TaskExecutionDTO taskExecutionWithData = projectWorkflowExecutionFacade.getWorkflowExecutionTaskExecution(
+                workflowExecutionId, taskExecutionId);
+
+            return taskExecutionWithData == null ? taskExecution : taskExecutionWithData;
+        } catch (RuntimeException exception) {
+            log.warn(
+                "getWorkflowExecution(): input and output of task execution {} unavailable", taskExecutionId,
+                exception);
+
+            return taskExecution;
+        }
+    }
+
     private static TaskExecutionInfo toTaskExecutionInfo(TaskExecutionDTO taskExecution) {
         return new TaskExecutionInfo(
             taskExecution.title() != null ? taskExecution.title() : taskExecution.type(),
             taskExecution.type(),
             taskExecution.status() == null ? null : taskExecution.status()
                 .name(),
+            taskExecution.startDate(),
+            taskExecution.endDate(),
+            taskExecution.executionTime(),
             taskExecution.input(),
             taskExecution.output(),
             errorMessage(taskExecution.error()));
@@ -247,6 +279,19 @@ public class WorkflowExecutionTools {
                 .name(),
             triggerExecution.output(),
             errorMessage(triggerExecution.error()));
+    }
+
+    private static boolean isInEnvironment(WorkflowExecutionDTO execution, @Nullable Long environmentId) {
+        if (environmentId == null) {
+            return true;
+        }
+
+        ProjectDeployment projectDeployment = execution.projectDeployment();
+
+        long executionEnvironmentId = projectDeployment == null
+            ? Environment.DEVELOPMENT.ordinal() : projectDeployment.getEnvironmentId();
+
+        return executionEnvironmentId == environmentId;
     }
 
     private static boolean isInWorkspace(WorkflowExecutionDTO execution, long workspaceId) {
