@@ -119,6 +119,10 @@ describe('IdentityProvidersPage2', () => {
         renderIdentityProvidersPage();
 
         expect(screen.getByText('No Identity Providers')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How identity providers work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/settings/identity-providers'
+        );
 
         await user.click(screen.getByRole('button', {name: 'Add Identity Provider'}));
 

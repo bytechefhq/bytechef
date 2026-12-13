@@ -1,5 +1,5 @@
 import Button from '@/components/Button/Button';
-import EmptyList from '@/components/EmptyList';
+import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import ApiPlatformLeftSidebarHeader from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarHeader';
 import ApiPlatformLeftSidebarNav from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarNav';
@@ -7,6 +7,7 @@ import ApiClientDialog from '@/ee/pages/automation/api-platform/api-clients/comp
 import ApiClientTable from '@/ee/pages/automation/api-platform/api-clients/components/ApiClientTable';
 import {useGetApiCollectionTagsQuery} from '@/ee/shared/mutations/automation/apiCollectionTags.queries';
 import {useGetApiClientsQuery} from '@/ee/shared/queries/platform/apiClients.queries';
+import {API_PLATFORM_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -58,11 +59,12 @@ const ApiClients = () => {
                 {apiKeys && apiKeys.length > 0 ? (
                     <ApiClientTable apiClients={apiKeys} />
                 ) : (
-                    <EmptyList
-                        button={<Button onClick={() => setShowEditDialog(true)}>New API Client</Button>}
-                        icon={<KeyIcon className="size-24 text-stroke-neutral-tertiary" />}
-                        message="Get started by creating a new API client."
-                        title="No API Clients"
+                    <EmptyState
+                        actions={<Button label="Create API Client" onClick={() => setShowEditDialog(true)} />}
+                        description="An API client is the credential an application uses to call your API collections. Create one per consuming application, so you can revoke access for each separately."
+                        docsLink={{href: API_PLATFORM_DOCUMENTATION_URL, label: 'How the API Platform works'}}
+                        icon={<KeyIcon />}
+                        title="Create your first API client"
                     />
                 )}
 

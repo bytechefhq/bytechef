@@ -33,6 +33,8 @@ export const EMBEDDED_WORKFLOWS_DOCUMENTATION_URL = 'https://docs.bytechef.io/pl
 export const EMBEDDED_MCP_SERVERS_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/embedded/configure/mcp-servers';
 
+export const EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/embedded/build/automations';
+
 export const EMBEDDED_AUTOMATION_HUB_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/embedded/build/automations/automation-hub';
 

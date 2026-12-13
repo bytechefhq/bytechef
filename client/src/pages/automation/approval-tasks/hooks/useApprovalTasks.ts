@@ -30,6 +30,7 @@ export interface UseApprovalTasksReturnI {
     addCommentToApprovalTask: (approvalTaskId: string, comment: Omit<ApprovalTaskCommentI, 'id' | 'timestamp'>) => void;
     availableAssignees: string[];
     availableAssigneeOptions: AssigneeOptionI[];
+    hasNoApprovalTasks: boolean;
     removeAttachmentFromApprovalTask: (approvalTaskId: string, attachmentId: string) => void;
     approvalTasks: ApprovalTaskI[];
     selectedApprovalTaskId: string | null;
@@ -69,6 +70,8 @@ export function useApprovalTasks(): UseApprovalTasksReturnI {
             console.error('Error updating approval task:', error);
         },
     });
+
+    const hasNoApprovalTasks = approvalTasksData?.approvalTasks?.length === 0 && approvalTasks.length === 0;
 
     const availableAssignees = useMemo(() => getAvailableAssignees(usersData?.users?.content), [usersData]);
     const availableAssigneeOptions = useMemo(() => getAvailableAssigneeOptions(usersData?.users?.content), [usersData]);
@@ -196,6 +199,7 @@ export function useApprovalTasks(): UseApprovalTasksReturnI {
         approvalTasks,
         availableAssigneeOptions,
         availableAssignees,
+        hasNoApprovalTasks,
         removeAttachmentFromApprovalTask,
         selectedApprovalTaskId,
         selectedApprovalTaskObject,

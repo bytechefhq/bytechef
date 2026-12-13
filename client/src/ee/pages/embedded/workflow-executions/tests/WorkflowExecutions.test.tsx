@@ -275,6 +275,10 @@ describe('WorkflowExecutions', () => {
         renderWorkflowExecutions('');
 
         expect(screen.getByRole('heading', {name: 'No workflow executions yet'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How executions work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/embedded/monitor/workflow-executions'
+        );
         expect(screen.getByRole('list', {name: 'Getting started'})).toBeInTheDocument();
         expect(screen.queryByText('Source', {selector: 'label'})).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Refresh workflow executions'})).toBeInTheDocument();

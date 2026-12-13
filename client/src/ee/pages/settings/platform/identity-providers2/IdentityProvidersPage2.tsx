@@ -1,8 +1,8 @@
 import Button from '@/components/Button/Button';
-import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import DeleteIdentityProviderAlertDialog from '@/ee/pages/settings/platform/identity-providers/components/DeleteIdentityProviderAlertDialog';
 import IdentityProviderDialog from '@/ee/pages/settings/platform/identity-providers/components/IdentityProviderDialog';
+import IdentityProvidersEmptyState from '@/ee/pages/settings/platform/identity-providers/components/IdentityProvidersEmptyState';
 import useDeleteIdentityProviderAlertDialog from '@/ee/pages/settings/platform/identity-providers/components/hooks/useDeleteIdentityProviderAlertDialog';
 import useIdentityProviderDialog from '@/ee/pages/settings/platform/identity-providers/components/hooks/useIdentityProviderDialog';
 import useIdentityProvidersTable from '@/ee/pages/settings/platform/identity-providers/components/hooks/useIdentityProvidersTable';
@@ -15,7 +15,7 @@ import {useListControls} from '@/shared/components/list2/useListControls';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
-import {PlusIcon, ShieldCheckIcon} from 'lucide-react';
+import {PlusIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
 import IdentityProviderListColumnHeader, {
@@ -163,14 +163,7 @@ export default function IdentityProvidersPage2() {
             />
         );
     } else if (isFirstRun) {
-        content = (
-            <EmptyState
-                actions={addIdentityProviderButton}
-                description="Add an OIDC or SAML identity provider so people can sign in with their company account."
-                icon={<ShieldCheckIcon />}
-                title="No Identity Providers"
-            />
-        );
+        content = <IdentityProvidersEmptyState actions={addIdentityProviderButton} />;
     } else if (showList) {
         content = (
             <ListTable

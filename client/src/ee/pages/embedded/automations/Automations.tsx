@@ -4,6 +4,7 @@ import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import {ButtonGroup} from '@/components/ui/button-group';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import ProjectsFilterTitle from '@/pages/automation/projects/components/ProjectsFilterTitle';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
@@ -178,6 +179,7 @@ const Automations = () => {
                             </ButtonGroup>
                         }
                         description="A project groups the workflow templates that ship with your product. Your connected users start from these templates and adjust their own copies in the embedded workflow builder."
+                        docsLink={{href: EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL, label: 'How automations work'}}
                         icon={<FolderIcon />}
                         title="Create your first project"
                     >

@@ -271,6 +271,10 @@ describe('AuditEvents2', () => {
         renderAuditEvents();
 
         expect(screen.getByRole('heading', {name: 'No audit events yet'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How audit events work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/settings/audit-events'
+        );
         expect(screen.queryByRole('list', {name: 'Audit events'})).not.toBeInTheDocument();
     });
 

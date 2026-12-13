@@ -226,6 +226,10 @@ describe('McpServers2 (Embedded)', () => {
 
         expect(screen.getByTestId('layout-container')).toHaveAttribute('data-left-sidebar-hidden', 'true');
         expect(screen.getByText('Create your first MCP server')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How MCP servers work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/embedded/configure/mcp-servers'
+        );
     });
 
     it('tells a sidebar filter that matched nothing apart from a first run', () => {

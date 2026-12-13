@@ -225,6 +225,10 @@ describe('Automations', () => {
         renderWithProviders(<Automations />);
 
         expect(screen.getByText('Create your first project')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How automations work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/embedded/build/automations'
+        );
         expect(screen.getByRole('button', {name: /create project/i})).toBeInTheDocument();
 
         const steps = screen.getByRole('list', {name: 'Getting started'});

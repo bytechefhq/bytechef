@@ -1,8 +1,8 @@
 import Button from '@/components/Button/Button';
-import EmptyState from '@/components/EmptyState/EmptyState';
 import AuditEventDetailSheet from '@/ee/pages/settings/platform/audit-events/components/AuditEventDetailSheet';
 import AuditEventsActiveFilterBadges from '@/ee/pages/settings/platform/audit-events/components/AuditEventsActiveFilterBadges';
 import AuditEventsDisabled from '@/ee/pages/settings/platform/audit-events/components/AuditEventsDisabled';
+import AuditEventsEmptyState from '@/ee/pages/settings/platform/audit-events/components/AuditEventsEmptyState';
 import AuditEventsFilters from '@/ee/pages/settings/platform/audit-events/components/AuditEventsFilters';
 import {useAuditEventFilters} from '@/ee/pages/settings/platform/audit-events/hooks/useAuditEventFilters';
 import {AuditEventItemType} from '@/ee/pages/settings/platform/audit-events/types';
@@ -15,7 +15,6 @@ import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useAuditEventsQuery} from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {keepPreviousData} from '@tanstack/react-query';
-import {ScrollTextIcon} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -154,13 +153,7 @@ const AuditEvents2 = () => {
     } else if (isLoading) {
         content = <AuditEventListSkeleton />;
     } else if (noAuditEventsRecorded) {
-        content = (
-            <EmptyState
-                description="Events show up here as soon as they are recorded."
-                icon={<ScrollTextIcon />}
-                title="No audit events yet"
-            />
-        );
+        content = <AuditEventsEmptyState />;
     }
 
     return (
