@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.public_.web.rest.converter;
 
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.EnvironmentModel;
 import java.beans.PropertyEditorSupport;
+import java.util.Locale;
 
 /**
  * @version ee
@@ -19,6 +20,8 @@ public class CaseInsensitiveEnumPropertyEditorSupport extends PropertyEditorSupp
 
     @Override
     public void setAsText(String text) throws IllegalArgumentException {
-        setValue(EnvironmentModel.fromValue(text));
+        String value = text == null ? "" : text.trim();
+
+        setValue(value.isEmpty() ? null : EnvironmentModel.fromValue(value.toUpperCase(Locale.ROOT)));
     }
 }
