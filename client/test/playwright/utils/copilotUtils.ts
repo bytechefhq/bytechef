@@ -18,6 +18,7 @@ export type AiProviderCatalogType = AiProviderCatalogQuery['aiProviderCatalog'];
 
 export const ENABLED_PROVIDER_CATALOG: AiProviderCatalogType = [
     {
+        componentName: 'openAi',
         enabled: true,
         icon: null,
         key: OPENAI_PROVIDER_KEY,
