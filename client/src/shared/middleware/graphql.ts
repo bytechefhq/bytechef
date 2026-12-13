@@ -1639,16 +1639,20 @@ export type AutomationSearchQueryVariables = Exact<{
   query: string;
   limit?: number | null | undefined;
   types?: Array<Types.SearchAssetType> | Types.SearchAssetType | null | undefined;
+  workspaceId?: string | number | null | undefined;
+  environmentId?: string | number | null | undefined;
 }>;
 
 
 export type AutomationSearchQuery = { automationSearch: Array<
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
-    | { collectionId: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { knowledgeBaseId: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { projectWorkflowId: string | null, id: string, name: string, description: string | null, type: Types.SearchAssetType }
@@ -2742,6 +2746,21 @@ export type UpgradeAutomationProjectConfigurationConnectedUsersMutationVariables
 
 
 export type UpgradeAutomationProjectConfigurationConnectedUsersMutation = { upgradeAutomationProjectConfigurationConnectedUsers: { movedConnectedUserIds: Array<string>, needsAttentionConnectedUserIds: Array<string>, skipped: Array<{ connectedUserId: string, reason: string, workflowLabels: Array<string> }> } };
+
+export type EmbeddedSearchQueryVariables = Exact<{
+  query: string;
+  limit?: number | null | undefined;
+  types?: Array<Types.EmbeddedSearchAssetType> | Types.EmbeddedSearchAssetType | null | undefined;
+  environmentId?: string | number | null | undefined;
+}>;
+
+
+export type EmbeddedSearchQuery = { embeddedSearch: Array<
+    | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { integrationId: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+  > };
 
 export type ExternalInvocationLogsQueryVariables = Exact<{
   type: Types.PlatformType;
@@ -9474,8 +9493,14 @@ export const useUpdateKnowledgeBaseTagsMutation = <
     )};
 
 export const AutomationSearchDocument = new TypedDocumentString(`
-    query automationSearch($query: String!, $limit: Int, $types: [SearchAssetType!]) {
-  automationSearch(query: $query, limit: $limit, types: $types) {
+    query automationSearch($query: String!, $limit: Int, $types: [SearchAssetType!], $workspaceId: ID, $environmentId: ID) {
+  automationSearch(
+    query: $query
+    limit: $limit
+    types: $types
+    workspaceId: $workspaceId
+    environmentId: $environmentId
+  ) {
     id
     name
     description
@@ -9486,9 +9511,6 @@ export const AutomationSearchDocument = new TypedDocumentString(`
     ... on WorkflowSearchResult {
       projectId
       label
-    }
-    ... on ApiEndpointSearchResult {
-      collectionId
     }
     ... on KnowledgeBaseDocumentSearchResult {
       knowledgeBaseId
@@ -13480,6 +13502,41 @@ export const useUpgradeAutomationProjectConfigurationConnectedUsersMutation = <
       {
     mutationKey: ['upgradeAutomationProjectConfigurationConnectedUsers'],
     mutationFn: (variables?: UpgradeAutomationProjectConfigurationConnectedUsersMutationVariables) => fetcher<UpgradeAutomationProjectConfigurationConnectedUsersMutation, UpgradeAutomationProjectConfigurationConnectedUsersMutationVariables>(UpgradeAutomationProjectConfigurationConnectedUsersDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const EmbeddedSearchDocument = new TypedDocumentString(`
+    query embeddedSearch($query: String!, $limit: Int, $types: [EmbeddedSearchAssetType!], $environmentId: ID) {
+  embeddedSearch(
+    query: $query
+    limit: $limit
+    types: $types
+    environmentId: $environmentId
+  ) {
+    id
+    name
+    description
+    type
+    ... on IntegrationInstanceConfigurationSearchResult {
+      integrationId
+    }
+  }
+}
+    `);
+
+export const useEmbeddedSearchQuery = <
+      TData = EmbeddedSearchQuery,
+      TError = unknown
+    >(
+      variables: EmbeddedSearchQueryVariables,
+      options?: Omit<UseQueryOptions<EmbeddedSearchQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<EmbeddedSearchQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<EmbeddedSearchQuery, TError, TData>(
+      {
+    queryKey: ['embeddedSearch', variables],
+    queryFn: fetcher<EmbeddedSearchQuery, EmbeddedSearchQueryVariables>(EmbeddedSearchDocument, variables),
     ...options
   }
     )};

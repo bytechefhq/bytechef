@@ -52,6 +52,14 @@ export type A2aServer = {
   workspaceId?: Maybe<Scalars['ID']['output']>;
 };
 
+export type A2aServerSearchResult = SearchResult & {
+  __typename?: 'A2aServerSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: SearchAssetType;
+};
+
 export type ActionDefinition = {
   __typename?: 'ActionDefinition';
   componentName: Scalars['String']['output'];
@@ -1343,6 +1351,14 @@ export type ConnectedUserProjectWorkflowReferenceValues = {
   inputs: Scalars['Map']['output'];
 };
 
+export type ConnectedUserSearchResult = EmbeddedSearchResult & {
+  __typename?: 'ConnectedUserSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type ConnectedUserTriggerSubscription = {
   __typename?: 'ConnectedUserTriggerSubscription';
   connectedUser?: Maybe<TriggerSubscriptionConnectedUser>;
@@ -1807,6 +1823,28 @@ export type EmbeddedGettingStartedFailedCall = {
   status: Scalars['String']['output'];
 };
 
+export type EmbeddedMcpServerSearchResult = EmbeddedSearchResult & {
+  __typename?: 'EmbeddedMcpServerSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
+export enum EmbeddedSearchAssetType {
+  ConnectedUser = 'CONNECTED_USER',
+  Integration = 'INTEGRATION',
+  IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
+  McpServer = 'MCP_SERVER'
+}
+
+export type EmbeddedSearchResult = {
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type EndpointDefinitionInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   httpMethod: HttpMethod;
@@ -2190,6 +2228,15 @@ export enum IntegrationConnectionWorkflowUsage {
   Editor = 'EDITOR'
 }
 
+export type IntegrationInstanceConfigurationSearchResult = EmbeddedSearchResult & {
+  __typename?: 'IntegrationInstanceConfigurationSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  integrationId: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type IntegrationInstanceConfigurationWorkflow = {
   __typename?: 'IntegrationInstanceConfigurationWorkflow';
   connections: Array<IntegrationInstanceConfigurationWorkflowConnection>;
@@ -2206,6 +2253,14 @@ export type IntegrationInstanceConfigurationWorkflowConnection = {
   connectionId?: Maybe<Scalars['ID']['output']>;
   workflowConnectionKey: Scalars['String']['output'];
   workflowNodeName: Scalars['String']['output'];
+};
+
+export type IntegrationSearchResult = EmbeddedSearchResult & {
+  __typename?: 'IntegrationSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
 };
 
 export type IntegrationWorkflow = {
@@ -2559,6 +2614,14 @@ export type McpServerCatalogHeader = {
   name: Scalars['String']['output'];
   prefix?: Maybe<Scalars['String']['output']>;
   secret?: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type McpServerSearchResult = SearchResult & {
+  __typename?: 'McpServerSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: SearchAssetType;
 };
 
 export type McpServerUpdateInput = {
@@ -4916,6 +4979,7 @@ export type Query = {
   embeddedMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   embeddedMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   embeddedMcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
+  embeddedSearch: Array<EmbeddedSearchResult>;
   endpointDiscoveryStatus?: Maybe<EndpointDiscoveryResult>;
   /**
    * Preview what promoting a resource into another environment will do (create vs. update, the changes to its assets,
@@ -5411,9 +5475,11 @@ export type QueryAutomationProjectsArgs = {
 
 
 export type QueryAutomationSearchArgs = {
+  environmentId?: InputMaybe<Scalars['ID']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   query: Scalars['String']['input'];
   types?: InputMaybe<Array<SearchAssetType>>;
+  workspaceId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 
@@ -5695,6 +5761,14 @@ export type QueryEmbeddedMcpComponentsByServerIdArgs = {
 
 export type QueryEmbeddedMcpToolsByComponentIdArgs = {
   mcpComponentId: Scalars['ID']['input'];
+};
+
+
+export type QueryEmbeddedSearchArgs = {
+  environmentId?: InputMaybe<Scalars['ID']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  query: Scalars['String']['input'];
+  types?: InputMaybe<Array<EmbeddedSearchAssetType>>;
 };
 
 
@@ -6332,6 +6406,7 @@ export type ScriptTestExecution = {
 };
 
 export enum SearchAssetType {
+  A2AServer = 'A2A_SERVER',
   ApiCollection = 'API_COLLECTION',
   ApiEndpoint = 'API_ENDPOINT',
   AssetFile = 'ASSET_FILE',
@@ -6340,6 +6415,7 @@ export enum SearchAssetType {
   Deployment = 'DEPLOYMENT',
   KnowledgeBase = 'KNOWLEDGE_BASE',
   KnowledgeBaseDocument = 'KNOWLEDGE_BASE_DOCUMENT',
+  McpServer = 'MCP_SERVER',
   Project = 'PROJECT',
   Workflow = 'WORKFLOW'
 }
