@@ -75,7 +75,8 @@ class AssetFileComponentActionAuthorizationTest {
         when(projectService.getProject(PROJECT_ID)).thenReturn(project);
 
         AssetFileComponentHandler componentHandler =
-            new AssetFileComponentHandler(assetFileSystemFacade, projectService, projectWorkflowService);
+            new AssetFileComponentHandler(
+                assetFileSystemFacade, null, projectService, projectWorkflowService);
 
         componentDefinition = componentHandler.getDefinition();
     }
