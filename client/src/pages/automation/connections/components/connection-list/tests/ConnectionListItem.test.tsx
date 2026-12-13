@@ -418,4 +418,17 @@ describe('ConnectionListItem', () => {
             usage: 'EDITOR',
         });
     });
+
+    it('should open the workflows of a connection that arrived from the Command Bar', () => {
+        render(
+            <TooltipProvider>
+                <ul>
+                    <ConnectionListItem arrived componentDefinitions={[]} connection={activeConnection} />
+                </ul>
+            </TooltipProvider>
+        );
+
+        expect(hoisted.connectionWorkflowsQueryOptions).toHaveBeenLastCalledWith({connectionId: '7'}, {enabled: true});
+        expect(screen.getByTestId('connection-workflows-list')).toBeInTheDocument();
+    });
 });
