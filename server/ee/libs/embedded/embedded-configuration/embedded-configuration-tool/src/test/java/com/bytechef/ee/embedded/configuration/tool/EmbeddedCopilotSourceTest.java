@@ -43,6 +43,15 @@ class EmbeddedCopilotSourceTest {
     }
 
     @Test
+    void testEmbeddedAutomationCodeWorkflowSourceRunsItsOwnAgentsOnTheAutomationProject() {
+        EmbeddedCopilotSource source = EmbeddedCopilotSource.CODE_WORKFLOW_EMBEDDED_AUTOMATION;
+
+        assertThat(source.agentId(Mode.ASK)).isEqualTo("code_workflow_embedded_automation_ask");
+        assertThat(source.agentId(Mode.BUILD)).isEqualTo("code_workflow_embedded_automation_build");
+        assertThat(source.workflowOwner()).isEqualTo(EmbeddedCopilotWorkflowOwners.AUTOMATION_PROJECT);
+    }
+
+    @Test
     void testEmbeddedAgentIdsCombineTheSourceAndMode() {
         assertThat(EmbeddedCopilotSource.WORKFLOW_EDITOR_EMBEDDED.agentId(Mode.BUILD))
             .isEqualTo("workflow_editor_embedded_build");

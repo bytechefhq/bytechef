@@ -16,12 +16,16 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
+import com.bytechef.ee.embedded.configuration.facade.AutomationProjectCodeWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationCodeWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.ReadEmbeddedAutomationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationWorkflowTools;
@@ -56,8 +60,8 @@ class EmbeddedCopilotConfigurationTest {
     private static final Resource PROMPT_RESOURCE = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
 
     private final EmbeddedCopilotConfiguration embeddedCopilotConfiguration = new EmbeddedCopilotConfiguration(
-        PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, mock(WorkflowInstructionTools.class),
-        mock(WorkflowValidatorTools.class));
+        PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE,
+        mock(WorkflowInstructionTools.class), mock(WorkflowValidatorTools.class));
     private final IntegrationTools integrationTools = new IntegrationTools(mock(IntegrationFacade.class));
     private final IntegrationWorkflowTools integrationWorkflowTools =
         new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), mock(ObjectProvider.class));
@@ -80,6 +84,35 @@ class EmbeddedCopilotConfigurationTest {
 
         assertThat(askAgent.getAgentId()).isEqualTo("code_workflow_embedded_ask");
         assertThat(buildAgent.getAgentId()).isEqualTo("code_workflow_embedded_build");
+    }
+
+    @Test
+    void testCodeWorkflowEmbeddedAutomationAgentsAreRegisteredUnderTheirAgentIds() throws AGUIException {
+        AutomationProjectCodeWorkflowFacade automationProjectCodeWorkflowFacade =
+            mock(AutomationProjectCodeWorkflowFacade.class);
+        ReadEmbeddedAutomationCodeWorkflowTools readEmbeddedAutomationCodeWorkflowTools =
+            new ReadEmbeddedAutomationCodeWorkflowTools(
+                automationProjectCodeWorkflowFacade, mock(AutomationProjectFacade.class));
+
+        EmbeddedCodeWorkflowSpringAIAgent askAgent =
+            embeddedCopilotConfiguration.codeWorkflowEmbeddedAutomationAskSpringAIAgent(
+                mock(ChatMemory.class), mock(ChatModel.class), readEmbeddedAutomationCodeWorkflowTools,
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
+
+        EmbeddedCodeWorkflowSpringAIAgent buildAgent =
+            embeddedCopilotConfiguration.codeWorkflowEmbeddedAutomationBuildSpringAIAgent(
+                mock(ChatMemory.class), mock(ChatModel.class),
+                new EmbeddedAutomationCodeWorkflowTools(automationProjectCodeWorkflowFacade),
+                readEmbeddedAutomationCodeWorkflowTools, mock(SecurityContextRehydrator.class),
+                mock(OverrideChatClientResolver.class));
+
+        assertThat(askAgent.getAgentId()).isEqualTo("code_workflow_embedded_automation_ask");
+        assertThat(toolNames(askAgent)).containsExactlyInAnyOrder(
+            "getEmbeddedAutomationCodeWorkflowSource", "listEmbeddedAutomationCodeWorkflows");
+        assertThat(buildAgent.getAgentId()).isEqualTo("code_workflow_embedded_automation_build");
+        assertThat(toolNames(buildAgent)).containsExactlyInAnyOrder(
+            "createEmbeddedAutomationCodeWorkflow", "updateEmbeddedAutomationCodeWorkflowSource",
+            "getEmbeddedAutomationCodeWorkflowSource", "listEmbeddedAutomationCodeWorkflows");
     }
 
     @Test
@@ -191,9 +224,9 @@ class EmbeddedCopilotConfigurationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<String> toolNames(WorkflowEditorSpringAIAgent workflowEditorSpringAIAgent) {
+    private static List<String> toolNames(Object springAIAgent) {
         List<ToolCallback> toolCallbacks =
-            (List<ToolCallback>) ReflectionTestUtils.getField(workflowEditorSpringAIAgent, "toolCallbacks");
+            (List<ToolCallback>) ReflectionTestUtils.getField(springAIAgent, "toolCallbacks");
 
         assertThat(toolCallbacks).isNotNull();
 

@@ -12,11 +12,8 @@ import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationCodeWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.tool.exception.IntegrationCodeWorkflowToolErrorType;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
-import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Locale;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
@@ -49,7 +46,8 @@ public class IntegrationCodeWorkflowTools {
         @ToolParam(
             description = "Language of the code workflow: JAVASCRIPT or PYTHON") String language) {
 
-        Language resolvedLanguage = resolveLanguage(language);
+        Language resolvedLanguage = CodeWorkflowLanguages.resolveEditableLanguage(
+            language, IntegrationCodeWorkflowToolErrorType.UNSUPPORTED_LANGUAGE);
 
         try {
             Integration integration = integrationCodeWorkflowFacade.createEmptyCodeWorkflow(
@@ -91,33 +89,5 @@ public class IntegrationCodeWorkflowTools {
                 "Failed to update code workflow source", exception,
                 IntegrationCodeWorkflowToolErrorType.UPDATE_SOURCE);
         }
-    }
-
-    private static Language resolveLanguage(String language) {
-        if (StringUtils.isBlank(language)) {
-            throw new ExecutionException(
-                "Language must not be blank. Supported languages: JAVASCRIPT, PYTHON.",
-                IntegrationCodeWorkflowToolErrorType.UNSUPPORTED_LANGUAGE);
-        }
-
-        Language resolvedLanguage;
-
-        try {
-            resolvedLanguage = Language.valueOf(
-                language.trim()
-                    .toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new ExecutionException(
-                "Unsupported language '" + language + "'. Supported languages: JAVASCRIPT, PYTHON.",
-                IntegrationCodeWorkflowToolErrorType.UNSUPPORTED_LANGUAGE);
-        }
-
-        if (resolvedLanguage != Language.JAVASCRIPT && resolvedLanguage != Language.PYTHON) {
-            throw new ExecutionException(
-                "Unsupported language '" + language + "'. Supported languages: JAVASCRIPT, PYTHON.",
-                IntegrationCodeWorkflowToolErrorType.UNSUPPORTED_LANGUAGE);
-        }
-
-        return resolvedLanguage;
     }
 }
