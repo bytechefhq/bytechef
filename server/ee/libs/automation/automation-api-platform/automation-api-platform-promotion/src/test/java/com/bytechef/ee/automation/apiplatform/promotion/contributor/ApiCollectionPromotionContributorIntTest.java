@@ -592,9 +592,11 @@ class ApiCollectionPromotionContributorIntTest {
 
     @Test
     void testPromoteValidatesPromotableBeforeAnyWrite() {
-        ApiCollectionDTO sourceApiCollection = createApiCollection("billing", "billing", 2);
+        ApiCollectionDTO sourceApiCollection = createApiCollection("billing", "billing", 1);
 
         long sourceApiCollectionId = Objects.requireNonNull(sourceApiCollection.id(), "id");
+
+        changeProjectVersion(sourceApiCollection.projectDeploymentId(), 2);
 
         assertThatThrownBy(
             () -> apiCollectionPromotionContributor.promote(

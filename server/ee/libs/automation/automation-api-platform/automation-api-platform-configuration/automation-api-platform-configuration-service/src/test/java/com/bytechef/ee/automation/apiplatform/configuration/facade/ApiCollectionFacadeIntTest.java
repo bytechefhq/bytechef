@@ -15,6 +15,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.ownership.OwnerContributorMissingException;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
@@ -30,6 +31,7 @@ import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO
 import com.bytechef.ee.automation.apiplatform.configuration.repository.ApiCollectionRepository;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -126,6 +128,32 @@ class ApiCollectionFacadeIntTest {
                 assertThat(apiCollection.getName()).isEqualTo("test-collection");
                 assertThat(apiCollection.getProjectDeploymentId()).isEqualTo(apiCollectionDTO.projectDeploymentId());
             });
+    }
+
+    @Test
+    void testCreateApiCollectionRejectsADraftProjectVersion() {
+        ApiCollectionDTO apiCollectionDTO = getApiCollectionDTO("test-collection", 2);
+
+        assertThatThrownBy(() -> apiCollectionFacade.createApiCollection(apiCollectionDTO))
+            .isInstanceOf(ConfigurationException.class)
+            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+            .isEqualTo(ProjectErrorType.PROJECT_VERSION_NOT_PUBLISHED.getErrorKey());
+
+        assertThat(apiCollectionRepository.count()).isZero();
+        assertThat(projectDeploymentRepository.count()).isZero();
+    }
+
+    @Test
+    void testCreateApiCollectionRejectsAMissingProjectVersion() {
+        ApiCollectionDTO apiCollectionDTO = getApiCollectionDTO("test-collection", 99);
+
+        assertThatThrownBy(() -> apiCollectionFacade.createApiCollection(apiCollectionDTO))
+            .isInstanceOf(ConfigurationException.class)
+            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+            .isEqualTo(ProjectErrorType.PROJECT_VERSION_NOT_FOUND.getErrorKey());
+
+        assertThat(apiCollectionRepository.count()).isZero();
+        assertThat(projectDeploymentRepository.count()).isZero();
     }
 
     @Test
@@ -230,8 +258,12 @@ class ApiCollectionFacadeIntTest {
     }
 
     private ApiCollectionDTO getApiCollectionDTO(String name) {
+        return getApiCollectionDTO(name, 1);
+    }
+
+    private ApiCollectionDTO getApiCollectionDTO(String name, int projectVersion) {
         return new ApiCollectionDTO(
             1, "test-context-path", null, null, "test description", false, List.of(), Environment.DEVELOPMENT, null,
-            null, null, name, null, project.getId(), null, 0, 1, List.of(), 0, null);
+            null, null, name, null, project.getId(), null, 0, projectVersion, List.of(), 0, null);
     }
 }

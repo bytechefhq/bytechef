@@ -121,6 +121,8 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
 
         Project project = projectService.getProject(apiCollectionDTO.projectId());
 
+        projectService.getPublishedProjectVersion(apiCollectionDTO.projectId(), apiCollectionDTO.projectVersion());
+
         checkNameNotAlreadyExists(
             apiCollection.getName(), project.getWorkspaceId(), apiCollectionDTO.environment(),
             apiCollection.getId());
