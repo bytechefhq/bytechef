@@ -28,17 +28,31 @@ import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
+import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 
 /**
  * @author Ivica Cardic
  */
 class SkillsAgentConfigurationTest {
+
+    private static final String SKILL_COMPOSER_INTENT = "createSkill";
+
+    private static final List<Pattern> TOOL_NAME_PATTERNS = List.of(
+        Pattern.compile("`(\\w+)\\("), Pattern.compile("`((?:create|get|update|remove)\\w+)`"));
 
     private final SkillsAgentConfiguration skillsAgentConfiguration = newSkillsAgentConfiguration();
 
@@ -76,6 +90,58 @@ class SkillsAgentConfigurationTest {
 
         assertThat(factory.get(null)).isSameAs(beanClient);
         assertThat(factory.get(mock(ChatModel.class))).isNotSameAs(beanClient);
+    }
+
+    @Test
+    void testTheBuildPromptCoversCreatingASkillFromTheComposerConversation() throws IOException {
+        String composerSection = skillComposerSection();
+
+        assertThat(composerSection)
+            .contains("`parameters.intent` is `" + SKILL_COMPOSER_INTENT + "`")
+            .contains("Ask focused clarifying questions")
+            .contains("Call `createAiSkill` only after the user confirms")
+            .contains("Call `createAiSkill` exactly once per conversation");
+    }
+
+    @Test
+    void testTheComposerSectionNamesOnlyToolsTheBuildAgentHolds() throws IOException {
+        Set<String> heldToolNames = new HashSet<>();
+
+        for (Method method : SkillsTools.class.getMethods()) {
+            if (method.getAnnotation(Tool.class) != null) {
+                heldToolNames.add(method.getName());
+            }
+        }
+
+        String composerSection = skillComposerSection();
+        Set<String> mentionedToolNames = new HashSet<>();
+
+        for (Pattern toolNamePattern : TOOL_NAME_PATTERNS) {
+            Matcher matcher = toolNamePattern.matcher(composerSection);
+
+            while (matcher.find()) {
+                mentionedToolNames.add(matcher.group(1));
+            }
+        }
+
+        mentionedToolNames.remove(SKILL_COMPOSER_INTENT);
+
+        assertThat(mentionedToolNames).contains("createAiSkill", "createAdditionalFilesInSkill");
+        assertThat(heldToolNames).containsAll(mentionedToolNames);
+    }
+
+    private static String skillComposerSection() throws IOException {
+        Resource resource = new ClassPathResource("prompt_skills_build.txt");
+
+        String buildPrompt = resource.getContentAsString(StandardCharsets.UTF_8);
+
+        int sectionStart = buildPrompt.indexOf("## Skill Composer");
+
+        assertThat(sectionStart).isNotNegative();
+
+        int sectionEnd = buildPrompt.indexOf("\n---", sectionStart);
+
+        return buildPrompt.substring(sectionStart, sectionEnd);
     }
 
     private static SkillsAgentConfiguration newSkillsAgentConfiguration() {
