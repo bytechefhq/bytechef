@@ -28,6 +28,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.execution.domain.Context;
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.repository.JobRepository;
+import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
+import com.bytechef.atlas.execution.service.ContextService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -37,6 +45,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -51,11 +60,13 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -104,7 +115,19 @@ class ManagementMcpWorkflowAuthoringIntTest {
     private ApplicationContext applicationContext;
 
     @Autowired
+    private ContextService contextService;
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
     private ManagementMcpServerConfiguration managementMcpServerConfiguration;
+
+    @Autowired
+    private TaskExecutionRepository taskExecutionRepository;
+
+    @Autowired
+    private TaskFileStorage taskFileStorage;
 
     @Autowired
     private PermissionService permissionService;
@@ -191,16 +214,103 @@ class ManagementMcpWorkflowAuthoringIntTest {
         Map<String, McpSchema.Tool> tools = managementMcpServerConfiguration.toolSpecifications()
             .stream()
             .map(McpServerFeatures.AsyncToolSpecification::tool)
-            .filter(tool -> List.of("queryDataTable", "getAssetFileContent", "getAiAgent")
+            .filter(tool -> List.of("queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution")
                 .contains(tool.name()))
             .collect(Collectors.toMap(McpSchema.Tool::name, Function.identity()));
 
-        assertThat(tools).containsOnlyKeys("queryDataTable", "getAssetFileContent", "getAiAgent");
+        assertThat(tools).containsOnlyKeys(
+            "queryDataTable", "getAssetFileContent", "getAiAgent", "getWorkflowExecution");
         assertThat(tools.values()).allSatisfy(tool -> {
             assertThat(tool.meta()).containsKey("ui");
             assertThat(tool.annotations()
                 .readOnlyHint()).isTrue();
         });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testGetWorkflowExecutionReadsARunOfTheRequestedWorkspaceOnly() {
+        ToolResult createResult = callTool(
+            "createProjectWorkflow", Map.of("projectId", projectId, "name", "Executed workflow"));
+
+        assertThat(createResult.error()).as(createResult.text())
+            .isFalse();
+
+        String workflowId = (String) JsonUtils.readMap(createResult.text())
+            .get("workflow_id");
+
+        Instant startDate = Instant.parse("2026-12-01T10:00:00Z");
+        Instant endDate = Instant.parse("2026-12-01T10:00:03Z");
+
+        Job job = new Job();
+
+        job.setStartDate(startDate);
+        job.setEndDate(endDate);
+        job.setStatus(Job.Status.FAILED);
+        job.setWorkflowId(workflowId);
+
+        job = jobRepository.save(job);
+
+        long jobId = Objects.requireNonNull(job.getId());
+
+        TaskExecution taskExecution = taskExecutionRepository.save(
+            TaskExecution.builder()
+                .jobId(jobId)
+                .startDate(startDate.plusSeconds(1))
+                .status(TaskExecution.Status.FAILED)
+                .error(new ExecutionError("404 Not Found", List.of()))
+                .workflowTask(
+                    new WorkflowTask(
+                        Map.of(
+                            "name", "httpClient_1", "type", "httpClient/v1/get", "parameters",
+                            Map.of("uri", "https://example.com/users/42"))))
+                .build());
+
+        long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
+
+        contextService.push(
+            taskExecutionId, Context.Classname.TASK_EXECUTION,
+            taskFileStorage.storeContextValue(taskExecutionId, Context.Classname.TASK_EXECUTION, Map.of()));
+
+        taskExecution.setEndDate(endDate);
+        taskExecution.setOutput(
+            taskFileStorage.storeTaskExecutionOutput(jobId, taskExecutionId, Map.of("status", 404)));
+
+        taskExecutionRepository.save(taskExecution);
+
+        ToolResult result = callTool(
+            "getWorkflowExecution", Map.of("workspaceId", workspaceId, "workflowExecutionId", jobId));
+
+        assertThat(result.error()).as(result.text())
+            .isFalse();
+
+        Map<String, ?> execution = JsonUtils.readMap(result.text());
+
+        assertThat(execution.get("status")).isEqualTo("FAILED");
+        assertThat(execution.get("startDate")).isEqualTo("2026-12-01T10:00:00Z");
+        assertThat(execution.get("endDate")).isEqualTo("2026-12-01T10:00:03Z");
+
+        List<Map<String, Object>> taskExecutions = (List<Map<String, Object>>) execution.get("taskExecutions");
+
+        assertThat(taskExecutions).hasSize(1);
+        assertThat(taskExecutions.getFirst())
+            .containsEntry("type", "httpClient/v1/get")
+            .containsEntry("status", "FAILED")
+            .containsEntry("startDate", "2026-12-01T10:00:01Z")
+            .containsEntry("endDate", "2026-12-01T10:00:03Z")
+            .containsEntry("executionTime", 2000)
+            .containsEntry("input", Map.of("uri", "https://example.com/users/42"))
+            .containsEntry("output", Map.of("status", 404))
+            .containsEntry("error", "404 Not Found");
+
+        long otherWorkspaceId = createWorkspace();
+
+        ToolResult otherWorkspaceResult = callTool(
+            "getWorkflowExecution", Map.of("workspaceId", otherWorkspaceId, "workflowExecutionId", jobId));
+
+        assertThat(otherWorkspaceResult.error()).as(otherWorkspaceResult.text())
+            .isTrue();
+        assertThat(otherWorkspaceResult.text()).contains("Workflow execution " + jobId + " not found");
     }
 
     @Test
