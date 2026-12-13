@@ -15,11 +15,11 @@ const SKILLS_HEADER_INFO: Record<SkillsViewType, SkillsHeaderInfoI> = {
 
 interface AiSkillsStoreI {
     closeSkillDetail: () => void;
-    copilotPendingSkillId: string | null;
+    composerCreatedSkillId: string | null;
     openSkillDetail: (id: string, name: string) => void;
     searchQuery: string;
     selectedSkillId: string | null;
-    setCopilotPendingSkillId: (copilotPendingSkillId: string | null) => void;
+    setComposerCreatedSkillId: (composerCreatedSkillId: string | null) => void;
     setSearchQuery: (query: string) => void;
     setSkillsPanelOpen: (open: boolean) => void;
     setSkillsView: (view: SkillsViewType) => void;
@@ -36,7 +36,7 @@ export const useAiSkillsStore = create<AiSkillsStoreI>(() => ({
             skillsView: 'list',
         });
     },
-    copilotPendingSkillId: null,
+    composerCreatedSkillId: null,
     openSkillDetail: (id: string, name: string) => {
         useAiSkillsStore.setState({
             selectedSkillId: id,
@@ -47,8 +47,8 @@ export const useAiSkillsStore = create<AiSkillsStoreI>(() => ({
     },
     searchQuery: '',
     selectedSkillId: null,
-    setCopilotPendingSkillId: (copilotPendingSkillId: string | null) => {
-        useAiSkillsStore.setState({copilotPendingSkillId});
+    setComposerCreatedSkillId: (composerCreatedSkillId: string | null) => {
+        useAiSkillsStore.setState({composerCreatedSkillId});
     },
     setSearchQuery: (query: string) => {
         useAiSkillsStore.setState({searchQuery: query});

@@ -10,7 +10,7 @@ import ModelPicker from '@/shared/components/ai/model-picker/ModelPicker';
 import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {findAvailableRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import CopilotPanelBoundary from '@/shared/components/copilot/CopilotPanelBoundary';
-import {getCopilotSuggestions} from '@/shared/components/copilot/copilotSuggestions';
+import {CopilotSuggestionType, getCopilotSuggestions} from '@/shared/components/copilot/copilotSuggestions';
 import {CopilotRuntimeProvider} from '@/shared/components/copilot/runtime-providers/CopilotRuntimeProvider';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {
@@ -38,7 +38,17 @@ interface CopilotPanelProps {
     source?: Source;
 }
 
-export const CopilotPanelContent = ({className, headerClassName, onClose, source}: Omit<CopilotPanelProps, 'open'>) => {
+interface CopilotPanelContentProps extends Omit<CopilotPanelProps, 'open'> {
+    suggestions?: CopilotSuggestionType[];
+}
+
+export const CopilotPanelContent = ({
+    className,
+    headerClassName,
+    onClose,
+    source,
+    suggestions: suggestionsOverride,
+}: CopilotPanelContentProps) => {
     const {
         composerPlaceholder,
         context,
@@ -86,7 +96,7 @@ export const CopilotPanelContent = ({className, headerClassName, onClose, source
         {enabled: !connectedUser && catalogEnvironment >= 0}
     );
 
-    const suggestions = getCopilotSuggestions(source ?? context?.source);
+    const suggestions = suggestionsOverride ?? getCopilotSuggestions(source ?? context?.source);
 
     const displayedModel = useMemo(() => {
         if (selectedLlmProvider != null && selectedLlmModel != null) {

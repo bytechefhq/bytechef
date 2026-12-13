@@ -78,6 +78,20 @@ describe('CopilotPanelContent suggestions', () => {
         expect(lastSuggestions()).toBe(getCopilotSuggestions(Source.SCRIPT_CODE_EDITOR));
     });
 
+    it('passes the suggestions a surface hands the panel over those of its source', () => {
+        const surfaceSuggestions = [{label: 'from a brief', prompt: 'Create a skill.', title: 'Create a skill'}];
+
+        render(
+            <MemoryRouter>
+                <TooltipProvider>
+                    <CopilotPanelContent source={Source.SKILLS} suggestions={surfaceSuggestions} />
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        expect(lastSuggestions()).toBe(surfaceSuggestions);
+    });
+
     it('switches suggestions when the surface changes the source', () => {
         renderPanel();
 

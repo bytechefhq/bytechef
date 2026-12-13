@@ -5,11 +5,9 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
-import AiSkillCreateWithAiDialog from '@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog';
 import AiSkillUploadDialog from '@/pages/automation/ai/skills/components/AiSkillUploadDialog';
 import AiSkillWriteDialog from '@/pages/automation/ai/skills/components/AiSkillWriteDialog';
-import useAiSkillCreateWithAi from '@/pages/automation/ai/skills/hooks/useAiSkillCreateWithAi';
-import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {AI_SKILLS_SETTINGS_PATH, AI_SKILL_COMPOSER_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {ChevronDownIcon, PencilIcon, SparklesIcon, UploadIcon} from 'lucide-react';
 import {ReactNode, useState} from 'react';
@@ -20,21 +18,12 @@ interface AiSkillsCreateDropdownProps {
 }
 
 const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => {
-    const [createWithAiDialogKey, setCreateWithAiDialogKey] = useState(0);
-    const [showCreateWithAiDialog, setShowCreateWithAiDialog] = useState(false);
     const [showUploadDialog, setShowUploadDialog] = useState(false);
     const [showWriteDialog, setShowWriteDialog] = useState(false);
 
     const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
 
     const navigate = useNavigate();
-
-    const {createWithAi, isCreating} = useAiSkillCreateWithAi({
-        onCreated: () => {
-            setShowCreateWithAiDialog(false);
-            setCreateWithAiDialogKey((key) => key + 1);
-        },
-    });
 
     const handleCreated = (createdSkillId: string | null) => {
         if (createdSkillId) {
@@ -58,7 +47,7 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
                     {copilotEnabled && (
                         <DropdownMenuItem
                             className="flex flex-col items-start gap-0.5 p-3"
-                            onClick={() => setShowCreateWithAiDialog(true)}
+                            onClick={() => void navigate(AI_SKILL_COMPOSER_SETTINGS_PATH)}
                         >
                             <div className="flex items-center gap-2 font-medium">
                                 <SparklesIcon className="size-4" />
@@ -66,7 +55,7 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
                             </div>
 
                             <span className="ml-6 text-xs text-content-neutral-secondary">
-                                Describe the skill and let Copilot create it.
+                                Chat with Copilot to shape and save a new skill.
                             </span>
                         </DropdownMenuItem>
                     )}
@@ -100,14 +89,6 @@ const AiSkillsCreateDropdown = ({trigger}: AiSkillsCreateDropdownProps = {}) => 
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-
-            <AiSkillCreateWithAiDialog
-                isCreating={isCreating}
-                key={createWithAiDialogKey}
-                onOpenChange={setShowCreateWithAiDialog}
-                onSubmit={createWithAi}
-                open={showCreateWithAiDialog}
-            />
 
             <AiSkillUploadDialog onCreated={handleCreated} onOpenChange={setShowUploadDialog} open={showUploadDialog} />
 

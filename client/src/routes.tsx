@@ -50,6 +50,7 @@ import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
 import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettingsRedirect';
 import {
     AI_SKILLS_SETTINGS_PATH,
+    AI_SKILL_COMPOSER_SETTINGS_PATH,
     MEMORIES_SETTINGS_PATH,
     ORGANIZATION_SETTINGS_PAGES,
     ORGANIZATION_SETTINGS_PATH,
@@ -347,6 +348,16 @@ const platformSettingsRoutes = {
                 </PrivateRoute>
             ),
             path: 'ai/skills',
+        },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <LazyLoadWrapper>
+                        <AiSkills />
+                    </LazyLoadWrapper>
+                </PrivateRoute>
+            ),
+            path: 'ai/skills/new',
         },
         {
             element: (
@@ -1202,7 +1213,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                     path: 'ai/skills/create/upload',
                                 },
                                 {
-                                    loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
+                                    loader: async () => redirect(AI_SKILL_COMPOSER_SETTINGS_PATH),
                                     path: 'ai/skills/create/ai',
                                 },
                                 {
