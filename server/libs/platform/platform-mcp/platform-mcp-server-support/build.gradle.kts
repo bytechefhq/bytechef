@@ -1,55 +1,33 @@
-data class McpAppWidget(
-    val buildArguments: List<String>,
-    val outputFile: String,
-    val sourceDirectory: String,
-)
+val mcpAppNames = listOf("data-table-viewer", "file-viewer", "workflow-editor")
 
-val mcpAppWidgets =
-    mapOf(
-        "workflow-editor" to McpAppWidget(
-            listOf("run", "build:mcp-workflow-editor"),
-            "dist-mcp-apps/workflow-editor/mcp-workflow-editor.html",
-            "client",
-        ),
-        "data-table-viewer" to McpAppWidget(
-            listOf("run", "build"), "dist/index.html", "mcp-apps/data-table-viewer"),
-        "file-viewer" to McpAppWidget(listOf("run", "build"), "dist/index.html", "mcp-apps/file-viewer"),
-    )
+val clientDirectory = rootProject.layout.projectDirectory.dir("client")
 
 val buildMcpApps = providers.gradleProperty("buildMcpApps")
     .map { it.isEmpty() || it.toBoolean() }
     .getOrElse(false)
 
-fun toTaskSuffix(dirName: String): String =
-    dirName.split("-").joinToString("") { word -> word.replaceFirstChar { it.uppercase() } }
+fun toTaskSuffix(name: String): String =
+    name.split("-").joinToString("") { word -> word.replaceFirstChar { it.uppercase() } }
 
-val npmCiTasks =
-    mcpAppWidgets.values
-        .map { it.sourceDirectory }
-        .distinct()
-        .associateWith { sourceDirectory ->
-            tasks.register<Exec>("npmCi${toTaskSuffix(sourceDirectory.substringAfterLast("/"))}") {
-                description = "Installs npm dependencies in $sourceDirectory for MCP App widgets (requires Node.js)."
-                group = "build"
+val npmCiClient = tasks.register<Exec>("npmCiClient") {
+    description = "Installs the client npm dependencies the MCP App widgets build from (requires Node.js)."
+    group = "build"
 
-                workingDir = rootProject.layout.projectDirectory.dir(sourceDirectory).asFile
+    workingDir = clientDirectory.asFile
 
-                commandLine("npm", "ci")
-            }
-        }
+    commandLine("npm", "ci")
+}
 
-mcpAppWidgets.forEach { (dirName, widget) ->
-    val widgetDirectory = rootProject.layout.projectDirectory.dir(widget.sourceDirectory)
-
-    val buildTask = tasks.register<Exec>("build${toTaskSuffix(dirName)}") {
-        description = "Builds the MCP App $dirName widget (npm ci + npm ${widget.buildArguments.joinToString(" ")}; requires Node.js)."
+mcpAppNames.forEach { name ->
+    val buildTask = tasks.register<Exec>("build${toTaskSuffix(name)}") {
+        description = "Builds the MCP App $name widget from the client (npm run build:mcp-$name; requires Node.js)."
         group = "build"
 
-        dependsOn(npmCiTasks.getValue(widget.sourceDirectory))
+        dependsOn(npmCiClient)
 
-        workingDir = widgetDirectory.asFile
+        workingDir = clientDirectory.asFile
 
-        commandLine(listOf("npm") + widget.buildArguments)
+        commandLine("npm", "run", "build:mcp-$name")
     }
 
     tasks.processResources {
@@ -57,18 +35,18 @@ mcpAppWidgets.forEach { (dirName, widget) ->
             dependsOn(buildTask)
         }
 
-        from(widgetDirectory.file(widget.outputFile)) {
+        from(clientDirectory.file("dist-mcp-apps/$name/mcp-$name.html")) {
             into("mcp-apps")
-            rename { "$dirName.html" }
+            rename { "$name.html" }
         }
     }
 }
 
 tasks.register("buildMcpApps") {
-    description = "Builds all MCP App viewer widgets (npm ci + npm build for each; requires Node.js)."
+    description = "Builds all MCP App widgets from the client (npm ci + npm run build:mcp-<name>; requires Node.js)."
     group = "build"
 
-    dependsOn(mcpAppWidgets.keys.map { "build${toTaskSuffix(it)}" })
+    dependsOn(mcpAppNames.map { "build${toTaskSuffix(it)}" })
 }
 
 dependencies {
