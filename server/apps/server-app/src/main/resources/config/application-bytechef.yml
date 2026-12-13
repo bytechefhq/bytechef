@@ -34,7 +34,7 @@ bytechef:
     brave:
       enabled: false
     copilot:
-      enabled: false
+      enabled: true
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
     firecrawl:
@@ -42,7 +42,7 @@ bytechef:
       enabled: false
     hub:
       # Whether the AI Hub is enabled
-      enabled: false
+      enabled: true
     knowledge-base:
       enabled: false
       maxSizeBytes: 1073741824

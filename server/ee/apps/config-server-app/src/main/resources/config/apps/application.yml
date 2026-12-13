@@ -188,7 +188,7 @@ bytechef:
     brave:
       enabled: false
     copilot:
-      enabled: false
+      enabled: true
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
     firecrawl:
