@@ -1,8 +1,8 @@
+import EmbeddedMcpServerSheet from '@/ee/pages/embedded/mcp-servers/components/EmbeddedMcpServerSheet';
 import McpIntegrationInstanceConfigurationWorkflowDialog from '@/ee/pages/embedded/mcp-servers/components/McpIntegrationInstanceConfigurationWorkflowDialog';
 import McpComponentDialog from '@/ee/pages/embedded/mcp-servers/components/mcp-component-dialog/McpComponentDialog';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import McpServerConfigurationCode from '@/shared/components/mcp-server/McpServerConfigurationCode';
-import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
 import {McpServerTabsProps} from '@/shared/components/mcp-server/McpServerTabs';
 import {
     McpServer,
@@ -80,7 +80,7 @@ const McpServerListEntry = ({arrived = false, tags, ...mcpServerTabsProps}: McpS
             />
 
             {sheetOpen && (
-                <McpServerSheet
+                <EmbeddedMcpServerSheet
                     {...mcpServerTabsProps}
                     onOpenChange={setSheetOpen}
                     open={sheetOpen}

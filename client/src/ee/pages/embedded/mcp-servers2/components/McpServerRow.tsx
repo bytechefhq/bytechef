@@ -1,4 +1,5 @@
 import AlertDialog from '@/components/AlertDialog';
+import EmbeddedMcpServerSheet from '@/ee/pages/embedded/mcp-servers/components/EmbeddedMcpServerSheet';
 import McpIntegrationInstanceConfigurationWorkflowDialog from '@/ee/pages/embedded/mcp-servers/components/McpIntegrationInstanceConfigurationWorkflowDialog';
 import McpServerDialog from '@/ee/pages/embedded/mcp-servers/components/McpServerDialog';
 import McpComponentDialog from '@/ee/pages/embedded/mcp-servers/components/mcp-component-dialog/McpComponentDialog';
@@ -8,7 +9,6 @@ import McpServerTagList from '@/pages/automation/mcp-servers2/components/McpServ
 import ServerRow from '@/pages/automation/servers2/components/ServerRow';
 import McpServerConfigurationCode from '@/shared/components/mcp-server/McpServerConfigurationCode';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
-import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
 import {McpServer, Tag} from '@/shared/middleware/graphql';
 import {useEffect, useState} from 'react';
 
@@ -85,7 +85,7 @@ const McpServerRow = ({
             />
 
             {sheetOpen && (
-                <McpServerSheet
+                <EmbeddedMcpServerSheet
                     connectContent={
                         <div className="flex-1 space-y-4">
                             <h2 className="font-semibold text-foreground">Server URL</h2>

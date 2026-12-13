@@ -98,8 +98,13 @@ export const useWorkflowLayout = (includeComponents?: string[]) => {
         return noInputs && noConnections;
     }, [workflow]);
 
-    const {codeWorkflow, codeWorkflowLanguage, connectedUserWorkflowUuid, useGetComponentDefinitionsQuery} =
-        useWorkflowEditor();
+    const {
+        automationProjectId,
+        codeWorkflow,
+        codeWorkflowLanguage,
+        connectedUserWorkflowUuid,
+        useGetComponentDefinitionsQuery,
+    } = useWorkflowEditor();
     const {integrationId, projectId} = useParams();
 
     const embeddedAutomationEditorMatch = useMatch(EMBEDDED_AUTOMATION_EDITOR_PATH);
@@ -188,10 +193,12 @@ export const useWorkflowLayout = (includeComponents?: string[]) => {
               ? isCodeWorkflow
                   ? Source.CODE_WORKFLOW_EMBEDDED
                   : Source.WORKFLOW_EDITOR_EMBEDDED
-              : isCodeWorkflow
-                ? Source.CODE_WORKFLOW
-                : embeddedAutomationEditorMatch
-                  ? Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION
+              : embeddedAutomationEditorMatch
+                ? isCodeWorkflow
+                    ? Source.CODE_WORKFLOW_EMBEDDED_AUTOMATION
+                    : Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION
+                : isCodeWorkflow
+                  ? Source.CODE_WORKFLOW
                   : Source.WORKFLOW_EDITOR;
 
         const keepMode = isWorkflowEditorSource(source)
@@ -206,7 +213,12 @@ export const useWorkflowLayout = (includeComponents?: string[]) => {
                 : {
                       ...(integrationId ? {integrationId} : {}),
                       ...(isCodeWorkflow ? {language: codeWorkflowLanguage} : {}),
-                      ...(isCodeWorkflow && !integrationId && projectId ? {projectId} : {}),
+                      ...(isCodeWorkflow && embeddedAutomationEditorMatch && automationProjectId
+                          ? {automationProjectId}
+                          : {}),
+                      ...(isCodeWorkflow && !integrationId && !embeddedAutomationEditorMatch && projectId
+                          ? {projectId}
+                          : {}),
                   },
             source,
         });

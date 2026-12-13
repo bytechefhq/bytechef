@@ -8,6 +8,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {useWorkflowLayout} from './useWorkflowLayout';
 
 const hoisted = vi.hoisted(() => ({
+    automationProjectId: undefined as string | undefined,
     codeWorkflow: undefined as boolean | undefined,
     codeWorkflowLanguage: undefined as string | undefined,
     matchedPath: undefined as string | undefined,
@@ -21,6 +22,7 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('@/pages/platform/workflow-editor/providers/workflowEditorProvider', () => ({
     useWorkflowEditor: () => ({
+        automationProjectId: hoisted.automationProjectId,
         codeWorkflow: hoisted.codeWorkflow,
         codeWorkflowLanguage: hoisted.codeWorkflowLanguage,
         useGetComponentDefinitionsQuery: () => ({data: undefined, error: null, isLoading: false}),
@@ -40,6 +42,7 @@ vi.mock('@/shared/queries/platform/workflowTestConfigurations.queries', () => ({
 }));
 
 beforeEach(() => {
+    hoisted.automationProjectId = undefined;
     hoisted.matchedPath = undefined;
     hoisted.codeWorkflow = undefined;
     hoisted.codeWorkflowLanguage = undefined;
@@ -138,6 +141,27 @@ describe('useWorkflowLayout', () => {
             mode: MODE.BUILD,
             parameters: {},
             source: Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION,
+        });
+        expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
+    });
+
+    it('opens the embedded automation code workflow Copilot in Ask for an embedded automation code workflow', () => {
+        hoisted.automationProjectId = '5';
+        hoisted.codeWorkflow = true;
+        hoisted.codeWorkflowLanguage = 'PYTHON';
+        hoisted.matchedPath = '/embedded/automations/:workflowUuid/editor';
+        hoisted.routeParams = {workflowUuid: 'workflow-uuid'};
+
+        const {result} = renderHook(() => useWorkflowLayout());
+
+        act(() => {
+            result.current.handleCopilotClick();
+        });
+
+        expect(useCopilotStore.getState().context).toEqual({
+            mode: MODE.ASK,
+            parameters: {automationProjectId: '5', language: 'PYTHON'},
+            source: Source.CODE_WORKFLOW_EMBEDDED_AUTOMATION,
         });
         expect(useCopilotPanelStore.getState().copilotPanelOpen).toBe(true);
     });

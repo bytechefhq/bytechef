@@ -20,10 +20,12 @@ export enum Source {
     SKILLS = 'SKILLS',
     WORKFLOW_CODE_EDITOR = 'WORKFLOW_CODE_EDITOR',
     MCP_SERVER = 'MCP_SERVER',
+    MCP_SERVER_EMBEDDED = 'MCP_SERVER_EMBEDDED',
     JSON_SCHEMA_BUILDER = 'JSON_SCHEMA_BUILDER',
     SAMPLE_OUTPUT = 'SAMPLE_OUTPUT',
     CODE_WORKFLOW = 'CODE_WORKFLOW',
     CODE_WORKFLOW_EMBEDDED = 'CODE_WORKFLOW_EMBEDDED',
+    CODE_WORKFLOW_EMBEDDED_AUTOMATION = 'CODE_WORKFLOW_EMBEDDED_AUTOMATION',
     CUSTOM_COMPONENT = 'CUSTOM_COMPONENT',
     WORKFLOW_EDITOR_EMBEDDED = 'WORKFLOW_EDITOR_EMBEDDED',
     WORKFLOW_EDITOR_EMBEDDED_AUTOMATION = 'WORKFLOW_EDITOR_EMBEDDED_AUTOMATION',
@@ -40,6 +42,7 @@ export enum Source {
     API_CONNECTOR = 'API_CONNECTOR',
     ASSET_FILE = 'ASSET_FILE',
     COMPONENT_RULE = 'COMPONENT_RULE',
+    A2A_SERVER = 'A2A_SERVER',
 }
 
 export const isWorkflowEditorSource = (source: Source) =>
@@ -70,6 +73,10 @@ export interface ApiConnectorCopilotParametersI {
     path?: string;
 }
 
+export interface A2aServerCopilotParametersI {
+    a2aServerId: string;
+}
+
 export interface AssetFileCopilotParametersI {
     assetFileId: string;
 }
@@ -83,6 +90,7 @@ export interface ScriptCodeEditorCopilotParametersI {
 }
 
 export interface CodeWorkflowCopilotParametersI {
+    automationProjectId?: string;
     integrationId?: string;
     language?: string;
     projectId?: string;
@@ -141,6 +149,7 @@ export interface WorkflowNodeCopilotParametersI {
 
 export type CopilotContextParametersType =
     | Record<string, never>
+    | A2aServerCopilotParametersI
     | AiAgentCopilotParametersI
     | AiAgentEvalCopilotParametersI
     | ApiCollectionCopilotParametersI
