@@ -2,6 +2,8 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {CopilotPanelContent} from '@/shared/components/copilot/CopilotPanelImpl';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {AUTHORITIES} from '@/shared/constants';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
@@ -11,7 +13,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useAiDefaultModelQuery: () => ({data: {aiDefaultModel: null}, isPending: false}),
-    useAiProviderCatalogQuery: () => ({data: undefined}),
+    useAiProviderCatalogQuery: () => ({data: {aiProviderCatalog: []}}),
 }));
 
 const wrapper = ({children}: {children: ReactNode}) => (
@@ -168,6 +170,13 @@ describe('CopilotPanelContent closeGlobalPanel', () => {
 });
 
 describe('CopilotPanelContent without an AI provider', () => {
+    beforeEach(() => {
+        authenticationStore.setState({
+            account: {activated: true, authorities: [AUTHORITIES.ADMIN], login: 'admin'},
+            authenticated: true,
+        });
+    });
+
     it('offers the same Open AI Providers action as a coded run error', () => {
         render(<CopilotPanelContent />, {wrapper});
 

@@ -3,6 +3,8 @@ import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {type AiHubWorkflowChatI} from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
 import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
+import {AUTHORITIES} from '@/shared/constants';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
@@ -82,6 +84,11 @@ const ANTHROPIC_CATALOG = [
     },
 ];
 
+const DISABLED_CATALOG = [{...ANTHROPIC_CATALOG[0], enabled: false}];
+
+const signIn = (authorities: string[]) =>
+    authenticationStore.setState({account: {activated: true, authorities, login: 'user'}, authenticated: true});
+
 const renderHome = () =>
     render(
         <MemoryRouter>
@@ -99,6 +106,7 @@ describe('AiHubHomePanel', () => {
         localStorage.clear();
 
         aiHubChatsStore.getState().reset();
+        authenticationStore.getState().reset();
 
         catalogQueryRef.current = {data: {aiProviderCatalog: ANTHROPIC_CATALOG}};
         modelPickerPropsRef.current = undefined;
@@ -119,15 +127,18 @@ describe('AiHubHomePanel', () => {
         expect(screen.queryByRole('button', {name: 'Hide chats'})).not.toBeInTheDocument();
     });
 
-    it('offers the same Open AI Providers action as the Copilot when no provider is enabled', async () => {
-        defaultModelQueryRef.current = {data: {aiDefaultModel: null}, isPending: false};
+    it('offers an admin the same Open AI Providers action as the Copilot when no provider is set up', async () => {
+        catalogQueryRef.current = {data: {aiProviderCatalog: DISABLED_CATALOG}};
+
+        signIn([AUTHORITIES.ADMIN]);
 
         const user = userEvent.setup();
 
         renderHome();
 
-        expect(screen.getByText('No AI providers enabled')).toBeInTheDocument();
+        expect(screen.getByText('No AI provider set up')).toBeInTheDocument();
         expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+        expect(screen.queryByText('Ask an administrator to set up an AI provider.')).toBeNull();
         expect(screen.getByRole('link', {name: 'How to set up AI providers'})).toHaveAttribute(
             'href',
             'https://docs.bytechef.io/platform/settings/ai/ai-providers'
@@ -138,8 +149,30 @@ describe('AiHubHomePanel', () => {
         expect(navigateMock).toHaveBeenCalledWith('/settings/ai-providers');
     });
 
-    it('lets a user start a workflow chat when no provider is enabled', async () => {
-        defaultModelQueryRef.current = {data: {aiDefaultModel: null}, isPending: false};
+    it('tells a user who is not an admin to ask an administrator when no provider is set up', () => {
+        catalogQueryRef.current = {data: {aiProviderCatalog: DISABLED_CATALOG}};
+
+        signIn([AUTHORITIES.USER]);
+
+        renderHome();
+
+        expect(screen.getByText('No AI provider set up')).toBeInTheDocument();
+        expect(screen.getByText('Ask an administrator to set up an AI provider.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Open AI Providers'})).toBeNull();
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+    });
+
+    it('treats an empty catalog as no provider set up', () => {
+        catalogQueryRef.current = {data: {aiProviderCatalog: []}};
+
+        renderHome();
+
+        expect(screen.getByText('No AI provider set up')).toBeInTheDocument();
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+    });
+
+    it('lets a user start a workflow chat when no provider is set up', async () => {
+        catalogQueryRef.current = {data: {aiProviderCatalog: DISABLED_CATALOG}};
         launchersRef.current = {
             onSelectWorkflowChat: vi.fn(),
             workflowChats: [
@@ -156,7 +189,7 @@ describe('AiHubHomePanel', () => {
 
         renderHome();
 
-        expect(screen.getByText('No AI providers enabled')).toBeInTheDocument();
+        expect(screen.getByText('No AI provider set up')).toBeInTheDocument();
         expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
 
         await user.click(screen.getByRole('button', {name: 'Support - Answer tickets'}));
@@ -167,7 +200,7 @@ describe('AiHubHomePanel', () => {
     });
 
     it('lists no workflow chats when there are none to start', () => {
-        defaultModelQueryRef.current = {data: {aiDefaultModel: null}, isPending: false};
+        catalogQueryRef.current = {data: {aiProviderCatalog: DISABLED_CATALOG}};
 
         renderHome();
 
