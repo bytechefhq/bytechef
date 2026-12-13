@@ -10,6 +10,7 @@ query aiAgents($workspaceId: ID!) {
         unpublishedChanges
         lastPublishedVersion
         publishedDate
+        createdDate
         lastModifiedDate
         elements {
             id
