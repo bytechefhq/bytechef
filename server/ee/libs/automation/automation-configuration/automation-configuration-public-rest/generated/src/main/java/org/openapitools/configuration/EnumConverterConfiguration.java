@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.util.UUID;
 
+import com.bytechef.ee.automation.configuration.public_.web.rest.model.ConnectionAuthorizationTypeModel;
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.EnvironmentModel;
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.WorkflowExecutionStatusModel;
 
@@ -20,10 +21,19 @@ import org.springframework.core.convert.converter.Converter;
  * correct conversion if the OpenAPI specification is using an `enumPropertyNaming` other than
  * `original` or the specification has an integer enum.
  */
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T15:38:56.240215+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T15:50:20.404326+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Configuration(value = "org.openapitools.configuration.enumConverterConfiguration")
 public class EnumConverterConfiguration {
 
+    @Bean(name = "org.openapitools.configuration.EnumConverterConfiguration.connectionAuthorizationTypeConverter")
+    Converter<String, ConnectionAuthorizationTypeModel> connectionAuthorizationTypeConverter() {
+        return new Converter<String, ConnectionAuthorizationTypeModel>() {
+            @Override
+            public ConnectionAuthorizationTypeModel convert(String source) {
+                return ConnectionAuthorizationTypeModel.fromValue(source);
+            }
+        };
+    }
     @Bean(name = "org.openapitools.configuration.EnumConverterConfiguration.environmentConverter")
     Converter<String, EnvironmentModel> environmentConverter() {
         return new Converter<String, EnvironmentModel>() {
