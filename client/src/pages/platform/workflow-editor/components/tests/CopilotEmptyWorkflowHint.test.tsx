@@ -6,6 +6,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {useCopilotEmptyWorkflowHintStore} from '../../stores/useCopilotEmptyWorkflowHintStore';
 import CopilotEmptyWorkflowHint from '../CopilotEmptyWorkflowHint';
 
+const HINT_LABEL = 'Describe your workflow and Copilot will build it';
+
 const hoisted = vi.hoisted(() => ({
     openCopilotMock: vi.fn(),
 }));
@@ -34,7 +36,7 @@ describe('CopilotEmptyWorkflowHint', () => {
     it('opens the Copilot in build mode', () => {
         render(<CopilotEmptyWorkflowHint />);
 
-        fireEvent.click(screen.getByRole('button', {name: 'Build with Copilot'}));
+        fireEvent.click(screen.getByRole('button', {name: HINT_LABEL}));
 
         expect(hoisted.openCopilotMock).toHaveBeenCalledWith(
             expect.objectContaining({mode: MODE.BUILD, source: Source.WORKFLOW_EDITOR})
@@ -46,14 +48,14 @@ describe('CopilotEmptyWorkflowHint', () => {
 
         fireEvent.click(screen.getByRole('button', {name: 'Close the Copilot hint'}));
 
-        expect(screen.queryByRole('note')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: HINT_LABEL})).not.toBeInTheDocument();
         expect(localStorage.getItem('bytechef.copilot-empty-workflow-hint')).toContain('"dismissed":true');
 
         unmount();
 
         render(<CopilotEmptyWorkflowHint />);
 
-        expect(screen.queryByRole('note')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: HINT_LABEL})).not.toBeInTheDocument();
     });
 
     it('renders nothing when the Copilot is disabled', () => {
@@ -61,7 +63,7 @@ describe('CopilotEmptyWorkflowHint', () => {
 
         render(<CopilotEmptyWorkflowHint />);
 
-        expect(screen.queryByRole('note')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: HINT_LABEL})).not.toBeInTheDocument();
     });
 
     it('renders nothing when the editor hides the Copilot', () => {
@@ -69,6 +71,6 @@ describe('CopilotEmptyWorkflowHint', () => {
 
         render(<CopilotEmptyWorkflowHint />);
 
-        expect(screen.queryByRole('note')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: HINT_LABEL})).not.toBeInTheDocument();
     });
 });
