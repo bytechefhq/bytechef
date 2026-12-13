@@ -1,7 +1,4 @@
-import {findMemory} from '@/pages/automation/ai/memories/components/memoriesTableUtils';
-import MemoryDeleteDialog from '@/pages/automation/ai/memories/dialogs/MemoryDeleteDialog';
-import MemoryDetailDialog from '@/pages/automation/ai/memories/dialogs/MemoryDetailDialog';
-import MemoryEditDialog from '@/pages/automation/ai/memories/dialogs/MemoryEditDialog';
+import MemoryDialogs from '@/pages/automation/ai/memories/dialogs/MemoryDialogs';
 import {
     AI_AUTO_MEMORY_TYPES,
     AI_AUTO_MEMORY_TYPE_META,
@@ -10,6 +7,7 @@ import {
     useAiAutoMemoriesQuery,
     useAiAutoMemoryPrincipalsQuery,
 } from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
+import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {type FilterGroupI} from '@/shared/components/filters/FilterMenu';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
@@ -39,11 +37,8 @@ const TYPE_FILTER_OPTIONS: {label: string; value: TypeFilterValueType}[] = [
 const getPrincipalKey = (principal: AiAutoMemoryPrincipalI) => `${principal.principalType}:${principal.principalId}`;
 
 const Memories2 = () => {
-    const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
-    const [editTargetId, setEditTargetId] = useState<number | null>(null);
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
     const [typeFilter, setTypeFilter] = useState<TypeFilterValueType>('ALL');
-    const [viewTargetId, setViewTargetId] = useState<number | null>(null);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -71,6 +66,8 @@ const Memories2 = () => {
         selectedPrincipal?.principalType,
         selectedPrincipal?.principalId
     );
+
+    const dialogTargets = useMemoryDialogTargets(memories);
 
     const filterGroups = useMemo<FilterGroupI[]>(() => {
         const groups: FilterGroupI[] = [];
@@ -104,10 +101,6 @@ const Memories2 = () => {
         return groups;
     }, [principals, selectedPrincipal, typeFilter]);
 
-    const deleteTarget = useMemo(() => findMemory(memories, deleteTargetId), [deleteTargetId, memories]);
-    const editTarget = useMemo(() => findMemory(memories, editTargetId), [editTargetId, memories]);
-    const viewTarget = useMemo(() => findMemory(memories, viewTargetId), [memories, viewTargetId]);
-
     return (
         <MemoriesPageLayout2
             columns={COLUMNS}
@@ -139,9 +132,9 @@ const Memories2 = () => {
                     key={memory.id}
                     memory={memory}
                     mutable={memory.principalType === 'USER' || isAdmin}
-                    onDelete={(target) => setDeleteTargetId(target.id)}
-                    onEdit={(target) => setEditTargetId(target.id)}
-                    onView={(target) => setViewTargetId(target.id)}
+                    onDelete={(target) => dialogTargets.setDeleteTargetId(target.id)}
+                    onEdit={(target) => dialogTargets.setEditTargetId(target.id)}
+                    onView={(target) => dialogTargets.setViewTargetId(target.id)}
                 >
                     <p
                         className={twMerge(
@@ -156,26 +149,9 @@ const Memories2 = () => {
         >
             {currentWorkspaceId !== undefined && (
                 <>
-                    <MemoryDetailDialog
-                        memory={viewTarget}
-                        onClose={() => setViewTargetId(null)}
-                        open={viewTarget !== null}
-                        workspaceId={currentWorkspaceId}
-                    />
-
-                    <MemoryEditDialog
+                    <MemoryDialogs
+                        dialogTargets={dialogTargets}
                         environmentId={currentEnvironmentId}
-                        memory={editTarget}
-                        onClose={() => setEditTargetId(null)}
-                        open={editTargetId !== null}
-                        workspaceId={currentWorkspaceId}
-                    />
-
-                    <MemoryDeleteDialog
-                        environmentId={currentEnvironmentId}
-                        memory={deleteTarget}
-                        onClose={() => setDeleteTargetId(null)}
-                        open={deleteTarget !== null}
                         workspaceId={currentWorkspaceId}
                     />
                 </>
