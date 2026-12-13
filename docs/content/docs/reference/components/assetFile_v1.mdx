@@ -222,13 +222,24 @@ Type: OBJECT
 ### Find Asset Files
 Name: findAssetFiles
 
-`List the asset files of the workspace owning this workflow, in the environment the workflow runs in. Optionally filter by tag ids.`
+`List the asset files of the workspace owning this workflow, in the environment the workflow runs in. Optionally filter by tags, name, MIME type, source and dates, then sort and limit the result.`
 
 #### Properties
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| tagIds | Tag IDs | ARRAY <details> <summary> Items </summary> [INTEGER] </details> | Optional list of tag ids to filter by; only files tagged with at least one of the given tags are returned. | false |
+| tagIds | Tags | ARRAY <details> <summary> Items </summary> [INTEGER] </details> | Only files tagged with at least one of the given tags are returned. | false |
+| name | Name | STRING | Only files whose name matches this value are returned. Case is ignored. | false |
+| nameMatch | Name Match | STRING <details> <summary> Options </summary> <span title="The file name contains the value.">CONTAINS</span>, <span title="The file name starts with the value.">STARTS_WITH</span>, <span title="The file name ends with the value.">ENDS_WITH</span>, <span title="The file name is exactly the value.">EQUALS</span>, <span title="The whole file name matches a glob, where * is any run of characters and ? is one character, e.g. invoice-*.pdf.">GLOB</span>, <span title="The file name contains a match of a Java regular expression; anchor it with ^ and $ to match the whole name.">REGEX</span> </details> | How the name is compared with each file name. | false |
+| mimeTypes | MIME Types | ARRAY <details> <summary> Items </summary> [STRING] </details> | Only files of one of the given MIME types are returned. Use type/* for a whole family, e.g. image/*. | false |
+| source | Source | STRING <details> <summary> Options </summary> <span title="Files uploaded by a user.">USER_UPLOAD</span>, <span title="Files created by an AI agent.">AI_GENERATED</span> </details> | Only files from this source are returned. | false |
+| createdAfter | Created After | DATE_TIME | Only files created at or after this date and time are returned. | false |
+| createdBefore | Created Before | DATE_TIME | Only files created before this date and time are returned. | false |
+| modifiedAfter | Modified After | DATE_TIME | Only files last modified at or after this date and time are returned. | false |
+| modifiedBefore | Modified Before | DATE_TIME | Only files last modified before this date and time are returned. | false |
+| sortBy | Sort By | STRING <details> <summary> Options </summary> <span>NAME</span>, <span>SIZE</span>, <span>CREATED_DATE</span>, <span>LAST_MODIFIED_DATE</span> </details> | The field the files are sorted by. | false |
+| sortDirection | Sort Direction | STRING <details> <summary> Options </summary> <span>ASC</span>, <span>DESC</span> </details> | The sort direction. By default names sort A to Z, and sizes and dates sort largest or newest first. | false |
+| limit | Limit | INTEGER | The maximum number of files to return. Leave empty to return every match. | false |
 
 #### Example JSON Structure
 ```json
@@ -236,7 +247,18 @@ Name: findAssetFiles
   "label" : "Find Asset Files",
   "name" : "findAssetFiles",
   "parameters" : {
-    "tagIds" : [ 1 ]
+    "tagIds" : [ 1 ],
+    "name" : "",
+    "nameMatch" : "",
+    "mimeTypes" : [ "" ],
+    "source" : "",
+    "createdAfter" : "2021-01-01T00:00:00",
+    "createdBefore" : "2021-01-01T00:00:00",
+    "modifiedAfter" : "2021-01-01T00:00:00",
+    "modifiedBefore" : "2021-01-01T00:00:00",
+    "sortBy" : "",
+    "sortDirection" : "",
+    "limit" : 1
   },
   "type" : "assetFile/v1/findAssetFiles"
 }
