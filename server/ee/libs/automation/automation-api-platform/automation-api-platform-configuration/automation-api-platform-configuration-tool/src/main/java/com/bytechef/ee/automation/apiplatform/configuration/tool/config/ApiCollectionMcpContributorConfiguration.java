@@ -8,8 +8,6 @@
 package com.bytechef.ee.automation.apiplatform.configuration.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
-import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.ArrayList;
@@ -30,12 +28,11 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnEEVersion
 public class ApiCollectionMcpContributorConfiguration {
 
-    private static final Set<String> WORKSPACE_SCOPED_TOOL_NAMES = Set.of("listApiCollections");
+    private static final Set<String> VIEWER_TOOL_NAMES = Set.of("listApiCollections");
 
     @Bean
     McpServerToolCallbackContributor apiCollectionFlatCrudMcpContributor(
-        ObjectProvider<ApiCollectionToolCallbacksFactory> apiCollectionToolCallbacksFactoryProvider,
-        WorkspaceFacade workspaceFacade) {
+        ObjectProvider<ApiCollectionToolCallbacksFactory> apiCollectionToolCallbacksFactoryProvider) {
 
         return () -> {
             ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
@@ -50,10 +47,11 @@ public class ApiCollectionMcpContributorConfiguration {
             for (ToolCallback toolCallback : apiCollectionToolCallbacksFactory.writeToolCallbacks()) {
                 ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
-                toolCallbacks.add(
-                    WORKSPACE_SCOPED_TOOL_NAMES.contains(toolDefinition.name())
-                        ? new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade)
-                        : toolCallback);
+                if (VIEWER_TOOL_NAMES.contains(toolDefinition.name())) {
+                    continue;
+                }
+
+                toolCallbacks.add(toolCallback);
             }
 
             return toolCallbacks;

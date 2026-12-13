@@ -440,6 +440,7 @@ dependencies {
 
     testImplementation(libs.io.swagger.parser.v3.swagger.parser)
     testImplementation(project(":sdks:backend:java:component-api"))
+    testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-tool"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
