@@ -14,6 +14,7 @@ const HIDDEN_CHANNEL_TYPES = ['workflowCall'];
 
 interface ProjectAgentsListAgentI {
     channels?: ({channelType?: string | null; id?: string | null} | null)[] | null;
+    createdDate?: string | null;
     id: string;
     lastModifiedDate?: string | null;
     projectId: string;
@@ -25,6 +26,8 @@ interface ProjectAgentsListProps {
     currentAgentId?: string;
     emptyMessage: string;
     projectId: number;
+    searchValue?: string;
+    sortBy?: string;
 }
 
 interface ProjectAgentsListItemProps {
@@ -125,11 +128,22 @@ const ProjectAgentsListItem = ({agent, calculateTimeDifference, current}: Projec
     );
 };
 
+const getTime = (date?: string | null) => (date ? new Date(date).getTime() : 0);
+
+const AGENT_SORT_COMPARATORS: Record<string, (a: ProjectAgentsListAgentI, b: ProjectAgentsListAgentI) => number> = {
+    alphabetical: (a, b) => a.title.localeCompare(b.title),
+    'date-created': (a, b) => getTime(b.createdDate) - getTime(a.createdDate),
+    'last-edited': (a, b) => getTime(b.lastModifiedDate) - getTime(a.lastModifiedDate),
+    'reverse-alphabetical': (a, b) => b.title.localeCompare(a.title),
+};
+
 const ProjectAgentsList = ({
     calculateTimeDifference,
     currentAgentId,
     emptyMessage,
     projectId,
+    searchValue = '',
+    sortBy,
 }: ProjectAgentsListProps) => {
     const {agents} = useAgents();
 
@@ -138,13 +152,29 @@ const ProjectAgentsList = ({
         [agents, projectId]
     );
 
+    const visibleAgents = useMemo(() => {
+        const normalizedSearchValue = searchValue.trim().toLowerCase();
+
+        const matchingAgents = projectAgents.filter((agent) =>
+            agent.title.toLowerCase().includes(normalizedSearchValue)
+        );
+
+        const comparator = sortBy ? AGENT_SORT_COMPARATORS[sortBy] : undefined;
+
+        return comparator ? [...matchingAgents].sort(comparator) : matchingAgents;
+    }, [projectAgents, searchValue, sortBy]);
+
     if (projectAgents.length === 0) {
         return <span className="w-full py-2 text-sm text-muted-foreground">{emptyMessage}</span>;
     }
 
+    if (visibleAgents.length === 0) {
+        return <span className="w-full py-2 text-sm text-muted-foreground">No agents found</span>;
+    }
+
     return (
         <ul className="flex flex-col gap-2">
-            {projectAgents.map((agent) => (
+            {visibleAgents.map((agent) => (
                 <ProjectAgentsListItem
                     agent={agent}
                     calculateTimeDifference={calculateTimeDifference}

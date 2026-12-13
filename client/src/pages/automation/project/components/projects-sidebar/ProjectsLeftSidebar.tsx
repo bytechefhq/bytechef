@@ -55,6 +55,8 @@ const ProjectsLeftSidebar = ({
     const [selectedProjectId, setSelectedProjectId] = useState(!isNaN(projectId) ? projectId : 0);
     const [sortBy, setSortBy] = useState<string>();
     const [searchValue, setSearchValue] = useState('');
+    const [agentSearchValue, setAgentSearchValue] = useState('');
+    const [agentSortBy, setAgentSortBy] = useState('last-edited');
     const [activeTab, setActiveTab] = useState<ProjectsLeftSidebarTabType>(currentAgentId ? 'agents' : 'workflows');
     const [isLoading, setIsLoading] = useState(false);
     const [showProjectDialog, setShowProjectDialog] = useState(false);
@@ -254,10 +256,6 @@ const ProjectsLeftSidebar = ({
                     </TabsList>
                 </Tabs>
 
-                {activeTab === 'agents' && selectedProject && (
-                    <ProjectAgentCreationActions placement="sidebar" project={selectedProject} />
-                )}
-
                 {activeTab === 'workflows' && (
                     <WorkflowsListFilter
                         ref={searchInputRef}
@@ -267,6 +265,21 @@ const ProjectsLeftSidebar = ({
                         sortBy={effectiveSortBy}
                         sortOptions={codeWorkflowSortShown ? CODE_WORKFLOW_SORT_OPTIONS : SORT_OPTIONS}
                     />
+                )}
+
+                {activeTab === 'agents' && (
+                    <WorkflowsListFilter
+                        searchPlaceholder="Search agents"
+                        searchValue={agentSearchValue}
+                        setSearchValue={setAgentSearchValue}
+                        setSortBy={setAgentSortBy}
+                        sortBy={agentSortBy}
+                        sortTooltip="Sort agents"
+                    />
+                )}
+
+                {activeTab === 'agents' && selectedProject && (
+                    <ProjectAgentCreationActions placement="sidebar" project={selectedProject} />
                 )}
 
                 {activeTab === 'workflows' && !targetProject?.codeWorkflow && (
@@ -384,6 +397,8 @@ const ProjectsLeftSidebar = ({
                         currentAgentId={currentAgentId}
                         emptyMessage="No agents yet."
                         projectId={selectedProjectId}
+                        searchValue={agentSearchValue}
+                        sortBy={agentSortBy}
                     />
                 )}
             </ScrollArea>

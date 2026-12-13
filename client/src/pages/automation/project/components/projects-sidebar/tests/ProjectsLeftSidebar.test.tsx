@@ -73,7 +73,11 @@ vi.mock('@/pages/automation/project/components/projects-sidebar/components/Proje
 
 vi.mock('@/shared/components/workflow/WorkflowsListFilter', () => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    default: ({sortBy}: any) => <div data-testid="workflows-list-filter">Sort:{sortBy}</div>,
+    default: ({searchPlaceholder, sortBy}: any) => (
+        <div data-testid="workflows-list-filter">
+            Sort:{sortBy} {searchPlaceholder}
+        </div>
+    ),
 }));
 
 vi.mock('@/pages/automation/project/components/projects-sidebar/components/WorkflowsListItem', () => ({
@@ -301,7 +305,7 @@ describe('ProjectsLeftSidebar', () => {
         expect(screen.queryByText('No agents yet.')).not.toBeInTheDocument();
     });
 
-    it('shows only the agents and the New Agent action on the Agents tab', () => {
+    it('shows only the agents, their search and the New Agent action on the Agents tab', () => {
         setupQueries({projects: [{id: 7}], selectedProjectId: 7});
 
         renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
@@ -311,7 +315,7 @@ describe('ProjectsLeftSidebar', () => {
         expect(screen.getByText('No agents yet.')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'New Agent'})).toBeInTheDocument();
         expect(screen.queryByTestId('workflow-item')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('workflows-list-filter')).not.toBeInTheDocument();
+        expect(screen.getByTestId('workflows-list-filter')).toHaveTextContent('Sort:last-edited Search agents');
         expect(screen.queryByText('New Workflow')).not.toBeInTheDocument();
     });
 
