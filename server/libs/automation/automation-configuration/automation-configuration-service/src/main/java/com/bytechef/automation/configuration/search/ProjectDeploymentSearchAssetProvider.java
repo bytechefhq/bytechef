@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,6 +49,13 @@ class ProjectDeploymentSearchAssetProvider implements SearchAssetProvider {
 
     @Override
     public List<ProjectDeploymentSearchResult> search(String query, int limit, Set<Long> workspaceIds) {
+        return search(query, limit, workspaceIds, null);
+    }
+
+    @Override
+    public List<ProjectDeploymentSearchResult> search(
+        String query, int limit, Set<Long> workspaceIds, @Nullable Long environmentId) {
+
         String queryLower = query.toLowerCase(Locale.ROOT);
 
         List<ProjectDeployment> deployments =
@@ -67,6 +75,7 @@ class ProjectDeploymentSearchAssetProvider implements SearchAssetProvider {
             .collect(Collectors.toMap(Project::getId, Function.identity()));
 
         return deployments.stream()
+            .filter(deployment -> environmentId == null || deployment.getEnvironmentId() == environmentId)
             .filter(deployment -> {
                 Project project = projectMap.get(deployment.getProjectId());
 

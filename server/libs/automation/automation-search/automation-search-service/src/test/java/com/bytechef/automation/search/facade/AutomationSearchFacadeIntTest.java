@@ -42,6 +42,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -206,8 +207,57 @@ class AutomationSearchFacadeIntTest {
         assertThat(results).containsExactly(new TestSearchResult(3L, SearchAssetType.WORKFLOW));
     }
 
+    @Test
+    void testWorkspaceIdNarrowsProvidersToThatWorkspace() {
+        Workspace firstWorkspace = workspaceRepository.save(new Workspace("first-narrowed-workspace"));
+
+        workspaceRepository.save(new Workspace("second-narrowed-workspace"));
+
+        workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(1L, SearchAssetType.WORKFLOW)));
+
+        List<SearchResult<?>> results = automationSearchFacade.search(
+            "q", 10, ALL_TYPES, firstWorkspace.getId(), null);
+
+        assertThat(workflowSearchAssetProvider.getWorkspaceIds()).containsExactly(firstWorkspace.getId());
+        assertThat(results).containsExactly(new TestSearchResult(1L, SearchAssetType.WORKFLOW));
+    }
+
+    @Test
+    void testInaccessibleWorkspaceIdGetsNoResults() {
+        Workspace workspace = workspaceRepository.save(new Workspace("accessible-workspace"));
+
+        workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(1L, SearchAssetType.WORKFLOW)));
+
+        List<SearchResult<?>> results = automationSearchFacade.search(
+            "q", 10, ALL_TYPES, workspace.getId() + 1000, null);
+
+        assertThat(results).isEmpty();
+        assertThat(workflowSearchAssetProvider.getWorkspaceIds()).isNull();
+    }
+
+    @Test
+    void testEnvironmentIdIsPassedToProviders() {
+        workspaceRepository.save(new Workspace("environment-workspace"));
+
+        automationSearchFacade.search("q", 10, ALL_TYPES, null, 2L);
+
+        assertThat(connectionSearchAssetProvider.getEnvironmentId()).isEqualTo(2L);
+        assertThat(workflowSearchAssetProvider.getEnvironmentId()).isEqualTo(2L);
+    }
+
+    @Test
+    void testNoEnvironmentIdPassesNullToProviders() {
+        Workspace workspace = workspaceRepository.save(new Workspace("no-environment-workspace"));
+
+        automationSearchFacade.search("q", 10, ALL_TYPES);
+
+        assertThat(workflowSearchAssetProvider.getWorkspaceIds()).containsExactly(workspace.getId());
+        assertThat(workflowSearchAssetProvider.getEnvironmentId()).isNull();
+    }
+
     static class RecordingSearchAssetProvider implements SearchAssetProvider {
 
+        private final AtomicReference<Long> environmentId = new AtomicReference<>();
         private final SearchAssetType searchAssetType;
         private final AtomicReference<List<TestSearchResult>> results = new AtomicReference<>(List.of());
         private final AtomicReference<Set<Long>> workspaceIds = new AtomicReference<>();
@@ -223,9 +273,21 @@ class AutomationSearchFacadeIntTest {
 
         @Override
         public List<? extends SearchResult> search(String query, int limit, Set<Long> workspaceIds) {
+            return search(query, limit, workspaceIds, null);
+        }
+
+        @Override
+        public List<? extends SearchResult> search(
+            String query, int limit, Set<Long> workspaceIds, @Nullable Long environmentId) {
+
+            this.environmentId.set(environmentId);
             this.workspaceIds.set(workspaceIds);
 
             return results.get();
+        }
+
+        Long getEnvironmentId() {
+            return environmentId.get();
         }
 
         Set<Long> getWorkspaceIds() {
@@ -233,6 +295,7 @@ class AutomationSearchFacadeIntTest {
         }
 
         void reset() {
+            environmentId.set(null);
             results.set(List.of());
             workspaceIds.set(null);
         }

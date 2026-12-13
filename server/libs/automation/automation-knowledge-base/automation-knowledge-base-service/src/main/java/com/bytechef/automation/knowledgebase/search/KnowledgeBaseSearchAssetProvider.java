@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -47,6 +48,13 @@ class KnowledgeBaseSearchAssetProvider implements SearchAssetProvider {
 
     @Override
     public List<KnowledgeBaseSearchResult> search(String query, int limit, Set<Long> workspaceIds) {
+        return search(query, limit, workspaceIds, null);
+    }
+
+    @Override
+    public List<KnowledgeBaseSearchResult> search(
+        String query, int limit, Set<Long> workspaceIds, @Nullable Long environmentId) {
+
         String queryLower = query.toLowerCase(Locale.ROOT);
 
         Set<Long> knowledgeBaseIds = workspaceIds.stream()
@@ -62,6 +70,7 @@ class KnowledgeBaseSearchAssetProvider implements SearchAssetProvider {
         return knowledgeBaseService.getKnowledgeBases()
             .stream()
             .filter(knowledgeBase -> knowledgeBaseIds.contains(knowledgeBase.getId()))
+            .filter(knowledgeBase -> environmentId == null || knowledgeBase.getEnvironmentId() == environmentId)
             .filter(
                 knowledgeBase -> containsIgnoreCase(knowledgeBase.getName(), queryLower) ||
                     containsIgnoreCase(knowledgeBase.getDescription(), queryLower))

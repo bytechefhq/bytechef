@@ -61,6 +61,42 @@ class KnowledgeBaseSearchAssetProviderTest {
             .containsExactly(3L);
     }
 
+    @Test
+    void testReturnsOnlyKnowledgeBasesOfTheEnvironment() {
+        KnowledgeBaseService knowledgeBaseService = mock(KnowledgeBaseService.class);
+        WorkspaceKnowledgeBaseService workspaceKnowledgeBaseService = mock(WorkspaceKnowledgeBaseService.class);
+
+        WorkspaceKnowledgeBase developmentKnowledgeBase = mock(WorkspaceKnowledgeBase.class);
+        WorkspaceKnowledgeBase productionKnowledgeBase = mock(WorkspaceKnowledgeBase.class);
+
+        when(developmentKnowledgeBase.getKnowledgeBaseId()).thenReturn(1L);
+        when(productionKnowledgeBase.getKnowledgeBaseId()).thenReturn(2L);
+        when(workspaceKnowledgeBaseService.getWorkspaceKnowledgeBases(10L)).thenReturn(
+            List.of(developmentKnowledgeBase, productionKnowledgeBase));
+
+        KnowledgeBase development = createKnowledgeBase(1L, "Docs development");
+        KnowledgeBase production = createKnowledgeBase(2L, "Docs production");
+
+        when(development.getEnvironmentId()).thenReturn(0L);
+        when(production.getEnvironmentId()).thenReturn(2L);
+        when(knowledgeBaseService.getKnowledgeBases()).thenReturn(List.of(development, production));
+
+        KnowledgeBaseSearchAssetProvider knowledgeBaseSearchAssetProvider = new KnowledgeBaseSearchAssetProvider(
+            knowledgeBaseService, workspaceKnowledgeBaseService);
+
+        List<KnowledgeBaseSearchResult> results = knowledgeBaseSearchAssetProvider.search(
+            "docs", 10, Set.of(10L), 2L);
+
+        assertThat(results).extracting(KnowledgeBaseSearchResult::id)
+            .containsExactly(2L);
+
+        List<KnowledgeBaseSearchResult> allResults = knowledgeBaseSearchAssetProvider.search(
+            "docs", 10, Set.of(10L), null);
+
+        assertThat(allResults).extracting(KnowledgeBaseSearchResult::id)
+            .containsExactly(1L, 2L);
+    }
+
     private static KnowledgeBase createKnowledgeBase(long id, String name) {
         KnowledgeBase knowledgeBase = mock(KnowledgeBase.class);
 

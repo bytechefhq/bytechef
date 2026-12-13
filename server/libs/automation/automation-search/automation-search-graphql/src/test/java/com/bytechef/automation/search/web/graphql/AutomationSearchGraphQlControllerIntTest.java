@@ -73,7 +73,7 @@ class AutomationSearchGraphQlControllerIntTest {
         List<SearchResult<?>> searchResults = List.of(
             new ConnectionSearchResult(1L, resultName, "description", searchAssetType));
 
-        when(automationSearchFacade.search("invoice", 5, ALL_TYPES)).thenReturn(searchResults);
+        when(automationSearchFacade.search("invoice", 5, ALL_TYPES, null, null)).thenReturn(searchResults);
 
         graphQlTester.document(SEARCH_QUERY)
             .execute()
@@ -89,12 +89,12 @@ class AutomationSearchGraphQlControllerIntTest {
             .entity(String.class)
             .isEqualTo(searchAssetType.name());
 
-        verify(automationSearchFacade).search("invoice", 5, ALL_TYPES);
+        verify(automationSearchFacade).search("invoice", 5, ALL_TYPES, null, null);
     }
 
     @Test
     void testAutomationSearchUsesDefaultLimit() {
-        when(automationSearchFacade.search("invoice", 100, ALL_TYPES)).thenReturn(List.of());
+        when(automationSearchFacade.search("invoice", 100, ALL_TYPES, null, null)).thenReturn(List.of());
 
         graphQlTester.document("""
             query {
@@ -108,12 +108,13 @@ class AutomationSearchGraphQlControllerIntTest {
             .entityList(Object.class)
             .hasSize(0);
 
-        verify(automationSearchFacade).search("invoice", 100, ALL_TYPES);
+        verify(automationSearchFacade).search("invoice", 100, ALL_TYPES, null, null);
     }
 
     @Test
     void testAutomationSearchPassesTheRequestedTypes() {
-        when(automationSearchFacade.search("invoice", 100, Set.of(SearchAssetType.WORKFLOW))).thenReturn(List.of());
+        when(automationSearchFacade.search("invoice", 100, Set.of(SearchAssetType.WORKFLOW), null, null))
+            .thenReturn(List.of());
 
         graphQlTester.document("""
             query {
@@ -127,12 +128,12 @@ class AutomationSearchGraphQlControllerIntTest {
             .entityList(Object.class)
             .hasSize(0);
 
-        verify(automationSearchFacade).search("invoice", 100, Set.of(SearchAssetType.WORKFLOW));
+        verify(automationSearchFacade).search("invoice", 100, Set.of(SearchAssetType.WORKFLOW), null, null);
     }
 
     @Test
     void testAutomationSearchTreatsEmptyTypesAsEveryType() {
-        when(automationSearchFacade.search("invoice", 100, ALL_TYPES)).thenReturn(List.of());
+        when(automationSearchFacade.search("invoice", 100, ALL_TYPES, null, null)).thenReturn(List.of());
 
         graphQlTester.document("""
             query {
@@ -146,7 +147,7 @@ class AutomationSearchGraphQlControllerIntTest {
             .entityList(Object.class)
             .hasSize(0);
 
-        verify(automationSearchFacade).search("invoice", 100, ALL_TYPES);
+        verify(automationSearchFacade).search("invoice", 100, ALL_TYPES, null, null);
     }
 
     @Test
@@ -155,7 +156,8 @@ class AutomationSearchGraphQlControllerIntTest {
             new ProjectSearchResult(1L, "Invoice project", null, 42L),
             new ProjectSearchResult(2L, "Invoice drafts", null, null));
 
-        when(automationSearchFacade.search("invoice", 100, Set.of(SearchAssetType.PROJECT))).thenReturn(searchResults);
+        when(automationSearchFacade.search("invoice", 100, Set.of(SearchAssetType.PROJECT), null, null))
+            .thenReturn(searchResults);
 
         graphQlTester.document("""
             query {
@@ -175,6 +177,24 @@ class AutomationSearchGraphQlControllerIntTest {
             .isEqualTo("42")
             .path("automationSearch[1].projectWorkflowId")
             .valueIsNull();
+    }
+
+    @Test
+    void testAutomationSearchPassesTheWorkspaceAndEnvironment() {
+        when(automationSearchFacade.search("invoice", 100, ALL_TYPES, 1049L, 2L)).thenReturn(List.of());
+
+        graphQlTester.document("""
+            query {
+                automationSearch(query: "invoice", workspaceId: "1049", environmentId: "2") {
+                    id
+                }
+            }
+            """)
+            .execute()
+            .errors()
+            .verify();
+
+        verify(automationSearchFacade).search("invoice", 100, ALL_TYPES, 1049L, 2L);
     }
 
     private record ConnectionSearchResult(Long id, String name, String description, SearchAssetType type)

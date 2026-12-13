@@ -47,7 +47,8 @@ class AutomationSearchGraphQlController {
 
     @QueryMapping(name = "automationSearch")
     public List<SearchResult<?>> automationSearch(
-        @Argument String query, @Argument @Nullable Integer limit, @Argument @Nullable List<SearchAssetType> types) {
+        @Argument String query, @Argument @Nullable Integer limit, @Argument @Nullable List<SearchAssetType> types,
+        @Argument @Nullable Long workspaceId, @Argument @Nullable Long environmentId) {
 
         int effectiveLimit = limit != null ? limit : DEFAULT_LIMIT;
 
@@ -55,6 +56,6 @@ class AutomationSearchGraphQlController {
             ? EnumSet.allOf(SearchAssetType.class)
             : EnumSet.copyOf(types);
 
-        return automationSearchFacade.search(query, effectiveLimit, requestedTypes);
+        return automationSearchFacade.search(query, effectiveLimit, requestedTypes, workspaceId, environmentId);
     }
 }

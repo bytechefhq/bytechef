@@ -28,6 +28,8 @@ public enum SearchAssetType {
     DEPLOYMENT,
     KNOWLEDGE_BASE,
     KNOWLEDGE_BASE_DOCUMENT,
+    A2A_SERVER,
+    MCP_SERVER,
     PROJECT,
     WORKFLOW,
     ASSET_FILE
