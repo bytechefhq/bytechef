@@ -732,6 +732,7 @@
 .aui-thread-root .aui-composer-root,
 .aui-cc-thread-root .aui-composer-root {
     background-color: hsl(var(--background));
+    border-radius: var(--composer-radius, 1.5rem);
     box-shadow: none;
 }
 
