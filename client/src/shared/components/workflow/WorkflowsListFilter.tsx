@@ -13,14 +13,27 @@ import {forwardRef} from 'react';
 
 interface WorkflowsListFilterProps {
     setSearchValue: (value: string) => void;
+    searchPlaceholder?: string;
     searchValue: string;
     sortBy: string;
     setSortBy: (value: string) => void;
     sortOptions?: {label: string; value: string}[];
+    sortTooltip?: string;
 }
 
 const WorkflowsListFilter = forwardRef<HTMLInputElement, WorkflowsListFilterProps>(
-    ({searchValue, setSearchValue, setSortBy, sortBy, sortOptions = SORT_OPTIONS}, ref) => {
+    (
+        {
+            searchPlaceholder = 'Search workflows',
+            searchValue,
+            setSearchValue,
+            setSortBy,
+            sortBy,
+            sortOptions = SORT_OPTIONS,
+            sortTooltip = 'Sort workflows',
+        },
+        ref
+    ) => {
         return (
             <div className="flex items-center gap-2">
                 <div className="relative flex w-full rounded-md bg-background align-middle">
@@ -29,7 +42,7 @@ const WorkflowsListFilter = forwardRef<HTMLInputElement, WorkflowsListFilterProp
                     <Input
                         className="border-stroke-neutral-secondary py-1.5 pl-8 shadow-none"
                         onChange={(event) => setSearchValue(event.target.value)}
-                        placeholder="Search workflows"
+                        placeholder={searchPlaceholder}
                         ref={ref}
                         value={searchValue}
                     />
@@ -49,7 +62,7 @@ const WorkflowsListFilter = forwardRef<HTMLInputElement, WorkflowsListFilterProp
                             </TooltipTrigger>
                         </DropdownMenuTrigger>
 
-                        <TooltipContent side="left">Sort workflows</TooltipContent>
+                        <TooltipContent side="left">{sortTooltip}</TooltipContent>
                     </Tooltip>
 
                     <DropdownMenuContent align="end">

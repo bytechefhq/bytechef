@@ -23,12 +23,20 @@ const mockAgents = [
             {channelType: 'slack', id: 'channel-slack'},
             {channelType: 'telegram', id: 'channel-telegram'},
         ],
+        createdDate: '2024-01-12T10:00:00',
         id: '1',
         lastModifiedDate: '2024-01-15T10:00:00',
         projectId: '7',
         title: 'Support Bot',
     },
-    {channels: [], id: '2', lastModifiedDate: '2024-01-16T10:00:00', projectId: '8', title: 'Other Project Bot'},
+    {
+        channels: [],
+        createdDate: '2024-01-02T10:00:00',
+        id: '2',
+        lastModifiedDate: '2024-01-16T10:00:00',
+        projectId: '8',
+        title: 'Other Project Bot',
+    },
 ];
 
 vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
@@ -102,6 +110,34 @@ describe('ProjectAgentsList', () => {
         renderList({projectId: 8});
 
         expect(screen.queryByText('+1')).not.toBeInTheDocument();
+    });
+
+    it('shows only the agents whose title matches the search, ignoring case', () => {
+        renderList({projectId: 0, searchValue: 'SUPPORT'});
+
+        expect(screen.getByText('Support Bot')).toBeInTheDocument();
+        expect(screen.queryByText('Other Project Bot')).not.toBeInTheDocument();
+    });
+
+    it('says no agents were found when the search matches none', () => {
+        renderList({projectId: 0, searchValue: 'missing'});
+
+        expect(screen.getByText('No agents found')).toBeInTheDocument();
+    });
+
+    it.each([
+        ['last-edited', ['Other Project Bot', 'Support Bot']],
+        ['date-created', ['Support Bot', 'Other Project Bot']],
+        ['alphabetical', ['Other Project Bot', 'Support Bot']],
+        ['reverse-alphabetical', ['Support Bot', 'Other Project Bot']],
+    ])('orders the agents by %s', (sortBy, expectedTitles) => {
+        renderList({projectId: 0, sortBy});
+
+        const titles = screen.getAllByRole('link').map((link) => link.textContent);
+
+        expect(titles.map((title) => expectedTitles.find((expectedTitle) => title?.includes(expectedTitle)))).toEqual(
+            expectedTitles
+        );
     });
 
     it("renders the Edited date from the agent's lastModifiedDate using the shared date formatting", () => {
