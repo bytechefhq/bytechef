@@ -96,7 +96,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @SpringBootTest(
     classes = ServerApplication.class,
     properties = {
-        "bytechef.ai.mcp.server.enabled=true", "bytechef.ai.copilot.enabled=false",
+        "bytechef.ai.mcp.server.enabled=true", "bytechef.ai.copilot.enabled=false", "bytechef.ai.hub.enabled=false",
         "bytechef.ai.vectorstore.pgvector.dimensions=768"
     })
 @Import(PostgreSQLContainerConfiguration.class)

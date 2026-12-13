@@ -37,6 +37,7 @@ import com.bytechef.automation.assetfile.web.rest.AssetFileRestController;
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
+import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
 import com.bytechef.ee.automation.knowledgebase.promotion.contributor.KnowledgeBasePromotionContributor;
 import com.bytechef.platform.component.log.JdbcLogFileStorage;
@@ -275,6 +276,24 @@ class ServerApplicationIntTest {
             assertThat(communityEditionApplicationContext.getBeanNamesForType(WorkspaceScopeCache.class))
                 .isEmpty();
             assertThat(communityEditionApplicationContext.getBeanNamesForType(SingleCoordinatorCheck.class))
+                .isNotEmpty();
+        }
+    }
+
+    @Nested
+    @TestPropertySource(properties = {
+        "bytechef.ai.copilot.enabled=true", "spring.quartz.scheduler-name=defaultAiSurfacesScheduler"
+    })
+    class DefaultAiSurfaces {
+
+        @Autowired
+        private ApplicationContext defaultAiSurfacesApplicationContext;
+
+        @Test
+        void testContextLoadsWithTheCopilotAndTheAiHubAndNoAiProvider() {
+            assertThat(defaultAiSurfacesApplicationContext.getBeanNamesForType(CopilotApiController.class))
+                .isNotEmpty();
+            assertThat(defaultAiSurfacesApplicationContext.getBeanNamesForType(AiHubApiController.class))
                 .isNotEmpty();
         }
     }
