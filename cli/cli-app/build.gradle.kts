@@ -49,4 +49,5 @@ dependencies {
     implementation("org.springframework.shell:spring-shell-starter:${rootProject.libs.versions.spring.shell.get()}")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.yaml:snakeyaml")
 }
