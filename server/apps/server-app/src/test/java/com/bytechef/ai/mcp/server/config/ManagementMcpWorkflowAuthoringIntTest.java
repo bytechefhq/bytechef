@@ -191,11 +191,11 @@ class ManagementMcpWorkflowAuthoringIntTest {
         Map<String, McpSchema.Tool> tools = managementMcpServerConfiguration.toolSpecifications()
             .stream()
             .map(McpServerFeatures.AsyncToolSpecification::tool)
-            .filter(tool -> List.of("queryDataTable", "getAssetFileContent")
+            .filter(tool -> List.of("queryDataTable", "getAssetFileContent", "getAiAgent")
                 .contains(tool.name()))
             .collect(Collectors.toMap(McpSchema.Tool::name, Function.identity()));
 
-        assertThat(tools).containsOnlyKeys("queryDataTable", "getAssetFileContent");
+        assertThat(tools).containsOnlyKeys("queryDataTable", "getAssetFileContent", "getAiAgent");
         assertThat(tools.values()).allSatisfy(tool -> {
             assertThat(tool.meta()).containsKey("ui");
             assertThat(tool.annotations()

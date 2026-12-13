@@ -16,13 +16,19 @@
 
 package com.bytechef.automation.ai.agent.tool.config;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.commons.util.JsonUtils;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +39,10 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class AiAgentMcpContributorConfiguration {
+
+    static final String AI_AGENT_VIEWER_URI = "ui://bytechef/ai-agent-viewer";
+
+    private static final String GET_AI_AGENT_TOOL_NAME = "getAiAgent";
 
     static final List<String> AI_AGENT_TOOL_NAMES = List.of(
         "listAiAgents", "getAiAgent", "createAiAgent", "updateAiAgent", "addAiAgentElement", "updateAiAgentElement",
@@ -71,6 +81,18 @@ public class AiAgentMcpContributorConfiguration {
                 }
 
                 return toolCallbacks;
+            }
+
+            @Override
+            public Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
+                return Map.of(
+                    GET_AI_AGENT_TOOL_NAME,
+                    new McpAppUiDescriptor(
+                        AI_AGENT_VIEWER_URI, "ByteChef AI Agent Viewer",
+                        "Read-only AI agent configuration rendered while AI agents are read via MCP tools",
+                        "getAiAgent shows an AI agent's model, instructions, channels, tools, skills and knowledge " +
+                            "bases by its id (listAiAgents finds the id)",
+                        AiAgentMcpContributorConfiguration::shapeAiAgent));
             }
 
             @Override
@@ -116,5 +138,115 @@ public class AiAgentMcpContributorConfiguration {
         }
 
         return text + ".";
+    }
+
+    static @Nullable Map<String, Object> shapeAiAgent(String resultText) {
+        Map<String, ?> result = JsonUtils.readMap(resultText);
+
+        if (result.containsKey("error") || !(result.get("name") instanceof String) ||
+            !(result.get("elements") instanceof List<?> elements)) {
+
+            return null;
+        }
+
+        Map<String, Object> structuredContent = new LinkedHashMap<>();
+
+        structuredContent.put("id", result.get("id"));
+        structuredContent.put("name", result.get("name"));
+        structuredContent.put("title", result.get("title"));
+        structuredContent.put("description", result.get("description"));
+        structuredContent.put("instructions", result.get("instructions"));
+        structuredContent.put("lastPublishedVersion", result.get("lastPublishedVersion"));
+        structuredContent.put("unpublishedChanges", result.get("unpublishedChanges"));
+        structuredContent.put("channels", toChannels(result.get("channels")));
+
+        List<Map<String, Object>> tools = new ArrayList<>();
+        List<Map<String, Object>> skills = new ArrayList<>();
+        List<Map<String, Object>> knowledgeBases = new ArrayList<>();
+        List<Map<String, Object>> subAgents = new ArrayList<>();
+
+        boolean approvalGate = false;
+        boolean approvalTool = false;
+        boolean chatMemory = false;
+
+        for (Object element : elements) {
+            if (!(element instanceof Map<?, ?> elementMap)) {
+                continue;
+            }
+
+            Object kind = elementMap.get("kind");
+            Map<?, ?> parameters = elementMap.get("parameters") instanceof Map<?, ?> map ? map : Map.of();
+
+            switch (kind instanceof String string ? string : "") {
+                case AiAgentElement.KIND_MODEL -> structuredContent.put("model", toModel(parameters));
+                case AiAgentElement.KIND_TOOL -> tools.add(toTool(elementMap, parameters));
+                case AiAgentElement.KIND_SKILL -> skills.add(toReference(elementMap));
+                case AiAgentElement.KIND_KNOWLEDGE_BASE -> knowledgeBases.add(toReference(elementMap));
+                case AiAgentElement.KIND_SUB_AGENT -> subAgents.add(toReference(elementMap));
+                case AiAgentElement.KIND_CHAT_MEMORY -> chatMemory = true;
+                case AiAgentElement.KIND_APPROVAL_GATE -> approvalGate = true;
+                case AiAgentElement.KIND_APPROVAL_TOOL -> approvalTool = true;
+                default -> {
+                }
+            }
+        }
+
+        structuredContent.put("tools", tools);
+        structuredContent.put("skills", skills);
+        structuredContent.put("knowledgeBases", knowledgeBases);
+        structuredContent.put("subAgents", subAgents);
+        structuredContent.put("chatMemory", chatMemory);
+        structuredContent.put("approvalGate", approvalGate);
+        structuredContent.put("approvalTool", approvalTool);
+
+        return structuredContent;
+    }
+
+    private static List<Map<String, Object>> toChannels(@Nullable Object channels) {
+        List<Map<String, Object>> channelMaps = new ArrayList<>();
+
+        if (channels instanceof List<?> channelList) {
+            for (Object channel : channelList) {
+                if (channel instanceof Map<?, ?> channelMap) {
+                    Map<String, Object> shapedChannel = new LinkedHashMap<>();
+
+                    shapedChannel.put("id", channelMap.get("id"));
+                    shapedChannel.put("channelType", channelMap.get("channelType"));
+
+                    channelMaps.add(shapedChannel);
+                }
+            }
+        }
+
+        return channelMaps;
+    }
+
+    private static Map<String, Object> toModel(Map<?, ?> parameters) {
+        Map<String, Object> model = new LinkedHashMap<>();
+
+        model.put("provider", parameters.get("provider"));
+        model.put("model", parameters.get("model"));
+
+        return model;
+    }
+
+    private static Map<String, Object> toReference(Map<?, ?> element) {
+        Map<String, Object> reference = new LinkedHashMap<>();
+
+        reference.put("id", element.get("id"));
+        reference.put("referenceId", element.get("referenceId"));
+
+        return reference;
+    }
+
+    private static Map<String, Object> toTool(Map<?, ?> element, Map<?, ?> parameters) {
+        Map<String, Object> tool = new LinkedHashMap<>();
+
+        tool.put("id", element.get("id"));
+        tool.put("componentName", parameters.get("componentName"));
+        tool.put("actionName", parameters.get("actionName"));
+        tool.put("requiresApproval", Boolean.TRUE.equals(parameters.get("requiresApproval")));
+
+        return tool;
     }
 }
