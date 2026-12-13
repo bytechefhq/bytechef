@@ -8,13 +8,16 @@
 package com.bytechef.ee.automation.configuration.public_.web.rest;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
+import com.bytechef.ee.automation.configuration.public_.web.rest.ApiKeyScopeResolver.ApiKeyScope;
 import com.bytechef.ee.automation.configuration.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.EnvironmentModel;
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.ExecutionErrorModel;
@@ -27,24 +30,17 @@ import com.bytechef.ee.automation.configuration.public_.web.rest.model.WorkflowE
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.WorkflowReferenceModel;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,17 +57,15 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnEEVersion
 public class WorkflowExecutionApiController implements WorkflowExecutionApi {
 
-    private static final String ACCESS_DENIED_MESSAGE = "Access is denied";
-
+    private final ApiKeyScopeResolver apiKeyScopeResolver;
     private final ProjectWorkflowExecutionFacade projectWorkflowExecutionFacade;
-    private final WorkspaceApiKeyService workspaceApiKeyService;
 
     @SuppressFBWarnings("EI")
     public WorkflowExecutionApiController(
         ProjectWorkflowExecutionFacade projectWorkflowExecutionFacade, WorkspaceApiKeyService workspaceApiKeyService) {
 
+        this.apiKeyScopeResolver = new ApiKeyScopeResolver(workspaceApiKeyService);
         this.projectWorkflowExecutionFacade = projectWorkflowExecutionFacade;
-        this.workspaceApiKeyService = workspaceApiKeyService;
     }
 
     @Override
@@ -83,15 +77,12 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
         @Nullable OffsetDateTime startDate, @Nullable OffsetDateTime endDate, @Nullable Long projectId,
         @Nullable Long projectDeploymentId, @Nullable String workflowId, Integer pageNumber) {
 
-        AbstractApiKeyAuthenticationToken apiKeyAuthenticationToken = getApiKeyAuthenticationToken();
-
-        if (!Objects.equals(getApiKeyWorkspaceId(apiKeyAuthenticationToken), workspaceId)) {
-            throw new AccessDeniedException(ACCESS_DENIED_MESSAGE);
-        }
+        ApiKeyScope apiKeyScope = apiKeyScopeResolver.resolve(workspaceId);
+        Environment environment = apiKeyScope.environment();
 
         Page<WorkflowExecutionDTO> workflowExecutionsPage = projectWorkflowExecutionFacade
             .getWorkspaceWorkflowExecutions(
-                workspaceId, apiKeyAuthenticationToken.getEnvironmentId(),
+                apiKeyScope.workspaceId(), environment.ordinal(),
                 status == null ? null : Job.Status.valueOf(status.name()), toInstant(startDate), toInstant(endDate),
                 projectId, projectDeploymentId, workflowId, pageNumber == null ? 0 : pageNumber);
 
@@ -100,39 +91,18 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
 
     @Override
     public ResponseEntity<WorkflowExecutionModel> getWorkflowExecution(Long id) {
-        AbstractApiKeyAuthenticationToken apiKeyAuthenticationToken = getApiKeyAuthenticationToken();
+        ApiKeyScope apiKeyScope = apiKeyScopeResolver.resolve();
+        Environment environment = apiKeyScope.environment();
 
         return ResponseEntity.ok(
             toWorkflowExecutionModel(
                 projectWorkflowExecutionFacade.getWorkspaceWorkflowExecution(
-                    getApiKeyWorkspaceId(apiKeyAuthenticationToken), apiKeyAuthenticationToken.getEnvironmentId(),
-                    id)));
+                    apiKeyScope.workspaceId(), environment.ordinal(), id)));
     }
 
     @InitBinder
     public void initBinder(WebDataBinder dataBinder) {
         dataBinder.registerCustomEditor(EnvironmentModel.class, new CaseInsensitiveEnumPropertyEditorSupport());
-    }
-
-    private static AbstractApiKeyAuthenticationToken getApiKeyAuthenticationToken() {
-        SecurityContext securityContext = SecurityContextHolder.getContext();
-
-        Authentication authentication = securityContext.getAuthentication();
-
-        if (authentication instanceof AbstractApiKeyAuthenticationToken apiKeyAuthenticationToken &&
-            apiKeyAuthenticationToken.getPlatformType() == PlatformType.AUTOMATION &&
-            apiKeyAuthenticationToken.getApiKeyId() != null) {
-
-            return apiKeyAuthenticationToken;
-        }
-
-        throw new AccessDeniedException(ACCESS_DENIED_MESSAGE);
-    }
-
-    private long getApiKeyWorkspaceId(AbstractApiKeyAuthenticationToken apiKeyAuthenticationToken) {
-        return workspaceApiKeyService
-            .fetchApiKeyWorkspaceId(Objects.requireNonNull(apiKeyAuthenticationToken.getApiKeyId()))
-            .orElseThrow(() -> new AccessDeniedException(ACCESS_DENIED_MESSAGE));
     }
 
     private WorkflowExecutionBasicModel toWorkflowExecutionBasicModel(WorkflowExecutionDTO workflowExecutionDTO) {
@@ -147,8 +117,8 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
         if (job != null) {
             workflowExecutionBasicModel
                 .status(toWorkflowExecutionStatusModel(job.status()))
-                .startDate(toOffsetDateTime(job.startDate()))
-                .endDate(toOffsetDateTime(job.endDate()))
+                .startDate(DateTimeUtils.toOffsetDateTime(job.startDate()))
+                .endDate(DateTimeUtils.toOffsetDateTime(job.endDate()))
                 .error(toExecutionErrorModel(job.error()));
         }
 
@@ -168,8 +138,8 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
         if (job != null) {
             workflowExecutionModel
                 .status(toWorkflowExecutionStatusModel(job.status()))
-                .startDate(toOffsetDateTime(job.startDate()))
-                .endDate(toOffsetDateTime(job.endDate()))
+                .startDate(DateTimeUtils.toOffsetDateTime(job.startDate()))
+                .endDate(DateTimeUtils.toOffsetDateTime(job.endDate()))
                 .error(toExecutionErrorModel(job.error()))
                 .inputs((Map<String, Object>) job.inputs())
                 .outputs((Map<String, Object>) job.outputs());
@@ -193,23 +163,22 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
             .id(taskExecutionDTO.id() == null ? null : String.valueOf(taskExecutionDTO.id()))
             .title(taskExecutionDTO.title())
             .type(taskExecutionDTO.type())
-            .startDate(toOffsetDateTime(taskExecutionDTO.startDate()))
-            .endDate(toOffsetDateTime(taskExecutionDTO.endDate()))
+            .startDate(DateTimeUtils.toOffsetDateTime(taskExecutionDTO.startDate()))
+            .endDate(DateTimeUtils.toOffsetDateTime(taskExecutionDTO.endDate()))
             .error(toExecutionErrorModel(taskExecutionDTO.error()))
             .input((Map<String, Object>) taskExecutionDTO.input())
             .output(taskExecutionDTO.output());
 
-        if (taskExecutionDTO.workflowTask() != null) {
-            taskExecutionModel.name(
-                taskExecutionDTO.workflowTask()
-                    .getName());
+        WorkflowTask workflowTask = taskExecutionDTO.workflowTask();
+
+        if (workflowTask != null) {
+            taskExecutionModel.name(workflowTask.getName());
         }
 
-        if (taskExecutionDTO.status() != null) {
-            taskExecutionModel.status(
-                TaskExecutionModel.StatusEnum.valueOf(
-                    taskExecutionDTO.status()
-                        .name()));
+        TaskExecution.Status status = taskExecutionDTO.status();
+
+        if (status != null) {
+            taskExecutionModel.status(TaskExecutionModel.StatusEnum.valueOf(status.name()));
         }
 
         return taskExecutionModel;
@@ -266,9 +235,5 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
 
     private static @Nullable Instant toInstant(@Nullable OffsetDateTime offsetDateTime) {
         return offsetDateTime == null ? null : offsetDateTime.toInstant();
-    }
-
-    private static @Nullable OffsetDateTime toOffsetDateTime(@Nullable Instant instant) {
-        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
     }
 }

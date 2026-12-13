@@ -14,12 +14,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.automation.workflow.execution.exception.ProjectWorkflowExecutionErrorType;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
-import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
-import com.bytechef.platform.security.web.authentication.CredentialType;
 import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
 import java.util.List;
 import java.util.Optional;
@@ -31,9 +31,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
@@ -122,11 +119,14 @@ class WorkflowExecutionApiControllerIntTest {
         when(
             projectWorkflowExecutionFacade.getWorkspaceWorkflowExecution(
                 WORKSPACE_ID, Environment.DEVELOPMENT.ordinal(), 7L))
-                    .thenThrow(new AccessDeniedException("Access is denied"));
+                    .thenThrow(
+                        new NotFoundException(
+                            "Workflow execution id=7 is not in this workspace and environment",
+                            ProjectWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION));
 
         mockMvc
             .perform(get("/v1/workflow-executions/{id}", 7L))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isNotFound());
 
         verify(projectWorkflowExecutionFacade).getWorkspaceWorkflowExecution(
             WORKSPACE_ID, Environment.DEVELOPMENT.ordinal(), 7L);
@@ -168,31 +168,7 @@ class WorkflowExecutionApiControllerIntTest {
 
     private static void authenticate(PlatformType platformType, Environment environment) {
         TestSecurityContextHolder.setAuthentication(
-            new TestApiKeyAuthenticationToken(platformType, environment.ordinal()));
-    }
-
-    private static final class TestApiKeyAuthenticationToken extends AbstractApiKeyAuthenticationToken {
-
-        private final PlatformType platformType;
-
-        TestApiKeyAuthenticationToken(PlatformType platformType, long environmentId) {
-            super(
-                environmentId, new User("user@localhost.com", "", List.of(new SimpleGrantedAuthority("ROLE_USER"))),
-                API_KEY_ID);
-
-            this.platformType = platformType;
-        }
-
-        @Override
-        public CredentialType getCredentialType() {
-            return platformType == PlatformType.AUTOMATION
-                ? CredentialType.AUTOMATION_API_KEY : CredentialType.EMBEDDED_API_KEY;
-        }
-
-        @Override
-        public PlatformType getPlatformType() {
-            return platformType;
-        }
+            new TestApiKeyAuthenticationToken(API_KEY_ID, platformType, environment.ordinal()));
     }
 
     @Configuration

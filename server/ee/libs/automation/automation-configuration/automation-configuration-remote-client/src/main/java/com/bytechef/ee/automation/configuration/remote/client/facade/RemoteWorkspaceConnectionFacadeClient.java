@@ -52,6 +52,11 @@ public class RemoteWorkspaceConnectionFacadeClient implements WorkspaceConnectio
     }
 
     @Override
+    public List<Long> getConnectionIds(long workspaceId, long environmentId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<com.bytechef.platform.connection.dto.ConnectionDTO> getConnections(
         long workspaceId, String componentName, Integer connectionVersion, Long connectionEnvironment,
         Long tagId) {

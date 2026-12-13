@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.automation.configuration.facade;
 
-import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.ProjectAuditEvents;
 import com.bytechef.automation.configuration.domain.Project;
@@ -26,7 +25,6 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.automation.project.definition.ProjectDefinition;
-import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
 import com.bytechef.ee.automation.configuration.exception.CodeWorkflowErrorType;
@@ -41,9 +39,7 @@ import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
-import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.tag.domain.Tag;
@@ -93,13 +89,12 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
     private final ProjectCodeWorkflowService projectCodeWorkflowService;
     private final CodeWorkflowContainerService codeWorkflowContainerService;
     private final CodeWorkflowFileStorage codeWorkflowFileStorage;
-    private final ComponentConnectionFacade componentConnectionFacade;
     private final TagService tagService;
     private final ProjectCodeWorkflowDraftFacade projectCodeWorkflowDraftFacade;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
-    private final WorkflowService workflowService;
+    private final WorkflowConfigurationChecker workflowConfigurationChecker;
     private final boolean javaEnabled;
 
     @SuppressFBWarnings("EI")
@@ -124,13 +119,14 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
         this.projectCodeWorkflowService = projectCodeWorkflowService;
         this.codeWorkflowContainerService = codeWorkflowContainerService;
         this.codeWorkflowFileStorage = codeWorkflowFileStorage;
-        this.componentConnectionFacade = componentConnectionFacade;
         this.projectCodeWorkflowDraftFacade = projectCodeWorkflowDraftFacade;
         this.tagService = tagService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
-        this.workflowService = workflowService;
+        this.workflowConfigurationChecker = new WorkflowConfigurationChecker(
+            componentConnectionFacade, workflowService);
+
         ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
 
         ApplicationProperties.Workflow.CodeWorkflow codeWorkflow = workflow.getCodeWorkflow();
@@ -546,7 +542,7 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
             projectDeployment, projectDeploymentWorkflows, List.of());
 
         for (String workflowId : workflowIds) {
-            if (!requiresConfiguration(workflowId, Map.of(), List.of())) {
+            if (!workflowConfigurationChecker.requiresConfiguration(workflowId, Map.of(), List.of())) {
                 projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
             }
         }
@@ -605,7 +601,7 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
         projectDeploymentFacade.updateProjectDeployment(projectDeployment, projectDeploymentWorkflows, List.of());
 
         for (String newWorkflowId : newWorkflowIds) {
-            if (!requiresConfiguration(newWorkflowId, Map.of(), List.of())) {
+            if (!workflowConfigurationChecker.requiresConfiguration(newWorkflowId, Map.of(), List.of())) {
                 projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, newWorkflowId, true);
             }
         }
@@ -625,63 +621,12 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
 
         projectDeploymentWorkflow.setConnections(connections);
         projectDeploymentWorkflow.setEnabled(
-            deployedProjectDeploymentWorkflow.isEnabled() && !requiresConfiguration(workflowId, inputs, connections));
+            deployedProjectDeploymentWorkflow.isEnabled() &&
+                !workflowConfigurationChecker.requiresConfiguration(workflowId, inputs, connections));
         projectDeploymentWorkflow.setInputs(inputs);
         projectDeploymentWorkflow.setWorkflowId(workflowId);
 
         return projectDeploymentWorkflow;
-    }
-
-    private boolean requiresConfiguration(
-        String workflowId, Map<String, ?> inputs, List<ProjectDeploymentWorkflowConnection> connections) {
-
-        Workflow workflow = workflowService.getWorkflow(workflowId);
-
-        boolean requiresInput = workflow.getInputs()
-            .stream()
-            .filter(Workflow.Input::required)
-            .anyMatch(input -> isBlank(inputs.get(input.name())));
-
-        if (requiresInput) {
-            return true;
-        }
-
-        boolean triggerRequiresConnection = WorkflowTrigger.of(workflow)
-            .stream()
-            .flatMap(workflowTrigger -> CollectionUtils.stream(
-                componentConnectionFacade.getComponentConnections(workflowTrigger)))
-            .anyMatch(componentConnection -> isUnsetRequiredConnection(componentConnection, connections));
-
-        if (triggerRequiresConnection) {
-            return true;
-        }
-
-        return workflow.getTasks(true)
-            .stream()
-            .flatMap(
-                workflowTask -> CollectionUtils.stream(componentConnectionFacade.getComponentConnections(workflowTask)))
-            .anyMatch(componentConnection -> isUnsetRequiredConnection(componentConnection, connections));
-    }
-
-    private static boolean isBlank(Object value) {
-        if (value instanceof String string) {
-            return string.isBlank();
-        }
-
-        return value == null;
-    }
-
-    private static boolean isUnsetRequiredConnection(
-        ComponentConnection componentConnection, List<ProjectDeploymentWorkflowConnection> connections) {
-
-        if (!componentConnection.required()) {
-            return false;
-        }
-
-        return connections.stream()
-            .noneMatch(connection -> Objects.equals(
-                connection.getWorkflowNodeName(), componentConnection.workflowNodeName()) &&
-                Objects.equals(connection.getWorkflowConnectionKey(), componentConnection.key()));
     }
 
     private static ProjectDeploymentWorkflow toProjectDeploymentWorkflow(String workflowId) {
