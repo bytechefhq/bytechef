@@ -14,7 +14,10 @@ import EnvironmentPromotionDialogFooter from './EnvironmentPromotionDialogFooter
 import EnvironmentPromotionTargetStep from './EnvironmentPromotionTargetStep';
 import {useEnvironmentPromotionDialog} from './hooks/useEnvironmentPromotionDialog';
 
-const RESOURCE_TYPES_WITHOUT_ENABLED_STATE = [PromotionResourceType.DataTable, PromotionResourceType.KnowledgeBase];
+const RESOURCE_TYPES_WITHOUT_ENABLED_STATE = new Set<PromotionResourceType>([
+    PromotionResourceType.DataTable,
+    PromotionResourceType.KnowledgeBase,
+]);
 
 export interface EnvironmentPromotionDialogProps {
     onClose: () => void;
@@ -185,7 +188,7 @@ const EnvironmentPromotionDialog = ({
         const targetConfig = ENVIRONMENT_CONFIGS[targetEnvironmentId];
         const targetLabel = targetConfig ? targetConfig.label : `environment ${targetEnvironmentId}`;
 
-        const createdDescription = RESOURCE_TYPES_WITHOUT_ENABLED_STATE.includes(resourceType)
+        const createdDescription = RESOURCE_TYPES_WITHOUT_ENABLED_STATE.has(resourceType)
             ? `A new "${sourceName}" counterpart was created in ${targetLabel}.`
             : `A new "${sourceName}" counterpart was created disabled in ${targetLabel}; enable it after reviewing its connections.`;
 
