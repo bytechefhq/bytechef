@@ -61,6 +61,13 @@ describe('ProjectAgentCreationActions', () => {
         expect(screen.getByRole('button', {name: 'Create Agent'})).toHaveTextContent('Agent');
     });
 
+    it('renders the full-width New Agent button for the sidebar placement', () => {
+        renderWithProviders(<ProjectAgentCreationActions placement="sidebar" project={project} />);
+
+        expect(screen.getByRole('button', {name: 'Create Agent'})).toHaveTextContent('New Agent');
+        expect(screen.getByRole('group', {name: 'Agent Creation Actions'})).toHaveClass('w-full');
+    });
+
     it('opens AgentDialog locked to this project when Create Agent is clicked', async () => {
         renderWithProviders(<ProjectAgentCreationActions placement="emptyState" project={project} />);
 

@@ -3,7 +3,8 @@ import AgentChannelChips from '@/pages/automation/agents/components/AgentChannel
 import AgentsLeftSidebarDropdownMenu from '@/pages/automation/agents/components/AgentsLeftSidebarDropdownMenu';
 import {describeCadence, fromCadenceParameters} from '@/pages/automation/agents/utils/agentScheduleCron';
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
-import {BotIcon, CalendarClockIcon} from 'lucide-react';
+import WorkflowDescriptionTooltip from '@/shared/components/workflow/WorkflowDescriptionTooltip';
+import {CalendarClockIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import {Link} from 'react-router-dom';
 
@@ -36,7 +37,7 @@ const ProjectAgentListItem = ({agent}: ProjectAgentListItemProps) => {
     );
 
     return (
-        <li className="flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
+        <li className="group/row flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
             <Link
                 aria-label={`Link to agent ${agent.title}`}
                 className="flex min-w-0 flex-1 items-center gap-2"
@@ -44,17 +45,11 @@ const ProjectAgentListItem = ({agent}: ProjectAgentListItemProps) => {
                 to={getAgentPath(agent)}
             >
                 <div className="flex w-80 min-w-0 shrink-0 items-center gap-2 pr-1 text-sm font-semibold">
-                    <BotIcon className="size-4 shrink-0 text-content-neutral-secondary" />
-
-                    <Tooltip>
-                        <TooltipTrigger className="line-clamp-1 min-w-0 flex-1 truncate text-start">
+                    <WorkflowDescriptionTooltip description={agent.description ?? undefined}>
+                        <span className="line-clamp-1 min-w-0 truncate text-start underline-offset-4 group-hover/row:text-content-brand-primary group-hover/row:underline">
                             {agent.title}
-                        </TooltipTrigger>
-
-                        <TooltipContent align="start" className="max-w-md break-all">
-                            {agent.title}
-                        </TooltipContent>
-                    </Tooltip>
+                        </span>
+                    </WorkflowDescriptionTooltip>
                 </div>
 
                 <AgentChannelChips channels={agent.channels} className="ml-6 hidden sm:flex" />
