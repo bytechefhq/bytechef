@@ -24,11 +24,22 @@ public final class AssetFileConstants {
     public static final String ASSET_FILE = "assetFile";
     public static final String ASSET_FILE_ID = "assetFileId";
     public static final String CONTENT_TYPE = "contentType";
+    public static final String CREATED_AFTER = "createdAfter";
+    public static final String CREATED_BEFORE = "createdBefore";
     public static final String DESCRIPTION = "description";
     public static final String ENVIRONMENT = "environment";
     public static final String FILE = "file";
     public static final String FILENAME = "filename";
+    public static final String LIMIT = "limit";
+    public static final String MIME_TYPES = "mimeTypes";
+    public static final String MODIFIED_AFTER = "modifiedAfter";
+    public static final String MODIFIED_BEFORE = "modifiedBefore";
+    public static final String NAME = "name";
+    public static final String NAME_MATCH = "nameMatch";
     public static final String NEW_NAME = "newName";
+    public static final String SORT_BY = "sortBy";
+    public static final String SORT_DIRECTION = "sortDirection";
+    public static final String SOURCE = "source";
     public static final String TAG_IDS = "tagIds";
     public static final String WORKSPACE_ID = "workspaceId";
 

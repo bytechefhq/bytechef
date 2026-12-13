@@ -21,6 +21,7 @@ import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.tool;
 
 import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
+import com.bytechef.automation.assetfile.service.AssetFileTagService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.component.ComponentHandler;
@@ -48,11 +49,12 @@ public class AssetFileComponentHandler implements ComponentHandler {
     private final ComponentDefinition componentDefinition;
 
     public AssetFileComponentHandler(
-        AssetFileSystemFacade assetFileSystemFacade, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService) {
+        AssetFileSystemFacade assetFileSystemFacade, AssetFileTagService assetFileTagService,
+        ProjectService projectService, ProjectWorkflowService projectWorkflowService) {
 
         this.componentDefinition = new AssetFileComponentDefinitionImpl(
-            assetFileSystemFacade, new AssetFileContextResolver(projectService, projectWorkflowService));
+            assetFileSystemFacade, assetFileTagService,
+            new AssetFileContextResolver(projectService, projectWorkflowService));
     }
 
     @Override
@@ -63,18 +65,21 @@ public class AssetFileComponentHandler implements ComponentHandler {
     private static class AssetFileComponentDefinitionImpl extends AbstractComponentDefinitionWrapper {
 
         public AssetFileComponentDefinitionImpl(
-            AssetFileSystemFacade assetFileSystemFacade, AssetFileContextResolver contextResolver) {
+            AssetFileSystemFacade assetFileSystemFacade, AssetFileTagService assetFileTagService,
+            AssetFileContextResolver contextResolver) {
 
-            super(buildDefinition(assetFileSystemFacade, contextResolver));
+            super(buildDefinition(assetFileSystemFacade, assetFileTagService, contextResolver));
         }
 
         private static ComponentDefinition buildDefinition(
-            AssetFileSystemFacade assetFileSystemFacade, AssetFileContextResolver contextResolver) {
+            AssetFileSystemFacade assetFileSystemFacade, AssetFileTagService assetFileTagService,
+            AssetFileContextResolver contextResolver) {
 
             ActionDefinition uploadAction = AssetFileUploadAction.of(assetFileSystemFacade, contextResolver);
             ActionDefinition downloadAction = AssetFileDownloadAction.of(assetFileSystemFacade, contextResolver);
             ActionDefinition getAction = AssetFileGetAction.of(assetFileSystemFacade, contextResolver);
-            ActionDefinition findAction = AssetFileFindAction.of(assetFileSystemFacade, contextResolver);
+            ActionDefinition findAction = AssetFileFindAction.of(
+                assetFileSystemFacade, assetFileTagService, contextResolver);
             ActionDefinition updateContentAction =
                 AssetFileUpdateContentAction.of(assetFileSystemFacade, contextResolver);
             ActionDefinition renameAction = AssetFileRenameAction.of(assetFileSystemFacade, contextResolver);
