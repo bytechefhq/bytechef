@@ -96,6 +96,36 @@ describe('useComponentRuleCopilot', () => {
         expect(restoreSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('restores the prior copilot conversation when the page is left with the panel open', () => {
+        useCopilotStore.setState({
+            conversationStack: [],
+            messages: [{content: 'editor conversation', role: 'user'}],
+        } as never);
+
+        const {result, unmount} = renderHook(() =>
+            useComponentRuleCopilot({
+                componentName: 'slack',
+                currentCondition: '',
+                onConditionGenerated: vi.fn(),
+                toolName: 'sendMessage',
+            })
+        );
+
+        act(() => {
+            result.current.openCopilot();
+        });
+
+        expect(useCopilotStore.getState().messages).toEqual([]);
+
+        unmount();
+
+        const {context, conversationStack, messages} = useCopilotStore.getState();
+
+        expect(context.source).toBe(Source.WORKFLOW_EDITOR);
+        expect(conversationStack).toHaveLength(0);
+        expect(messages).toEqual([{content: 'editor conversation', role: 'user'}]);
+    });
+
     it('applies a valid proposed condition', () => {
         const onConditionGenerated = vi.fn();
 

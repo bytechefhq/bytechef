@@ -24,6 +24,7 @@ const PropertyScriptCodeEditorDialogToolbar = ({
 }: PropertyScriptCodeEditorDialogToolbarProps) => {
     const {
         copilotEnabled,
+        copilotPanelOpen,
         dirty,
         handleCopilotClick,
         handleRunClick,
@@ -112,6 +113,7 @@ const PropertyScriptCodeEditorDialogToolbar = ({
                         <TooltipTrigger asChild>
                             <Button
                                 className="relative [&_svg]:size-5"
+                                disabled={copilotPanelOpen}
                                 icon={
                                     <>
                                         <SparklesIcon />

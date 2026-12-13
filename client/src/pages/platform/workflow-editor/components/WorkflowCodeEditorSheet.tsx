@@ -226,6 +226,7 @@ const WorkflowCodeEditorSheet = ({
                                     <TooltipTrigger asChild>
                                         <Button
                                             className="relative [&_svg]:size-5"
+                                            disabled={copilotPanelOpen}
                                             icon={
                                                 <>
                                                     <SparklesIcon />

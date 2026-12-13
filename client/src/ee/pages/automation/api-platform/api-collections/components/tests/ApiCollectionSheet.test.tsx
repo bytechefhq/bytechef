@@ -62,6 +62,14 @@ describe('ApiCollectionSheet', () => {
         });
     });
 
+    it('disables the Copilot button while the panel is open', async () => {
+        renderSheet();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Open Copilot panel'}));
+
+        expect(screen.getByRole('button', {name: 'Open Copilot panel'})).toBeDisabled();
+    });
+
     it('has no Copilot button when the Copilot is turned off', () => {
         setCopilotEnabled(false);
 
