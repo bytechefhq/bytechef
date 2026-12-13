@@ -474,20 +474,34 @@ published version and enables it. The deploy is sent with the profile's environm
 ## Component scaffolding and deployment
 
 ```bash
+# A skeleton: my-component.js, my-component.py, or a Java Gradle project in my-component/
+bytechef component init --name my-component --js --output-path .
+bytechef component init --name my-component --java --output-path .
+
+# A Java component generated from an OpenAPI specification
 bytechef component init --name my-component --open-api-path ./openapi.yaml --output-path .
 
 # Deploy a custom component (single-file JS/Python/Ruby, or a Java .jar) to a running instance
 bytechef component deploy --file ./my-component.js
 ```
 
-`component init` is local-only and contacts no instance. `component deploy` sends to
+`component init` is local-only and contacts no instance. Without `--open-api-path` it writes a skeleton: pass exactly
+one of `--js`, `--python` or `--java`. The component's `name` is the camelCase form of `--name` (`my-component` becomes
+`myComponent`), which must then be a letter followed by letters and digits; the file and directory keep `--name`. The
+JavaScript and Python files deploy unchanged with `component deploy --file`. The Java project carries the ByteChef
+`component-api` and `definition-api` jars in `libs/` as compile-only dependencies, bundles every other runtime
+dependency into its jar (`./gradlew jar`), and puts its classes in `com.example.<name>` unless `--base-package-name`
+names another package; a `com.bytechef` package is refused, since the server does not load those classes from a custom
+component jar. `init` never overwrites: it fails when the file or directory already exists.
+
+`component deploy` sends to
 `<host>/api/platform/v1` with `Authorization: Bearer <token>`; the profile token used must be an admin
 platform API key, and the file extension selects the language server-side.
 
-`component init` runs only in the JVM build. The native binary (the release archives and the Homebrew formula)
-refuses it with exit code 1 and names the JVM commands: build with `./gradlew :cli:cli-app:installDist` and run
-`cli/cli-app/build/install/bytechef/bin/bytechef component init ...`, or use `./gradlew :cli:cli-app:run` with absolute
-paths.
+Generating from an OpenAPI specification runs only in the JVM build. The native binary (the release archives and the
+Homebrew formula) refuses `--open-api-path` with exit code 1 and names the JVM commands: build with
+`./gradlew :cli:cli-app:installDist` and run `cli/cli-app/build/install/bytechef/bin/bytechef component init ...`, or
+use `./gradlew :cli:cli-app:run` with absolute paths. The skeletons work in both builds.
 
 ## Exit codes
 

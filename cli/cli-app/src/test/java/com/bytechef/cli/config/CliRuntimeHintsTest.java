@@ -70,6 +70,18 @@ class CliRuntimeHintsTest {
     }
 
     @Test
+    void testRegistersTheSkeletonTemplates() {
+        assertTrue(
+            RuntimeHintsPredicates.resource()
+                .forResource("skeleton/component/starter.js")
+                .test(runtimeHints));
+        assertTrue(
+            RuntimeHintsPredicates.resource()
+                .forResource("skeleton/libs/component-api.jar")
+                .test(runtimeHints));
+    }
+
+    @Test
     void testClientModelPackagesMatchTheClientModules() throws IOException {
         assertEquals(clientModuleModelPackages(), new TreeSet<>(CliRuntimeHints.CLIENT_MODEL_PACKAGES));
     }
