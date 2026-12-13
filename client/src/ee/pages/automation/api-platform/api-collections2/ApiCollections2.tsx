@@ -1,13 +1,15 @@
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
+import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import ApiPlatformLeftSidebarHeader from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarHeader';
 import ApiPlatformLeftSidebarNav from '@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarNav';
-import {Type} from '@/ee/pages/automation/api-platform/api-collections/ApiCollections';
+import {API_COLLECTION_STEPS, Type} from '@/ee/pages/automation/api-platform/api-collections/ApiCollections';
 import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog';
 import {ApiCollection} from '@/ee/shared/middleware/automation/api-platform';
 import {useGetApiCollectionTagsQuery} from '@/ee/shared/mutations/automation/apiCollectionTags.queries';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import {API_PLATFORM_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import ServerList from '@/pages/automation/servers2/components/ServerList';
 import ServerListSkeleton from '@/pages/automation/servers2/components/ServerListSkeleton';
@@ -232,9 +234,12 @@ const ApiCollections2 = () => {
                     <EmptyState
                         actions={<ApiCollectionDialog triggerNode={<Button label="Create API Collection" />} />}
                         description="An API collection publishes workflows of one project deployment as REST endpoints under a shared context path. Each endpoint runs its workflow when it is called."
+                        docsLink={{href: API_PLATFORM_DOCUMENTATION_URL, label: 'How the API Platform works'}}
                         icon={<Link2Icon />}
                         title="Create your first API collection"
-                    />
+                    >
+                        <JourneySteps aria-label="Getting started" steps={API_COLLECTION_STEPS} />
+                    </EmptyState>
                 )}
             </PageLoader>
         </LayoutContainer>
