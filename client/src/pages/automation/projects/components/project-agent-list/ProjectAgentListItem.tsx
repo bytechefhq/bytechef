@@ -55,7 +55,7 @@ const ProjectAgentListItem = ({agent}: ProjectAgentListItemProps) => {
                 <AgentChannelChips channels={agent.channels} className="ml-6 hidden sm:flex" />
             </Link>
 
-            <div className="flex justify-end gap-x-6">
+            <div className="flex min-h-9 items-center justify-end gap-x-6">
                 {scheduleSummary && (
                     <span className="mr-6 hidden min-w-0 items-center gap-1 truncate text-sm font-normal text-content-neutral-secondary sm:flex">
                         <CalendarClockIcon className="size-4 shrink-0" />
