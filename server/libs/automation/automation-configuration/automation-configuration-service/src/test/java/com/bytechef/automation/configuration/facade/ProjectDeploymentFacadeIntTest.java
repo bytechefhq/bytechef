@@ -2152,6 +2152,7 @@ public class ProjectDeploymentFacadeIntTest {
     @ContextConfiguration(classes = PreAuthorizeEnforcement.MethodSecurityConfiguration.class)
     class PreAuthorizeEnforcement {
 
+        private static final long PROJECT_DEPLOYMENT_ID = 21L;
         private static final long PROJECT_ID = 11L;
         private static final String WORKFLOW_ID = "workflow-41";
 
@@ -2202,6 +2203,13 @@ public class ProjectDeploymentFacadeIntTest {
 
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "createProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "updateProjectDeployment")).isEqualTo(3);
+        }
+
+        @Test
+        void testRunningADeploymentWorkflowChecksDeploymentPush() {
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.createProjectDeploymentWorkflowJob(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID));
         }
 
         private void
