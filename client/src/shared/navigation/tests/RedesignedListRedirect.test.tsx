@@ -73,4 +73,26 @@ describe('RedesignedListRedirect', () => {
 
         expect(screen.getByTestId('location')).toHaveTextContent('/automation/projects/4/project-workflows/9 none');
     });
+
+    it('opens the redesigned settings lists from the old settings paths', () => {
+        hoisted.enabledFlags = ['ff-7980'];
+
+        const {unmount} = renderAt('/settings/ai/skills');
+
+        expect(screen.getByTestId('location')).toHaveTextContent('/settings/ai/skills2 none');
+
+        unmount();
+
+        renderAt('/embedded/settings/signing-keys');
+
+        expect(screen.getByTestId('location')).toHaveTextContent('/embedded/settings/signing-keys2 none');
+    });
+
+    it('leaves a settings detail page alone', () => {
+        hoisted.enabledFlags = ['ff-7980'];
+
+        renderAt('/settings/ai/skills/7');
+
+        expect(screen.getByTestId('location')).toHaveTextContent('/settings/ai/skills/7 none');
+    });
 });

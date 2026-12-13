@@ -3,6 +3,7 @@ import useAiSkillComposer from '@/pages/automation/ai/skills/hooks/useAiSkillCom
 import {type CopilotSuggestionType} from '@/shared/components/copilot/copilotSuggestions';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {Suspense, lazy} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 const CopilotPanelContent = lazy(() =>
     import('@/shared/components/copilot/CopilotPanelImpl').then((module) => ({default: module.CopilotPanelContent}))
@@ -32,7 +33,11 @@ const LoadingState = () => (
     </div>
 );
 
-const AiSkillComposer = () => {
+interface AiSkillComposerProps {
+    panelClassName?: string;
+}
+
+const AiSkillComposer = ({panelClassName}: AiSkillComposerProps = {}) => {
     const {conversationReady, handleClose} = useAiSkillComposer();
 
     return (
@@ -40,7 +45,10 @@ const AiSkillComposer = () => {
             {conversationReady ? (
                 <Suspense fallback={<LoadingState />}>
                     <CopilotPanelContent
-                        className="h-full w-full max-w-4xl rounded-md border border-stroke-neutral-secondary"
+                        className={twMerge(
+                            'h-full w-full max-w-4xl overflow-hidden rounded-md border border-stroke-neutral-secondary',
+                            panelClassName
+                        )}
                         onClose={handleClose}
                         source={Source.SKILLS}
                         suggestions={SKILL_COMPOSER_SUGGESTIONS}

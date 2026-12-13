@@ -1,4 +1,8 @@
-import {getOrganizationSettingsRedirectPath} from '@/shared/navigation/settingsPaths';
+import {
+    getOrganizationSettingsRedirectPath,
+    toOriginalSettingsPath,
+    toRedesignedSettingsPath,
+} from '@/shared/navigation/settingsPaths';
 import {describe, expect, it} from 'vitest';
 
 describe('getOrganizationSettingsRedirectPath', () => {
@@ -36,5 +40,27 @@ describe('getOrganizationSettingsRedirectPath with a fragment', () => {
         expect(
             getOrganizationSettingsRedirectPath('/automation/settings/notifications', '?id=4', '#body-template')
         ).toBe('/settings/notifications?id=4#body-template');
+    });
+});
+
+describe('toRedesignedSettingsPath', () => {
+    it('maps an old settings list path to its redesigned page', () => {
+        expect(toRedesignedSettingsPath('/settings/admin-api-keys')).toBe('/settings/admin-api-keys2');
+        expect(toRedesignedSettingsPath('/automation/settings/ai/memories')).toBe('/automation/settings/ai/memories2');
+    });
+
+    it('keeps a path that has no redesigned page', () => {
+        expect(toRedesignedSettingsPath('/settings/billing')).toBe('/settings/billing');
+    });
+});
+
+describe('toOriginalSettingsPath', () => {
+    it('maps a redesigned settings list path back to its original page', () => {
+        expect(toOriginalSettingsPath('/settings/admin-api-keys2')).toBe('/settings/admin-api-keys');
+        expect(toOriginalSettingsPath('/settings/ai/skills2/new')).toBe('/settings/ai/skills/new');
+    });
+
+    it('keeps a path that is not a redesigned page', () => {
+        expect(toOriginalSettingsPath('/settings/billing')).toBe('/settings/billing');
     });
 });

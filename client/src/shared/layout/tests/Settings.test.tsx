@@ -179,6 +179,17 @@ describe('Settings', () => {
         expect(screen.getByText('API Connectors')).toBeInTheDocument();
     });
 
+    it('keeps the feature flag of a page when its link points at the redesigned page', () => {
+        renderSettings([
+            {href: '/settings/users2', title: 'Users'},
+            {href: '/settings/api-connectors2', title: 'API Connectors'},
+            {href: '/settings/identity-providers2', title: 'Identity Providers'},
+        ]);
+
+        expect(screen.queryByText('API Connectors')).not.toBeInTheDocument();
+        expect(screen.queryByText('Identity Providers')).not.toBeInTheDocument();
+    });
+
     it('shows Custom Components and Admin API Keys with no feature flag on', () => {
         renderSettings([
             {href: '/settings/custom-components', title: 'Custom Components'},

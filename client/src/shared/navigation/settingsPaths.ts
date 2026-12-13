@@ -32,6 +32,33 @@ export const WEB_SEARCH_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/web-se
 
 export const MEMORIES_SETTINGS_PATH = '/automation/settings/ai/memories';
 
+const REDESIGNED_SETTINGS_HREFS: Record<string, string> = {
+    '/automation/settings/ai/memories': '/automation/settings/ai/memories2',
+    '/automation/settings/workspace-api-keys': '/automation/settings/workspace-api-keys2',
+    '/automation/settings/workspaces': '/automation/settings/workspaces2',
+    '/embedded/settings/ai/memories': '/embedded/settings/ai/memories2',
+    '/embedded/settings/api-keys': '/embedded/settings/api-keys2',
+    '/embedded/settings/signing-keys': '/embedded/settings/signing-keys2',
+    [`${ORGANIZATION_SETTINGS_PATH}/admin-api-keys`]: `${ORGANIZATION_SETTINGS_PATH}/admin-api-keys2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/ai/skills`]: `${ORGANIZATION_SETTINGS_PATH}/ai/skills2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/ai/skills/new`]: `${ORGANIZATION_SETTINGS_PATH}/ai/skills2/new`,
+    [`${ORGANIZATION_SETTINGS_PATH}/api-connectors`]: `${ORGANIZATION_SETTINGS_PATH}/api-connectors2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/audit-events`]: `${ORGANIZATION_SETTINGS_PATH}/audit-events2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/custom-components`]: `${ORGANIZATION_SETTINGS_PATH}/custom-components2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/identity-providers`]: `${ORGANIZATION_SETTINGS_PATH}/identity-providers2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/notifications`]: `${ORGANIZATION_SETTINGS_PATH}/notifications2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/registered-clients`]: `${ORGANIZATION_SETTINGS_PATH}/registered-clients2`,
+    [`${ORGANIZATION_SETTINGS_PATH}/users`]: `${ORGANIZATION_SETTINGS_PATH}/users2`,
+};
+
+export const toRedesignedSettingsPath = (path: string): string => REDESIGNED_SETTINGS_HREFS[path] ?? path;
+
+const ORIGINAL_SETTINGS_HREFS: Record<string, string> = Object.fromEntries(
+    Object.entries(REDESIGNED_SETTINGS_HREFS).map(([originalHref, redesignedHref]) => [redesignedHref, originalHref])
+);
+
+export const toOriginalSettingsPath = (path: string): string => ORIGINAL_SETTINGS_HREFS[path] ?? path;
+
 const SECTION_SETTINGS_PATH_PATTERN = /^\/(automation|embedded)\/settings\/(.+)$/;
 
 export function getOrganizationSettingsRedirectPath(pathname: string, search: string, hash = ''): string | undefined {

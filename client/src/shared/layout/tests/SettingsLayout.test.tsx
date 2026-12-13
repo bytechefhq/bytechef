@@ -19,8 +19,10 @@ vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
     useApplicationInfoStore: () => false,
 }));
 
+const hoisted = vi.hoisted(() => ({enabledFlags: [] as string[]}));
+
 vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
-    useFeatureFlagsStore: () => () => false,
+    useFeatureFlagsStore: () => (flag: string) => hoisted.enabledFlags.includes(flag),
 }));
 
 const renderAt = (pathname: string) =>
@@ -33,6 +35,8 @@ const renderAt = (pathname: string) =>
 describe('SettingsLayout', () => {
     beforeEach(() => {
         usePlatformTypeStore.setState({currentType: undefined});
+
+        hoisted.enabledFlags = [];
     });
 
     it('shows the Embedded menu on an Organization page after coming from Embedded', () => {
@@ -57,5 +61,23 @@ describe('SettingsLayout', () => {
 
         expect(screen.getByText('Current Workspace')).toBeInTheDocument();
         expect(screen.queryByText('Signing Keys')).not.toBeInTheDocument();
+    });
+
+    it('links the redesigned settings lists while the redesigned lists are on', () => {
+        hoisted.enabledFlags = ['ff-7980'];
+
+        renderAt('/settings/users');
+
+        expect(screen.getByRole('link', {name: 'Admin API Keys'})).toHaveAttribute('href', '/settings/admin-api-keys2');
+        expect(screen.getByRole('link', {name: 'API Keys'})).toHaveAttribute(
+            'href',
+            '/automation/settings/workspace-api-keys2'
+        );
+    });
+
+    it('links the old settings lists while the redesigned lists are off', () => {
+        renderAt('/settings/users');
+
+        expect(screen.getByRole('link', {name: 'Admin API Keys'})).toHaveAttribute('href', '/settings/admin-api-keys');
     });
 });

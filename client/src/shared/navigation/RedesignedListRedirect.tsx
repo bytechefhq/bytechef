@@ -1,5 +1,6 @@
 import {toRedesignedListPath} from '@/shared/navigation/automationNavigation';
 import {toRedesignedEmbeddedListPath} from '@/shared/navigation/embeddedNavigation';
+import {toRedesignedSettingsPath} from '@/shared/navigation/settingsPaths';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {type ReactNode} from 'react';
 import {Navigate, useLocation} from 'react-router-dom';
@@ -17,7 +18,9 @@ const RedesignedListRedirect = ({children}: RedesignedListRedirectProps) => {
         return children;
     }
 
-    const redesignedPath = toRedesignedEmbeddedListPath(toRedesignedListPath(location.pathname));
+    const redesignedPath = toRedesignedSettingsPath(
+        toRedesignedEmbeddedListPath(toRedesignedListPath(location.pathname))
+    );
 
     if (redesignedPath === location.pathname) {
         return children;
