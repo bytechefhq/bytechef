@@ -42,7 +42,7 @@ import {
 
 const AI_SKILL_COMPOSER2_SETTINGS_PATH = toRedesignedSettingsPath(AI_SKILL_COMPOSER_SETTINGS_PATH);
 
-const COMPOSER_MAX_WIDTH_CLASS_NAME = 'max-w-5xl';
+const COMPOSER_MAX_WIDTH_CLASS_NAME = 'mx-auto max-w-5xl';
 
 const handleCleanComposerMessages = () => {
     const {generateConversationId, resetMessages} = useCopilotStore.getState();
