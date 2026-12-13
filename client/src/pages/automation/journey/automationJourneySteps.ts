@@ -9,6 +9,8 @@ export const API_PLATFORM_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform
 export const APPROVAL_TASKS_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/automation/build/workflows/human-in-the-loop#approval-tasks-inbox';
 
+export const ASSET_FILES_DOCUMENTATION_URL = 'https://docs.bytechef.io/platform/automation/data/asset-files';
+
 export const BUILD_FIRST_AGENT_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/automation/get-started/quick-start/build-first-agent';
 

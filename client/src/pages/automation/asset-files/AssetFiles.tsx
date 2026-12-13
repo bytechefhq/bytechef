@@ -10,6 +10,7 @@ import {
     DialogMain,
 } from '@/components/Dialog';
 import EmptyList from '@/components/EmptyList';
+import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import {Input} from '@/components/ui/input';
 import AssetFileDetailSheet from '@/pages/automation/asset-files/components/AssetFileDetailSheet';
@@ -17,6 +18,7 @@ import AssetFileList from '@/pages/automation/asset-files/components/AssetFileLi
 import AssetFileUploadZone from '@/pages/automation/asset-files/components/AssetFileUploadZone';
 import {useAssetFileUpload} from '@/pages/automation/asset-files/hooks/useAssetFileUpload';
 import {useAssetFilesStore} from '@/pages/automation/asset-files/stores/useAssetFilesStore';
+import {ASSET_FILES_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useOnEnvironmentChange} from '@/shared/hooks/useOnEnvironmentChange';
 import Header from '@/shared/layout/Header';
@@ -338,18 +340,18 @@ const AssetFiles = () => {
                     workspaceId={currentWorkspaceId!}
                 >
                     {showCenteredEmpty ? (
-                        <div className="flex size-full items-center justify-center">
-                            <EmptyList
-                                button={
-                                    <Button icon={<UploadIcon />} onClick={handleUploadClick}>
-                                        Upload a File
-                                    </Button>
-                                }
-                                icon={<FileTextIcon className="size-24 text-stroke-neutral-tertiary" />}
-                                message="Upload a file or drop one here to get started."
-                                title="No Files"
-                            />
-                        </div>
+                        <EmptyState
+                            actions={
+                                <Button icon={<UploadIcon />} onClick={handleUploadClick}>
+                                    Upload a File
+                                </Button>
+                            }
+                            className="h-full"
+                            description="Files are documents, images and other assets kept in ByteChef. Workflows and agents can read them, and the files they generate are saved here too. Upload one, or drop it anywhere on this page."
+                            docsLink={{href: ASSET_FILES_DOCUMENTATION_URL, label: 'How files work'}}
+                            icon={<FileTextIcon />}
+                            title="Upload your first file"
+                        />
                     ) : filteredFiles.length > 0 ? (
                         <AssetFileList
                             files={filteredFiles}
