@@ -11,11 +11,7 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
-import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
-import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
-import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionAgentType;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
@@ -27,11 +23,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -54,17 +48,7 @@ public class ApiCollectionAgentConfiguration {
     @Value("classpath:prompt_api_collection_build.txt")
     private Resource promptApiCollectionBuildResource;
 
-    private static final Set<String> WORKSPACE_SCOPED_API_COLLECTION_TOOL_NAMES = Set.of("listApiCollections");
-
     private final State state = new State();
-
-    @Bean
-    @ConditionalOnBean(ApiCollectionFacade.class)
-    ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory(
-        ApiCollectionFacade apiCollectionFacade, ProjectFacade projectFacade) {
-
-        return new ApiCollectionToolCallbacksFactory(apiCollectionFacade, projectFacade);
-    }
 
     @Bean
     @ConditionalOnBean(ApiCollectionFacade.class)
@@ -73,7 +57,7 @@ public class ApiCollectionAgentConfiguration {
         ProjectWorkflowFacade projectWorkflowFacade,
         ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder()
@@ -86,7 +70,7 @@ public class ApiCollectionAgentConfiguration {
                 askToolCallbacks(
                     securityContextRehydrator, apiCollectionToolCallbacksFactory,
                     new GetApiCollectionToolCallback(apiCollectionFacade, projectWorkflowFacade)))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -97,7 +81,7 @@ public class ApiCollectionAgentConfiguration {
         ProjectWorkflowFacade projectWorkflowFacade,
         ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder()
@@ -110,7 +94,7 @@ public class ApiCollectionAgentConfiguration {
                 buildToolCallbacks(
                     securityContextRehydrator, apiCollectionToolCallbacksFactory,
                     new GetApiCollectionToolCallback(apiCollectionFacade, projectWorkflowFacade)))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -159,28 +143,5 @@ public class ApiCollectionAgentConfiguration {
             throw new IllegalStateException(
                 "Failed to read api collection prompt resource: " + resource.getDescription(), exception);
         }
-    }
-
-    @Bean
-    @ConditionalOnBean(ApiCollectionFacade.class)
-    McpServerToolCallbackContributor apiCollectionFlatCrudMcpContributor(
-        ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory,
-        WorkspaceFacade workspaceFacade) {
-
-        return () -> {
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
-
-            for (ToolCallback toolCallback : apiCollectionToolCallbacksFactory.writeToolCallbacks()) {
-                String name = toolCallback.getToolDefinition()
-                    .name();
-
-                toolCallbacks.add(
-                    WORKSPACE_SCOPED_API_COLLECTION_TOOL_NAMES.contains(name)
-                        ? new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade)
-                        : toolCallback);
-            }
-
-            return toolCallbacks;
-        };
     }
 }
