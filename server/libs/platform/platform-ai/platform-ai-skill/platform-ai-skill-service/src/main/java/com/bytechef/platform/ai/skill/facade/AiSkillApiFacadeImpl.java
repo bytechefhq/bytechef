@@ -17,16 +17,12 @@
 package com.bytechef.platform.ai.skill.facade;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
-import com.bytechef.platform.ai.skill.generator.AiSkillGenerator;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,15 +36,10 @@ import org.springframework.stereotype.Service;
 @Service
 class AiSkillApiFacadeImpl implements AiSkillApiFacade {
 
-    private static final int MAX_DESCRIPTION_LENGTH = 1024;
-    private static final int MAX_FALLBACK_NAME_LENGTH = 40;
-
     private final AiSkillFacade aiSkillFacade;
-    private final ObjectProvider<AiSkillGenerator> aiSkillGeneratorProvider;
 
-    AiSkillApiFacadeImpl(AiSkillFacade aiSkillFacade, ObjectProvider<AiSkillGenerator> aiSkillGeneratorProvider) {
+    AiSkillApiFacadeImpl(AiSkillFacade aiSkillFacade) {
         this.aiSkillFacade = aiSkillFacade;
-        this.aiSkillGeneratorProvider = aiSkillGeneratorProvider;
     }
 
     @Override
@@ -59,26 +50,6 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
     @Override
     public AiSkill createAiSkillFromInstructions(String name, @Nullable String description, String instructions) {
         return aiSkillFacade.createAiSkillFromInstructions(name, description, instructions);
-    }
-
-    @Override
-    public AiSkill createAiSkillWithAi(String brief, long environmentId) {
-        AiSkillGenerator aiSkillGenerator = aiSkillGeneratorProvider.getIfAvailable();
-
-        if (aiSkillGenerator == null) {
-            throw new IllegalStateException("Creating a skill with AI requires AI Copilot to be enabled");
-        }
-
-        String trimmedBrief = brief.strip();
-
-        if (trimmedBrief.isEmpty()) {
-            throw new IllegalArgumentException("The skill brief must not be blank");
-        }
-
-        String instructions = aiSkillGenerator.generateAiSkillInstructions(trimmedBrief, environmentId);
-
-        return aiSkillFacade.createAiSkillFromInstructions(
-            createFallbackName(trimmedBrief), StringUtils.truncate(trimmedBrief, MAX_DESCRIPTION_LENGTH), instructions);
     }
 
     @Override
@@ -191,16 +162,6 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
      * must equal the skill's {@code createdBy}. Fails closed (throws {@code AccessDeniedException}) when there is no
      * authenticated user or the skill has no recorded owner.
      */
-    static String createFallbackName(String brief) {
-        String lowerCaseBrief = brief.toLowerCase(Locale.ROOT);
-
-        String slug = StringUtils.strip(lowerCaseBrief.replaceAll("[^a-z0-9]+", "-"), "-");
-
-        slug = StringUtils.stripEnd(StringUtils.truncate(slug, MAX_FALLBACK_NAME_LENGTH), "-");
-
-        return slug.isEmpty() ? "new-skill" : slug;
-    }
-
     private void checkOwnerOrAdmin(long id) {
         if (isAdmin()) {
             return;

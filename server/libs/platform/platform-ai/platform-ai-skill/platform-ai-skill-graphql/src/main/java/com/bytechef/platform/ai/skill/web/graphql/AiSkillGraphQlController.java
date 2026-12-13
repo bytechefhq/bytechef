@@ -90,11 +90,6 @@ class AiSkillGraphQlController {
     }
 
     @MutationMapping
-    AiSkill createAiSkillWithAi(@Argument String brief, @Argument long environmentId) {
-        return aiSkillApiFacade.createAiSkillWithAi(brief, environmentId);
-    }
-
-    @MutationMapping
     AiSkill updateAiSkill(
         @Argument long id, @Argument String name, @Argument @Nullable String description) {
 
