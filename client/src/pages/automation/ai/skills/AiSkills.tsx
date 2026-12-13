@@ -9,6 +9,7 @@ import {
 import {Input} from '@/components/Input/Input';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AiSkillsPanel from '@/pages/automation/ai/skills/AiSkillsPanel';
+import AiSkillComposer from '@/pages/automation/ai/skills/components/AiSkillComposer';
 import AiSkillsCreateDropdown from '@/pages/automation/ai/skills/components/AiSkillsCreateDropdown';
 import useAiSkills from '@/pages/automation/ai/skills/hooks/useAiSkills';
 import useAiSkillsTagFilterGroups from '@/pages/automation/ai/skills/hooks/useAiSkillsTagFilterGroups';
@@ -19,6 +20,7 @@ import FilterBadges from '@/shared/components/filters/FilterBadges';
 import FilterMenu, {hasActiveFilters} from '@/shared/components/filters/FilterMenu';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
+import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {
     ArrowLeftIcon,
@@ -31,6 +33,7 @@ import {
     SparklesIcon,
     Trash2Icon,
 } from 'lucide-react';
+import {Navigate} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
 
 const AiSkills = () => {
@@ -51,7 +54,7 @@ const AiSkills = () => {
 
     const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
 
-    const {handleBack, headerTitle, isDetailView, showSearchAndCreate, showToolbar} = useAiSkills();
+    const {handleBack, headerTitle, isComposerView, isDetailView, showSearchAndCreate, showToolbar} = useAiSkills();
 
     const tagFilterGroups = useAiSkillsTagFilterGroups();
 
@@ -169,28 +172,41 @@ const AiSkills = () => {
     // The detail view used to keep a skills-list sidebar for switching between skills. Inside Settings the
     // only sidebar on screen is the settings nav, so the way back to the list is an explicit control instead
     // — the CustomComponentDetail idiom, which solves the same problem one settings entry over.
-    const headerTitleContent = isDetailView ? (
-        <div className="flex items-center gap-2">
-            <Button
-                aria-label="Back to skills"
-                icon={<ArrowLeftIcon className="size-5" />}
-                onClick={handleBack}
-                size="icon"
-                variant="ghost"
-            />
+    const headerTitleContent =
+        isComposerView || isDetailView ? (
+            <div className="flex items-center gap-2">
+                <Button
+                    aria-label="Back to skills"
+                    icon={<ArrowLeftIcon className="size-5" />}
+                    onClick={handleBack}
+                    size="icon"
+                    variant="ghost"
+                />
 
-            <span>{headerTitle}</span>
-        </div>
-    ) : (
-        headerTitle
-    );
+                <span>{headerTitle}</span>
+            </div>
+        ) : (
+            headerTitle
+        );
+
+    let headerDescription: string | undefined = 'Reusable instructions any AI agent can load.';
+
+    if (isComposerView) {
+        headerDescription = 'Describe the skill and refine it with Copilot. It opens here once Copilot saves it.';
+    } else if (isDetailView) {
+        headerDescription = undefined;
+    }
+
+    if (isComposerView && !copilotEnabled) {
+        return <Navigate replace to={AI_SKILLS_SETTINGS_PATH} />;
+    }
 
     return (
         <LayoutContainer
             header={
                 <Header
                     centerTitle
-                    description={isDetailView ? undefined : 'Reusable instructions any AI agent can load.'}
+                    description={headerDescription}
                     position="main"
                     right={toolbarRight}
                     title={headerTitleContent}
@@ -205,7 +221,7 @@ const AiSkills = () => {
                     </div>
                 )}
 
-                <AiSkillsPanel />
+                {isComposerView ? <AiSkillComposer /> : <AiSkillsPanel />}
             </div>
         </LayoutContainer>
     );

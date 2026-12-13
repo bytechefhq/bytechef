@@ -1,9 +1,0 @@
-mutation createAiSkillWithAi($brief: String!, $environmentId: ID!) {
-    createAiSkillWithAi(brief: $brief, environmentId: $environmentId) {
-        id
-        name
-        description
-        createdDate
-        lastModifiedDate
-    }
-}

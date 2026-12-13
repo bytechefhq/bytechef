@@ -5,25 +5,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiSkillsCreateDropdown from '../AiSkillsCreateDropdown';
 
-vi.mock('@/pages/automation/ai/skills/components/AiSkillCreateWithAiDialog', () => ({
-    default: ({onSubmit, open}: {onSubmit: (prompt: string) => void; open: boolean}) => (
-        <button
-            data-open={String(open)}
-            data-testid="create-with-ai-submit"
-            onClick={() => onSubmit('Summarize support tickets')}
-            type="button"
-        />
-    ),
-}));
-
-vi.mock('@/pages/automation/ai/skills/hooks/useAiSkillCreateWithAi', () => ({
-    default: (options: {onCreated: () => void}) => {
-        createWithAiOptions.current = options;
-
-        return {createWithAi: createWithAiMock, isCreating: false};
-    },
-}));
-
 vi.mock('@/pages/automation/ai/skills/components/AiSkillUploadDialog', () => ({
     default: ({onCreated, open}: {onCreated: (id: string | null) => void; open: boolean}) => (
         <button data-open={String(open)} data-testid="upload-created" onClick={() => onCreated('99')} type="button" />
@@ -68,9 +49,7 @@ vi.mock('@/components/DropdownMenu/DropdownMenu', () => ({
     ),
 }));
 
-const {createWithAiMock, createWithAiOptions, navigateMock} = vi.hoisted(() => ({
-    createWithAiMock: vi.fn(),
-    createWithAiOptions: {current: undefined as {onCreated: () => void} | undefined},
+const {navigateMock} = vi.hoisted(() => ({
     navigateMock: vi.fn(),
 }));
 
@@ -139,37 +118,7 @@ describe('AiSkillsCreateDropdown', () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    it('hands the Create With AI brief to the create-then-open flow', () => {
-        renderComponent();
-
-        screen.getByTestId('create-with-ai-submit').click();
-
-        expect(createWithAiMock).toHaveBeenCalledWith('Summarize support tickets');
-        expect(navigateMock).not.toHaveBeenCalled();
-    });
-
-    it('opens each create dialog from its menu item', async () => {
-        applicationInfoStore.setState((state) => ({
-            ...state,
-            ai: {...state.ai, copilot: {enabled: true}},
-        }));
-
-        renderComponent();
-
-        const [createWithAiItem, uploadItem, writeItem] = screen.getAllByTestId('dropdown-item');
-
-        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'false');
-
-        act(() => createWithAiItem.click());
-        act(() => uploadItem.click());
-        act(() => writeItem.click());
-
-        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'true');
-        expect(screen.getByTestId('upload-created')).toHaveAttribute('data-open', 'true');
-        expect(screen.getByTestId('write-created')).toHaveAttribute('data-open', 'true');
-    });
-
-    it('closes the Create With AI dialog once the draft skill is saved', () => {
+    it('opens the Create With AI composer page from its menu item', () => {
         applicationInfoStore.setState((state) => ({
             ...state,
             ai: {...state.ai, copilot: {enabled: true}},
@@ -179,11 +128,22 @@ describe('AiSkillsCreateDropdown', () => {
 
         act(() => screen.getAllByTestId('dropdown-item')[0].click());
 
-        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'true');
+        expect(navigateMock).toHaveBeenCalledWith('/settings/ai/skills/new');
+    });
 
-        act(() => createWithAiOptions.current?.onCreated());
+    it('opens the upload and write dialogs from their menu items', () => {
+        renderComponent();
 
-        expect(screen.getByTestId('create-with-ai-submit')).toHaveAttribute('data-open', 'false');
+        const [uploadItem, writeItem] = screen.getAllByTestId('dropdown-item');
+
+        expect(screen.getByTestId('upload-created')).toHaveAttribute('data-open', 'false');
+
+        act(() => uploadItem.click());
+        act(() => writeItem.click());
+
+        expect(screen.getByTestId('upload-created')).toHaveAttribute('data-open', 'true');
+        expect(screen.getByTestId('write-created')).toHaveAttribute('data-open', 'true');
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 
     it('renders a caller-supplied trigger instead of the default button', () => {

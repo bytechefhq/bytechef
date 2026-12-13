@@ -33,6 +33,8 @@ const renderAiSkills = (pathname = LIST_PATH) => {
         return (
             <MemoryRouter initialEntries={[pathname]}>
                 <Routes>
+                    <Route element={element} path="/settings/ai/skills/new" />
+
                     <Route element={element} path="/settings/ai/skills/:skillId" />
 
                     <Route element={element} path="/settings/ai/skills" />
@@ -67,6 +69,24 @@ describe('useAiSkills', () => {
         expect(result.current.headerTitle).toBe('AI Skills');
         expect(result.current.isDetailView).toBe(false);
         expect(result.current.showToolbar).toBe(true);
+    });
+
+    it('titles the composer route and drops the list toolbar', () => {
+        const {result} = renderAiSkills(`${LIST_PATH}/new`);
+
+        expect(result.current.headerTitle).toBe('Create Skill With AI');
+        expect(result.current.isComposerView).toBe(true);
+        expect(result.current.isDetailView).toBe(false);
+        expect(result.current.showToolbar).toBe(false);
+        expect(openSkillDetailMock).not.toHaveBeenCalled();
+    });
+
+    it('leaves a previously open skill when the composer route opens', () => {
+        useAiSkillsStore.setState({selectedSkillId: '42', skillsView: 'detail'});
+
+        renderAiSkills(`${LIST_PATH}/new`);
+
+        expect(closeSkillDetailMock).toHaveBeenCalled();
     });
 
     it('titles the detail route with the skill name and drops the list toolbar', () => {
@@ -188,6 +208,21 @@ describe('useAiSkills', () => {
                 .getState()
                 .runFor('createAiSkill', JSON.stringify({error: 'A skill with this name already exists'}));
 
+            expect(navigateMock).not.toHaveBeenCalled();
+            expect(useCopilotStore.getState().keepConversationOnNavigation).toBe(false);
+        });
+
+        it('hands a skill created in the composer conversation to the composer instead of navigating', () => {
+            useCopilotStore.setState({
+                context: {mode: MODE.BUILD, parameters: {intent: 'createSkill'}, source: Source.SKILLS},
+            });
+            useAiSkillsStore.setState({composerCreatedSkillId: null});
+
+            renderAiSkills(`${LIST_PATH}/new`);
+
+            useCopilotToolResultHandlerRegistry.getState().runFor('createAiSkill', JSON.stringify({id: 1060}));
+
+            expect(useAiSkillsStore.getState().composerCreatedSkillId).toBe('1060');
             expect(navigateMock).not.toHaveBeenCalled();
             expect(useCopilotStore.getState().keepConversationOnNavigation).toBe(false);
         });

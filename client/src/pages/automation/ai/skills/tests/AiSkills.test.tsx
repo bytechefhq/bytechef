@@ -23,6 +23,10 @@ vi.mock('@/pages/automation/ai/skills/AiSkillsPanel', () => ({
     default: () => <div data-testid="skills-panel" />,
 }));
 
+vi.mock('@/pages/automation/ai/skills/components/AiSkillComposer', () => ({
+    default: () => <div data-testid="skill-composer" />,
+}));
+
 vi.mock('@/pages/automation/ai/skills/components/AiSkillsCreateDropdown', () => ({
     default: () => <button type="button">Create Skill</button>,
 }));
@@ -47,6 +51,8 @@ const renderPage = (pathname = LIST_PATH) =>
         <TooltipProvider>
             <MemoryRouter initialEntries={[pathname]}>
                 <Routes>
+                    <Route element={<AiSkills />} path="/settings/ai/skills/new" />
+
                     <Route element={<AiSkills />} path="/settings/ai/skills/:skillId" />
 
                     <Route element={<AiSkills />} path="/settings/ai/skills" />
@@ -132,6 +138,44 @@ describe('AiSkills', () => {
         screen.getByLabelText('Back to skills').click();
 
         expect(navigateMock).toHaveBeenCalledWith('/settings/ai/skills');
+    });
+
+    describe('composer route', () => {
+        const enableCopilot = (enabled: boolean) =>
+            applicationInfoStore.setState((state) => ({...state, ai: {...state.ai, copilot: {enabled}}}));
+
+        afterEach(() => enableCopilot(false));
+
+        it('renders the Create With AI composer in place of the skills panel', () => {
+            enableCopilot(true);
+
+            renderPage(`${LIST_PATH}/new`);
+
+            expect(screen.getByTestId('skill-composer')).toBeInTheDocument();
+            expect(screen.queryByTestId('skills-panel')).not.toBeInTheDocument();
+            expect(screen.getByText('Create Skill With AI')).toBeInTheDocument();
+            expect(screen.queryByPlaceholderText('Search skills...')).not.toBeInTheDocument();
+            expect(openSkillDetailMock).not.toHaveBeenCalled();
+        });
+
+        it('sends the back control from the composer to the skills list', () => {
+            enableCopilot(true);
+
+            renderPage(`${LIST_PATH}/new`);
+
+            screen.getByLabelText('Back to skills').click();
+
+            expect(navigateMock).toHaveBeenCalledWith(LIST_PATH);
+        });
+
+        it('returns to the skills list when Copilot is disabled', () => {
+            enableCopilot(false);
+
+            renderPage(`${LIST_PATH}/new`);
+
+            expect(screen.queryByTestId('skill-composer')).not.toBeInTheDocument();
+            expect(screen.getByTestId('skills-panel')).toBeInTheDocument();
+        });
     });
 
     it('refreshes the skill queries after a copilot turn', () => {
