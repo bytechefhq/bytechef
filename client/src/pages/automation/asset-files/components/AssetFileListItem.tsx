@@ -7,18 +7,11 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import AssetFileTagList from '@/pages/automation/asset-files/components/AssetFileTagList';
+import useAssetFilePublicLink from '@/pages/automation/asset-files/hooks/useAssetFilePublicLink';
 import {useAssetFilesStore} from '@/pages/automation/asset-files/stores/useAssetFilesStore';
 import {formatBytes, formatDate} from '@/pages/automation/asset-files/utils/assetFileFormat';
-import TagList from '@/shared/components/TagList';
-import {
-    AssetFile,
-    AssetFileSource,
-    Tag,
-    useDisableAssetFilePublicLinkMutation,
-    useEnableAssetFilePublicLinkMutation,
-    useUpdateAssetFileTagsMutation,
-} from '@/shared/middleware/graphql';
-import {useQueryClient} from '@tanstack/react-query';
+import {AssetFile, AssetFileSource, Tag} from '@/shared/middleware/graphql';
 import {
     DownloadIcon,
     EditIcon,
@@ -32,7 +25,6 @@ import {
     Trash2Icon,
 } from 'lucide-react';
 import {MouseEvent} from 'react';
-import {toast} from 'sonner';
 
 interface AssetFileListItemPropsI {
     file: AssetFile;
@@ -56,54 +48,11 @@ const pickMimeIcon = (mimeType: string) => {
 const AssetFileListItem = ({file, onDelete, onRename, remainingTags}: AssetFileListItemPropsI) => {
     const setSelectedFileId = useAssetFilesStore((state) => state.setSelectedFileId);
 
-    const queryClient = useQueryClient();
+    const {handleCopyPublicLinkClick, handleDisablePublicLinkClick, handleEnablePublicLinkClick} =
+        useAssetFilePublicLink(file);
 
     const sizeLabel = formatBytes(Number(file.sizeBytes));
     const lastModifiedLabel = formatDate(file.lastModifiedDate);
-
-    const updateTagsMutation = useUpdateAssetFileTagsMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ['GetAssetFiles']});
-            void queryClient.invalidateQueries({queryKey: ['GetAssetFile', {id: file.id}]});
-            void queryClient.invalidateQueries({queryKey: ['GetAssetFileTags']});
-        },
-    });
-
-    const enablePublicLinkMutation = useEnableAssetFilePublicLinkMutation({
-        onSuccess: (data) => {
-            const publicLinkUrl = data.enableAssetFilePublicLink.publicLinkUrl;
-
-            if (publicLinkUrl) {
-                void navigator.clipboard.writeText(`${window.location.origin}${publicLinkUrl}`);
-
-                toast.success('Public link enabled and copied to clipboard');
-            }
-
-            void queryClient.invalidateQueries({queryKey: ['GetAssetFiles']});
-            void queryClient.invalidateQueries({queryKey: ['GetAssetFile', {id: file.id}]});
-        },
-    });
-
-    const disablePublicLinkMutation = useDisableAssetFilePublicLinkMutation({
-        onSuccess: () => {
-            toast.success('Public link disabled');
-
-            void queryClient.invalidateQueries({queryKey: ['GetAssetFiles']});
-            void queryClient.invalidateQueries({queryKey: ['GetAssetFile', {id: file.id}]});
-        },
-    });
-
-    const handleCopyPublicLinkClick = () => {
-        if (file.publicLinkUrl) {
-            void navigator.clipboard.writeText(`${window.location.origin}${file.publicLinkUrl}`);
-
-            toast.success('Public link copied to clipboard');
-        }
-    };
-
-    const convertedTags = (file.tags ?? []).map((tag) => ({id: Number(tag.id), name: tag.name}));
-
-    const convertedRemainingTags = (remainingTags ?? []).map((tag) => ({id: Number(tag.id), name: tag.name}));
 
     const handleRowClick = () => {
         setSelectedFileId(Number(file.id));
@@ -151,21 +100,7 @@ const AssetFileListItem = ({file, onDelete, onRename, remainingTags}: AssetFileL
                             <span>{sizeLabel}</span>
 
                             <div onClick={handleStopPropagation} role="presentation">
-                                <TagList
-                                    getRequest={(_id, newTags) => ({
-                                        input: {
-                                            id: file.id,
-                                            tags: newTags.map((tag) => ({
-                                                id: tag.id == null ? undefined : String(tag.id),
-                                                name: tag.name,
-                                            })),
-                                        },
-                                    })}
-                                    id={Number(file.id)}
-                                    remainingTags={convertedRemainingTags}
-                                    tags={convertedTags}
-                                    updateTagsMutation={updateTagsMutation}
-                                />
+                                <AssetFileTagList file={file} remainingTags={remainingTags} />
                             </div>
                         </div>
                     </div>
@@ -217,7 +152,7 @@ const AssetFileListItem = ({file, onDelete, onRename, remainingTags}: AssetFileL
 
                                         <DropdownMenuItem
                                             className="dropdown-menu-item"
-                                            onClick={() => disablePublicLinkMutation.mutate({id: file.id})}
+                                            onClick={handleDisablePublicLinkClick}
                                         >
                                             <Link2OffIcon /> Disable public link
                                         </DropdownMenuItem>
@@ -225,7 +160,7 @@ const AssetFileListItem = ({file, onDelete, onRename, remainingTags}: AssetFileL
                                 ) : (
                                     <DropdownMenuItem
                                         className="dropdown-menu-item"
-                                        onClick={() => enablePublicLinkMutation.mutate({id: file.id})}
+                                        onClick={handleEnablePublicLinkClick}
                                     >
                                         <LinkIcon /> Enable public link
                                     </DropdownMenuItem>

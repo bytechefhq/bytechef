@@ -122,6 +122,23 @@ describe('filterAutomationNavigation', () => {
         expect(hrefs).not.toContain('/automation/datatables');
     });
 
+    it('opens the redesigned Files page when it is enabled, and still drops it when asset files are disabled', () => {
+        const hrefs = filterAutomationNavigation({...baseFilter, redesignedListsEnabled: true}).map(
+            (navItem) => navItem.href
+        );
+
+        expect(hrefs).toContain('/automation/asset-files2');
+        expect(hrefs).not.toContain('/automation/asset-files');
+
+        const disabledHrefs = filterAutomationNavigation({
+            ...baseFilter,
+            assetFileEnabled: false,
+            redesignedListsEnabled: true,
+        }).map((navItem) => navItem.href);
+
+        expect(disabledHrefs).not.toContain('/automation/asset-files2');
+    });
+
     it('opens the redesigned Knowledge Bases page when it is enabled', () => {
         const hrefs = filterAutomationNavigation({
             ...baseFilter,

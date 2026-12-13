@@ -24,6 +24,7 @@ export interface ListToolbarProps<FilterType extends string, SortKeyType extends
     attentionFilter?: FilterType;
     counts: Record<FilterType, number>;
     defaultSortDirections: Record<SortKeyType, SortDirectionType>;
+    filterGroupLabel?: string;
     filterLabels: Record<FilterType, string>;
     filters: FilterType[];
     groupLabel?: string;
@@ -47,6 +48,7 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
     attentionFilter,
     counts,
     defaultSortDirections,
+    filterGroupLabel = 'Status',
     filterLabels,
     filters,
     groupLabel,
@@ -109,7 +111,7 @@ const ListToolbar = <FilterType extends string, SortKeyType extends string>({
                     {!sortOnly && (
                         <>
                             <DropdownMenuLabel className="text-xs text-content-neutral-secondary">
-                                Status
+                                {filterGroupLabel}
                             </DropdownMenuLabel>
 
                             <DropdownMenuRadioGroup
