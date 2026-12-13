@@ -64,7 +64,7 @@ public final class McpApps {
         if (classLoader.getResource(classpathLocation) == null) {
             log.warn(
                 "MCP App HTML not found at classpath:{}; the {} resource will not be served. Build it via its "
-                    + "Gradle task (npm run build in mcp-apps/{}), then rebuild this module.",
+                    + "Gradle task (npm run build:mcp-{} in client), then rebuild this module.",
                 classpathLocation, resourceUri, name);
 
             return List.of();
