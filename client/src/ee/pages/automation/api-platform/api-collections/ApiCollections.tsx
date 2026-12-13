@@ -94,26 +94,10 @@ const ApiCollections = () => {
         [apiCollections, listIsLoading]
     );
 
-    const apiEndpointIds = useMemo(
-        () =>
-            listIsLoading
-                ? undefined
-                : (apiCollections ?? []).flatMap((apiCollection) =>
-                      (apiCollection.endpoints ?? []).map((endpoint) => endpoint.id)
-                  ),
-        [apiCollections, listIsLoading]
-    );
-
     const {arrivedId: arrivedApiCollectionId} = useListArrival({
         itemIds: apiCollectionIds,
         itemName: 'API collection',
         paramName: 'apiCollectionId',
-    });
-
-    const {arrivedId: arrivedApiEndpointId} = useListArrival({
-        itemIds: apiEndpointIds,
-        itemName: 'API endpoint',
-        paramName: 'apiEndpointId',
     });
 
     return (
@@ -164,7 +148,6 @@ const ApiCollections = () => {
                             <ApiCollectionList
                                 apiCollections={apiCollections}
                                 arrivedApiCollectionId={arrivedApiCollectionId}
-                                arrivedEndpointId={arrivedApiEndpointId ? +arrivedApiEndpointId : undefined}
                                 tags={tags}
                             />
 
