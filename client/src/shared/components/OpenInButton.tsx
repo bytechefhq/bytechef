@@ -20,7 +20,7 @@ const OpenInButton = ({label, onClick}: OpenInButtonProps) => {
             <TooltipTrigger asChild>
                 <Button
                     aria-label={label}
-                    className="relative z-10 -ml-1.5 size-5 shrink-0 [&_svg]:size-2.5"
+                    className="relative z-10 -ml-1.5 size-5 shrink-0 opacity-0 transition-opacity group-hover/open-in:opacity-100 focus-visible:opacity-100 [&_svg]:size-2.5 [@media(hover:none)]:opacity-100"
                     icon={<SquareArrowOutUpRightIcon className="size-2.5" />}
                     onClick={handleClick}
                     size="icon"

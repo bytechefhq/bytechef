@@ -96,7 +96,7 @@ const IntegrationInstanceConfigurationWorkflowListItem = ({
 
     return (
         <li
-            className="flex items-center justify-between gap-x-4 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover"
+            className="group/open-in flex items-center justify-between gap-x-4 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover"
             key={workflow.id}
         >
             <div className="relative flex min-w-0 flex-1 items-center">

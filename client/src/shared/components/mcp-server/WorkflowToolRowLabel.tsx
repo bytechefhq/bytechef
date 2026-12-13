@@ -58,7 +58,7 @@ const WorkflowToolRowLabel = ({
                         <TooltipTrigger asChild>
                             <Button
                                 aria-label="Open in project"
-                                className="-ml-1.5 size-5 shrink-0 [&_svg]:size-3"
+                                className="-ml-1.5 size-5 shrink-0 opacity-0 transition-opacity group-hover/open-in:opacity-100 focus-visible:opacity-100 [&_svg]:size-3 [@media(hover:none)]:opacity-100"
                                 icon={<SquareArrowOutUpRightIcon className="size-3" />}
                                 onClick={onOpenInProjectClick}
                                 size="icon"
