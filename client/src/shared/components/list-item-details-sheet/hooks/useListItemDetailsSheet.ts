@@ -8,12 +8,18 @@ import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useCallback, useRef, useState} from 'react';
 
 interface UseListItemDetailsSheetPropsI {
+    copilotEnvironmentId?: number;
     copilotParameters?: CopilotContextParametersType;
     copilotSource?: Source;
     onOpenChange: (open: boolean) => void;
 }
 
-const useListItemDetailsSheet = ({copilotParameters, copilotSource, onOpenChange}: UseListItemDetailsSheetPropsI) => {
+const useListItemDetailsSheet = ({
+    copilotEnvironmentId,
+    copilotParameters,
+    copilotSource,
+    onOpenChange,
+}: UseListItemDetailsSheetPropsI) => {
     const [copilotPanelOpen, setCopilotPanelOpen] = useState(false);
 
     const conversationTokenRef = useRef<string | null>(null);
@@ -42,13 +48,14 @@ const useListItemDetailsSheet = ({copilotParameters, copilotSource, onOpenChange
         generateConversationId();
 
         setContext({
+            environmentId: copilotEnvironmentId,
             mode: MODE.BUILD,
             parameters: copilotParameters ?? {},
             source: copilotSource,
         });
 
         setCopilotPanelOpen(true);
-    }, [copilotParameters, copilotSource, setContext]);
+    }, [copilotEnvironmentId, copilotParameters, copilotSource, setContext]);
 
     const handleOpenChange = useCallback(
         (open: boolean) => {

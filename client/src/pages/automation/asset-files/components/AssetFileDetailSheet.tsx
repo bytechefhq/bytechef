@@ -1,9 +1,12 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
+import useAssetFileCopilot from '@/pages/automation/asset-files/hooks/useAssetFileCopilot';
 import {useAssetFilesStore} from '@/pages/automation/asset-files/stores/useAssetFilesStore';
 import {formatBytes, formatDate} from '@/pages/automation/asset-files/utils/assetFileFormat';
 import AssetFileViewer, {type AssetFileViewerModeType} from '@/shared/components/asset-file-viewer/AssetFileViewer';
+import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
+import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {
     useGetAssetFileQuery,
     useGetAssetFileTextContentQuery,
@@ -110,7 +113,7 @@ const AssetFileDetailSheet = () => {
 
     const contentRevision = file?.lastModifiedDate != null ? String(file.lastModifiedDate) : undefined;
 
-    const handleOpenChange = (open: boolean) => {
+    const handleSheetOpenChange = (open: boolean) => {
         if (!open) {
             setSelectedFileId(null);
             setEditorValue('');
@@ -118,6 +121,13 @@ const AssetFileDetailSheet = () => {
             setViewMode('preview');
         }
     };
+
+    const {copilotEnabled, copilotPanelOpen, handleCopilotClick, handleCopilotClose, handleOpenChange} =
+        useAssetFileCopilot({
+            assetFileId: fileIdAsString,
+            environmentId: file ? Number(file.environmentId) : undefined,
+            onOpenChange: handleSheetOpenChange,
+        });
 
     const handleSaveClick = () => {
         if (!file || !isTextContentLoaded) {
@@ -161,192 +171,211 @@ const AssetFileDetailSheet = () => {
             </VisuallyHidden.Root>
 
             <SheetContent
-                className="top-3 right-4 bottom-4 flex h-auto w-[90%] flex-col gap-0 rounded-md bg-surface-neutral-secondary p-0 sm:max-w-[900px]"
+                className="top-3 right-4 bottom-4 flex h-auto w-fit max-w-[95vw] flex-row gap-0 rounded-md bg-surface-neutral-secondary p-0 sm:max-w-[95vw]"
                 data-testid="asset-file-detail-sheet"
                 onFocusOutside={(event) => event.preventDefault()}
                 onPointerDownOutside={(event) => event.preventDefault()}
             >
-                {file ? (
-                    <>
-                        <header className="flex w-full shrink-0 items-center justify-between gap-x-3 rounded-t-md border-b border-b-border/50 bg-surface-neutral-primary p-3">
-                            <div className="flex items-center gap-x-2">
-                                <FileTextIcon className="size-5 text-content-neutral-secondary" />
+                <div className="flex w-[min(900px,90vw)] min-w-0 flex-col">
+                    {file ? (
+                        <>
+                            <header className="flex w-full shrink-0 items-center justify-between gap-x-3 rounded-t-md border-b border-b-border/50 bg-surface-neutral-primary p-3">
+                                <div className="flex items-center gap-x-2">
+                                    <FileTextIcon className="size-5 text-content-neutral-secondary" />
 
-                                <span className="flex flex-col">
-                                    <span className="flex items-center gap-x-2">
-                                        <strong className="text-base text-content-neutral-primary">{file.name}</strong>
+                                    <span className="flex flex-col">
+                                        <span className="flex items-center gap-x-2">
+                                            <strong className="text-base text-content-neutral-primary">
+                                                {file.name}
+                                            </strong>
 
-                                        <Badge
-                                            data-testid="asset-file-environment-badge"
-                                            label={environmentLabel(Number(file.environmentId))}
-                                            styleType={
-                                                Number(file.environmentId) === currentEnvironmentId
-                                                    ? 'secondary-outline'
-                                                    : 'destructive-outline'
-                                            }
-                                        />
+                                            <Badge
+                                                data-testid="asset-file-environment-badge"
+                                                label={environmentLabel(Number(file.environmentId))}
+                                                styleType={
+                                                    Number(file.environmentId) === currentEnvironmentId
+                                                        ? 'secondary-outline'
+                                                        : 'destructive-outline'
+                                                }
+                                            />
+                                        </span>
+
+                                        <span className="text-xs text-content-neutral-secondary">
+                                            {file.mimeType} &middot; {file.source}
+                                        </span>
                                     </span>
+                                </div>
 
-                                    <span className="text-xs text-content-neutral-secondary">
-                                        {file.mimeType} &middot; {file.source}
-                                    </span>
-                                </span>
-                            </div>
+                                <div className="flex items-center gap-x-2">
+                                    {isText && (
+                                        <div className="flex items-center rounded-md border border-border/50">
+                                            <Button
+                                                data-testid="asset-file-preview-toggle"
+                                                label="Preview"
+                                                onClick={() => setViewMode('preview')}
+                                                size="sm"
+                                                variant={viewMode === 'preview' ? 'secondary' : 'ghost'}
+                                            />
 
-                            <div className="flex items-center gap-x-2">
-                                {isText && (
-                                    <div className="flex items-center rounded-md border border-border/50">
-                                        <Button
-                                            data-testid="asset-file-preview-toggle"
-                                            label="Preview"
-                                            onClick={() => setViewMode('preview')}
-                                            size="sm"
-                                            variant={viewMode === 'preview' ? 'secondary' : 'ghost'}
-                                        />
+                                            <Button
+                                                data-testid="asset-file-split-toggle"
+                                                label="Split"
+                                                onClick={() => setViewMode('split')}
+                                                size="sm"
+                                                variant={viewMode === 'split' ? 'secondary' : 'ghost'}
+                                            />
 
-                                        <Button
-                                            data-testid="asset-file-split-toggle"
-                                            label="Split"
-                                            onClick={() => setViewMode('split')}
-                                            size="sm"
-                                            variant={viewMode === 'split' ? 'secondary' : 'ghost'}
-                                        />
+                                            <Button
+                                                data-testid="asset-file-edit-toggle"
+                                                label="Edit"
+                                                onClick={() => setViewMode('editor')}
+                                                size="sm"
+                                                variant={viewMode === 'editor' ? 'secondary' : 'ghost'}
+                                            />
+                                        </div>
+                                    )}
 
-                                        <Button
-                                            data-testid="asset-file-edit-toggle"
-                                            label="Edit"
-                                            onClick={() => setViewMode('editor')}
-                                            size="sm"
-                                            variant={viewMode === 'editor' ? 'secondary' : 'ghost'}
-                                        />
-                                    </div>
-                                )}
-
-                                <Button
-                                    data-testid="asset-file-history-toggle"
-                                    icon={<HistoryIcon />}
-                                    onClick={() => setShowVersions((previousShowVersions) => !previousShowVersions)}
-                                    size="iconSm"
-                                    title="Version history"
-                                    variant={showVersions ? 'secondary' : 'ghost'}
-                                />
-
-                                {isText && (
                                     <Button
-                                        data-testid="asset-file-save"
-                                        disabled={!isTextContentLoaded || updateTextContentMutation.isPending}
-                                        icon={<SaveIcon />}
-                                        onClick={handleSaveClick}
+                                        data-testid="asset-file-history-toggle"
+                                        icon={<HistoryIcon />}
+                                        onClick={() => setShowVersions((previousShowVersions) => !previousShowVersions)}
                                         size="iconSm"
-                                        title="Save"
+                                        title="Version history"
+                                        variant={showVersions ? 'secondary' : 'ghost'}
                                     />
-                                )}
 
+                                    {isText && (
+                                        <Button
+                                            data-testid="asset-file-save"
+                                            disabled={!isTextContentLoaded || updateTextContentMutation.isPending}
+                                            icon={<SaveIcon />}
+                                            onClick={handleSaveClick}
+                                            size="iconSm"
+                                            title="Save"
+                                        />
+                                    )}
+
+                                    {copilotEnabled && (
+                                        <CopilotIconButton
+                                            ariaLabel="Open Copilot panel"
+                                            onClick={handleCopilotClick}
+                                        />
+                                    )}
+
+                                    <SheetCloseButton />
+                                </div>
+                            </header>
+
+                            {Number(file.environmentId) !== currentEnvironmentId && (
+                                <div
+                                    className="shrink-0 border-b border-b-border/50 bg-surface-warning-secondary p-3 text-xs text-content-warning-primary"
+                                    data-testid="asset-file-env-mismatch"
+                                >
+                                    {`This file lives in ${environmentLabel(Number(file.environmentId))}, but you are currently viewing the ${environmentLabel(currentEnvironmentId)} file list. Switch environments via the toolbar selector to see it alongside its peers.`}
+                                </div>
+                            )}
+
+                            {isText && isTextContentError && (
+                                <div
+                                    className="shrink-0 border-b border-b-border/50 bg-surface-destructive-secondary p-3 text-xs text-content-destructive-primary"
+                                    data-testid="asset-file-text-content-error"
+                                >
+                                    {`The file content could not be loaded for editing: ${
+                                        textContentError instanceof Error ? textContentError.message : 'unknown error'
+                                    }`}
+                                </div>
+                            )}
+
+                            {showVersions && (
+                                <div
+                                    className="max-h-48 shrink-0 overflow-auto border-b border-b-border/50 bg-surface-neutral-primary"
+                                    data-testid="asset-file-versions"
+                                >
+                                    {versions.length === 0 ? (
+                                        <p className="p-3 text-xs text-muted-foreground">
+                                            No previous versions. A version is captured every time the file&apos;s
+                                            content changes.
+                                        </p>
+                                    ) : (
+                                        <ul>
+                                            {versions.map((version) => (
+                                                <li
+                                                    className="flex items-center justify-between border-b border-b-border/30 px-3 py-2 text-xs"
+                                                    data-testid={`asset-file-version-${version.id}`}
+                                                    key={version.id}
+                                                >
+                                                    <span className="flex items-center gap-3">
+                                                        <span className="font-semibold">v{version.versionNumber}</span>
+
+                                                        <span className="text-muted-foreground">
+                                                            {formatBytes(Number(version.sizeBytes))}
+                                                        </span>
+
+                                                        <span className="text-muted-foreground">
+                                                            {formatDate(version.createdDate)}
+                                                        </span>
+
+                                                        {version.createdBy && (
+                                                            <span className="text-muted-foreground">
+                                                                {version.createdBy}
+                                                            </span>
+                                                        )}
+                                                    </span>
+
+                                                    <Button
+                                                        disabled={restoreVersionMutation.isPending}
+                                                        label="Restore"
+                                                        onClick={() => handleRestoreVersionClick(version.id)}
+                                                        size="sm"
+                                                        variant="outline"
+                                                    />
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="flex min-h-0 flex-1 p-3">
+                                <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface-neutral-primary">
+                                    <AssetFileViewer
+                                        contentRevision={contentRevision}
+                                        editorContent={isTextContentLoaded ? editorValue : undefined}
+                                        fileId={fileIdAsString}
+                                        name={file.name}
+                                        onEditorContentChange={isTextContentLoaded ? setEditorValue : undefined}
+                                        viewMode={viewMode}
+                                    />
+                                </div>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <header className="flex w-full shrink-0 items-center justify-end rounded-t-md border-b border-b-border/50 bg-surface-neutral-primary p-3">
                                 <SheetCloseButton />
-                            </div>
-                        </header>
+                            </header>
 
-                        {Number(file.environmentId) !== currentEnvironmentId && (
-                            <div
-                                className="shrink-0 border-b border-b-border/50 bg-surface-warning-secondary p-3 text-xs text-content-warning-primary"
-                                data-testid="asset-file-env-mismatch"
-                            >
-                                {`This file lives in ${environmentLabel(Number(file.environmentId))}, but you are currently viewing the ${environmentLabel(currentEnvironmentId)} file list. Switch environments via the toolbar selector to see it alongside its peers.`}
-                            </div>
-                        )}
-
-                        {isText && isTextContentError && (
-                            <div
-                                className="shrink-0 border-b border-b-border/50 bg-surface-destructive-secondary p-3 text-xs text-content-destructive-primary"
-                                data-testid="asset-file-text-content-error"
-                            >
-                                {`The file content could not be loaded for editing: ${
-                                    textContentError instanceof Error ? textContentError.message : 'unknown error'
-                                }`}
-                            </div>
-                        )}
-
-                        {showVersions && (
-                            <div
-                                className="max-h-48 shrink-0 overflow-auto border-b border-b-border/50 bg-surface-neutral-primary"
-                                data-testid="asset-file-versions"
-                            >
-                                {versions.length === 0 ? (
-                                    <p className="p-3 text-xs text-muted-foreground">
-                                        No previous versions. A version is captured every time the file&apos;s content
-                                        changes.
+                            <div className="flex min-h-0 flex-1 items-center justify-center p-8 text-center">
+                                {isFileUnavailable ? (
+                                    <p className="text-sm text-content-destructive-primary" role="alert">
+                                        {`The file could not be loaded: ${
+                                            fileError instanceof Error ? fileError.message : 'it does not exist anymore'
+                                        }`}
                                     </p>
                                 ) : (
-                                    <ul>
-                                        {versions.map((version) => (
-                                            <li
-                                                className="flex items-center justify-between border-b border-b-border/30 px-3 py-2 text-xs"
-                                                data-testid={`asset-file-version-${version.id}`}
-                                                key={version.id}
-                                            >
-                                                <span className="flex items-center gap-3">
-                                                    <span className="font-semibold">v{version.versionNumber}</span>
-
-                                                    <span className="text-muted-foreground">
-                                                        {formatBytes(Number(version.sizeBytes))}
-                                                    </span>
-
-                                                    <span className="text-muted-foreground">
-                                                        {formatDate(version.createdDate)}
-                                                    </span>
-
-                                                    {version.createdBy && (
-                                                        <span className="text-muted-foreground">
-                                                            {version.createdBy}
-                                                        </span>
-                                                    )}
-                                                </span>
-
-                                                <Button
-                                                    disabled={restoreVersionMutation.isPending}
-                                                    label="Restore"
-                                                    onClick={() => handleRestoreVersionClick(version.id)}
-                                                    size="sm"
-                                                    variant="outline"
-                                                />
-                                            </li>
-                                        ))}
-                                    </ul>
+                                    <span className="text-sm text-muted-foreground">Loading...</span>
                                 )}
                             </div>
-                        )}
+                        </>
+                    )}
+                </div>
 
-                        <div className="flex min-h-0 flex-1 p-3">
-                            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface-neutral-primary">
-                                <AssetFileViewer
-                                    contentRevision={contentRevision}
-                                    editorContent={isTextContentLoaded ? editorValue : undefined}
-                                    fileId={fileIdAsString}
-                                    name={file.name}
-                                    onEditorContentChange={isTextContentLoaded ? setEditorValue : undefined}
-                                    viewMode={viewMode}
-                                />
-                            </div>
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        <header className="flex w-full shrink-0 items-center justify-end rounded-t-md border-b border-b-border/50 bg-surface-neutral-primary p-3">
-                            <SheetCloseButton />
-                        </header>
-
-                        <div className="flex min-h-0 flex-1 items-center justify-center p-8 text-center">
-                            {isFileUnavailable ? (
-                                <p className="text-sm text-content-destructive-primary" role="alert">
-                                    {`The file could not be loaded: ${
-                                        fileError instanceof Error ? fileError.message : 'it does not exist anymore'
-                                    }`}
-                                </p>
-                            ) : (
-                                <span className="text-sm text-muted-foreground">Loading...</span>
-                            )}
-                        </div>
-                    </>
+                {copilotEnabled && (
+                    <CopilotPanel
+                        className="h-full shrink-0 rounded-r-md border-l border-l-border/50"
+                        onClose={handleCopilotClose}
+                        open={copilotPanelOpen}
+                    />
                 )}
             </SheetContent>
         </Sheet>
