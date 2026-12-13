@@ -13,9 +13,6 @@
 
 package com.bytechef.cli.client.embeddedexecution.model;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
@@ -30,14 +27,13 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
-import com.bytechef.cli.client.embeddedexecution.ApiClient;
 /**
  * ExecuteActionRequestModel
  */
 @JsonPropertyOrder({
   ExecuteActionRequestModel.JSON_PROPERTY_INPUT
 })
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class ExecuteActionRequestModel {
   public static final String JSON_PROPERTY_INPUT = "input";
   @jakarta.annotation.Nonnull
@@ -113,50 +109,6 @@ public class ExecuteActionRequestModel {
    */
   private String toIndentedString(Object o) {
     return o == null ? "null" : o.toString().replace("\n", "\n    ");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @return URL query string
-   */
-  public String toUrlQueryString() {
-    return toUrlQueryString(null);
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    String suffix = "";
-    String containerSuffix = "";
-    String containerPrefix = "";
-    if (prefix == null) {
-      // style=form, explode=true, e.g. /pet?name=cat&type=manx
-      prefix = "";
-    } else {
-      // deepObject style e.g. /pet?id[name]=cat&id[type]=manx
-      prefix = prefix + "[";
-      suffix = "]";
-      containerSuffix = "]";
-      containerPrefix = "[";
-    }
-
-    StringJoiner joiner = new StringJoiner("&");
-
-    // add `input` to the URL query string
-    if (getInput() != null) {
-      for (String _key : getInput().keySet()) {
-        joiner.add(String.format(java.util.Locale.ROOT, "%sinput%s%s=%s", prefix, suffix,
-            "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, _key, containerSuffix),
-            getInput().get(_key), ApiClient.urlEncode(ApiClient.valueToString(getInput().get(_key)))));
-      }
-    }
-
-    return joiner.toString();
   }
 }
 

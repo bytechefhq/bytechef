@@ -17,9 +17,6 @@ import java.util.Map;
 import java.util.HashMap;
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
@@ -32,7 +29,6 @@ import java.util.Arrays;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
-import com.bytechef.cli.client.embeddedexecution.ApiClient;
 /**
  * Additional metadata about the error.
  */
@@ -41,7 +37,7 @@ import com.bytechef.cli.client.embeddedexecution.ApiClient;
   ErrorsInnerMetaModel.JSON_PROPERTY_ORIGIN,
   ErrorsInnerMetaModel.JSON_PROPERTY_APPLICATION_NAME
 })
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class ErrorsInnerMetaModel {
   public static final String JSON_PROPERTY_CAUSE = "cause";
   @jakarta.annotation.Nullable
@@ -249,56 +245,6 @@ public class ErrorsInnerMetaModel {
    */
   private String toIndentedString(Object o) {
     return o == null ? "null" : o.toString().replace("\n", "\n    ");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @return URL query string
-   */
-  public String toUrlQueryString() {
-    return toUrlQueryString(null);
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    String suffix = "";
-    String containerSuffix = "";
-    String containerPrefix = "";
-    if (prefix == null) {
-      // style=form, explode=true, e.g. /pet?name=cat&type=manx
-      prefix = "";
-    } else {
-      // deepObject style e.g. /pet?id[name]=cat&id[type]=manx
-      prefix = prefix + "[";
-      suffix = "]";
-      containerSuffix = "]";
-      containerPrefix = "[";
-    }
-
-    StringJoiner joiner = new StringJoiner("&");
-
-    // add `cause` to the URL query string
-    if (getCause() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%scause%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getCause()))));
-    }
-
-    // add `origin` to the URL query string
-    if (getOrigin() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sorigin%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getOrigin()))));
-    }
-
-    // add `application_name` to the URL query string
-    if (getApplicationName() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sapplication_name%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getApplicationName()))));
-    }
-
-    return joiner.toString();
   }
 }
 

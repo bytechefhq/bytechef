@@ -13,13 +13,10 @@
 
 package com.bytechef.cli.client.embeddedexecution.model;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
-import com.bytechef.cli.client.embeddedexecution.model.ToolInvocationModel;
+import com.bytechef.cli.client.embeddedexecution.model.ExternalInvocationModel;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -31,23 +28,22 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
-import com.bytechef.cli.client.embeddedexecution.ApiClient;
 /**
- * A page of a connected user&#39;s tool invocations.
+ * A page of a connected user&#39;s external invocations.
  */
 @JsonPropertyOrder({
-  ToolInvocationPageModel.JSON_PROPERTY_CONTENT,
-  ToolInvocationPageModel.JSON_PROPERTY_NUMBER,
-  ToolInvocationPageModel.JSON_PROPERTY_NUMBER_OF_ELEMENTS,
-  ToolInvocationPageModel.JSON_PROPERTY_SIZE,
-  ToolInvocationPageModel.JSON_PROPERTY_TOTAL_ELEMENTS,
-  ToolInvocationPageModel.JSON_PROPERTY_TOTAL_PAGES
+  ExternalInvocationPageModel.JSON_PROPERTY_CONTENT,
+  ExternalInvocationPageModel.JSON_PROPERTY_NUMBER,
+  ExternalInvocationPageModel.JSON_PROPERTY_NUMBER_OF_ELEMENTS,
+  ExternalInvocationPageModel.JSON_PROPERTY_SIZE,
+  ExternalInvocationPageModel.JSON_PROPERTY_TOTAL_ELEMENTS,
+  ExternalInvocationPageModel.JSON_PROPERTY_TOTAL_PAGES
 })
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
-public class ToolInvocationPageModel {
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
+public class ExternalInvocationPageModel {
   public static final String JSON_PROPERTY_CONTENT = "content";
   @jakarta.annotation.Nullable
-  private List<ToolInvocationModel> content = new ArrayList<>();
+  private List<ExternalInvocationModel> content = new ArrayList<>();
 
   public static final String JSON_PROPERTY_NUMBER = "number";
   @jakarta.annotation.Nullable
@@ -69,15 +65,15 @@ public class ToolInvocationPageModel {
   @jakarta.annotation.Nullable
   private Integer totalPages;
 
-  public ToolInvocationPageModel() { 
+  public ExternalInvocationPageModel() { 
   }
 
-  public ToolInvocationPageModel content(@jakarta.annotation.Nullable List<ToolInvocationModel> content) {
+  public ExternalInvocationPageModel content(@jakarta.annotation.Nullable List<ExternalInvocationModel> content) {
     this.content = content;
     return this;
   }
 
-  public ToolInvocationPageModel addContentItem(ToolInvocationModel contentItem) {
+  public ExternalInvocationPageModel addContentItem(ExternalInvocationModel contentItem) {
     if (this.content == null) {
       this.content = new ArrayList<>();
     }
@@ -86,25 +82,25 @@ public class ToolInvocationPageModel {
   }
 
   /**
-   * The tool invocations on this page.
+   * The external invocations on this page.
    * @return content
    */
   @jakarta.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_CONTENT, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public List<ToolInvocationModel> getContent() {
+  public List<ExternalInvocationModel> getContent() {
     return content;
   }
 
 
   @JsonProperty(value = JSON_PROPERTY_CONTENT, required = false)
   @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setContent(@jakarta.annotation.Nullable List<ToolInvocationModel> content) {
+  public void setContent(@jakarta.annotation.Nullable List<ExternalInvocationModel> content) {
     this.content = content;
   }
 
 
-  public ToolInvocationPageModel number(@jakarta.annotation.Nullable Integer number) {
+  public ExternalInvocationPageModel number(@jakarta.annotation.Nullable Integer number) {
     this.number = number;
     return this;
   }
@@ -128,7 +124,7 @@ public class ToolInvocationPageModel {
   }
 
 
-  public ToolInvocationPageModel numberOfElements(@jakarta.annotation.Nullable Integer numberOfElements) {
+  public ExternalInvocationPageModel numberOfElements(@jakarta.annotation.Nullable Integer numberOfElements) {
     this.numberOfElements = numberOfElements;
     return this;
   }
@@ -152,7 +148,7 @@ public class ToolInvocationPageModel {
   }
 
 
-  public ToolInvocationPageModel size(@jakarta.annotation.Nullable Integer size) {
+  public ExternalInvocationPageModel size(@jakarta.annotation.Nullable Integer size) {
     this.size = size;
     return this;
   }
@@ -176,7 +172,7 @@ public class ToolInvocationPageModel {
   }
 
 
-  public ToolInvocationPageModel totalElements(@jakarta.annotation.Nullable Integer totalElements) {
+  public ExternalInvocationPageModel totalElements(@jakarta.annotation.Nullable Integer totalElements) {
     this.totalElements = totalElements;
     return this;
   }
@@ -200,7 +196,7 @@ public class ToolInvocationPageModel {
   }
 
 
-  public ToolInvocationPageModel totalPages(@jakarta.annotation.Nullable Integer totalPages) {
+  public ExternalInvocationPageModel totalPages(@jakarta.annotation.Nullable Integer totalPages) {
     this.totalPages = totalPages;
     return this;
   }
@@ -225,7 +221,7 @@ public class ToolInvocationPageModel {
 
 
   /**
-   * Return true if this ToolInvocationPage object is equal to o.
+   * Return true if this ExternalInvocationPage object is equal to o.
    */
   @Override
   public boolean equals(Object o) {
@@ -235,13 +231,13 @@ public class ToolInvocationPageModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    ToolInvocationPageModel toolInvocationPage = (ToolInvocationPageModel) o;
-    return Objects.equals(this.content, toolInvocationPage.content) &&
-        Objects.equals(this.number, toolInvocationPage.number) &&
-        Objects.equals(this.numberOfElements, toolInvocationPage.numberOfElements) &&
-        Objects.equals(this.size, toolInvocationPage.size) &&
-        Objects.equals(this.totalElements, toolInvocationPage.totalElements) &&
-        Objects.equals(this.totalPages, toolInvocationPage.totalPages);
+    ExternalInvocationPageModel externalInvocationPage = (ExternalInvocationPageModel) o;
+    return Objects.equals(this.content, externalInvocationPage.content) &&
+        Objects.equals(this.number, externalInvocationPage.number) &&
+        Objects.equals(this.numberOfElements, externalInvocationPage.numberOfElements) &&
+        Objects.equals(this.size, externalInvocationPage.size) &&
+        Objects.equals(this.totalElements, externalInvocationPage.totalElements) &&
+        Objects.equals(this.totalPages, externalInvocationPage.totalPages);
   }
 
   @Override
@@ -252,7 +248,7 @@ public class ToolInvocationPageModel {
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class ToolInvocationPageModel {\n");
+    sb.append("class ExternalInvocationPageModel {\n");
     sb.append("    content: ").append(toIndentedString(content)).append("\n");
     sb.append("    number: ").append(toIndentedString(number)).append("\n");
     sb.append("    numberOfElements: ").append(toIndentedString(numberOfElements)).append("\n");
@@ -269,76 +265,6 @@ public class ToolInvocationPageModel {
    */
   private String toIndentedString(Object o) {
     return o == null ? "null" : o.toString().replace("\n", "\n    ");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @return URL query string
-   */
-  public String toUrlQueryString() {
-    return toUrlQueryString(null);
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    String suffix = "";
-    String containerSuffix = "";
-    String containerPrefix = "";
-    if (prefix == null) {
-      // style=form, explode=true, e.g. /pet?name=cat&type=manx
-      prefix = "";
-    } else {
-      // deepObject style e.g. /pet?id[name]=cat&id[type]=manx
-      prefix = prefix + "[";
-      suffix = "]";
-      containerSuffix = "]";
-      containerPrefix = "[";
-    }
-
-    StringJoiner joiner = new StringJoiner("&");
-
-    // add `content` to the URL query string
-    if (getContent() != null) {
-      for (int i = 0; i < getContent().size(); i++) {
-        if (getContent().get(i) != null) {
-          joiner.add(getContent().get(i).toUrlQueryString(String.format(java.util.Locale.ROOT, "%scontent%s%s", prefix, suffix,
-          "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix))));
-        }
-      }
-    }
-
-    // add `number` to the URL query string
-    if (getNumber() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%snumber%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getNumber()))));
-    }
-
-    // add `numberOfElements` to the URL query string
-    if (getNumberOfElements() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%snumberOfElements%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getNumberOfElements()))));
-    }
-
-    // add `size` to the URL query string
-    if (getSize() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%ssize%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getSize()))));
-    }
-
-    // add `totalElements` to the URL query string
-    if (getTotalElements() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%stotalElements%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getTotalElements()))));
-    }
-
-    // add `totalPages` to the URL query string
-    if (getTotalPages() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%stotalPages%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getTotalPages()))));
-    }
-
-    return joiner.toString();
   }
 }
 

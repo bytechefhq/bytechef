@@ -20,10 +20,10 @@ import com.bytechef.cli.client.embeddedexecution.Pair;
 
 import com.bytechef.cli.client.embeddedexecution.model.EnvironmentModel;
 import com.bytechef.cli.client.embeddedexecution.model.ExecuteAction400ResponseModel;
+import com.bytechef.cli.client.embeddedexecution.model.ExternalInvocationPageModel;
+import com.bytechef.cli.client.embeddedexecution.model.ExternalInvocationSourceModel;
+import com.bytechef.cli.client.embeddedexecution.model.ExternalInvocationStatusModel;
 import java.time.OffsetDateTime;
-import com.bytechef.cli.client.embeddedexecution.model.ToolInvocationOutcomeModel;
-import com.bytechef.cli.client.embeddedexecution.model.ToolInvocationPageModel;
-import com.bytechef.cli.client.embeddedexecution.model.ToolInvocationSurfaceModel;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,8 +50,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
-public class ToolInvocationApi {
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
+public class ExternalInvocationApi {
   /**
    * Utility class for extending HttpRequest.Builder functionality.
    */
@@ -80,11 +80,11 @@ public class ToolInvocationApi {
   private final Consumer<HttpResponse<InputStream>> memberVarResponseInterceptor;
   private final Consumer<HttpResponse<InputStream>> memberVarAsyncResponseInterceptor;
 
-  public ToolInvocationApi() {
+  public ExternalInvocationApi() {
     this(Configuration.getDefaultApiClient());
   }
 
-  public ToolInvocationApi(ApiClient apiClient) {
+  public ExternalInvocationApi(ApiClient apiClient) {
     memberVarHttpClient = apiClient.getHttpClient();
     memberVarObjectMapper = apiClient.getObjectMapper();
     memberVarBaseUri = apiClient.getBaseUri();
@@ -168,74 +168,74 @@ public class ToolInvocationApi {
   }
 
   /**
-   * Returns a page of the connected user&#39;s tool invocations
-   * Returns a page of the connected user&#39;s tool invocations: embedded MCP component and workflow tool calls, executeAction calls and executeTool calls. Tool inputs and outputs are not included.
+   * Returns a page of the connected user&#39;s external invocations
+   * Returns a page of the connected user&#39;s external invocations: embedded MCP component and workflow tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and outputs are not included.
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
-   * @param surface Return only invocations made through this surface. (optional)
-   * @param outcome Return only invocations with this outcome. (optional)
+   * @param source Return only invocations made through this source. (optional)
+   * @param status Return only invocations with this status. (optional)
    * @param startDate Return only invocations recorded at or after this instant. (optional)
    * @param endDate Return only invocations recorded at or before this instant. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
-   * @return ToolInvocationPageModel
+   * @return ExternalInvocationPageModel
    * @throws ApiException if fails to make API call
    */
-  public ToolInvocationPageModel getToolInvocationsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ToolInvocationSurfaceModel surface, @jakarta.annotation.Nullable ToolInvocationOutcomeModel outcome, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber) throws ApiException {
-    return getToolInvocationsPage(externalUserId, xEnvironment, surface, outcome, startDate, endDate, pageNumber, null);
+  public ExternalInvocationPageModel getExternalInvocationsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ExternalInvocationSourceModel source, @jakarta.annotation.Nullable ExternalInvocationStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber) throws ApiException {
+    return getExternalInvocationsPage(externalUserId, xEnvironment, source, status, startDate, endDate, pageNumber, null);
   }
 
   /**
-   * Returns a page of the connected user&#39;s tool invocations
-   * Returns a page of the connected user&#39;s tool invocations: embedded MCP component and workflow tool calls, executeAction calls and executeTool calls. Tool inputs and outputs are not included.
+   * Returns a page of the connected user&#39;s external invocations
+   * Returns a page of the connected user&#39;s external invocations: embedded MCP component and workflow tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and outputs are not included.
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
-   * @param surface Return only invocations made through this surface. (optional)
-   * @param outcome Return only invocations with this outcome. (optional)
+   * @param source Return only invocations made through this source. (optional)
+   * @param status Return only invocations with this status. (optional)
    * @param startDate Return only invocations recorded at or after this instant. (optional)
    * @param endDate Return only invocations recorded at or before this instant. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
    * @param headers Optional headers to include in the request
-   * @return ToolInvocationPageModel
+   * @return ExternalInvocationPageModel
    * @throws ApiException if fails to make API call
    */
-  public ToolInvocationPageModel getToolInvocationsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ToolInvocationSurfaceModel surface, @jakarta.annotation.Nullable ToolInvocationOutcomeModel outcome, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
-    ApiResponse<ToolInvocationPageModel> localVarResponse = getToolInvocationsPageWithHttpInfo(externalUserId, xEnvironment, surface, outcome, startDate, endDate, pageNumber, headers);
+  public ExternalInvocationPageModel getExternalInvocationsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ExternalInvocationSourceModel source, @jakarta.annotation.Nullable ExternalInvocationStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
+    ApiResponse<ExternalInvocationPageModel> localVarResponse = getExternalInvocationsPageWithHttpInfo(externalUserId, xEnvironment, source, status, startDate, endDate, pageNumber, headers);
     return localVarResponse.getData();
   }
 
   /**
-   * Returns a page of the connected user&#39;s tool invocations
-   * Returns a page of the connected user&#39;s tool invocations: embedded MCP component and workflow tool calls, executeAction calls and executeTool calls. Tool inputs and outputs are not included.
+   * Returns a page of the connected user&#39;s external invocations
+   * Returns a page of the connected user&#39;s external invocations: embedded MCP component and workflow tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and outputs are not included.
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
-   * @param surface Return only invocations made through this surface. (optional)
-   * @param outcome Return only invocations with this outcome. (optional)
+   * @param source Return only invocations made through this source. (optional)
+   * @param status Return only invocations with this status. (optional)
    * @param startDate Return only invocations recorded at or after this instant. (optional)
    * @param endDate Return only invocations recorded at or before this instant. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
-   * @return ApiResponse&lt;ToolInvocationPageModel&gt;
+   * @return ApiResponse&lt;ExternalInvocationPageModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ToolInvocationPageModel> getToolInvocationsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ToolInvocationSurfaceModel surface, @jakarta.annotation.Nullable ToolInvocationOutcomeModel outcome, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber) throws ApiException {
-    return getToolInvocationsPageWithHttpInfo(externalUserId, xEnvironment, surface, outcome, startDate, endDate, pageNumber, null);
+  public ApiResponse<ExternalInvocationPageModel> getExternalInvocationsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ExternalInvocationSourceModel source, @jakarta.annotation.Nullable ExternalInvocationStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber) throws ApiException {
+    return getExternalInvocationsPageWithHttpInfo(externalUserId, xEnvironment, source, status, startDate, endDate, pageNumber, null);
   }
 
   /**
-   * Returns a page of the connected user&#39;s tool invocations
-   * Returns a page of the connected user&#39;s tool invocations: embedded MCP component and workflow tool calls, executeAction calls and executeTool calls. Tool inputs and outputs are not included.
+   * Returns a page of the connected user&#39;s external invocations
+   * Returns a page of the connected user&#39;s external invocations: embedded MCP component and workflow tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and outputs are not included.
    * @param externalUserId The external user id. (required)
    * @param xEnvironment The environment. (optional)
-   * @param surface Return only invocations made through this surface. (optional)
-   * @param outcome Return only invocations with this outcome. (optional)
+   * @param source Return only invocations made through this source. (optional)
+   * @param status Return only invocations with this status. (optional)
    * @param startDate Return only invocations recorded at or after this instant. (optional)
    * @param endDate Return only invocations recorded at or before this instant. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
    * @param headers Optional headers to include in the request
-   * @return ApiResponse&lt;ToolInvocationPageModel&gt;
+   * @return ApiResponse&lt;ExternalInvocationPageModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<ToolInvocationPageModel> getToolInvocationsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ToolInvocationSurfaceModel surface, @jakarta.annotation.Nullable ToolInvocationOutcomeModel outcome, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = getToolInvocationsPageRequestBuilder(externalUserId, xEnvironment, surface, outcome, startDate, endDate, pageNumber, headers);
+  public ApiResponse<ExternalInvocationPageModel> getExternalInvocationsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ExternalInvocationSourceModel source, @jakarta.annotation.Nullable ExternalInvocationStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = getExternalInvocationsPageRequestBuilder(externalUserId, xEnvironment, source, status, startDate, endDate, pageNumber, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
           localVarRequestBuilder.build(),
@@ -246,11 +246,11 @@ public class ToolInvocationApi {
       InputStream localVarResponseBody = null;
       try {
         if (localVarResponse.statusCode()/ 100 != 2) {
-          throw getApiException("getToolInvocationsPage", localVarResponse);
+          throw getApiException("getExternalInvocationsPage", localVarResponse);
         }
         localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
         if (localVarResponseBody == null) {
-          return new ApiResponse<ToolInvocationPageModel>(
+          return new ApiResponse<ExternalInvocationPageModel>(
               localVarResponse.statusCode(),
               localVarResponse.headers().map(),
               null
@@ -260,10 +260,10 @@ public class ToolInvocationApi {
         
         
         String responseBody = new String(localVarResponseBody.readAllBytes());
-        ToolInvocationPageModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<ToolInvocationPageModel>() {});
+        ExternalInvocationPageModel responseValue = responseBody.isBlank()? null: memberVarObjectMapper.readValue(responseBody, new TypeReference<ExternalInvocationPageModel>() {});
         
 
-        return new ApiResponse<ToolInvocationPageModel>(
+        return new ApiResponse<ExternalInvocationPageModel>(
             localVarResponse.statusCode(),
             localVarResponse.headers().map(),
             responseValue
@@ -282,24 +282,24 @@ public class ToolInvocationApi {
     }
   }
 
-  private HttpRequest.Builder getToolInvocationsPageRequestBuilder(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ToolInvocationSurfaceModel surface, @jakarta.annotation.Nullable ToolInvocationOutcomeModel outcome, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
+  private HttpRequest.Builder getExternalInvocationsPageRequestBuilder(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable ExternalInvocationSourceModel source, @jakarta.annotation.Nullable ExternalInvocationStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
     // verify the required parameter 'externalUserId' is set
     if (externalUserId == null) {
-      throw new ApiException(400, "Missing the required parameter 'externalUserId' when calling getToolInvocationsPage");
+      throw new ApiException(400, "Missing the required parameter 'externalUserId' when calling getExternalInvocationsPage");
     }
 
     HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
 
-    String localVarPath = "/{externalUserId}/tool-invocations"
+    String localVarPath = "/{externalUserId}/external-invocations"
         .replace("{externalUserId}", ApiClient.urlEncode(externalUserId.toString()));
 
     List<Pair> localVarQueryParams = new ArrayList<>();
     StringJoiner localVarQueryStringJoiner = new StringJoiner("&");
     String localVarQueryParameterBaseName;
-    localVarQueryParameterBaseName = "surface";
-    localVarQueryParams.addAll(ApiClient.parameterToPairs("surface", surface));
-    localVarQueryParameterBaseName = "outcome";
-    localVarQueryParams.addAll(ApiClient.parameterToPairs("outcome", outcome));
+    localVarQueryParameterBaseName = "source";
+    localVarQueryParams.addAll(ApiClient.parameterToPairs("source", source));
+    localVarQueryParameterBaseName = "status";
+    localVarQueryParams.addAll(ApiClient.parameterToPairs("status", status));
     localVarQueryParameterBaseName = "startDate";
     localVarQueryParams.addAll(ApiClient.parameterToPairs("startDate", startDate));
     localVarQueryParameterBaseName = "endDate";

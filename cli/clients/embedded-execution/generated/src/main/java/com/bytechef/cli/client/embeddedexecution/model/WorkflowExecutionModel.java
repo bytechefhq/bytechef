@@ -13,9 +13,6 @@
 
 package com.bytechef.cli.client.embeddedexecution.model;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
@@ -38,7 +35,6 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
-import com.bytechef.cli.client.embeddedexecution.ApiClient;
 /**
  * The full detail of a workflow execution, including inputs, outputs, error and task executions.
  */
@@ -54,7 +50,7 @@ import com.bytechef.cli.client.embeddedexecution.ApiClient;
   WorkflowExecutionModel.JSON_PROPERTY_WORKFLOW,
   WorkflowExecutionModel.JSON_PROPERTY_TASK_EXECUTIONS
 })
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.26.0")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class WorkflowExecutionModel {
   public static final String JSON_PROPERTY_ID = "id";
   @jakarta.annotation.Nonnull
@@ -414,104 +410,6 @@ public class WorkflowExecutionModel {
    */
   private String toIndentedString(Object o) {
     return o == null ? "null" : o.toString().replace("\n", "\n    ");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @return URL query string
-   */
-  public String toUrlQueryString() {
-    return toUrlQueryString(null);
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    String suffix = "";
-    String containerSuffix = "";
-    String containerPrefix = "";
-    if (prefix == null) {
-      // style=form, explode=true, e.g. /pet?name=cat&type=manx
-      prefix = "";
-    } else {
-      // deepObject style e.g. /pet?id[name]=cat&id[type]=manx
-      prefix = prefix + "[";
-      suffix = "]";
-      containerSuffix = "]";
-      containerPrefix = "[";
-    }
-
-    StringJoiner joiner = new StringJoiner("&");
-
-    // add `id` to the URL query string
-    if (getId() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sid%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getId()))));
-    }
-
-    // add `status` to the URL query string
-    if (getStatus() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sstatus%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getStatus()))));
-    }
-
-    // add `startDate` to the URL query string
-    if (getStartDate() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sstartDate%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getStartDate()))));
-    }
-
-    // add `endDate` to the URL query string
-    if (getEndDate() != null) {
-      joiner.add(String.format(java.util.Locale.ROOT, "%sendDate%s=%s", prefix, suffix, ApiClient.urlEncode(ApiClient.valueToString(getEndDate()))));
-    }
-
-    // add `error` to the URL query string
-    if (getError() != null) {
-      joiner.add(getError().toUrlQueryString(prefix + "error" + suffix));
-    }
-
-    // add `inputs` to the URL query string
-    if (getInputs() != null) {
-      for (String _key : getInputs().keySet()) {
-        joiner.add(String.format(java.util.Locale.ROOT, "%sinputs%s%s=%s", prefix, suffix,
-            "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, _key, containerSuffix),
-            getInputs().get(_key), ApiClient.urlEncode(ApiClient.valueToString(getInputs().get(_key)))));
-      }
-    }
-
-    // add `outputs` to the URL query string
-    if (getOutputs() != null) {
-      for (String _key : getOutputs().keySet()) {
-        joiner.add(String.format(java.util.Locale.ROOT, "%soutputs%s%s=%s", prefix, suffix,
-            "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, _key, containerSuffix),
-            getOutputs().get(_key), ApiClient.urlEncode(ApiClient.valueToString(getOutputs().get(_key)))));
-      }
-    }
-
-    // add `integration` to the URL query string
-    if (getIntegration() != null) {
-      joiner.add(getIntegration().toUrlQueryString(prefix + "integration" + suffix));
-    }
-
-    // add `workflow` to the URL query string
-    if (getWorkflow() != null) {
-      joiner.add(getWorkflow().toUrlQueryString(prefix + "workflow" + suffix));
-    }
-
-    // add `taskExecutions` to the URL query string
-    if (getTaskExecutions() != null) {
-      for (int i = 0; i < getTaskExecutions().size(); i++) {
-        if (getTaskExecutions().get(i) != null) {
-          joiner.add(getTaskExecutions().get(i).toUrlQueryString(String.format(java.util.Locale.ROOT, "%staskExecutions%s%s", prefix, suffix,
-          "".equals(suffix) ? "" : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix))));
-        }
-      }
-    }
-
-    return joiner.toString();
   }
 }
 

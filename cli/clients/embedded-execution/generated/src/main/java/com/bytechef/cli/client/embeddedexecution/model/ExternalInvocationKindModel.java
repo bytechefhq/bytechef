@@ -13,9 +13,6 @@
 
 package com.bytechef.cli.client.embeddedexecution.model;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.StringJoiner;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
@@ -26,29 +23,17 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * The outcome of a tool invocation.
+ * What a external invocation ran.
  */
-public enum ToolInvocationOutcomeModel {
+public enum ExternalInvocationKindModel {
   
-  SUCCESS("SUCCESS"),
+  COMPONENT("COMPONENT"),
   
-  ERROR("ERROR"),
-  
-  CONNECTION_REQUIRED("CONNECTION_REQUIRED"),
-  
-  TIMEOUT("TIMEOUT"),
-  
-  APPROVAL_REQUIRED("APPROVAL_REQUIRED"),
-  
-  APPROVAL_DENIED("APPROVAL_DENIED"),
-  
-  RULE_BLOCKED("RULE_BLOCKED"),
-  
-  SUSPENDED("SUSPENDED");
+  WORKFLOW("WORKFLOW");
 
   private String value;
 
-  ToolInvocationOutcomeModel(String value) {
+  ExternalInvocationKindModel(String value) {
     this.value = value;
   }
 
@@ -63,27 +48,13 @@ public enum ToolInvocationOutcomeModel {
   }
 
   @JsonCreator
-  public static ToolInvocationOutcomeModel fromValue(String value) {
-    for (ToolInvocationOutcomeModel b : ToolInvocationOutcomeModel.values()) {
+  public static ExternalInvocationKindModel fromValue(String value) {
+    for (ExternalInvocationKindModel b : ExternalInvocationKindModel.values()) {
       if (b.value.equals(value)) {
         return b;
       }
     }
     throw new IllegalArgumentException("Unexpected value '" + value + "'");
-  }
-
-  /**
-   * Convert the instance into URL query string.
-   *
-   * @param prefix prefix of the query string
-   * @return URL query string
-   */
-  public String toUrlQueryString(String prefix) {
-    if (prefix == null) {
-      prefix = "";
-    }
-
-    return String.format(java.util.Locale.ROOT, "%s=%s", prefix, this.toString());
   }
 
 }
