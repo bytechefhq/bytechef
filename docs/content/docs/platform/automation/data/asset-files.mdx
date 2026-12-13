@@ -56,17 +56,17 @@ To turn off public links for the whole instance, set `bytechef.asset-file.sharin
 
 For programmatic integrations, the GraphQL query `assetFileSignedDownloadUrl` returns a **short-lived signed download URL** that expires after the platform's signed-URL TTL, without making the file public.
 
-## Copilot on this page
+## Files in the AI Hub
 
-A sparkle button in the page header opens the [AI Copilot](/platform/automation/build/ai-copilot) panel scoped to your files, in Ask or Build mode.
+The [AI Hub](/platform/automation/build/hub) and the [management MCP server](/platform/settings/mcp-server) can work with your files through the `asset_file_agent` delegate. It can:
 
-- **Ask mode** (read-only, the default) can list your files and read the text content of any file up to 1 MB.
-- **Build mode** can additionally write a new text file (a report, a spec, CSV, JSON, markdown, or code), replace the content of an existing text file, store a base64-encoded binary file, or copy a file into another environment of the same workspace - for example, promoting a file from Development to Production.
+- list your files and read the text content of any file up to 1 MB
+- write a new text file (a report, a spec, CSV, JSON, markdown, or code), or replace the content of an existing one
+- store a base64-encoded binary file
+- copy a file into another environment of the same workspace - for example, promoting a file from Development to Production
 
-Build mode can also fetch a file from a public URL and store it as an asset file. The server downloads the file, so the chat does not limit its size; the workspace's per-file size limit still applies. Restrictions:
+It can also fetch a file from a public URL and store it as an asset file. The server downloads the file, so the chat does not limit its size; the workspace's per-file size limit still applies. Restrictions:
 
 - The URL must be a public `http` or `https` address. Private, loopback, and other internal addresses are refused.
 - A URL that redirects is refused. The error names the redirect target so you can retry with the final URL.
 - Fetched text content must be UTF-8.
-
-The same file capabilities are also available in the [AI Hub](/platform/automation/build/hub) and on the [management MCP server](/platform/settings/mcp-server), through the `asset_file_agent` delegate.
