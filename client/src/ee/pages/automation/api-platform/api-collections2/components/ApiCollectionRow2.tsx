@@ -10,18 +10,11 @@ import {useEffect, useState} from 'react';
 interface ApiCollectionRow2Props {
     apiCollection: ApiCollection;
     arrived?: boolean;
-    arrivedEndpointId?: number;
     needsAttention: boolean;
     tags?: Tag[];
 }
 
-const ApiCollectionRow2 = ({
-    apiCollection,
-    arrived = false,
-    arrivedEndpointId,
-    needsAttention,
-    tags,
-}: ApiCollectionRow2Props) => {
+const ApiCollectionRow2 = ({apiCollection, arrived = false, needsAttention, tags}: ApiCollectionRow2Props) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const {apiCollectionTagIds, dialogs, handleEnabledChange, isEnablePending, menu, updateApiCollectionTagsMutation} =
@@ -77,12 +70,7 @@ const ApiCollectionRow2 = ({
             />
 
             {sheetOpen && (
-                <ApiCollectionSheet
-                    apiCollection={apiCollection}
-                    arrivedEndpointId={arrivedEndpointId}
-                    onOpenChange={setSheetOpen}
-                    open={sheetOpen}
-                />
+                <ApiCollectionSheet apiCollection={apiCollection} onOpenChange={setSheetOpen} open={sheetOpen} />
             )}
 
             {dialogs}

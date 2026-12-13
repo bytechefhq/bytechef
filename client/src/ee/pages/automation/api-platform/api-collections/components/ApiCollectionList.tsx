@@ -7,11 +7,10 @@ import ApiCollectionSheet from './ApiCollectionSheet';
 interface ApiCollectionListEntryProps {
     apiCollection: ApiCollection;
     arrived: boolean;
-    arrivedEndpointId?: number;
     tags?: Tag[];
 }
 
-const ApiCollectionListEntry = ({apiCollection, arrived, arrivedEndpointId, tags}: ApiCollectionListEntryProps) => {
+const ApiCollectionListEntry = ({apiCollection, arrived, tags}: ApiCollectionListEntryProps) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     useEffect(() => {
@@ -30,12 +29,7 @@ const ApiCollectionListEntry = ({apiCollection, arrived, arrivedEndpointId, tags
             />
 
             {sheetOpen && (
-                <ApiCollectionSheet
-                    apiCollection={apiCollection}
-                    arrivedEndpointId={arrivedEndpointId}
-                    onOpenChange={setSheetOpen}
-                    open={sheetOpen}
-                />
+                <ApiCollectionSheet apiCollection={apiCollection} onOpenChange={setSheetOpen} open={sheetOpen} />
             )}
         </>
     );
@@ -44,23 +38,16 @@ const ApiCollectionListEntry = ({apiCollection, arrived, arrivedEndpointId, tags
 interface ApiCollectionListProps {
     apiCollections: ApiCollection[];
     arrivedApiCollectionId?: string;
-    arrivedEndpointId?: number;
     tags?: Tag[];
 }
 
-const ApiCollectionList = ({
-    apiCollections,
-    arrivedApiCollectionId,
-    arrivedEndpointId,
-    tags,
-}: ApiCollectionListProps) => {
+const ApiCollectionList = ({apiCollections, arrivedApiCollectionId, tags}: ApiCollectionListProps) => {
     return (
         <>
             {apiCollections.map((apiCollection) => (
                 <ApiCollectionListEntry
                     apiCollection={apiCollection}
                     arrived={String(apiCollection.id) === arrivedApiCollectionId}
-                    arrivedEndpointId={arrivedEndpointId}
                     key={apiCollection.id}
                     tags={tags}
                 />

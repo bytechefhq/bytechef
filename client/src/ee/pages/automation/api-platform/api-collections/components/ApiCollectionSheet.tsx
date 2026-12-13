@@ -6,12 +6,11 @@ import ApiCollectionEndpointList from './ApiCollectionEndpointList';
 
 interface ApiCollectionSheetProps {
     apiCollection: ApiCollection;
-    arrivedEndpointId?: number;
     onOpenChange: (open: boolean) => void;
     open: boolean;
 }
 
-const ApiCollectionSheet = ({apiCollection, arrivedEndpointId, onOpenChange, open}: ApiCollectionSheetProps) => (
+const ApiCollectionSheet = ({apiCollection, onOpenChange, open}: ApiCollectionSheetProps) => (
     <ListItemDetailsSheet
         icon={<Link2Icon className="shrink-0" />}
         onOpenChange={onOpenChange}
@@ -21,7 +20,6 @@ const ApiCollectionSheet = ({apiCollection, arrivedEndpointId, onOpenChange, ope
         <ApiCollectionEndpointList
             apiCollectionEndpoints={apiCollection.endpoints}
             apiCollectionId={apiCollection.id!}
-            arrivedEndpointId={arrivedEndpointId}
             collectionVersion={apiCollection.collectionVersion!}
             contextPath={apiCollection.contextPath}
             projectDeploymentId={apiCollection.projectDeploymentId!}
