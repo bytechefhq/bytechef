@@ -18,9 +18,13 @@ package com.bytechef.cli.command.automation;
 
 import com.bytechef.cli.client.automation.ApiClient;
 import com.bytechef.cli.client.automation.ApiException;
+import com.bytechef.cli.client.automation.api.ConnectionApi;
+import com.bytechef.cli.client.automation.api.ProjectApi;
 import com.bytechef.cli.client.automation.api.ProjectCodeWorkflowApi;
+import com.bytechef.cli.client.automation.api.ProjectDeploymentApi;
 import com.bytechef.cli.client.automation.api.ProjectGitApi;
 import com.bytechef.cli.client.automation.api.ProjectWorkflowApi;
+import com.bytechef.cli.client.automation.api.WorkflowApi;
 import com.bytechef.cli.client.automation.api.WorkflowExecutionApi;
 import com.bytechef.cli.client.automationapiplatform.api.ApiCollectionApi;
 import com.bytechef.cli.client.automationapiplatform.api.ApiCollectionEndpointApi;
@@ -37,11 +41,12 @@ import com.bytechef.cli.core.config.Environment;
 import com.bytechef.cli.core.error.CliException;
 import com.bytechef.cli.core.http.AuthInterceptor;
 import com.bytechef.cli.core.http.CliVersion;
+import com.bytechef.cli.core.http.HttpFailures;
 import com.bytechef.cli.core.http.UpgradeRequired;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.Objects;
+import java.time.Duration;
 
 /**
  * Builds automation public API clients configured with the resolved host and auth headers, and maps client
@@ -58,6 +63,8 @@ final class AutomationClientFactory {
     private static final String NEUTRAL_FORBIDDEN_HINT =
         "Your role in DEVELOPMENT does not allow this; ask a workspace admin.";
 
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+
     private static final String AUTOMATION_API_PATH = "/api/automation/v1";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -69,8 +76,25 @@ final class AutomationClientFactory {
 
         apiClient.updateBaseUri(AuthInterceptor.baseUri(config, AUTOMATION_API_PATH));
         apiClient.setRequestInterceptor(new AuthInterceptor(config, CliVersion.current()));
+        apiClient.setConnectTimeout(CONNECT_TIMEOUT);
 
         return apiClient;
+    }
+
+    static ConnectionApi connectionApi(CliConfig config) {
+        return new ConnectionApi(apiClient(config));
+    }
+
+    static ProjectApi projectApi(CliConfig config) {
+        return new ProjectApi(apiClient(config));
+    }
+
+    static ProjectDeploymentApi projectDeploymentApi(CliConfig config) {
+        return new ProjectDeploymentApi(apiClient(config));
+    }
+
+    static WorkflowApi workflowApi(CliConfig config) {
+        return new WorkflowApi(apiClient(config));
     }
 
     static WorkflowExecutionApi workflowExecutionApi(CliConfig config) {
@@ -98,6 +122,7 @@ final class AutomationClientFactory {
 
         apiClient.updateBaseUri(AuthInterceptor.baseUri(config, AUTOMATION_API_PATH));
         apiClient.setRequestInterceptor(new AuthInterceptor(config, CliVersion.current()));
+        apiClient.setConnectTimeout(CONNECT_TIMEOUT);
 
         return apiClient;
     }
@@ -108,6 +133,15 @@ final class AutomationClientFactory {
 
     static AppDeploymentApi appDeploymentApi(CliConfig config) {
         return new AppDeploymentApi(appApiClient(config));
+    }
+
+    static AppDeploymentApi appDeploymentApi(CliConfig config, Duration timeout) {
+        com.bytechef.cli.client.automationapp.ApiClient apiClient = appApiClient(config);
+
+        apiClient.setConnectTimeout(timeout.compareTo(CONNECT_TIMEOUT) < 0 ? timeout : CONNECT_TIMEOUT);
+        apiClient.setReadTimeout(timeout);
+
+        return new AppDeploymentApi(apiClient);
     }
 
     static AppInstanceApi appInstanceApi(CliConfig config) {
@@ -135,6 +169,7 @@ final class AutomationClientFactory {
 
         apiClient.updateBaseUri(AuthInterceptor.baseUri(config, AUTOMATION_API_PATH));
         apiClient.setRequestInterceptor(new AuthInterceptor(config, CliVersion.current()));
+        apiClient.setConnectTimeout(CONNECT_TIMEOUT);
 
         return apiClient;
     }
@@ -153,6 +188,7 @@ final class AutomationClientFactory {
 
         apiClient.updateBaseUri(AuthInterceptor.baseUri(config, AUTOMATION_API_PATH));
         apiClient.setRequestInterceptor(new AuthInterceptor(config, CliVersion.current()));
+        apiClient.setConnectTimeout(CONNECT_TIMEOUT);
 
         return apiClient;
     }
@@ -166,11 +202,16 @@ final class AutomationClientFactory {
     }
 
     static CliException toCliException(ApiException exception) {
-        if (exception.getCode() == UpgradeRequired.STATUS) {
-            return UpgradeRequired.toCliException(exception.getResponseBody());
+        return HttpFailures.toCliException(
+            exception.getCode(), exception.getMessage(), exception.getResponseBody(), exception);
+    }
+
+    static CliException toCreateCliException(ApiException exception, String listCommand) {
+        if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
+            return HttpFailures.noUsableReply(listCommand);
         }
 
-        return toCliException(exception.getCode(), problemDetail(exception.getResponseBody()));
+        return toCliException(exception);
     }
 
     /**
@@ -190,7 +231,7 @@ final class AutomationClientFactory {
         com.bytechef.cli.client.automationapp.ApiException exception, String forbiddenHint) {
 
         return toCliException(
-            exception.getCode(), exception.getMessage(), exception.getResponseBody(),
+            exception.getCode(), exception.getMessage(), exception.getResponseBody(), exception,
             unauthorizedHint(Environment.DEVELOPMENT), forbiddenHint);
     }
 
@@ -204,7 +245,8 @@ final class AutomationClientFactory {
         String requiredPermission) {
 
         return toCliException(
-            exception.getCode(), exception.getMessage(), exception.getResponseBody(), unauthorizedHint(environment),
+            exception.getCode(), exception.getMessage(), exception.getResponseBody(), exception,
+            unauthorizedHint(environment),
             "Your role in " + environment.name() + " does not allow this; it needs the " + requiredPermission
                 + " permission. Ask a workspace admin.");
     }
@@ -215,21 +257,21 @@ final class AutomationClientFactory {
      */
     static CliException toCliException(com.bytechef.cli.client.automationapiplatform.ApiException exception) {
         return toCliException(
-            exception.getCode(), exception.getMessage(), exception.getResponseBody(),
+            exception.getCode(), exception.getMessage(), exception.getResponseBody(), exception,
             unauthorizedHint(Environment.DEVELOPMENT), NEUTRAL_FORBIDDEN_HINT);
     }
 
     static CliException toCliException(com.bytechef.cli.client.automationdatatable.ApiException exception) {
-        return toCliException(exception.getCode());
+        return HttpFailures.toCliException(
+            exception.getCode(), exception.getMessage(), exception.getResponseBody(), exception);
     }
 
     private static CliException toCliException(
-        int status, String exceptionMessage, String responseBody, String unauthorizedHint, String forbiddenHint) {
+        int status, String exceptionMessage, String responseBody, Throwable cause, String unauthorizedHint,
+        String forbiddenHint) {
 
         if (status == 0) {
-            return new CliException(
-                1, "Cannot reach ByteChef, or the host is not a ByteChef server: "
-                    + Objects.requireNonNullElse(exceptionMessage, "no response") + ".");
+            return HttpFailures.noReply(exceptionMessage, cause);
         }
 
         if (status == UpgradeRequired.STATUS) {
@@ -295,48 +337,6 @@ final class AutomationClientFactory {
         String environmentName = environment.name();
 
         return "Use an automation API key created in " + environmentName + " (bytechef configure --environment "
-            + environmentName + " --token <key>).";
-    }
-
-    static CliException toCliException(int status) {
-        return toCliException(status, "");
-    }
-
-    private static CliException toCliException(int status, String detail) {
-        if (status == 401 || status == 403) {
-            return new CliException(2, "Authentication failed (HTTP " + status + ")" + detail + ".");
-        }
-
-        if (status == 404) {
-            return new CliException(3, "Not found (HTTP 404)" + detail + ".");
-        }
-
-        return new CliException(1, "Request failed (HTTP " + status + ")" + detail + ".");
-    }
-
-    private static String problemDetail(String responseBody) {
-        if (responseBody == null || responseBody.isBlank()) {
-            return "";
-        }
-
-        JsonNode problemNode;
-
-        try {
-            problemNode = OBJECT_MAPPER.readTree(responseBody);
-        } catch (JsonProcessingException exception) {
-            return "";
-        }
-
-        JsonNode detailNode = problemNode.path("detail");
-
-        String detailText = detailNode.asText("");
-
-        String detail = detailText.strip();
-
-        while (detail.endsWith(".")) {
-            detail = detail.substring(0, detail.length() - 1);
-        }
-
-        return detail.isEmpty() ? "" : ": " + detail;
+            + environmentName + " --token-file <file>).";
     }
 }

@@ -20,12 +20,13 @@ import com.bytechef.cli.client.embeddedexecution.ApiClient;
 import com.bytechef.cli.client.embeddedexecution.ApiException;
 import com.bytechef.cli.client.embeddedexecution.api.ActionApi;
 import com.bytechef.cli.client.embeddedexecution.api.ToolApi;
+import com.bytechef.cli.client.embeddedexecution.api.TriggerSubscriptionApi;
 import com.bytechef.cli.client.embeddedexecution.api.WorkflowExecutionApi;
 import com.bytechef.cli.core.config.CliConfig;
 import com.bytechef.cli.core.error.CliException;
 import com.bytechef.cli.core.http.AuthInterceptor;
 import com.bytechef.cli.core.http.CliVersion;
-import com.bytechef.cli.core.http.UpgradeRequired;
+import com.bytechef.cli.core.http.HttpFailures;
 
 /**
  * Builds embedded-execution public API clients and maps their {@link ApiException}s to exit codes.
@@ -42,6 +43,7 @@ final class EmbeddedExecutionClientFactory {
 
         apiClient.updateBaseUri(AuthInterceptor.baseUri(config, EmbeddedSupport.EMBEDDED_API_PATH));
         apiClient.setRequestInterceptor(new AuthInterceptor(config, CliVersion.current()));
+        apiClient.setConnectTimeout(EmbeddedSupport.CONNECT_TIMEOUT);
 
         return apiClient;
     }
@@ -58,21 +60,12 @@ final class EmbeddedExecutionClientFactory {
         return new ActionApi(apiClient(config));
     }
 
+    static TriggerSubscriptionApi triggerSubscriptionApi(CliConfig config) {
+        return new TriggerSubscriptionApi(apiClient(config));
+    }
+
     static CliException toCliException(ApiException exception) {
-        int status = exception.getCode();
-
-        if (status == 401 || status == 403) {
-            return new CliException(2, "Authentication failed (HTTP " + status + ").");
-        }
-
-        if (status == 404) {
-            return new CliException(3, "Not found (HTTP 404).");
-        }
-
-        if (status == UpgradeRequired.STATUS) {
-            return UpgradeRequired.toCliException(exception.getResponseBody());
-        }
-
-        return new CliException(1, "Request failed (HTTP " + status + ").");
+        return HttpFailures.toCliException(
+            exception.getCode(), exception.getMessage(), exception.getResponseBody(), exception);
     }
 }

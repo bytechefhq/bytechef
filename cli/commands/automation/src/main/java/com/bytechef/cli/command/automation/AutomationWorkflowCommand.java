@@ -17,12 +17,17 @@
 package com.bytechef.cli.command.automation;
 
 import com.bytechef.cli.client.automation.ApiException;
+import com.bytechef.cli.client.automation.api.ProjectApi;
+import com.bytechef.cli.client.automation.api.ProjectDeploymentApi;
 import com.bytechef.cli.client.automation.api.ProjectWorkflowApi;
+import com.bytechef.cli.client.automation.api.WorkflowApi;
 import com.bytechef.cli.client.automation.model.ApplyProjectWorkflowDefinitionRequestModel;
 import com.bytechef.cli.client.automation.model.ApplyProjectWorkflowDefinitionResponseModel;
 import com.bytechef.cli.client.automation.model.CreateProjectRequestModel;
 import com.bytechef.cli.client.automation.model.CreateProjectResponseModel;
 import com.bytechef.cli.client.automation.model.CreateProjectWorkflowRequestModel;
+import com.bytechef.cli.client.automation.model.ProjectModel;
+import com.bytechef.cli.client.automation.model.ProjectWorkflowBasicModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowDefinitionModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowSummaryModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowVersionModel;
@@ -30,6 +35,10 @@ import com.bytechef.cli.client.automation.model.WorkflowKindModel;
 import com.bytechef.cli.core.config.CliConfig;
 import com.bytechef.cli.core.config.Environment;
 import com.bytechef.cli.core.error.CliException;
+import com.bytechef.cli.core.http.HttpFailures;
+import com.bytechef.cli.core.output.OutputRenderer;
+import com.fasterxml.jackson.core.JsonLocation;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
@@ -127,14 +136,31 @@ public class AutomationWorkflowCommand {
 
         List<String> decisions = new ArrayList<>();
         List<String> refusals = new ArrayList<>();
+        boolean onlyNotFoundRefusals = true;
 
         for (String fileName : fileNames) {
-            Outcome outcome = applyRun.applyFile(fileName);
+            Outcome outcome;
+
+            try {
+                outcome = applyRun.applyFile(fileName);
+            } catch (CliException cliException) {
+                err.println(visualProject.display(fileName) + ": " + cliException.getMessage());
+
+                outcome = switch (cliException.exitCode()) {
+                    case 2 -> Outcome.DECISION;
+                    case 3 -> Outcome.NOT_FOUND;
+                    default -> Outcome.REFUSED;
+                };
+            }
 
             if (outcome == Outcome.DECISION) {
                 decisions.add(fileName);
-            } else if (outcome == Outcome.REFUSED) {
+            } else if (outcome == Outcome.REFUSED || outcome == Outcome.NOT_FOUND) {
                 refusals.add(fileName);
+
+                if (outcome == Outcome.REFUSED) {
+                    onlyNotFoundRefusals = false;
+                }
             }
         }
 
@@ -143,7 +169,9 @@ public class AutomationWorkflowCommand {
         }
 
         if (!decisions.isEmpty() || !refusals.isEmpty()) {
-            throw new CliException(decisions.isEmpty() ? 1 : 2, notAppliedMessage(decisions, refusals));
+            int exitCode = onlyNotFoundRefusals ? 3 : 1;
+
+            throw new CliException(decisions.isEmpty() ? exitCode : 2, notAppliedMessage(decisions, refusals));
         }
     }
 
@@ -229,7 +257,9 @@ public class AutomationWorkflowCommand {
         boolean unchanged = false;
 
         if (Files.exists(workflowFile)) {
-            unchanged = serverDefinition.equals(readJsonOrNull(workflowFile));
+            Optional<JsonNode> localDefinition = readLocalDefinition(workflowFile, display, overwrite);
+
+            unchanged = localDefinition.isPresent() && serverDefinition.equals(localDefinition.get());
 
             if (!unchanged && !overwrite) {
                 throw new CliException(
@@ -259,6 +289,82 @@ public class AutomationWorkflowCommand {
                     + "); recorded the version in " + visualProject.appliedFile() + ".");
         } else {
             out.println("Exported workflow " + workflowUuid + " (version " + version + ") to " + display + ".");
+        }
+    }
+
+    @Command(
+        name = "automation workflow list", description = "List the workflows of a project's draft version.")
+    public void projectWorkflowList(
+        @Option(longName = "project-id", required = true) Long projectId,
+        @Option(longName = "output", defaultValue = "json") String output,
+        @Option(longName = "profile") String profile,
+        @Option(longName = "host") String host,
+        @Option(longName = "token") String token,
+        @Option(longName = "environment") String environment) {
+
+        CliConfig config = AppCommandSupport.resolve(
+            configPath, environmentVariables, profile, host, token, environment, null);
+        ProjectApi projectApi = AutomationClientFactory.projectApi(config);
+        ProjectModel projectModel;
+
+        try {
+            projectModel = AppCommandSupport.required(projectApi.getProject(projectId), "project " + projectId);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
+
+        List<ProjectWorkflowBasicModel> workflows = projectModel.getWorkflows();
+
+        new OutputRenderer(out).render(workflows == null ? List.of() : workflows, output);
+    }
+
+    @Command(
+        name = "automation workflow delete",
+        description = "Delete a workflow from the draft version of its project. Published versions keep it.")
+    public void projectWorkflowDelete(
+        @Option(longName = "id", required = true) String id,
+        @Option(longName = "profile") String profile,
+        @Option(longName = "host") String host,
+        @Option(longName = "token") String token,
+        @Option(longName = "environment") String environment) {
+
+        CliConfig config = AppCommandSupport.resolve(
+            configPath, environmentVariables, profile, host, token, environment, null);
+        WorkflowApi workflowApi = AutomationClientFactory.workflowApi(config);
+
+        try {
+            workflowApi.deleteWorkflow(id);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
+
+        out.println("Workflow " + id + " deleted.");
+    }
+
+    @Command(
+        name = "automation workflow run",
+        description = "Run an enabled workflow of an enabled project deployment and print the execution id.")
+    public void projectWorkflowRun(
+        @Option(longName = "project-deployment-id", required = true) Long projectDeploymentId,
+        @Option(
+            longName = "workflow-id", required = true,
+            description = "The workflowId shown by 'bytechef automation project-deployment get'.") String workflowId,
+        @Option(longName = "profile") String profile,
+        @Option(longName = "host") String host,
+        @Option(longName = "token") String token,
+        @Option(longName = "environment") String environment) {
+
+        CliConfig config = AppCommandSupport.resolve(
+            configPath, environmentVariables, profile, host, token, environment, null);
+        ProjectDeploymentApi projectDeploymentApi = AutomationClientFactory.projectDeploymentApi(config);
+
+        try {
+            new OutputRenderer(out).renderJson(
+                AppCommandSupport.required(
+                    projectDeploymentApi.createWorkflowExecution(projectDeploymentId, workflowId),
+                    "the started workflow execution"));
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
         }
     }
 
@@ -417,12 +523,50 @@ public class AutomationWorkflowCommand {
         }
     }
 
-    private static JsonNode readJsonOrNull(Path file) {
+    private static Optional<JsonNode> readLocalDefinition(Path file, String display, boolean overwrite) {
+        String content;
+
         try {
-            return WorkflowFiles.parseJson(Files.readString(file, StandardCharsets.UTF_8));
+            content = Files.readString(file, StandardCharsets.UTF_8);
         } catch (IOException exception) {
-            return null;
+            if (overwrite) {
+                return Optional.empty();
+            }
+
+            Class<? extends IOException> exceptionType = exception.getClass();
+
+            throw new CliException(
+                1, "Could not read " + display + " (" + exceptionType.getSimpleName() + "), so export cannot tell "
+                    + "whether it differs from ByteChef. Nothing was written. Fix the file's permissions, or rerun "
+                    + "export with --overwrite to replace it.");
         }
+
+        try {
+            return Optional.of(WorkflowFiles.parseJson(content));
+        } catch (IOException exception) {
+            if (overwrite) {
+                return Optional.empty();
+            }
+
+            throw new CliException(
+                1, display + " is not valid JSON" + jsonLocation(exception) + ", so export cannot tell whether it "
+                    + "differs from ByteChef. Nothing was written. Fix the file, or rerun export with --overwrite to "
+                    + "replace it with the ByteChef version.");
+        }
+    }
+
+    private static String jsonLocation(IOException exception) {
+        if (!(exception.getCause() instanceof JsonProcessingException jsonProcessingException)) {
+            return "";
+        }
+
+        JsonLocation location = jsonProcessingException.getLocation();
+
+        if (location == null) {
+            return "";
+        }
+
+        return " at line " + location.getLineNr() + ", column " + location.getColumnNr();
     }
 
     private static String label(JsonNode definition, String fileName) {
@@ -449,6 +593,19 @@ public class AutomationWorkflowCommand {
         }
 
         return "Not applied (" + String.join("; ", parts) + "). See the lines above.";
+    }
+
+    static CliException toConflictCliException(ApiException exception, String request) {
+        if (exception.getCode() != 409) {
+            return AutomationClientFactory.toCliException(exception);
+        }
+
+        JsonNode problem = problemOf(exception);
+        String reason = problemReason(problem);
+
+        return new CliException(
+            2, "ByteChef refused " + request + " (" + (reason.isEmpty() ? "HTTP 409" : reason) + "): "
+                + problemDetail(problem, "conflict") + ". Nothing was saved. Ask before going on.");
     }
 
     private static String problemReason(JsonNode problem) {
@@ -493,7 +650,7 @@ public class AutomationWorkflowCommand {
 
     private enum Outcome {
 
-        APPLIED, REFUSED, DECISION
+        APPLIED, REFUSED, NOT_FOUND, DECISION
     }
 
     record VisualProject(
@@ -558,7 +715,11 @@ public class AutomationWorkflowCommand {
                 projectId = AppCommandSupport.required(
                     createProjectResponseModel.getProjectId(), "the id of the created project");
             } catch (ApiException exception) {
-                throw AutomationClientFactory.toCliException(exception);
+                if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
+                    throw HttpFailures.noUsableReply("bytechef automation project list --workspace-id " + workspaceId);
+                }
+
+                throw toConflictCliException(exception, "creating project '" + projectName + "'");
             }
 
             projectFile = projectFile.withTarget(
@@ -866,7 +1027,12 @@ public class AutomationWorkflowCommand {
                     projectWorkflowApi.createProjectWorkflow(projectFile.projectId(), createRequestModel, null),
                     "the created workflow");
             } catch (ApiException exception) {
-                throw AutomationClientFactory.toCliException(exception);
+                if (exception.getCode() == 0 && !HttpFailures.isUnreachable(exception)) {
+                    throw HttpFailures.noUsableReply(
+                        "bytechef automation workflow list --project-id " + projectFile.projectId());
+                }
+
+                throw toConflictCliException(exception, "creating workflow '" + label + "'");
             }
 
             String workflowUuid = AppCommandSupport.required(

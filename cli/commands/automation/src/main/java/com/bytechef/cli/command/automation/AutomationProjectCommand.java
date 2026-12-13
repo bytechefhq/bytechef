@@ -17,7 +17,9 @@
 package com.bytechef.cli.command.automation;
 
 import com.bytechef.cli.client.automation.ApiException;
+import com.bytechef.cli.client.automation.api.ProjectApi;
 import com.bytechef.cli.client.automation.api.ProjectWorkflowApi;
+import com.bytechef.cli.client.automation.model.ProjectBasicModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowSummaryModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowVersionModel;
 import com.bytechef.cli.client.automation.model.PublishProjectRequestModel;
@@ -27,6 +29,7 @@ import com.bytechef.cli.core.config.Environment;
 import com.bytechef.cli.core.config.Overrides;
 import com.bytechef.cli.core.config.ProfileResolver;
 import com.bytechef.cli.core.error.CliException;
+import com.bytechef.cli.core.output.OutputRenderer;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.io.PrintStream;
@@ -39,8 +42,8 @@ import org.springframework.shell.core.command.annotation.Command;
 import org.springframework.shell.core.command.annotation.Option;
 
 /**
- * Commands for deploying a code-based project, pulling a project from git and publishing the project of a visual
- * workflow directory via the public API.
+ * Commands for reading and deleting projects, deploying a code-based project, pulling a project from git and publishing
+ * the project of a visual workflow directory via the public API.
  *
  * @author Ivica Cardic
  */
@@ -60,6 +63,11 @@ public class AutomationProjectCommand {
     public void deploy(
         @Option(longName = "workspace-id") Long workspaceId,
         @Option(longName = "project-file", required = true) String projectFile,
+        @Option(
+            longName = "enable",
+            description = "Make the published project live in the environment: create and enable its deployment, or "
+                + "move the existing one to the published version and enable it.",
+            defaultValue = "false") boolean enable,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
         @Option(longName = "token") String token,
@@ -75,7 +83,7 @@ public class AutomationProjectCommand {
 
         try {
             AutomationClientFactory.projectCodeWorkflowApi(config)
-                .deployProject(config.workspaceId(), file);
+                .deployProject(config.workspaceId(), file, null, enable);
         } catch (ApiException e) {
             throw AutomationClientFactory.toCliException(e);
         }
@@ -195,6 +203,75 @@ public class AutomationProjectCommand {
         AutomationWorkflowCommand.writeApplied(visualProject, applied, err);
     }
 
+    @Command(name = "automation project list", description = "List the projects of the workspace.")
+    public void workspaceProjectList(
+        @Option(longName = "workspace-id") Long workspaceId,
+        @Option(longName = "output", defaultValue = "json") String output,
+        @Option(longName = "profile") String profile,
+        @Option(longName = "host") String host,
+        @Option(longName = "token") String token,
+        @Option(longName = "environment") String environment) {
+
+        CliConfig config = AppCommandSupport.resolve(
+            configPath, environmentVariables, profile, host, token, environment, workspaceId);
+        long resolvedWorkspaceId = AppCommandSupport.requireWorkspaceId(config);
+        ProjectApi projectApi = AutomationClientFactory.projectApi(config);
+        List<ProjectBasicModel> projects;
+
+        try {
+            projects = projectApi.getProjects(resolvedWorkspaceId);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
+
+        new OutputRenderer(out).render(projects, output);
+    }
+
+    @Command(
+        name = "automation project get",
+        description = "Get a project by id, with its versions and the workflows of its draft version.")
+    public void workspaceProjectGet(
+        @Option(longName = "id", required = true) Long id,
+        @Option(longName = "profile") String profile,
+        @Option(longName = "host") String host,
+        @Option(longName = "token") String token,
+        @Option(longName = "environment") String environment) {
+
+        CliConfig config = AppCommandSupport.resolve(
+            configPath, environmentVariables, profile, host, token, environment, null);
+        ProjectApi projectApi = AutomationClientFactory.projectApi(config);
+
+        try {
+            new OutputRenderer(out).renderJson(projectApi.getProject(id));
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
+    }
+
+    @Command(
+        name = "automation project delete",
+        description = "Delete a project and its deployments in the environment of the API key. Refused while the "
+            + "project is deployed to another environment.")
+    public void workspaceProjectDelete(
+        @Option(longName = "id", required = true) Long id,
+        @Option(longName = "profile") String profile,
+        @Option(longName = "host") String host,
+        @Option(longName = "token") String token,
+        @Option(longName = "environment") String environment) {
+
+        CliConfig config = AppCommandSupport.resolve(
+            configPath, environmentVariables, profile, host, token, environment, null);
+        ProjectApi projectApi = AutomationClientFactory.projectApi(config);
+
+        try {
+            projectApi.deleteProject(id);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
+
+        out.println("Project " + id + " deleted.");
+    }
+
     void setWorkingDirectory(Path workingDirectory) {
         this.workingDirectory = workingDirectory;
     }
@@ -287,6 +364,6 @@ public class AutomationProjectCommand {
     private CliConfig resolve(String profile, String host, String token, String environment, Long workspaceId) {
         return new ProfileResolver(configPath, environmentVariables).resolve(
             new Overrides(
-                host, token, environment == null ? null : Environment.valueOf(environment), workspaceId, profile));
+                host, token, Environment.parse(environment, "--environment"), workspaceId, profile));
     }
 }
