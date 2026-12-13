@@ -16,7 +16,7 @@ import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
     LIST_ROW_HOVER_CLASS_NAME,
-    LIST_ROW_NAME_LINK_CLASS_NAME,
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick, {
@@ -80,7 +80,7 @@ const AssetFileRow2 = ({file, onDelete, onRename, remainingTags}: AssetFileRow2P
             >
                 <div className={ASSET_FILE_ROW_AREA_CLASS_NAMES.name}>
                     <button
-                        className={LIST_ROW_NAME_LINK_CLASS_NAME}
+                        className={LIST_ROW_NAME_BUTTON_CLASS_NAME}
                         onClick={handleOpenClick}
                         title={file.description ?? undefined}
                         type="button"

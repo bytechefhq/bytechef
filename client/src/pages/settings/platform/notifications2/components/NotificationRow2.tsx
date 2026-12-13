@@ -12,7 +12,7 @@ import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
     LIST_ROW_HOVER_CLASS_NAME,
-    LIST_ROW_NAME_LINK_CLASS_NAME,
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick, {
@@ -70,7 +70,7 @@ const NotificationRow2 = ({notification, onDeleteClick, onEditClick}: Notificati
             >
                 <div className={twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.name, 'flex flex-col items-start')}>
                     <button
-                        className={LIST_ROW_NAME_LINK_CLASS_NAME}
+                        className={LIST_ROW_NAME_BUTTON_CLASS_NAME}
                         onClick={() => onEditClick(notification)}
                         type="button"
                     >

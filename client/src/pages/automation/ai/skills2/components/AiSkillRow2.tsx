@@ -15,7 +15,7 @@ import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
     LIST_ROW_HOVER_CLASS_NAME,
-    LIST_ROW_NAME_LINK_CLASS_NAME,
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick, {
@@ -68,7 +68,7 @@ const AiSkillRow2 = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillRow2Prop
                 role="presentation"
             >
                 <div className={AI_SKILL_ROW_AREA_CLASS_NAMES.name}>
-                    <button className={LIST_ROW_NAME_LINK_CLASS_NAME} onClick={handleClick} type="button">
+                    <button className={LIST_ROW_NAME_BUTTON_CLASS_NAME} onClick={handleClick} type="button">
                         {skill.name}
                     </button>
 

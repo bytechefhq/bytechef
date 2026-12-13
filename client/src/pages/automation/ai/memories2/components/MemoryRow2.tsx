@@ -13,7 +13,7 @@ import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
     LIST_ROW_HOVER_CLASS_NAME,
-    LIST_ROW_NAME_LINK_CLASS_NAME,
+    LIST_ROW_NAME_BUTTON_CLASS_NAME,
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick, {
@@ -65,7 +65,7 @@ const MemoryRow2 = <MemoryType extends AiAutoMemoryI>({
                 role="presentation"
             >
                 <div className={twMerge(MEMORY_ROW_AREA_CLASS_NAMES.name, 'flex flex-col items-start')}>
-                    <button className={LIST_ROW_NAME_LINK_CLASS_NAME} onClick={() => onView(memory)} type="button">
+                    <button className={LIST_ROW_NAME_BUTTON_CLASS_NAME} onClick={() => onView(memory)} type="button">
                         {memory.title}
                     </button>
 
