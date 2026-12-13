@@ -19,6 +19,7 @@ const ListHeaderSkeleton = () => (
                 aria-busy="true"
                 aria-label="Loading"
                 className="flex items-center gap-2"
+                data-list-loading
                 data-testid="list-header-skeleton"
                 role="status"
             >

@@ -168,7 +168,13 @@ const LayoutContainer = ({
 
     return (
         <LeftSidebarToggleContext.Provider value={leftSidebarToggle}>
-            <div className={twMerge('size-full overflow-auto', className)}>
+            <div
+                className={twMerge(
+                    'size-full overflow-auto has-[[data-list-loading]]:animate-reveal-after-delay',
+                    className
+                )}
+                data-testid="layout-container"
+            >
                 {leftAsideMounted && !leftSidebarHidden && (
                     <aside
                         className={twMerge(
