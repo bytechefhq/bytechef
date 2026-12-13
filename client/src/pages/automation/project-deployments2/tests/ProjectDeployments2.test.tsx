@@ -120,10 +120,10 @@ const failingDeployment = deployment({
 
 const healthyDeployment = deployment({id: 2, name: 'Reports'});
 
-const PageUnderTest = () => (
+const PageUnderTest = ({initialEntry = '/automation/project-deployments2'}: {initialEntry?: string}) => (
     <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
         <TooltipProvider>
-            <MemoryRouter initialEntries={['/automation/project-deployments2']}>
+            <MemoryRouter initialEntries={[initialEntry]}>
                 <ProjectDeployments2 />
             </MemoryRouter>
         </TooltipProvider>
@@ -144,6 +144,19 @@ beforeEach(() => {
 });
 
 describe('ProjectDeployments2', () => {
+    it('opens and marks the deployment picked in the Command Bar', () => {
+        const {container} = render(
+            <PageUnderTest initialEntry="/automation/project-deployments2?projectDeploymentId=2" />
+        );
+
+        const arrivedRow = container.querySelector('[data-project-deployment-id="2"]')!;
+        const otherRow = container.querySelector('[data-project-deployment-id="1"]')!;
+
+        expect(arrivedRow).toHaveAttribute('data-list-arrival', 'true');
+        expect(arrivedRow.querySelector('[data-state="open"]')).not.toBeNull();
+        expect(otherRow).not.toHaveAttribute('data-list-arrival');
+    });
+
     it('shows a header placeholder while the list loads', () => {
         hoisted.projectsIsLoading = true;
 

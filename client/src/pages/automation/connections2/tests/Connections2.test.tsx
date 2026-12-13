@@ -86,8 +86,10 @@ vi.mock('@/shared/components/connection/ConnectionsLeftSidebarNav', () => ({
 }));
 
 vi.mock('@/pages/automation/connections2/components/ConnectionRow', () => ({
-    default: ({connection}: {connection: {id: number; name: string}}) => (
-        <li data-connection-id={connection.id}>{connection.name}</li>
+    default: ({arrived, connection}: {arrived?: boolean; connection: {id: number; name: string}}) => (
+        <li data-arrived={String(!!arrived)} data-connection-id={connection.id}>
+            {connection.name}
+        </li>
     ),
 }));
 
@@ -139,6 +141,13 @@ describe('Connections2', () => {
 
         expect(screen.getByRole('dialog', {name: 'New connection'})).toBeInTheDocument();
         expect(useCommandIntentStore.getState().intent).toBeUndefined();
+    });
+
+    it('marks the connection picked in the Command Bar', () => {
+        renderPage('/automation/connections2?connectionId=2');
+
+        expect(screen.getByText('Beta Gmail')).toHaveAttribute('data-arrived', 'true');
+        expect(screen.getByText('Alpha Slack')).toHaveAttribute('data-arrived', 'false');
     });
 
     it('keeps the new connection dialog closed without the create connection command', () => {
