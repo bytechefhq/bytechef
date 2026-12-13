@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AiSkillComposer from '@/pages/automation/ai/skills/components/AiSkillComposer';
 import AiSkillsCreateDropdown from '@/pages/automation/ai/skills/components/AiSkillsCreateDropdown';
 import AiSkillsEmptyState from '@/pages/automation/ai/skills/components/AiSkillsEmptyState';
@@ -6,6 +7,7 @@ import useAiSkills from '@/pages/automation/ai/skills/hooks/useAiSkills';
 import useAiSkillsList from '@/pages/automation/ai/skills/hooks/useAiSkillsList';
 import useAiSkillsPanel from '@/pages/automation/ai/skills/hooks/useAiSkillsPanel';
 import useAiSkillsTagFilterGroups from '@/pages/automation/ai/skills/hooks/useAiSkillsTagFilterGroups';
+import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import FilterBadges from '@/shared/components/filters/FilterBadges';
 import FilterMenu, {hasActiveFilters} from '@/shared/components/filters/FilterMenu';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
@@ -21,7 +23,7 @@ import {
     toRedesignedSettingsPath,
 } from '@/shared/navigation/settingsPaths';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {AlertTriangleIcon, ArrowLeftIcon} from 'lucide-react';
+import {AlertTriangleIcon, ArrowLeftIcon, MessageSquareXIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import {Navigate, useMatch, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
@@ -39,6 +41,15 @@ import {
 } from './components/aiSkillRowGrid';
 
 const AI_SKILL_COMPOSER2_SETTINGS_PATH = toRedesignedSettingsPath(AI_SKILL_COMPOSER_SETTINGS_PATH);
+
+const COMPOSER_MAX_WIDTH_CLASS_NAME = 'max-w-5xl';
+
+const handleCleanComposerMessages = () => {
+    const {generateConversationId, resetMessages} = useCopilotStore.getState();
+
+    resetMessages();
+    generateConversationId();
+};
 
 const AiSkills2 = () => {
     const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
@@ -96,8 +107,24 @@ const AiSkills2 = () => {
                 header={
                     <Header
                         centerTitle
+                        className={COMPOSER_MAX_WIDTH_CLASS_NAME}
                         description="Describe a skill and refine it with Copilot."
                         position="main"
+                        right={
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        aria-label="Clean messages"
+                                        icon={<MessageSquareXIcon />}
+                                        onClick={handleCleanComposerMessages}
+                                        size="icon"
+                                        variant="ghost"
+                                    />
+                                </TooltipTrigger>
+
+                                <TooltipContent>Clean messages</TooltipContent>
+                            </Tooltip>
+                        }
                         title={
                             <div className="flex items-center gap-2">
                                 <Button
@@ -115,8 +142,14 @@ const AiSkills2 = () => {
                 }
                 leftSidebarOpen={false}
             >
-                <div className={twMerge(LIST_BODY_CLASS_NAME, 'min-h-0 flex-1 self-stretch')}>
-                    <AiSkillComposer panelClassName="max-w-none" />
+                <div
+                    className={twMerge(
+                        LIST_BODY_CLASS_NAME,
+                        COMPOSER_MAX_WIDTH_CLASS_NAME,
+                        'min-h-0 flex-1 self-stretch pb-4'
+                    )}
+                >
+                    <AiSkillComposer hidePanelHeader panelClassName="max-w-none" />
                 </div>
             </LayoutContainer>
         );

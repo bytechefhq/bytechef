@@ -196,4 +196,11 @@ describe('CopilotPanelContent header', () => {
         expect(header()).toHaveClass('px-4', 'py-2.5');
         expect(header()).not.toHaveClass('p-4');
     });
+
+    it('leaves out the title, clean and close controls when the page asks for no header', () => {
+        render(<CopilotPanelContent hideHeader onClose={vi.fn()} />, {wrapper});
+
+        expect(screen.queryByRole('heading', {name: 'AI Copilot'})).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Close Copilot panel')).not.toBeInTheDocument();
+    });
 });

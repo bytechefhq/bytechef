@@ -34,10 +34,11 @@ const LoadingState = () => (
 );
 
 interface AiSkillComposerProps {
+    hidePanelHeader?: boolean;
     panelClassName?: string;
 }
 
-const AiSkillComposer = ({panelClassName}: AiSkillComposerProps = {}) => {
+const AiSkillComposer = ({hidePanelHeader, panelClassName}: AiSkillComposerProps = {}) => {
     const {conversationReady, handleClose} = useAiSkillComposer();
 
     return (
@@ -49,6 +50,7 @@ const AiSkillComposer = ({panelClassName}: AiSkillComposerProps = {}) => {
                             'h-full w-full max-w-4xl overflow-hidden rounded-md border border-stroke-neutral-secondary',
                             panelClassName
                         )}
+                        hideHeader={hidePanelHeader}
                         onClose={handleClose}
                         source={Source.SKILLS}
                         suggestions={SKILL_COMPOSER_SUGGESTIONS}
