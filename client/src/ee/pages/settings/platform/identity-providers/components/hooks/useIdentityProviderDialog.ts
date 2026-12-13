@@ -74,6 +74,7 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
     const [isEnabled, setIsEnabled] = useState(true);
     const [isMfaRequired, setIsMfaRequired] = useState(false);
     const [mfaMethod, setMfaMethod] = useState('TOTP');
+    const [formIdentityProvider, setFormIdentityProvider] = useState<IdentityProviderType | null>(null);
 
     const queryClient = useQueryClient();
 
@@ -133,6 +134,16 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
         setMfaMethod(provider.mfaMethod || 'TOTP');
     };
 
+    if (identityProvider !== formIdentityProvider) {
+        setFormIdentityProvider(identityProvider);
+
+        if (identityProvider) {
+            populateForm(identityProvider);
+        } else {
+            resetFormState();
+        }
+    }
+
     const handleClose = () => {
         resetFormState();
         reset();
@@ -145,7 +156,6 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
     };
 
     const handleOpenEdit = (provider: IdentityProviderType) => {
-        populateForm(provider);
         setIdentityProvider(provider);
         setOpen(true);
     };
