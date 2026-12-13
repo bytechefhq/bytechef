@@ -525,6 +525,21 @@ class AiProviderFacadeIntTest {
     }
 
     @Test
+    void testGetAiChatProviderCatalogNamesTheMatchedComponent() {
+        ComponentDefinition gemini = mock(ComponentDefinition.class);
+
+        when(gemini.getName()).thenReturn("gemini");
+        when(gemini.getIcon()).thenReturn("<svg>gemini</svg>");
+        when(gemini.getActions()).thenReturn(List.of());
+
+        when(componentDefinitionService.getComponentDefinitions()).thenReturn(List.of(gemini));
+
+        AiProviderCatalogItemDTO vertexGemini = getCatalogItem(Provider.VERTEX_GEMINI);
+
+        assertThat(vertexGemini.componentName()).isEqualTo("gemini");
+    }
+
+    @Test
     void testGetAiProviderCatalogKeepsAProviderDisabledInSettingsDisabled() {
         applicationProperties.getAi()
             .getProvider()

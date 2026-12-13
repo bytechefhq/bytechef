@@ -145,7 +145,8 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
                         modelCatalogProvider.getIfAvailable(), provider, readChatModels(fullComponentDefinition));
 
                 return new AiProviderCatalogItemDTO(
-                    provider.getKey(), provider.getLabel(), componentDefinition.getIcon(),
+                    provider.getKey(), componentDefinition.getName(), provider.getLabel(),
+                    componentDefinition.getIcon(),
                     enabled && fullComponentDefinition != null, models.isEmpty(), models);
             })
             .filter(Objects::nonNull)
