@@ -11,7 +11,12 @@ bytechef configure --host https://app.bytechef.io --token-file - \
 ```
 
 `--token-file` reads the API token from a file, or from standard input when it is `-`, so the token stays out of the
-shell history and the process list. `--token <public-api-token>` also works. Pass exactly one of the two.
+shell history and the process list. `--token <public-api-token>` also works. Pass exactly one of the two. A byte order
+mark and surrounding whitespace are dropped from the token; a token, host or profile name that still holds whitespace
+or a control character (such as a line break) exits 1, and the message never shows the token.
+
+`--host` must be an absolute `http` or `https` URL, such as `https://app.bytechef.io`; a host without a scheme
+(`app.bytechef.io`) or an empty one exits 4.
 
 Credentials are stored in `~/.bytechef/config` (INI format, file mode `600`), one section per named
 profile. Select a profile with `--profile <name>` (defaults to `default`). A `--profile` that is not in the file exits
@@ -25,17 +30,37 @@ Every value can be overridden per command, in this precedence:
    `BYTECHEF_WORKSPACE_ID`)
 3. the selected profile in `~/.bytechef/config`
 
-An unknown environment, a workspace id that is not a number or a config file that cannot be read exits 4.
+An empty or blank flag or environment variable counts as unset, so the next source in the list is used. An unknown
+environment, a workspace id that is not a number, a host that is not an absolute `http` or `https` URL, or a config
+file that cannot be read exits 4. `configure` also exits 4 when another profile in the file is invalid, and names the
+file; fix or remove that profile first.
+
+## Command-line syntax
+
+An option takes its value as the next word or after `=`: `--name orders` and `--name=orders` are the same. A value
+that starts with `-`, such as `--description -draft` or a token that begins with a dash, must use the `=` form
+(`--description=-draft`, `--token=-abc`): as a separate word it is read as the next option, and the command exits 1
+with `requires a value`. A lone `-` for standard input works in both forms. Quote a value that holds spaces in your
+shell as usual.
+
+A mistyped command or sub-command exits 1 with `Unknown command '<words>'. Run 'bytechef help'.`, and an option the
+command does not have exits 1 with `Unknown option '--name' for '<command>'.`; neither message shows option values.
+`bytechef <group>`, such as `bytechef automation project`, lists the commands of the group. Script files
+(`bytechef @commands.txt`) are not supported and exit 1.
 
 ## Automation commands
 
 ```bash
 # List workflow executions (uses the profile's workspace-id unless overridden)
 # Filters: --status --project-id --project-deployment-id --workflow-id --start-date --end-date --page
+# --start-date matches executions that started on that calendar date, --end-date those that ended on it
 bytechef automation execution list --status COMPLETED --start-date 2026-01-01T00:00:00Z --output table
 
 # Fetch a single execution with full inputs/outputs/task detail
 bytechef automation execution get --id 42
+
+# Write a project skeleton to start from: my-project.js, my-project.py, or a Java Gradle project in my-project/
+bytechef automation project init --name my-project --js --output-path .
 
 # Deploy a code-based project archive
 bytechef automation project deploy --workspace-id 1 --project-file ./project.zip
@@ -84,7 +109,9 @@ bytechef automation connection delete --id 12
 
 A workflow that still needs an input or a connection stays disabled in the deployment. `--workflows-file` and
 `--parameters-file` accept `-` for standard input, so connection credentials never have to be typed on the command
-line or written to disk. Connections that need a sign-in in the browser have to be created in ByteChef.
+line or written to disk. Connections that need a sign-in in the browser have to be created in ByteChef. A file with a
+field the API does not know, or a value of the wrong type, exits 1 and names the field (such as `[0].workflowUid`),
+never its value.
 
 These commands need an automation API key and act in its workspace and environment. `project delete` is refused while
 the project is deployed to another environment, and `connection delete` while something uses the connection.
@@ -93,8 +120,8 @@ Requests are sent to `<host>/api/automation/v1` with `Authorization: Bearer <tok
 `X-Environment: <environment>` headers.
 
 The execution commands need an automation API key. `execution list` returns only executions of the API key's own
-workspace (`--workspace-id` must be that workspace), and both commands return only executions of the environment
-the API key was created in.
+workspace (`--workspace-id` must be that workspace; without it or a profile workspace it exits 4), and both commands
+return only executions of the environment the API key was created in.
 
 ## Visual workflow commands
 
@@ -126,6 +153,11 @@ bytechef automation project publish bytechef/workflows/orders --description "Ord
   or a profile that does not match `project.json` (another host or environment). An authentication failure also exits 2.
   A server error exits 1 with `Request failed (HTTP <status>)`, and a 404 outside apply exits 3 with `Not found (HTTP
   404)`; neither is fixed by editing the file. Every refusal prints the server's problem detail after the status.
+- `apply` goes on with the next file when one fails, printing the failure after the file's name, and exits with the
+  highest code owed: 2 when any file needs a decision or authentication failed, otherwise 3 when the only failures
+  were a 404, otherwise 1. Creating the project is the exception: when it fails, no file is applied.
+- `export` exits 1 when the local file cannot be read or is not JSON, naming the file and, for JSON, the line and
+  column, never its content; `--overwrite` replaces such a file with the ByteChef version.
 - A profile whose environment is not DEVELOPMENT makes these three commands exit 2; the app commands exit 1 for the
   same case.
 - `--replace` discards the edits made in ByteChef to the workflow and also overrides a version conflict.
@@ -336,11 +368,12 @@ bytechef automation app deployment list --app-id 42 --instance-id 9 --environmen
 - `deployment deploy` deploys `--version` of the app to an instance through the instance's hosting provider, with
   the instance's deployment settings. A version name the app does not have yet is created only when `--commit` or
   `--git-ref` says which code it is; without them the command fails (exit code 3) before deploying. An existing name
-  with another `--commit` is refused before anything is sent. `deployment rollback` deploys an existing version again
+  with another `--commit` is refused before anything is sent, also when another job created that name first. `deployment rollback` deploys an existing version again
   and never creates one. Both print the deployment. With `--wait` they first write the deployment id and status to
   stderr, then poll it until it is `READY`, `FAILED` or `CANCELED`, for at most `--timeout` seconds (default 600).
-  A poll that fails with a transport error, HTTP 408, 429 or 5xx is retried until the timeout; 401, 403 and 404 stop the wait at
-  once. The exit code is 1 when the deployment ends `FAILED` or `CANCELED`, when the provider could not start it, and
+  Each poll waits for its reply at most the time left (at least one second for the last poll). A poll that cannot reach
+  ByteChef, gets no reply in that time, or fails with HTTP 408, 429 or 5xx is retried until the timeout; a reply that
+  cannot be read, 401, 403 and 404 stop the wait at once. The exit code is 1 when the deployment ends `FAILED` or `CANCELED`, when the provider could not start it, and
   when `--wait` times out or is interrupted, and 2 or 3 when a poll is refused or not found. Whenever the wait stops
   early, the CLI prints the last known deployment and its id; the deployment keeps running on the server, and the
   error names `deployment cancel --deployment-id <id>`. The server answers 409 when a deployment of the instance is already in progress
@@ -371,7 +404,8 @@ bytechef automation app deployment list --app-id 42 --instance-id 9 --environmen
   profile's environment, and their 401 and 403 messages name that environment and permission.
 - `deployment list` and `version list` print the newest 50, newest first; `--limit` asks for 1 to 200.
 - `status` shows each connection binding's component version as `none` (`null` in JSON output) when it cannot be resolved (the connection
-  can no longer be bound, or you are not a workspace admin).
+  can no longer be bound, or you are not a workspace admin). When your role may not list the connections, a notice on
+  stderr says that the versions are not shown.
 - The client is generated from the server's own spec,
   `server/ee/libs/automation/automation-app/automation-app-public-rest/openapi-management.yaml`. When it changes, run
   `./gradlew :cli:clients:automation-app:generateClient`.
@@ -426,11 +460,12 @@ bytechef embedded connection list --external-user-id user-42 --component-name sl
 
 Commands that take a request body accept `--data` as literal JSON, `@path/to/file.json`, or `-` to read it from
 standard input. `integration-instance create` takes only a file or `-`, because its body can hold connection
-credentials.
+credentials. A body that is `null`, not JSON, or has a field the API does not know exits 1; the error names the line
+and column or the field, never a value.
 List commands accept `--output table` for a compact summary (JSON is the default), plus the API's
 filter flags: `execution list` takes `--status/--start-date/--end-date/--integration-instance-configuration-id`,
 `tool list` takes `--categories/--components/--tools`, and `connection list` takes `--connection-ids`
-(comma-separated). The execution commands return only executions of the connected user's own integration
+(comma-separated). `--start-date` and `--end-date` match the calendar date an execution started or ended on. The execution commands return only executions of the connected user's own integration
 instances.
 
 `cli/clients/embedded-execution/openapi.yaml` is a copy of
@@ -454,12 +489,22 @@ user, so the profile token must be an **API Key whose owning user holds the admi
 API Key is rejected here: it is reserved for `/api/platform/v1`.
 
 ```bash
+bytechef embedded code-workflow init --name my-project --js --output-path .
 bytechef embedded code-workflow deploy --file ./project.js
 bytechef embedded code-workflow deploy --file ./project.js --release
 bytechef embedded code-workflow list --output table
+bytechef embedded integration init --name my-integration --js --output-path .
 bytechef embedded integration deploy --file ./integration.js
 bytechef embedded integration deploy --file ./integration.js --enable
 ```
+
+The `init` commands write a skeleton to deploy with the command next to them, from the same starter the server uses
+for a new code workflow. Pass exactly one of `--js`, `--python` (one file, `<name>.js` or `<name>.py`) or `--java` (a
+Gradle project in `<name>/` that compiles against the ByteChef SDK jars it carries in `libs/`; build it with
+`./gradlew jar`). `--version` sets the version, 1 by default. `embedded integration init` uses the camelCase form of
+`--name` as the integration's component name and `--name` itself as its display name. An `init` never overwrites: it
+fails when the file or directory already exists. The Java classes go in `com.example.<name>`, since the server does not
+load classes in `com.bytechef` packages from an uploaded jar.
 
 The uploaded file's extension determines the language server-side. `--release` also points the
 configuration of the profile's environment at the newly published version. A successful deploy prints
@@ -492,7 +537,12 @@ JavaScript and Python files deploy unchanged with `component deploy --file`. The
 `component-api` and `definition-api` jars in `libs/` as compile-only dependencies, bundles every other runtime
 dependency into its jar (`./gradlew jar`), and puts its classes in `com.example.<name>` unless `--base-package-name`
 names another package; a `com.bytechef` package is refused, since the server does not load those classes from a custom
-component jar. `init` never overwrites: it fails when the file or directory already exists.
+component jar. `init` never overwrites: it fails when the file or directory already exists. A `--base-package-name`
+that is not a valid Java package name exits 1, with or without `--internal-component`.
+
+The Java project builds with JDK 25. Its `settings.gradle.kts` applies the Foojay toolchain resolver, so when no JDK 25
+is installed, the first `./gradlew jar` downloads one; that build, like the Gradle wrapper and the `auto-service` and
+JUnit dependencies from Maven Central, needs network access.
 
 `component deploy` sends to
 `<host>/api/platform/v1` with `Authorization: Bearer <token>`; the profile token used must be an admin
@@ -508,7 +558,13 @@ use `./gradlew :cli:cli-app:run` with absolute paths. The skeletons work in both
 | Code | Meaning |
 |------|---------|
 | 0 | success |
-| 1 | generic error (bad request, missing file, unexpected failure) |
+| 1 | generic error (bad request, missing file, unknown command or option, unexpected failure) |
 | 2 | authentication failure (HTTP 401/403) |
 | 3 | not found (HTTP 404) |
 | 4 | missing or invalid configuration |
+
+A request that never reached ByteChef (connection refused, unknown host, or no connection within 10 seconds) exits 1
+with `Cannot reach ByteChef`. A request that may have reached it but got no reply the CLI could read exits 1 with
+`ByteChef gave no usable reply`; check before retrying it. For a create command the message names the list or get
+command that shows whether it was created. A success reply with an empty body exits 1 with `ByteChef returned an empty
+response`.

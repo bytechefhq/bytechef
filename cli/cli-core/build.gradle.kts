@@ -18,9 +18,15 @@ dependencies {
     implementation("com.fasterxml.jackson.core:jackson-databind")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
 
+    skeletonLibraries(project(":sdks:backend:java:automation:project-api"))
     skeletonLibraries(project(":sdks:backend:java:component-api"))
     skeletonLibraries(project(":sdks:backend:java:definition-api"))
+    skeletonLibraries(project(":sdks:backend:java:embedded:integration-api"))
+    skeletonLibraries(project(":sdks:backend:java:workflow-api"))
 
+    testImplementation(project(":sdks:backend:java:automation:project-api"))
+    testImplementation(project(":sdks:backend:java:embedded:integration-api"))
+    testImplementation(rootProject.libs.com.google.auto.service.auto.service)
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.junit.jupiter:junit-jupiter-params")
 }

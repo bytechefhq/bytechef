@@ -18,6 +18,7 @@ package com.bytechef.cli.command.automation;
 
 import com.bytechef.cli.client.automation.ApiException;
 import com.bytechef.cli.client.automation.api.ProjectApi;
+import com.bytechef.cli.client.automation.api.ProjectCodeWorkflowApi;
 import com.bytechef.cli.client.automation.api.ProjectWorkflowApi;
 import com.bytechef.cli.client.automation.model.ProjectBasicModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowSummaryModel;
@@ -30,6 +31,7 @@ import com.bytechef.cli.core.config.Overrides;
 import com.bytechef.cli.core.config.ProfileResolver;
 import com.bytechef.cli.core.error.CliException;
 import com.bytechef.cli.core.output.OutputRenderer;
+import com.bytechef.cli.core.skeleton.Skeleton;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.io.PrintStream;
@@ -81,14 +83,37 @@ public class AutomationProjectCommand {
 
         CliConfig config = resolve(profile, host, token, environment, workspaceId);
 
+        long resolvedWorkspaceId = AppCommandSupport.requireWorkspaceId(config);
+        ProjectCodeWorkflowApi projectCodeWorkflowApi = AutomationClientFactory.projectCodeWorkflowApi(config);
+
         try {
-            AutomationClientFactory.projectCodeWorkflowApi(config)
-                .deployProject(config.workspaceId(), file, null, enable);
-        } catch (ApiException e) {
-            throw AutomationClientFactory.toCliException(e);
+            projectCodeWorkflowApi.deployProject(resolvedWorkspaceId, file, null, enable);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
         }
 
         System.out.println("Project deployed.");
+    }
+
+    @Command(
+        name = "automation project init",
+        description = "Write a JavaScript, Python or Java project skeleton to deploy with 'automation project deploy'.")
+    public void projectInit(
+        @Option(longName = "java", description = "write a Java Gradle project", defaultValue = "false") boolean java,
+        @Option(longName = "js", description = "write a JavaScript file", defaultValue = "false") boolean javascript,
+        @Option(longName = "name", shortName = 'n', description = "project name", required = true) String name,
+        @Option(
+            longName = "output-path", shortName = 'o', description = "where to write the generated files",
+            required = true) String outputPath,
+        @Option(longName = "python", description = "write a Python file", defaultValue = "false") boolean python,
+        @Option(longName = "version", shortName = 'v', defaultValue = "1") int version) {
+
+        List<Path> paths = Skeleton.writeCodeWorkflow(
+            Skeleton.CodeWorkflow.PROJECT, Skeleton.language(java, javascript, python), name, outputPath, version);
+
+        for (Path path : paths) {
+            out.println(path);
+        }
     }
 
     @Command(name = "automation project pull", description = "Pull a project from its git repository.")
@@ -104,8 +129,8 @@ public class AutomationProjectCommand {
         try {
             AutomationClientFactory.projectGitApi(config)
                 .pullProjectFromGit(id);
-        } catch (ApiException e) {
-            throw AutomationClientFactory.toCliException(e);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
         }
 
         System.out.println("Project pulled from git.");
@@ -166,7 +191,7 @@ public class AutomationProjectCommand {
                 projectWorkflowApi.publishProject(projectId, null, publishProjectRequestModel),
                 "the published project");
         } catch (ApiException exception) {
-            throw AutomationClientFactory.toCliException(exception);
+            throw AutomationWorkflowCommand.toConflictCliException(exception, "publishing project " + projectId);
         }
 
         out.println("Published project " + projectId + " as version " + publishProjectResponseModel.getProjectVersion()
@@ -242,7 +267,7 @@ public class AutomationProjectCommand {
         ProjectApi projectApi = AutomationClientFactory.projectApi(config);
 
         try {
-            new OutputRenderer(out).renderJson(projectApi.getProject(id));
+            new OutputRenderer(out).renderJson(AppCommandSupport.required(projectApi.getProject(id), "project " + id));
         } catch (ApiException exception) {
             throw AutomationClientFactory.toCliException(exception);
         }
