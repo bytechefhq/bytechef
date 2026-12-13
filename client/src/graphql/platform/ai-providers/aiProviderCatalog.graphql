@@ -1,6 +1,7 @@
 query aiProviderCatalog($environment: ID!) {
     aiProviderCatalog(environment: $environment) {
         key
+        componentName
         name
         icon
         enabled

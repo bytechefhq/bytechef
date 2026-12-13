@@ -555,6 +555,7 @@ export enum AiHubToolApprovalStatus {
 
 export type AiProviderCatalogItem = {
   __typename?: 'AiProviderCatalogItem';
+  componentName: Scalars['String']['output'];
   enabled: Scalars['Boolean']['output'];
   icon?: Maybe<Scalars['String']['output']>;
   key: Scalars['String']['output'];
