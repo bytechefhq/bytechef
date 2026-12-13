@@ -63,7 +63,7 @@ const WorkflowExecutionSheet = () => {
                                     <TooltipTrigger asChild>
                                         <Button
                                             className="relative [&_svg]:size-5"
-                                            disabled={workflowExecutionLoading}
+                                            disabled={workflowExecutionLoading || copilotPanelOpen}
                                             icon={
                                                 <>
                                                     <SparklesIcon />

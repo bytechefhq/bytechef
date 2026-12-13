@@ -108,6 +108,29 @@ describe('useWorkflowExecutionSheet', () => {
             expect(state.messages).toEqual([{content: 'editor conversation', role: 'user'}]);
         });
 
+        it('keeps the saved conversation when the copilot is opened twice', () => {
+            const {result} = openCopilot();
+
+            act(() => result.current.handleCopilotClick());
+
+            expect(useCopilotStore.getState().conversationStack).toHaveLength(1);
+
+            act(() => result.current.handleCopilotClose());
+
+            expect(useCopilotStore.getState().messages).toEqual([{content: 'editor conversation', role: 'user'}]);
+        });
+
+        it('opens the copilot again after it was closed', () => {
+            const {result} = openCopilot();
+
+            act(() => result.current.handleCopilotClose());
+
+            act(() => result.current.handleCopilotClick());
+
+            expect(result.current.copilotPanelOpen).toBe(true);
+            expect(useCopilotStore.getState().context.source).toBe(Source.WORKFLOW_EXECUTION);
+        });
+
         it('restores the saved conversation and closes the copilot when the sheet closes', () => {
             const {result} = openCopilot();
 

@@ -30,6 +30,7 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
     const scriptExecutionIdRef = useRef<string | undefined>(undefined);
 
     const {
+        copilotPanelOpen,
         dirty,
         editorValue,
         inputParameters,
@@ -42,6 +43,7 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
         setScriptTestExecution,
     } = usePropertyScriptCodeEditorDialogStore(
         useShallow((state) => ({
+            copilotPanelOpen: state.copilotPanelOpen,
             dirty: state.dirty,
             editorValue: state.editorValue,
             inputParameters: state.inputParameters,
@@ -68,6 +70,10 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
     const testWorkflowNodeScriptMutation = useTestWorkflowNodeScriptMutation();
 
     const handleCopilotClick = useCallback(() => {
+        if (copilotPanelOpen) {
+            return;
+        }
+
         const {
             context: currentContext,
             generateConversationId,
@@ -88,7 +94,7 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
         });
 
         setCopilotPanelOpen(true);
-    }, [language, setContext, setConversationToken, setCopilotPanelOpen]);
+    }, [copilotPanelOpen, language, setContext, setConversationToken, setCopilotPanelOpen]);
 
     const handleRunClick = useCallback(() => {
         const executionId = generateUuid();
@@ -200,6 +206,7 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
 
     return {
         copilotEnabled,
+        copilotPanelOpen,
         dirty,
         handleCopilotClick,
         handleRunClick,

@@ -58,6 +58,7 @@ const ListItemDetailsSheet = ({
                                         <Button
                                             aria-label="Open Copilot panel"
                                             className="relative [&_svg]:size-5"
+                                            disabled={copilotPanelOpen}
                                             icon={
                                                 <>
                                                     <SparklesIcon />

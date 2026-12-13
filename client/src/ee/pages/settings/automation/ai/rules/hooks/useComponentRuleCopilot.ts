@@ -111,6 +111,15 @@ const useComponentRuleCopilot = ({
         };
     }, [componentName, currentCondition, onConditionGenerated, toolName]);
 
+    useEffect(
+        () => () => {
+            useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
+
+            conversationTokenRef.current = null;
+        },
+        []
+    );
+
     return {copilotEnabled, copilotPanelOpen, handleCopilotClose, openCopilot};
 };
 

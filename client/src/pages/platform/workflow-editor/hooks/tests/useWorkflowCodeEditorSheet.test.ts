@@ -167,6 +167,33 @@ describe('useWorkflowCodeEditorSheet', () => {
             expectOriginalConversationRestored();
         });
 
+        it('keeps the saved conversation when the copilot is opened twice', () => {
+            const {result} = renderWorkflowCodeEditorSheet();
+
+            act(() => result.current.handleCopilotClick());
+
+            act(() => result.current.handleCopilotClick());
+
+            expect(useCopilotStore.getState().conversationStack).toHaveLength(1);
+
+            act(() => result.current.handleCopilotClose());
+
+            expectOriginalConversationRestored();
+        });
+
+        it('opens the copilot again after it was closed', () => {
+            const {result} = renderWorkflowCodeEditorSheet();
+
+            act(() => result.current.handleCopilotClick());
+
+            act(() => result.current.handleCopilotClose());
+
+            act(() => result.current.handleCopilotClick());
+
+            expect(result.current.copilotPanelOpen).toBe(true);
+            expect(useCopilotStore.getState().context.source).toBe(Source.WORKFLOW_CODE_EDITOR);
+        });
+
         it('restores the saved conversation when a clean sheet closes', () => {
             const {onSheetOpenClose, result} = renderWorkflowCodeEditorSheet();
 
