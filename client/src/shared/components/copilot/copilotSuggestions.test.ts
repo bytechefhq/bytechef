@@ -36,6 +36,15 @@ describe('getCopilotSuggestions', () => {
         expect(prompts(Source.JSON_SCHEMA_BUILDER)).toContain('Add a required email property to this schema.');
     });
 
+    it('keeps the skill details suggestions about the open skill', () => {
+        expect(prompts(Source.SKILLS)).toEqual([
+            'Summarize what this skill does and when it triggers.',
+            'Review this skill for weak triggers or vague instructions.',
+            "Tighten this skill's description so agents pick it up for the right requests and skip it otherwise.",
+            'What makes a good skill description?',
+        ]);
+    });
+
     it('offers sample data suggestions for sample output', () => {
         expect(prompts(Source.SAMPLE_OUTPUT)).toEqual([
             'Generate a realistic sample output for this step.',

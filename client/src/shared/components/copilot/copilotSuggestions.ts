@@ -154,11 +154,6 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
     ],
     [Source.SKILLS]: [
         {
-            label: 'with a one-line summary of each',
-            prompt: 'List my skills with a one-line summary of each.',
-            title: 'List my skills',
-        },
-        {
             label: 'does and when it triggers',
             prompt: 'Summarize what this skill does and when it triggers.',
             title: 'Summarize what this skill',
@@ -167,6 +162,11 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'for weak triggers or vague instructions',
             prompt: 'Review this skill for weak triggers or vague instructions.',
             title: 'Review this skill',
+        },
+        {
+            label: 'so it triggers reliably',
+            prompt: "Tighten this skill's description so agents pick it up for the right requests and skip it otherwise.",
+            title: "Tighten this skill's description",
         },
         {
             label: 'a good skill description?',
