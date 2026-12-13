@@ -32,6 +32,7 @@ dependencies {
     testImplementation("org.springframework.data:spring-data-jdbc")
     testImplementation("org.springframework:spring-jdbc")
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
+    testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-service"))
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-service"))
     testImplementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-service"))

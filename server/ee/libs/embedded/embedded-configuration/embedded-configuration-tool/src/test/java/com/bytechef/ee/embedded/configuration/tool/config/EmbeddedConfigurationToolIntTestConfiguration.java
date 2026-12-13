@@ -29,10 +29,13 @@ import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowDraftFacadeImpl;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
-import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowService;
+import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowServiceImpl;
 import com.bytechef.ee.embedded.configuration.callback.IntegrationWorkflowCallback;
 import com.bytechef.ee.embedded.configuration.config.EmbeddedOwnerContributorConfiguration;
+import com.bytechef.ee.embedded.configuration.facade.AutomationProjectCodeWorkflowFacadeImpl;
+import com.bytechef.ee.embedded.configuration.facade.AutomationProjectConfigurationFacade;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectConfigurationResolver;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacadeImpl;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceDeploymentManagerTestConfiguration;
@@ -84,16 +87,22 @@ import tools.jackson.databind.ObjectMapper;
     excludeName = "org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration")
 @EnableConfigurationProperties(ApplicationProperties.class)
 @Import({
-    AutomationProjectConfigurationServiceImpl.class, AutomationProjectFacadeImpl.class,
-    AutomationProjectServiceImpl.class, CodeWorkflowContainerFacadeImpl.class,
+    AutomationProjectCodeWorkflowFacadeImpl.class, AutomationProjectConfigurationServiceImpl.class,
+    AutomationProjectFacadeImpl.class, AutomationProjectServiceImpl.class, CodeWorkflowContainerFacadeImpl.class,
     ConnectedUserReferenceDeploymentManagerTestConfiguration.class, CodeWorkflowContainerServiceImpl.class,
     EmbeddedOwnerContributorConfiguration.class, EncryptionImpl.class, IntegrationCodeWorkflowFacadeImpl.class,
     IntegrationCodeWorkflowServiceImpl.class, IntegrationServiceImpl.class, IntegrationWorkflowCallback.class,
     IntegrationWorkflowServiceImpl.class, LiquibaseConfiguration.class, ProjectCallback.class,
-    ProjectServiceImpl.class, ProjectWorkflowCallback.class, ProjectWorkflowServiceImpl.class, WorkflowCallback.class
+    ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowServiceImpl.class, ProjectServiceImpl.class,
+    ProjectWorkflowCallback.class, ProjectWorkflowServiceImpl.class, WorkflowCallback.class
 })
 @Configuration
 public class EmbeddedConfigurationToolIntTestConfiguration {
+
+    @Bean
+    AutomationProjectConfigurationFacade automationProjectConfigurationFacade() {
+        return mock(AutomationProjectConfigurationFacade.class);
+    }
 
     @Bean
     AutomationProjectConfigurationResolver automationProjectConfigurationResolver() {
@@ -153,11 +162,6 @@ public class EmbeddedConfigurationToolIntTestConfiguration {
     @Bean
     ProjectCodeWorkflowFacade projectCodeWorkflowFacade() {
         return mock(ProjectCodeWorkflowFacade.class);
-    }
-
-    @Bean
-    ProjectCodeWorkflowService projectCodeWorkflowService() {
-        return mock(ProjectCodeWorkflowService.class);
     }
 
     @Bean

@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.bytechef.ee.embedded.configuration.facade.AutomationProjectCodeWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationCodeWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.tool.config.EmbeddedConfigurationToolIntTestConfiguration;
@@ -40,6 +41,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @Import(PostgreSQLContainerConfiguration.class)
 @SpringBootTest(classes = EmbeddedConfigurationToolIntTestConfiguration.class)
 public abstract class AbstractEmbeddedConfigurationToolIntTest {
+
+    @MockitoSpyBean
+    protected AutomationProjectCodeWorkflowFacade automationProjectCodeWorkflowFacade;
 
     @MockitoSpyBean
     protected AutomationProjectFacade automationProjectFacade;

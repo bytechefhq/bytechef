@@ -17,9 +17,11 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAgentType;
+import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.ReadEmbeddedAutomationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationWorkflowTools;
@@ -65,6 +67,8 @@ public class EmbeddedCopilotConfiguration {
     private final WorkflowInstructionTools workflowInstructionTools;
     private final WorkflowValidatorTools workflowValidatorTools;
     private final String codeWorkflowEmbeddedAskSystemPrompt;
+    private final String codeWorkflowEmbeddedAutomationAskSystemPrompt;
+    private final String codeWorkflowEmbeddedAutomationBuildSystemPrompt;
     private final String codeWorkflowEmbeddedBuildSystemPrompt;
     private final String workflowEditorEmbeddedAskSystemPrompt;
     private final String workflowEditorEmbeddedBuildSystemPrompt;
@@ -77,6 +81,10 @@ public class EmbeddedCopilotConfiguration {
         @Value("classpath:prompt_workflow_editor_embedded_build.txt") Resource promptWorkflowEditorEmbeddedBuildResource,
         @Value("classpath:prompt_code_workflow_embedded_ask.txt") Resource promptCodeWorkflowEmbeddedAskResource,
         @Value("classpath:prompt_code_workflow_embedded_build.txt") Resource promptCodeWorkflowEmbeddedBuildResource,
+        @Value("classpath:prompt_code_workflow_embedded_automation_ask.txt") //
+        Resource promptCodeWorkflowEmbeddedAutomationAskResource,
+        @Value("classpath:prompt_code_workflow_embedded_automation_build.txt") //
+        Resource promptCodeWorkflowEmbeddedAutomationBuildResource,
         WorkflowInstructionTools workflowInstructionTools, WorkflowValidatorTools workflowValidatorTools) {
 
         this.workflowInstructionTools = workflowInstructionTools;
@@ -84,6 +92,10 @@ public class EmbeddedCopilotConfiguration {
 
         this.codeWorkflowEmbeddedAskSystemPrompt = getSystemPrompt(promptCodeWorkflowEmbeddedAskResource);
         this.codeWorkflowEmbeddedBuildSystemPrompt = getSystemPrompt(promptCodeWorkflowEmbeddedBuildResource);
+        this.codeWorkflowEmbeddedAutomationAskSystemPrompt = getSystemPrompt(
+            promptCodeWorkflowEmbeddedAutomationAskResource);
+        this.codeWorkflowEmbeddedAutomationBuildSystemPrompt = getSystemPrompt(
+            promptCodeWorkflowEmbeddedAutomationBuildResource);
         this.workflowEditorEmbeddedAskSystemPrompt = getSystemPrompt(promptWorkflowEditorEmbeddedAskResource);
         this.workflowEditorEmbeddedBuildSystemPrompt = getSystemPrompt(promptWorkflowEditorEmbeddedBuildResource);
     }
@@ -181,6 +193,46 @@ public class EmbeddedCopilotConfiguration {
                 wrapTools(
                     securityContextRehydrator,
                     List.of(integrationCodeWorkflowTools, readIntegrationCodeWorkflowTools)))
+            .overrideChatClientResolver(overrideChatClientResolver)
+            .build();
+    }
+
+    @Bean
+    EmbeddedCodeWorkflowSpringAIAgent codeWorkflowEmbeddedAutomationAskSpringAIAgent(
+        ChatMemory chatMemory, ChatModel chatModel,
+        ReadEmbeddedAutomationCodeWorkflowTools readEmbeddedAutomationCodeWorkflowTools,
+        SecurityContextRehydrator securityContextRehydrator,
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
+
+        return EmbeddedCodeWorkflowSpringAIAgent.builder()
+            .agentId(EmbeddedAgentType.CODE_WORKFLOW_EMBEDDED_AUTOMATION_ASK.key())
+            .chatMemory(chatMemory)
+            .chatModel(chatModel)
+            .systemMessage(codeWorkflowEmbeddedAutomationAskSystemPrompt)
+            .state(state)
+            .toolCallbacks(wrapTools(securityContextRehydrator, List.of(readEmbeddedAutomationCodeWorkflowTools)))
+            .overrideChatClientResolver(overrideChatClientResolver)
+            .build();
+    }
+
+    @Bean
+    EmbeddedCodeWorkflowSpringAIAgent codeWorkflowEmbeddedAutomationBuildSpringAIAgent(
+        ChatMemory chatMemory, ChatModel chatModel,
+        EmbeddedAutomationCodeWorkflowTools embeddedAutomationCodeWorkflowTools,
+        ReadEmbeddedAutomationCodeWorkflowTools readEmbeddedAutomationCodeWorkflowTools,
+        SecurityContextRehydrator securityContextRehydrator,
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
+
+        return EmbeddedCodeWorkflowSpringAIAgent.builder()
+            .agentId(EmbeddedAgentType.CODE_WORKFLOW_EMBEDDED_AUTOMATION_BUILD.key())
+            .chatMemory(chatMemory)
+            .chatModel(chatModel)
+            .systemMessage(codeWorkflowEmbeddedAutomationBuildSystemPrompt)
+            .state(state)
+            .toolCallbacks(
+                wrapTools(
+                    securityContextRehydrator,
+                    List.of(embeddedAutomationCodeWorkflowTools, readEmbeddedAutomationCodeWorkflowTools)))
             .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
