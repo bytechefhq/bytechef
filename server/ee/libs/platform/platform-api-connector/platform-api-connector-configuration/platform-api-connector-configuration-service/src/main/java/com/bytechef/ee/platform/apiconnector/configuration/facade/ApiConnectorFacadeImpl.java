@@ -321,22 +321,34 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
         try {
             openApiSpecificationPath = Files.createTempFile("open_api_specification", ".yaml");
-
-            Files.writeString(openApiSpecificationPath, specification);
         } catch (IOException e) {
             throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
         }
 
-        OpenAPI openAPI = parseOpenAPIFile(openApiSpecificationPath.toString());
-
-        String title = getTitle(name, openAPI.getInfo());
-
+        OpenAPI openAPI;
+        String title;
         String definition;
 
         try {
-            definition = generateDefinition(name, title, openApiSpecificationPath);
-        } catch (Exception e) {
-            throw new ConfigurationException(e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+            try {
+                Files.writeString(openApiSpecificationPath, specification);
+            } catch (IOException e) {
+                throw new ConfigurationException(
+                    e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+            }
+
+            openAPI = parseOpenAPIFile(openApiSpecificationPath.toString());
+
+            title = getTitle(name, openAPI.getInfo());
+
+            try {
+                definition = generateDefinition(name, title, openApiSpecificationPath);
+            } catch (Exception e) {
+                throw new ConfigurationException(
+                    e.getMessage(), ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+            }
+        } finally {
+            deleteTempFile(openApiSpecificationPath);
         }
 
         apiConnector.setConnectorVersion(CONNECTOR_VERSION);
@@ -378,6 +390,14 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
             deleteConsumer.accept(fileEntry);
         } catch (RuntimeException exception) {
             log.warn("Failed to delete API connector file {}", fileEntry.getName(), exception);
+        }
+    }
+
+    private static void deleteTempFile(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException exception) {
+            log.warn("Failed to delete temporary file {}", path, exception);
         }
     }
 

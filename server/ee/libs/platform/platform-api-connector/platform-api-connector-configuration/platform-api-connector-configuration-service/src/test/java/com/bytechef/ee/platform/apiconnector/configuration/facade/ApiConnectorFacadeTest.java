@@ -27,9 +27,15 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -183,6 +189,27 @@ class ApiConnectorFacadeTest {
 
         verify(apiConnectorFileStorage).deleteApiConnectorDefinition(newDefinition);
         verify(apiConnectorFileStorage).deleteApiConnectorSpecification(newSpecification);
+    }
+
+    @Test
+    void testCreateApiConnectorDeletesTheTemporarySpecificationFile() throws IOException {
+        Set<Path> temporaryFiles = getTemporarySpecificationFiles();
+
+        apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION);
+
+        assertThat(getTemporarySpecificationFiles()).isSubsetOf(temporaryFiles);
+    }
+
+    @Test
+    void testCreateApiConnectorDeletesTheTemporarySpecificationFileWhenTheSpecificationIsInvalid()
+        throws IOException {
+
+        Set<Path> temporaryFiles = getTemporarySpecificationFiles();
+
+        assertThatThrownBy(() -> apiConnectorFacade.createApiConnector("pet-store", null, "openapi: 3.0.0"))
+            .isInstanceOf(ConfigurationException.class);
+
+        assertThat(getTemporarySpecificationFiles()).isSubsetOf(temporaryFiles);
     }
 
     @Test
@@ -432,6 +459,20 @@ class ApiConnectorFacadeTest {
         securityContext.setAuthentication(new TestingAuthenticationToken("user", "password", authority));
 
         SecurityContextHolder.setContext(securityContext);
+    }
+
+    private static Set<Path> getTemporarySpecificationFiles() throws IOException {
+        Set<Path> temporaryFiles = new HashSet<>();
+
+        try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(
+            Path.of(System.getProperty("java.io.tmpdir")), "open_api_specification*.yaml")) {
+
+            for (Path path : directoryStream) {
+                temporaryFiles.add(path);
+            }
+        }
+
+        return temporaryFiles;
     }
 
     private ApiConnector createApiConnector(long id) {
