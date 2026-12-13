@@ -20,6 +20,7 @@ import PasswordResetInit from '@/pages/account/public/PasswordResetInit';
 import Register from '@/pages/account/public/Register';
 import RegisterSuccess from '@/pages/account/public/RegisterSuccess';
 import VerifyEmail from '@/pages/account/public/VerifyEmail';
+import AssetFileListSkeleton from '@/pages/automation/asset-files2/components/AssetFileListSkeleton';
 import ConnectionListSkeleton from '@/pages/automation/connections2/components/ConnectionListSkeleton';
 import DataTableListSkeleton from '@/pages/automation/datatables2/components/DataTableListSkeleton';
 import loadAutomationIndexRedirect, {
@@ -86,6 +87,7 @@ const AutomationExternalInvocations = lazy(() =>
     }))
 );
 const AssetFiles = lazy(() => import('@/pages/automation/asset-files/AssetFiles'));
+const AssetFiles2 = lazy(() => import('@/pages/automation/asset-files2/AssetFiles2'));
 const AutomationExecutions = lazy(() =>
     import('@/pages/automation/workflow-executions/WorkflowExecutions').then((module) => ({
         default: module.WorkflowExecutions,
@@ -1318,6 +1320,44 @@ export const getRouter = (queryClient: QueryClient) =>
                                     ),
                                     loader: redirectWhenAssetFilesDisabled,
                                     path: 'asset-files/:fileId',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        list={<AssetFileListSkeleton />}
+                                                        sidebarSections={['Tags']}
+                                                        title="Files"
+                                                    />
+                                                }
+                                            >
+                                                <AssetFiles2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    loader: redirectWhenAssetFilesDisabled,
+                                    path: 'asset-files2',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        list={<AssetFileListSkeleton />}
+                                                        sidebarSections={['Tags']}
+                                                        title="Files"
+                                                    />
+                                                }
+                                            >
+                                                <AssetFiles2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    loader: redirectWhenAssetFilesDisabled,
+                                    path: 'asset-files2/:fileId',
                                 },
                                 {
                                     children: [
