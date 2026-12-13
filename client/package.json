@@ -43,7 +43,9 @@
         "check": "prettier --check \"**/*.{js,jsx,ts,tsx,md}\" && eslint src test/playwright playwright.config.ts --max-warnings=0 && tsc --project tsconfig.json --noEmit && tsc --project tsconfig.playwright.json --noEmit && vitest run --coverage",
         "storybook": "storybook dev -p 6006",
         "build-storybook": "storybook build",
-        "build:mcp-workflow-editor": "vite build --config vite.config.mcp-workflow-editor.mts"
+        "build:mcp-data-table-viewer": "vite build --config vite.config.mcp-app.mts --mode data-table-viewer",
+        "build:mcp-file-viewer": "vite build --config vite.config.mcp-app.mts --mode file-viewer",
+        "build:mcp-workflow-editor": "vite build --config vite.config.mcp-app.mts --mode workflow-editor"
     },
     "dependencies": {
         "@ag-ui/client": "^1.0.5",
@@ -114,6 +116,7 @@
         "date-fns": "^4.4.0",
         "elkjs": "^0.12.2",
         "fetch-intercept": "^2.4.0",
+        "highlight.js": "^11.12.0",
         "html-entities": "^2.6.0",
         "lucide-react": "^1.80.0",
         "monaco-editor": "^0.58.0",
