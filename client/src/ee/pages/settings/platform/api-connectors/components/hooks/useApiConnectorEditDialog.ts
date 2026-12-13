@@ -63,9 +63,10 @@ export default function useApiConnectorEditDialog({
                 icon: values.icon,
                 name: values.name,
                 specification: values.specification,
+                version: apiConnector.version,
             },
         });
-    }, [getValues, importOpenApiSpecificationMutation]);
+    }, [apiConnector.version, getValues, importOpenApiSpecificationMutation]);
 
     return {
         closeDialog,

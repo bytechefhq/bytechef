@@ -29,6 +29,7 @@ const apiConnector = {
     icon: 'icon.svg',
     name: 'My Connector',
     specification: 'openapi: 3.0.0',
+    version: 4,
 } as ApiConnector;
 
 const onClose = vi.fn();
@@ -113,6 +114,23 @@ describe('ApiConnectorEditDialog', () => {
             await user.click(screen.getByRole('button', {name: 'Save'}));
 
             expect(hoisted.importMutate).toHaveBeenCalledTimes(1);
+        });
+
+        it('should send the version the connector was loaded with on save', async () => {
+            const user = userEvent.setup();
+
+            render(<ApiConnectorEditDialog apiConnector={apiConnector} onClose={onClose} />);
+
+            await user.click(screen.getByRole('button', {name: 'Save'}));
+
+            expect(hoisted.importMutate).toHaveBeenCalledWith({
+                input: {
+                    icon: 'icon.svg',
+                    name: 'My Connector',
+                    specification: 'openapi: 3.0.0',
+                    version: 4,
+                },
+            });
         });
     });
 });
