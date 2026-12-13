@@ -4,6 +4,7 @@ extend type Query {
 
 type AiProviderCatalogItem {
     key: String!
+    componentName: String!
     name: String!
     icon: String
     enabled: Boolean!

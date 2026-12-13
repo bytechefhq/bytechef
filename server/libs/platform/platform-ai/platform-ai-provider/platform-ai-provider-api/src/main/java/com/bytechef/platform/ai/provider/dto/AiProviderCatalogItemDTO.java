@@ -24,7 +24,8 @@ import java.util.List;
  */
 @SuppressFBWarnings("EI")
 public record AiProviderCatalogItemDTO(
-    String key, String name, String icon, boolean enabled, boolean supportsModelById, List<Model> models) {
+    String key, String componentName, String name, String icon, boolean enabled, boolean supportsModelById,
+    List<Model> models) {
 
     public record Model(String name, String label) {
     }

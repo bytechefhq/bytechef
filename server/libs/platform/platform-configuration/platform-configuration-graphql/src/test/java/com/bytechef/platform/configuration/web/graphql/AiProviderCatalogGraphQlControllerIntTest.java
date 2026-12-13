@@ -55,7 +55,7 @@ class AiProviderCatalogGraphQlControllerIntTest {
     @Test
     void testAiProviderCatalogDelegatesToFacade() {
         AiProviderCatalogItemDTO aiProviderCatalogItemDTO = new AiProviderCatalogItemDTO(
-            "ai.provider.openAi", "Open AI", "<svg/>", true, false,
+            "ai.provider.openAi", "openAi", "Open AI", "<svg/>", true, false,
             List.of(new AiProviderCatalogItemDTO.Model("gpt-5", "GPT-5")));
 
         when(aiProviderFacade.getAiChatProviderCatalog(2)).thenReturn(List.of(aiProviderCatalogItemDTO));
@@ -65,6 +65,7 @@ class AiProviderCatalogGraphQlControllerIntTest {
                 query {
                     aiProviderCatalog(environment: 2) {
                         key
+                        componentName
                         name
                         icon
                         enabled
@@ -80,6 +81,9 @@ class AiProviderCatalogGraphQlControllerIntTest {
             .path("aiProviderCatalog[*].key")
             .entityList(String.class)
             .containsExactly("ai.provider.openAi")
+            .path("aiProviderCatalog[0].componentName")
+            .entity(String.class)
+            .isEqualTo("openAi")
             .path("aiProviderCatalog[0].name")
             .entity(String.class)
             .isEqualTo("Open AI")
