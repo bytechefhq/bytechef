@@ -76,19 +76,19 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
     ],
     [Source.API_COLLECTION]: [
         {
-            label: 'and their context paths',
-            prompt: 'List my API collections and their context paths.',
-            title: 'List my API collections',
+            label: 'of this collection',
+            prompt: 'List the endpoints of this collection.',
+            title: 'List the endpoints',
         },
         {
             label: 'are disabled?',
-            prompt: 'Which collections are disabled?',
-            title: 'Which collections',
+            prompt: 'Which endpoints of this collection are disabled?',
+            title: 'Which endpoints',
         },
         {
-            label: 'does each collection expose?',
-            prompt: 'Which project does each collection expose?',
-            title: 'Which project',
+            label: 'does each endpoint run?',
+            prompt: 'Which workflow does each endpoint of this collection run?',
+            title: 'Which workflow',
         },
         {
             label: 'for a project',

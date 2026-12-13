@@ -105,7 +105,7 @@ describe('getCopilotSuggestions', () => {
     });
 
     it('offers suggestions on the API collection and component rule pages', () => {
-        expect(prompts(Source.API_COLLECTION)).toContain('List my API collections and their context paths.');
+        expect(prompts(Source.API_COLLECTION)).toContain('List the endpoints of this collection.');
         expect(prompts(Source.COMPONENT_RULE)).toContain('When should a rule run in the AFTER phase?');
     });
 
