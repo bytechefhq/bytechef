@@ -23,8 +23,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
+import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.ai.agent.domain.AiAgent;
+import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
+import com.bytechef.automation.ai.agent.domain.AiAgentElement;
+import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
+import com.bytechef.automation.ai.agent.tool.aiagent.GetAiAgentToolCallback;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
@@ -32,7 +39,9 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -168,6 +177,106 @@ class AiAgentMcpContributorConfigurationTest {
 
             return configuration.aiAgentFlatCrudMcpContributor(provider, workspaceFacade)
                 .getToolCallbacks();
+        }
+    }
+
+    @Nested
+    @SuppressWarnings("unchecked")
+    class AiAgentViewerTest {
+
+        private final McpServerToolCallbackContributor contributor = configuration.aiAgentFlatCrudMcpContributor(
+            mock(ObjectProvider.class), workspaceFacade);
+
+        @Test
+        void testContributesTheViewerDescriptorForGetAiAgent() {
+            Map<String, McpAppUiDescriptor> descriptors = contributor.getMcpAppUiDescriptors();
+
+            assertThat(descriptors).containsOnlyKeys("getAiAgent");
+            assertThat(descriptors.get("getAiAgent")
+                .resourceUri()).isEqualTo(AiAgentMcpContributorConfiguration.AI_AGENT_VIEWER_URI);
+            assertThat(descriptors.get("getAiAgent")
+                .viewerInstruction()).startsWith("getAiAgent shows");
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void testShaperGroupsTheElementsOfAGetAiAgentResult() {
+            AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
+
+            AiAgent agent = new AiAgent(42L);
+
+            agent.setName("support_agent");
+            agent.setTitle("Support Agent");
+            agent.setDescription("Answers questions");
+            agent.setInstructions("Be kind.");
+
+            AiAgentChannel channel = new AiAgentChannel(42L, "chat");
+
+            channel.setId(1L);
+
+            when(aiAgentFacade.getAgent(42L)).thenReturn(
+                new AiAgentDTO(
+                    agent, 7L, List.of(channel),
+                    List.of(
+                        element(10L, AiAgentElement.KIND_MODEL, null,
+                            Map.of("provider", "anthropic", "model", "claude-sonnet-4-5")),
+                        element(11L, AiAgentElement.KIND_TOOL, null,
+                            Map.of("componentName", "zendesk", "actionName", "createTicket", "requiresApproval", true)),
+                        element(12L, AiAgentElement.KIND_SKILL, 4L, Map.of()),
+                        element(13L, AiAgentElement.KIND_KNOWLEDGE_BASE, 5L, Map.of()),
+                        element(14L, AiAgentElement.KIND_SUB_AGENT, 6L, Map.of()),
+                        element(15L, AiAgentElement.KIND_CHAT_MEMORY, null, Map.of()),
+                        element(16L, AiAgentElement.KIND_APPROVAL_GATE, null, Map.of())),
+                    true, 3, null));
+
+            String resultText = new GetAiAgentToolCallback(aiAgentFacade).call("{\"id\":42}");
+
+            Map<String, Object> structuredContent = shape(resultText);
+
+            assertThat(structuredContent)
+                .containsEntry("name", "support_agent")
+                .containsEntry("title", "Support Agent")
+                .containsEntry("description", "Answers questions")
+                .containsEntry("instructions", "Be kind.")
+                .containsEntry("lastPublishedVersion", 3)
+                .containsEntry("unpublishedChanges", true)
+                .containsEntry("model", Map.of("provider", "anthropic", "model", "claude-sonnet-4-5"))
+                .containsEntry("chatMemory", true)
+                .containsEntry("approvalGate", true)
+                .containsEntry("approvalTool", false);
+            assertThat((List<Map<String, Object>>) structuredContent.get("channels"))
+                .containsExactly(Map.of("id", 1, "channelType", "chat"));
+            assertThat((List<Map<String, Object>>) structuredContent.get("tools")).containsExactly(
+                Map.of("id", 11, "componentName", "zendesk", "actionName", "createTicket", "requiresApproval", true));
+            assertThat((List<Map<String, Object>>) structuredContent.get("skills"))
+                .containsExactly(Map.of("id", 12, "referenceId", 4));
+            assertThat((List<Map<String, Object>>) structuredContent.get("knowledgeBases"))
+                .containsExactly(Map.of("id", 13, "referenceId", 5));
+            assertThat((List<Map<String, Object>>) structuredContent.get("subAgents"))
+                .containsExactly(Map.of("id", 14, "referenceId", 6));
+        }
+
+        @Test
+        void testShaperReturnsNullForAnErrorResult() {
+            assertThat(shape("{\"error\":\"AI agent 42 not found\"}")).isNull();
+            assertThat(shape("{\"id\":42}")).isNull();
+        }
+
+        private @Nullable Map<String, Object> shape(String resultText) {
+            return contributor.getMcpAppUiDescriptors()
+                .get("getAiAgent")
+                .structuredContentShaper()
+                .apply(resultText);
+        }
+
+        private AiAgentElement element(long id, String kind, @Nullable Long referenceId, Map<String, ?> parameters) {
+            AiAgentElement element = new AiAgentElement(42L, kind);
+
+            element.setId(id);
+            element.setReferenceId(referenceId);
+            element.setParameters(parameters);
+
+            return element;
         }
     }
 }
