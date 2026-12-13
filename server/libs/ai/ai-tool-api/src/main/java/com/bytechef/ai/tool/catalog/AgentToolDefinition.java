@@ -50,6 +50,10 @@ public interface AgentToolDefinition {
         return false;
     }
 
+    default boolean adminRequired() {
+        return embedded();
+    }
+
     @Nullable
     default String instructions(Set<String> toolNames) {
         return null;

@@ -12,6 +12,7 @@ import com.bytechef.ee.platform.customcomponent.tool.CustomComponentTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
 import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,6 +29,17 @@ public class CustomComponentWriteMcpContributorConfiguration {
 
     @Bean
     McpServerToolCallbackContributor customComponentWriteMcpContributor(CustomComponentTools customComponentTools) {
-        return () -> List.of(ToolCallbacks.from(customComponentTools));
+        return new McpServerToolCallbackContributor() {
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                return List.of(ToolCallbacks.from(customComponentTools));
+            }
+
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return true;
+            }
+        };
     }
 }

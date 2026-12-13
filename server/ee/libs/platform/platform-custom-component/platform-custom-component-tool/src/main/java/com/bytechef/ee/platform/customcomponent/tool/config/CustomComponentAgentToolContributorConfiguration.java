@@ -38,9 +38,7 @@ public class CustomComponentAgentToolContributorConfiguration {
     public AgentToolContributor customComponentAgentToolContributor(
         @Qualifier("customComponentAskSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> customComponentAskFactoryProvider,
         @Qualifier("customComponentBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> customComponentBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
-
-        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
+        SubAgentChatModelResolver chatModelResolver) {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
@@ -49,7 +47,8 @@ public class CustomComponentAgentToolContributorConfiguration {
                 variant -> factoryForVariant(
                     variant, customComponentAskFactoryProvider, customComponentBuildFactoryProvider),
                 chatClientFactory -> new CustomComponentAgentToolCallback(chatClientFactory, chatModelResolver))
-                    .withoutWorkspaceScope(),
+                    .withoutWorkspaceScope()
+                    .withAdminRequired(),
             new SimpleAgentToolDefinition(
                 "explainCustomComponent", CustomComponentAgentType.EXPLAIN_CUSTOM_COMPONENT,
                 Set.of(AgentToolScope.AI_HUB_ASK),

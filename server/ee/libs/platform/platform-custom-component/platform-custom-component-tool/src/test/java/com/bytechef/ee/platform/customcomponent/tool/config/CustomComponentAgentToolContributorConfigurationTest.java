@@ -56,6 +56,14 @@ class CustomComponentAgentToolContributorConfigurationTest {
     }
 
     @Test
+    void testBuildAgentRequiresAnAdmin() {
+        AgentToolDefinition definition = definitionNamed(definitionsWithAllProvidersPresent(), "buildCustomComponent");
+
+        assertThat(definition.adminRequired()).isTrue();
+        assertThat(definition.embedded()).isFalse();
+    }
+
+    @Test
     void testChatClientFactoryIsPresentForBothVariantsOfTheBuildDefinitionWhenBeansPresent() {
         AgentToolDefinition definition = definitionNamed(definitionsWithAllProvidersPresent(), "buildCustomComponent");
 
@@ -70,7 +78,7 @@ class CustomComponentAgentToolContributorConfigurationTest {
         List<AgentToolDefinition> definitions = new CustomComponentAgentToolContributorConfiguration()
             .customComponentAgentToolContributor(
                 present(askFactory), present(mock(AgentToolChatClientFactory.class)),
-                present(mock(SubAgentChatModelResolver.class)))
+                mock(SubAgentChatModelResolver.class))
             .getAgentToolDefinitions();
 
         AgentToolDefinition definition = definitionNamed(definitions, "explainCustomComponent");
@@ -84,7 +92,7 @@ class CustomComponentAgentToolContributorConfigurationTest {
         List<AgentToolDefinition> definitions = new CustomComponentAgentToolContributorConfiguration()
             .customComponentAgentToolContributor(
                 emptyProvider(), present(mock(AgentToolChatClientFactory.class)),
-                present(mock(SubAgentChatModelResolver.class)))
+                mock(SubAgentChatModelResolver.class))
             .getAgentToolDefinitions();
 
         AgentToolDefinition definition = definitionNamed(definitions, "buildCustomComponent");
@@ -119,7 +127,7 @@ class CustomComponentAgentToolContributorConfigurationTest {
         return new CustomComponentAgentToolContributorConfiguration()
             .customComponentAgentToolContributor(
                 present(mock(AgentToolChatClientFactory.class)), present(mock(AgentToolChatClientFactory.class)),
-                present(mock(SubAgentChatModelResolver.class)))
+                mock(SubAgentChatModelResolver.class))
             .getAgentToolDefinitions();
     }
 

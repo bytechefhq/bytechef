@@ -15,6 +15,7 @@ import com.bytechef.ee.platform.customcomponent.tool.ReadCustomComponentTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
@@ -34,6 +35,8 @@ public class CustomComponentViewerMcpContributorConfiguration {
 
     static final String CUSTOM_COMPONENT_VIEWER_URI = "ui://bytechef/custom-component-viewer";
 
+    private static final Set<String> ADMIN_TOOL_NAMES = Set.of("getCustomComponentSource");
+
     @Bean
     McpServerToolCallbackContributor customComponentViewerMcpContributor(
         CustomComponentFacade customComponentFacade) {
@@ -43,6 +46,11 @@ public class CustomComponentViewerMcpContributorConfiguration {
             @Override
             public List<ToolCallback> getToolCallbacks() {
                 return List.of(ToolCallbacks.from(new ReadCustomComponentTools(customComponentFacade)));
+            }
+
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return ADMIN_TOOL_NAMES.contains(toolName);
             }
 
             @Override

@@ -37,5 +37,6 @@ class CodeWorkflowWriteMcpContributorConfigurationTest {
             .toList();
 
         assertThat(toolNames).contains("createCodeWorkflow", "updateCodeWorkflowSource");
+        assertThat(contributor.isAdminRequired("createCodeWorkflow")).isTrue();
     }
 }

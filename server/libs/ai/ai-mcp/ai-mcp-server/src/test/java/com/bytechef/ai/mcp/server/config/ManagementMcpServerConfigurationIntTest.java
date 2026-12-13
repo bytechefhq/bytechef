@@ -44,11 +44,14 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.mcp.server.FilterableMcpAsyncServer;
+import com.bytechef.platform.security.domain.ApiKey;
+import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
-import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -57,6 +60,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
@@ -68,6 +72,9 @@ import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import reactor.core.publisher.Hooks;
 import tools.jackson.databind.ObjectMapper;
@@ -110,7 +117,7 @@ class ManagementMcpServerConfigurationIntTest {
     void testMcpAsyncServersAreRegisteredForTenantAnchoredAndCanonicalEndpoints() {
         applicationContextRunner.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBeansOfType(McpAsyncServer.class))
+            assertThat(context.getBeansOfType(FilterableMcpAsyncServer.class))
                 .containsOnlyKeys("mcpAsyncServer", "canonicalMcpAsyncServer");
             assertThat(context.getBeansOfType(WebMvcStreamableServerTransportProvider.class))
                 .containsOnlyKeys(
@@ -366,6 +373,149 @@ class ManagementMcpServerConfigurationIntTest {
                     assertThat(toolAnnotations.destructiveHint()).isFalse();
                 });
             });
+    }
+
+    @Test
+    void testListsAdminOnlyToolsOnlyToCallersWithTheAdminAuthority() {
+        McpServerToolCallbackContributor adminOnlyContributor = new McpServerToolCallbackContributor() {
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                return List.of(createToolCallback("createCodeWorkflow"));
+            }
+
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return true;
+            }
+        };
+
+        applicationContextRunner
+            .withBean(McpServerToolCallbackContributor.class, () -> adminOnlyContributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                Function<Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+                    context.getBean(ManagementMcpServerConfiguration.class)
+                        .toolSpecificationsResolver();
+
+                assertThat(getToolNames(toolSpecificationsResolver.apply(
+                    TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, 3L))))
+                        .contains("listProjects")
+                        .doesNotContain("createCodeWorkflow");
+
+                TestingAuthenticationToken signedInUser = new TestingAuthenticationToken(
+                    "user@localhost.com", null, "ROLE_USER");
+
+                assertThat(getToolNames(toolSpecificationsResolver.apply(signedInUser)))
+                    .contains("listProjects")
+                    .doesNotContain("createCodeWorkflow");
+
+                TestingAuthenticationToken signedInAdmin = new TestingAuthenticationToken(
+                    "admin@localhost.com", null, "ROLE_ADMIN");
+
+                assertThat(getToolNames(toolSpecificationsResolver.apply(signedInAdmin)))
+                    .contains("listProjects", "createCodeWorkflow");
+
+                assertThat(getToolNames(toolSpecificationsResolver.apply(createAdminApiKeyAuthentication())))
+                    .contains("listProjects", "createCodeWorkflow");
+            });
+    }
+
+    @Test
+    void testListsAdminOnlyEmbeddedToolsToSignedInAdminsOnly() {
+        McpServerToolCallbackContributor embeddedContributor = new McpServerToolCallbackContributor() {
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                return List.of(createToolCallback("listIntegrations"));
+            }
+
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                return Set.of(PlatformType.EMBEDDED);
+            }
+
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return true;
+            }
+        };
+
+        applicationContextRunner
+            .withBean(McpServerToolCallbackContributor.class, () -> embeddedContributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                Function<Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+                    context.getBean(ManagementMcpServerConfiguration.class)
+                        .toolSpecificationsResolver();
+
+                TestingAuthenticationToken signedInUser = new TestingAuthenticationToken(
+                    "user@localhost.com", null, "ROLE_USER");
+
+                assertThat(getToolNames(toolSpecificationsResolver.apply(signedInUser)))
+                    .contains("listProjects")
+                    .doesNotContain("listIntegrations");
+
+                TestingAuthenticationToken signedInAdmin = new TestingAuthenticationToken(
+                    "admin@localhost.com", null, "ROLE_ADMIN");
+
+                assertThat(getToolNames(toolSpecificationsResolver.apply(signedInAdmin)))
+                    .contains("listProjects", "listIntegrations");
+            });
+    }
+
+    @Test
+    void testListsOnlyTheToolsOfTheCallingKeyType() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            Function<Authentication, List<McpServerFeatures.AsyncToolSpecification>> toolSpecificationsResolver =
+                context.getBean(ManagementMcpServerConfiguration.class)
+                    .toolSpecificationsResolver();
+
+            assertThat(getToolNames(toolSpecificationsResolver.apply(
+                TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.STAGING))))
+                    .doesNotContain("listProjects");
+            assertThat(getToolNames(toolSpecificationsResolver.apply(null))).isEmpty();
+        });
+    }
+
+    private static Authentication createAdminApiKeyAuthentication() {
+        ApiKey apiKey = new ApiKey();
+
+        apiKey.setId(4L);
+        apiKey.setSecretKey(String.valueOf(UUID.randomUUID()));
+
+        List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_ADMIN"));
+
+        TestingAuthenticationToken authentication = new TestingAuthenticationToken(
+            new McpApiKeyEntity(apiKey, "admin@localhost.com", authorities), null, authorities);
+
+        authentication.setAuthenticated(true);
+
+        return authentication;
+    }
+
+    private static ToolCallback createToolCallback(String toolName) {
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name(toolName)
+                .description(toolName)
+                .inputSchema("{\"type\":\"object\"}")
+                .build());
+
+        return toolCallback;
+    }
+
+    private static List<String> getToolNames(List<McpServerFeatures.AsyncToolSpecification> toolSpecifications) {
+        return toolSpecifications.stream()
+            .map(toolSpecification -> toolSpecification.tool()
+                .name())
+            .toList();
     }
 
     private static List<String> getToolNames(ManagementMcpServerConfiguration configuration) {

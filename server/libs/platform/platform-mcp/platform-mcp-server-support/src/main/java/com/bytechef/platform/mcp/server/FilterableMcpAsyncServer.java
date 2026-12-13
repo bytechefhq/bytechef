@@ -34,6 +34,7 @@ import io.modelcontextprotocol.spec.McpStreamableServerTransportProvider;
 import io.modelcontextprotocol.util.ToolInputValidator;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,22 +44,6 @@ import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;
 
 /**
- * A request-scoped MCP server that serves a per-session tool set resolved dynamically through a {@code toolFilter}.
- *
- * <p>
- * The MCP SDK's standard {@code McpAsyncServer} serves a single static tool list to every client session. ByteChef's
- * MCP endpoints are multi-tenant: one transport serves many logical servers distinguished by a secret key carried in
- * the {@link io.modelcontextprotocol.spec.McpTransportContext}. The {@code toolFilter} is invoked on every
- * {@code tools/list} and {@code tools/call} request, resolving the caller's visible and callable tools from the current
- * {@link McpAsyncServerExchange}.
- *
- * <p>
- * Rather than forking {@code McpAsyncServer}, this class composes the MCP SDK's public primitives
- * ({@link DefaultMcpStreamableServerSessionFactory}, {@link McpRequestHandler}, {@link ToolInputValidator}), which are
- * stable as of SDK 2.0.0. It implements only the request methods ByteChef serves: {@code ping}, {@code tools/list},
- * {@code tools/call}, plus empty {@code resources/list}, {@code resources/templates/list} and {@code prompts/list}
- * handlers (for parity with the advertised capabilities) and a no-op {@code logging/setLevel} acknowledgement.
- *
  * @author Ivica Cardic
  */
 public class FilterableMcpAsyncServer {
@@ -79,27 +64,17 @@ public class FilterableMcpAsyncServer {
 
     private final List<String> protocolVersions;
 
+    private final Map<String, McpServerFeatures.AsyncResourceSpecification> resourceSpecifications;
+
     private final Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter;
 
-    /**
-     * Create a new FilterableMcpAsyncServer and install its session factory on the given transport provider.
-     *
-     * @param transportProvider   The streamable transport layer implementation for MCP communication.
-     * @param jsonMapper          The JsonMapper to use for JSON serialization/deserialization.
-     * @param serverInfo          The server implementation information.
-     * @param serverCapabilities  The server capabilities configuration.
-     * @param instructions        Optional instructions for the server.
-     * @param requestTimeout      The request timeout duration.
-     * @param jsonSchemaValidator The JSON schema validator.
-     * @param validateToolInputs  Whether to validate tool call arguments against the tool input schema.
-     * @param toolFilter          The tool filter function, or null to serve no tools.
-     */
     @SuppressFBWarnings("EI")
     FilterableMcpAsyncServer(
         McpStreamableServerTransportProvider transportProvider, McpJsonMapper jsonMapper,
         McpSchema.Implementation serverInfo, McpSchema.ServerCapabilities serverCapabilities, String instructions,
         Duration requestTimeout, JsonSchemaValidator jsonSchemaValidator, boolean validateToolInputs,
-        Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter) {
+        Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter,
+        List<McpServerFeatures.AsyncResourceSpecification> resourceSpecifications) {
 
         this.jsonMapper = jsonMapper;
         this.serverInfo = serverInfo;
@@ -113,6 +88,7 @@ public class FilterableMcpAsyncServer {
         this.validateToolInputs = validateToolInputs;
         this.toolFilter = toolFilter != null ? toolFilter : exchange -> List.of();
         this.protocolVersions = transportProvider.protocolVersions();
+        this.resourceSpecifications = toResourceSpecificationsByUri(resourceSpecifications);
 
         Map<String, McpRequestHandler<?>> requestHandlers = prepareRequestHandlers();
         Map<String, McpNotificationHandler> notificationHandlers = prepareNotificationHandlers();
@@ -137,12 +113,9 @@ public class FilterableMcpAsyncServer {
             requestHandlers.put(McpSchema.METHOD_TOOLS_CALL, toolsCallRequestHandler());
         }
 
-        // ByteChef registers no static resources or prompts; the empty handlers below exist only so clients that
-        // honor the advertised resources/prompts capabilities receive an empty list rather than a method-not-found.
         if (serverCapabilities.resources() != null) {
-            requestHandlers.put(McpSchema.METHOD_RESOURCES_LIST,
-                (exchange, params) -> Mono.just(McpSchema.ListResourcesResult.builder(List.of())
-                    .build()));
+            requestHandlers.put(McpSchema.METHOD_RESOURCES_LIST, resourcesListRequestHandler());
+            requestHandlers.put(McpSchema.METHOD_RESOURCES_READ, resourcesReadRequestHandler());
             requestHandlers.put(McpSchema.METHOD_RESOURCES_TEMPLATES_LIST,
                 (exchange, params) -> Mono.just(McpSchema.ListResourceTemplatesResult.builder(List.of())
                     .build()));
@@ -195,6 +168,49 @@ public class FilterableMcpAsyncServer {
             return Mono.just(new McpSchema.InitializeResult(serverProtocolVersion, this.serverCapabilities,
                 this.serverInfo, this.instructions));
         });
+    }
+
+    private McpRequestHandler<McpSchema.ListResourcesResult> resourcesListRequestHandler() {
+        return (exchange, params) -> {
+            List<McpSchema.Resource> resources = this.resourceSpecifications.values()
+                .stream()
+                .map(McpServerFeatures.AsyncResourceSpecification::resource)
+                .toList();
+
+            return Mono.just(McpSchema.ListResourcesResult.builder(resources)
+                .build());
+        };
+    }
+
+    private McpRequestHandler<McpSchema.ReadResourceResult> resourcesReadRequestHandler() {
+        return (exchange, params) -> {
+            McpSchema.ReadResourceRequest readResourceRequest = jsonMapper.convertValue(params,
+                new TypeRef<McpSchema.ReadResourceRequest>() {});
+
+            McpServerFeatures.AsyncResourceSpecification resourceSpecification = this.resourceSpecifications.get(
+                readResourceRequest.uri());
+
+            if (resourceSpecification == null) {
+                return Mono.error(McpError.RESOURCE_NOT_FOUND.apply(readResourceRequest.uri()));
+            }
+
+            return resourceSpecification.readHandler()
+                .apply(exchange, readResourceRequest);
+        };
+    }
+
+    private static Map<String, McpServerFeatures.AsyncResourceSpecification> toResourceSpecificationsByUri(
+        List<McpServerFeatures.AsyncResourceSpecification> resourceSpecifications) {
+
+        Map<String, McpServerFeatures.AsyncResourceSpecification> resourceSpecificationsByUri = new LinkedHashMap<>();
+
+        for (McpServerFeatures.AsyncResourceSpecification resourceSpecification : resourceSpecifications) {
+            McpSchema.Resource resource = resourceSpecification.resource();
+
+            resourceSpecificationsByUri.put(resource.uri(), resourceSpecification);
+        }
+
+        return resourceSpecificationsByUri;
     }
 
     private McpRequestHandler<McpSchema.ListToolsResult> toolsListRequestHandler() {

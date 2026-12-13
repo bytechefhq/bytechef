@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
@@ -92,6 +93,13 @@ class EmbeddedMcpContributorConfigurationTest {
     @Test
     void testEveryToolIsAnEmbeddedTool() {
         assertThat(contributor.getPlatformTypes("listIntegrations")).containsExactly(PlatformType.EMBEDDED);
+    }
+
+    @Test
+    void testEveryToolRequiresAnAdmin() {
+        assertThat(toolCallbacksByName().keySet())
+            .isNotEmpty()
+            .allSatisfy(toolName -> assertThat(contributor.isAdminRequired(toolName)).isTrue());
     }
 
     @Test
@@ -187,7 +195,7 @@ class EmbeddedMcpContributorConfigurationTest {
                 new ProjectWorkflowTools(
                     mock(ComponentDefinitionFacade.class), mock(ProjectFacade.class),
                     mock(ProjectWorkflowFacade.class), mock(ScopedProjectGuard.class), emptyProvider(),
-                    emptyProvider(), emptyProvider(), mock(WorkspaceConnectionFacade.class),
+                    mock(ToolArtifactRecorder.class), emptyProvider(), mock(WorkspaceConnectionFacade.class),
                     mock(WorkspaceFacade.class))));
 
         return new EmbeddedMcpContributorConfiguration().embeddedMcpContributor(

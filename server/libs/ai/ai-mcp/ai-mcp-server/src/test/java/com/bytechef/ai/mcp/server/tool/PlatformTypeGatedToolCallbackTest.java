@@ -38,6 +38,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -159,12 +160,64 @@ class PlatformTypeGatedToolCallbackTest {
         verify(delegate, never()).call(anyString());
     }
 
+    @Test
+    void testWorkspaceApiKeyCannotCallAnAdminOnlyTool() {
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, 3L));
+
+        ToolCallback toolCallback = gated("createCodeWorkflow", Set.of(PlatformType.AUTOMATION), true);
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("createCodeWorkflow is available only to admins");
+
+        verify(delegate, never()).call(anyString());
+    }
+
+    @Test
+    void testAdminCallsAnAdminOnlyTool() {
+        SecurityContextHolder.getContext()
+            .setAuthentication(new TestingAuthenticationToken("admin@localhost.com", null, "ROLE_ADMIN"));
+
+        when(delegate.call("{}")).thenReturn("ok");
+
+        assertThat(gated("createCodeWorkflow", Set.of(PlatformType.AUTOMATION), true).call("{}")).isEqualTo("ok");
+    }
+
+    @Test
+    void testIsAvailableToHonorsTheKeyTypeAndTheAdminAuthority() {
+        PlatformTypeGatedToolCallback adminOnlyToolCallback = gated(
+            "createCodeWorkflow", Set.of(PlatformType.AUTOMATION), true);
+        PlatformTypeGatedToolCallback automationToolCallback = gated(
+            "listProjects", Set.of(PlatformType.AUTOMATION), false);
+
+        Authentication workspaceApiKeyAuthentication =
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, 3L);
+        Authentication embeddedApiKeyAuthentication =
+            TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.STAGING);
+        Authentication adminAuthentication = new TestingAuthenticationToken(
+            "admin@localhost.com", null, "ROLE_ADMIN");
+
+        assertThat(adminOnlyToolCallback.isAvailableTo(workspaceApiKeyAuthentication)).isFalse();
+        assertThat(adminOnlyToolCallback.isAvailableTo(adminAuthentication)).isTrue();
+        assertThat(adminOnlyToolCallback.isAvailableTo(null)).isFalse();
+        assertThat(automationToolCallback.isAvailableTo(workspaceApiKeyAuthentication)).isTrue();
+        assertThat(automationToolCallback.isAvailableTo(embeddedApiKeyAuthentication)).isFalse();
+    }
+
     private void authenticateWithEmbeddedApiKey() {
         SecurityContextHolder.getContext()
             .setAuthentication(TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.STAGING));
     }
 
     private ToolCallback gated(String toolName, Set<PlatformType> platformTypes) {
+        return gated(toolName, platformTypes, false);
+    }
+
+    private PlatformTypeGatedToolCallback gated(
+        String toolName, Set<PlatformType> platformTypes, boolean adminRequired) {
+
         when(delegate.getToolDefinition()).thenReturn(
             ToolDefinition.builder()
                 .name(toolName)
@@ -172,6 +225,6 @@ class PlatformTypeGatedToolCallbackTest {
                 .inputSchema("{}")
                 .build());
 
-        return new PlatformTypeGatedToolCallback(delegate, platformTypes);
+        return new PlatformTypeGatedToolCallback(delegate, platformTypes, adminRequired);
     }
 }

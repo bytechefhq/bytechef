@@ -42,9 +42,7 @@ public class CodeWorkflowAgentToolContributorConfiguration {
     public AgentToolContributor codeWorkflowAgentToolContributor(
         @Qualifier("codeWorkflowAskSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> codeWorkflowAskFactoryProvider,
         @Qualifier("codeWorkflowBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> codeWorkflowBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
-
-        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
+        SubAgentChatModelResolver chatModelResolver) {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
@@ -53,7 +51,8 @@ public class CodeWorkflowAgentToolContributorConfiguration {
                 variant -> factoryForVariant(variant, codeWorkflowAskFactoryProvider, codeWorkflowBuildFactoryProvider),
                 chatClientFactory -> new CodeWorkflowAgentToolCallback(chatClientFactory, chatModelResolver))
                     .withInstructions(toolNames -> toolNames.contains("updateCodeWorkflowSource")
-                        ? BUILD_CODE_WORKFLOW_INSTRUCTIONS : null),
+                        ? BUILD_CODE_WORKFLOW_INSTRUCTIONS : null)
+                    .withAdminRequired(),
             new SimpleAgentToolDefinition(
                 "explainCodeWorkflow", CodeWorkflowAgentType.EXPLAIN_CODE_WORKFLOW,
                 Set.of(AgentToolScope.AI_HUB_ASK),

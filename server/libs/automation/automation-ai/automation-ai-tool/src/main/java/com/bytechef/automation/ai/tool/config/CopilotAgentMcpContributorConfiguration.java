@@ -31,6 +31,7 @@ import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
@@ -56,11 +57,13 @@ public class CopilotAgentMcpContributorConfiguration {
 
             @Override
             public Set<PlatformType> getPlatformTypes(String toolName) {
-                boolean embedded = agentToolCatalog.getDefinitions(AgentToolScope.MANAGEMENT_MCP)
-                    .stream()
-                    .anyMatch(definition -> toolName.equals(definition.name()) && definition.embedded());
+                return hasDefinition(toolName, AgentToolDefinition::embedded) ? Set.of(PlatformType.EMBEDDED)
+                    : Set.of(PlatformType.AUTOMATION);
+            }
 
-                return embedded ? Set.of(PlatformType.EMBEDDED) : Set.of(PlatformType.AUTOMATION);
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return hasDefinition(toolName, AgentToolDefinition::adminRequired);
             }
 
             @Override
@@ -107,6 +110,13 @@ public class CopilotAgentMcpContributorConfiguration {
                 }
 
                 return instructions;
+            }
+
+            private boolean hasDefinition(String toolName, Predicate<AgentToolDefinition> definitionPredicate) {
+                return agentToolCatalog.getDefinitions(AgentToolScope.MANAGEMENT_MCP)
+                    .stream()
+                    .filter(definition -> toolName.equals(definition.name()))
+                    .anyMatch(definitionPredicate);
             }
         };
     }
