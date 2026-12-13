@@ -2590,8 +2590,6 @@ export type Mutation = {
   createAiHubToolApprovalRule: AiHubToolApprovalRule;
   createAiSkill: AiSkill;
   createAiSkillFromInstructions: AiSkill;
-  /** Saves a skill drafted from the brief, then has the Skills Copilot write it before returning */
-  createAiSkillWithAi: AiSkill;
   createApiConnector: ApiConnector;
   createApiKey: Scalars['String']['output'];
   createApprovalTask?: Maybe<ApprovalTask>;
@@ -3009,12 +3007,6 @@ export type MutationCreateAiSkillFromInstructionsArgs = {
   description?: InputMaybe<Scalars['String']['input']>;
   instructions: Scalars['String']['input'];
   name: Scalars['String']['input'];
-};
-
-
-export type MutationCreateAiSkillWithAiArgs = {
-  brief: Scalars['String']['input'];
-  environmentId: Scalars['ID']['input'];
 };
 
 
