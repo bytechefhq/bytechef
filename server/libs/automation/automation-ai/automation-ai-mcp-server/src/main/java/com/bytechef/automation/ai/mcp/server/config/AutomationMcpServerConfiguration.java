@@ -53,6 +53,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -92,6 +93,8 @@ public class AutomationMcpServerConfiguration {
 
     public static final String SECRET_KEY = "secretKey";
     private static final String AUTHORITIES = "authorities";
+
+    private static final Duration REQUEST_TIMEOUT = Duration.ofHours(10);
 
     private static final McpToolAuthorizationEvaluator TOOL_AUTHORIZATION_EVALUATOR =
         new McpToolAuthorizationEvaluator();
@@ -149,6 +152,7 @@ public class AutomationMcpServerConfiguration {
 
         return new FilterableMcpServerBuilder(automationWebMvcStreamableHttpServerTransportProvider())
             .serverInfo("automation-mcp-server", "1.0.0")
+            .requestTimeout(REQUEST_TIMEOUT)
             .capabilities(
                 McpSchema.ServerCapabilities.builder()
                     .resources(false, true)
