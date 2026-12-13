@@ -20,8 +20,6 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
-import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
-import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.tool.AssetFileAgentType;
 import com.bytechef.automation.assetfile.tool.AssetFileCopilotSource;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
@@ -58,14 +56,6 @@ public class AssetFileAgentConfiguration {
     private Resource promptAssetFileBuildResource;
 
     private final State state = new State();
-
-    @Bean
-    AssetFileToolCallbacksFactory assetFileToolCallbacksFactory(
-        AssetFileFacade assetFileFacade, ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider) {
-
-        return new AssetFileToolCallbacksFactory(
-            assetFileFacade, toolArtifactRecorderProvider.getIfAvailable());
-    }
 
     @Bean
     SliceSpringAIAgent assetFileAskSpringAIAgent(

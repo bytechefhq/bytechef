@@ -41,6 +41,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -112,11 +113,24 @@ final class AssetFileAgentConfigurationTest {
     @Test
     void testBacksOffWhenAssetFilesAreDisabled() {
         new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(AssetFileToolCallbacksFactoryConfiguration.class))
             .withUserConfiguration(AssetFileAgentConfiguration.class)
+            .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
             .withPropertyValues(
                 "bytechef.ai.copilot.enabled=true", "bytechef.ai.hub.enabled=true", "bytechef.asset-file.enabled=false")
             .run(context -> assertThat(context).doesNotHaveBean(AssetFileAgentConfiguration.class)
                 .doesNotHaveBean(AssetFileToolCallbacksFactory.class));
+    }
+
+    @Test
+    void testTheToolsStayAvailableWithoutTheCopilotAgents() {
+        new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(AssetFileToolCallbacksFactoryConfiguration.class))
+            .withUserConfiguration(AssetFileAgentConfiguration.class)
+            .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
+            .withPropertyValues("bytechef.asset-file.enabled=true")
+            .run(context -> assertThat(context).doesNotHaveBean(AssetFileAgentConfiguration.class)
+                .hasSingleBean(AssetFileToolCallbacksFactory.class));
     }
 
     @Test
