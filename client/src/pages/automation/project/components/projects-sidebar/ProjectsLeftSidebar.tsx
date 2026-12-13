@@ -4,6 +4,8 @@ import {ButtonGroup} from '@/components/ui/button-group';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Skeleton} from '@/components/ui/skeleton';
+import {Tabs, TabsList, TabsTrigger} from '@/components/ui/tabs';
+import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import ProjectAgentsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectAgentsList';
 import ProjectSelect from '@/pages/automation/project/components/projects-sidebar/components/ProjectSelect';
 import ProjectWorkflowsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectWorkflowsList';
@@ -14,6 +16,7 @@ import {useCreateProjectWorkflow} from '@/pages/automation/project/hooks/useCrea
 import {useImportProjectWorkflow} from '@/pages/automation/project/hooks/useImportProjectWorkflow';
 import handleImportProject from '@/pages/automation/project/utils/handleImportProject';
 import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog';
+import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import WorkflowsListFilter from '@/shared/components/workflow/WorkflowsListFilter';
@@ -31,6 +34,8 @@ import {RefObject, useEffect, useMemo, useRef, useState} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate} from 'react-router-dom';
 import {toast} from 'sonner';
+
+type ProjectsLeftSidebarTabType = 'agents' | 'workflows';
 
 interface ProjectsLeftSidebarProps {
     bottomResizablePanelRef?: RefObject<PanelImperativeHandle | null>;
@@ -50,6 +55,7 @@ const ProjectsLeftSidebar = ({
     const [selectedProjectId, setSelectedProjectId] = useState(!isNaN(projectId) ? projectId : 0);
     const [sortBy, setSortBy] = useState<string>();
     const [searchValue, setSearchValue] = useState('');
+    const [activeTab, setActiveTab] = useState<ProjectsLeftSidebarTabType>(currentAgentId ? 'agents' : 'workflows');
     const [isLoading, setIsLoading] = useState(false);
     const [showProjectDialog, setShowProjectDialog] = useState(false);
     const [showWorkflowDialog, setShowWorkflowDialog] = useState(false);
@@ -126,6 +132,13 @@ const ProjectsLeftSidebar = ({
 
     const effectiveSortBy = sortBy || (codeWorkflowSortShown ? SOURCE_ORDER_SORT_OPTION.value : 'last-edited');
 
+    const {agents} = useAgents();
+
+    const agentCount = useMemo(
+        () => agents.filter((agent) => selectedProjectId === 0 || +agent.projectId === selectedProjectId).length,
+        [agents, selectedProjectId]
+    );
+
     const filteredWorkflowsList = useMemo(
         () => getFilteredWorkflows(workflows, effectiveSortBy, searchValue, codeWorkflowSource),
         [workflows, effectiveSortBy, searchValue, getFilteredWorkflows, codeWorkflowSource]
@@ -144,6 +157,10 @@ const ProjectsLeftSidebar = ({
     useEffect(() => {
         setSelectedProjectId(!isNaN(projectId) ? projectId : 0);
     }, [projectId]);
+
+    useEffect(() => {
+        setActiveTab(currentAgentId ? 'agents' : 'workflows');
+    }, [currentAgentId]);
 
     useEffect(() => {
         if (isLoading) {
@@ -225,16 +242,34 @@ const ProjectsLeftSidebar = ({
                     )
                 )}
 
-                <WorkflowsListFilter
-                    ref={searchInputRef}
-                    searchValue={searchValue}
-                    setSearchValue={setSearchValue}
-                    setSortBy={setSortBy}
-                    sortBy={effectiveSortBy}
-                    sortOptions={codeWorkflowSortShown ? CODE_WORKFLOW_SORT_OPTIONS : SORT_OPTIONS}
-                />
+                <Tabs onValueChange={(value) => setActiveTab(value as ProjectsLeftSidebarTabType)} value={activeTab}>
+                    <TabsList className="w-full">
+                        <TabsTrigger className="flex-1" value="workflows">
+                            Workflows ({workflows?.length ?? 0})
+                        </TabsTrigger>
 
-                {!targetProject?.codeWorkflow && (
+                        <TabsTrigger className="flex-1" value="agents">
+                            Agents ({agentCount})
+                        </TabsTrigger>
+                    </TabsList>
+                </Tabs>
+
+                {activeTab === 'agents' && selectedProject && (
+                    <ProjectAgentCreationActions placement="tabRow" project={selectedProject} />
+                )}
+
+                {activeTab === 'workflows' && (
+                    <WorkflowsListFilter
+                        ref={searchInputRef}
+                        searchValue={searchValue}
+                        setSearchValue={setSearchValue}
+                        setSortBy={setSortBy}
+                        sortBy={effectiveSortBy}
+                        sortOptions={codeWorkflowSortShown ? CODE_WORKFLOW_SORT_OPTIONS : SORT_OPTIONS}
+                    />
+                )}
+
+                {activeTab === 'workflows' && !targetProject?.codeWorkflow && (
                     <ButtonGroup className="w-full">
                         <Button
                             className="flex-1 [&_svg]:size-5"
@@ -304,7 +339,7 @@ const ProjectsLeftSidebar = ({
             <ScrollArea className="mb-3 min-h-0 w-full flex-1 [&_[data-radix-scroll-area-viewport]>div]:block!">
                 {isLoading && <WorkflowsListSkeleton />}
 
-                {!isLoading && (
+                {!isLoading && activeTab === 'workflows' && (
                     <ul className={selectedProjectId === 0 ? 'flex flex-col gap-4' : 'flex flex-col gap-1'}>
                         {selectedProjectId === 0 &&
                             (projects ? (
@@ -343,17 +378,13 @@ const ProjectsLeftSidebar = ({
                     </ul>
                 )}
 
-                {!isLoading && (
-                    <div className="mt-4 flex flex-col gap-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase">Agents</h3>
-
-                        <ProjectAgentsList
-                            calculateTimeDifference={calculateTimeDifference}
-                            currentAgentId={currentAgentId}
-                            emptyMessage="No agents yet."
-                            projectId={selectedProjectId}
-                        />
-                    </div>
+                {!isLoading && activeTab === 'agents' && (
+                    <ProjectAgentsList
+                        calculateTimeDifference={calculateTimeDifference}
+                        currentAgentId={currentAgentId}
+                        emptyMessage="No agents yet."
+                        projectId={selectedProjectId}
+                    />
                 )}
             </ScrollArea>
 

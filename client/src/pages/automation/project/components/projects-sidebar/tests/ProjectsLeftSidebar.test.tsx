@@ -18,6 +18,16 @@ const createTestQueryClient = () =>
 
 let queryClient: QueryClient;
 
+const hoistedAgents = vi.hoisted(() => ({agents: [] as {id: string; projectId: string; title: string}[]}));
+
+vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
+    default: () => ({agents: hoistedAgents.agents}),
+}));
+
+vi.mock('@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions', () => ({
+    default: () => <button type="button">New Agent</button>,
+}));
+
 // Mocks for UI components used inside dropdown/scroll
 vi.mock('@/components/Button/Button', () => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -233,6 +243,7 @@ const renderWithProviders = (ui: React.ReactElement) =>
 describe('ProjectsLeftSidebar', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        hoistedAgents.agents = [];
         queryClient = createTestQueryClient();
 
         setupImportProjectWorkflow();
@@ -269,9 +280,48 @@ describe('ProjectsLeftSidebar', () => {
 
         renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
 
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Agents (0)'}));
+
         const emptyMessage = await screen.findByText('No agents yet.');
 
         expect(emptyMessage.closest('ul')).toBeNull();
+    });
+
+    it('counts the workflows and the selected project agents on the tabs', () => {
+        hoistedAgents.agents = [
+            {id: 'a1', projectId: '7', title: 'Support'},
+            {id: 'a2', projectId: '8', title: 'Sales'},
+        ];
+        setupQueries({projects: [{id: 7}, {id: 8}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
+
+        expect(screen.getByRole('tab', {name: 'Workflows (2)'})).toHaveAttribute('data-state', 'active');
+        expect(screen.getByRole('tab', {name: 'Agents (1)'})).toBeInTheDocument();
+        expect(screen.queryByText('No agents yet.')).not.toBeInTheDocument();
+    });
+
+    it('shows only the agents and the New Agent action on the Agents tab', () => {
+        setupQueries({projects: [{id: 7}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Agents (0)'}));
+
+        expect(screen.getByText('No agents yet.')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'New Agent'})).toBeInTheDocument();
+        expect(screen.queryByTestId('workflow-item')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('workflows-list-filter')).not.toBeInTheDocument();
+        expect(screen.queryByText('New Workflow')).not.toBeInTheDocument();
+    });
+
+    it('opens on the Agents tab while an agent is being edited', () => {
+        setupQueries({projects: [{id: 7}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} currentAgentId="a1" projectId={7} />);
+
+        expect(screen.getByRole('tab', {name: 'Agents (0)'})).toHaveAttribute('data-state', 'active');
+        expect(screen.getByText('No agents yet.')).toBeInTheDocument();
     });
 
     it('renders WorkflowsListItem for each workflow when a specific project is selected', async () => {
