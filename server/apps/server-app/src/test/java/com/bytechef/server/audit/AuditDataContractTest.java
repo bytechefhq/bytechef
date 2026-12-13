@@ -87,6 +87,8 @@ class AuditDataContractTest {
     private static final String DELEGATES = "delegates to an audited method";
     private static final String SUGGESTION = "generates a suggestion without saving it";
     private static final String OUTPUT_PREVIEW = "computes a task output without saving it";
+    private static final String CONNECTION_LIFECYCLE =
+        "connection create and delete have no audit event, in the UI either";
     private static final String CONNECTIVITY_CHECK = "connectivity check that saves nothing";
     private static final String EXPORT_READ = "reads data for an export";
     private static final String TAGS = "tag assignment";
@@ -153,6 +155,15 @@ class AuditDataContractTest {
         Map.entry("EmbeddedMcpServerFacadeImpl.updateEmbeddedMcpServerSecretKey", DELEGATES),
         Map.entry("EmbeddedMcpServerFacadeImpl.updateEmbeddedMcpServerTags", TAGS),
         Map.entry("EmbeddedMcpServerFacadeImpl.updateEmbeddedMcpTool", DELEGATES),
+        Map.entry("EnvironmentConnectionFacadeImpl.createConnection", CONNECTION_LIFECYCLE),
+        Map.entry("EnvironmentConnectionFacadeImpl.deleteConnection", CONNECTION_LIFECYCLE),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.createProjectDeployment", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.createWorkflowExecution", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.deleteProjectDeployment", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.enableProjectDeployment", DELEGATES),
+        Map.entry("EnvironmentProjectDeploymentFacadeImpl.updateProjectDeploymentVersion", DELEGATES),
+        Map.entry("EnvironmentProjectFacadeImpl.deleteProject", DELEGATES),
+        Map.entry("EnvironmentProjectFacadeImpl.deleteWorkflow", DELEGATES),
         Map.entry("IntegrationCodeWorkflowFacadeImpl.renameCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("IntegrationCodeWorkflowFacadeImpl.restoreCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("IntegrationCodeWorkflowFacadeImpl.save", DEFINITION_EDIT),
