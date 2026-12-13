@@ -37,6 +37,7 @@ import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.web.graphql.config.AiAgentGraphQlConfigurationSharedMocks;
 import com.bytechef.automation.ai.agent.web.graphql.config.AiAgentGraphQlTestConfiguration;
 import com.bytechef.exception.ConfigurationException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +48,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * @author Ivica Cardic
@@ -70,6 +72,9 @@ class AiAgentGraphQlControllerIntTest {
     @Test
     void testAgentsReturnsMappedRowsFromFacade() {
         AiAgent agent = createMockAgent(1L, "agent-one", "Agent One", "desc", 10L);
+
+        ReflectionTestUtils.setField(agent, "createdDate", Instant.parse("2026-01-02T03:04:05Z"));
+
         AiAgentChannel channel = createMockChannel(5L, "chat", 0);
         AiAgentElement element = createMockElement(7L, AiAgentElement.KIND_MODEL, 0);
         AiAgentDTO agentDTO = new AiAgentDTO(
@@ -88,6 +93,7 @@ class AiAgentGraphQlControllerIntTest {
                         projectId
                         unpublishedChanges
                         lastPublishedVersion
+                        createdDate
                         channels {
                             id
                             channelType
@@ -123,6 +129,9 @@ class AiAgentGraphQlControllerIntTest {
             .path("aiAgents[0].lastPublishedVersion")
             .entity(Integer.class)
             .isEqualTo(0)
+            .path("aiAgents[0].createdDate")
+            .entity(String.class)
+            .isEqualTo("2026-01-02T03:04:05Z")
             .path("aiAgents[0].channels[0].id")
             .entity(String.class)
             .isEqualTo("5")
