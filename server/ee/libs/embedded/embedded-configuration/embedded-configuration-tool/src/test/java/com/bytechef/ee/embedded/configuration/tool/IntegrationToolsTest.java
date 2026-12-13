@@ -15,8 +15,8 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.embedded.configuration.domain.IntegrationVersion.Status;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationDTO;
-import com.bytechef.ee.embedded.configuration.exception.IntegrationErrorType;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationFacade;
+import com.bytechef.ee.embedded.configuration.tool.exception.IntegrationToolErrorType;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationDetailInfo;
 import com.bytechef.ee.embedded.configuration.tool.model.IntegrationInfo;
 import com.bytechef.exception.ConfigurationException;
@@ -120,7 +120,7 @@ class IntegrationToolsTest {
     @Test
     void testFailureKeepsTheMessageOfAByteChefException() {
         when(integrationFacade.getIntegration(1L)).thenThrow(
-            new ConfigurationException("Integration 1 is not published", IntegrationErrorType.GET_INTEGRATION));
+            new ConfigurationException("Integration 1 is not published", IntegrationToolErrorType.GET_INTEGRATION));
 
         assertThatThrownBy(() -> createTools().getIntegration(1L))
             .isInstanceOf(ExecutionException.class)
