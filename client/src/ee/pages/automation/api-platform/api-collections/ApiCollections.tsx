@@ -13,12 +13,14 @@ import {API_PLATFORM_DOCUMENTATION_URL} from '@/pages/automation/journey/automat
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {Link2Icon} from 'lucide-react';
+import {useMemo} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 
 import ApiCollectionList from './components/ApiCollectionList';
@@ -85,6 +87,35 @@ const ApiCollections = () => {
 
     const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery();
 
+    const listIsLoading = apiCollectionsIsLoading || projectsIsLoading || tagsIsLoading;
+
+    const apiCollectionIds = useMemo(
+        () => (listIsLoading ? undefined : (apiCollections ?? []).map((apiCollection) => apiCollection.id)),
+        [apiCollections, listIsLoading]
+    );
+
+    const apiEndpointIds = useMemo(
+        () =>
+            listIsLoading
+                ? undefined
+                : (apiCollections ?? []).flatMap((apiCollection) =>
+                      (apiCollection.endpoints ?? []).map((endpoint) => endpoint.id)
+                  ),
+        [apiCollections, listIsLoading]
+    );
+
+    const {arrivedId: arrivedApiCollectionId} = useListArrival({
+        itemIds: apiCollectionIds,
+        itemName: 'API collection',
+        paramName: 'apiCollectionId',
+    });
+
+    const {arrivedId: arrivedApiEndpointId} = useListArrival({
+        itemIds: apiEndpointIds,
+        itemName: 'API endpoint',
+        paramName: 'apiEndpointId',
+    });
+
     return (
         <LayoutContainer
             header={
@@ -130,7 +161,12 @@ const ApiCollections = () => {
                                 useGetComponentDefinitionsQuery: useGetComponentDefinitionsQuery,
                             }}
                         >
-                            <ApiCollectionList apiCollections={apiCollections} tags={tags} />
+                            <ApiCollectionList
+                                apiCollections={apiCollections}
+                                arrivedApiCollectionId={arrivedApiCollectionId}
+                                arrivedEndpointId={arrivedApiEndpointId ? +arrivedApiEndpointId : undefined}
+                                tags={tags}
+                            />
 
                             <ProjectDeploymentWorkflowExecutionsSheet />
                         </WorkflowReadOnlyProvider>

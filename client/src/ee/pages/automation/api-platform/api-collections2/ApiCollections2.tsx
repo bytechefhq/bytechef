@@ -23,6 +23,7 @@ import {
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
@@ -122,6 +123,33 @@ const ApiCollections2 = () => {
     const isFirstRun = !listIsLoading && !apiCollectionsError && !hasSidebarFilter && apiCollections.length === 0;
     const showList = !listIsLoading && apiCollections.length > 0;
 
+    const visibleCollectionIds = useMemo(
+        () => (listIsLoading ? undefined : visibleServers.map((collectionEntry) => collectionEntry.id)),
+        [listIsLoading, visibleServers]
+    );
+
+    const visibleEndpointIds = useMemo(
+        () =>
+            listIsLoading
+                ? undefined
+                : visibleServers.flatMap((collectionEntry) =>
+                      (collectionEntry.apiCollection.endpoints ?? []).map((endpoint) => endpoint.id)
+                  ),
+        [listIsLoading, visibleServers]
+    );
+
+    const {arrivedId: arrivedApiCollectionId} = useListArrival({
+        itemIds: visibleCollectionIds,
+        itemName: 'API collection',
+        paramName: 'apiCollectionId',
+    });
+
+    const {arrivedId: arrivedApiEndpointId} = useListArrival({
+        itemIds: visibleEndpointIds,
+        itemName: 'API endpoint',
+        paramName: 'apiEndpointId',
+    });
+
     const pageTitle = useMemo(() => {
         if (filterData.id !== undefined && filterData.type === Type.Project) {
             return projects?.find((project) => project.id === filterData.id)?.name ?? 'Project';
@@ -211,6 +239,8 @@ const ApiCollections2 = () => {
                             renderServer={(collectionEntry: ApiCollectionEntryI) => (
                                 <ApiCollectionRow2
                                     apiCollection={collectionEntry.apiCollection}
+                                    arrived={collectionEntry.id === arrivedApiCollectionId}
+                                    arrivedEndpointId={arrivedApiEndpointId ? +arrivedApiEndpointId : undefined}
                                     key={collectionEntry.id}
                                     needsAttention={needsAttention(collectionEntry)}
                                     tags={tags}

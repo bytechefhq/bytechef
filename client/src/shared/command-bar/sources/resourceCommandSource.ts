@@ -104,6 +104,7 @@ type AutomationSearchResultType = AutomationSearchQuery['automationSearch'][numb
 
 function toRouteInput(result: AutomationSearchResultType): SearchResultRouteInputI {
     return {
+        collectionId: 'collectionId' in result ? result.collectionId : undefined,
         id: result.id,
         knowledgeBaseId: 'knowledgeBaseId' in result ? result.knowledgeBaseId : undefined,
         projectId: 'projectId' in result ? result.projectId : undefined,

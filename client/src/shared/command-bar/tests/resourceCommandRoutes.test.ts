@@ -27,10 +27,26 @@ describe('buildSearchResultRoute', () => {
         expect(buildSearchResultRoute({id: '7', type: SearchAssetType.AssetFile})).toBe('/automation/asset-files/7');
     });
 
-    it('routes a type with no detail route to its list page', () => {
-        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.Connection})).toBe('/automation/connections');
-        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.Deployment})).toBe('/automation/deployments');
+    it('routes a type with no detail route to its list page, naming the item to open', () => {
+        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.Connection})).toBe(
+            '/automation/connections?connectionId=4'
+        );
+        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.Deployment})).toBe(
+            '/automation/deployments?projectDeploymentId=4'
+        );
         expect(buildSearchResultRoute({id: '4', type: SearchAssetType.ApiCollection})).toBe(
+            '/automation/api-platform/api-collections?apiCollectionId=4'
+        );
+    });
+
+    it('routes an API endpoint to its collection, naming both', () => {
+        expect(buildSearchResultRoute({collectionId: '2', id: '4', type: SearchAssetType.ApiEndpoint})).toBe(
+            '/automation/api-platform/api-collections?apiCollectionId=2&apiEndpointId=4'
+        );
+    });
+
+    it('routes an API endpoint without a collection to the collections list', () => {
+        expect(buildSearchResultRoute({id: '4', type: SearchAssetType.ApiEndpoint})).toBe(
             '/automation/api-platform/api-collections'
         );
     });
@@ -48,10 +64,10 @@ describe('buildSearchResultRoute', () => {
 
     describe('with the redesigned lists', () => {
         it.each([
-            [SearchAssetType.ApiCollection, '/automation/api-platform/api-collections2'],
+            [SearchAssetType.ApiCollection, '/automation/api-platform/api-collections2?apiCollectionId=4'],
             [SearchAssetType.ApiEndpoint, '/automation/api-platform/api-collections2'],
-            [SearchAssetType.Connection, '/automation/connections2'],
-            [SearchAssetType.Deployment, '/automation/project-deployments2'],
+            [SearchAssetType.Connection, '/automation/connections2?connectionId=4'],
+            [SearchAssetType.Deployment, '/automation/project-deployments2?projectDeploymentId=4'],
             [SearchAssetType.KnowledgeBase, '/automation/knowledge-bases2/4'],
             [SearchAssetType.Project, '/automation/projects2'],
         ])('routes a %s to its redesigned page', (type, route) => {

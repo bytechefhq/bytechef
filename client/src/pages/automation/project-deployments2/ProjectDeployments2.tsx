@@ -13,6 +13,7 @@ import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
 import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
@@ -215,6 +216,21 @@ const ProjectDeployments2 = () => {
         [groupFreeze, latestPublishedVersions, searchedDeployments, sort, statusFilter]
     );
 
+    const visibleDeploymentIds = useMemo(
+        () => (listIsLoading ? undefined : visibleDeployments.map((projectDeployment) => projectDeployment.id)),
+        [listIsLoading, visibleDeployments]
+    );
+
+    const {arrivedId: arrivedProjectDeploymentId} = useListArrival({
+        itemIds: visibleDeploymentIds,
+        itemName: 'deployment',
+        onArrive: (projectDeploymentId) =>
+            setOpenDeploymentIds(
+                (previousOpenDeploymentIds) => new Set([...previousOpenDeploymentIds, +projectDeploymentId])
+            ),
+        paramName: 'projectDeploymentId',
+    });
+
     const deploymentGroups = useMemo(
         () => buildDeploymentGroups(visibleDeployments, groupFreeze),
         [groupFreeze, visibleDeployments]
@@ -297,6 +313,7 @@ const ProjectDeployments2 = () => {
 
         return (
             <DeploymentRow
+                arrived={String(projectDeployment.id) === arrivedProjectDeploymentId}
                 attention={getDeploymentAttention(projectDeployment)}
                 componentDefinitions={componentDefinitions}
                 key={projectDeployment.id}

@@ -5,6 +5,7 @@ import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {format} from 'date-fns';
 import {ComponentIcon} from 'lucide-react';
 import {type ReactNode} from 'react';
@@ -19,6 +20,7 @@ const CREATED_DATE_FORMAT = 'MMM d, yyyy';
 const CREATED_DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 interface ConnectionRowFrameProps {
+    arrived?: boolean;
     children: ReactNode;
     connectionId?: number;
     details: ReactNode;
@@ -30,6 +32,7 @@ interface ConnectionRowFrameProps {
 }
 
 const ConnectionRowFrame = ({
+    arrived = false,
     children,
     connectionId,
     details,
@@ -42,6 +45,7 @@ const ConnectionRowFrame = ({
     <li
         className="border-b border-stroke-neutral-secondary bg-background last:border-b-0"
         data-connection-row
+        data-list-arrival={arrived || undefined}
         style={{viewTransitionName: `connection-${connectionId}`}}
     >
         <Collapsible onOpenChange={onOpenChange} open={open}>
@@ -50,7 +54,8 @@ const ConnectionRowFrame = ({
                     'group/list-row transition-colors',
                     open && isExpandable
                         ? 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
-                        : 'hover:bg-surface-neutral-primary-hover'
+                        : 'hover:bg-surface-neutral-primary-hover',
+                    arrived && LIST_ROW_ARRIVED_CLASS_NAME
                 )}
             >
                 <div

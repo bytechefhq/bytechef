@@ -2,15 +2,18 @@ import Button from '@/components/Button/Button';
 import EmptyList from '@/components/EmptyList';
 import ApiCollectionEndpointDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionEndpointDialog';
 import {ApiCollectionEndpoint} from '@/ee/shared/middleware/automation/api-platform';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {useGetProjectDeploymentQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {WorkflowIcon} from 'lucide-react';
+import {twMerge} from 'tailwind-merge';
 
 import ApiCollectionEndpointListItem from './ApiCollectionEndpointListItem';
 
 const ApiCollectionEndpointList = ({
     apiCollectionEndpoints,
     apiCollectionId,
+    arrivedEndpointId,
     collectionVersion,
     contextPath,
     projectDeploymentId,
@@ -18,6 +21,7 @@ const ApiCollectionEndpointList = ({
     projectVersion,
 }: {
     apiCollectionEndpoints?: Array<ApiCollectionEndpoint>;
+    arrivedEndpointId?: number;
     apiCollectionId: number;
     collectionVersion: number;
     contextPath: string;
@@ -42,8 +46,17 @@ const ApiCollectionEndpointList = ({
                     <ul className="divide-y divide-stroke-neutral-primary">
                         {apiCollectionEndpoints?.map((apiCollectionEndpoint) => (
                             <li
-                                className="flex items-center justify-between rounded-md p-2 px-3 hover:bg-surface-neutral-primary-hover"
+                                className={twMerge(
+                                    'flex items-center justify-between rounded-md p-2 px-3 transition-colors hover:bg-surface-neutral-primary-hover',
+                                    apiCollectionEndpoint.id === arrivedEndpointId && LIST_ROW_ARRIVED_CLASS_NAME
+                                )}
+                                data-list-arrival={apiCollectionEndpoint.id === arrivedEndpointId || undefined}
                                 key={apiCollectionEndpoint.id}
+                                ref={
+                                    apiCollectionEndpoint.id === arrivedEndpointId
+                                        ? (element) => element?.scrollIntoView?.({block: 'nearest'})
+                                        : undefined
+                                }
                             >
                                 {apiCollectionEndpoint &&
                                     projectDeployment?.projectDeploymentWorkflows &&

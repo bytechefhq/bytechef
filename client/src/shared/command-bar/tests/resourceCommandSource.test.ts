@@ -21,6 +21,7 @@ const context: CommandContextI = {
 };
 
 interface ResourceCommandFixtureI {
+    collectionId?: string;
     id: string;
     name: string;
     projectId?: string;
@@ -36,17 +37,17 @@ interface ResourceCommandCaseI {
 const RESOURCE_COMMAND_CASES: ResourceCommandCaseI[] = [
     {
         fixture: {id: '10', name: 'Public API', type: SearchAssetType.ApiCollection},
-        route: '/automation/api-platform/api-collections',
+        route: '/automation/api-platform/api-collections?apiCollectionId=10',
         type: SearchAssetType.ApiCollection,
     },
     {
-        fixture: {id: '11', name: 'Get users', type: SearchAssetType.ApiEndpoint},
-        route: '/automation/api-platform/api-collections',
+        fixture: {collectionId: '10', id: '11', name: 'Get users', type: SearchAssetType.ApiEndpoint},
+        route: '/automation/api-platform/api-collections?apiCollectionId=10&apiEndpointId=11',
         type: SearchAssetType.ApiEndpoint,
     },
     {
         fixture: {id: '13', name: 'Slack account', type: SearchAssetType.Connection},
-        route: '/automation/connections',
+        route: '/automation/connections?connectionId=13',
         type: SearchAssetType.Connection,
     },
     {
@@ -56,7 +57,7 @@ const RESOURCE_COMMAND_CASES: ResourceCommandCaseI[] = [
     },
     {
         fixture: {id: '15', name: 'Prod deployment', type: SearchAssetType.Deployment},
-        route: '/automation/deployments',
+        route: '/automation/deployments?projectDeploymentId=15',
         type: SearchAssetType.Deployment,
     },
     {
@@ -127,7 +128,7 @@ describe('resourceCommandSource', () => {
 
         const [resultCommand] = await openConnection.children!.resolve('', new AbortController().signal);
 
-        expect(resultCommand.actions).toEqual([{to: '/automation/connections2', type: 'navigate'}]);
+        expect(resultCommand.actions).toEqual([{to: '/automation/connections2?connectionId=13', type: 'navigate'}]);
     });
 
     it('maps a result to a command, preferring the label and showing the description', async () => {

@@ -25,18 +25,21 @@ import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefini
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link2OffIcon, Trash2Icon} from 'lucide-react';
-import {memo, useMemo, useState} from 'react';
+import {memo, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 
 const CONNECTION_WORKFLOWS_QUERY_KEY = ['ConnectionWorkflows'];
 
 interface ConnectionListItemProps {
+    arrived?: boolean;
     componentDefinitions: ComponentDefinitionBasic[];
     connection: Connection;
     remainingTags?: Tag[];
 }
 
-const ConnectionListItem = memo(({componentDefinitions, connection, remainingTags}: ConnectionListItemProps) => {
+const ConnectionListItem = memo((props: ConnectionListItemProps) => {
+    const {arrived = false, componentDefinitions, connection, remainingTags} = props;
+
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
@@ -186,9 +189,16 @@ const ConnectionListItem = memo(({componentDefinitions, connection, remainingTag
         }
     };
 
+    useEffect(() => {
+        if (arrived) {
+            setWorkflowsOpen(true);
+        }
+    }, [arrived]);
+
     return (
         <ConnectionListItemLayout
             active={connection.active}
+            arrived={arrived}
             createdDate={connection.createdDate}
             credentialStatus={connection.credentialStatus}
             expandLabel="Workflows"
