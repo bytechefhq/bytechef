@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContext;
@@ -60,14 +61,17 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
 
     @Override
     @SuppressWarnings("unchecked")
-    public List<SearchResult<?>> search(String query, int limit, Set<SearchAssetType> types) {
+    public List<SearchResult<?>> search(
+        String query, int limit, Set<SearchAssetType> types, @Nullable Long workspaceId,
+        @Nullable Long environmentId) {
+
         List<CompletableFuture<List<SearchResult<?>>>> futures = new ArrayList<>();
 
         String currentTenantId = TenantContext.getCurrentTenantId();
 
         SecurityContext securityContext = SecurityContextHolder.getContext();
 
-        Set<Long> accessibleWorkspaceIds = getAccessibleWorkspaceIds();
+        Set<Long> accessibleWorkspaceIds = getAccessibleWorkspaceIds(workspaceId);
 
         if (accessibleWorkspaceIds.isEmpty()) {
             return List.of();
@@ -95,7 +99,7 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
 
                 try {
                     return (List<SearchResult<?>>) TenantContext.callWithTenantId(
-                        currentTenantId, () -> provider.search(query, limit, accessibleWorkspaceIds));
+                        currentTenantId, () -> provider.search(query, limit, accessibleWorkspaceIds, environmentId));
                 } finally {
                     SecurityContextHolder.clearContext();
                 }
@@ -113,11 +117,12 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
             .toList();
     }
 
-    private Set<Long> getAccessibleWorkspaceIds() {
+    private Set<Long> getAccessibleWorkspaceIds(@Nullable Long workspaceId) {
         return workspaceFacade.getUserWorkspaces(userService.getCurrentUser()
             .getId())
             .stream()
             .map(Workspace::getId)
+            .filter(accessibleWorkspaceId -> workspaceId == null || accessibleWorkspaceId.equals(workspaceId))
             .collect(Collectors.toUnmodifiableSet());
     }
 }

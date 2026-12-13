@@ -18,6 +18,7 @@ package com.bytechef.automation.search;
 
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -25,6 +26,12 @@ import java.util.Set;
 public interface SearchAssetProvider {
 
     List<? extends SearchResult> search(String query, int limit, Set<Long> workspaceIds);
+
+    default List<? extends SearchResult> search(
+        String query, int limit, Set<Long> workspaceIds, @Nullable Long environmentId) {
+
+        return search(query, limit, workspaceIds);
+    }
 
     SearchAssetType getAssetType();
 }

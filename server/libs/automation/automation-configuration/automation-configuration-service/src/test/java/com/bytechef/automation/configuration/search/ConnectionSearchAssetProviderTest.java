@@ -73,6 +73,34 @@ class ConnectionSearchAssetProviderTest {
         verifyNoInteractions(connectionService);
     }
 
+    @Test
+    void testReturnsOnlyConnectionsOfTheEnvironment() {
+        WorkspaceConnection developmentConnection = mock(WorkspaceConnection.class);
+        WorkspaceConnection productionConnection = mock(WorkspaceConnection.class);
+
+        when(developmentConnection.getConnectionId()).thenReturn(1L);
+        when(productionConnection.getConnectionId()).thenReturn(2L);
+        when(workspaceConnectionService.getWorkspaceConnections(10L)).thenReturn(
+            List.of(developmentConnection, productionConnection));
+
+        Connection development = createConnection(1L, "Slack development");
+        Connection production = createConnection(2L, "Slack production");
+
+        when(development.getEnvironmentId()).thenReturn(0);
+        when(production.getEnvironmentId()).thenReturn(2);
+        when(connectionService.getConnections(PlatformType.AUTOMATION)).thenReturn(List.of(development, production));
+
+        List<ConnectionSearchResult> results = connectionSearchAssetProvider.search("slack", 10, Set.of(10L), 2L);
+
+        assertThat(results).extracting(ConnectionSearchResult::id)
+            .containsExactly(2L);
+
+        List<ConnectionSearchResult> allResults = connectionSearchAssetProvider.search("slack", 10, Set.of(10L), null);
+
+        assertThat(allResults).extracting(ConnectionSearchResult::id)
+            .containsExactly(1L, 2L);
+    }
+
     private static Connection createConnection(long id, String name) {
         Connection connection = mock(Connection.class);
 

@@ -20,6 +20,7 @@ import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.automation.search.SearchResult;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Facade for searching across all automation entities.
@@ -36,5 +37,11 @@ public interface AutomationSearchFacade {
      * @param types the asset types to search; only providers registered for one of these types are queried
      * @return the matches of every queried provider, at most {@code limit} per provider
      */
-    List<SearchResult<?>> search(String query, int limit, Set<SearchAssetType> types);
+    default List<SearchResult<?>> search(String query, int limit, Set<SearchAssetType> types) {
+        return search(query, limit, types, null, null);
+    }
+
+    List<SearchResult<?>> search(
+        String query, int limit, Set<SearchAssetType> types, @Nullable Long workspaceId,
+        @Nullable Long environmentId);
 }

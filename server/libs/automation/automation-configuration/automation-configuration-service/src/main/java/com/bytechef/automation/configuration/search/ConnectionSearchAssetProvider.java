@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -46,6 +47,13 @@ class ConnectionSearchAssetProvider implements SearchAssetProvider {
 
     @Override
     public List<ConnectionSearchResult> search(String query, int limit, Set<Long> workspaceIds) {
+        return search(query, limit, workspaceIds, null);
+    }
+
+    @Override
+    public List<ConnectionSearchResult> search(
+        String query, int limit, Set<Long> workspaceIds, @Nullable Long environmentId) {
+
         String queryLower = query.toLowerCase(Locale.ROOT);
 
         Set<Long> connectionIds = workspaceIds.stream()
@@ -61,6 +69,7 @@ class ConnectionSearchAssetProvider implements SearchAssetProvider {
         return connectionService.getConnections(PlatformType.AUTOMATION)
             .stream()
             .filter(connection -> connectionIds.contains(connection.getId()))
+            .filter(connection -> environmentId == null || connection.getEnvironmentId() == environmentId)
             .filter(connection -> containsIgnoreCase(connection.getName(), queryLower))
             .limit(limit)
             .map(connection -> new ConnectionSearchResult(connection.getId(), connection.getName()))
