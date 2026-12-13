@@ -44,6 +44,7 @@
         "storybook": "storybook dev -p 6006",
         "build-storybook": "storybook build",
         "build:mcp-ai-agent-viewer": "vite build --config vite.config.mcp-app.mts --mode ai-agent-viewer",
+        "build:mcp-api-collection-viewer": "vite build --config vite.config.mcp-app.mts --mode api-collection-viewer",
         "build:mcp-code-workflow-viewer": "vite build --config vite.config.mcp-app.mts --mode code-workflow-viewer",
         "build:mcp-custom-component-viewer": "vite build --config vite.config.mcp-app.mts --mode custom-component-viewer",
         "build:mcp-data-table-viewer": "vite build --config vite.config.mcp-app.mts --mode data-table-viewer",
