@@ -1,16 +1,24 @@
 import {ApiCollection, Tag} from '@/ee/shared/middleware/automation/api-platform';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 import ApiCollectionListItem from './ApiCollectionListItem';
 import ApiCollectionSheet from './ApiCollectionSheet';
 
 interface ApiCollectionListEntryProps {
     apiCollection: ApiCollection;
+    arrived: boolean;
+    arrivedEndpointId?: number;
     tags?: Tag[];
 }
 
-const ApiCollectionListEntry = ({apiCollection, tags}: ApiCollectionListEntryProps) => {
+const ApiCollectionListEntry = ({apiCollection, arrived, arrivedEndpointId, tags}: ApiCollectionListEntryProps) => {
     const [sheetOpen, setSheetOpen] = useState(false);
+
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
 
     return (
         <>
@@ -22,17 +30,40 @@ const ApiCollectionListEntry = ({apiCollection, tags}: ApiCollectionListEntryPro
             />
 
             {sheetOpen && (
-                <ApiCollectionSheet apiCollection={apiCollection} onOpenChange={setSheetOpen} open={sheetOpen} />
+                <ApiCollectionSheet
+                    apiCollection={apiCollection}
+                    arrivedEndpointId={arrivedEndpointId}
+                    onOpenChange={setSheetOpen}
+                    open={sheetOpen}
+                />
             )}
         </>
     );
 };
 
-const ApiCollectionList = ({apiCollections, tags}: {apiCollections: ApiCollection[]; tags?: Tag[]}) => {
+interface ApiCollectionListProps {
+    apiCollections: ApiCollection[];
+    arrivedApiCollectionId?: string;
+    arrivedEndpointId?: number;
+    tags?: Tag[];
+}
+
+const ApiCollectionList = ({
+    apiCollections,
+    arrivedApiCollectionId,
+    arrivedEndpointId,
+    tags,
+}: ApiCollectionListProps) => {
     return (
         <>
             {apiCollections.map((apiCollection) => (
-                <ApiCollectionListEntry apiCollection={apiCollection} key={apiCollection.id} tags={tags} />
+                <ApiCollectionListEntry
+                    apiCollection={apiCollection}
+                    arrived={String(apiCollection.id) === arrivedApiCollectionId}
+                    arrivedEndpointId={arrivedEndpointId}
+                    key={apiCollection.id}
+                    tags={tags}
+                />
             ))}
         </>
     );

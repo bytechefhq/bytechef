@@ -14,6 +14,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListGroupHeader from '@/shared/components/ListGroupHeader';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
@@ -159,8 +160,28 @@ const ProjectDeployments = () => {
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 
+    const listedProjectDeploymentIds = useMemo(
+        () =>
+            projectDeploymentsIsLoading || agentDeploymentsIsLoading
+                ? undefined
+                : (filteredProjectDeployments ?? [])
+                      .filter((projectDeployment) => projectDeployment.project)
+                      .map((projectDeployment) => projectDeployment.id),
+        [agentDeploymentsIsLoading, filteredProjectDeployments, projectDeploymentsIsLoading]
+    );
+
+    const {arrivedId: arrivedProjectDeploymentId} = useListArrival({
+        itemIds: listedProjectDeploymentIds,
+        itemName: 'deployment',
+        paramName: 'projectDeploymentId',
+    });
+
+    const arrivedDeploymentId = arrivedProjectDeploymentId ? +arrivedProjectDeploymentId : undefined;
+
     const expandedProjectDeploymentId =
-        newlyCreatedDeploymentId ?? (location.state as {projectDeploymentId?: number} | null)?.projectDeploymentId;
+        arrivedDeploymentId ??
+        newlyCreatedDeploymentId ??
+        (location.state as {projectDeploymentId?: number} | null)?.projectDeploymentId;
 
     const isFirstRun = !isFiltered && projectDeployments?.length === 0;
 
@@ -292,6 +313,7 @@ const ProjectDeployments = () => {
                                             />
 
                                             <ProjectDeploymentList
+                                                arrivedDeploymentId={arrivedDeploymentId}
                                                 componentDefinitions={componentDefinitions}
                                                 defaultActiveTab={agentsFilter ? 'agents' : 'workflows'}
                                                 newlyCreatedDeploymentId={expandedProjectDeploymentId}

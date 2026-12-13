@@ -15,6 +15,7 @@ const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', 't
 
 interface ConnectionListItemLayoutProps {
     active?: boolean;
+    arrived?: boolean;
     badges?: ReactNode;
     children?: ReactNode;
     createdDate?: Date;
@@ -39,6 +40,7 @@ const getWorkflowCountLabel = (workflowCount: number) =>
 
 const ConnectionListItemLayout = ({
     active,
+    arrived = false,
     badges,
     children,
     createdDate,
@@ -55,7 +57,14 @@ const ConnectionListItemLayout = ({
     tagList,
     workflowCount,
 }: ConnectionListItemLayoutProps) => (
-    <li className="mb-2 rounded border border-border/50" key={id}>
+    <li
+        className={twMerge(
+            'mb-2 rounded border border-border/50 transition-colors',
+            arrived && 'border-stroke-brand-secondary bg-surface-brand-secondary'
+        )}
+        data-list-arrival={arrived || undefined}
+        key={id}
+    >
         <Collapsible onOpenChange={onOpenChange} open={workflowCount !== 0 && open}>
             <div
                 className={twMerge(

@@ -5,21 +5,35 @@ import useApiCollectionListItemActions from '@/ee/pages/automation/api-platform/
 import {ApiCollection, Tag} from '@/ee/shared/middleware/automation/api-platform';
 import ServerRow from '@/pages/automation/servers2/components/ServerRow';
 import TagList from '@/shared/components/TagList';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 interface ApiCollectionRow2Props {
     apiCollection: ApiCollection;
+    arrived?: boolean;
+    arrivedEndpointId?: number;
     needsAttention: boolean;
     tags?: Tag[];
 }
 
-const ApiCollectionRow2 = ({apiCollection, needsAttention, tags}: ApiCollectionRow2Props) => {
+const ApiCollectionRow2 = ({
+    apiCollection,
+    arrived = false,
+    arrivedEndpointId,
+    needsAttention,
+    tags,
+}: ApiCollectionRow2Props) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const {apiCollectionTagIds, dialogs, handleEnabledChange, isEnablePending, menu, updateApiCollectionTagsMutation} =
         useApiCollectionListItemActions(apiCollection, '/automation/api-platform/api-collections2');
 
     const endpointCount = apiCollection.endpoints?.length ?? 0;
+
+    useEffect(() => {
+        if (arrived) {
+            setSheetOpen(true);
+        }
+    }, [arrived]);
 
     return (
         <>
@@ -63,7 +77,12 @@ const ApiCollectionRow2 = ({apiCollection, needsAttention, tags}: ApiCollectionR
             />
 
             {sheetOpen && (
-                <ApiCollectionSheet apiCollection={apiCollection} onOpenChange={setSheetOpen} open={sheetOpen} />
+                <ApiCollectionSheet
+                    apiCollection={apiCollection}
+                    arrivedEndpointId={arrivedEndpointId}
+                    onOpenChange={setSheetOpen}
+                    open={sheetOpen}
+                />
             )}
 
             {dialogs}

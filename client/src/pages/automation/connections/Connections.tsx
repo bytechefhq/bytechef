@@ -10,6 +10,7 @@ import ConnectionsLeftSidebarNav from '@/shared/components/connection/Connection
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {Connection} from '@/shared/middleware/automation/configuration';
@@ -22,6 +23,7 @@ import {
 } from '@/shared/queries/automation/connections.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {Link2Icon} from 'lucide-react';
+import {useMemo} from 'react';
 import {useSearchParams} from 'react-router-dom';
 
 import ConnectionList from './components/connection-list/ConnectionList';
@@ -86,6 +88,17 @@ export const Connections = () => {
 
     const componentRowsAreLoading = componentsLoading || connectionsIsLoading || unfilteredConnectionsIsLoading;
 
+    const connectionIds = useMemo(
+        () => (isAnyLoading ? undefined : (connections ?? []).map((connection) => connection.id)),
+        [connections, isAnyLoading]
+    );
+
+    const {arrivedId: arrivedConnectionId} = useListArrival({
+        itemIds: connectionIds,
+        itemName: 'connection',
+        paramName: 'connectionId',
+    });
+
     const isFirstRun = !hasActiveFilter && connections?.length === 0;
 
     return (
@@ -147,6 +160,7 @@ export const Connections = () => {
                     connections &&
                     tags && (
                         <ConnectionList
+                            arrivedConnectionId={arrivedConnectionId}
                             componentDefinitions={componentDefinitions}
                             connections={connections}
                             tags={tags}

@@ -8,6 +8,7 @@ import {Project, ProjectDeployment, Tag} from '@/shared/middleware/automation/co
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {WorkflowIcon} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import ProjectDeploymentAgentList from '../project-deployment-agent-list/ProjectDeploymentAgentList';
 import {ProjectDeploymentAgentType} from '../project-deployment-agent-list/ProjectDeploymentAgentListItem';
@@ -17,6 +18,7 @@ import ProjectDeploymentListItem from './ProjectDeploymentListItem';
 export type ProjectDeploymentListTabType = 'agents' | 'workflows';
 
 interface ProjectDeploymentListProps {
+    arrivedDeploymentId?: number;
     componentDefinitions?: ComponentDefinitionBasic[];
     defaultActiveTab?: ProjectDeploymentListTabType;
     divided?: boolean;
@@ -31,6 +33,7 @@ interface ProjectDeploymentListProps {
 }
 
 const ProjectDeploymentList = ({
+    arrivedDeploymentId,
     componentDefinitions,
     defaultActiveTab = 'workflows',
     divided = false,
@@ -134,7 +137,13 @@ const ProjectDeploymentList = ({
 
                 return (
                     <Collapsible
-                        className={divided ? 'group' : 'group mb-2 rounded border border-border/50 last:mb-0'}
+                        className={twMerge(
+                            divided ? 'group' : 'group mb-2 rounded border border-border/50 last:mb-0',
+                            'transition-colors',
+                            projectDeployment.id === arrivedDeploymentId &&
+                                'border-stroke-brand-secondary bg-surface-brand-secondary'
+                        )}
+                        data-list-arrival={projectDeployment.id === arrivedDeploymentId || undefined}
                         key={projectDeployment.id}
                         onOpenChange={(open) => handleOpenChange(open, projectDeployment.id!)}
                         open={openCollapsibles.has(projectDeployment.id!)}

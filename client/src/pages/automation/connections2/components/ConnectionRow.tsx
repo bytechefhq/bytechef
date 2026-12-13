@@ -27,7 +27,7 @@ import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefini
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon, EllipsisVerticalIcon, KeyRoundIcon, Link2OffIcon, Trash2Icon} from 'lucide-react';
-import {memo, useMemo, useState} from 'react';
+import {memo, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 import {twMerge} from 'tailwind-merge';
 
@@ -103,6 +103,7 @@ const DisconnectFromAllDescription = ({connectionWorkflows, isLoading}: Disconne
 };
 
 interface ConnectionRowProps {
+    arrived?: boolean;
     componentDefinitions: ComponentDefinitionBasic[];
     connection: Connection;
     /**
@@ -132,6 +133,7 @@ interface ConnectionRowProps {
 
 const ConnectionRow = memo(
     ({
+        arrived = false,
         componentDefinitions,
         connection,
         getOpenChoice,
@@ -298,8 +300,21 @@ const ConnectionRow = memo(
             }
         };
 
+        useEffect(() => {
+            if (!arrived || !isExpandable) {
+                return;
+            }
+
+            if (connection.id !== undefined) {
+                onOpenChange(connection.id, true);
+            }
+
+            setOpen(true);
+        }, [arrived, connection.id, isExpandable, onOpenChange]);
+
         return (
             <ConnectionRowFrame
+                arrived={arrived}
                 connectionId={connection.id}
                 details={
                     <>

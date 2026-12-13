@@ -13,6 +13,7 @@ import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransit
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {ProjectBasic, ProjectDeployment, Tag, WorkflowApi} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
@@ -31,6 +32,7 @@ const DATE_FORMAT = 'MMM d, yyyy';
 const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 interface DeploymentRowProps {
+    arrived?: boolean;
     attention?: DeploymentAttentionType;
     componentDefinitions?: ComponentDefinitionBasic[];
     embedded?: boolean;
@@ -48,6 +50,7 @@ interface DeploymentRowProps {
 const pluralize = (count: number, singular: string) => `${count} ${singular}${count === 1 ? '' : 's'}`;
 
 const DeploymentRow = ({
+    arrived = false,
     attention,
     componentDefinitions,
     embedded = false,
@@ -168,6 +171,7 @@ const DeploymentRow = ({
                 !embedded && 'bg-background',
                 embedded && open && isExpandable && 'border-b-0'
             )}
+            data-list-arrival={arrived || undefined}
             data-project-deployment-id={projectDeployment.id}
             style={{viewTransitionName: `project-deployment-${projectDeployment.id}`}}
             {...{[LIST_ROW_DATA_ATTRIBUTE]: ''}}
@@ -178,7 +182,8 @@ const DeploymentRow = ({
                         'group/list-row transition-colors',
                         open && isExpandable
                             ? !embedded && 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
-                            : 'hover:bg-surface-neutral-primary-hover'
+                            : 'hover:bg-surface-neutral-primary-hover',
+                        arrived && LIST_ROW_ARRIVED_CLASS_NAME
                     )}
                 >
                     <div

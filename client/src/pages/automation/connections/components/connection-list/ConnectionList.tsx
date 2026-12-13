@@ -4,10 +4,12 @@ import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configurati
 import ConnectionListItem from './ConnectionListItem';
 
 const ConnectionList = ({
+    arrivedConnectionId,
     componentDefinitions,
     connections,
     tags,
 }: {
+    arrivedConnectionId?: string;
     componentDefinitions: ComponentDefinitionBasic[];
     connections: Connection[];
     tags: Tag[];
@@ -19,6 +21,7 @@ const ConnectionList = ({
 
                 return (
                     <ConnectionListItem
+                        arrived={connection.id !== undefined && String(connection.id) === arrivedConnectionId}
                         componentDefinitions={componentDefinitions}
                         connection={connection}
                         key={connection.id}
