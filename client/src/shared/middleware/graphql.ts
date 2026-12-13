@@ -592,7 +592,7 @@ export type AiAgentsQueryVariables = Exact<{
 }>;
 
 
-export type AiAgentsQuery = { aiAgents: Array<{ id: string, uuid: string, name: string, title: string, description: string | null, projectId: string, projectWorkflowUuid: string, unpublishedChanges: boolean, lastPublishedVersion: number, publishedDate: string | null, lastModifiedDate: string | null, elements: Array<{ id: string, kind: string }>, channels: Array<{ id: string, channelType: string, parameters: any }> }> };
+export type AiAgentsQuery = { aiAgents: Array<{ id: string, uuid: string, name: string, title: string, description: string | null, projectId: string, projectWorkflowUuid: string, unpublishedChanges: boolean, lastPublishedVersion: number, publishedDate: string | null, createdDate: string | null, lastModifiedDate: string | null, elements: Array<{ id: string, kind: string }>, channels: Array<{ id: string, channelType: string, parameters: any }> }> };
 
 export type CreateAiAgentMutationVariables = Exact<{
   input: Types.CreateAiAgentInput;
@@ -5670,6 +5670,7 @@ export const AiAgentsDocument = new TypedDocumentString(`
     unpublishedChanges
     lastPublishedVersion
     publishedDate
+    createdDate
     lastModifiedDate
     elements {
       id

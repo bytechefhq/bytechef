@@ -121,6 +121,7 @@ export type AdminUserPage = {
 export type AiAgent = {
   __typename?: 'AiAgent';
   channels: Array<AiAgentChannel>;
+  createdDate?: Maybe<Scalars['String']['output']>;
   description?: Maybe<Scalars['String']['output']>;
   draftWorkflowId: Scalars['String']['output'];
   elements: Array<AiAgentElement>;
