@@ -182,14 +182,14 @@ lookup) or narrates that a specialist is working on a sub-task (a delegated suba
 connectors and custom MCP servers you enable in a chat add their tools on top of this
 wiring. */}
 
-## Enabling the AI Hub
+## Setting up the AI Hub
 
-The AI Hub is an Enterprise Edition surface, disabled by default:
+The AI Hub is an Enterprise Edition surface and is on by default. It runs only while the [AI Copilot](/platform/automation/build/ai-copilot) is on too. To turn it off:
 
 ```
-BYTECHEF_AI_HUB_ENABLED=true
+BYTECHEF_AI_HUB_ENABLED=false
 ```
 
-It uses the models you activate in [AI Providers](/platform/settings/ai/ai-providers), so at least one chat provider must be configured for the environment.
+It uses the models you activate in [AI Providers](/platform/settings/ai/ai-providers), so at least one chat provider must be set up for the environment. Until then, the AI Hub page shows **No AI provider set up** instead of the composer. Admins get a button to the AI Providers page; other users are asked to contact an administrator. Workflow chats still work, because they run workflows instead of a model.
 
 The workspace's [AI Guardrails](/platform/automation/settings/ai-agents/guardrails) policy also applies to AI Hub chat turns - the same PII/secret redaction, blocked terms, moderation, and injection detection enforced on the AI Gateway and canvas AI Agent.

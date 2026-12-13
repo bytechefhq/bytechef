@@ -21,7 +21,7 @@ Defaults are the values in the server's base configuration. Where the `prod` pro
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_COPILOT_ENABLED` | Enable or disable the AI copilot feature | `false` |
+| `BYTECHEF_AI_COPILOT_ENABLED` | Enable or disable the AI copilot feature | `true` |
 | `BYTECHEF_AI_COPILOT_PROVIDER` | Chat-model provider to prefer for Copilot - accepts the short provider name (e.g. `anthropic`, `openAi`) or the full catalog key (e.g. `ai.provider.anthropic`), case-insensitively; unrecognized values fall back to auto-detection. In CE it overrides auto-detection from the configured provider API keys/endpoints. In EE it is used as the environment default provider when set, provided that provider is enabled and has a configured chat model (`BYTECHEF_AI_PROVIDER_CHAT_<PROVIDER>_OPTIONS_MODEL`); otherwise Copilot falls back to the first enabled chat provider. A per-turn model picked in the Copilot toolbar always overrides this. | - |
 | `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` | Embedding provider for the Copilot vector index (OLLAMA, OPENAI) | - |
 | `BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY` | API key for the Copilot embedding provider - OpenAI only. With Ollama, the docs index uses `BYTECHEF_AI_PROVIDER_OLLAMA_URL` and the optional `BYTECHEF_AI_PROVIDER_OLLAMA_API_KEY` (sensitive) | - |
@@ -95,7 +95,7 @@ fragment while this heading was hidden - give it back.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_HUB_ENABLED` | Enable or disable the AI Hub surface (REST/GraphQL controllers, JDBC repositories, service beans) | `false` |
+| `BYTECHEF_AI_HUB_ENABLED` | Enable or disable the AI Hub surface (REST/GraphQL controllers, JDBC repositories, service beans); it runs only while the AI copilot is enabled | `true` |
 
 ## AI Chat Memory Configuration
 

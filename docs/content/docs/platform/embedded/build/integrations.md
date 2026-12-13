@@ -136,4 +136,4 @@ Both filters are fail-closed: an expression that errors or evaluates to `false` 
 
 > **Coming soon.** The AI Copilot is on the upcoming release track and is not yet available in the latest released version of ByteChef.
 
-The integration workflow editor carries the [AI Copilot](/platform/automation/build/ai-copilot) panel, the same assistant as in the automation project editor, scoped to the current integration. It has **Ask** and **Build** modes for understanding and building the integration's workflows. Copilot is an Enterprise Edition feature and is disabled by default.
+The integration workflow editor carries the [AI Copilot](/platform/automation/build/ai-copilot) panel, the same assistant as in the automation project editor, scoped to the current integration. It has **Ask** and **Build** modes for understanding and building the integration's workflows. Copilot is an Enterprise Edition feature, on by default, and needs an [AI provider](/platform/settings/ai/ai-providers).
