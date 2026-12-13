@@ -58,6 +58,16 @@ class CodeWorkflowViewerMcpContributorConfigurationTest {
     }
 
     @Test
+    void testRequiresAdminForTheToolsBackedByAdminOnlyFacadeMethods() {
+        McpServerToolCallbackContributor contributor = configuration.codeWorkflowViewerMcpContributor(
+            mock(ProjectCodeWorkflowFacade.class), mock(ProjectCodeWorkflowInfoSupplier.class),
+            mock(WorkspaceFacade.class));
+
+        assertThat(contributor.isAdminRequired("listCodeWorkflows")).isTrue();
+        assertThat(contributor.isAdminRequired("getCodeWorkflowSource")).isTrue();
+    }
+
+    @Test
     void testShaperUnwrapsTheJsonEncodedSourceTheToolCallbackReturns() {
         String source = "({\n    name: \"leadEnricher\"\n})";
 

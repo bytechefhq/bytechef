@@ -39,5 +39,6 @@ class CustomComponentWriteMcpContributorConfigurationTest {
         assertThat(toolNames).contains(
             "createCustomComponent", "updateCustomComponentSource", "publishCustomComponent",
             "deleteCustomComponent");
+        assertThat(contributor.isAdminRequired("deleteCustomComponent")).isTrue();
     }
 }

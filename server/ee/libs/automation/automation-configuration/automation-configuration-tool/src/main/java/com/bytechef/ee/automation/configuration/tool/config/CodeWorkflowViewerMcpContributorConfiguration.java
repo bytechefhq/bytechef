@@ -17,6 +17,7 @@ import com.bytechef.ee.automation.configuration.tool.ReadCodeWorkflowTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
@@ -36,6 +37,8 @@ public class CodeWorkflowViewerMcpContributorConfiguration {
 
     static final String CODE_WORKFLOW_VIEWER_URI = "ui://bytechef/code-workflow-viewer";
 
+    private static final Set<String> ADMIN_TOOL_NAMES = Set.of("getCodeWorkflowSource", "listCodeWorkflows");
+
     @Bean
     McpServerToolCallbackContributor codeWorkflowViewerMcpContributor(
         ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
@@ -48,6 +51,11 @@ public class CodeWorkflowViewerMcpContributorConfiguration {
                 return List.of(ToolCallbacks.from(
                     new ReadCodeWorkflowTools(
                         projectCodeWorkflowFacade, projectCodeWorkflowInfoSupplier, workspaceFacade)));
+            }
+
+            @Override
+            public boolean isAdminRequired(String toolName) {
+                return ADMIN_TOOL_NAMES.contains(toolName);
             }
 
             @Override

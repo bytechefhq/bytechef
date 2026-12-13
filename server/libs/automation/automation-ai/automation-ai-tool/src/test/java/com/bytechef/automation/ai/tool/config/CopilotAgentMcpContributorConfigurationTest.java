@@ -34,6 +34,7 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
@@ -220,6 +221,26 @@ class CopilotAgentMcpContributorConfigurationTest {
         assertThat(contributor.getPlatformTypes("buildEmbeddedAutomationWorkflow"))
             .containsExactly(PlatformType.EMBEDDED);
         assertThat(contributor.getPlatformTypes("readSkill")).containsExactly(PlatformType.AUTOMATION);
+    }
+
+    @Test
+    void testEmbeddedAndAdminAgentToolsRequireAnAdmin() {
+        AgentToolCatalog agentToolCatalog = catalogOf(
+            intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP),
+            new FakeAgentToolDefinition(
+                intelligentDefinition("buildEmbeddedIntegrationWorkflow", AgentToolScope.MANAGEMENT_MCP), false, true),
+            new SimpleAgentToolDefinition(
+                "buildCustomComponent", AutomationConfigurationAgentType.BUILD_WORKFLOW,
+                Set.of(AgentToolScope.MANAGEMENT_MCP), variant -> null, chatClientFactory -> mock(ToolCallback.class))
+                    .withAdminRequired());
+
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            emptyProvider(), agentToolCatalog, workspaceFacade);
+
+        assertThat(contributor.isAdminRequired("buildCustomComponent")).isTrue();
+        assertThat(contributor.getPlatformTypes("buildCustomComponent")).containsExactly(PlatformType.AUTOMATION);
+        assertThat(contributor.isAdminRequired("buildEmbeddedIntegrationWorkflow")).isTrue();
+        assertThat(contributor.isAdminRequired("buildWorkflow")).isFalse();
     }
 
     private static AgentToolDefinition intelligentDefinition(String name, AgentToolScope... scopes) {

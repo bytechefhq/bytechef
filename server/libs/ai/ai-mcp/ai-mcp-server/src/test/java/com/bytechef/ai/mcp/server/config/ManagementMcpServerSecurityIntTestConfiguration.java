@@ -27,12 +27,13 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.mcp.server.FilterableMcpAsyncServer;
+import com.bytechef.platform.mcp.server.FilterableMcpServerBuilder;
 import com.bytechef.platform.security.service.ApiKeyService;
+import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
-import io.modelcontextprotocol.server.McpAsyncServer;
-import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
@@ -48,6 +49,9 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
@@ -119,12 +123,12 @@ public class ManagementMcpServerSecurityIntTestConfiguration {
     }
 
     @Bean
-    McpAsyncServer mcpAsyncServer() {
+    FilterableMcpAsyncServer mcpAsyncServer() {
         return createMcpAsyncServer(webMvcStreamableHttpServerTransportProvider());
     }
 
     @Bean
-    McpAsyncServer canonicalMcpAsyncServer() {
+    FilterableMcpAsyncServer canonicalMcpAsyncServer() {
         return createMcpAsyncServer(canonicalWebMvcStreamableHttpServerTransportProvider());
     }
 
@@ -151,14 +155,28 @@ public class ManagementMcpServerSecurityIntTestConfiguration {
             .build();
     }
 
-    private static McpAsyncServer createMcpAsyncServer(WebMvcStreamableServerTransportProvider transportProvider) {
-        return McpServer.async(transportProvider)
+    private static FilterableMcpAsyncServer createMcpAsyncServer(
+        WebMvcStreamableServerTransportProvider transportProvider) {
+
+        McpServerFeatures.AsyncToolSpecification seededToolSpecification = seededToolSpecification();
+
+        return new FilterableMcpServerBuilder(transportProvider)
             .serverInfo("mcp-server", "1.0.0")
             .capabilities(
                 McpSchema.ServerCapabilities.builder()
                     .tools(true)
                     .build())
-            .tools(seededToolSpecification())
+            .toolFilter(exchange -> {
+                SecurityContext securityContext = SecurityContextHolder.getContext();
+
+                Authentication authentication = securityContext.getAuthentication();
+
+                if (authentication == null || !(authentication.getPrincipal() instanceof McpApiKeyEntity)) {
+                    return List.of();
+                }
+
+                return List.of(seededToolSpecification);
+            })
             .build();
     }
 

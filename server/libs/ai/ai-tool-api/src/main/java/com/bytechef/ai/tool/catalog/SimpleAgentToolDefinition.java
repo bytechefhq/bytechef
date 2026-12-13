@@ -38,6 +38,7 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     private final Function<Set<String>, @Nullable String> instructionsFunction;
     private final boolean workspaceScoped;
     private final boolean embedded;
+    private final boolean adminRequired;
 
     public SimpleAgentToolDefinition(
         String name, AgentType agentType, Set<AgentToolScope> scopes,
@@ -54,14 +55,15 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
 
         this(
             name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, toolNames -> null,
-            true, false);
+            true, false, false);
     }
 
     private SimpleAgentToolDefinition(
         String name, AgentType agentType, Set<AgentToolScope> scopes,
         Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
         Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory, boolean askCapable,
-        Function<Set<String>, @Nullable String> instructionsFunction, boolean workspaceScoped, boolean embedded) {
+        Function<Set<String>, @Nullable String> instructionsFunction, boolean workspaceScoped, boolean embedded,
+        boolean adminRequired) {
 
         this.name = Objects.requireNonNull(name, "name");
         this.agentType = Objects.requireNonNull(agentType, "agentType");
@@ -72,25 +74,32 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
         this.instructionsFunction = Objects.requireNonNull(instructionsFunction, "instructionsFunction");
         this.workspaceScoped = workspaceScoped;
         this.embedded = embedded;
+        this.adminRequired = adminRequired;
     }
 
     public SimpleAgentToolDefinition
         withInstructions(Function<Set<String>, @Nullable String> instructionsFunction) {
         return new SimpleAgentToolDefinition(
             name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, instructionsFunction,
-            workspaceScoped, embedded);
+            workspaceScoped, embedded, adminRequired);
     }
 
     public SimpleAgentToolDefinition withoutWorkspaceScope() {
         return new SimpleAgentToolDefinition(
             name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, instructionsFunction,
-            false, embedded);
+            false, embedded, adminRequired);
+    }
+
+    public SimpleAgentToolDefinition withAdminRequired() {
+        return new SimpleAgentToolDefinition(
+            name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, instructionsFunction,
+            workspaceScoped, embedded, true);
     }
 
     public SimpleAgentToolDefinition forEmbedded() {
         return new SimpleAgentToolDefinition(
             name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, instructionsFunction,
-            false, true);
+            false, true, true);
     }
 
     @Override
@@ -138,5 +147,10 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     @Override
     public boolean embedded() {
         return embedded;
+    }
+
+    @Override
+    public boolean adminRequired() {
+        return adminRequired;
     }
 }

@@ -47,6 +47,8 @@ public class FilterableMcpServerBuilder {
 
     private Function<McpAsyncServerExchange, List<McpServerFeatures.AsyncToolSpecification>> toolFilter;
 
+    private List<McpServerFeatures.AsyncResourceSpecification> resourceSpecifications = List.of();
+
     @SuppressFBWarnings("EI")
     public FilterableMcpServerBuilder(McpStreamableServerTransportProvider transportProvider) {
         this.transportProvider = transportProvider;
@@ -90,9 +92,18 @@ public class FilterableMcpServerBuilder {
         return this;
     }
 
+    public FilterableMcpServerBuilder resources(
+        List<McpServerFeatures.AsyncResourceSpecification> resourceSpecifications) {
+
+        this.resourceSpecifications = List.copyOf(resourceSpecifications);
+
+        return this;
+    }
+
     public FilterableMcpAsyncServer build() {
         return new FilterableMcpAsyncServer(
             transportProvider, McpJsonDefaults.getMapper(), serverInfo, serverCapabilities, instructions,
-            requestTimeout, McpJsonDefaults.getSchemaValidator(), validateToolInputs, toolFilter);
+            requestTimeout, McpJsonDefaults.getSchemaValidator(), validateToolInputs, toolFilter,
+            resourceSpecifications);
     }
 }

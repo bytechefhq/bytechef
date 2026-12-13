@@ -37,6 +37,10 @@ public interface McpServerToolCallbackContributor {
         return Set.of(PlatformType.AUTOMATION);
     }
 
+    default boolean isAdminRequired(String toolName) {
+        return false;
+    }
+
     default Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
         return Map.of();
     }

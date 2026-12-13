@@ -52,6 +52,15 @@ class CustomComponentViewerMcpContributorConfigurationTest {
     }
 
     @Test
+    void testRequiresAdminForTheToolsBackedByAdminOnlyFacadeMethods() {
+        McpServerToolCallbackContributor contributor = configuration.customComponentViewerMcpContributor(
+            mock(CustomComponentFacade.class));
+
+        assertThat(contributor.isAdminRequired("getCustomComponentSource")).isTrue();
+        assertThat(contributor.isAdminRequired("listCustomComponents")).isFalse();
+    }
+
+    @Test
     void testShaperOmitsLanguageForViewerAutoDetection() {
         McpServerToolCallbackContributor contributor = configuration.customComponentViewerMcpContributor(
             mock(CustomComponentFacade.class));
