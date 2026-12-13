@@ -2,6 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel';
 import {type ResourcePickerSelectionType} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -85,6 +86,8 @@ const renderPanel = () =>
 
 describe('AiHubResourcePanel', () => {
     beforeEach(() => {
+        useSourceDraftStore.getState().reset();
+
         aiHubTabsStore.setState({
             activeChatId: undefined,
             activeTabId: undefined,
@@ -298,5 +301,85 @@ describe('AiHubResourcePanel', () => {
         expect(scrollIntoViewSpy).not.toHaveBeenCalled();
 
         scrollIntoViewSpy.mockRestore();
+    });
+
+    it('asks before closing a code tab with unsaved code, and keeps it when the user keeps editing', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+        useSourceDraftStore.getState().setDraft('codeWorkflow:11', {baseSource: 'saved', content: 'unsaved'});
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close My Code Workflow'}));
+
+        expect(screen.getByText('Discard code changes?')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Keep editing'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(1);
+        expect(useSourceDraftStore.getState().drafts['codeWorkflow:11']).toBeDefined();
+    });
+
+    it('closes a custom component tab and drops its unsaved code when the user discards it', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cc',
+            openTabs: [{customComponentId: 'cc-1', id: 'tab-cc', kind: 'customComponent', name: 'My Component'}],
+        });
+        useSourceDraftStore.getState().setDraft('customComponent:cc-1', {content: 'unsaved'});
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close My Component'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Close & discard'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        expect(useSourceDraftStore.getState().drafts).toEqual({});
+    });
+
+    it('closes a code tab without asking when nothing is unsaved', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close My Code Workflow'}));
+
+        expect(screen.queryByText('Discard code changes?')).not.toBeInTheDocument();
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+    });
+
+    it("keeps the editors' unsaved code when the chat is switched away and back", () => {
+        aiHubTabsStore.setState({
+            activeChatId: 1,
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+
+        renderPanel();
+
+        expect(hoisted.codeWorkflowDetailProps.current).toMatchObject({keepUnsavedDraft: true, projectId: '11'});
+
+        act(() => {
+            aiHubTabsStore.getState().setActiveChatId(2);
+        });
+
+        expect(screen.queryByTestId('code-workflow-detail')).not.toBeInTheDocument();
+
+        act(() => {
+            aiHubTabsStore.getState().setActiveChatId(1);
+        });
+
+        expect(screen.getByTestId('code-workflow-detail')).toHaveTextContent('code-workflow:11');
+        expect(hoisted.codeWorkflowDetailProps.current).toMatchObject({keepUnsavedDraft: true});
     });
 });
