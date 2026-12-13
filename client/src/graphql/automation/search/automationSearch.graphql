@@ -11,6 +11,9 @@ query automationSearch($query: String!, $limit: Int, $types: [SearchAssetType!])
             projectId
             label
         }
+        ... on ApiEndpointSearchResult {
+            collectionId
+        }
         ... on KnowledgeBaseDocumentSearchResult {
             knowledgeBaseId
         }
