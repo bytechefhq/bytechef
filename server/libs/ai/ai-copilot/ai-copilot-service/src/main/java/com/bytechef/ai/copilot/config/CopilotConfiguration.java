@@ -18,11 +18,13 @@ package com.bytechef.ai.copilot.config;
 
 import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.advisor.EnvironmentAwareQuestionAnswerAdvisor;
+import com.bytechef.ai.copilot.advisor.PassThroughAdvisor;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.util.SourceRegistry;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,9 +38,17 @@ public class CopilotConfiguration {
 
     @Bean
     Advisor questionAnswerAdvisor(
-        VectorStore copilotPgVectorStore,
+        @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider,
         @Qualifier("copilotEmbeddingProviderStatusProvider") //
-        EmbeddingProviderStatusProvider embeddingProviderStatusProvider) {
+        ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider) {
+
+        VectorStore copilotPgVectorStore = copilotPgVectorStoreProvider.getIfAvailable();
+        EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
+            embeddingProviderStatusProviderProvider.getIfAvailable();
+
+        if (copilotPgVectorStore == null || embeddingProviderStatusProvider == null) {
+            return new PassThroughAdvisor();
+        }
 
         return new EnvironmentAwareQuestionAnswerAdvisor(
             copilotPgVectorStore, embeddingProviderStatusProvider, AgentStateConstants.STATE_ENVIRONMENT_ID);
