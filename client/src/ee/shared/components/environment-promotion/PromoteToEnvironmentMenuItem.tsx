@@ -31,7 +31,9 @@ const PromoteToEnvironmentMenuItem = ({className, onClick}: PromoteToEnvironment
 
                 <span>Promote to environment…</span>
 
-                <Badge className="ml-auto shrink-0" label="EE" styleType="secondary-outline" weight="semibold" />
+                <BetaBadge className="ml-auto" />
+
+                <Badge className="shrink-0" label="EE" styleType="secondary-outline" weight="semibold" />
             </DropdownMenuItem>
         );
     }

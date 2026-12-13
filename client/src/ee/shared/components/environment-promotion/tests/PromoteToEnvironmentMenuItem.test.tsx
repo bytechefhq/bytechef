@@ -64,6 +64,7 @@ describe('PromoteToEnvironmentMenuItem', () => {
 
         expect(promoteMenuItem).toBeEnabled();
         expect(promoteMenuItem).toHaveClass('dropdown-menu-item');
+        expect(promoteMenuItem).toHaveTextContent('Beta');
         expect(promoteMenuItem).not.toHaveTextContent('EE');
 
         await user.click(promoteMenuItem);
@@ -79,7 +80,7 @@ describe('PromoteToEnvironmentMenuItem', () => {
         expect(screen.queryByText('Promote to environment…')).not.toBeInTheDocument();
     });
 
-    it('renders a disabled item with the EE badge on CE', async () => {
+    it('renders a disabled item with the Beta and EE badges on CE', async () => {
         hoisted.edition = 'CE';
         hoisted.environments = [{id: '0', name: 'Development'}];
 
@@ -93,6 +94,7 @@ describe('PromoteToEnvironmentMenuItem', () => {
         });
 
         expect(promoteMenuItem).toBeDisabled();
+        expect(promoteMenuItem).toHaveTextContent('Beta');
         expect(promoteMenuItem).toHaveTextContent('EE');
 
         await user.click(promoteMenuItem);
