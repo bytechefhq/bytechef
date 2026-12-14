@@ -46,7 +46,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -101,7 +100,7 @@ public class WorkflowExecutionAgentConfiguration {
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         @Value("classpath:prompt_workflow_execution_ask.txt") Resource promptWorkflowExecutionAskResource,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -115,7 +114,7 @@ public class WorkflowExecutionAgentConfiguration {
             .systemMessage(getSystemPrompt(promptWorkflowExecutionAskResource))
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
 
         springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);
@@ -128,7 +127,7 @@ public class WorkflowExecutionAgentConfiguration {
         ChatMemory chatMemory, ChatModel chatModel, WorkflowExecutionTools workflowExecutionTools,
         ProjectWorkflowTools projectWorkflowTools, ScriptTools scriptTools, TaskTools taskTools,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -142,7 +141,7 @@ public class WorkflowExecutionAgentConfiguration {
             .systemMessage(workflowExecutionBuildSystemPrompt)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

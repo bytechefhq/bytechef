@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.artifact.ToolArtifactRecorderAutoConfiguration;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
@@ -41,7 +42,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class DataTableToolCallbacksFactoryConfigurationTest {
 
     private final ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(DataTableToolCallbacksFactoryConfiguration.class))
+        .withConfiguration(AutoConfigurations.of(
+            DataTableToolCallbacksFactoryConfiguration.class, ToolArtifactRecorderAutoConfiguration.class))
         .withUserConfiguration(DataTableAgentConfiguration.class, DataTableMcpContributorConfiguration.class)
         .withBean(WorkspaceFacade.class, () -> mock(WorkspaceFacade.class));
 

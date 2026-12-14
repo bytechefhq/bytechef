@@ -33,7 +33,6 @@ import java.util.List;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -58,7 +57,7 @@ public class ProjectDeploymentAgentConfiguration {
     SliceSpringAIAgent projectDeploymentAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, DeploymentToolCallbacksFactory deploymentToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder()
@@ -68,7 +67,7 @@ public class ProjectDeploymentAgentConfiguration {
             .systemMessage(readPrompt(promptProjectDeploymentAskResource))
             .state(state)
             .toolCallbacks(askToolCallbacks(securityContextRehydrator, deploymentToolCallbacksFactory))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -76,7 +75,7 @@ public class ProjectDeploymentAgentConfiguration {
     SliceSpringAIAgent projectDeploymentBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, DeploymentToolCallbacksFactory deploymentToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder()
@@ -86,7 +85,7 @@ public class ProjectDeploymentAgentConfiguration {
             .systemMessage(readPrompt(promptProjectDeploymentBuildResource))
             .state(state)
             .toolCallbacks(buildToolCallbacks(securityContextRehydrator, deploymentToolCallbacksFactory))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

@@ -43,9 +43,7 @@ public class WorkflowExecutionAgentToolContributorConfiguration {
         ObjectProvider<AgentToolChatClientFactory> workflowExecutionAskFactoryProvider,
         @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") //
         ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
-
-        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
+        SubAgentChatModelResolver chatModelResolver) {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(

@@ -79,7 +79,7 @@ public class AiAgentAgentConfiguration {
         InteractivePickerToolCallbacks interactivePickerToolCallbacks,
         @Value("classpath:prompt_ai_agent_ask.txt") Resource promptAiAgentAskResource,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return AiAgentSpringAIAgent.builder()
@@ -92,7 +92,7 @@ public class AiAgentAgentConfiguration {
                 wrapToolCallbacks(
                     securityContextRehydrator, aiAgentToolCallbacksFactory.readToolCallbacks(),
                     interactivePickerToolCallbacks.read()))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -102,7 +102,7 @@ public class AiAgentAgentConfiguration {
         InteractivePickerToolCallbacks interactivePickerToolCallbacks,
         @Value("classpath:prompt_ai_agent_build.txt") Resource promptAiAgentBuildResource,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return AiAgentSpringAIAgent.builder()
@@ -115,7 +115,7 @@ public class AiAgentAgentConfiguration {
                 wrapToolCallbacks(
                     securityContextRehydrator, aiAgentToolCallbacksFactory.writeToolCallbacks(),
                     interactivePickerToolCallbacks.write()))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -142,9 +142,7 @@ public class AiAgentAgentConfiguration {
     AgentToolContributor aiAgentAgentToolContributor(
         @Qualifier("aiAgentBuildSubAgentChatClientFactory") //
         ObjectProvider<AgentToolChatClientFactory> aiAgentBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
-
-        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
+        SubAgentChatModelResolver chatModelResolver) {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(

@@ -76,7 +76,7 @@ public class McpServerAgentConfiguration {
         ObjectProvider<McpServerToolCallbacksFactory> mcpServerToolCallbacksFactoryProvider,
         @Value("classpath:prompt_mcp_server_ask.txt") Resource promptMcpServerAskResource,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return McpServerSpringAIAgent.builder()
@@ -88,7 +88,7 @@ public class McpServerAgentConfiguration {
             .toolCallbacks(
                 mcpServerAskToolCallbacks(
                     securityContextRehydrator, mcpServerToolCallbacksFactoryProvider.getIfAvailable()))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -109,8 +109,8 @@ public class McpServerAgentConfiguration {
         @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildSubAgentChatClientFactoryProvider,
         @Value("classpath:prompt_mcp_server_build.txt") Resource promptMcpServerBuildResource,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver,
+        SubAgentChatModelResolver chatModelResolver)
         throws AGUIException {
 
         AgentToolChatClientFactory mcpServerChatClientFactory =
@@ -128,8 +128,8 @@ public class McpServerAgentConfiguration {
                     securityContextRehydrator,
                     List.of(
                         new ConfigureMcpServerToolCallback(
-                            mcpServerChatClientFactory, chatModelResolverProvider.getIfAvailable()))))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+                            mcpServerChatClientFactory, chatModelResolver))))
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

@@ -39,7 +39,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -85,7 +84,7 @@ public class EmbeddedCopilotConfiguration {
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         @Qualifier("questionAnswerAdvisor") Advisor questionAnswerAdvisor, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -102,7 +101,7 @@ public class EmbeddedCopilotConfiguration {
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .advisor(questionAnswerAdvisor)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
 
         springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);
@@ -116,7 +115,7 @@ public class EmbeddedCopilotConfiguration {
         IntegrationWorkflowTools integrationWorkflowTools, ComponentTools componentTools, TaskTools taskTools,
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         PermissionService permissionService, SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -132,7 +131,7 @@ public class EmbeddedCopilotConfiguration {
             .systemMessage(workflowEditorEmbeddedBuildSystemPrompt)
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

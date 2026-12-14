@@ -46,9 +46,7 @@ public class SkillsAgentToolContributorConfiguration {
         ObjectProvider<AgentToolChatClientFactory> skillsAskFactoryProvider,
         @Qualifier("skillsBuildSubAgentChatClientFactory") //
         ObjectProvider<AgentToolChatClientFactory> skillsBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
-
-        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
+        SubAgentChatModelResolver chatModelResolver) {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(

@@ -18,6 +18,7 @@ package com.bytechef.automation.knowledgebase.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.tool.knowledgebase.KnowledgeBaseToolCallbacksFactory;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -120,6 +121,11 @@ class KnowledgeBaseAgentConfigurationConditionTest {
         @Bean
         ChatModel chatModel() {
             return Mockito.mock(ChatModel.class);
+        }
+
+        @Bean
+        OverrideChatClientResolver overrideChatClientResolver() {
+            return Mockito.mock(OverrideChatClientResolver.class);
         }
 
         @Bean

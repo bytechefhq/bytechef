@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.agui.core.exception.AGUIException;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -33,7 +34,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 
 /**
@@ -53,11 +53,11 @@ final class ProjectDeploymentAgentConfigurationTest {
     void testAskAgentUsesReadToolsAndBuildAgentUsesWriteTools() throws AGUIException {
         SliceSpringAIAgent askAgent = configuration.projectDeploymentAskSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), deploymentToolCallbacksFactory,
-            securityContextRehydrator, emptyProvider());
+            securityContextRehydrator, mock(OverrideChatClientResolver.class));
 
         SliceSpringAIAgent buildAgent = configuration.projectDeploymentBuildSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), deploymentToolCallbacksFactory,
-            securityContextRehydrator, emptyProvider());
+            securityContextRehydrator, mock(OverrideChatClientResolver.class));
 
         assertThat(askAgent.getAgentId()).isEqualTo("project_deployment_ask");
         assertThat(buildAgent.getAgentId()).isEqualTo("project_deployment_build");
@@ -123,10 +123,4 @@ final class ProjectDeploymentAgentConfigurationTest {
                 .name())
             .toList();
     }
-
-    @SuppressWarnings("unchecked")
-    private static <T> ObjectProvider<T> emptyProvider() {
-        return mock(ObjectProvider.class);
-    }
-
 }

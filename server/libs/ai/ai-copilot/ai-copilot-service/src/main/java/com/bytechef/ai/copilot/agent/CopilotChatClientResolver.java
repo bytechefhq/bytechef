@@ -23,7 +23,6 @@ import com.bytechef.ai.agent.IncompleteChatModelSelectionException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.config.ApplicationProperties;
@@ -34,13 +33,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 /**
  * @author Ivica Cardic
  */
 @Component
-@ConditionalOnCopilot
+@ConditionalOnExpression("${bytechef.ai.copilot.enabled:false} or ${bytechef.ai.hub.enabled:false}")
 public class CopilotChatClientResolver implements OverrideChatClientResolver {
 
     private static final Logger log = LoggerFactory.getLogger(CopilotChatClientResolver.class);

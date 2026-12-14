@@ -33,7 +33,6 @@ import java.util.List;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -61,7 +60,7 @@ public class AssetFileAgentConfiguration {
     SliceSpringAIAgent assetFileAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, AssetFileToolCallbacksFactory assetFileToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder(AssetFileCopilotSource.ASSET_FILE.name())
@@ -71,7 +70,7 @@ public class AssetFileAgentConfiguration {
             .systemMessage(readPrompt(promptAssetFileAskResource))
             .state(state)
             .toolCallbacks(askToolCallbacks(securityContextRehydrator, assetFileToolCallbacksFactory))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -79,7 +78,7 @@ public class AssetFileAgentConfiguration {
     SliceSpringAIAgent assetFileBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, AssetFileToolCallbacksFactory assetFileToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SliceSpringAIAgent.builder(AssetFileCopilotSource.ASSET_FILE.name())
@@ -89,7 +88,7 @@ public class AssetFileAgentConfiguration {
             .systemMessage(readPrompt(promptAssetFileBuildResource))
             .state(state)
             .toolCallbacks(buildToolCallbacks(securityContextRehydrator, assetFileToolCallbacksFactory))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

@@ -20,8 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.agui.core.exception.AGUIException;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.artifact.ToolArtifactRecorderAutoConfiguration;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.tool.AssetFileAgentType;
 import com.bytechef.automation.assetfile.tool.AssetFileCopilotSource;
@@ -40,7 +42,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
@@ -64,7 +65,7 @@ final class AssetFileAgentConfigurationTest {
     void testAskAgentIdAndToolList() throws AGUIException {
         SliceSpringAIAgent askAgent = configuration.assetFileAskSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), assetFileToolCallbacksFactory, securityContextRehydrator,
-            emptyProvider());
+            mock(OverrideChatClientResolver.class));
 
         assertThat(askAgent.getAgentId()).isEqualTo(AssetFileAgentType.ASSET_FILE_ASK.key());
 
@@ -78,7 +79,7 @@ final class AssetFileAgentConfigurationTest {
     void testBuildAgentIdAndToolList() throws AGUIException {
         SliceSpringAIAgent buildAgent = configuration.assetFileBuildSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), assetFileToolCallbacksFactory, securityContextRehydrator,
-            emptyProvider());
+            mock(OverrideChatClientResolver.class));
 
         assertThat(buildAgent.getAgentId()).isEqualTo(AssetFileAgentType.ASSET_FILE_BUILD.key());
 
@@ -113,7 +114,8 @@ final class AssetFileAgentConfigurationTest {
     @Test
     void testBacksOffWhenAssetFilesAreDisabled() {
         new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AssetFileToolCallbacksFactoryConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(
+                AssetFileToolCallbacksFactoryConfiguration.class, ToolArtifactRecorderAutoConfiguration.class))
             .withUserConfiguration(AssetFileAgentConfiguration.class)
             .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
             .withPropertyValues(
@@ -125,7 +127,8 @@ final class AssetFileAgentConfigurationTest {
     @Test
     void testTheToolsStayAvailableWithoutTheCopilotAgents() {
         new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AssetFileToolCallbacksFactoryConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(
+                AssetFileToolCallbacksFactoryConfiguration.class, ToolArtifactRecorderAutoConfiguration.class))
             .withUserConfiguration(AssetFileAgentConfiguration.class)
             .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
             .withPropertyValues("bytechef.asset-file.enabled=true")
@@ -208,10 +211,4 @@ final class AssetFileAgentConfigurationTest {
 
         return toolNames;
     }
-
-    @SuppressWarnings("unchecked")
-    private static <T> ObjectProvider<T> emptyProvider() {
-        return mock(ObjectProvider.class);
-    }
-
 }

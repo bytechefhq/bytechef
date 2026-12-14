@@ -133,7 +133,7 @@ class WorkflowAgentToolContributorConfigurationTest {
 
         AgentToolContributor contributor = workflowAgentToolContributor(
             emptyProvider(), emptyProvider(), present((AgentToolChatClientFactory) chatModel -> chatClient),
-            emptyProvider(), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)));
+            mock(SubAgentChatModelResolver.class), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)));
 
         AgentToolDefinition converterDefinition = definitionNamed(
             contributor.getAgentToolDefinitions(), "importWorkflow");
@@ -170,7 +170,7 @@ class WorkflowAgentToolContributorConfigurationTest {
 
         AgentToolContributor contributor = workflowAgentToolContributor(
             emptyProvider(), emptyProvider(), present((AgentToolChatClientFactory) chatModel -> chatClient),
-            emptyProvider(), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)));
+            mock(SubAgentChatModelResolver.class), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)));
 
         AgentToolDefinition converterDefinition = definitionNamed(
             contributor.getAgentToolDefinitions(), "importWorkflow");
@@ -196,7 +196,7 @@ class WorkflowAgentToolContributorConfigurationTest {
     void testChatClientFactoryIsNullWhenProviderHasNoBean() {
         AgentToolContributor contributor = workflowAgentToolContributor(
             emptyProvider(), present(mock(AgentToolChatClientFactory.class)),
-            present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class)),
+            present(mock(AgentToolChatClientFactory.class)), mock(SubAgentChatModelResolver.class),
             emptyProvider());
 
         AgentToolDefinition projectWorkflowDefinition = definitionNamed(
@@ -312,7 +312,7 @@ class WorkflowAgentToolContributorConfigurationTest {
     private static List<AgentToolDefinition> definitionsWithAllProvidersPresent() {
         AgentToolContributor contributor = workflowAgentToolContributor(
             present(mock(AgentToolChatClientFactory.class)), present(mock(AgentToolChatClientFactory.class)),
-            present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class)),
+            present(mock(AgentToolChatClientFactory.class)), mock(SubAgentChatModelResolver.class),
             emptyProvider());
 
         return contributor.getAgentToolDefinitions();
@@ -329,7 +329,7 @@ class WorkflowAgentToolContributorConfigurationTest {
 
         AgentToolContributor contributor = workflowAgentToolContributor(
             present(workflowEditorAsk.factory()), present(workflowEditorBuild.factory()),
-            present(converterBuild.factory()), present(mock(SubAgentChatModelResolver.class)), emptyProvider());
+            present(converterBuild.factory()), mock(SubAgentChatModelResolver.class), emptyProvider());
 
         Map<String, ChatClient> beanClientsByKey = Map.of(
             "workflowEditorAsk", workflowEditorAsk.beanClient(),
@@ -442,12 +442,12 @@ class WorkflowAgentToolContributorConfigurationTest {
         ObjectProvider<AgentToolChatClientFactory> workflowEditorAskFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> workflowEditorBuildFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
+        SubAgentChatModelResolver chatModelResolver,
         ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider) {
 
         return new WorkflowAgentToolContributorConfiguration().workflowAgentToolContributor(
             workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider, converterBuildFactoryProvider,
-            chatModelResolverProvider, projectWorkflowLifecycleToolsProvider, emptyProvider());
+            chatModelResolver, projectWorkflowLifecycleToolsProvider, emptyProvider());
     }
 
     private static ConverterAgentConfiguration realConverterAgentConfiguration() {

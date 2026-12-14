@@ -79,7 +79,7 @@ class CallAiAgentTaskDispatcherDefinitionFactoryTest {
 
         JsonFileAssert.assertEquals(
             "definition/callAiAgent_v1.json",
-            new CallAiAgentTaskDispatcherDefinitionFactory((SubflowAiAgentDataSource) null, stubSubflowDataSource)
+            new CallAiAgentTaskDispatcherDefinitionFactory(subflowAiAgentDataSource, stubSubflowDataSource)
                 .getDefinition());
     }
 
@@ -100,15 +100,6 @@ class CallAiAgentTaskDispatcherDefinitionFactoryTest {
     }
 
     @Test
-    void testAgentOptionsAreEmptyWhenAgentsAreNotAvailable() throws Exception {
-        List<? extends Option<?>> options = agentOptionsFunction(
-            new CallAiAgentTaskDispatcherDefinitionFactory((SubflowAiAgentDataSource) null, subflowDataSource))
-                .apply(null);
-
-        assertThat(options).isEmpty();
-    }
-
-    @Test
     void testOutputResolvesTheAgentWorkflowSchema() throws Exception {
         when(subflowAiAgentDataSource.resolveAgent("agent-uuid-1", null, true))
             .thenReturn(new ResolvedAiAgent("agent-workflow-uuid", "Triage Agent", null));
@@ -124,14 +115,10 @@ class CallAiAgentTaskDispatcherDefinitionFactoryTest {
     }
 
     @Test
-    void testOutputIsNullWithoutAnAgentOrWhenAgentsAreNotAvailable() throws Exception {
+    void testOutputIsNullWithoutAnAgent() throws Exception {
         assertThat(
             outputFunction(new CallAiAgentTaskDispatcherDefinitionFactory(subflowAiAgentDataSource, subflowDataSource))
                 .apply(Map.of())).isNull();
-        assertThat(
-            outputFunction(
-                new CallAiAgentTaskDispatcherDefinitionFactory((SubflowAiAgentDataSource) null, subflowDataSource))
-                    .apply(Map.of("agentUuid", "agent-uuid-1"))).isNull();
     }
 
     private static OptionsFunction agentOptionsFunction(CallAiAgentTaskDispatcherDefinitionFactory factory) {

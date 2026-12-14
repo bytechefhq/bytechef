@@ -135,7 +135,7 @@ public class ConverterAgentConfiguration {
     ConverterSpringAIAgent converterBuildSpringAIAgent(
         ChatModel chatModel, ProjectWorkflowTools projectWorkflowTools, TaskTools taskTools,
         ScriptTools scriptTools, SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return ConverterSpringAIAgent.builder()
@@ -149,7 +149,7 @@ public class ConverterAgentConfiguration {
                     List.of(
                         projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools,
                         workflowInstructionTools)))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

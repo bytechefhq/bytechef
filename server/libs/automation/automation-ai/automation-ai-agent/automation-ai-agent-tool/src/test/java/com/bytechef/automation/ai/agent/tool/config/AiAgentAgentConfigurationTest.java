@@ -35,7 +35,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 
@@ -59,7 +58,7 @@ class AiAgentAgentConfigurationTest {
         AiAgentSpringAIAgent aiAgentSpringAIAgent = aiAgentAgentConfiguration.aiAgentAskSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), aiAgentToolCallbacksFactory, interactivePickerToolCallbacks,
             PROMPT_RESOURCE,
-            mock(SecurityContextRehydrator.class), emptyOverrideChatClientResolverProvider());
+            mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
         assertThat(aiAgentSpringAIAgent.getAgentId()).isEqualTo(AiAgentCopilotSource.AI_AGENT.agentId(Mode.ASK));
 
@@ -77,16 +76,11 @@ class AiAgentAgentConfigurationTest {
         AiAgentSpringAIAgent aiAgentSpringAIAgent = aiAgentAgentConfiguration.aiAgentBuildSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), aiAgentToolCallbacksFactory, interactivePickerToolCallbacks,
             PROMPT_RESOURCE,
-            mock(SecurityContextRehydrator.class), emptyOverrideChatClientResolverProvider());
+            mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
         assertThat(aiAgentSpringAIAgent.getAgentId()).isEqualTo(AiAgentCopilotSource.AI_AGENT.agentId(Mode.BUILD));
 
         verify(aiAgentToolCallbacksFactory).writeToolCallbacks();
         verify(interactivePickerToolCallbacks).write();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ObjectProvider<OverrideChatClientResolver> emptyOverrideChatClientResolverProvider() {
-        return mock(ObjectProvider.class);
     }
 }

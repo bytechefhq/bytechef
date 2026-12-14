@@ -173,20 +173,6 @@ class CallAiAgentTaskDispatcherIntTest {
     }
 
     @Test
-    void testDispatchFailsClearlyWhenAgentsAreNotAvailableInThisDeployment() {
-        Job parentJob = createParentJob(Map.of());
-        TaskExecution taskExecution = createTaskExecution(parentJob, Map.of("agentUuid", AGENT_UUID, "message", "hi"));
-
-        CallAiAgentTaskDispatcher callAiAgentTaskDispatcher = createDispatcher(null);
-
-        assertThatThrownBy(() -> callAiAgentTaskDispatcher.dispatch(taskExecution))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("not available");
-
-        assertThat(childJobIds).isEmpty();
-    }
-
-    @Test
     void testDispatchFailsWhenTheAgentWorkflowResolvesToNoWorkflow() {
         Job parentJob = createParentJob(Map.of());
         TaskExecution taskExecution = createTaskExecution(parentJob, Map.of("agentUuid", "other", "message", "hi"));
@@ -210,7 +196,7 @@ class CallAiAgentTaskDispatcherIntTest {
         assertThat(callAiAgentTaskDispatcher.resolve(taskOfType("subflow/v1"))).isNull();
     }
 
-    private CallAiAgentTaskDispatcher createDispatcher(@Nullable SubflowAiAgentDataSource subflowAiAgentDataSource) {
+    private CallAiAgentTaskDispatcher createDispatcher(SubflowAiAgentDataSource subflowAiAgentDataSource) {
         return new CallAiAgentTaskDispatcher(
             childJobPrincipalFactory, subflowAiAgentDataSource, jobService, subflowResolver);
     }

@@ -23,7 +23,6 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalF
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.task.dispatcher.callaiagent.CallAiAgentTaskDispatcher;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -37,11 +36,11 @@ public class CallAiAgentTaskDispatcherConfiguration {
     @Bean("callAiAgentTaskDispatcherResolverFactory_v1")
     TaskDispatcherResolverFactory callAiAgentTaskDispatcherResolverFactory(
         ChildJobPrincipalFactory childJobPrincipalFactory,
-        ObjectProvider<SubflowAiAgentDataSource> subflowAiAgentDataSourceProvider, JobService jobService,
+        SubflowAiAgentDataSource subflowAiAgentDataSource, JobService jobService,
         SubflowResolver subflowResolver) {
 
         return (taskDispatcher) -> new CallAiAgentTaskDispatcher(
-            childJobPrincipalFactory, subflowAiAgentDataSourceProvider.getIfAvailable(), jobService,
+            childJobPrincipalFactory, subflowAiAgentDataSource, jobService,
             subflowResolver);
     }
 }
