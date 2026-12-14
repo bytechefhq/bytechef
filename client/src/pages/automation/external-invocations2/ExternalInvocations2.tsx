@@ -183,7 +183,7 @@ const ExternalInvocations2 = ({
                 />
             }
             footer={
-                totalPages > 1 && (
+                totalPages > 0 && (
                     <ListPagination
                         label="External invocation pages"
                         onNextPage={() => handlePaginationClick(filterPageNumber + 1)}
