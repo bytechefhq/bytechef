@@ -1,6 +1,6 @@
+import {LIST_GROUP_HEADER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {FolderIcon} from 'lucide-react';
 import {type ReactNode} from 'react';
-import {twMerge} from 'tailwind-merge';
 
 import {groupProjectsByCategory} from '../utils/projectStatus';
 
@@ -9,7 +9,6 @@ interface CategoryGroupedRowsProps<EntryType extends {category?: {id?: number; n
     grouped: boolean;
     label: string;
     renderRow: (entry: EntryType) => ReactNode;
-    rowGridClassName: string;
     viewTransitionNamePrefix: string;
 }
 
@@ -18,7 +17,6 @@ const CategoryGroupedRows = <EntryType extends {category?: {id?: number; name?: 
     grouped,
     label,
     renderRow,
-    rowGridClassName,
     viewTransitionNamePrefix,
 }: CategoryGroupedRowsProps<EntryType>) => {
     if (!grouped) {
@@ -33,15 +31,12 @@ const CategoryGroupedRows = <EntryType extends {category?: {id?: number; name?: 
                     key={categoryGroup.categoryId ?? 'none'}
                 >
                     <h3
-                        className={twMerge(
-                            rowGridClassName,
-                            'min-h-10 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary/60 py-1.5'
-                        )}
+                        className={LIST_GROUP_HEADER_CLASS_NAME}
                         style={{
                             viewTransitionName: `${viewTransitionNamePrefix}-category-${categoryGroup.categoryId ?? 'none'}`,
                         }}
                     >
-                        <span className="col-[2/-1] flex min-w-0 items-center gap-2">
+                        <span className="flex min-w-0 items-center gap-2">
                             <FolderIcon
                                 aria-hidden="true"
                                 className="size-4 flex-none text-content-neutral-secondary"

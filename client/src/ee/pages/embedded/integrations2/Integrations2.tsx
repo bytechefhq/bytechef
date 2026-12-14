@@ -48,7 +48,6 @@ import {twMerge} from 'tailwind-merge';
 import IntegrationConfigurationRows from './components/IntegrationConfigurationRows';
 import IntegrationListSkeleton, {IntegrationListColumnHeader} from './components/IntegrationListSkeleton';
 import IntegrationRow2 from './components/IntegrationRow2';
-import {INTEGRATION_ROW_GRID_CLASS_NAME} from './components/integrationRowGrid';
 import {
     EMPTY_INTEGRATION_STATUS_FILTER_MESSAGES,
     INTEGRATION_STATUS_FILTERS,
@@ -408,7 +407,6 @@ const Integrations2 = () => {
                             grouped={groupByCategory}
                             label="Integrations"
                             renderRow={renderIntegrationRow}
-                            rowGridClassName={INTEGRATION_ROW_GRID_CLASS_NAME}
                             viewTransitionNamePrefix="integration"
                         />
                     ) : (

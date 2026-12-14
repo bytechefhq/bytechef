@@ -8,7 +8,11 @@ import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
-import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
+import ListToolbar, {
+    LIST_BODY_CLASS_NAME,
+    LIST_CONTAINER_CLASS_NAME,
+    LIST_GROUP_HEADER_CLASS_NAME,
+} from '@/shared/components/list2/ListToolbar';
 import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/components/list2/listSort';
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
@@ -31,7 +35,6 @@ import {twMerge} from 'tailwind-merge';
 
 import DeploymentListSkeleton, {DeploymentListColumnHeader} from './components/DeploymentListSkeleton';
 import DeploymentRow from './components/DeploymentRow';
-import {DEPLOYMENT_ROW_GRID_CLASS_NAME} from './components/deploymentRowGrid';
 import {useLatestPublishedVersions} from './hooks/useLatestPublishedVersions';
 import {
     DEFAULT_DEPLOYMENT_SORT,
@@ -587,14 +590,8 @@ interface GroupHeaderProps {
 }
 
 const GroupHeader = ({count, icon, label, viewTransitionName}: GroupHeaderProps) => (
-    <h3
-        className={twMerge(
-            DEPLOYMENT_ROW_GRID_CLASS_NAME,
-            'min-h-10 border-b border-stroke-neutral-secondary bg-surface-neutral-secondary/60 py-1.5'
-        )}
-        style={{viewTransitionName}}
-    >
-        <span className="col-[2/-1] flex min-w-0 items-center gap-2">
+    <h3 className={LIST_GROUP_HEADER_CLASS_NAME} style={{viewTransitionName}}>
+        <span className="flex min-w-0 items-center gap-2">
             {icon}
 
             <span className="truncate text-sm font-semibold text-content-neutral-primary">{label}</span>
