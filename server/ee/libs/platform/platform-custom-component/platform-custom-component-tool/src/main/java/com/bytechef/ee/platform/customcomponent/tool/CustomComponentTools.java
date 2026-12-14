@@ -39,8 +39,8 @@ public class CustomComponentTools {
 
     @Tool(
         description = "Create a new empty custom component. Currently only the JAVASCRIPT language is supported. " +
-            "Returns a confirmation message with the created custom component's ID.")
-    public String createCustomComponent(
+            "Returns the created custom component, including its ID.")
+    public CustomComponent createCustomComponent(
         @ToolParam(description = "The name of the custom component") String name,
         @ToolParam(
             description = "Language of the custom component, currently only JAVASCRIPT is supported") CustomComponent.Language language) {
@@ -53,7 +53,7 @@ public class CustomComponentTools {
                     "createCustomComponent({}): Created custom component with id={}", name, customComponent.getId());
             }
 
-            return "Created custom component " + customComponent.getId() + " (" + name + ").";
+            return customComponent;
         } catch (RuntimeException exception) {
             throw ToolFailures.toExecutionException(
                 log, "createCustomComponent(" + name + ")", "Failed to create custom component", exception,
