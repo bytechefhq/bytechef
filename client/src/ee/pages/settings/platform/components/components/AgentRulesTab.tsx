@@ -21,7 +21,7 @@ const AgentRulesTab = () => {
 
     const workspaceSelect = workspaces.length > 1 && (
         <Select onValueChange={setSelectedWorkspaceId} value={workspaceId}>
-            <SelectTrigger aria-label="Workspace" className="w-56">
+            <SelectTrigger aria-label="Workspace" className="h-8 w-44">
                 <SelectValue />
             </SelectTrigger>
 

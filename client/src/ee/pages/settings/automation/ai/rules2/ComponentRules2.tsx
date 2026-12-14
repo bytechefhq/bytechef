@@ -4,6 +4,7 @@ import PageLoader from '@/components/PageLoader';
 import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import ObserveModeNotice from '@/ee/pages/settings/automation/ai/rules/components/ObserveModeNotice';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
 import ListToolbar, {LIST_BODY_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {parseListFilter} from '@/shared/components/list2/listSort';
@@ -169,47 +170,37 @@ const ComponentRules2 = ({workspaceId, workspaceSelect}: ComponentRules2Props) =
 
     return (
         <PageLoader errors={[error]} loading={false}>
-            <div className="flex flex-wrap items-center justify-between gap-2 px-6 pb-2">
-                <div className="flex items-center gap-3">
-                    {workspaceSelect}
+            <ComponentsTabToolbar
+                count={showList ? visibleCount : undefined}
+                countLabel={visibleCount === 1 ? 'agent rule' : 'agent rules'}
+            >
+                {workspaceSelect}
 
-                    {showList && (
-                        <span
-                            aria-label={`${visibleCount} ${visibleCount === 1 ? 'agent rule' : 'agent rules'}`}
-                            className="text-sm font-medium text-content-neutral-secondary tabular-nums"
-                        >
-                            {visibleCount}
-                        </span>
-                    )}
-                </div>
+                {showList && (
+                    <ListToolbar
+                        counts={statusCounts}
+                        defaultSortDirections={DEFAULT_COMPONENT_RULE_SORT_DIRECTIONS}
+                        filterLabels={COMPONENT_RULE_STATUS_FILTER_LABELS}
+                        filters={COMPONENT_RULE_STATUS_FILTERS}
+                        onFilterChange={handleStatusFilterChange}
+                        onSearchTextChange={handleSearchTextChange}
+                        onSortChange={handleSortChange}
+                        searchInputRef={searchInputRef}
+                        searchLabel="Search agent rules"
+                        searchPlaceholder="Search agent rules"
+                        searchText={searchText}
+                        sort={sort}
+                        sortDirectionLabel={getComponentRuleSortDirectionLabel}
+                        sortKeyLabels={COMPONENT_RULE_SORT_KEY_LABELS}
+                        sortKeys={COMPONENT_RULE_SORT_KEYS}
+                        statusFilter={statusFilter}
+                    />
+                )}
 
-                <div className="flex items-center gap-2">
-                    {showList && (
-                        <ListToolbar
-                            counts={statusCounts}
-                            defaultSortDirections={DEFAULT_COMPONENT_RULE_SORT_DIRECTIONS}
-                            filterLabels={COMPONENT_RULE_STATUS_FILTER_LABELS}
-                            filters={COMPONENT_RULE_STATUS_FILTERS}
-                            onFilterChange={handleStatusFilterChange}
-                            onSearchTextChange={handleSearchTextChange}
-                            onSortChange={handleSortChange}
-                            searchInputRef={searchInputRef}
-                            searchLabel="Search agent rules"
-                            searchPlaceholder="Search agent rules"
-                            searchText={searchText}
-                            sort={sort}
-                            sortDirectionLabel={getComponentRuleSortDirectionLabel}
-                            sortKeyLabels={COMPONENT_RULE_SORT_KEY_LABELS}
-                            sortKeys={COMPONENT_RULE_SORT_KEYS}
-                            statusFilter={statusFilter}
-                        />
-                    )}
+                <ComponentRuleSettingsDialog workspaceId={workspaceId} />
 
-                    <ComponentRuleSettingsDialog workspaceId={workspaceId} />
-
-                    {showList && <Button label="New Rule" onClick={handleAddClick} />}
-                </div>
-            </div>
+                {showList && <Button label="New Rule" onClick={handleAddClick} />}
+            </ComponentsTabToolbar>
 
             {content}
 

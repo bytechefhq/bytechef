@@ -1,5 +1,6 @@
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {CUSTOM_COMPONENTS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
 import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
 import ListToolbar from '@/shared/components/list2/ListToolbar';
@@ -140,14 +141,10 @@ const CustomComponents2 = ({emptyStateActions}: CustomComponents2Props) => {
     return (
         <PageLoader errors={[error]} loading={false}>
             {showList && (
-                <div className="flex items-center justify-between gap-2 px-6 pb-2">
-                    <span
-                        aria-label={`${statusFilteredCustomComponents.length} ${statusFilteredCustomComponents.length === 1 ? 'custom component' : 'custom components'}`}
-                        className="text-sm font-medium text-content-neutral-secondary tabular-nums"
-                    >
-                        {statusFilteredCustomComponents.length}
-                    </span>
-
+                <ComponentsTabToolbar
+                    count={statusFilteredCustomComponents.length}
+                    countLabel={statusFilteredCustomComponents.length === 1 ? 'custom component' : 'custom components'}
+                >
                     <ListToolbar
                         counts={statusCounts}
                         defaultSortDirections={DEFAULT_CUSTOM_COMPONENT_SORT_DIRECTIONS}
@@ -166,7 +163,7 @@ const CustomComponents2 = ({emptyStateActions}: CustomComponents2Props) => {
                         sortKeys={CUSTOM_COMPONENT_SORT_KEYS}
                         statusFilter={statusFilter}
                     />
-                </div>
+                </ComponentsTabToolbar>
             )}
 
             {content}

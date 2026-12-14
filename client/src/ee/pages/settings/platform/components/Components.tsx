@@ -7,6 +7,11 @@ import ApiConnectors2 from '@/ee/pages/settings/platform/api-connectors2/ApiConn
 import ComponentPoliciesTab from '@/ee/pages/settings/platform/component-policies/ComponentPoliciesTab';
 import ComponentVisibilityTab from '@/ee/pages/settings/platform/component-policies/components/ComponentVisibilityTab';
 import AgentRulesTab from '@/ee/pages/settings/platform/components/components/AgentRulesTab';
+import {
+    ComponentsTabCountSlot,
+    ComponentsTabToolbarProvider,
+    ComponentsTabToolbarSlot,
+} from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import NewComponentMenu from '@/ee/pages/settings/platform/components/components/NewComponentMenu';
 import CustomComponentList from '@/ee/pages/settings/platform/custom-components/components/CustomComponentList';
 import CustomComponents2 from '@/ee/pages/settings/platform/custom-components2/CustomComponents2';
@@ -53,6 +58,13 @@ const Components = ({tab}: ComponentsProps) => {
 
     const apiConnectorsEnabled = tenantAdmin && isFeatureFlagEnabled('ff-207');
 
+    const visibleTabs: {label: string; value: ComponentsTabType}[] = [
+        {label: 'Component Visibility', value: 'component-visibility'},
+        {label: 'Custom Components', value: 'custom'},
+        ...(apiConnectorsEnabled ? [{label: 'API Connectors', value: 'api-connectors' as const}] : []),
+        ...(tenantAdmin ? [{label: 'Agent Rules', value: 'agent-rules' as const}] : []),
+    ];
+
     return (
         <LayoutContainer
             header={
@@ -67,79 +79,85 @@ const Components = ({tab}: ComponentsProps) => {
             leftSidebarOpen={false}
         >
             <Tabs className="size-full" onValueChange={(value) => navigate(`../${value}`)} value={tab}>
-                <TabsList className="mx-6 mt-2 mb-2">
-                    <TabsTrigger value="component-visibility">Component Visibility</TabsTrigger>
+                <ComponentsTabToolbarProvider>
+                    <div className="mx-6 mt-2 mb-2 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
+                        <TabsList>
+                            {visibleTabs.map(({label, value}) => (
+                                <TabsTrigger key={value} value={value}>
+                                    {label}
 
-                    <TabsTrigger value="custom">Custom Components</TabsTrigger>
+                                    {value === tab && <ComponentsTabCountSlot />}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
 
-                    {apiConnectorsEnabled && <TabsTrigger value="api-connectors">API Connectors</TabsTrigger>}
+                        <ComponentsTabToolbarSlot />
+                    </div>
 
-                    {tenantAdmin && <TabsTrigger value="agent-rules">Agent Rules</TabsTrigger>}
-                </TabsList>
+                    <TabsContent value="policies">
+                        <ComponentPoliciesTab />
+                    </TabsContent>
 
-                <TabsContent value="policies">
-                    <ComponentPoliciesTab />
-                </TabsContent>
+                    <TabsContent className="flex flex-col" value="component-visibility">
+                        <ComponentVisibilityTab />
+                    </TabsContent>
 
-                <TabsContent className="flex flex-col" value="component-visibility">
-                    <ComponentVisibilityTab />
-                </TabsContent>
+                    <TabsContent className="flex flex-col" value="custom">
+                        {redesignedListsEnabled ? (
+                            <CustomComponents2 emptyStateActions={<NewComponentMenu />} />
+                        ) : (
+                            <PageLoader errors={[customComponentsError]} loading={customComponentsLoading}>
+                                {customComponents && customComponents.length > 0 ? (
+                                    <CustomComponentList customComponents={customComponents} />
+                                ) : (
+                                    <div className="flex flex-1 items-center justify-center">
+                                        <EmptyState
+                                            actions={<NewComponentMenu />}
+                                            description="Upload a JavaScript or Python file, or a Java jar, to add your own component to the catalog."
+                                            docsLink={{
+                                                href: CUSTOM_COMPONENTS_DOCUMENTATION_URL,
+                                                label: 'How custom components work',
+                                            }}
+                                            icon={<Link2Icon />}
+                                            title="No Custom Components"
+                                        />
+                                    </div>
+                                )}
+                            </PageLoader>
+                        )}
+                    </TabsContent>
 
-                <TabsContent className="flex flex-col" value="custom">
-                    {redesignedListsEnabled ? (
-                        <CustomComponents2 emptyStateActions={<NewComponentMenu />} />
-                    ) : (
-                        <PageLoader errors={[customComponentsError]} loading={customComponentsLoading}>
-                            {customComponents && customComponents.length > 0 ? (
-                                <CustomComponentList customComponents={customComponents} />
-                            ) : (
-                                <div className="flex flex-1 items-center justify-center">
-                                    <EmptyState
-                                        actions={<NewComponentMenu />}
-                                        description="Upload a JavaScript or Python file, or a Java jar, to add your own component to the catalog."
-                                        docsLink={{
-                                            href: CUSTOM_COMPONENTS_DOCUMENTATION_URL,
-                                            label: 'How custom components work',
-                                        }}
-                                        icon={<Link2Icon />}
-                                        title="No Custom Components"
-                                    />
-                                </div>
-                            )}
-                        </PageLoader>
-                    )}
-                </TabsContent>
+                    <TabsContent className="flex flex-col" value="api-connectors">
+                        {redesignedListsEnabled ? (
+                            <ApiConnectors2 emptyStateActions={<NewComponentMenu />} />
+                        ) : (
+                            <PageLoader errors={[apiConnectorsError]} loading={apiConnectorsLoading}>
+                                {apiConnectors && apiConnectors.length > 0 ? (
+                                    <ApiConnectorList apiConnectors={apiConnectors} />
+                                ) : (
+                                    <div className="flex flex-1 items-center justify-center">
+                                        <EmptyState
+                                            actions={<NewComponentMenu />}
+                                            description="Turn any REST API into a component from its OpenAPI specification, built by hand, imported from a file or generated by AI."
+                                            docsLink={{
+                                                href: API_CONNECTORS_DOCUMENTATION_URL,
+                                                label: 'How API connectors work',
+                                            }}
+                                            icon={<Link2Icon />}
+                                            title="No API Connectors"
+                                        />
+                                    </div>
+                                )}
+                            </PageLoader>
+                        )}
 
-                <TabsContent className="flex flex-col" value="api-connectors">
-                    {redesignedListsEnabled ? (
-                        <ApiConnectors2 emptyStateActions={<NewComponentMenu />} />
-                    ) : (
-                        <PageLoader errors={[apiConnectorsError]} loading={apiConnectorsLoading}>
-                            {apiConnectors && apiConnectors.length > 0 ? (
-                                <ApiConnectorList apiConnectors={apiConnectors} />
-                            ) : (
-                                <div className="flex flex-1 items-center justify-center">
-                                    <EmptyState
-                                        actions={<NewComponentMenu />}
-                                        description="Turn any REST API into a component from its OpenAPI specification, built by hand, imported from a file or generated by AI."
-                                        docsLink={{
-                                            href: API_CONNECTORS_DOCUMENTATION_URL,
-                                            label: 'How API connectors work',
-                                        }}
-                                        icon={<Link2Icon />}
-                                        title="No API Connectors"
-                                    />
-                                </div>
-                            )}
-                        </PageLoader>
-                    )}
+                        <ApiConnectorEndpointDetailPanel />
+                    </TabsContent>
 
-                    <ApiConnectorEndpointDetailPanel />
-                </TabsContent>
-
-                <TabsContent className="flex flex-col" value="agent-rules">
-                    <AgentRulesTab />
-                </TabsContent>
+                    <TabsContent className="flex flex-col" value="agent-rules">
+                        <AgentRulesTab />
+                    </TabsContent>
+                </ComponentsTabToolbarProvider>
             </Tabs>
         </LayoutContainer>
     );

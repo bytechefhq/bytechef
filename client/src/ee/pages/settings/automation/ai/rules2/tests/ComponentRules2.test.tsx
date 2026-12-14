@@ -1,5 +1,10 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
+import {
+    ComponentsTabCountSlot,
+    ComponentsTabToolbarProvider,
+    ComponentsTabToolbarSlot,
+} from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {ComponentRuleActionType, ComponentRulePhase} from '@/shared/middleware/graphql';
 import {render, resetAll, screen, within} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -87,7 +92,13 @@ const renderPage = () =>
     render(
         <TooltipProvider>
             <MemoryRouter>
-                <ComponentRules2 workspaceId="1" workspaceSelect={<span>Workspace picker</span>} />
+                <ComponentsTabToolbarProvider>
+                    <ComponentsTabCountSlot />
+
+                    <ComponentsTabToolbarSlot />
+
+                    <ComponentRules2 workspaceId="1" workspaceSelect={<span>Workspace picker</span>} />
+                </ComponentsTabToolbarProvider>
             </MemoryRouter>
         </TooltipProvider>
     );

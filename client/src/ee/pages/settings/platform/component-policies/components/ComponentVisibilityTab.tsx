@@ -2,6 +2,7 @@ import LazyLoadSVG from '@/components/LazyLoadSVG/LazyLoadSVG';
 import PageLoader from '@/components/PageLoader';
 import Switch from '@/components/Switch/Switch';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import ListSearchInput from '@/shared/components/list2/ListSearchInput';
 import ListTable, {LIST_ROW_CLASS_NAME} from '@/shared/components/list2/ListTable';
 import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
@@ -80,14 +81,7 @@ const ComponentVisibilityTab = () => {
 
     return (
         <PageLoader errors={[error]} loading={isLoading}>
-            <div className="flex items-center justify-between gap-2 px-6 pb-2">
-                <span
-                    aria-label={`${componentCount} ${componentCount === 1 ? 'component' : 'components'}`}
-                    className="text-sm font-medium text-content-neutral-secondary tabular-nums"
-                >
-                    {componentCount}
-                </span>
-
+            <ComponentsTabToolbar count={componentCount} countLabel={componentCount === 1 ? 'component' : 'components'}>
                 <ListSearchInput
                     onSearchTextChange={setSearchText}
                     searchInputRef={searchInputRef}
@@ -95,7 +89,7 @@ const ComponentVisibilityTab = () => {
                     searchPlaceholder="Search components"
                     searchText={searchText}
                 />
-            </div>
+            </ComponentsTabToolbar>
 
             <ListTable
                 columnHeader={null}

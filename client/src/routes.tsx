@@ -178,6 +178,9 @@ const AutomationProjectCodeWorkflow = lazy(
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
 const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
+const ComponentsIndexRedirect = lazy(
+    () => import('@/ee/pages/settings/platform/components/components/ComponentsIndexRedirect')
+);
 const ConnectedUsers2 = lazy(() => import('@/ee/pages/embedded/connected-users2/ConnectedUsers2'));
 const CustomComponentDetail = lazy(
     () => import('@/ee/pages/settings/platform/custom-components/CustomComponentDetail')
@@ -471,7 +474,11 @@ const platformSettingsRoutes = {
         {
             children: [
                 {
-                    element: <Navigate replace to="custom" />,
+                    element: (
+                        <LazyLoadWrapper>
+                            <ComponentsIndexRedirect />
+                        </LazyLoadWrapper>
+                    ),
                     index: true,
                 },
                 {
