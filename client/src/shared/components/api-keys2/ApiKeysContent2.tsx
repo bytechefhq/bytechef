@@ -8,6 +8,7 @@ import ApiKeyDialog from '@/shared/components/api-keys/components/ApiKeyDialog';
 import useApiKeys from '@/shared/components/api-keys/hooks/useApiKeys';
 import {useApiKeysProvider} from '@/shared/components/api-keys/providers/apiKeysProvider';
 import {useApiKeysStore} from '@/shared/components/api-keys/stores/useApiKeysStore';
+import ListFooter from '@/shared/components/list2/ListFooter';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import Header from '@/shared/layout/Header';
@@ -186,7 +187,6 @@ const ApiKeysContent2 = ({
     } else if (showList) {
         content = (
             <KeyList<ApiKeyListItemI>
-                footer={note && <p className="text-sm text-content-neutral-secondary">{note}</p>}
                 items={visibleItems}
                 keyColumnLabel={SECRET_KEY_COLUMN_LABEL}
                 label="API keys"
@@ -201,8 +201,14 @@ const ApiKeysContent2 = ({
         );
     }
 
+    const footer = showList && note && (
+        <ListFooter>
+            <p className="text-sm text-content-neutral-secondary">{note}</p>
+        </ListFooter>
+    );
+
     return (
-        <LayoutContainer header={header} leftSidebarOpen={false}>
+        <LayoutContainer footer={footer} header={header} leftSidebarOpen={false}>
             <PageLoader errors={[apiKeysError]} loading={false}>
                 {content}
             </PageLoader>

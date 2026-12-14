@@ -34,7 +34,6 @@ export const listRowAttributes = (viewTransitionName: string) => ({
 interface ListTableProps {
     children: ReactNode;
     columnHeader: ReactNode;
-    footer?: ReactNode;
     itemCount: number;
     label: string;
     listSearchText: string;
@@ -46,7 +45,6 @@ interface ListTableProps {
 const ListTable = ({
     children,
     columnHeader,
-    footer,
     itemCount,
     label,
     listSearchText,
@@ -78,15 +76,6 @@ const ListTable = ({
                 </div>
             )}
         </div>
-
-        {footer && (
-            <div
-                className="sticky bottom-0 z-10 -mx-4 -mb-6 border-t border-stroke-neutral-primary bg-background px-4 py-3"
-                data-testid="list-table-footer"
-            >
-                {footer}
-            </div>
-        )}
     </div>
 );
 

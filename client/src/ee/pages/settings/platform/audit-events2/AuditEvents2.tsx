@@ -6,6 +6,7 @@ import AuditEventsEmptyState from '@/ee/pages/settings/platform/audit-events/com
 import AuditEventsFilters from '@/ee/pages/settings/platform/audit-events/components/AuditEventsFilters';
 import {useAuditEventFilters} from '@/ee/pages/settings/platform/audit-events/hooks/useAuditEventFilters';
 import {AuditEventItemType} from '@/ee/pages/settings/platform/audit-events/types';
+import ListFooter from '@/shared/components/list2/ListFooter';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListPagination from '@/shared/components/list2/ListPagination';
 import ListSearchInput from '@/shared/components/list2/ListSearchInput';
@@ -111,22 +112,9 @@ const AuditEvents2 = () => {
         );
     }
 
-    let content = (
+    const listContent = (
         <AuditEventList2
             auditEvents={auditEvents}
-            footer={
-                totalPages > 1 && (
-                    <ListPagination
-                        label="Audit events pages"
-                        onNextPage={() => setPage((currentPage) => currentPage + 1)}
-                        onPreviousPage={() => setPage((currentPage) => currentPage - 1)}
-                        page={page}
-                        pageSize={PAGE_SIZE}
-                        totalElements={totalElements}
-                        totalPages={totalPages}
-                    />
-                )
-            }
             listSearchText={search || ''}
             onClearSearch={handleClearSearchAndFilters}
             onSelect={handleSelectAuditEvent}
@@ -145,6 +133,8 @@ const AuditEvents2 = () => {
         />
     );
 
+    let content = listContent;
+
     if (isError) {
         content = (
             <div className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME, 'items-center gap-3 py-12')}>
@@ -159,8 +149,23 @@ const AuditEvents2 = () => {
         content = <AuditEventsEmptyState />;
     }
 
+    const footer = content === listContent && totalPages > 1 && (
+        <ListFooter>
+            <ListPagination
+                label="Audit events pages"
+                onNextPage={() => setPage((currentPage) => currentPage + 1)}
+                onPreviousPage={() => setPage((currentPage) => currentPage - 1)}
+                page={page}
+                pageSize={PAGE_SIZE}
+                totalElements={totalElements}
+                totalPages={totalPages}
+            />
+        </ListFooter>
+    );
+
     return (
         <LayoutContainer
+            footer={footer}
             header={
                 <Header
                     centerTitle

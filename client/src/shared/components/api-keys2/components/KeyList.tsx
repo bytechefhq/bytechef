@@ -10,7 +10,6 @@ import {type KeyListRowI} from './keyListColumns';
 
 interface KeyListProps<ItemType extends KeyListItemI> {
     copyKeyLabel?: string;
-    footer?: ReactNode;
     items: ItemType[];
     keyColumnLabel: string;
     label: string;
@@ -25,7 +24,6 @@ interface KeyListProps<ItemType extends KeyListItemI> {
 
 const KeyList = <ItemType extends KeyListItemI>({
     copyKeyLabel,
-    footer,
     items,
     keyColumnLabel,
     label,
@@ -49,7 +47,6 @@ const KeyList = <ItemType extends KeyListItemI>({
             columnHeader={
                 <KeyListColumnHeader onColumnSortClick={onColumnSortClick} sort={sort} table={keyListTable} />
             }
-            footer={footer}
             itemCount={items.length}
             label={label}
             listSearchText={listSearchText}

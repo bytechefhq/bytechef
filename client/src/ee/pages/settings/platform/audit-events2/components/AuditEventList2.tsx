@@ -7,17 +7,15 @@ import AuditEventRow2 from './AuditEventRow2';
 
 interface AuditEventList2Props {
     auditEvents: AuditEventItemType[];
-    footer?: ReactNode;
     listSearchText: string;
     onClearSearch: () => void;
     onSelect: (auditEvent: AuditEventItemType) => void;
     top?: ReactNode;
 }
 
-const AuditEventList2 = ({auditEvents, footer, listSearchText, onClearSearch, onSelect, top}: AuditEventList2Props) => (
+const AuditEventList2 = ({auditEvents, listSearchText, onClearSearch, onSelect, top}: AuditEventList2Props) => (
     <ListTable
         columnHeader={<AuditEventListColumnHeader />}
-        footer={footer}
         itemCount={auditEvents.length}
         label="Audit events"
         listSearchText={listSearchText}

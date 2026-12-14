@@ -16,6 +16,7 @@ import KeyListSkeleton from '@/shared/components/api-keys2/components/KeyListSke
 import KeyListToolbar from '@/shared/components/api-keys2/components/KeyListToolbar';
 import useKeyListControls from '@/shared/components/api-keys2/hooks/useKeyListControls';
 import {type KeyListItemI, toOptionalDate} from '@/shared/components/api-keys2/utils/keyList';
+import ListFooter from '@/shared/components/list2/ListFooter';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import Header from '@/shared/layout/Header';
@@ -159,12 +160,6 @@ const ApiClients2 = () => {
     } else if (showList) {
         content = (
             <KeyList<ApiClientListItemI>
-                footer={
-                    <p className="text-sm text-content-neutral-secondary">
-                        We do not show a secret key again after it is generated. Do not expose it in the browser or
-                        other client-side code.
-                    </p>
-                }
                 items={visibleItems}
                 keyColumnLabel={SECRET_KEY_COLUMN_LABEL}
                 label="API clients"
@@ -179,8 +174,18 @@ const ApiClients2 = () => {
         );
     }
 
+    const footer = showList && (
+        <ListFooter>
+            <p className="text-sm text-content-neutral-secondary">
+                We do not show a secret key again after it is generated. Do not expose it in the browser or other
+                client-side code.
+            </p>
+        </ListFooter>
+    );
+
     return (
         <LayoutContainer
+            footer={footer}
             header={header}
             leftSidebarBody={
                 <ApiPlatformLeftSidebarNav
