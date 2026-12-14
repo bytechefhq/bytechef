@@ -73,7 +73,14 @@ const WorkspaceListItem = ({isCurrentWorkspace, onOpen, workspace}: WorkspaceLis
                         {workspace.name}
                     </button>
 
-                    {isCurrentWorkspace && <Badge label="Current" styleType="primary-outline" weight="semibold" />}
+                    {isCurrentWorkspace && (
+                        <Badge
+                            className="border-transparent"
+                            label="Current"
+                            styleType="primary-outline"
+                            weight="semibold"
+                        />
+                    )}
                 </div>
 
                 <div className="relative z-10 flex items-center justify-end gap-x-6 [&>:last-child]:-ml-3">
