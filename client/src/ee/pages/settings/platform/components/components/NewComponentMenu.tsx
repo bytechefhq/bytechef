@@ -10,15 +10,21 @@ import useApiConnectorCreateMenu from '@/ee/pages/settings/platform/api-connecto
 import CreateCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/CreateCustomComponentDialog';
 import UploadCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/UploadCustomComponentDialog';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
-import {API_CONNECTORS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
-import {ChevronDownIcon, FileUpIcon, LinkIcon, PlusIcon, UploadIcon} from 'lucide-react';
+import {API_CONNECTORS_SETTINGS_PATH, CUSTOM_COMPONENT_COMPOSER_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {ChevronDownIcon, FileUpIcon, PlusIcon, SparklesIcon, UploadIcon} from 'lucide-react';
+import {useNavigate} from 'react-router-dom';
 
 const API_CONNECTOR_NEW_BASE_PATH = `${API_CONNECTORS_SETTINGS_PATH}/new`;
 
 const NewComponentMenu = () => {
+    const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
+
     const isTenantAdmin = useIsTenantAdmin();
 
     const {handleMenuItemClick} = useApiConnectorCreateMenu();
+
+    const navigate = useNavigate();
 
     return (
         <DropdownMenu>
@@ -48,6 +54,13 @@ const NewComponentMenu = () => {
                     }
                 />
 
+                {isTenantAdmin && copilotEnabled && (
+                    <DropdownMenuItem onClick={() => void navigate(CUSTOM_COMPONENT_COMPOSER_SETTINGS_PATH)}>
+                        <SparklesIcon className="mr-2 size-4" />
+                        Custom Component With AI
+                    </DropdownMenuItem>
+                )}
+
                 {isTenantAdmin && <DropdownMenuSeparator />}
 
                 {isTenantAdmin && (
@@ -63,7 +76,7 @@ const NewComponentMenu = () => {
                         </DropdownMenuItem>
 
                         <DropdownMenuItem onClick={() => handleMenuItemClick(`${API_CONNECTOR_NEW_BASE_PATH}/ai`)}>
-                            <LinkIcon className="mr-2 size-4" />
+                            <SparklesIcon className="mr-2 size-4" />
                             API Connector from Docs URL
                         </DropdownMenuItem>
                     </>

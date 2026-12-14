@@ -182,6 +182,9 @@ const ComponentsIndexRedirect = lazy(
     () => import('@/ee/pages/settings/platform/components/components/ComponentsIndexRedirect')
 );
 const ConnectedUsers2 = lazy(() => import('@/ee/pages/embedded/connected-users2/ConnectedUsers2'));
+const CustomComponentComposer = lazy(
+    () => import('@/ee/pages/settings/platform/custom-components/CustomComponentComposer')
+);
 const CustomComponentDetail = lazy(
     () => import('@/ee/pages/settings/platform/custom-components/CustomComponentDetail')
 );
@@ -512,6 +515,18 @@ const platformSettingsRoutes = {
                         </PrivateRoute>
                     ),
                     path: 'custom',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <CustomComponentComposer />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'custom/new',
                 },
                 {
                     element: (
