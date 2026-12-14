@@ -77,7 +77,7 @@ proceeds. A block returns a JSON denial (`{"blocked": true, "reason": ...}`) to 
 the agent can explain and replan.
 
 `REQUIRE_APPROVAL` reuses the gate's suspend flow through `ToolApprovalRequestUtils.raise(...)`, the helper
-`ApprovalGateToolCallback` now delegates to as well, so both share one set of semantics:
+`ApprovalGateToolCallback` now delegates to as well, so both share the suspend flow. For a rule:
 
 - In the editor environment it returns `EDITOR_ENVIRONMENT_RESULT` and does not suspend.
 - Delivery goes to the rule's own channels plus the Approval Tasks inbox, never to the agent node's
@@ -96,24 +96,32 @@ approval (and its own audit event) instead of being satisfied by the gate review
 
 **A rule approval needs an identified reviewer.** The chat card, the hosted form, plain resume links, an approval
 answered inside an MCP client and Mattermost all resume anonymously, so the person who triggered the call could approve
-their own call there. A rule-raised approval that resumes with no `approvedBy` is therefore treated as rejected: the
-tool does not run, the model gets a `denied` result that says where an approval counts, and
-`COMPONENT_RULE_APPROVAL_DECIDED` records `decision = REJECTED` with `rejectionReason = ANONYMOUS_REVIEWER`. A plain
-gate approval is unaffected and still runs as `"anonymous"`.
+their own call there. A rule's suspend therefore carries `MetadataConstants.APPROVAL_REVIEWER_REQUIRED` in its continue
+parameters. `JobResumeFacadeImpl` answers an approval of such a suspend that names no reviewer with
+`REVIEWER_REQUIRED` and consumes nothing, so the request stays open. Over HTTP that is a 403 with a problem detail; the
+form, the chat card, the messengers and the MCP result say the request is still open and where to approve it. The MCP
+and A2A servers do not offer the form for such a request at all: their result points to Approval Tasks. Discarding
+needs no reviewer. An approval that no rule raised never carries the flag, so it still resumes anonymously.
+
+`AbstractAiAgentChatAction` keeps a second check on resume. A rule approval that reaches it with no `approvedBy` counts
+as rejected: the tool does not run and `COMPONENT_RULE_APPROVAL_DECIDED` records `decision = REJECTED` with
+`rejectionReason = ANONYMOUS_REVIEWER`.
 
 **Anyone who can press a channel's buttons can approve, admin or not.** This is intended: the admin who adds a channel
 to a rule chooses its approvers by choosing who can see it. Slack, Telegram, Discord and WhatsApp (Meta) messages carry
-in-place Approve and Discard buttons when their interactivity callback is configured (a secret on the connection, or the
-server's Discord public key). Those presses arrive signed and name the presser by the channel's own handle (WhatsApp
-uses the profile name, which its owner picks). Without that setup the buttons open the hosted form, which is anonymous.
+in-place Approve and Discard buttons when their interactivity callback is configured: a secret on the Slack, Telegram or
+WhatsApp connection, or, for Discord, the application public key on the connection and the same key in
+`bytechef.webhook.discord.public-key`. Those presses are verified and name the presser by the channel's own handle
+(WhatsApp uses the profile name, which its owner picks). Without that setup the buttons open the hosted form, which is
+anonymous.
 
 **The person who started the run cannot approve it.** The enforcer puts the triggering user in the suspend payload
 under `ToolSuspendConstants.RULE_TRIGGERED_BY`. On resume, an approval whose `approvedBy` equals that login (ignoring
-case) is rejected the same way, with `rejectionReason = SELF_APPROVAL`. Rejecting your own call is allowed.
+case) is rejected, with `rejectionReason = SELF_APPROVAL`. Rejecting your own call is allowed.
+`decideApprovalTask` refuses a self-approval before anything is resumed, so the request stays open for someone else.
 
-Either rejection closes the request: the run continues with the denial instead of waiting for another reviewer, and
-calling the tool again raises a new request. `decideApprovalTask` avoids that by refusing a self-approval before
-anything is resumed, so the request stays open for someone else.
+A rejection on resume closes the request: the run continues with the denial, and calling the tool again raises a new
+request.
 
 `ComponentRuleApprovalRouteResolver` finds the triggering user by climbing from the run:
 
@@ -164,8 +172,8 @@ approver workspace, through `ApprovalTaskRuleApprovalResolver.isRuleWorkspaceAdm
   the others wait in `QUEUED_SUSPENDS`. The client polls until the route changes.
 - `FORM`: through the hosted form, as for any approval no rule raised.
 
-`ApprovalTaskDecision` never shows the form while the route is unknown or `NOT_PAUSED`, because the form would consume a
-rule approval as `ANONYMOUS_REVIEWER`.
+`ApprovalTaskDecision` never shows the form while the route is unknown or `NOT_PAUSED`, because the form cannot approve
+a request a rule raised.
 
 The inbox reads are still for tenant admins only. A workspace admin can decide through the API, but the Approval Tasks
 page loads no tasks for them.
@@ -207,8 +215,8 @@ tenant default and the current workspace's override separately; "Reset to tenant
 `action = reset`.
 
 With `observeMode` on, every rule is still evaluated, but a would-be `BLOCK` or `REQUIRE_APPROVAL` is published as
-`COMPONENT_RULE_MATCHED` with outcome `OBSERVED`, and the call proceeds. That lets a tenant, or one workspace, roll rules out without a mis-authored
-rule taking agents offline.
+`COMPONENT_RULE_MATCHED` with outcome `OBSERVED`, and the call proceeds. That lets a tenant, or one workspace, roll
+rules out without a mis-authored rule taking agents offline.
 
 `strict` is per-rule and only governs an **unevaluable** condition (an unresolved reference or an evaluator
 exception). A non-strict rule treats it as no match (fails open); a strict rule treats it as a match (fails

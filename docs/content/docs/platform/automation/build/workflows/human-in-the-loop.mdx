@@ -116,7 +116,7 @@ Channels that resolve in place let the approver respond inside the messenger, wi
 | Slack | `<public-url>/slack/interactivity` (Slack app **Interactivity Request URL**) | **Signing secret** on the Slack connection |
 | WhatsApp (Meta) | `<public-url>/whatsapp/interactivity` | **App secret** on the connection, and `bytechef.webhook.whatsapp.verify-token` for the verification handshake |
 | Telegram | `<public-url>/telegram/interactivity` | **Webhook secret token** on the connection |
-| Discord | `<public-url>/discord/interactivity` | `bytechef.webhook.discord.public-key` |
+| Discord | `<public-url>/discord/interactivity` | **Application Public Key** on the connection, and `bytechef.webhook.discord.public-key` with the same value |
 | Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. |
 
 If a WhatsApp number also starts a workflow or an agent, its button replies arrive at that trigger instead of `<public-url>/whatsapp/interactivity`. ByteChef resolves them there too, as long as the approval and the trigger use a connection with the same **App secret**.
@@ -226,8 +226,8 @@ In the execution view, each gated call appears in the agent's call list as **Wai
 
 ### MCP and A2A callers
 
-- An MCP tool call that pauses on an approval returns an `approval_required` result with the form URL. Clients that support URL elicitation are prompted to open the form; clients that support only form elicitation get an inline approve and comment form. After approval, the same tool call returns the run's output. At most three elicitation rounds run per call.
-- An A2A `message/send` call returns the paused task with `input-required` status and the form URL. A later `tasks/get` returns the final output.
+- An MCP tool call that pauses on an approval returns an `approval_required` result with the form URL. Clients that support URL elicitation are prompted to open the form; clients that support only form elicitation get an inline approve and comment form. After approval, the same tool call returns the run's output. At most three elicitation rounds run per call. When an agent rule raised the approval, the result has no form URL and points to **Approval Tasks** instead, because the form can only discard it.
+- An A2A `message/send` call returns the paused task with `input-required` status and the form URL, or, when an agent rule raised the approval, a pointer to **Approval Tasks**. A later `tasks/get` returns the final output.
 
 ## Approval Tasks inbox
 
@@ -245,9 +245,9 @@ Tasks are created by the **Approval Task** channel. Click **New Approval Task** 
 
 The right pane shows the selected task: title, **Description**, and the approval form. Submit the form to resolve the request; the run continues as if the approver had used an external link. Completed and expired tasks show a message instead of the form.
 
-When an agent rule raised the request, your decision is recorded under your own login. The person who started the run cannot approve it here; someone else has to. They can still discard it.
+When an agent rule raised the request, your decision is recorded under your own login. The person who started the run, or the last person to restart it, cannot approve it here; someone else has to. They can still discard it.
 
-If the rule also announces its requests in Slack, Telegram, Discord or WhatsApp, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost names no reviewer: it counts as a rejection and closes the request.
+If the rule also announces its requests in Slack, Telegram, Discord or WhatsApp, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost names no reviewer, so ByteChef refuses it and keeps the request open until an identified person decides or it expires. Discarding works from any of them.
 
 While a run has not paused for a request yet, for example because another approval of the same run comes first, the page says so and shows the form as soon as the run pauses.
 
