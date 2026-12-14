@@ -2,7 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {HttpMethod} from '@/shared/middleware/graphql';
 import {render, resetAll, screen, within} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
-import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 
 import ApiConnectors2 from '../ApiConnectors2';
@@ -57,12 +57,8 @@ const createApiConnector = (
 const renderApiConnectors = () =>
     render(
         <TooltipProvider>
-            <MemoryRouter initialEntries={['/settings/api-connectors2']}>
-                <Routes>
-                    <Route element={<ApiConnectors2 />} path="/settings/api-connectors2" />
-
-                    <Route element={<div>Manual connector page</div>} path="*" />
-                </Routes>
+            <MemoryRouter>
+                <ApiConnectors2 emptyStateActions={<button type="button">Empty state action</button>} />
             </MemoryRouter>
         </TooltipProvider>
     );
@@ -97,27 +93,17 @@ describe('ApiConnectors2', () => {
 
         renderApiConnectors();
 
-        expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
         expect(screen.getByLabelText('Loading API connectors')).toBeInTheDocument();
     });
 
-    test('shows the empty state with the New API Connector menu when there are no connectors', async () => {
+    test('shows the empty state with the actions it is given when there are no connectors', () => {
         hoisted.mockUseApiConnectorsQuery.mockReturnValue({data: {apiConnectors: []}, error: null, isLoading: false});
-
-        const user = userEvent.setup();
 
         renderApiConnectors();
 
         expect(screen.getByText('No API Connectors')).toBeInTheDocument();
-
-        await user.click(screen.getByRole('button', {name: /new api connector/i}));
-
-        expect(screen.getByRole('menuitem', {name: 'New API Connector'})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Import OpenAPI File'})).toBeInTheDocument();
-
-        await user.click(screen.getByRole('menuitem', {name: 'Create from Documentation URL'}));
-
-        expect(screen.getByText('Manual connector page')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Empty state action'})).toBeInTheDocument();
+        expect(screen.queryByRole('searchbox', {name: 'Search API connectors'})).not.toBeInTheDocument();
     });
 
     test('lists connectors with a count, sorts them and searches them', async () => {

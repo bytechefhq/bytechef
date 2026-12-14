@@ -28,6 +28,7 @@ import {
     useDeleteCustomComponentMutation,
     useEnableCustomComponentMutation,
 } from '@/shared/middleware/graphql';
+import {CUSTOM_COMPONENTS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import getCodeWorkflowLanguageLabel from '@/shared/util/codeWorkflowLanguage-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {format} from 'date-fns';
@@ -68,7 +69,7 @@ const CustomComponentRow2 = ({customComponent}: CustomComponentRow2Props) => {
     const enableCustomComponentMutation = useEnableCustomComponentMutation({onSuccess: invalidateCustomComponents});
 
     const opensDetail = customComponent.language !== CustomComponentLanguage.Java;
-    const detailPath = `../custom-components/${customComponent.id}`;
+    const detailPath = `${CUSTOM_COMPONENTS_SETTINGS_PATH}/${customComponent.id}`;
     const title = getCustomComponentTitle(customComponent);
     const lastModifiedDate = customComponent.lastModifiedDate ? new Date(customComponent.lastModifiedDate) : undefined;
     const isDraft = customComponent.status === CustomComponentStatus.Draft;
@@ -80,7 +81,7 @@ const CustomComponentRow2 = ({customComponent}: CustomComponentRow2Props) => {
     };
 
     const titleElement = opensDetail ? (
-        <Link className={LIST_ROW_NAME_LINK_CLASS_NAME} relative="path" to={detailPath}>
+        <Link className={LIST_ROW_NAME_LINK_CLASS_NAME} to={detailPath}>
             {title}
         </Link>
     ) : (
@@ -103,7 +104,7 @@ const CustomComponentRow2 = ({customComponent}: CustomComponentRow2Props) => {
                         }
 
                         if (opensDetail) {
-                            void navigate(detailPath, {relative: 'path'});
+                            void navigate(detailPath);
                         } else {
                             setExpanded(!expanded);
                         }

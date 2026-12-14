@@ -56,7 +56,7 @@ const createCustomComponent = (
 const renderRow = (customComponent: CustomComponent) =>
     render(
         <TooltipProvider>
-            <MemoryRouter initialEntries={['/settings/custom-components2']}>
+            <MemoryRouter initialEntries={['/settings/components/custom']}>
                 <Routes>
                     <Route
                         element={
@@ -86,7 +86,7 @@ describe('CustomComponentRow2', () => {
 
         expect(screen.getByRole('link', {name: 'My Component'})).toHaveAttribute(
             'href',
-            '/settings/custom-components/1'
+            '/settings/components/custom/1'
         );
         expect(screen.getByText('my-component')).toBeInTheDocument();
     });
@@ -96,7 +96,7 @@ describe('CustomComponentRow2', () => {
 
         await userEvent.click(screen.getByText('my-component'));
 
-        expect(hoisted.mockNavigate).toHaveBeenCalledWith('../custom-components/1', {relative: 'path'});
+        expect(hoisted.mockNavigate).toHaveBeenCalledWith('/settings/components/custom/1');
     });
 
     it('expands a Java component on row click instead of navigating', async () => {
