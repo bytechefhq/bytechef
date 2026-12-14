@@ -68,6 +68,17 @@ const WorkspaceRow2 = ({isCurrentWorkspace, onOpen, workspace}: WorkspaceRow2Pro
         }
     };
 
+    const nameElement = (
+        <button
+            aria-current={isCurrentWorkspace || undefined}
+            className={LIST_ROW_NAME_BUTTON_CLASS_NAME}
+            onClick={handleOpenClick}
+            type="button"
+        >
+            {workspace.name}
+        </button>
+    );
+
     return (
         <li className={LIST_ROW_CLASS_NAME} {...listRowAttributes(`workspace-${workspace.id}`)}>
             <div
@@ -85,23 +96,25 @@ const WorkspaceRow2 = ({isCurrentWorkspace, onOpen, workspace}: WorkspaceRow2Pro
             >
                 <div className={WORKSPACE_ROW_AREA_CLASS_NAMES.name}>
                     <div className="flex min-w-0 items-center gap-2">
-                        <button
-                            aria-current={isCurrentWorkspace || undefined}
-                            className={LIST_ROW_NAME_BUTTON_CLASS_NAME}
-                            onClick={handleOpenClick}
-                            type="button"
-                        >
-                            {workspace.name}
-                        </button>
+                        {workspace.description ? (
+                            <Tooltip>
+                                <TooltipTrigger asChild>{nameElement}</TooltipTrigger>
 
-                        {isCurrentWorkspace && <Badge label="Current" styleType="primary-outline" weight="semibold" />}
+                                <TooltipContent>{workspace.description}</TooltipContent>
+                            </Tooltip>
+                        ) : (
+                            nameElement
+                        )}
+
+                        {isCurrentWorkspace && (
+                            <Badge
+                                className="border-transparent"
+                                label="Current"
+                                styleType="primary-outline"
+                                weight="semibold"
+                            />
+                        )}
                     </div>
-
-                    {workspace.description && (
-                        <span className="truncate text-sm text-content-neutral-secondary" title={workspace.description}>
-                            {workspace.description}
-                        </span>
-                    )}
                 </div>
 
                 <div className={WORKSPACE_ROW_AREA_CLASS_NAMES.date}>

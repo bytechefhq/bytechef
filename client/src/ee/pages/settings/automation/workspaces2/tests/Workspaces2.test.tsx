@@ -69,10 +69,19 @@ describe('Workspaces2', () => {
 
         expect(screen.getByLabelText('2 workspaces')).toBeInTheDocument();
         expect(getWorkspaceNames()).toEqual(['Default', 'Sales']);
-        expect(screen.getByText('Sales automations')).toBeInTheDocument();
         expect(
             within(screen.getByRole('button', {name: 'Default'}).closest('li')!).getByText('Current')
         ).toBeInTheDocument();
+    });
+
+    it('shows the workspace description in a tooltip on the name', async () => {
+        renderPage();
+
+        expect(screen.queryByText('Sales automations')).not.toBeInTheDocument();
+
+        await userEvent.hover(screen.getByRole('button', {name: 'Sales'}));
+
+        expect(await screen.findByRole('tooltip', {name: 'Sales automations'})).toBeInTheDocument();
     });
 
     it('filters the workspaces by name or description', async () => {
