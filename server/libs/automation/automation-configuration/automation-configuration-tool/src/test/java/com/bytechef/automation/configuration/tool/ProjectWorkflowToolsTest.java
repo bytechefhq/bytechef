@@ -171,7 +171,7 @@ class ProjectWorkflowToolsTest {
                 new WorkflowValidatorFacade.WorkflowValidationResult(
                     List.of("[slack_1] Field 'channel' is required"), List.of()));
 
-            ProjectWorkflowTools tools = newTools(null, workflowValidatorFacade);
+            ProjectWorkflowTools tools = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade);
 
             assertThatCode(() -> tools.createProjectWorkflow(7L, DEFINITION, toolContext))
                 .isInstanceOf(ExecutionException.class)
@@ -189,7 +189,7 @@ class ProjectWorkflowToolsTest {
                 new WorkflowValidatorFacade.WorkflowValidationResult(
                     List.of("[slack_1] Field 'channel' is required"), List.of()));
 
-            ProjectWorkflowTools tools = newTools(null, workflowValidatorFacade);
+            ProjectWorkflowTools tools = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade);
 
             assertThatCode(() -> tools.updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext))
                 .isInstanceOf(ExecutionException.class)
@@ -214,7 +214,7 @@ class ProjectWorkflowToolsTest {
                             "slack_1", null, WorkflowValidatorFacade.WorkflowIssueKind.MISSING_CONNECTION,
                             WorkflowValidatorFacade.WorkflowIssueSeverity.ERROR, missingConnection))));
 
-            WorkflowSaveInfo workflowSaveInfo = newTools(null, workflowValidatorFacade)
+            WorkflowSaveInfo workflowSaveInfo = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
                 .updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
@@ -236,7 +236,7 @@ class ProjectWorkflowToolsTest {
                             "slack_1", null, WorkflowValidatorFacade.WorkflowIssueKind.INVALID_CONNECTION,
                             WorkflowValidatorFacade.WorkflowIssueSeverity.ERROR, invalidConnection))));
 
-            WorkflowSaveInfo workflowSaveInfo = newTools(null, workflowValidatorFacade)
+            WorkflowSaveInfo workflowSaveInfo = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
                 .updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
@@ -255,8 +255,9 @@ class ProjectWorkflowToolsTest {
                             WorkflowValidatorFacade.WorkflowIssueSeverity.ERROR, missingResource))));
             when(projectWorkflowFacade.addWorkflow(7L, DEFINITION)).thenReturn(buildProjectWorkflow(55L, 7L, "wf-1"));
 
-            ProjectWorkflowInfo projectWorkflowInfo = newTools(null, workflowValidatorFacade)
-                .createProjectWorkflow(7L, DEFINITION, toolContext);
+            ProjectWorkflowInfo projectWorkflowInfo =
+                newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
+                    .createProjectWorkflow(7L, DEFINITION, toolContext);
 
             assertThat(projectWorkflowInfo.workflowId()).isEqualTo("wf-1");
         }
@@ -270,8 +271,9 @@ class ProjectWorkflowToolsTest {
                 new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of(warning)));
             when(projectWorkflowFacade.addWorkflow(7L, DEFINITION)).thenReturn(buildProjectWorkflow(55L, 7L, "wf-1"));
 
-            ProjectWorkflowInfo projectWorkflowInfo = newTools(null, workflowValidatorFacade)
-                .createProjectWorkflow(7L, DEFINITION, toolContext);
+            ProjectWorkflowInfo projectWorkflowInfo =
+                newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
+                    .createProjectWorkflow(7L, DEFINITION, toolContext);
 
             assertThat(projectWorkflowInfo.warnings()).containsExactly(warning);
         }
@@ -285,7 +287,7 @@ class ProjectWorkflowToolsTest {
                 new WorkflowValidatorFacade.WorkflowValidationResult(
                     List.of(), List.of("[slack_1] Property 'text' is empty")));
 
-            WorkflowSaveInfo workflowSaveInfo = newTools(null, workflowValidatorFacade)
+            WorkflowSaveInfo workflowSaveInfo = newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
                 .updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
 
             assertThat(workflowSaveInfo.version()).isEqualTo(4);
@@ -303,7 +305,7 @@ class ProjectWorkflowToolsTest {
             ToolContext environmentToolContext = new ToolContext(
                 Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L));
 
-            newTools(null, workflowValidatorFacade)
+            newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
                 .updateWorkflow("wf-uuid-2", DEFINITION, 3, environmentToolContext);
 
             verify(workflowValidatorFacade).validateWorkflow(DEFINITION, "wf-uuid-2", 2);
@@ -317,7 +319,7 @@ class ProjectWorkflowToolsTest {
             when(workflowValidatorFacade.validateWorkflow(eq(DEFINITION), eq("wf-uuid-2"), anyLong())).thenReturn(
                 new WorkflowValidatorFacade.WorkflowValidationResult(List.of(), List.of()));
 
-            newTools(null, workflowValidatorFacade)
+            newTools(mock(ToolArtifactRecorder.class), workflowValidatorFacade)
                 .updateWorkflow("wf-uuid-2", DEFINITION, 3, new ToolContext(Map.of()));
 
             verify(workflowValidatorFacade).validateWorkflow(DEFINITION, "wf-uuid-2", 0);
@@ -536,7 +538,7 @@ class ProjectWorkflowToolsTest {
         void testNoRecorderBeanIsIgnored() {
             stubUpdate();
 
-            ProjectWorkflowTools tools = newTools(null);
+            ProjectWorkflowTools tools = newTools(mock(ToolArtifactRecorder.class));
 
             assertThatCode(() -> tools.updateWorkflow("wf-1", DEFINITION, 3, toolContext))
                 .doesNotThrowAnyException();
@@ -1266,7 +1268,7 @@ class ProjectWorkflowToolsTest {
     }
 
     private ProjectWorkflowTools newTools() {
-        return newTools(null);
+        return newTools(mock(ToolArtifactRecorder.class));
     }
 
     @SuppressWarnings("unchecked")
@@ -1275,7 +1277,7 @@ class ProjectWorkflowToolsTest {
             componentDefinitionFacade, projectFacade, projectWorkflowFacade,
             new ScopedProjectGuard(permissionService, projectOwnershipService, projectWorkflowService,
                 scopedConnectionGuard),
-            mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+            mock(ObjectProvider.class), mock(ToolArtifactRecorder.class), mock(ObjectProvider.class),
             workspaceConnectionFacade,
             workspaceFacade);
     }
@@ -1288,12 +1290,6 @@ class ProjectWorkflowToolsTest {
     private ProjectWorkflowTools newTools(
         ToolArtifactRecorder toolArtifactRecorder, WorkflowValidatorFacade workflowValidatorFacade) {
 
-        ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider = mock(ObjectProvider.class);
-
-        if (toolArtifactRecorder != null) {
-            when(toolArtifactRecorderProvider.getIfAvailable()).thenReturn(toolArtifactRecorder);
-        }
-
         ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider = mock(ObjectProvider.class);
 
         if (workflowValidatorFacade != null) {
@@ -1304,7 +1300,7 @@ class ProjectWorkflowToolsTest {
             componentDefinitionFacade, projectFacade, projectWorkflowFacade,
             new ScopedProjectGuard(new GrantingPermissionService(), projectOwnershipService, projectWorkflowService,
                 scopedConnectionGuard),
-            persistedWorkflowCheckerProvider, toolArtifactRecorderProvider, workflowValidatorFacadeProvider,
+            persistedWorkflowCheckerProvider, toolArtifactRecorder, workflowValidatorFacadeProvider,
             workspaceConnectionFacade, workspaceFacade);
     }
 

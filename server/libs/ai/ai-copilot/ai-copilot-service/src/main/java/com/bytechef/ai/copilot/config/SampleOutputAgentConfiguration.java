@@ -34,7 +34,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -62,7 +61,7 @@ public class SampleOutputAgentConfiguration {
     @Bean
     SampleOutputSpringAIAgent sampleOutputAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         return SampleOutputSpringAIAgent.builder()
             .agentId(PlatformAgentType.SAMPLE_OUTPUT_ASK.key())
@@ -70,14 +69,14 @@ public class SampleOutputAgentConfiguration {
             .chatModel(chatModel)
             .systemMessage(getSystemPrompt(promptSampleOutputAskResource))
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
     @Bean
     SampleOutputSpringAIAgent sampleOutputBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
@@ -92,7 +91,7 @@ public class SampleOutputAgentConfiguration {
             .systemMessage(getSystemPrompt(promptSampleOutputBuildResource))
             .toolCallbacks(toolCallbacks)
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

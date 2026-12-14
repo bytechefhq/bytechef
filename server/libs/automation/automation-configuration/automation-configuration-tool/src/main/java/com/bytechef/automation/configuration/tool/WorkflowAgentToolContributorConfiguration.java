@@ -63,11 +63,9 @@ public class WorkflowAgentToolContributorConfiguration {
         ObjectProvider<AgentToolChatClientFactory> workflowEditorBuildFactoryProvider,
         @Qualifier("converterBuildSubAgentChatClientFactory") //
         ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
+        SubAgentChatModelResolver chatModelResolver,
         ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
         ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) {
-
-        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
 
         TargetWorkflowManager targetWorkflowManager = getTargetWorkflowManager(
             projectWorkflowLifecycleToolsProvider.getIfAvailable());

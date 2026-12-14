@@ -374,7 +374,9 @@ public class AiHubConfigurationContextIntTest {
             .withBean(AiHubChatClientResolver.class, () -> mock(AiHubChatClientResolver.class))
             .withBean(WorkspaceScopedToolCallbackFactory.class,
                 () -> aiHubAgentFixtures.workspaceScopedToolCallbackFactory)
-            .withBean(ToolArtifactRecorder.class, () -> aiHubAgentFixtures.artifactRecorder)
+            .withBean(
+                ToolArtifactRecorder.class, () -> aiHubAgentFixtures.artifactRecorder,
+                beanDefinition -> beanDefinition.setPrimary(true))
             .withBean(SecurityContextRehydrator.class, () -> aiHubAgentFixtures.securityContextRehydrator)
             .withBean(JsonMapper.class, () -> JsonMapper.builder()
                 .build())

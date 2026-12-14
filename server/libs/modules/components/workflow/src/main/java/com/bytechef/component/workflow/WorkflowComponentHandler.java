@@ -24,7 +24,6 @@ import static com.bytechef.platform.component.constant.WorkflowConstants.INPUT_S
 import static com.bytechef.platform.component.constant.WorkflowConstants.WORKFLOW;
 
 import com.bytechef.component.ComponentHandler;
-import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.workflow.action.WorkflowResponseToWorkflowCallAction;
@@ -36,10 +35,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentData
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -54,19 +50,7 @@ public class WorkflowComponentHandler implements ComponentHandler {
     public WorkflowComponentHandler(
         SubflowDataSource subflowDataSource, SubflowResolver subflowResolver,
         SubflowSyncExecutor subflowSyncExecutor,
-        ObjectProvider<SubflowAiAgentDataSource> subflowAiAgentDataSourceProvider) {
-
-        List<ClusterElementDefinition<?>> clusterElementDefinitions = new ArrayList<>();
-
-        clusterElementDefinitions
-            .add(WorkflowCallWorkflowTool.of(subflowDataSource, subflowResolver, subflowSyncExecutor));
-
-        SubflowAiAgentDataSource subflowAiAgentDataSource = subflowAiAgentDataSourceProvider.getIfAvailable();
-
-        if (subflowAiAgentDataSource != null) {
-            clusterElementDefinitions
-                .add(WorkflowCallAiAgentTool.of(subflowAiAgentDataSource, subflowResolver, subflowSyncExecutor));
-        }
+        SubflowAiAgentDataSource subflowAiAgentDataSource) {
 
         this.componentDefinition = component(WORKFLOW)
             .title("Workflow")
@@ -75,7 +59,9 @@ public class WorkflowComponentHandler implements ComponentHandler {
             .categories(ComponentCategory.HELPERS)
             .triggers(WorkflowNewWorkflowCallTrigger.TRIGGER_DEFINITION)
             .actions(WorkflowResponseToWorkflowCallAction.ACTION_DEFINITION)
-            .clusterElements(clusterElementDefinitions.toArray(new ClusterElementDefinition<?>[0]))
+            .clusterElements(
+                WorkflowCallWorkflowTool.of(subflowDataSource, subflowResolver, subflowSyncExecutor),
+                WorkflowCallAiAgentTool.of(subflowAiAgentDataSource, subflowResolver, subflowSyncExecutor))
             .agentChannels(
                 agentChannel(
                     WORKFLOW_CALL, WorkflowNewWorkflowCallTrigger.TRIGGER_DEFINITION,

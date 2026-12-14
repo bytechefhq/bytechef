@@ -224,7 +224,7 @@ public class WorkflowEditorAgentConfiguration {
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         Advisor questionAnswerAdvisor, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
@@ -243,7 +243,7 @@ public class WorkflowEditorAgentConfiguration {
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .advisor(questionAnswerAdvisor)
             .advisor(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.WORKFLOW_EDITOR_ASK.key()))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
 
         springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);
@@ -257,7 +257,7 @@ public class WorkflowEditorAgentConfiguration {
         ComponentTools componentTools, TaskTools taskTools, ScriptTools scriptTools, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
@@ -277,7 +277,7 @@ public class WorkflowEditorAgentConfiguration {
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .advisor(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.WORKFLOW_EDITOR_BUILD.key()))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

@@ -47,7 +47,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -120,7 +119,7 @@ public class SkillsAgentConfiguration {
         ReadProjectWorkflowTools readProjectWorkflowTools, ReadSkillsTools readSkillsTools,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
@@ -135,7 +134,7 @@ public class SkillsAgentConfiguration {
             .systemMessage(getSystemPrompt(promptSkillsAskResource))
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
 
         springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);
@@ -148,7 +147,7 @@ public class SkillsAgentConfiguration {
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectTools readProjectTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, SkillsTools skillsTools,
         ComponentTools componentTools, SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return SkillsSpringAIAgent.builder()
@@ -163,7 +162,7 @@ public class SkillsAgentConfiguration {
                     List.of(
                         skillsTools, readProjectTools, readProjectWorkflowTools, componentTools,
                         workflowValidatorTools, workflowInstructionTools)))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

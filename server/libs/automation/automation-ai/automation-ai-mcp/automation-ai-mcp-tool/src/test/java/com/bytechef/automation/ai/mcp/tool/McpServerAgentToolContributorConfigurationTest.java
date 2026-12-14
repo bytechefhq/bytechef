@@ -24,6 +24,7 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -61,7 +62,7 @@ final class McpServerAgentToolContributorConfigurationTest {
     @Test
     void testChatClientFactoryIsNullForBuildWhenProviderHasNoBean() {
         AgentToolContributor contributor = configuration.mcpServerAgentToolContributor(
-            emptyProvider(), emptyProvider());
+            emptyProvider(), mock(SubAgentChatModelResolver.class));
 
         List<AgentToolDefinition> definitions = contributor.getAgentToolDefinitions();
 
@@ -84,7 +85,7 @@ final class McpServerAgentToolContributorConfigurationTest {
 
     private List<AgentToolDefinition> definitionsWithProviderPresent() {
         AgentToolContributor contributor = configuration.mcpServerAgentToolContributor(
-            present(mock(AgentToolChatClientFactory.class)), emptyProvider());
+            present(mock(AgentToolChatClientFactory.class)), mock(SubAgentChatModelResolver.class));
 
         return contributor.getAgentToolDefinitions();
     }

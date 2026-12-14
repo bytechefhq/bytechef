@@ -40,7 +40,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -65,7 +64,7 @@ public class ProjectAgentConfiguration {
     ProjectSpringAIAgent projectAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectTools readProjectTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return ProjectSpringAIAgent.builder()
@@ -75,7 +74,7 @@ public class ProjectAgentConfiguration {
             .systemMessage(readPrompt(promptProjectAskResource))
             .state(state)
             .toolCallbacks(askToolCallbacks(securityContextRehydrator, readProjectTools, readProjectWorkflowTools))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
@@ -85,7 +84,7 @@ public class ProjectAgentConfiguration {
         ProjectWorkflowLifecycleTools projectWorkflowLifecycleTools,
         SecurityContextRehydrator securityContextRehydrator,
         AgentToolCatalog agentToolCatalog,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
         return ProjectSpringAIAgent.builder()
@@ -97,7 +96,7 @@ public class ProjectAgentConfiguration {
             .toolCallbacks(
                 buildToolCallbacks(
                     securityContextRehydrator, projectTools, projectWorkflowLifecycleTools, agentToolCatalog))
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

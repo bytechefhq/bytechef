@@ -116,7 +116,7 @@ class WorkflowExecutionAgentToolContributorConfigurationTest {
         List<AgentToolDefinition> definitions = new WorkflowExecutionAgentToolContributorConfiguration()
             .workflowExecutionAgentToolContributor(
                 workflowExecutionAskFactoryProvider, workflowExecutionBuildFactoryProvider,
-                present(mock(SubAgentChatModelResolver.class)))
+                mock(SubAgentChatModelResolver.class))
             .getAgentToolDefinitions();
 
         assertThat(definitions).hasSize(1);

@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.agui.core.exception.AGUIException;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolCatalogImpl;
@@ -73,11 +74,11 @@ final class ProjectAgentConfigurationTest {
         ProjectSpringAIAgent askAgent = configuration.projectAskSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), new ReadProjectTools(mock(ProjectTools.class)),
             new ReadProjectWorkflowTools(mock(ProjectWorkflowTools.class)), securityContextRehydrator,
-            emptyProvider());
+            mock(OverrideChatClientResolver.class));
 
         ProjectSpringAIAgent buildAgent = configuration.projectBuildSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), mock(ProjectTools.class), lifecycleTools(),
-            securityContextRehydrator, catalog, emptyProvider());
+            securityContextRehydrator, catalog, mock(OverrideChatClientResolver.class));
 
         assertThat(askAgent.getAgentId()).isEqualTo("project_ask");
         assertThat(buildAgent.getAgentId()).isEqualTo("project_build");
@@ -171,11 +172,6 @@ final class ProjectAgentConfigurationTest {
             .toList();
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> ObjectProvider<T> emptyProvider() {
-        return mock(ObjectProvider.class);
-    }
-
     private static AgentToolDefinition projectWorkflowDefinition() {
         ChatClient chatClient = mock(ChatClient.class);
 
@@ -265,5 +261,4 @@ final class ProjectAgentConfigurationTest {
             return toolCallbackFactory.apply(chatClientFactory);
         }
     }
-
 }

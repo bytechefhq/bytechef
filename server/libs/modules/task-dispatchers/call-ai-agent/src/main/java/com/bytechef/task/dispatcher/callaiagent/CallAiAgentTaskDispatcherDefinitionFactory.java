@@ -38,8 +38,6 @@ import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -50,16 +48,8 @@ public class CallAiAgentTaskDispatcherDefinitionFactory implements TaskDispatche
 
     private final TaskDispatcherDefinition taskDispatcherDefinition;
 
-    @Autowired
     public CallAiAgentTaskDispatcherDefinitionFactory(
-        ObjectProvider<SubflowAiAgentDataSource> subflowAiAgentDataSourceProvider,
-        SubflowDataSource subflowDataSource) {
-
-        this(subflowAiAgentDataSourceProvider.getIfAvailable(), subflowDataSource);
-    }
-
-    CallAiAgentTaskDispatcherDefinitionFactory(
-        @Nullable SubflowAiAgentDataSource subflowAiAgentDataSource, SubflowDataSource subflowDataSource) {
+        SubflowAiAgentDataSource subflowAiAgentDataSource, SubflowDataSource subflowDataSource) {
 
         this.taskDispatcherDefinition = taskDispatcher(CALL_AI_AGENT)
             .title("Call AI Agent")
@@ -90,11 +80,7 @@ public class CallAiAgentTaskDispatcherDefinitionFactory implements TaskDispatche
     }
 
     private static List<? extends Option<String>> getAgentOptions(
-        @Nullable SubflowAiAgentDataSource subflowAiAgentDataSource, String search) {
-
-        if (subflowAiAgentDataSource == null) {
-            return List.of();
-        }
+        SubflowAiAgentDataSource subflowAiAgentDataSource, String search) {
 
         return subflowAiAgentDataSource.getCallableAgents(null, search)
             .stream()
@@ -103,12 +89,12 @@ public class CallAiAgentTaskDispatcherDefinitionFactory implements TaskDispatche
     }
 
     private static @Nullable OutputResponse output(
-        Map<String, ?> inputParameters, @Nullable SubflowAiAgentDataSource subflowAiAgentDataSource,
+        Map<String, ?> inputParameters, SubflowAiAgentDataSource subflowAiAgentDataSource,
         SubflowDataSource subflowDataSource) {
 
         String agentUuid = MapUtils.getString(inputParameters, AGENT_UUID);
 
-        if (subflowAiAgentDataSource == null || StringUtils.isEmpty(agentUuid)) {
+        if (StringUtils.isEmpty(agentUuid)) {
             return null;
         }
 

@@ -40,7 +40,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -79,7 +78,7 @@ public class WorkflowCodeEditorAgentConfiguration {
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
         ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -93,7 +92,7 @@ public class WorkflowCodeEditorAgentConfiguration {
             .systemMessage(getSystemPrompt(promptWorkflowCodeEditorAskResource))
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
 
         springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);
@@ -106,7 +105,7 @@ public class WorkflowCodeEditorAgentConfiguration {
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
         ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -120,7 +119,7 @@ public class WorkflowCodeEditorAgentConfiguration {
             .systemMessage(getSystemPrompt(promptWorkflowCodeEditorBuildResource))
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
 
         springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);

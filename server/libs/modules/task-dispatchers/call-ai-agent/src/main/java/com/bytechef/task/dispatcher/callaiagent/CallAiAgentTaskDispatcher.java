@@ -41,14 +41,13 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
-import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
 public class CallAiAgentTaskDispatcher implements TaskDispatcher<TaskExecution>, TaskDispatcherResolver {
 
-    private final @Nullable SubflowAiAgentDataSource subflowAiAgentDataSource;
+    private final SubflowAiAgentDataSource subflowAiAgentDataSource;
     private final ChildJobPrincipalFactory childJobPrincipalFactory;
     private final JobService jobService;
     private final SubflowResolver subflowResolver;
@@ -56,7 +55,7 @@ public class CallAiAgentTaskDispatcher implements TaskDispatcher<TaskExecution>,
     @SuppressFBWarnings("EI")
     public CallAiAgentTaskDispatcher(
         ChildJobPrincipalFactory childJobPrincipalFactory,
-        @Nullable SubflowAiAgentDataSource subflowAiAgentDataSource,
+        SubflowAiAgentDataSource subflowAiAgentDataSource,
         JobService jobService, SubflowResolver subflowResolver) {
 
         this.subflowAiAgentDataSource = subflowAiAgentDataSource;
@@ -67,10 +66,6 @@ public class CallAiAgentTaskDispatcher implements TaskDispatcher<TaskExecution>,
 
     @Override
     public void dispatch(TaskExecution taskExecution) {
-        if (subflowAiAgentDataSource == null) {
-            throw new IllegalStateException("Call AI Agent is not available in this deployment");
-        }
-
         Job job = jobService.getJob(Objects.requireNonNull(taskExecution.getJobId()));
 
         boolean editorEnvironment = MapUtils.getBoolean(job.getMetadata(), MetadataConstants.EDITOR_ENVIRONMENT, false);

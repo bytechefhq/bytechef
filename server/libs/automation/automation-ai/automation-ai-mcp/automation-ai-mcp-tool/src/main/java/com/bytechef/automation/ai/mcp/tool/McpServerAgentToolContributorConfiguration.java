@@ -38,9 +38,7 @@ class McpServerAgentToolContributorConfiguration {
     @Bean
     AgentToolContributor mcpServerAgentToolContributor(
         @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildFactoryProvider,
-        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
-
-        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
+        SubAgentChatModelResolver chatModelResolver) {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(

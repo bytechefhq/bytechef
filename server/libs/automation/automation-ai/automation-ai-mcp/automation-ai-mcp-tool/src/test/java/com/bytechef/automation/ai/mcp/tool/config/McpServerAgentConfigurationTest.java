@@ -58,8 +58,8 @@ class McpServerAgentConfigurationTest {
             mock(ChatMemory.class), mock(ChatModel.class),
             McpServerAgentConfigurationTest.<AgentToolChatClientFactory>emptyProvider(),
             PROMPT_RESOURCE, mock(SecurityContextRehydrator.class),
-            McpServerAgentConfigurationTest.<OverrideChatClientResolver>emptyProvider(),
-            McpServerAgentConfigurationTest.<SubAgentChatModelResolver>emptyProvider());
+            mock(OverrideChatClientResolver.class),
+            mock(SubAgentChatModelResolver.class));
 
         assertThat(mcpServerSpringAIAgent.getAgentId()).isEqualTo("mcp_server_build");
     }
@@ -70,7 +70,7 @@ class McpServerAgentConfigurationTest {
             mock(ChatMemory.class), mock(ChatModel.class),
             McpServerAgentConfigurationTest.<McpServerToolCallbacksFactory>emptyProvider(), PROMPT_RESOURCE,
             mock(SecurityContextRehydrator.class),
-            McpServerAgentConfigurationTest.<OverrideChatClientResolver>emptyProvider());
+            mock(OverrideChatClientResolver.class));
 
         assertThat(mcpServerSpringAIAgent.getAgentId()).isEqualTo("mcp_server_ask");
     }

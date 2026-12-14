@@ -66,7 +66,7 @@ class SkillsAgentToolContributorConfigurationTest {
         List<AgentToolDefinition> definitions = new SkillsAgentToolContributorConfiguration()
             .skillsAgentToolContributor(
                 present(skillsAskFactory), present(skillsBuildFactory),
-                present(mock(SubAgentChatModelResolver.class)))
+                mock(SubAgentChatModelResolver.class))
             .getAgentToolDefinitions();
 
         assertThat(definitions).hasSize(1);

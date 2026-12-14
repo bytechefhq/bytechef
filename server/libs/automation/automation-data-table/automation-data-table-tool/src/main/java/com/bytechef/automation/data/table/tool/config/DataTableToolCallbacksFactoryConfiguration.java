@@ -19,7 +19,6 @@ package com.bytechef.automation.data.table.tool.config;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
@@ -34,9 +33,9 @@ public class DataTableToolCallbacksFactoryConfiguration {
     @ConditionalOnBean(WorkspaceDataTableFacade.class)
     DataTableToolCallbacksFactory dataTableToolCallbacksFactory(
         WorkspaceDataTableFacade workspaceDataTableFacade,
-        ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider) {
+        ToolArtifactRecorder toolArtifactRecorder) {
 
         return new DataTableToolCallbacksFactory(
-            workspaceDataTableFacade, toolArtifactRecorderProvider.getIfAvailable());
+            workspaceDataTableFacade, toolArtifactRecorder);
     }
 }

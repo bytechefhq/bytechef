@@ -102,7 +102,7 @@ public class ProjectWorkflowTools {
     private final ProjectWorkflowFacade projectWorkflowFacade;
     private final ScopedProjectGuard scopedProjectGuard;
     private final ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider;
-    private final ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider;
+    private final ToolArtifactRecorder toolArtifactRecorder;
     private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
     private final WorkspaceConnectionFacade workspaceConnectionFacade;
     private final WorkspaceFacade workspaceFacade;
@@ -112,7 +112,7 @@ public class ProjectWorkflowTools {
         ComponentDefinitionFacade componentDefinitionFacade, ProjectFacade projectFacade,
         ProjectWorkflowFacade projectWorkflowFacade, ScopedProjectGuard scopedProjectGuard,
         ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider,
-        ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider,
+        ToolArtifactRecorder toolArtifactRecorder,
         ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider,
         WorkspaceConnectionFacade workspaceConnectionFacade, WorkspaceFacade workspaceFacade) {
 
@@ -121,7 +121,7 @@ public class ProjectWorkflowTools {
         this.projectWorkflowFacade = projectWorkflowFacade;
         this.scopedProjectGuard = scopedProjectGuard;
         this.persistedWorkflowCheckerProvider = persistedWorkflowCheckerProvider;
-        this.toolArtifactRecorderProvider = toolArtifactRecorderProvider;
+        this.toolArtifactRecorder = toolArtifactRecorder;
         this.workflowValidatorFacadeProvider = workflowValidatorFacadeProvider;
         this.workspaceConnectionFacade = workspaceConnectionFacade;
         this.workspaceFacade = workspaceFacade;
@@ -660,14 +660,8 @@ public class ProjectWorkflowTools {
         @Nullable ToolContext toolContext, boolean created, String workflowId, long projectId,
         @Nullable Long projectWorkflowId, String workflowName) {
 
-        ToolArtifactRecorder recorder = toolArtifactRecorderProvider.getIfAvailable();
-
-        if (recorder == null) {
-            return;
-        }
-
         try {
-            recorder.recordWorkflowArtifact(
+            toolArtifactRecorder.recordWorkflowArtifact(
                 toolContext, created, workflowId, projectId, projectWorkflowId, workflowName);
         } catch (RuntimeException exception) {
             log.warn("Failed to record workflow artifact (workflowId={})", workflowId, exception);

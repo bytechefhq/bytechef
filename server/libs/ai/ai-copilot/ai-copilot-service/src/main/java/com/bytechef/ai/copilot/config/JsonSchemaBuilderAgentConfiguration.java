@@ -35,7 +35,6 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -82,7 +81,7 @@ public class JsonSchemaBuilderAgentConfiguration {
     @Bean
     JsonSchemaBuilderSpringAIAgent jsonSchemaBuilderAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         return JsonSchemaBuilderSpringAIAgent.builder()
             .agentId(PlatformAgentType.JSON_SCHEMA_BUILDER_ASK.key())
@@ -91,14 +90,14 @@ public class JsonSchemaBuilderAgentConfiguration {
             .systemMessage(getSystemPrompt(promptJsonSchemaBuilderAskResource))
             .toolCallbacks(wrapTools(securityContextRehydrator, List.of()))
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 
     @Bean
     JsonSchemaBuilderSpringAIAgent jsonSchemaBuilderBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
+        OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
         List<Object> tools = new ArrayList<>(List.of(new JsonSchemaTools()));
 
@@ -109,7 +108,7 @@ public class JsonSchemaBuilderAgentConfiguration {
             .systemMessage(getSystemPrompt(promptJsonSchemaBuilderBuildResource))
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .overrideChatClientResolver(overrideChatClientResolver)
             .build();
     }
 

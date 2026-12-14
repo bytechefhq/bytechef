@@ -47,6 +47,7 @@ import com.bytechef.definition.BaseProperty.BaseValueProperty;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.PropertyFactory;
 import com.bytechef.platform.util.SchemaUtils;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -58,7 +59,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
-import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -250,7 +250,7 @@ public class WorkflowNewWorkflowCallTriggerAgentChannelTest {
     private static AgentChannelDefinition getAgentChannelDefinition() {
         WorkflowComponentHandler workflowComponentHandler = new WorkflowComponentHandler(
             Mockito.mock(SubflowDataSource.class), Mockito.mock(SubflowResolver.class),
-            Mockito.mock(SubflowSyncExecutor.class), Mockito.mock(ObjectProvider.class));
+            Mockito.mock(SubflowSyncExecutor.class), Mockito.mock(SubflowAiAgentDataSource.class));
 
         ComponentDefinition componentDefinition = workflowComponentHandler.getDefinition();
 

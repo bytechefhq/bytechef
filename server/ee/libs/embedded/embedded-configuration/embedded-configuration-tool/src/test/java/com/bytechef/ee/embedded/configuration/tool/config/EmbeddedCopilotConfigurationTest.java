@@ -63,7 +63,7 @@ class EmbeddedCopilotConfigurationTest {
                 new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
                 mock(TaskTools.class), mock(WebSearchToolCallbackProvider.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), emptyProvider());
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
         assertThat(workflowEditorSpringAIAgent.getAgentId()).isEqualTo("workflow_editor_embedded_ask");
     }
@@ -76,7 +76,7 @@ class EmbeddedCopilotConfigurationTest {
                 new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
                 mock(TaskTools.class), mock(WebSearchToolCallbackProvider.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), emptyProvider());
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
         assertThat(toolNames(workflowEditorSpringAIAgent))
             .contains("getIntegration", "getWorkflow")
@@ -90,7 +90,7 @@ class EmbeddedCopilotConfigurationTest {
                 mock(ChatMemory.class), mock(ChatModel.class), integrationTools, integrationWorkflowTools,
                 mock(ComponentTools.class), mock(TaskTools.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), emptyProvider());
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
         assertThat(toolNames(workflowEditorSpringAIAgent))
             .contains("createIntegration", "updateWorkflow", "deleteIntegration", "publishIntegration");
@@ -103,7 +103,7 @@ class EmbeddedCopilotConfigurationTest {
                 mock(ChatMemory.class), mock(ChatModel.class), integrationTools, integrationWorkflowTools,
                 mock(ComponentTools.class), mock(TaskTools.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(PermissionService.class),
-                mock(SecurityContextRehydrator.class), emptyProvider());
+                mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
         assertThat(workflowEditorSpringAIAgent.getAgentId()).isEqualTo("workflow_editor_embedded_build");
     }
@@ -124,10 +124,5 @@ class EmbeddedCopilotConfigurationTest {
             .map(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .toList();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ObjectProvider<OverrideChatClientResolver> emptyProvider() {
-        return mock(ObjectProvider.class);
     }
 }
