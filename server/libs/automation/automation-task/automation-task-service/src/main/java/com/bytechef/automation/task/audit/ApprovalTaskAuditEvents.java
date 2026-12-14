@@ -22,6 +22,7 @@ package com.bytechef.automation.task.audit;
 public final class ApprovalTaskAuditEvents {
 
     public static final String APPROVAL_TASK_CREATED = "APPROVAL_TASK_CREATED";
+    public static final String APPROVAL_TASK_DECIDED = "APPROVAL_TASK_DECIDED";
     public static final String APPROVAL_TASK_DELETED = "APPROVAL_TASK_DELETED";
     public static final String APPROVAL_TASK_UPDATED = "APPROVAL_TASK_UPDATED";
 

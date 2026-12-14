@@ -24,7 +24,17 @@ type ApprovalTask {
     createdDate: String
     lastModifiedBy: String
     lastModifiedDate: String
+    """
+    Set when a component rule raised the pending approval. Such an approval needs an identified reviewer, so it is
+    decided with decideApprovalTask, never through the hosted form. Resolved per task: do not request it in a list.
+    """
+    ruleApproval: ApprovalTaskRuleApproval
     version: Int!
+}
+
+type ApprovalTaskRuleApproval {
+    "True when the current user started the run, so their approval would be rejected."
+    triggeredByCurrentUser: Boolean!
 }
 
 input ApprovalTaskInput {
@@ -57,5 +67,10 @@ extend type Query {
 extend type Mutation {
     createApprovalTask(approvalTask: ApprovalTaskInput!): ApprovalTask
     updateApprovalTask(approvalTask: ApprovalTaskInput!): ApprovalTask
+    """
+    Approves or rejects the pending approval a task tracks, with the current user as the reviewer. Allowed to tenant
+    admins and, for a component rule approval scoped to a workspace, to that workspace's admins.
+    """
+    decideApprovalTask(id: ID!, approved: Boolean!, comment: String): ApprovalTask
     deleteApprovalTask(id: ID!): Boolean
 }

@@ -31,6 +31,10 @@ public final class ToolSuspendConstants {
 
     public static final String RULE_TOOL_NAME = "__BYTECHEF_RULE_TOOL_NAME__";
 
+    public static final String RULE_TRIGGERED_BY = "__BYTECHEF_RULE_TRIGGERED_BY__";
+
+    public static final String RULE_WORKSPACE_ID = "__BYTECHEF_RULE_WORKSPACE_ID__";
+
     private ToolSuspendConstants() {
     }
 }

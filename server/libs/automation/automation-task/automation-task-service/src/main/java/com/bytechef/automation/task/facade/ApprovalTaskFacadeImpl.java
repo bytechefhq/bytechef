@@ -26,7 +26,10 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.task.audit.ApprovalTaskAuditEvents;
 import com.bytechef.automation.task.domain.ApprovalTask;
+import com.bytechef.automation.task.domain.ApprovalTaskRuleApproval;
+import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
+import com.bytechef.automation.task.security.ApprovalTaskRuleApprovalResolver;
 import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.audit.AuditData;
@@ -35,8 +38,12 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
@@ -44,7 +51,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -52,6 +61,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 
@@ -62,10 +72,15 @@ import org.springframework.util.Assert;
 @Transactional
 public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
 
+    private static final String APPROVED = "approved";
+    private static final String COMMENT = "comment";
+
     private static final Logger log = LoggerFactory.getLogger(ApprovalTaskFacadeImpl.class);
 
+    private final ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver;
     private final ApprovalTaskService approvalTaskService;
     private final ApprovalTokens approvalTokens;
+    private final JobResumeFacade jobResumeFacade;
     private final JobService jobService;
     private final PrincipalJobService principalJobService;
     private final ProjectDeploymentService projectDeploymentService;
@@ -75,13 +90,16 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
 
     @SuppressFBWarnings("EI")
     public ApprovalTaskFacadeImpl(
-        ApprovalTaskService approvalTaskService, ApprovalTokens approvalTokens, JobService jobService,
+        ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver, ApprovalTaskService approvalTaskService,
+        ApprovalTokens approvalTokens, JobResumeFacade jobResumeFacade, JobService jobService,
         PrincipalJobService principalJobService, ProjectDeploymentService projectDeploymentService,
         @Value("${bytechef.public-url:#{null}}") @Nullable String publicUrl,
         TaskExecutionService taskExecutionService, WorkflowService workflowService) {
 
+        this.approvalTaskRuleApprovalResolver = approvalTaskRuleApprovalResolver;
         this.approvalTaskService = approvalTaskService;
         this.approvalTokens = approvalTokens;
+        this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
         this.principalJobService = principalJobService;
         this.projectDeploymentService = projectDeploymentService;
@@ -121,12 +139,67 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     }
 
     @Override
+    @Audited(event = ApprovalTaskAuditEvents.APPROVAL_TASK_DECIDED, data = {
+        @AuditData(key = "approvalTaskId", value = "#id"),
+        @AuditData(key = "approved", value = "#approved")
+    })
+    @PreAuthorize("isTenantAdmin() or @approvalTaskRuleApprovalResolver.isRuleWorkspaceAdmin(#id)")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ApprovalTask decideApprovalTask(long id, boolean approved, @Nullable String comment) {
+        ApprovalTask approvalTask = approvalTaskService.getApprovalTask(id);
+
+        String jobResumeId = approvalTask.getJobResumeId();
+
+        if (jobResumeId == null) {
+            throw new ApprovalTaskStatusException("No run waits on this task, so there is nothing to decide.");
+        }
+
+        Map<String, Object> data = new HashMap<>();
+
+        data.put(APPROVED, approved);
+
+        if (comment != null && !comment.isBlank()) {
+            data.put(COMMENT, comment);
+        }
+
+        JobResumeOutcome jobResumeOutcome;
+
+        try {
+            jobResumeOutcome = jobResumeFacade.resumeJob(jobResumeId, data, SecurityUtils.getCurrentUserLogin());
+        } catch (ApprovalInputException approvalInputException) {
+            throw new ApprovalTaskStatusException(approvalInputException.getMessage());
+        }
+
+        if (jobResumeOutcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
+            throw new ApprovalTaskStatusException("The run has not paused for this approval yet. Try again shortly.");
+        }
+
+        if (jobResumeOutcome != JobResumeOutcome.OK) {
+            throw new ApprovalTaskStatusException(
+                "This approval can no longer be decided: it was already decided, expired or cancelled.");
+        }
+
+        return approvalTaskService.getApprovalTask(id);
+    }
+
+    @Override
     @Audited(event = ApprovalTaskAuditEvents.APPROVAL_TASK_DELETED, data = {
         @AuditData(key = "approvalTaskId", value = "#id")
     })
     @PreAuthorize("isTenantAdmin()")
     public void deleteApprovalTask(long id) {
         approvalTaskService.delete(id);
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    @Transactional(readOnly = true)
+    public Optional<ApprovalTaskRuleApproval> fetchApprovalTaskRuleApproval(long id) {
+        String currentUserLogin = SecurityUtils.getCurrentUserLogin();
+
+        return approvalTaskRuleApprovalResolver.fetchRuleApproval(id)
+            .map(ruleApproval -> new ApprovalTaskRuleApproval(
+                currentUserLogin.equalsIgnoreCase(ruleApproval.triggeredBy())));
     }
 
     @Override

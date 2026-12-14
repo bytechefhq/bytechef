@@ -76,7 +76,12 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public JobResumeOutcome resumeJob(String id, Map<String, Object> data, String approvedBy) {
-        throw new UnsupportedOperationException();
+        return loadBalancedRestClient.post(
+            uriBuilder -> uriBuilder
+                .host(EXECUTION_APP)
+                .path(JOB_RESUME_FACADE + "/resume-job")
+                .build(),
+            new ResumeJobRequest(id, data, approvedBy), JobResumeOutcome.class);
     }
 
     @Override
@@ -87,5 +92,9 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     private record ResumeExpiredJobRequest(String id) {
+    }
+
+    @SuppressFBWarnings("EI")
+    private record ResumeJobRequest(String id, Map<String, Object> data, String approvedBy) {
     }
 }
