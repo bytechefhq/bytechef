@@ -673,6 +673,11 @@ export type ApprovalTask = {
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   priority: ApprovalTaskPriority;
+  /**
+   * Set when a component rule raised the pending approval. Such an approval needs an identified reviewer, so it is
+   * decided with decideApprovalTask, never through the hosted form. Resolved per task: do not request it in a list.
+   */
+  ruleApproval?: Maybe<ApprovalTaskRuleApproval>;
   status: ApprovalTaskStatus;
   version: Scalars['Int']['output'];
 };
@@ -694,6 +699,12 @@ export enum ApprovalTaskPriority {
   Low = 'LOW',
   Medium = 'MEDIUM'
 }
+
+export type ApprovalTaskRuleApproval = {
+  __typename?: 'ApprovalTaskRuleApproval';
+  /** True when the current user started the run, so their approval would be rejected. */
+  triggeredByCurrentUser: Scalars['Boolean']['output'];
+};
 
 export enum ApprovalTaskStatus {
   Completed = 'COMPLETED',
@@ -1184,6 +1195,8 @@ export enum ComponentOperationType {
 
 export type ComponentRule = {
   __typename?: 'ComponentRule';
+  /** Where a REQUIRE_APPROVAL rule announces its requests, besides the Approval Tasks page, which always lists them. */
+  approvalChannels: Array<ComponentRuleApprovalChannel>;
   componentIcon?: Maybe<Scalars['String']['output']>;
   componentName: Scalars['String']['output'];
   componentTitle?: Maybe<Scalars['String']['output']>;
@@ -1205,6 +1218,24 @@ export enum ComponentRuleActionType {
   RequireApproval = 'REQUIRE_APPROVAL',
   Tag = 'TAG'
 }
+
+/** One channel that announces a REQUIRE_APPROVAL rule's requests: a cluster element of type APPROVAL_CHANNELS. */
+export type ComponentRuleApprovalChannel = {
+  __typename?: 'ComponentRuleApprovalChannel';
+  clusterElementName: Scalars['String']['output'];
+  componentName: Scalars['String']['output'];
+  componentVersion: Scalars['Int']['output'];
+  connectionId?: Maybe<Scalars['ID']['output']>;
+  parameters?: Maybe<Scalars['Map']['output']>;
+};
+
+export type ComponentRuleApprovalChannelInput = {
+  clusterElementName: Scalars['String']['input'];
+  componentName: Scalars['String']['input'];
+  componentVersion: Scalars['Int']['input'];
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  parameters?: InputMaybe<Scalars['Map']['input']>;
+};
 
 export enum ComponentRulePhase {
   After = 'AFTER',
@@ -2766,6 +2797,11 @@ export type Mutation = {
   createWorkflowChatAiHubChat: AiHubChat;
   createWorkspaceApiKey: Scalars['String']['output'];
   createWorkspaceMcpServer?: Maybe<McpServer>;
+  /**
+   * Approves or rejects the pending approval a task tracks, with the current user as the reviewer. Allowed to tenant
+   * admins and, for a component rule approval scoped to a workspace, to that workspace's admins.
+   */
+  decideApprovalTask?: Maybe<ApprovalTask>;
   deleteA2aProject?: Maybe<Scalars['Boolean']['output']>;
   deleteA2aServer?: Maybe<Scalars['Boolean']['output']>;
   deleteAiAgent: Scalars['Boolean']['output'];
@@ -3347,6 +3383,13 @@ export type MutationCreateWorkspaceApiKeyArgs = {
 
 export type MutationCreateWorkspaceMcpServerArgs = {
   input: CreateWorkspaceMcpServerInput;
+};
+
+
+export type MutationDecideApprovalTaskArgs = {
+  approved: Scalars['Boolean']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['ID']['input'];
 };
 
 
@@ -3955,6 +3998,7 @@ export type MutationSaveClusterElementTestOutputArgs = {
 
 
 export type MutationSaveComponentRuleArgs = {
+  approvalChannels?: InputMaybe<Array<ComponentRuleApprovalChannelInput>>;
   componentName: Scalars['String']['input'];
   condition: Scalars['String']['input'];
   description?: InputMaybe<Scalars['String']['input']>;
