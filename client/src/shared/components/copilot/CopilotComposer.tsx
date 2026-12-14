@@ -41,14 +41,12 @@ const CopilotComposer = ({
     return (
         <Suspense fallback={<LoadingState />}>
             <CopilotPanelContent
-                className={twMerge(
-                    'h-full w-full max-w-4xl overflow-hidden rounded-md border border-stroke-neutral-secondary',
-                    panelClassName
-                )}
+                className={twMerge('h-full w-full max-w-4xl overflow-hidden', panelClassName)}
                 hideHeader={hidePanelHeader}
                 onClose={onClose}
                 source={context.source}
                 suggestions={suggestions}
+                transparent
             />
         </Suspense>
     );
