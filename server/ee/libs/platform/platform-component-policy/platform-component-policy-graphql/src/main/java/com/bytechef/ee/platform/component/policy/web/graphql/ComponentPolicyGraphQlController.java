@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.platform.component.policy.web.graphql;
 
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy.OperationType;
 import com.bytechef.ee.platform.component.policy.dto.ComponentPolicyDTO;
 import com.bytechef.ee.platform.component.policy.facade.ComponentPolicyFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -34,8 +36,23 @@ public class ComponentPolicyGraphQlController {
     }
 
     @QueryMapping
+    public List<ComponentOperationPolicy> componentOperationPolicies(@Argument String componentName) {
+        return componentPolicyFacade.getComponentOperationPolicies(componentName);
+    }
+
+    @QueryMapping
     public List<ComponentPolicyDTO> componentPolicies() {
         return componentPolicyFacade.getComponentPolicies();
+    }
+
+    @MutationMapping
+    public boolean updateComponentOperationPolicy(
+        @Argument String componentName, @Argument OperationType operationType, @Argument String operationName,
+        @Argument boolean enabled) {
+
+        componentPolicyFacade.updateComponentOperationPolicy(componentName, operationType, operationName, enabled);
+
+        return true;
     }
 
     @MutationMapping

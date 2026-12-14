@@ -8,6 +8,8 @@
 package com.bytechef.ee.platform.component.policy.facade;
 
 import com.bytechef.ee.platform.component.policy.audit.ComponentPolicyAuditEvents;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy.OperationType;
 import com.bytechef.ee.platform.component.policy.domain.ComponentPolicy;
 import com.bytechef.ee.platform.component.policy.dto.ComponentPolicyDTO;
 import com.bytechef.ee.platform.component.policy.service.ComponentPolicyService;
@@ -49,6 +51,12 @@ public class ComponentPolicyFacadeImpl implements ComponentPolicyFacade {
 
     @Override
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public List<ComponentOperationPolicy> getComponentOperationPolicies(String componentName) {
+        return componentPolicyService.getComponentOperationPolicies(componentName);
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public List<ComponentPolicyDTO> getComponentPolicies() {
         Set<String> disabledComponentNames = componentPolicyService.getDisabledComponentNames();
 
@@ -66,6 +74,20 @@ public class ComponentPolicyFacadeImpl implements ComponentPolicyFacade {
                 componentDefinition, !disabledComponentNames.contains(componentDefinition.getName())))
             .sorted(Comparator.comparing(ComponentPolicyFacadeImpl::getSortKey, String.CASE_INSENSITIVE_ORDER))
             .toList();
+    }
+
+    @Override
+    @Audited(event = ComponentPolicyAuditEvents.COMPONENT_OPERATION_POLICY_UPDATED, data = {
+        @AuditData(key = "componentName", value = "#componentName"),
+        @AuditData(key = "operationType", value = "#operationType"),
+        @AuditData(key = "operationName", value = "#operationName"),
+        @AuditData(key = "enabled", value = "#enabled")
+    })
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public void updateComponentOperationPolicy(
+        String componentName, OperationType operationType, String operationName, boolean enabled) {
+
+        componentPolicyService.updateComponentOperationPolicy(componentName, operationType, operationName, enabled);
     }
 
     @Override

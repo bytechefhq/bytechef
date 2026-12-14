@@ -14,6 +14,7 @@ package com.bytechef.ee.platform.component.policy.audit;
  */
 public final class ComponentPolicyAuditEvents {
 
+    public static final String COMPONENT_OPERATION_POLICY_UPDATED = "COMPONENT_OPERATION_POLICY_UPDATED";
     public static final String COMPONENT_POLICY_UPDATED = "COMPONENT_POLICY_UPDATED";
 
     private ComponentPolicyAuditEvents() {

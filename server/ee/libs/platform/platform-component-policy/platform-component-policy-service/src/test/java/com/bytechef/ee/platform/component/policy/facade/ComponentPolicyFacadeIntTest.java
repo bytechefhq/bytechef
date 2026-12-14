@@ -15,7 +15,10 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.component.policy.config.ComponentPolicyIntTestConfiguration;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy.OperationType;
 import com.bytechef.ee.platform.component.policy.dto.ComponentPolicyDTO;
+import com.bytechef.ee.platform.component.policy.repository.ComponentOperationPolicyRepository;
 import com.bytechef.ee.platform.component.policy.repository.ComponentPolicyRepository;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -51,6 +54,9 @@ class ComponentPolicyFacadeIntTest {
     private ComponentDefinitionService componentDefinitionService;
 
     @Autowired
+    private ComponentOperationPolicyRepository componentOperationPolicyRepository;
+
+    @Autowired
     private ComponentPolicyFacade componentPolicyFacade;
 
     @Autowired
@@ -62,6 +68,7 @@ class ComponentPolicyFacadeIntTest {
 
         reset(componentDefinitionService);
 
+        componentOperationPolicyRepository.deleteAll();
         componentPolicyRepository.deleteAll();
     }
 
@@ -73,6 +80,12 @@ class ComponentPolicyFacadeIntTest {
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> componentPolicyFacade.updateComponentPolicy("slack", false))
             .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> componentPolicyFacade.getComponentOperationPolicies("slack"))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> componentPolicyFacade.updateComponentOperationPolicy(
+                "slack", OperationType.ACTION, "sendMessage", false))
+                    .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -121,6 +134,21 @@ class ComponentPolicyFacadeIntTest {
         assertThat(componentPolicyDTO.name()).isEqualTo("slack");
         assertThat(componentPolicyDTO.title()).isEqualTo("Slack");
         assertThat(componentPolicyDTO.enabled()).isFalse();
+    }
+
+    @Test
+    void testUpdateComponentOperationPolicyRoundTrip() {
+        authenticate(AuthorityConstants.ADMIN);
+
+        componentPolicyFacade.updateComponentOperationPolicy("slack", OperationType.ACTION, "sendMessage", false);
+
+        assertThat(componentPolicyFacade.getComponentOperationPolicies("slack"))
+            .extracting(ComponentOperationPolicy::getOperationType, ComponentOperationPolicy::getOperationName)
+            .containsExactly(tuple(OperationType.ACTION, "sendMessage"));
+
+        componentPolicyFacade.updateComponentOperationPolicy("slack", OperationType.ACTION, "sendMessage", true);
+
+        assertThat(componentPolicyFacade.getComponentOperationPolicies("slack")).isEmpty();
     }
 
     private static void authenticate(String authority) {
