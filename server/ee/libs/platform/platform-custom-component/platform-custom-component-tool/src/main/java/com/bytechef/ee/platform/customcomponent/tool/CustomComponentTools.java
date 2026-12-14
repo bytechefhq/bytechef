@@ -38,12 +38,12 @@ public class CustomComponentTools {
     }
 
     @Tool(
-        description = "Create a new empty custom component. Currently only the JAVASCRIPT language is supported. " +
-            "Returns the created custom component, including its ID.")
+        description = "Create a new empty custom component from the starter of its language. Supported languages are " +
+            "JAVASCRIPT and PYTHON (JAVA and RUBY are not supported). Returns the created custom component, including its ID.")
     public CustomComponent createCustomComponent(
         @ToolParam(description = "The name of the custom component") String name,
         @ToolParam(
-            description = "Language of the custom component, currently only JAVASCRIPT is supported") CustomComponent.Language language) {
+            description = "Language of the custom component: JAVASCRIPT or PYTHON") CustomComponent.Language language) {
 
         try {
             CustomComponent customComponent = customComponentFacade.createEmptyCustomComponent(name, language);

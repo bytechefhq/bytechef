@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -105,8 +106,42 @@ class CustomComponentFacadeCreateEmptyTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Language.class, names = "JAVASCRIPT", mode = EnumSource.Mode.EXCLUDE)
-    void testCreateEmptyCustomComponentRejectsNonJavascriptLanguages(Language language) {
+    @EnumSource(value = Language.class, names = {
+        "JAVASCRIPT", "PYTHON"
+    })
+    void testCreateEmptyCustomComponentStoresTheStarterOfTheLanguage(Language language) {
+        CustomComponentService customComponentService = mock(CustomComponentService.class);
+
+        when(customComponentService.create(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CustomComponentFileStorage customComponentFileStorage = mock(CustomComponentFileStorage.class);
+
+        String filename = "acme_1." + language.getExtension();
+
+        when(customComponentFileStorage.storeCustomComponentFile(anyString(), any()))
+            .thenReturn(new FileEntry(filename, "file:///" + filename));
+
+        CustomComponentFacadeImpl customComponentFacade = new CustomComponentFacadeImpl(
+            applicationProperties(true), customComponentService,
+            customComponentFileStorage, mock(ObjectProvider.class));
+
+        CustomComponent customComponent = customComponentFacade.createEmptyCustomComponent("acme", language);
+
+        assertThat(customComponent.getName()).isEqualTo("acme");
+        assertThat(customComponent.getTitle()).isEqualTo("acme");
+        assertThat(customComponent.getDescription()).isEqualTo("A custom component.");
+        assertThat(customComponent.getComponentVersion()).isEqualTo(1);
+        assertThat(customComponent.getLanguage()).isEqualTo(language);
+        assertThat(customComponent.getStatus()).isEqualTo(CustomComponent.Status.DRAFT);
+
+        verify(customComponentFileStorage).storeCustomComponentFile(eq(filename), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Language.class, names = {
+        "JAVASCRIPT", "PYTHON"
+    }, mode = EnumSource.Mode.EXCLUDE)
+    void testCreateEmptyCustomComponentRejectsLanguagesWithoutAStarter(Language language) {
         CustomComponentService customComponentService = mock(CustomComponentService.class);
 
         CustomComponentFileStorage customComponentFileStorage = mock(CustomComponentFileStorage.class);

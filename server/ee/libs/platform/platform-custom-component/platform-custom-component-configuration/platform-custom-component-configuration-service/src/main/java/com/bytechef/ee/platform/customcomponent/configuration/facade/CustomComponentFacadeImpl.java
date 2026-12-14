@@ -90,9 +90,9 @@ public class CustomComponentFacadeImpl implements CustomComponentFacade {
     public CustomComponent createEmptyCustomComponent(String name, Language language) {
         validateComponentName(name);
 
-        if (language != Language.JAVASCRIPT) {
+        if (language != Language.JAVASCRIPT && language != Language.PYTHON) {
             throw new ConfigurationException(
-                "Create-empty currently supports JavaScript only",
+                "Only JavaScript and Python custom components can be created empty",
                 CustomComponentErrorType.LANGUAGE_NOT_SUPPORTED);
         }
 
