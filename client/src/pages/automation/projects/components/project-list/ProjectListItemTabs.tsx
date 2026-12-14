@@ -1,4 +1,5 @@
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {ReactNode} from 'react';
 
 export type ProjectListItemTabType = 'agents' | 'deployments' | 'workflows';
@@ -31,7 +32,13 @@ const ProjectListItemTabs = ({
                     {workflowCount === undefined ? 'Workflows' : `Workflows (${workflowCount})`}
                 </TabsTrigger>
 
-                {agentCount !== undefined && <TabsTrigger value="agents">Agents ({agentCount})</TabsTrigger>}
+                {agentCount !== undefined && (
+                    <TabsTrigger value="agents">
+                        {`Agents (${agentCount})`}
+
+                        <BetaBadge />
+                    </TabsTrigger>
+                )}
 
                 <TabsTrigger value="deployments">Deployments</TabsTrigger>
             </TabsList>

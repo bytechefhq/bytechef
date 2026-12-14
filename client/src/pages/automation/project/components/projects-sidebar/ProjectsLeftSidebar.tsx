@@ -18,6 +18,7 @@ import handleImportProject from '@/pages/automation/project/utils/handleImportPr
 import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog';
 import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import BetaBadge from '@/shared/components/BetaBadge';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import WorkflowsListFilter from '@/shared/components/workflow/WorkflowsListFilter';
 import {CODE_WORKFLOW_SORT_OPTIONS, SORT_OPTIONS, SOURCE_ORDER_SORT_OPTION} from '@/shared/constants';
@@ -251,7 +252,9 @@ const ProjectsLeftSidebar = ({
                         </TabsTrigger>
 
                         <TabsTrigger className="flex-1" value="agents">
-                            Agents ({agentCount})
+                            {`Agents (${agentCount})`}
+
+                            <BetaBadge />
                         </TabsTrigger>
                     </TabsList>
                 </Tabs>
