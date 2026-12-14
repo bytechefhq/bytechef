@@ -12,6 +12,7 @@ import {
     getWorkflowExecutionsSources,
 } from '@/pages/automation/workflow-executions/utils/workflowExecutionsSources';
 import ListActiveFilterBadges, {type ListActiveFilterI} from '@/shared/components/list2/ListActiveFilterBadges';
+import ListFooter from '@/shared/components/list2/ListFooter';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListPagination from '@/shared/components/list2/ListPagination';
 import ListStatusChips from '@/shared/components/list2/ListStatusChips';
@@ -159,22 +160,9 @@ const WorkflowExecutions2 = () => {
 
     const isFirstRun = !!workflowExecutionPage && !hasActiveFilters && !workflowExecutionPage.totalElements;
 
-    let content = (
+    const listContent = (
         <ListTable
             columnHeader={<ExecutionListColumnHeader table={executionListTable} />}
-            footer={
-                totalPages > 0 && (
-                    <ListPagination
-                        label="Execution pages"
-                        onNextPage={() => handlePaginationClick(page + 1)}
-                        onPreviousPage={() => handlePaginationClick(page - 1)}
-                        page={page}
-                        pageSize={workflowExecutionPage?.size}
-                        totalElements={workflowExecutionPage?.totalElements}
-                        totalPages={totalPages}
-                    />
-                )
-            }
             itemCount={workflowExecutions?.length || 0}
             label="Executions"
             listSearchText=""
@@ -200,6 +188,8 @@ const WorkflowExecutions2 = () => {
         </ListTable>
     );
 
+    let content = listContent;
+
     if (workflowExecutionsError) {
         content = (
             <ExecutionListError message="Executions could not be loaded." onRetry={() => refetchWorkflowExecutions()} />
@@ -219,8 +209,23 @@ const WorkflowExecutions2 = () => {
         );
     }
 
+    const footer = content === listContent && totalPages > 0 && (
+        <ListFooter>
+            <ListPagination
+                label="Execution pages"
+                onNextPage={() => handlePaginationClick(page + 1)}
+                onPreviousPage={() => handlePaginationClick(page - 1)}
+                page={page}
+                pageSize={workflowExecutionPage?.size}
+                totalElements={workflowExecutionPage?.totalElements}
+                totalPages={totalPages}
+            />
+        </ListFooter>
+    );
+
     return (
         <LayoutContainer
+            footer={footer}
             header={
                 <Header
                     centerTitle
