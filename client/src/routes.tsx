@@ -176,7 +176,7 @@ const AutomationProjectCodeWorkflow = lazy(
 );
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
-const WorkspaceAgentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/WorkspaceAgentRules'));
+const AgentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/AgentRules'));
 const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
 const ComponentsIndexRedirect = lazy(
     () => import('@/ee/pages/settings/platform/components/components/ComponentsIndexRedirect')
@@ -342,7 +342,7 @@ const currentWorkspaceSettingsRoutes = {
                 <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                     <EEVersion>
                         <LazyLoadWrapper>
-                            <WorkspaceAgentRules />
+                            <AgentRules level="workspace" />
                         </LazyLoadWrapper>
                     </EEVersion>
                 </PrivateRoute>
@@ -418,6 +418,18 @@ const platformSettingsRoutes = {
                 </PrivateRoute>
             ),
             path: 'ai/web-search',
+        },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <AgentRules level="organization" />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'ai/rules',
         },
         {
             element: (
@@ -548,18 +560,6 @@ const platformSettingsRoutes = {
                         </PrivateRoute>
                     ),
                     path: 'component-visibility',
-                },
-                {
-                    element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                            <EEVersion>
-                                <LazyLoadWrapper>
-                                    <Components tab="agent-rules" />
-                                </LazyLoadWrapper>
-                            </EEVersion>
-                        </PrivateRoute>
-                    ),
-                    path: 'agent-rules',
                 },
                 {
                     element: (

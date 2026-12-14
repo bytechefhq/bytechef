@@ -17,6 +17,8 @@ export const ORGANIZATION_SETTINGS_PAGES: readonly string[] = [
     'audit-events',
 ];
 
+export const AGENT_RULES_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/rules`;
+
 export const AI_PROVIDERS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai-providers`;
 
 export const AI_SKILLS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/skills`;
