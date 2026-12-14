@@ -4,12 +4,12 @@ import ComponentVisibilityTab from './components/ComponentVisibilityTab';
 
 const ComponentPoliciesTab = () => {
     return (
-        <Tabs className="size-full px-6 pb-4" defaultValue="component-visibility">
-            <TabsList>
+        <Tabs className="size-full" defaultValue="component-visibility">
+            <TabsList className="mx-6 mb-2">
                 <TabsTrigger value="component-visibility">Component Visibility</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="component-visibility">
+            <TabsContent className="flex flex-col" value="component-visibility">
                 <ComponentVisibilityTab />
             </TabsContent>
         </Tabs>
