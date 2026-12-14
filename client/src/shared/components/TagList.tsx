@@ -23,7 +23,7 @@ interface TagProps {
 
 const Tag = ({onDeleteTag, tag}: TagProps) => (
     <div className="group/tag relative flex max-h-8 items-center rounded-full border border-stroke-neutral-tertiary px-2 text-xs text-content-neutral-primary">
-        <span className="py-0.5">{tag.name}</span>
+        <span className="py-0.5 whitespace-nowrap">{tag.name}</span>
 
         <Tooltip>
             <TooltipTrigger asChild>

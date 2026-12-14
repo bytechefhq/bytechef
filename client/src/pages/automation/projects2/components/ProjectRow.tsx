@@ -6,7 +6,7 @@ import ProjectListItemTabs, {
 } from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {useProjectListItemActions} from '@/pages/automation/projects/components/project-list/useProjectListItemActions';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
-import TagList from '@/shared/components/TagList';
+import RowTagList from '@/shared/components/RowTagList';
 import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
@@ -174,17 +174,12 @@ const ProjectRow = ({
                             onClick={(event) => event.stopPropagation()}
                             role="presentation"
                         >
-                            {project.tags && project.id !== undefined && (
-                                <TagList
-                                    getRequest={(id, tags) => ({
-                                        id: id!,
-                                        updateTagsRequest: {
-                                            tags: tags || [],
-                                        },
-                                    })}
-                                    id={project.id}
+                            {project.id !== undefined && (
+                                <RowTagList
+                                    itemId={project.id}
+                                    itemName={project.name}
                                     remainingTags={remainingTags}
-                                    tags={project.tags}
+                                    tags={project.tags ?? []}
                                     updateTagsMutation={updateProjectTagsMutation}
                                 />
                             )}
