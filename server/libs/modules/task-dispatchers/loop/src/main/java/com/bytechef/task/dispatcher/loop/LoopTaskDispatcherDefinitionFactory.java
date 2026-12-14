@@ -88,18 +88,20 @@ public class LoopTaskDispatcherDefinitionFactory implements TaskDispatcherDefini
             }
         }
 
-        boolean allNull = list.isEmpty() || list.stream()
-            .allMatch(Objects::isNull);
+        Object firstItem = list.stream()
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(null);
 
-        if (allNull) {
+        if (firstItem == null) {
             outputResponse = OutputResponse.of(
                 object().properties(object(ITEM), integer(INDEX)), Map.of(ITEM, Map.of(), INDEX, 0));
         } else {
             ModifiableValueProperty<?, ?> itemProperty = (ModifiableValueProperty<?, ?>) SchemaUtils.getOutputSchema(
-                ITEM, list.getFirst(), PropertyFactory.PROPERTY_FACTORY);
+                ITEM, firstItem, PropertyFactory.PROPERTY_FACTORY);
 
             outputResponse = OutputResponse.of(
-                object().properties(itemProperty, integer(INDEX)), Map.of(ITEM, list.getFirst(), INDEX, 0));
+                object().properties(itemProperty, integer(INDEX)), Map.of(ITEM, firstItem, INDEX, 0));
         }
 
         return outputResponse;
