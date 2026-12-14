@@ -9,40 +9,60 @@ import {
     DialogMain,
     DialogTrigger,
 } from '@/components/Dialog';
-import ComponentRuleSettingsForms from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleSettingsForms';
+import ComponentRuleSettingsSection from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleSettingsSection';
+import useComponentRuleSettingsForm from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleSettingsForm';
 import {SlidersHorizontalIcon} from 'lucide-react';
+import {useState} from 'react';
 
 interface ComponentRuleSettingsDialogProps {
     workspaceId: string | null;
 }
 
-const ComponentRuleSettingsDialog = ({workspaceId}: ComponentRuleSettingsDialogProps) => (
-    <Dialog>
-        <DialogTrigger asChild>
-            <Button icon={<SlidersHorizontalIcon />} label="Rule Settings" size="sm" variant="outline" />
-        </DialogTrigger>
+interface ComponentRuleSettingsDialogFormProps extends ComponentRuleSettingsDialogProps {
+    onClose: () => void;
+}
 
-        <DialogContent size="md">
-            <DialogMain>
-                <DialogHeader
-                    description={
-                        workspaceId === null
-                            ? 'Applies to every workspace that has no settings of its own.'
-                            : 'Applies to agents in this workspace.'
-                    }
-                    title="Rule Settings"
-                />
+const ComponentRuleSettingsDialogForm = ({onClose, workspaceId}: ComponentRuleSettingsDialogFormProps) => {
+    const form = useComponentRuleSettingsForm({onSuccess: onClose, workspaceId});
 
-                <DialogBody>
-                    <ComponentRuleSettingsForms workspaceId={workspaceId} />
-                </DialogBody>
+    return (
+        <DialogMain>
+            <DialogHeader
+                description={
+                    workspaceId === null
+                        ? 'Applies to every workspace that has no settings of its own.'
+                        : 'Applies to agents in this workspace.'
+                }
+                title="Rule Settings"
+            />
 
-                <DialogFooter>
-                    <DialogCancelButton label="Close" />
-                </DialogFooter>
-            </DialogMain>
-        </DialogContent>
-    </Dialog>
-);
+            <DialogBody>
+                <ComponentRuleSettingsSection form={form} workspaceId={workspaceId} />
+            </DialogBody>
+
+            <DialogFooter>
+                <DialogCancelButton />
+
+                <Button disabled={form.saveDisabled} label="Save" onClick={form.handleSave} />
+            </DialogFooter>
+        </DialogMain>
+    );
+};
+
+const ComponentRuleSettingsDialog = ({workspaceId}: ComponentRuleSettingsDialogProps) => {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Dialog onOpenChange={setOpen} open={open}>
+            <DialogTrigger asChild>
+                <Button icon={<SlidersHorizontalIcon />} label="Rule Settings" size="sm" variant="outline" />
+            </DialogTrigger>
+
+            <DialogContent size="md">
+                <ComponentRuleSettingsDialogForm onClose={() => setOpen(false)} workspaceId={workspaceId} />
+            </DialogContent>
+        </Dialog>
+    );
+};
 
 export default ComponentRuleSettingsDialog;

@@ -2,87 +2,37 @@ import Switch from '@/components/Switch/Switch';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
-import {type ReactNode, useEffect, useState} from 'react';
-
-export const MAX_APPROVAL_EXPIRES_IN_HOURS = 2160;
-
-export interface ComponentRuleSettingsValuesI {
-    approvalExpiresInHours: number;
-    observeMode: boolean;
-}
+import useComponentRuleSettingsForm, {
+    MAX_APPROVAL_EXPIRES_IN_HOURS,
+} from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleSettingsForm';
 
 interface ComponentRuleSettingsSectionProps {
-    approvalExpiryLabel: string;
-    children?: ReactNode;
-    componentRuleSettings?: ComponentRuleSettingsValuesI;
-    description: string;
-    id: string;
-    observeModeLabel: string;
-    onSave: (componentRuleSettings: ComponentRuleSettingsValuesI) => void;
+    form: ReturnType<typeof useComponentRuleSettingsForm>;
     showHeading?: boolean;
-    title: string;
+    workspaceId: string | null;
 }
 
-const parseApprovalExpiresInHours = (value: string): number | undefined => {
-    if (!/^\d+$/.test(value.trim())) {
-        return undefined;
-    }
+const ComponentRuleSettingsSection = ({form, showHeading = false, workspaceId}: ComponentRuleSettingsSectionProps) => {
+    const {
+        approvalExpiresInHoursValue,
+        approvalExpiryInvalid,
+        handleReset,
+        inherited,
+        loaded,
+        observeMode,
+        pending,
+        setApprovalExpiresInHoursValue,
+        setObserveMode,
+    } = form;
 
-    const approvalExpiresInHours = Number(value);
+    const organizationLevel = workspaceId === null;
 
-    if (approvalExpiresInHours < 1 || approvalExpiresInHours > MAX_APPROVAL_EXPIRES_IN_HOURS) {
-        return undefined;
-    }
+    const approvalExpiryLabel = organizationLevel ? 'Default approval expiry (hours)' : 'Approval expiry (hours)';
+    const observeModeLabel = organizationLevel ? 'Observe mode by default' : 'Observe mode';
+    const title = organizationLevel ? 'Organization default' : 'Workspace settings';
 
-    return approvalExpiresInHours;
-};
-
-const ComponentRuleSettingsSection = ({
-    approvalExpiryLabel,
-    children,
-    componentRuleSettings,
-    description,
-    id,
-    observeModeLabel,
-    onSave,
-    showHeading = false,
-    title,
-}: ComponentRuleSettingsSectionProps) => {
-    const [approvalExpiresInHoursValue, setApprovalExpiresInHoursValue] = useState<string>('');
-
-    const parsedApprovalExpiresInHours = parseApprovalExpiresInHours(approvalExpiresInHoursValue);
-
-    const approvalExpiryInvalid = approvalExpiresInHoursValue !== '' && parsedApprovalExpiresInHours === undefined;
-
-    const approvalExpiryChanged =
-        componentRuleSettings !== undefined &&
-        parsedApprovalExpiresInHours !== undefined &&
-        parsedApprovalExpiresInHours !== componentRuleSettings.approvalExpiresInHours;
-
-    const approvalExpiryInputId = `${id}-approval-expires-in-hours`;
-    const observeModeSwitchId = `${id}-observe-mode`;
-
-    const handleObserveModeChange = (observeMode: boolean) => {
-        if (!componentRuleSettings) {
-            return;
-        }
-
-        onSave({approvalExpiresInHours: componentRuleSettings.approvalExpiresInHours, observeMode});
-    };
-
-    const handleApprovalExpirySave = () => {
-        if (!componentRuleSettings || parsedApprovalExpiresInHours === undefined) {
-            return;
-        }
-
-        onSave({approvalExpiresInHours: parsedApprovalExpiresInHours, observeMode: componentRuleSettings.observeMode});
-    };
-
-    useEffect(() => {
-        setApprovalExpiresInHoursValue(
-            componentRuleSettings ? String(componentRuleSettings.approvalExpiresInHours) : ''
-        );
-    }, [componentRuleSettings]);
+    const approvalExpiryInputId = 'component-rule-settings-approval-expires-in-hours';
+    const observeModeSwitchId = 'component-rule-settings-observe-mode';
 
     return (
         <fieldset aria-label={title} className="flex flex-col gap-5 rounded-md border-0 p-0">
@@ -90,7 +40,11 @@ const ComponentRuleSettingsSection = ({
                 <div className="flex flex-col gap-0.5">
                     <h2 className="text-sm font-semibold">{title}</h2>
 
-                    <p className="text-xs text-content-neutral-secondary">{description}</p>
+                    <p className="text-xs text-content-neutral-secondary">
+                        {organizationLevel
+                            ? 'Applies to every workspace that has no settings of its own.'
+                            : 'Applies to agents in this workspace.'}
+                    </p>
                 </div>
             )}
 
@@ -106,11 +60,11 @@ const ComponentRuleSettingsSection = ({
 
                 <Switch
                     aria-label={observeModeLabel}
-                    checked={componentRuleSettings?.observeMode ?? false}
+                    checked={observeMode}
                     className="flex-none"
-                    disabled={!componentRuleSettings}
+                    disabled={!loaded}
                     id={observeModeSwitchId}
-                    onCheckedChange={handleObserveModeChange}
+                    onCheckedChange={setObserveMode}
                 />
             </div>
 
@@ -129,32 +83,31 @@ const ComponentRuleSettingsSection = ({
                     )}
                 </div>
 
-                <div className="flex flex-none items-center gap-2">
-                    <Input
-                        aria-invalid={approvalExpiryInvalid}
-                        className="h-8 w-24"
-                        disabled={!componentRuleSettings}
-                        id={approvalExpiryInputId}
-                        inputMode="numeric"
-                        max={MAX_APPROVAL_EXPIRES_IN_HOURS}
-                        min={1}
-                        onChange={(event) => setApprovalExpiresInHoursValue(event.target.value)}
-                        type="number"
-                        value={approvalExpiresInHoursValue}
-                    />
-
-                    <Button
-                        disabled={!approvalExpiryChanged}
-                        onClick={handleApprovalExpirySave}
-                        size="sm"
-                        variant="outline"
-                    >
-                        Save
-                    </Button>
-                </div>
+                <Input
+                    aria-invalid={approvalExpiryInvalid}
+                    className="h-8 w-24 flex-none"
+                    disabled={!loaded}
+                    id={approvalExpiryInputId}
+                    inputMode="numeric"
+                    max={MAX_APPROVAL_EXPIRES_IN_HOURS}
+                    min={1}
+                    onChange={(event) => setApprovalExpiresInHoursValue(event.target.value)}
+                    type="number"
+                    value={approvalExpiresInHoursValue}
+                />
             </div>
 
-            {children}
+            {!organizationLevel && loaded && inherited && (
+                <p className="text-xs text-muted-foreground">Inherited from the organization default.</p>
+            )}
+
+            {!organizationLevel && loaded && !inherited && (
+                <div>
+                    <Button disabled={pending} onClick={handleReset} size="sm" variant="outline">
+                        Reset to organization default
+                    </Button>
+                </div>
+            )}
         </fieldset>
     );
 };

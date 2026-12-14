@@ -38,7 +38,7 @@ const ComponentRulesTab = ({workspaceId}: ComponentRulesTabProps) => {
     return (
         <PageLoader errors={[error]} loading={isLoading}>
             <div className="mt-4 flex flex-col gap-4">
-                <ComponentRuleSettingsForms showHeading workspaceId={workspaceId} />
+                <ComponentRuleSettingsForms workspaceId={workspaceId} />
 
                 {componentRuleSettings?.observeMode && <ObserveModeNotice />}
 

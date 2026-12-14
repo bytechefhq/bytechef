@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => ({
     deleteMutate: vi.fn(),
     observeMode: false,
     saveMutate: vi.fn(),
+    saveSettingsSucceeds: true,
     updateSettingsMutate: vi.fn(),
     useComponentRulesQuery: vi.fn(),
 }));
@@ -44,7 +45,16 @@ vi.mock('@/shared/middleware/graphql', async () => {
         useDeleteComponentRuleMutation: () => ({isPending: false, mutate: hoisted.deleteMutate}),
         useResetComponentRuleSettingsMutation: () => ({isPending: false, mutate: vi.fn()}),
         useSaveComponentRuleMutation: () => ({mutate: hoisted.saveMutate}),
-        useUpdateComponentRuleSettingsMutation: () => ({mutate: hoisted.updateSettingsMutate}),
+        useUpdateComponentRuleSettingsMutation: ({onSuccess}: {onSuccess: () => void}) => ({
+            isPending: false,
+            mutate: (variables: unknown) => {
+                hoisted.updateSettingsMutate(variables);
+
+                if (hoisted.saveSettingsSucceeds) {
+                    onSuccess();
+                }
+            },
+        }),
     };
 });
 
@@ -109,6 +119,7 @@ const getSwitchNames = () => screen.getAllByRole('switch').map((element) => elem
 
 beforeEach(() => {
     hoisted.observeMode = false;
+    hoisted.saveSettingsSucceeds = true;
     hoisted.useComponentRulesQuery.mockReturnValue({
         data: {componentRules: COMPONENT_RULES},
         error: null,
@@ -244,19 +255,62 @@ describe('ComponentRules2', () => {
         expect(screen.queryByTestId('rule-dialog')).not.toBeInTheDocument();
     });
 
-    test('changes the observe mode from the settings dialog', async () => {
-        renderPage();
+    test.each([
+        ['1', 'Observe mode', 'Approval expiry (hours)'],
+        [null, 'Observe mode by default', 'Default approval expiry (hours)'],
+    ])(
+        'saves both settings together and closes the dialog for workspace %s',
+        async (workspaceId, observeModeLabel, approvalExpiryLabel) => {
+            renderPage(workspaceId);
 
-        expect(screen.queryByText(/observe mode is on/i)).not.toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', {name: 'Rule Settings'}));
+
+            expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+            await userEvent.click(screen.getByRole('switch', {name: observeModeLabel}));
+            await userEvent.clear(screen.getByLabelText(approvalExpiryLabel));
+            await userEvent.type(screen.getByLabelText(approvalExpiryLabel), '48');
+
+            expect(hoisted.updateSettingsMutate).not.toHaveBeenCalled();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            expect(hoisted.updateSettingsMutate).toHaveBeenCalledTimes(1);
+            expect(hoisted.updateSettingsMutate).toHaveBeenCalledWith({
+                approvalExpiresInHours: 48,
+                observeMode: true,
+                workspaceId,
+            });
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        }
+    );
+
+    test('drops the changed settings on Cancel', async () => {
+        renderPage();
 
         await userEvent.click(screen.getByRole('button', {name: 'Rule Settings'}));
         await userEvent.click(screen.getByRole('switch', {name: 'Observe mode'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
 
-        expect(hoisted.updateSettingsMutate).toHaveBeenCalledWith({
-            approvalExpiresInHours: 24,
-            observeMode: true,
-            workspaceId: '1',
-        });
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(hoisted.updateSettingsMutate).not.toHaveBeenCalled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Rule Settings'}));
+
+        expect(screen.getByRole('switch', {name: 'Observe mode'})).not.toBeChecked();
+    });
+
+    test('keeps the dialog and the changed settings open when saving fails', async () => {
+        hoisted.saveSettingsSucceeds = false;
+
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Rule Settings'}));
+        await userEvent.click(screen.getByRole('switch', {name: 'Observe mode'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(hoisted.updateSettingsMutate).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('switch', {name: 'Observe mode'})).toBeChecked();
     });
 
     test('says when observe mode is on, also without any rule', () => {
