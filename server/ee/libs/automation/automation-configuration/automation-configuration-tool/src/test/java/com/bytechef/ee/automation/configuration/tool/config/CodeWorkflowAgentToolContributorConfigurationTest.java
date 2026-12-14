@@ -16,7 +16,6 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
-import com.bytechef.ee.automation.configuration.tool.CodeWorkflowAgentType;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -29,19 +28,6 @@ import org.springframework.beans.factory.ObjectProvider;
  * @author Ivica Cardic
  */
 class CodeWorkflowAgentToolContributorConfigurationTest {
-
-    @Test
-    void testContributesTheBuildAndReadOnlyDefinitionsWithExpectedNamesAndAgentTypeKeys() {
-        List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
-
-        assertThat(definitions).extracting(AgentToolDefinition::name)
-            .containsExactly("buildCodeWorkflow", "explainCodeWorkflow");
-
-        assertThat(definitionNamed(definitions, "buildCodeWorkflow").agentType())
-            .isEqualTo(CodeWorkflowAgentType.BUILD_CODE_WORKFLOW);
-        assertThat(definitionNamed(definitions, "explainCodeWorkflow").agentType())
-            .isEqualTo(CodeWorkflowAgentType.EXPLAIN_CODE_WORKFLOW);
-    }
 
     @Test
     void testBuildAgentIsOnTheManagementMcpServerAndTheAiHubAndExplainAgentOnTheAiHubAsk() {

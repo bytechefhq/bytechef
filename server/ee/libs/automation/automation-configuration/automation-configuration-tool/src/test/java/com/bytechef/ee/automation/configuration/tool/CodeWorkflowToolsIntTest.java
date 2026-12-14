@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -328,6 +329,79 @@ class CodeWorkflowToolsIntTest {
 
         assertThat(executionException.getErrorKey()).isEqualTo(CodeWorkflowToolErrorType.LIST.getErrorKey());
         assertReportsTheExceptionType(executionException, "Failed to list code workflow projects");
+    }
+
+    @Test
+    void testCreateCodeWorkflowRequiresWorkspaceIdWithoutAChatWorkspace() {
+        assertThatThrownBy(() -> codeWorkflowTools.createCodeWorkflow(null, "my-code-project", "JAVASCRIPT", null))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("workspaceId is required")
+            .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
+            .isEqualTo(CodeWorkflowToolErrorType.CREATE.getErrorKey());
+
+        assertThat(projectService.fetchProject("my-code-project", WORKSPACE_ID)).isEmpty();
+    }
+
+    @Test
+    void testCreateCodeWorkflowRejectsAWorkspaceOtherThanTheChatWorkspace() {
+        assertThatThrownBy(
+            () -> codeWorkflowTools.createCodeWorkflow(
+                OTHER_WORKSPACE_ID, "my-code-project", "JAVASCRIPT", workspaceToolContext(WORKSPACE_ID)))
+                    .isInstanceOf(ExecutionException.class)
+                    .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
+                    .isEqualTo(CodeWorkflowToolErrorType.CREATE.getErrorKey());
+
+        assertThat(projectService.fetchProject("my-code-project", OTHER_WORKSPACE_ID)).isEmpty();
+        assertThat(projectService.fetchProject("my-code-project", WORKSPACE_ID)).isEmpty();
+    }
+
+    @Test
+    void testUpdateCodeWorkflowSourceRequiresWorkspaceIdWithoutAChatWorkspace() {
+        long projectId = createCodeWorkflow("my-code-project", WORKSPACE_ID);
+
+        assertThatThrownBy(() -> codeWorkflowTools.updateCodeWorkflowSource(null, projectId, "content", null))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("workspaceId is required")
+            .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
+            .isEqualTo(CodeWorkflowToolErrorType.UPDATE_SOURCE.getErrorKey());
+
+        verify(projectCodeWorkflowFacade, never()).updateCodeWorkflowSource(anyLong(), anyString());
+    }
+
+    @Test
+    void testUpdateCodeWorkflowSourceRethrowsAnExecutionExceptionUnchanged() {
+        long projectId = createCodeWorkflow("my-code-project", WORKSPACE_ID);
+
+        ExecutionException executionException = new ExecutionException(
+            "Source does not compile", CodeWorkflowToolErrorType.UPDATE_SOURCE);
+
+        doThrow(executionException)
+            .when(projectCodeWorkflowFacade)
+            .updateCodeWorkflowSource(projectId, "content");
+
+        assertThatThrownBy(
+            () -> codeWorkflowTools.updateCodeWorkflowSource(
+                null, projectId, "content", workspaceToolContext(WORKSPACE_ID)))
+                    .isSameAs(executionException);
+    }
+
+    @Test
+    void testListCodeWorkflowsRequiresWorkspaceIdWithoutAChatWorkspace() {
+        createCodeWorkflow("my-code-project", WORKSPACE_ID);
+
+        assertThatThrownBy(() -> readCodeWorkflowTools.listCodeWorkflows(null, null))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("workspaceId is required");
+    }
+
+    @Test
+    void testListCodeWorkflowsRejectsAWorkspaceOtherThanTheChatWorkspace() {
+        createCodeWorkflow("my-code-project", OTHER_WORKSPACE_ID);
+
+        assertThatThrownBy(
+            () -> readCodeWorkflowTools.listCodeWorkflows(OTHER_WORKSPACE_ID, workspaceToolContext(WORKSPACE_ID)))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("not the workspace " + WORKSPACE_ID);
     }
 
     private static void assertReportsTheExceptionType(ExecutionException executionException, String failureMessage) {
