@@ -77,7 +77,7 @@ const Components = ({tab}: ComponentsProps) => {
         >
             <Tabs className="size-full" onValueChange={(value) => navigate(`../${value}`)} value={tab}>
                 <ComponentsTabToolbarProvider>
-                    <div className="mx-6 mt-2 mb-2 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
+                    <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 3xl:mx-auto 3xl:w-4/5">
                         <TabsList>
                             {visibleTabs.map(({beta, label, value}) => (
                                 <TabsTrigger key={value} value={value}>
