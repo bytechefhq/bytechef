@@ -12,13 +12,13 @@ enum ApprovalTaskPriority {
 }
 
 enum ApprovalTaskDecisionRoute {
-    "Through the hosted form. Also the answer for a task whose run no longer waits on it; the form says so."
+    "Through the hosted form: no component rule raised the approval, or the run is not running and no longer holds it."
     FORM
-    "Not yet: the run has not paused for this approval, or waits on another one first."
+    "Not now: the run is running, or it waits on another approval first."
     NOT_PAUSED
     """
-    With decideApprovalTask. A component rule raised the approval, so it needs an identified reviewer, and an approval
-    through the hosted form would be rejected and close the request.
+    With decideApprovalTask. A component rule raised the approval, so it needs an identified reviewer. An approval
+    through the hosted form is refused and leaves the request open.
     """
     RULE
     "Like RULE, but the current user started the run, so they can only reject it."

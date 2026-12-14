@@ -488,6 +488,7 @@ class ApprovalTaskFacadeIntTest {
 
         Map<String, Object> continueParameters = new HashMap<>();
 
+        continueParameters.put(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true);
         continueParameters.put(ToolSuspendConstants.RULE_IDS, List.of(7));
 
         if (triggeredBy != null) {
@@ -618,9 +619,11 @@ class ApprovalTaskFacadeIntTest {
 
         private ApprovalTaskFacade resumingApprovalTaskFacade;
 
+        private JobResumeFacade resumingJobResumeFacade;
+
         @BeforeEach
         void beforeEach() {
-            JobResumeFacade resumingJobResumeFacade = new JobResumeFacadeImpl(
+            resumingJobResumeFacade = new JobResumeFacadeImpl(
                 applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryProvider,
                 platformTransactionManager, taskExecutionService, mock(TaskStateFacade.class));
 
@@ -657,6 +660,34 @@ class ApprovalTaskFacadeIntTest {
         }
 
         @Test
+        void testAnApprovalWithoutAReviewerLeavesTheTaskOpenForTheDecision() {
+            ApprovalTask approvalTask = saveSignedRuleApprovalTask(
+                Instant.now()
+                    .plus(Duration.ofHours(1)));
+
+            ApprovalTask signedApprovalTask = approvalTaskService.getApprovalTask(getId(approvalTask));
+
+            JobResumeOutcome outcome = resumingJobResumeFacade.resumeJob(
+                Objects.requireNonNull(signedApprovalTask.getJobResumeId()), Map.of("approved", true));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+
+            ApprovalTask openApprovalTask = approvalTaskService.getApprovalTask(getId(approvalTask));
+
+            assertThat(openApprovalTask.getStatus()).isEqualTo(signedApprovalTask.getStatus());
+
+            verifyNoInteractions(jobFacade);
+
+            ApprovalTask decidedApprovalTask = resumingApprovalTaskFacade.decideApprovalTask(
+                getId(approvalTask), true, null);
+
+            assertThat(decidedApprovalTask.getStatus()).isEqualTo(ApprovalTask.Status.COMPLETED);
+
+            verify(jobFacade).resumeClaimedJob(
+                anyLong(), anyLong(), eq(Map.of("approved", true, "approvedBy", "admin@example.com")));
+        }
+
+        @Test
         void testDecideAfterTheExpiryFailsTheRunAndExpiresTheTask() {
             ApprovalTask approvalTask = saveSignedRuleApprovalTask(
                 Instant.now()
@@ -689,7 +720,9 @@ class ApprovalTaskFacadeIntTest {
 
             Map<String, Object> suspend = new HashMap<>();
 
-            suspend.put("continueParameters", Map.of(ToolSuspendConstants.RULE_IDS, List.of(7)));
+            suspend.put(
+                "continueParameters",
+                Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true, ToolSuspendConstants.RULE_IDS, List.of(7)));
             suspend.put("expiresAt", expiresAt.toString());
 
             taskExecution.putMetadata(MetadataConstants.SUSPEND, suspend);

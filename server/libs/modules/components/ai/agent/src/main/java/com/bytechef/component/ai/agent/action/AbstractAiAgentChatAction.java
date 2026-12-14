@@ -127,9 +127,9 @@ public abstract class AbstractAiAgentChatAction {
     private static final Logger log = LoggerFactory.getLogger(AbstractAiAgentChatAction.class);
 
     private static final String ANONYMOUS_RULE_APPROVAL_REASON =
-        "Not approved: a component rule requires this approval, and it was resolved without an identified reviewer " +
-            "(from the chat card, the approval form, an approval link, an MCP client or Mattermost). That request is " +
-            "closed. Calling the tool again raises a new one, which an administrator can decide in ByteChef under " +
+        "Not approved: a component rule requires this approval, and it was resolved without an identified reviewer. " +
+            "That request is closed. Calling the tool again raises a new one, which an administrator can decide in ByteChef under "
+            +
             "Approval Tasks, or a reviewer with the buttons of a Slack, Telegram, Discord or WhatsApp message.";
     private static final String APPROVED = "approved";
     private static final String SELF_RULE_APPROVAL_REASON =

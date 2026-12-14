@@ -17,10 +17,6 @@
 package com.bytechef.automation.task.domain;
 
 /**
- * How the approval a task tracks is decided: through the hosted form, not at all yet because the run has not paused for
- * it, or, when a component rule raised it, as the signed-in user. The current user cannot approve a
- * {@link #RULE_SELF_STARTED} one because they started the run.
- *
  * @author Ivica Cardic
  */
 public enum ApprovalTaskDecisionRoute {

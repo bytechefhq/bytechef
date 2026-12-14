@@ -173,6 +173,21 @@ class MattermostInteractivityControllerIntTest {
     }
 
     @Test
+    void testApprovalWithoutAReviewerKeepsTheMessage() throws Exception {
+        String signedToken = signedToken();
+
+        when(jobResumeFacade.resumeJob(eq(signedToken), eq(Map.of("approved", true))))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        perform(signedToken, true)
+            .andExpect(status().isOk())
+            .andExpect(
+                content().json(
+                    "{\"ephemeral_text\":\"This request needs an identified approver. It is still open under Approval Tasks in ByteChef.\"}",
+                    JsonCompareMode.STRICT));
+    }
+
+    @Test
     void testTamperedTokenIsRejectedWithoutResuming() throws Exception {
         String signedToken = signedToken();
 

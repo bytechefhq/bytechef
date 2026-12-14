@@ -144,6 +144,10 @@ public class JobResumeController {
                 .build();
         }
 
+        if (outcome == JobResumeOutcome.REVIEWER_REQUIRED) {
+            return reviewerRequired();
+        }
+
         return ResponseEntity.status(getErrorStatus(outcome))
             .build();
     }
@@ -209,6 +213,10 @@ public class JobResumeController {
             return ResponseEntity.ok(emitter);
         }
 
+        if (outcome == JobResumeOutcome.REVIEWER_REQUIRED) {
+            return reviewerRequired();
+        }
+
         return ResponseEntity.status(getErrorStatus(outcome))
             .build();
     }
@@ -242,6 +250,19 @@ public class JobResumeController {
             .body(problemDetail);
     }
 
+    private static ResponseEntity<ProblemDetail> reviewerRequired() {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+            HttpStatus.FORBIDDEN,
+            "This request needs an identified approver. It is still open: an administrator can approve it under " +
+                "Approval Tasks in ByteChef.");
+
+        problemDetail.setTitle("Approver required");
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .body(problemDetail);
+    }
+
     private static <T> ResponseEntity<T> methodNotAllowed() {
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
             .allow(HttpMethod.POST)
@@ -254,6 +275,7 @@ public class JobResumeController {
             case GONE -> HttpStatus.GONE;
             case JOB_FAILED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case NOT_YET_SUSPENDED -> HttpStatus.CONFLICT;
+            case REVIEWER_REQUIRED -> HttpStatus.FORBIDDEN;
             case STREAMING_NOT_ALLOWED -> HttpStatus.NOT_ACCEPTABLE;
             case OK -> throw new IllegalArgumentException("A successful resume has no error status");
         };

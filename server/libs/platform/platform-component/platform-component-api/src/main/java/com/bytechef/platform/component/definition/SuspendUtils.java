@@ -60,6 +60,13 @@ public class SuspendUtils {
             continueParameters.get(MetadataConstants.APPROVAL_RAISED_AT), MetadataConstants.APPROVAL_RAISED_AT);
     }
 
+    public static boolean isApprovalReviewerRequired(Map<String, ?> taskExecutionMetadata) {
+        Map<?, ?> continueParameters = extractContinueParameters(taskExecutionMetadata);
+
+        return continueParameters != null &&
+            Boolean.TRUE.equals(continueParameters.get(MetadataConstants.APPROVAL_REVIEWER_REQUIRED));
+    }
+
     public static @Nullable Map<?, ?> extractContinueParameters(Map<String, ?> taskExecutionMetadata) {
         if (taskExecutionMetadata.get(MetadataConstants.SUSPEND) instanceof Suspend suspend) {
             return suspend.continueParameters();

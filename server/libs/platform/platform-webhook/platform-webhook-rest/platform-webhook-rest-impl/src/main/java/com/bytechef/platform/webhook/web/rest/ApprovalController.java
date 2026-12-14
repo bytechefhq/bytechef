@@ -181,6 +181,7 @@ public class ApprovalController {
             case GONE -> HttpStatus.GONE;
             case JOB_FAILED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case NOT_YET_SUSPENDED -> HttpStatus.CONFLICT;
+            case REVIEWER_REQUIRED -> HttpStatus.FORBIDDEN;
         };
     }
 
@@ -191,6 +192,9 @@ public class ApprovalController {
             case GONE -> "This request is no longer available.";
             case JOB_FAILED -> "This request can no longer be answered because its workflow failed.";
             case NOT_YET_SUSPENDED -> "This request is still being prepared. Please try again in a moment.";
+            case REVIEWER_REQUIRED ->
+                "This request needs an identified approver, and a link does not tell ByteChef who " +
+                    "you are. It is still open: an administrator can approve it under Approval Tasks in ByteChef.";
         };
     }
 

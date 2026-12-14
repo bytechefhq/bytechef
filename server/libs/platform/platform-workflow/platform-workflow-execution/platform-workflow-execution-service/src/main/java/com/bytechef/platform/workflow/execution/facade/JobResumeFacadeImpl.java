@@ -434,6 +434,10 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 return JobResumeOutcome.GONE;
             }
 
+            if (isReviewerMissing(job, resumeData)) {
+                return JobResumeOutcome.REVIEWER_REQUIRED;
+            }
+
             Map<String, Object> resolvedResumeData = resumeData;
 
             if (JobSuspends.isSuspendedForApproval(job)) {
@@ -611,6 +615,10 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
         Map<String, Object> approvalData = Map.of(APPROVED, approvalId.isApproved());
 
+        if (isReviewerMissing(job, approvalData)) {
+            return Optional.of(JobResumeOutcome.REVIEWER_REQUIRED);
+        }
+
         Map<String, Object> resumeData = approvalData;
 
         if (JobSuspends.isSuspendedForApproval(job)) {
@@ -645,6 +653,42 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         incrementApprovalResolutionCounter(resumeData);
 
         return Optional.of(JobResumeOutcome.OK);
+    }
+
+    private boolean isReviewerMissing(Job job, Map<String, Object> resumeData) {
+        if (!Boolean.TRUE.equals(resumeData.get(APPROVED)) || resumeData.containsKey(APPROVED_BY) ||
+            !JobSuspends.isSuspendedForApproval(job)) {
+
+            return false;
+        }
+
+        Long taskExecutionResumeId = MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        if (taskExecutionResumeId == null) {
+            log.warn("Could not check the approval of job {} for a required reviewer: no suspended task", job.getId());
+
+            return false;
+        }
+
+        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchTaskExecution(taskExecutionResumeId);
+
+        if (taskExecutionOptional.isEmpty()) {
+            log.warn(
+                "Could not check the approval of job {} for a required reviewer: task execution {} not found",
+                job.getId(), taskExecutionResumeId);
+
+            return false;
+        }
+
+        TaskExecution taskExecution = taskExecutionOptional.get();
+
+        boolean reviewerMissing = SuspendUtils.isApprovalReviewerRequired(taskExecution.getMetadata());
+
+        if (reviewerMissing) {
+            log.info("Kept the approval of job {} open: it needs an identified reviewer", job.getId());
+        }
+
+        return reviewerMissing;
     }
 
     private ApprovalFormInputs.Resolution resolveApprovalInputs(

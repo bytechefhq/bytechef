@@ -757,13 +757,29 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         String jobResumeIdString = jobResumeId == null ? null : jobResumeId.toString();
         ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
 
+        Map<String, Object> result = new HashMap<>();
+
+        result.put("status", APPROVAL_REQUIRED_STATUS);
+
+        if (job.getId() != null) {
+            result.put("jobId", job.getId());
+        }
+
+        if (isApprovalReviewerRequired(job)) {
+            result.put("approverRequired", true);
+            result.put(
+                "message",
+                "Approval required. An agent rule paused the workflow run until an identified approver decides: " +
+                    "an administrator can approve it in ByteChef under Approval Tasks. A form or a link can only " +
+                    "discard it.");
+
+            return result;
+        }
+
         String formUrl = ApprovalFormUrls
             .buildFormUrl(publicUrl, jobResumeIdString, approvalTokens, resolveApprovalExpiresAt(job))
             .orElse(null);
 
-        Map<String, Object> result = new HashMap<>();
-
-        result.put("status", APPROVAL_REQUIRED_STATUS);
         result.put(
             "message",
             formUrl == null
@@ -775,10 +791,6 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
             result.put("formUrl", formUrl);
         }
 
-        if (job.getId() != null) {
-            result.put("jobId", job.getId());
-        }
-
         return result;
     }
 
@@ -786,7 +798,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         Job job = jobService.fetchJob(jobId)
             .orElse(null);
 
-        if (job == null || !isPausedOnApproval(job)) {
+        if (job == null || !isPausedOnApproval(job) || isApprovalReviewerRequired(job)) {
             return Optional.empty();
         }
 
@@ -842,7 +854,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         Job job = jobService.fetchJob(jobId)
             .orElse(null);
 
-        if (job == null || !isPausedOnApproval(job)) {
+        if (job == null || !isPausedOnApproval(job) || isApprovalReviewerRequired(job)) {
             return Optional.empty();
         }
 
@@ -851,6 +863,18 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         return ApprovalFormUrls.buildFormUrl(
             publicUrl, jobResumeId.toString(), approvalTokensObjectProvider.getIfAvailable(),
             resolveApprovalExpiresAt(job));
+    }
+
+    private boolean isApprovalReviewerRequired(Job job) {
+        Object taskExecutionResumeId = job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        if (taskExecutionResumeId == null) {
+            return false;
+        }
+
+        return taskExecutionService.fetchTaskExecution(ConvertUtils.convertValue(taskExecutionResumeId, Long.class))
+            .map(taskExecution -> SuspendUtils.isApprovalReviewerRequired(taskExecution.getMetadata()))
+            .orElse(false);
     }
 
     private @Nullable Instant resolveApprovalExpiresAt(Job job) {
@@ -902,6 +926,15 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
 
     public @Nullable Object resolveApprovalAndAwait(String resumeToken, Map<String, Object> data, long jobId) {
         JobResumeFacade.JobResumeOutcome status = jobResumeFacade.resumeJob(resumeToken, data);
+
+        if (status == JobResumeFacade.JobResumeOutcome.REVIEWER_REQUIRED) {
+            return Map.of(
+                "status", "approval_reviewer_required",
+                "message",
+                "This approval needs an identified approver, and an MCP client does not name one. It is still open: an "
+                    +
+                    "administrator can approve it under Approval Tasks in ByteChef.");
+        }
 
         if (status != JobResumeFacade.JobResumeOutcome.OK) {
             return Map.of(
