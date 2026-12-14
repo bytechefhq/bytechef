@@ -411,8 +411,10 @@ executions. A rule is keyed on `(componentName, toolName, workspaceId)` of a TOO
 can call. That wrapper must never become a `DelegatingToolCallback`, or the gate's resume unwrap strips the rule
 check. AI Hub chats (`ClusterElementToolCallback`) and the workspace MCP server (`AutomationMcpToolFacade`) run
 tools directly and enforce through `ComponentRuleEnforcerUtils` instead; neither can pause, so `REQUIRE_APPROVAL`
-denies there. A rule-raised approval resolved with no identified reviewer (chat card, form, inbox, link,
-Mattermost) counts as rejected; approvals still go to the agent node's channels, not to admins. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an unevaluable
+denies there. A rule-raised approval goes to the rule's own `approvalChannels` plus the Approval Tasks inbox,
+never to the agent node's channels. It counts as rejected when no reviewer is identified (chat card, form, link,
+Mattermost; `ANONYMOUS_REVIEWER`) or when the reviewer is the user who started the run (`SELF_APPROVAL`). Admins decide
+it through the `decideApprovalTask` mutation, the only path that records a ByteChef login as `approvedBy`. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an unevaluable
 condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
 settings are never cached, so a change applies to the next tool call on every node. A null `workspace_id` means
 every workspace in the tenant. The page is Settings → Current Workspace → Agent Rules. See
