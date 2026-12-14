@@ -19,10 +19,10 @@ import {useQueryClient} from '@tanstack/react-query';
 import {KeyIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
-import RegisteredClientListSkeleton, {
-    RegisteredClientListColumnHeader,
-} from './components/RegisteredClientListSkeleton';
-import RegisteredClientRow2 from './components/RegisteredClientRow2';
+import RegisteredClientListColumnHeader from './components/RegisteredClientListColumnHeader';
+import RegisteredClientListRows from './components/RegisteredClientListRows';
+import RegisteredClientListSkeleton from './components/RegisteredClientListSkeleton';
+import useRegisteredClientListTable from './hooks/useRegisteredClientListTable';
 import {
     DEFAULT_REGISTERED_CLIENT_SORT,
     DEFAULT_REGISTERED_CLIENT_SORT_DIRECTIONS,
@@ -94,6 +94,14 @@ const RegisteredClients2 = () => {
         sortKeys: REGISTERED_CLIENT_SORT_KEYS,
     });
 
+    const registeredClientListTable = useRegisteredClientListTable({
+        items: visibleItems,
+        onColumnSortClick: handleColumnSortClick,
+        onDeleteClick: setClientToDelete,
+        onRevokeClick: setClientToRevoke,
+        sort,
+    });
+
     const showList = !isLoading && registeredClientItems.length > 0;
 
     let header = <ListHeaderSkeleton />;
@@ -152,23 +160,14 @@ const RegisteredClients2 = () => {
     } else if (showList) {
         content = (
             <ListTable
-                columnHeader={
-                    <RegisteredClientListColumnHeader onColumnSortClick={handleColumnSortClick} sort={sort} />
-                }
+                columnHeader={<RegisteredClientListColumnHeader table={registeredClientListTable} />}
                 itemCount={visibleItems.length}
                 label="OAuth2 clients"
                 listSearchText={listSearchText}
                 onClearSearch={() => handleSearchTextChange('')}
                 pluralLabel="OAuth2 clients"
             >
-                {visibleItems.map((item) => (
-                    <RegisteredClientRow2
-                        item={item}
-                        key={item.id}
-                        onDeleteClick={setClientToDelete}
-                        onRevokeClick={setClientToRevoke}
-                    />
-                ))}
+                <RegisteredClientListRows table={registeredClientListTable} />
             </ListTable>
         );
     }
