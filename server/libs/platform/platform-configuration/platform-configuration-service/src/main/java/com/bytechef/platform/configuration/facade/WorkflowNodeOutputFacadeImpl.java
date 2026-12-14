@@ -23,7 +23,6 @@ import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
-import com.bytechef.evaluator.ExpressionEvaluationException;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
@@ -184,7 +183,7 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
         for (WorkflowTrigger workflowTrigger : workflowTriggers) {
             if (Objects.equals(workflowTrigger.getName(), workflowNodeName)) {
                 workflowNodeOutputDTO = getWorkflowNodeOutputDTO(
-                    workflowId, workflowTrigger, environmentId, false, outputResolution);
+                    workflowId, workflowTrigger, environmentId, outputResolution.isPreviousNode(), outputResolution);
 
                 break;
             }
@@ -196,7 +195,8 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
             for (WorkflowTask workflowTask : workflowTasks) {
                 if (Objects.equals(workflowTask.getName(), workflowNodeName)) {
                     workflowNodeOutputDTO = getWorkflowNodeOutputDTO(
-                        workflowId, workflowTask, null, environmentId, outputResolution);
+                        workflowId, workflowTask, null, environmentId, outputResolution,
+                        outputResolution.isPreviousNode());
 
                     break;
                 }
@@ -330,6 +330,8 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
                 .toList();
         } else if (Objects.equals(workflowNodeType.name(), "graph")) {
             return getWorkflowTaskList(workflowTask.getParameters(), "nodes");
+        } else if (Objects.equals(workflowNodeType.name(), "on-error")) {
+            return getWorkflowTaskList(workflowTask.getParameters(), "on-error-branch");
         } else {
             return getWorkflowTaskList(workflowTask.getParameters(), "iteratee");
         }
@@ -530,7 +532,8 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
                 Objects.equals(workflowNodeType.name(), "condition") ||
                 Objects.equals(workflowNodeType.name(), "branch") ||
                 Objects.equals(workflowNodeType.name(), "fork-join") ||
-                Objects.equals(workflowNodeType.name(), "graph")) {
+                Objects.equals(workflowNodeType.name(), "graph") ||
+                Objects.equals(workflowNodeType.name(), "on-error")) {
 
                 List<WorkflowTask> childWorkflowTasks = getChildWorkflowTasks(workflowTask, workflowNodeType);
 
@@ -657,14 +660,6 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
 
     private @Nullable WorkflowNodeOutputDTO getWorkflowNodeOutputDTO(
         String workflowId, WorkflowTask workflowTask, Boolean taskDispatcherOutput, long environmentId,
-        OutputResolution outputResolution) {
-
-        return getWorkflowNodeOutputDTO(
-            workflowId, workflowTask, taskDispatcherOutput, environmentId, outputResolution, false);
-    }
-
-    private @Nullable WorkflowNodeOutputDTO getWorkflowNodeOutputDTO(
-        String workflowId, WorkflowTask workflowTask, Boolean taskDispatcherOutput, long environmentId,
         OutputResolution outputResolution, boolean previousNode) {
 
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTask.getType());
@@ -705,20 +700,26 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
         if (outputResponse == null) {
             if (workflowNodeType.operation() == null) {
                 WorkflowTaskDispatcherDynamicOutputResponse workflowTaskDispatcherDynamicOutputResponse = null;
+                boolean enclosingPreviousNode = outputResolution.isPreviousNode();
+
+                outputResolution.setPreviousNode(previousNode);
 
                 try {
                     workflowTaskDispatcherDynamicOutputResponse = getWorkflowTaskDispatcherDynamicOutputResponse(
-                        workflowId, workflowTask, taskDispatcherOutput, environmentId, outputResolution);
-                } catch (ExpressionEvaluationException expressionEvaluationException) {
+                        workflowId, workflowTask, taskDispatcherDefinition, taskDispatcherOutput, environmentId,
+                        outputResolution);
+                } catch (RuntimeException runtimeException) {
                     if (!previousNode) {
-                        throw expressionEvaluationException;
+                        throw runtimeException;
                     }
 
                     if (log.isDebugEnabled()) {
                         log.debug(
                             "Dynamic output of node {} was not resolved: {}", workflowTask.getName(),
-                            expressionEvaluationException.getMessage());
+                            runtimeException.getMessage());
                     }
+                } finally {
+                    outputResolution.setPreviousNode(enclosingPreviousNode);
                 }
 
                 if (workflowTaskDispatcherDynamicOutputResponse == null) {
@@ -850,8 +851,8 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
 
     @SuppressWarnings("unchecked")
     private WorkflowTaskDispatcherDynamicOutputResponse getWorkflowTaskDispatcherDynamicOutputResponse(
-        String workflowId, WorkflowTask workflowTask, Boolean taskDispatcherOutput, long environmentId,
-        OutputResolution outputResolution) {
+        String workflowId, WorkflowTask workflowTask, TaskDispatcherDefinition taskDispatcherDefinition,
+        Boolean taskDispatcherOutput, long environmentId, OutputResolution outputResolution) {
 
         Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
             workflowId, environmentId);
@@ -869,8 +870,9 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
         Map<String, ?> outputs = doGetPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowTask.getName(), environmentId, outputResolution);
 
-        Map<String, ?> inputParameters = workflowTask.evaluateParameters(
-            MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs), evaluator);
+        Map<String, ?> inputParameters = evaluateTaskDispatcherParameters(
+            workflowTask, taskDispatcherDefinition,
+            MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs));
 
         if (taskDispatcherOutput == null || taskDispatcherOutput) {
             Map<String, Object> outputInputParameters = new HashMap<>(inputParameters);
@@ -906,6 +908,34 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
         }
 
         return new WorkflowTaskDispatcherDynamicOutputResponse(outputResponse, variableOutputResponse);
+    }
+
+    private Map<String, ?> evaluateTaskDispatcherParameters(
+        WorkflowTask workflowTask, TaskDispatcherDefinition taskDispatcherDefinition, Map<String, ?> context) {
+
+        List<? extends Property> taskProperties = taskDispatcherDefinition.getTaskProperties();
+
+        Set<String> taskPropertyNames = taskProperties.stream()
+            .map(Property::getName)
+            .collect(Collectors.toSet());
+
+        Map<String, ?> parameters = workflowTask.getParameters();
+        Map<String, Object> taskDispatcherParameters = new HashMap<>();
+        Map<String, Object> nestedTaskParameters = new HashMap<>();
+
+        for (Map.Entry<String, ?> entry : parameters.entrySet()) {
+            if (taskPropertyNames.contains(entry.getKey())) {
+                nestedTaskParameters.put(entry.getKey(), entry.getValue());
+            } else {
+                taskDispatcherParameters.put(entry.getKey(), entry.getValue());
+            }
+        }
+
+        Map<String, Object> inputParameters = new HashMap<>(evaluator.evaluate(taskDispatcherParameters, context));
+
+        inputParameters.putAll(evaluator.evaluate(nestedTaskParameters, context, true));
+
+        return inputParameters;
     }
 
     private Optional<OutputResponse> fetchWorkflowTriggerDynamicOutputResponse(
@@ -1005,6 +1035,15 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
 
         private final Map<String, DynamicOutput> dynamicOutputs = new HashMap<>();
         private final Map<String, Map<String, ?>> sampleOutputs = new HashMap<>();
+        private boolean previousNode;
+
+        boolean isPreviousNode() {
+            return previousNode;
+        }
+
+        void setPreviousNode(boolean previousNode) {
+            this.previousNode = previousNode;
+        }
 
         @Nullable
         Map<String, ?> getSampleOutputs(String lastWorkflowNodeName) {

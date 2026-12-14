@@ -18,10 +18,13 @@ package com.bytechef.platform.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -37,6 +40,7 @@ import com.bytechef.component.definition.ClusterElementDefinition.ClusterElement
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableStringProperty;
 import com.bytechef.evaluator.ExpressionEvaluationException;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
@@ -60,14 +64,22 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.BaseProperty;
 import com.bytechef.platform.domain.OutputResponse;
+import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
+import com.bytechef.platform.workflow.task.dispatcher.exception.TaskDispatcherDefinitionErrorType;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -130,6 +142,17 @@ class WorkflowNodeOutputFacadeIntTest {
                     ]
                 }},
                 {"name": "action3", "type": "component/v1/action3", "parameters": {}}
+            ]
+        }
+        """;
+
+    private static final String UNFINISHED_FORMULA_LOOP_WORKFLOW = """
+        {
+            "tasks": [
+                {"name": "action1", "type": "component/v1/action1", "parameters": {}},
+                {"name": "loop1", "type": "loop/v1", "parameters": {"items": "${action1}", "iteratee": [
+                    {"name": "action2", "type": "component/v1/action2", "parameters": {"value": "=exists("}}
+                ]}}
             ]
         }
         """;
@@ -352,6 +375,205 @@ class WorkflowNodeOutputFacadeIntTest {
             .isEmpty();
 
         verify(taskDispatcherDefinitionService, never()).executeOutput(any(), anyInt(), anyMap());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=exists(", "=exists()", "=exist('a')", "=10/0", "=${}"
+    })
+    void testGetPreviousWorkflowNodeOutputsKeepsTheLoopsAroundATaskWithAnUnfinishedFormula(String formula) {
+        String workflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "loop1", "type": "loop/v1", "parameters": {"items": [[1]], "iteratee": [
+                            {"name": "loop2", "type": "loop/v1", "parameters": {"items": "${loop1.item}", "iteratee": [
+                                {"name": "action1", "type": "component/v1/action1", "parameters": {"value": "%s"}}
+                            ]}}
+                        ]}}
+                    ]
+                }
+                """.formatted(formula));
+
+        OutputResponse variableOutputResponse = stubDispatcherVariableOutput("loop", "iteratee");
+
+        stubStaticActionOutput("action1", new OutputResponse(null, Map.of("key", "value"), null));
+
+        List<WorkflowNodeOutputDTO> workflowNodeOutputDTOs = workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(
+            workflowId, "action1", ENVIRONMENT_ID);
+
+        assertThat(workflowNodeOutputDTOs)
+            .extracting(WorkflowNodeOutputDTO::workflowNodeName, WorkflowNodeOutputDTO::variableOutputResponse)
+            .containsExactly(
+                tuple("loop1", variableOutputResponse), tuple("loop2", variableOutputResponse),
+                tuple("action1", null));
+
+        verify(taskDispatcherDefinitionService, atLeastOnce()).executeVariableProperties(
+            eq("loop"), eq(1), argThat(inputParameters -> Objects.equals(inputParameters.get("items"), "value")));
+    }
+
+    @Test
+    void testGetPreviousWorkflowNodeSampleOutputsKeepsTheLoopAroundATaskWithAnUnfinishedFormula() {
+        String workflowId = createWorkflow(UNFINISHED_FORMULA_LOOP_WORKFLOW);
+
+        OutputResponse variableOutputResponse = stubDispatcherVariableOutput("loop", "iteratee");
+
+        stubStaticActionOutput("action1", new OutputResponse(null, List.of("first", "second"), null));
+
+        Map<String, ?> sampleOutputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
+            workflowId, "action2", ENVIRONMENT_ID);
+
+        assertThat(sampleOutputs.get("loop1")).isEqualTo(variableOutputResponse.sampleOutput());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testLoopItemsAreEvaluatedWhenATaskInsideHasAnUnfinishedFormula() {
+        String workflowId = createWorkflow(UNFINISHED_FORMULA_LOOP_WORKFLOW);
+
+        OutputResponse variableOutputResponse = stubDispatcherVariableOutput("loop", "iteratee");
+
+        stubStaticActionOutput("action1", new OutputResponse(null, List.of("first", "second"), null));
+
+        WorkflowNodeOutputDTO workflowNodeOutputDTO = workflowNodeOutputFacade.getWorkflowNodeOutput(
+            workflowId, "loop1", ENVIRONMENT_ID);
+
+        assertThat(workflowNodeOutputDTO.variableOutputResponse()).isEqualTo(variableOutputResponse);
+
+        ArgumentCaptor<Map<String, ?>> inputParametersCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(taskDispatcherDefinitionService).executeVariableProperties(
+            eq("loop"), eq(1), inputParametersCaptor.capture());
+
+        Map<String, ?> inputParameters = inputParametersCaptor.getValue();
+
+        assertThat(inputParameters.get("items")).isEqualTo(List.of("first", "second"));
+        assertThat(inputParameters.get("iteratee")).asInstanceOf(InstanceOfAssertFactories.list(Map.class))
+            .extracting(task -> task.get("name"), task -> task.get("parameters"))
+            .containsExactly(tuple("action2", Map.of("value", "=exists(")));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|', value = {
+            "loop | iteratee | [%s]",
+            "each | iteratee | %s",
+            "map | iteratee | [%s]",
+            "on-error | on-error-branch | [%s]"
+        })
+    void testGetPreviousWorkflowNodeOutputsKeepsTheVariablesOfTheDispatcherAroundATaskWithAnUnfinishedFormula(
+        String dispatcherName, String taskPropertyName, String taskPropertyValue) {
+
+        String workflowId = createWorkflow(
+            unfinishedFormulaWorkflow(dispatcherName, taskPropertyName, taskPropertyValue));
+
+        OutputResponse variableOutputResponse = stubDispatcherVariableOutput(dispatcherName, taskPropertyName);
+
+        stubStaticActionOutput("action0", new OutputResponse(null, Map.of("key", "value"), null));
+        stubStaticActionOutput("action1", new OutputResponse(null, Map.of("key", "value"), null));
+
+        List<WorkflowNodeOutputDTO> workflowNodeOutputDTOs = workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(
+            workflowId, "action1", ENVIRONMENT_ID);
+
+        assertThat(workflowNodeOutputDTOs)
+            .extracting(WorkflowNodeOutputDTO::workflowNodeName, WorkflowNodeOutputDTO::variableOutputResponse)
+            .contains(tuple("dispatcher1", variableOutputResponse));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|', value = {
+            "map | iteratee | [%s]",
+            "condition | caseTrue | [%s]",
+            "condition | caseFalse | [%s]",
+            "branch | cases | [{\"key\": \"k1\", \"tasks\": [%s]}]",
+            "branch | default | [%s]",
+            "fork-join | branches | [[%s]]",
+            "graph | nodes | [%s]"
+        })
+    void testGetPreviousWorkflowNodeOutputsKeepsTheOutputOfADispatcherWhoseLastTaskHasAnUnfinishedFormula(
+        String dispatcherName, String taskPropertyName, String taskPropertyValue) {
+
+        String workflowId = createWorkflow(
+            unfinishedFormulaWorkflow(dispatcherName, taskPropertyName, taskPropertyValue));
+        OutputResponse actionOutputResponse = new OutputResponse(null, Map.of("key", "value"), null);
+        OutputResponse outputResponse = new OutputResponse(null, List.of("value"), null);
+
+        stubDispatcherVariableOutput(dispatcherName, taskPropertyName);
+        stubStaticActionOutput("action0", actionOutputResponse);
+        stubDynamicAction("action1");
+        stubDispatcherOutputOfLastTask(workflowId, dispatcherName, "action1", outputResponse);
+
+        List<WorkflowNodeOutputDTO> workflowNodeOutputDTOs = workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(
+            workflowId, "action2", ENVIRONMENT_ID);
+
+        assertThat(workflowNodeOutputDTOs)
+            .extracting(WorkflowNodeOutputDTO::workflowNodeName, WorkflowNodeOutputDTO::outputResponse)
+            .containsExactly(tuple("action0", actionOutputResponse), tuple("dispatcher1", outputResponse));
+    }
+
+    @Test
+    void testGetPreviousWorkflowNodeSampleOutputsSkipsTheFailedOutputOfTheLastTaskOfADispatcher() {
+        String workflowId = createWorkflow(unfinishedFormulaWorkflow("condition", "caseTrue", "[%s]"));
+
+        stubDispatcherVariableOutput("condition", "caseTrue");
+        stubStaticActionOutput("action0", new OutputResponse(null, Map.of("key", "value"), null));
+        stubDynamicAction("action1");
+        stubDispatcherOutputOfLastTask(workflowId, "condition", "action1", null);
+
+        Map<String, ?> sampleOutputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
+            workflowId, "action2", ENVIRONMENT_ID);
+
+        assertThat(sampleOutputs.get("action0")).isEqualTo(Map.of("key", "value"));
+    }
+
+    @Test
+    void testGetPreviousWorkflowNodeOutputsKeepsTheOtherNodesWhenTheOutputOfADispatcherFails() {
+        String workflowId = createWorkflow(unfinishedFormulaWorkflow("condition", "caseTrue", "[%s]"));
+
+        stubDispatcherVariableOutput("condition", "caseTrue");
+        stubStaticActionOutput("action0", new OutputResponse(null, Map.of("key", "value"), null));
+
+        when(taskDispatcherDefinitionService.executeOutput(eq("condition"), eq(1), anyMap()))
+            .thenThrow(
+                new ConfigurationException(
+                    new IllegalStateException("connection refused"), Map.of(),
+                    TaskDispatcherDefinitionErrorType.EXECUTE_OUTPUT));
+
+        List<WorkflowNodeOutputDTO> workflowNodeOutputDTOs = workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(
+            workflowId, "action2", ENVIRONMENT_ID);
+
+        assertThat(workflowNodeOutputDTOs).extracting(WorkflowNodeOutputDTO::workflowNodeName)
+            .containsExactly("action0", "dispatcher1");
+    }
+
+    @Test
+    void testGetWorkflowNodeOutputOfADispatcherReportsTheFailedOutputOfItsLastTask() {
+        String workflowId = createWorkflow(unfinishedFormulaWorkflow("condition", "caseTrue", "[%s]"));
+
+        stubDispatcherVariableOutput("condition", "caseTrue");
+        stubStaticActionOutput("action0", new OutputResponse(null, Map.of("key", "value"), null));
+        stubDynamicAction("action1");
+        stubDispatcherOutputOfLastTask(workflowId, "condition", "action1", null);
+
+        assertThatThrownBy(
+            () -> workflowNodeOutputFacade.getWorkflowNodeOutput(workflowId, "dispatcher1", ENVIRONMENT_ID))
+                .isInstanceOf(ConfigurationException.class);
+    }
+
+    @Test
+    void testGetPreviousWorkflowNodeOutputsOffersTheErrorOfAnErrorHandlerOnlyInItsErrorBranch() {
+        String workflowId = createWorkflow(unfinishedFormulaWorkflow("on-error", "main-branch", "[%s]"));
+
+        stubDispatcherVariableOutput("on-error", "main-branch");
+        stubStaticActionOutput("action0", new OutputResponse(null, Map.of("key", "value"), null));
+
+        List<WorkflowNodeOutputDTO> workflowNodeOutputDTOs = workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(
+            workflowId, "action1", ENVIRONMENT_ID);
+
+        assertThat(workflowNodeOutputDTOs)
+            .extracting(WorkflowNodeOutputDTO::workflowNodeName, WorkflowNodeOutputDTO::variableOutputResponse)
+            .containsExactly(tuple("action0", null), tuple("dispatcher1", null));
     }
 
     @Test
@@ -1329,6 +1551,39 @@ class WorkflowNodeOutputFacadeIntTest {
         when(taskDispatcherDefinitionService.isDynamicOutputDefined(dispatcherName, 1)).thenReturn(true);
     }
 
+    private OutputResponse stubDispatcherVariableOutput(String dispatcherName, String taskPropertyName) {
+        OutputResponse variableOutputResponse = new OutputResponse(null, Map.of("item", "value", "index", 0), null);
+
+        when(taskDispatcherDefinitionService.getTaskDispatcherDefinition(dispatcherName, 1))
+            .thenReturn(
+                new TaskDispatcherDefinition(
+                    TaskDispatcherDsl.taskDispatcher(dispatcherName)
+                        .taskProperties(
+                            TaskDispatcherDsl.array(taskPropertyName)
+                                .items(TaskDispatcherDsl.task()))));
+        when(taskDispatcherDefinitionService.isDynamicOutputDefined(dispatcherName, 1)).thenReturn(true);
+        when(taskDispatcherDefinitionService.executeVariableProperties(eq(dispatcherName), eq(1), anyMap()))
+            .thenReturn(variableOutputResponse);
+
+        return variableOutputResponse;
+    }
+
+    private void stubDispatcherOutputOfLastTask(
+        String workflowId, String dispatcherName, String lastTaskName, OutputResponse outputResponse) {
+
+        when(taskDispatcherDefinitionService.executeOutput(eq(dispatcherName), eq(1), anyMap()))
+            .thenAnswer(invocation -> {
+                try {
+                    workflowNodeOutputFacade.getWorkflowNodeOutput(workflowId, lastTaskName, ENVIRONMENT_ID);
+                } catch (Exception exception) {
+                    throw new ConfigurationException(
+                        exception, Map.of(), TaskDispatcherDefinitionErrorType.EXECUTE_OUTPUT);
+                }
+
+                return outputResponse;
+            });
+    }
+
     private void stubDynamicAction(String actionName) {
         when(actionDefinitionService.getActionDefinition("component", 1, actionName))
             .thenReturn(mock(ActionDefinition.class));
@@ -1340,6 +1595,23 @@ class WorkflowNodeOutputFacadeIntTest {
 
         when(actionDefinitionService.getActionDefinition("component", 1, actionName)).thenReturn(actionDefinition);
         when(actionDefinition.getOutputResponse()).thenReturn(outputResponse);
+    }
+
+    private static String unfinishedFormulaWorkflow(
+        String dispatcherName, String taskPropertyName, String taskPropertyValue) {
+
+        String nestedTask = """
+            {"name": "action1", "type": "component/v1/action1", "parameters": {"value": "=exists("}}""";
+
+        return """
+            {
+                "tasks": [
+                    {"name": "action0", "type": "component/v1/action0", "parameters": {}},
+                    {"name": "dispatcher1", "type": "%s/v1", "parameters": {"%s": %s}},
+                    {"name": "action2", "type": "component/v1/action2", "parameters": {}}
+                ]
+            }
+            """.formatted(dispatcherName, taskPropertyName, taskPropertyValue.formatted(nestedTask));
     }
 
     private static String tasksDefinition(String... taskNames) {
