@@ -87,16 +87,16 @@ const organizationNavItems: SettingsNavItemI[] = [
                 title: 'Providers',
             },
             {
+                href: WEB_SEARCH_SETTINGS_PATH,
+                title: 'Web Search',
+            },
+            {
                 href: AI_SKILLS_SETTINGS_PATH,
                 title: 'Skills',
             },
             {
                 href: AGENT_RULES_SETTINGS_PATH,
                 title: 'Agent Rules',
-            },
-            {
-                href: WEB_SEARCH_SETTINGS_PATH,
-                title: 'Web Search',
             },
         ],
         title: 'AI',
@@ -107,6 +107,7 @@ const organizationNavItems: SettingsNavItemI[] = [
         title: 'MCP Server',
     },
     {
+        badge: 'Beta',
         href: `${ORGANIZATION_SETTINGS_PATH}/components`,
         title: 'Components',
     },
