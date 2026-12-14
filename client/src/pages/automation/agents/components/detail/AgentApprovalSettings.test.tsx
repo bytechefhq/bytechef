@@ -19,7 +19,10 @@ const {
     deleteAgentElementMutate,
     getComponentDefinitionsQuery,
     getWorkspaceConnectionsQuery,
+    invalidateAgentQueriesMock,
+    mutationOptions,
     mutationPendingState,
+    toastErrorMock,
     updateAgentElementMutate,
 } = vi.hoisted(() => ({
     addAgentElementMutate: vi.fn(),
@@ -31,7 +34,10 @@ const {
         ],
     }),
     getWorkspaceConnectionsQuery: vi.fn().mockReturnValue({data: []}),
+    invalidateAgentQueriesMock: vi.fn(),
+    mutationOptions: {} as Record<string, {onError: (error: unknown) => void; onSuccess: () => void}>,
     mutationPendingState: {isAddPending: false},
+    toastErrorMock: vi.fn(),
     updateAgentElementMutate: vi.fn(),
 }));
 
@@ -52,11 +58,27 @@ vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAddAiAgentElementMutation: () => ({isPending: mutationPendingState.isAddPending, mutate: addAgentElementMutate}),
+    useAddAiAgentElementMutation: (options: never) => {
+        mutationOptions.add = options;
+
+        return {isPending: mutationPendingState.isAddPending, mutate: addAgentElementMutate};
+    },
     useAiAgentChannelDefinitionsQuery: () => aiAgentChannelDefinitionsQueryResult(),
-    useDeleteAiAgentElementMutation: () => ({isPending: false, mutate: deleteAgentElementMutate}),
-    useUpdateAiAgentElementMutation: () => ({isPending: false, mutate: updateAgentElementMutate}),
+    useDeleteAiAgentElementMutation: (options: never) => {
+        mutationOptions.delete = options;
+
+        return {isPending: false, mutate: deleteAgentElementMutate};
+    },
+    useUpdateAiAgentElementMutation: (options: never) => {
+        mutationOptions.update = options;
+
+        return {isPending: false, mutate: updateAgentElementMutate};
+    },
 }));
+
+vi.mock('@/pages/automation/agents/utils/invalidateAgentQueries', () => ({default: invalidateAgentQueriesMock}));
+
+vi.mock('sonner', () => ({toast: {error: toastErrorMock}}));
 
 const wrap = (ui: ReactNode) => {
     const queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
@@ -94,6 +116,8 @@ beforeEach(() => {
         ],
     });
     mutationPendingState.isAddPending = false;
+    invalidateAgentQueriesMock.mockReset();
+    toastErrorMock.mockReset();
 });
 
 const approvalChannelsFixture = [
@@ -244,5 +268,75 @@ describe('AgentApprovalSettings', () => {
         );
 
         expect(screen.getByText(/delivered to the agent's channels/)).toBeInTheDocument();
+    });
+
+    it('saves a whole number of days as the approval expiry when the input loses focus', async () => {
+        const user = userEvent.setup();
+
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[{...approvalGateElement, parameters: {approvalExpiresIn: 4}}]}
+            />
+        );
+
+        const expiryInput = screen.getByLabelText('Approval expires after (days)');
+
+        expect(expiryInput).toHaveValue(4);
+
+        await user.clear(expiryInput);
+        await user.type(expiryInput, '7.8');
+        await user.tab();
+
+        expect(updateAgentElementMutate).toHaveBeenCalledWith({
+            input: {id: 'approval-gate-1', parameters: {approvalExpiresIn: 7, approvalExpiresInUnit: 'DAYS'}},
+        });
+    });
+
+    it.each(['', '   ', '0', '-2'])('leaves the approval expiry unchanged for the input %j', async (value) => {
+        const user = userEvent.setup();
+
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[approvalGateElement]}
+            />
+        );
+
+        const expiryInput = screen.getByLabelText('Approval expires after (days)');
+
+        expect(expiryInput).toHaveValue(null);
+
+        await user.click(expiryInput);
+
+        if (value) {
+            await user.type(expiryInput, value);
+        }
+
+        await user.tab();
+
+        expect(updateAgentElementMutate).not.toHaveBeenCalled();
+    });
+
+    it('refreshes the agent after each approval element change', () => {
+        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+
+        mutationOptions.add.onSuccess();
+        mutationOptions.update.onSuccess();
+        mutationOptions.delete.onSuccess();
+
+        expect(invalidateAgentQueriesMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('reports a failed approval element change', () => {
+        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+
+        mutationOptions.add.onError(new Error('Not allowed'));
+        mutationOptions.delete.onError('boom');
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Not allowed');
+        expect(toastErrorMock).toHaveBeenCalledWith('Failed to save.');
     });
 });

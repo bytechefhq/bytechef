@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {Control} from 'react-hook-form';
@@ -70,7 +70,19 @@ vi.mock('@/pages/platform/workflow-editor/providers/workflowEditorProvider', () 
 }));
 
 vi.mock('@/shared/components/connection/ConnectionDialog', () => ({
-    default: () => <div>connection-dialog</div>,
+    default: ({onClose, onConnectionCreate}: {onClose: () => void; onConnectionCreate: (id: number) => void}) => (
+        <div>
+            <span>connection-dialog</span>
+
+            <button onClick={onClose} type="button">
+                Dismiss connection dialog
+            </button>
+
+            <button onClick={() => onConnectionCreate(9)} type="button">
+                Finish connection
+            </button>
+        </div>
+    ),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -226,5 +238,138 @@ describe('ComponentConfigDialog', () => {
             connectionId: '5',
             parameters: {model: 'gpt-3.5-turbo-0125', temperature: '0.9'},
         });
+    });
+    it('closes when the dialog is dismissed with Escape', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+        const onClose = vi.fn();
+
+        wrap(<ComponentConfigDialog onClose={onClose} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />);
+
+        await user.keyboard('{Escape}');
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('requires a pick among several connections and submits the chosen one', async () => {
+        mutable.connectionsResult = {
+            data: [
+                {id: 5, name: 'Personal'},
+                {id: 6, name: 'Work'},
+            ],
+            isLoading: false,
+        };
+
+        const user = userEvent.setup({pointerEventsCheck: 0});
+        const onSubmit = vi.fn();
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={onSubmit} open target={TARGET} workspaceId={7} />);
+
+        expect(screen.getByText('Pick the connection the agent will use when invoking this tool.')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+        await user.click(screen.getByRole('combobox'));
+        await user.click(await screen.findByRole('option', {name: 'Work'}));
+
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(onSubmit).toHaveBeenCalledWith({
+                connectionId: '6',
+                parameters: {model: 'gpt-3.5-turbo-0125', temperature: 0.7},
+            });
+        });
+    });
+
+    it('binds a newly created connection and hides the connection dialog', async () => {
+        mutable.componentDefinitionResult = {data: {connectionRequired: true, name: 'openAi'}, isLoading: false};
+
+        const user = userEvent.setup({pointerEventsCheck: 0});
+        const onSubmit = vi.fn();
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={onSubmit} open target={TARGET} workspaceId={7} />);
+
+        expect(screen.getByText(/No connections for openAi/)).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Create new connection'}));
+
+        await user.click(screen.getByRole('button', {name: 'Finish connection'}));
+
+        expect(screen.queryByText('connection-dialog')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({connectionId: '9'}));
+        });
+    });
+
+    it('hides the connection dialog without binding anything when it is dismissed', async () => {
+        mutable.componentDefinitionResult = {data: {name: 'openAi'}, isLoading: false};
+
+        const user = userEvent.setup({pointerEventsCheck: 0});
+        const onSubmit = vi.fn();
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={onSubmit} open target={TARGET} workspaceId={7} />);
+
+        await user.click(screen.getByRole('button', {name: 'Create new connection'}));
+
+        expect(screen.getByText('connection-dialog')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Dismiss connection dialog'}));
+
+        expect(screen.queryByText('connection-dialog')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({connectionId: null}));
+        });
+    });
+
+    it('keeps the initial connection and turns blank values into null, nested ones included', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+        const onSubmit = vi.fn();
+
+        wrap(
+            <ComponentConfigDialog
+                initialValues={{connectionId: '3', parameters: {headers: {accept: '', host: 'api'}, model: ''}}}
+                onClose={vi.fn()}
+                onSubmit={onSubmit}
+                open
+                target={TARGET}
+                workspaceId={7}
+            />
+        );
+
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(onSubmit).toHaveBeenCalledWith({
+                connectionId: '3',
+                parameters: {headers: {accept: null, host: 'api'}, model: null, temperature: 0.7},
+            });
+        });
+    });
+
+    it('asks for a selection and submits nothing while the picker has no target', () => {
+        const onSubmit = vi.fn();
+
+        wrap(
+            <ComponentConfigDialog
+                onClose={vi.fn()}
+                onSubmit={onSubmit}
+                open
+                picker={<span>picker</span>}
+                target={null}
+                workspaceId={7}
+            />
+        );
+
+        expect(screen.getByText('Make a selection above to set its connection and properties.')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+        fireEvent.submit(screen.getByRole('button', {name: 'Save'}).closest('form')!);
+
+        expect(onSubmit).not.toHaveBeenCalled();
     });
 });

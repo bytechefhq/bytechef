@@ -21,22 +21,32 @@ const {
     channelDefinitionsQuery,
     deleteAgentChannelMutate,
     getWorkspaceConnectionsQuery,
+    invalidateAgentQueriesMock,
+    mutationOptions,
+    submittedValues,
+    toastErrorMock,
     updateAgentChannelMutate,
 } = vi.hoisted(() => ({
     addAgentChannelMutate: vi.fn(),
     channelDefinitionsQuery: vi.fn(),
     deleteAgentChannelMutate: vi.fn(),
     getWorkspaceConnectionsQuery: vi.fn().mockReturnValue({data: []}),
+    invalidateAgentQueriesMock: vi.fn(),
+    mutationOptions: {} as Record<string, {onError: (error: unknown) => void; onSuccess: () => void}>,
+    submittedValues: {current: {connectionId: null as string | null, parameters: {} as object}},
+    toastErrorMock: vi.fn(),
     updateAgentChannelMutate: vi.fn(),
 }));
 
 vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
     default: ({
+        onClose,
         onSubmit,
         picker,
         target,
     }: {
-        onSubmit: (values: {connectionId: null; parameters: object}) => void;
+        onClose: () => void;
+        onSubmit: (values: {connectionId: string | null; parameters: object}) => void;
         picker?: ReactNode;
         target?: {clusterElementName: string; componentName: string; componentVersion: number} | null;
     }) => (
@@ -49,8 +59,12 @@ vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
                 </span>
             )}
 
-            <button onClick={() => onSubmit({connectionId: null, parameters: {}})} type="button">
+            <button onClick={() => onSubmit(submittedValues.current)} type="button">
                 Save
+            </button>
+
+            <button onClick={onClose} type="button">
+                Cancel
             </button>
         </div>
     ),
@@ -69,11 +83,27 @@ vi.mock('@/shared/queries/automation/connections.queries', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAddAiAgentChannelMutation: () => ({isPending: false, mutate: addAgentChannelMutate}),
+    useAddAiAgentChannelMutation: (options: never) => {
+        mutationOptions.add = options;
+
+        return {isPending: false, mutate: addAgentChannelMutate};
+    },
     useAiAgentChannelDefinitionsQuery: () => channelDefinitionsQuery(),
-    useDeleteAiAgentChannelMutation: () => ({isPending: false, mutate: deleteAgentChannelMutate}),
-    useUpdateAiAgentChannelMutation: () => ({isPending: false, mutate: updateAgentChannelMutate}),
+    useDeleteAiAgentChannelMutation: (options: never) => {
+        mutationOptions.delete = options;
+
+        return {isPending: false, mutate: deleteAgentChannelMutate};
+    },
+    useUpdateAiAgentChannelMutation: (options: never) => {
+        mutationOptions.update = options;
+
+        return {isPending: false, mutate: updateAgentChannelMutate};
+    },
 }));
+
+vi.mock('@/pages/automation/agents/utils/invalidateAgentQueries', () => ({default: invalidateAgentQueriesMock}));
+
+vi.mock('sonner', () => ({toast: {error: toastErrorMock}}));
 
 const wrap = (ui: ReactNode) => {
     const queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
@@ -103,6 +133,9 @@ beforeEach(() => {
     addAgentChannelMutate.mockReset();
     deleteAgentChannelMutate.mockReset();
     updateAgentChannelMutate.mockReset();
+    invalidateAgentQueriesMock.mockReset();
+    toastErrorMock.mockReset();
+    submittedValues.current = {connectionId: null, parameters: {}};
     getWorkspaceConnectionsQuery.mockReset().mockReturnValue({data: []});
     channelDefinitionsQuery.mockReset().mockReturnValue(aiAgentChannelDefinitionsQueryResult());
 });
@@ -222,5 +255,85 @@ describe('AgentChannelsCard', () => {
         expect(addAgentChannelMutate).toHaveBeenCalledWith({
             input: {agentId: 'agent-1', channelType: 'telegram', connectionId: null, parameters: {}},
         });
+    });
+
+    it('adds the chosen channel with the connection and properties set in the dialog', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        submittedValues.current = {connectionId: 'conn-7', parameters: {botName: 'Helper'}};
+
+        wrap(<AgentChannelsCard agentId="agent-1" channels={[chatChannel]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Add channel'}));
+        await user.click(await screen.findByLabelText('Channel'));
+        await user.click(await screen.findByRole('option', {name: 'Telegram'}));
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(addAgentChannelMutate).toHaveBeenCalledWith({
+            input: {
+                agentId: 'agent-1',
+                channelType: 'telegram',
+                connectionId: 'conn-7',
+                parameters: {botName: 'Helper'},
+            },
+        });
+        expect(screen.queryByLabelText('Channel')).not.toBeInTheDocument();
+    });
+
+    it('closes the add dialog without adding when it is cancelled', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<AgentChannelsCard agentId="agent-1" channels={[chatChannel]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Add channel'}));
+        await user.click(screen.getByRole('button', {name: 'Cancel'}));
+
+        expect(screen.queryByLabelText('Channel')).not.toBeInTheDocument();
+        expect(addAgentChannelMutate).not.toHaveBeenCalled();
+    });
+
+    it('updates a channel in place when its connection is swapped for another', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        submittedValues.current = {connectionId: 'conn-2', parameters: {channel: '#support'}};
+
+        wrap(<AgentChannelsCard agentId="agent-1" channels={[chatChannel, slackChannel]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Edit Slack channel'}));
+        await user.click(await screen.findByRole('button', {name: 'Save'}));
+
+        expect(updateAgentChannelMutate).toHaveBeenCalledWith({
+            input: {connectionId: 'conn-2', id: 'slack-1', parameters: {channel: '#support'}},
+        });
+        expect(deleteAgentChannelMutate).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('component-config-target')).not.toBeInTheDocument();
+    });
+
+    it('closes the edit dialog without saving when it is cancelled', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<AgentChannelsCard agentId="agent-1" channels={[chatChannel, slackChannel]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Edit Slack channel'}));
+        await user.click(await screen.findByRole('button', {name: 'Cancel'}));
+
+        expect(screen.queryByTestId('component-config-target')).not.toBeInTheDocument();
+        expect(updateAgentChannelMutate).not.toHaveBeenCalled();
+    });
+
+    it('refreshes the agent after every channel change and reports a failed one', () => {
+        wrap(<AgentChannelsCard agentId="agent-1" channels={[chatChannel]} />);
+
+        mutationOptions.add.onSuccess();
+        mutationOptions.update.onSuccess();
+        mutationOptions.delete.onSuccess();
+
+        expect(invalidateAgentQueriesMock).toHaveBeenCalledTimes(3);
+
+        mutationOptions.add.onError(new Error('Bot token rejected'));
+        mutationOptions.update.onError('boom');
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Bot token rejected');
+        expect(toastErrorMock).toHaveBeenCalledWith('Failed to save the trigger.');
     });
 });

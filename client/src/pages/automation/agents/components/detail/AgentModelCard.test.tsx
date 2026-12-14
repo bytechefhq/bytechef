@@ -1,21 +1,31 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
+import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AgentModelCard from './AgentModelCard';
 
-const {addAgentElementMutate, deleteAgentElementMutate, updateAgentElementMutate} = vi.hoisted(() => ({
+const {
+    addAgentElementMutate,
+    deleteAgentElementMutate,
+    invalidateAgentQueriesMock,
+    mutationOptions,
+    toastErrorMock,
+    updateAgentElementMutate,
+} = vi.hoisted(() => ({
     addAgentElementMutate: vi.fn(),
     deleteAgentElementMutate: vi.fn(),
+    invalidateAgentQueriesMock: vi.fn(),
+    mutationOptions: {} as Record<string, {onError: (error: unknown) => void}>,
+    toastErrorMock: vi.fn(),
     updateAgentElementMutate: vi.fn(),
 }));
 
 vi.mock('@/pages/automation/agents/components/detail/AgentModelSummary', () => ({
-    default: ({onClick}: {onClick: () => void}) => (
-        <button onClick={onClick} type="button">
+    default: ({disabled, onClick}: {disabled?: boolean; onClick: () => void}) => (
+        <button disabled={disabled} onClick={onClick} type="button">
             Configure model
         </button>
     ),
@@ -23,8 +33,10 @@ vi.mock('@/pages/automation/agents/components/detail/AgentModelSummary', () => (
 
 vi.mock('@/pages/automation/agents/components/detail/AgentModelDialog', () => ({
     default: ({
+        onClose,
         onSubmit,
     }: {
+        onClose: () => void;
         onSubmit: (values: {
             connectionId: string | null;
             model: string;
@@ -48,6 +60,31 @@ vi.mock('@/pages/automation/agents/components/detail/AgentModelDialog', () => ({
             >
                 save-anthropic
             </button>
+
+            <button
+                onClick={() =>
+                    onSubmit({
+                        connectionId: 'conn-2',
+                        model: 'gpt-4o-mini',
+                        parameters: {temperature: 0.2},
+                        provider: 'openAi',
+                    })
+                }
+                type="button"
+            >
+                save-openai-with-connection
+            </button>
+
+            <button
+                onClick={() => onSubmit({connectionId: null, model: '', parameters: {}, provider: ''})}
+                type="button"
+            >
+                save-nothing
+            </button>
+
+            <button onClick={onClose} type="button">
+                close
+            </button>
         </div>
     ),
 }));
@@ -57,10 +94,18 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAddAiAgentElementMutation: () => ({isPending: false, mutate: addAgentElementMutate}),
+    useAddAiAgentElementMutation: (options: never) => {
+        mutationOptions.add = options;
+
+        return {isPending: false, mutate: addAgentElementMutate};
+    },
     useDeleteAiAgentElementMutation: () => ({isPending: false, mutate: deleteAgentElementMutate}),
     useUpdateAiAgentElementMutation: () => ({isPending: false, mutate: updateAgentElementMutate}),
 }));
+
+vi.mock('@/pages/automation/agents/utils/invalidateAgentQueries', () => ({default: invalidateAgentQueriesMock}));
+
+vi.mock('sonner', () => ({toast: {error: toastErrorMock}}));
 
 const OPEN_AI_ELEMENT = {
     connectionId: 'conn-1',
@@ -88,6 +133,8 @@ beforeEach(() => {
     addAgentElementMutate.mockReset();
     deleteAgentElementMutate.mockReset();
     updateAgentElementMutate.mockReset();
+    invalidateAgentQueriesMock.mockReset();
+    toastErrorMock.mockReset();
 });
 
 describe('AgentModelCard', () => {
@@ -179,7 +226,10 @@ describe('AgentModelCard', () => {
             options?.onSuccess?.();
         });
         addAgentElementMutate.mockImplementationOnce((_variables, options) => {
-            options?.onError?.(new Error('add failed'));
+            const error = new Error('add failed');
+
+            mutationOptions.add.onError(error);
+            options?.onError?.(error);
         });
 
         wrap(<AgentModelCard agentId="agent-1" elements={[OPEN_AI_ELEMENT]} />);
@@ -195,5 +245,115 @@ describe('AgentModelCard', () => {
         expect(updateAgentElementMutate).not.toHaveBeenCalled();
         expect(deleteAgentElementMutate).toHaveBeenCalledTimes(1);
         expect(addAgentElementMutate).toHaveBeenCalledTimes(2);
+    });
+
+    it('locks the model picker while the new element saves and keeps its id for the next save', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-openai-without-connection'}));
+
+        expect(screen.getByRole('button', {name: 'Configure model'})).toBeDisabled();
+
+        const [, options] = addAgentElementMutate.mock.calls[0];
+
+        act(() => {
+            options.onSuccess({addAiAgentElement: {id: 'model-element-9'}});
+        });
+
+        expect(invalidateAgentQueriesMock).toHaveBeenCalled();
+        expect(screen.getByRole('button', {name: 'Configure model'})).toBeEnabled();
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-openai-with-connection'}));
+
+        expect(updateAgentElementMutate).toHaveBeenCalledWith(
+            {
+                input: {
+                    connectionId: 'conn-2',
+                    id: 'model-element-9',
+                    parameters: {model: 'gpt-4o-mini', parameters: {temperature: 0.2}, provider: 'openAi'},
+                },
+            },
+            expect.objectContaining({onSuccess: expect.any(Function)})
+        );
+    });
+
+    it('updates the existing MODEL element in place when only the model and connection change', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        updateAgentElementMutate.mockImplementation((_variables, options) => {
+            options?.onSuccess?.();
+        });
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[OPEN_AI_ELEMENT]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-openai-with-connection'}));
+
+        expect(deleteAgentElementMutate).not.toHaveBeenCalled();
+        expect(addAgentElementMutate).not.toHaveBeenCalled();
+        expect(updateAgentElementMutate).toHaveBeenCalledWith(
+            {
+                input: {
+                    connectionId: 'conn-2',
+                    id: 'model-element-1',
+                    parameters: {model: 'gpt-4o-mini', parameters: {temperature: 0.2}, provider: 'openAi'},
+                },
+            },
+            expect.objectContaining({onSuccess: expect.any(Function)})
+        );
+        expect(invalidateAgentQueriesMock).toHaveBeenCalled();
+        expect(screen.getByRole('button', {name: 'Configure model'})).toBeEnabled();
+    });
+
+    it('saves nothing when the dialog is submitted without a provider and model', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-nothing'}));
+
+        expect(addAgentElementMutate).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', {name: 'save-nothing'})).not.toBeInTheDocument();
+    });
+
+    it('closes the dialog without saving', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'close'}));
+
+        expect(screen.queryByRole('button', {name: 'close'})).not.toBeInTheDocument();
+        expect(addAgentElementMutate).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed save and unlocks the model picker', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-openai-without-connection'}));
+
+        expect(screen.getByRole('button', {name: 'Configure model'})).toBeDisabled();
+
+        act(() => {
+            mutationOptions.add.onError(new Error('Model not available'));
+        });
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Model not available');
+        expect(screen.getByRole('button', {name: 'Configure model'})).toBeEnabled();
+
+        act(() => {
+            mutationOptions.add.onError('boom');
+        });
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Failed to save the model.');
     });
 });
