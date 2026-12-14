@@ -262,7 +262,7 @@ function App() {
                 <SidebarInset className="flex h-full min-w-0 flex-col">
                     {!standaloneRoute && <MobileTopNavigation />}
 
-                    <div className="flex size-full">
+                    <div className="flex min-h-0 w-full flex-1">
                         <div className="flex h-full min-w-0 flex-1">
                             <RedesignedListRedirect>
                                 <Outlet />
