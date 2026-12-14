@@ -197,6 +197,43 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testRestartJobRecordsWhoRestartedIt() {
+        long jobId = saveJob(Job.Status.FAILED, false, null);
+
+        jobResumeFacade.restartJob(jobId, "jane@example.com");
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isEqualTo("jane@example.com");
+    }
+
+    @Test
+    void testRestartJobWithoutAUserForgetsTheEarlierOne() {
+        long jobId = saveJob(Job.Status.FAILED, false, null);
+
+        putJobMetadata(jobId, Map.of(MetadataConstants.RESTARTED_BY, "jane@example.com"));
+
+        jobResumeFacade.restartJob(jobId, null);
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isNull();
+    }
+
+    @Test
+    void testRestartJobLeavesARunningJobAlone() {
+        long jobId = saveJob(Job.Status.STARTED, false, null);
+
+        assertThatThrownBy(() -> jobResumeFacade.restartJob(jobId, "jane@example.com"))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        Job runningJob = jobService.getJob(jobId);
+
+        assertThat(runningJob.getMetadata(MetadataConstants.RESTARTED_BY)).isNull();
+    }
+
+    @Test
     void testResumeJobReturnsOkForSignedToken() {
         long jobId = saveJob(Job.Status.STOPPED, true, null);
 

@@ -184,6 +184,8 @@ public class RuleEnforcingToolCallbackIntTest {
 
     @Test
     public void testARequireApprovalRuleInTheEditorReturnsTheEditorResultWithoutRunningTheDelegate() {
+        when(actionContext.getJobId()).thenReturn(999_999L);
+        when(actionContext.getTaskExecutionId()).thenReturn(999_999L);
         when(actionContext.isEditorEnvironment()).thenReturn(true);
 
         saveComponentRule(RuleAction.REQUIRE_APPROVAL, "true", null, false);

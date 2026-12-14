@@ -160,6 +160,33 @@ class ApprovalTaskReconciliationMonitorIntTest {
     }
 
     @Test
+    void testRunWithThisApprovalQueuedBehindAnotherOneLeavesTaskUntouched() {
+        long jobId = saveJob(Job.Status.STOPPED);
+
+        JobResumeId queuedJobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
+        JobResumeId activeJobResumeId = JobResumeId.of(TenantContext.DEFAULT_TENANT_ID, jobId);
+
+        Job job = jobService.getJob(jobId);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, activeJobResumeId.toString(),
+                MetadataConstants.QUEUED_SUSPENDS,
+                List.of(
+                    Map.of(
+                        MetadataConstants.JOB_RESUME_ID, queuedJobResumeId.toString(),
+                        MetadataConstants.TASK_EXECUTION_RESUME_ID, 5L))));
+
+        jobRepository.save(job);
+
+        long approvalTaskId = createApprovalTask(queuedJobResumeId.toString());
+
+        approvalTaskReconciliationMonitor.reconcileApprovalTasks();
+
+        assertThat(getStatus(approvalTaskId)).isEqualTo(ApprovalTask.Status.OPEN);
+    }
+
+    @Test
     void testStoppedRunSuspendedElsewhereMarksTaskCompleted() {
         long jobId = saveJob(Job.Status.STOPPED);
 

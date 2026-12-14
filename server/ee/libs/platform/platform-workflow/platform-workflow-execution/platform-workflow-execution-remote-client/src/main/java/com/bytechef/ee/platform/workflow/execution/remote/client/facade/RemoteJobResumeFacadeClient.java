@@ -13,6 +13,7 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import java.util.function.LongConsumer;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -51,6 +52,11 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public boolean isApprovalResumeId(String id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void restartJob(long jobId, @Nullable String restartedBy) {
         throw new UnsupportedOperationException();
     }
 

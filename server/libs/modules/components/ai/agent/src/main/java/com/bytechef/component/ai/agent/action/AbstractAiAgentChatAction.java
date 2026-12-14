@@ -128,13 +128,13 @@ public abstract class AbstractAiAgentChatAction {
 
     private static final String ANONYMOUS_RULE_APPROVAL_REASON =
         "Not approved: a component rule requires this approval, and it was resolved without an identified reviewer " +
-            "(from the chat card, the approval form, an approval link or Mattermost). A rule approval must be " +
-            "decided by an administrator in ByteChef under Approval Tasks, or through an approval channel that " +
-            "identifies the reviewer: Slack, Telegram, Discord or WhatsApp.";
+            "(from the chat card, the approval form, an approval link, an MCP client or Mattermost). That request is " +
+            "closed. Calling the tool again raises a new one, which an administrator can decide in ByteChef under " +
+            "Approval Tasks, or a reviewer with the buttons of a Slack, Telegram, Discord or WhatsApp message.";
     private static final String APPROVED = "approved";
     private static final String SELF_RULE_APPROVAL_REASON =
         "Not approved: a component rule requires this approval, and the person who started the run cannot approve " +
-            "it. Another administrator must approve it.";
+            "it. That request is closed. Calling the tool again raises a new one, which someone else must approve.";
     private static final String TOOL_SIMULATION_UNAVAILABLE = "[tool simulation unavailable]";
 
     static final String NO_HUMAN_RESPONSE_TOOL_RESULT = "{\"status\":\"NO_RESPONSE\",\"message\":\"No response was " +

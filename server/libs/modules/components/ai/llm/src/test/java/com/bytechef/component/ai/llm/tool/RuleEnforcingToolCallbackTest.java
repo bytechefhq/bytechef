@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.llm.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -319,6 +320,42 @@ class RuleEnforcingToolCallbackTest {
             eq(actionContext));
         verify(clusterElementDefinitionService, never()).executeApprovalChannel(
             eq("chat"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+    }
+
+    @Test
+    void testRequireApprovalFailsWhenItCannotBeListedUnderApprovalTasks() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                    .thenThrow(new IllegalStateException("database is down"));
+
+        RuleEnforcingToolCallback toolCallback = createToolCallback();
+
+        assertThatExceptionOfType(ToolSuspensionException.class)
+            .isThrownBy(() -> toolCallback.call("{}", null))
+            .withMessageContaining("database is down");
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testAFailedRuleChannelStillRaisesTheApproval() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                    .thenThrow(new IllegalStateException("channel_not_found"));
+
+        createToolCallback().call("{}", null);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), eq(1), eq("approvalTask"), anyMap(), anyString(), isNull(), eq(actionContext));
+        verify(actionContext, atLeastOnce()).suspend(any());
     }
 
     @Test

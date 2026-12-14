@@ -14,13 +14,15 @@ import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChann
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -86,21 +88,43 @@ public class ComponentRuleApprovalRouteResolver {
 
         Job job = jobService.getJob(jobId);
 
-        while (job.getParentTaskExecutionId() != null) {
-            job = jobService.getTaskExecutionJob(job.getParentTaskExecutionId());
+        while (true) {
+            Object restartedBy = job.getMetadata(MetadataConstants.RESTARTED_BY);
+
+            if (restartedBy != null) {
+                return toUserLogin(restartedBy.toString());
+            }
+
+            Optional<Job> callerJobOptional = fetchCallerJob(job);
+
+            if (callerJobOptional.isEmpty()) {
+                return toUserLogin(job.getCreatedBy());
+            }
+
+            job = callerJobOptional.get();
+        }
+    }
+
+    private Optional<Job> fetchCallerJob(Job job) {
+        Long parentTaskExecutionId = job.getParentTaskExecutionId();
+
+        if (parentTaskExecutionId != null) {
+            return Optional.of(jobService.getTaskExecutionJob(parentTaskExecutionId));
         }
 
-        String createdBy = job.getCreatedBy();
+        Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
 
-        return createdBy == null || NON_USER_LOGINS.contains(createdBy) ? null : createdBy;
+        return agentSubflowLinkOptional.map(agentSubflowLink -> jobService.getJob(agentSubflowLink.agentJobId()));
+    }
+
+    private static @Nullable String toUserLogin(@Nullable String login) {
+        return login == null || NON_USER_LOGINS.contains(login) ? null : login;
     }
 
     private ApprovalChannel toApprovalChannel(ComponentRuleApprovalChannel componentRuleApprovalChannel) {
-        Map<String, ?> parameters = componentRuleApprovalChannel.parameters();
-
         return new ApprovalChannel(
             componentRuleApprovalChannel.componentName(), componentRuleApprovalChannel.componentVersion(),
-            componentRuleApprovalChannel.clusterElementName(), parameters == null ? Map.of() : parameters,
+            componentRuleApprovalChannel.clusterElementName(), componentRuleApprovalChannel.parameters(),
             getComponentConnection(componentRuleApprovalChannel.connectionId()));
     }
 

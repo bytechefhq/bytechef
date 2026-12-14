@@ -30,7 +30,6 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,8 +60,9 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
     private static final String REVIEWER_NOTE =
         "\n\nAn administrator rule requires this approval, so the reviewer must be identified and must not be the " +
-            "person who started the run. Decide it in ByteChef under Approval Tasks, or with the buttons in Slack, " +
-            "Telegram, Discord or WhatsApp. An approval submitted through the form or a link is rejected.";
+            "person who started the run. Decide it in ByteChef under Approval Tasks, or with the Approve and Discard " +
+            "buttons of a Slack, Telegram, Discord or WhatsApp message. If a button opens a form instead, do not " +
+            "approve there: an approval submitted through a form or a link is rejected and closes the request.";
 
     private static final Logger log = LoggerFactory.getLogger(RuleEnforcingToolCallback.class);
 
@@ -139,14 +139,10 @@ public class RuleEnforcingToolCallback implements ToolCallback {
             String formDescription = requireApproval.description() + "\n\nThe AI agent wants to call the tool '" +
                 toolCall.toolCallName() + "' with these arguments:\n\n" + toolInput + REVIEWER_NOTE;
 
-            List<ApprovalChannel> approvalChannels = new ArrayList<>(requireApproval.approvalChannels());
-
-            approvalChannels.add(INBOX_APPROVAL_CHANNEL);
-
             return ToolApprovalRequestUtils.raise(
                 new ToolApprovalRequestUtils.Request(
                     toolCall.toolCallName(), toolInput, requireApproval.title(), formDescription,
-                    requireApproval.expiresAt(), approvalChannels,
+                    requireApproval.expiresAt(), INBOX_APPROVAL_CHANNEL, requireApproval.approvalChannels(),
                     toContinueParameters(requireApproval, toolCall), clusterElementDefinitionService,
                     actionContext));
         }

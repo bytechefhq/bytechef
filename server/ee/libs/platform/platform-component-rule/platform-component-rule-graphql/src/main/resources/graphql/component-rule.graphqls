@@ -22,7 +22,11 @@ type ComponentRule {
     description: String
     enabled: Boolean!
     strict: Boolean!
-    "Where a REQUIRE_APPROVAL rule announces its requests, besides the Approval Tasks page, which always lists them."
+    """
+    Where a REQUIRE_APPROVAL rule announces its requests, besides the Approval Tasks page, which always lists them.
+    Anyone who can press the in-place buttons of a Slack, Telegram, Discord or WhatsApp channel can approve, admin
+    or not.
+    """
     approvalChannels: [ComponentRuleApprovalChannel!]!
     "The workspace this rule governs. Null means the rule applies to every workspace in the tenant."
     workspaceId: ID

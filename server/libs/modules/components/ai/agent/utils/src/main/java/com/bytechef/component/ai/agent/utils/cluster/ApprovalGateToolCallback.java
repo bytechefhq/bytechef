@@ -108,7 +108,7 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
         return ToolApprovalRequestUtils.raise(
             new ToolApprovalRequestUtils.Request(
-                toolName, toolInput, formTitle, formDescription, expiresAt, getApprovalChannels(), Map.of(),
+                toolName, toolInput, formTitle, formDescription, expiresAt, null, getApprovalChannels(), Map.of(),
                 clusterElementDefinitionService, actionContext));
     }
 

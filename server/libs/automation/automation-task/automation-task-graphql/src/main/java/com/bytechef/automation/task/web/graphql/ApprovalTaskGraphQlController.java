@@ -20,7 +20,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTask.Priority;
 import com.bytechef.automation.task.domain.ApprovalTask.Status;
-import com.bytechef.automation.task.domain.ApprovalTaskRuleApproval;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
@@ -95,12 +95,11 @@ public class ApprovalTaskGraphQlController {
         return approvalTaskFacade.getApprovalTasks(ids);
     }
 
-    @SchemaMapping(typeName = "ApprovalTask", field = "ruleApproval")
-    public @Nullable ApprovalTaskRuleApproval ruleApproval(ApprovalTask approvalTask) {
+    @SchemaMapping(typeName = "ApprovalTask", field = "decisionRoute")
+    public ApprovalTaskDecisionRoute decisionRoute(ApprovalTask approvalTask) {
         long id = Objects.requireNonNull(approvalTask.getId(), "'id' must not be null");
 
-        return approvalTaskFacade.fetchApprovalTaskRuleApproval(id)
-            .orElse(null);
+        return approvalTaskFacade.getApprovalTaskDecisionRoute(id);
     }
 
     @QueryMapping
