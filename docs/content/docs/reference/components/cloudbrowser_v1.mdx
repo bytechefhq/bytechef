@@ -1,0 +1,148 @@
+---
+title: "Cloudbrowser"
+description: "Read workspace usage and browser inventory from Cloudbrowser."
+---
+
+
+Categories: Developer Tools
+
+
+Type: cloudbrowser/v1
+
+<hr />
+
+
+
+
+## Connections
+
+Version: 1
+
+
+### Cloudbrowser REST Token
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| token | REST API Token | STRING | A Cloudbrowser workspace token with the rest:read scope. | true |
+
+
+
+## Connection Setup
+
+1. Create a workspace REST token with the `rest:read` scope in Cloudbrowser. See the [Cloudbrowser API token guide](https://cloudbrowser.tv/docs/api-tokens).
+2. Select **Cloudbrowser REST Token** when you add a connection in ByteChef and paste the token into **REST API Token**.
+
+Use **Get Usage** to decide whether to queue a workflow based on the workspace's available slots or budget. **List Browsers** returns one page. Pass its **Next Cursor** into another **List Browsers** step to read the next page.
+
+
+
+<hr />
+
+
+## Actions
+
+
+### Get Usage
+Name: getUsage
+
+`Get the plan allowance and current browser concurrency for the connected workspace.`
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Get Usage",
+  "name" : "getUsage",
+  "type" : "cloudbrowser/v1/getUsage"
+}
+```
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| plan | STRING |  |
+| remainingSeconds | INTEGER | Remaining seconds in the standard plan allowance. |
+| runningBrowsers | INTEGER | All occupied browser slots, including pending reservations. |
+| concurrencyLimit | INTEGER | Maximum occupied browser slots for the workspace. |
+| periodEndsAt | STRING | End of the current usage period as an ISO 8601 timestamp. |
+
+
+
+
+#### Output Example
+```json
+{
+  "plan" : "",
+  "remainingSeconds" : 1,
+  "runningBrowsers" : 1,
+  "concurrencyLimit" : 1,
+  "periodEndsAt" : ""
+}
+```
+
+
+
+
+### List Browsers
+Name: listBrowsers
+
+`List one page of browsers belonging to the connected workspace.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| limit | Page Size | INTEGER | Maximum number of browsers to return in this page. | false |
+| cursor | Cursor | STRING | The next cursor from a previous page. Leave empty for the first page. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "List Browsers",
+  "name" : "listBrowsers",
+  "parameters" : {
+    "limit" : 1,
+    "cursor" : ""
+  },
+  "type" : "cloudbrowser/v1/listBrowsers"
+}
+```
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| items | ARRAY <details> <summary> Items </summary> [&#123;STRING\(id), STRING\(name), STRING\(status), STRING\(browserType)&#125;] </details> |  |
+| nextCursor | STRING | Cursor for the next page. Null at the end of the list. |
+
+
+
+
+#### Output Example
+```json
+{
+  "items" : [ {
+    "id" : "",
+    "name" : "",
+    "status" : "",
+    "browserType" : ""
+  } ],
+  "nextCursor" : ""
+}
+```
