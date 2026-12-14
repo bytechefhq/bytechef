@@ -116,6 +116,39 @@ describe('RegisteredClients2', () => {
         expect(screen.getByText('1 user')).toBeInTheDocument();
     });
 
+    it('renders the column header from the table columns', () => {
+        renderPage();
+
+        expect(screen.getByText('Client ID')).toBeInTheDocument();
+        expect(screen.getByText('Scopes')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: /^Name: sort/})).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', {name: /^Issued: sort/})).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('button', {name: /^Users: sort/})).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('renders every column cell of a row from the table columns', () => {
+        renderPage();
+
+        const row = within(screen.getByRole('list', {name: 'OAuth2 clients'})).getAllByRole('listitem')[0];
+
+        expect(within(row).getByRole('button', {name: 'Show grants for Acme Client'})).toBeInTheDocument();
+        expect(within(row).getByText('Acme Client')).toBeInTheDocument();
+        expect(within(row).getByTitle('acme-client')).toHaveTextContent('acme-client');
+        expect(within(row).getByTitle('mcp:automation')).toHaveTextContent('mcp:automation');
+        expect(within(row).getByText('Oct 19, 2026')).toBeInTheDocument();
+        expect(within(row).getByText('2 users')).toBeInTheDocument();
+        expect(within(row).getByRole('button', {name: 'More actions for Acme Client'})).toBeInTheDocument();
+    });
+
+    it('sorts by issued date from the column header', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: /^Issued: sort/}));
+
+        expect(getRowIds()).toEqual(['client-2', 'client-1']);
+        expect(screen.getByRole('button', {name: /^Issued: sort/})).toHaveAttribute('aria-pressed', 'true');
+    });
+
     it('sorts by user count from the column header', async () => {
         renderPage();
 
@@ -195,5 +228,8 @@ describe('RegisteredClients2', () => {
 
         expect(screen.getByTestId('list-header-skeleton')).toBeInTheDocument();
         expect(screen.getByLabelText('Loading OAuth2 clients')).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByText('Client ID')).toBeInTheDocument();
+        expect(screen.getByText('Users')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /^Users: sort/})).not.toBeInTheDocument();
     });
 });

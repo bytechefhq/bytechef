@@ -10,6 +10,8 @@ export type RegisteredClientType = NonNullable<NonNullable<RegisteredClientsQuer
 
 export type RegisteredClientSortKeyType = 'grants' | 'issued' | 'name';
 
+export type RegisteredClientColumnIdType = 'clientId' | 'expand' | 'grants' | 'issued' | 'menu' | 'name' | 'scopes';
+
 export interface RegisteredClientListItemI {
     clientId: string;
     grantCount: number;
@@ -81,7 +83,7 @@ export const REGISTERED_CLIENT_ROW_GRID_CLASS_NAME = [
     '@4xl/list2:grid-cols-[1.5rem_minmax(0,1fr)_12rem_10rem_7rem_6rem_2.25rem] @4xl/list2:[grid-template-areas:"expand_name_clientId_scopes_issued_grants_menu"]',
 ].join(' ');
 
-export const REGISTERED_CLIENT_ROW_AREA_CLASS_NAMES = {
+export const REGISTERED_CLIENT_ROW_AREA_CLASS_NAMES: Record<RegisteredClientColumnIdType, string> = {
     clientId: '[grid-area:clientId] min-w-0',
     expand: '[grid-area:expand]',
     grants: '[grid-area:grants] flex items-center justify-self-end @4xl/list2:justify-self-start',
