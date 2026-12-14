@@ -156,6 +156,21 @@ class CreateApiCollectionToolCallbackIntTest extends AbstractApiCollectionToolIn
     }
 
     @Test
+    void testRejectsAMissingContextPath() throws Exception {
+        Project project = createPublishedProject(WORKSPACE_ID);
+
+        String input =
+            "{\"projectId\":\"" + project.getId() +
+                "\",\"projectVersion\":1,\"environment\":\"PRODUCTION\",\"name\":\"Billing API\"}";
+
+        JsonNode node = jsonMapper.readTree(toolCallback.call(input, workspaceToolContext(WORKSPACE_ID)));
+
+        assertThat(node.get("error")
+            .asText()).contains("contextPath");
+        assertThat(apiCollectionRepository.count()).isZero();
+    }
+
+    @Test
     void testCreatesACollectionForAProjectOfTheChatWorkspace() throws Exception {
         Project project = createPublishedProject(WORKSPACE_ID);
 
