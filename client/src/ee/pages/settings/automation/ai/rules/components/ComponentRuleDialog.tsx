@@ -14,11 +14,13 @@ import {Label} from '@/components/ui/label';
 import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Textarea} from '@/components/ui/textarea';
+import ComponentRuleApprovalChannelsField from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleApprovalChannelsField';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import RiskLevelBadge from '@/ee/pages/settings/automation/ai/rules/components/RiskLevelBadge';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
     ComponentRuleActionType,
+    type ComponentRuleApprovalChannelInput,
     ComponentRulePhase,
     type RiskLevel,
     useSaveComponentRuleMutation,
@@ -68,6 +70,7 @@ interface ComponentRuleDialogProps {
 
 const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleDialogProps) => {
     const [applyToAllWorkspaces, setApplyToAllWorkspaces] = useState<boolean>(false);
+    const [approvalChannels, setApprovalChannels] = useState<ComponentRuleApprovalChannelInput[]>([]);
     const [componentName, setComponentName] = useState<string>('');
     const [condition, setCondition] = useState<string>('');
     const [description, setDescription] = useState<string>('');
@@ -155,6 +158,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
 
         saveComponentRuleMutation.mutate(
             {
+                approvalChannels: ruleAction === ComponentRuleActionType.RequireApproval ? approvalChannels : [],
                 componentName,
                 condition: normalizedCondition,
                 description: description || null,
@@ -182,6 +186,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
         }
 
         setApplyToAllWorkspaces(componentRule ? componentRule.workspaceId == null : false);
+        setApprovalChannels(componentRule?.approvalChannels ?? []);
         setComponentName(componentRule?.componentName ?? '');
         setCondition(componentRule?.condition ?? '');
         setDescription(componentRule?.description ?? '');
@@ -337,6 +342,14 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                                     An After rule can only tag — the tool has already run, so a block or an approval
                                     request would not undo its side effects.
                                 </p>
+                            )}
+
+                            {ruleAction === ComponentRuleActionType.RequireApproval && (
+                                <ComponentRuleApprovalChannelsField
+                                    approvalChannels={approvalChannels}
+                                    onChange={setApprovalChannels}
+                                    workspaceId={currentWorkspaceId}
+                                />
                             )}
 
                             <div className="flex items-center gap-2">

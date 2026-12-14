@@ -8,6 +8,7 @@ mutation SaveComponentRule(
     $description: String
     $enabled: Boolean!
     $strict: Boolean!
+    $approvalChannels: [ComponentRuleApprovalChannelInput!]
     $workspaceId: ID
 ) {
     saveComponentRule(
@@ -20,6 +21,7 @@ mutation SaveComponentRule(
         description: $description
         enabled: $enabled
         strict: $strict
+        approvalChannels: $approvalChannels
         workspaceId: $workspaceId
     ) {
         id
@@ -34,6 +36,13 @@ mutation SaveComponentRule(
         description
         enabled
         strict
+        approvalChannels {
+            clusterElementName
+            componentName
+            componentVersion
+            connectionId
+            parameters
+        }
         workspaceId
     }
 }
