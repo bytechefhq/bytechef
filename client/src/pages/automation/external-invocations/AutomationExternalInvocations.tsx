@@ -1,4 +1,7 @@
-import {ExternalInvocations} from '@/pages/automation/external-invocations/ExternalInvocations';
+import {
+    ExternalInvocations,
+    type ExternalInvocationsProps,
+} from '@/pages/automation/external-invocations/ExternalInvocations';
 import AutomationExternalInvocationsEmptyState from '@/pages/automation/external-invocations/components/AutomationExternalInvocationsEmptyState';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import WorkflowExecutionSheet from '@/pages/automation/workflow-executions/components/workflow-execution-sheet/WorkflowExecutionSheet';
@@ -7,9 +10,15 @@ import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useLoadWorkspaceScopes} from '@/shared/hooks/useLoadWorkspaceScopes';
 import {PlatformType, useA2aServersQuery, useWorkspaceMcpServersQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useCallback, useMemo} from 'react';
+import {type ComponentType, useCallback, useMemo} from 'react';
 
-export const AutomationExternalInvocations = () => {
+interface AutomationExternalInvocationsProps {
+    component?: ComponentType<ExternalInvocationsProps>;
+}
+
+export const AutomationExternalInvocations = ({
+    component: ExternalInvocationsComponent = ExternalInvocations,
+}: AutomationExternalInvocationsProps) => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const setWorkflowExecutionId = useWorkflowExecutionSheetStore((state) => state.setWorkflowExecutionId);
@@ -70,7 +79,7 @@ export const AutomationExternalInvocations = () => {
     );
 
     return (
-        <ExternalInvocations
+        <ExternalInvocationsComponent
             a2aServerOptions={a2aServerOptions}
             firstRunEmptyState={<AutomationExternalInvocationsEmptyState hasMcpServer={hasMcpServer} />}
             key={`${currentWorkspaceId}-${currentEnvironmentId}`}

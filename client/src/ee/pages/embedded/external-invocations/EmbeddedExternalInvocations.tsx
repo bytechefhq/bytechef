@@ -1,12 +1,21 @@
 import EmbeddedExternalInvocationsEmptyState from '@/ee/pages/embedded/external-invocations/components/EmbeddedExternalInvocationsEmptyState';
 import WorkflowExecutionSheet from '@/ee/pages/embedded/workflow-executions/components/workflow-execution-sheet/WorkflowExecutionSheet';
 import useWorkflowExecutionSheetStore from '@/ee/pages/embedded/workflow-executions/stores/useWorkflowExecutionSheetStore';
-import {ExternalInvocations} from '@/pages/automation/external-invocations/ExternalInvocations';
+import {
+    ExternalInvocations,
+    type ExternalInvocationsProps,
+} from '@/pages/automation/external-invocations/ExternalInvocations';
 import {PlatformType, useEmbeddedMcpServersQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useCallback, useMemo} from 'react';
+import {type ComponentType, useCallback, useMemo} from 'react';
 
-export const EmbeddedExternalInvocations = () => {
+interface EmbeddedExternalInvocationsProps {
+    component?: ComponentType<ExternalInvocationsProps>;
+}
+
+export const EmbeddedExternalInvocations = ({
+    component: ExternalInvocationsComponent = ExternalInvocations,
+}: EmbeddedExternalInvocationsProps) => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const setWorkflowExecutionId = useWorkflowExecutionSheetStore((state) => state.setWorkflowExecutionId);
     const setWorkflowExecutionSheetOpen = useWorkflowExecutionSheetStore(
@@ -40,7 +49,7 @@ export const EmbeddedExternalInvocations = () => {
     );
 
     return (
-        <ExternalInvocations
+        <ExternalInvocationsComponent
             environmentId={currentEnvironmentId}
             firstRunEmptyState={<EmbeddedExternalInvocationsEmptyState hasMcpServer={hasMcpServer} />}
             key={currentEnvironmentId}

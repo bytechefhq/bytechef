@@ -24,7 +24,7 @@ const getSourceSearchParameter = (source: string | null): GetWorkflowExecutionsP
     Object.values(GetWorkflowExecutionsPageSourceEnum).find((sourceValue) => sourceValue === source) ||
     DEFAULT_WORKFLOW_EXECUTIONS_SOURCE;
 
-export const useWorkflowExecutions = () => {
+export const useWorkflowExecutions = (basePath = '/automation/workflow-executions') => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const [searchParams] = useSearchParams();
@@ -141,7 +141,7 @@ export const useWorkflowExecutions = () => {
         navigateOptions?: NavigateOptions
     ) {
         void navigate(
-            `/automation/workflow-executions?source=${source}&status=${status ? status : ''}&startDate=${startDate ? startDate.getTime() : ''}&endDate=${endDate ? endDate.getTime() : ''}&projectId=${projectId ? projectId : ''}&projectDeploymentId=${projectDeploymentId ? projectDeploymentId : ''}&workflowId=${workflowId ? workflowId : ''}&pageNumber=${pageNumber ? pageNumber : ''}`,
+            `${basePath}?source=${source}&status=${status ? status : ''}&startDate=${startDate ? startDate.getTime() : ''}&endDate=${endDate ? endDate.getTime() : ''}&projectId=${projectId ? projectId : ''}&projectDeploymentId=${projectDeploymentId ? projectDeploymentId : ''}&workflowId=${workflowId ? workflowId : ''}&pageNumber=${pageNumber ? pageNumber : ''}`,
             navigateOptions
         );
     }

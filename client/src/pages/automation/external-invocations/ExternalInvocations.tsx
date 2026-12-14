@@ -1,19 +1,18 @@
 import Button from '@/components/Button/Button';
-import ComboBox, {ComboBoxItemType} from '@/components/ComboBox/ComboBox';
-import DatePicker from '@/components/DatePicker/DatePicker';
+import {ComboBoxItemType} from '@/components/ComboBox/ComboBox';
 import EmptyList from '@/components/EmptyList';
 import PageLoader from '@/components/PageLoader';
 import TablePagination from '@/components/TablePagination';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Label} from '@/components/ui/label';
 import ExternalInvocationDetailsDialog from '@/pages/automation/external-invocations/components/ExternalInvocationDetailsDialog';
+import ExternalInvocationsFilterFields from '@/pages/automation/external-invocations/components/ExternalInvocationsFilterFields';
 import ExternalInvocationsTable from '@/pages/automation/external-invocations/components/ExternalInvocationsTable';
 import {
     ExternalInvocationsWorkspaceScopeI,
     useExternalInvocations,
 } from '@/pages/automation/external-invocations/hooks/useExternalInvocations';
+import {EXTERNAL_INVOCATION_SOURCE_OPTIONS} from '@/pages/automation/external-invocations/utils/externalInvocationFilterOptions';
 import {type ExternalInvocationLogItemType} from '@/pages/automation/external-invocations/utils/externalInvocationLabels';
-import {sourceHasA2aServer, sourceHasMcpServer} from '@/pages/automation/external-invocations/utils/sourceServers';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import Footer from '@/shared/layout/Footer';
 import Header from '@/shared/layout/Header';
@@ -23,33 +22,7 @@ import {HammerIcon, RefreshCwIcon} from 'lucide-react';
 import {ReactNode, useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
-const ANY_FILTER_OPTION = {label: 'Any', value: ''};
-
-const statusOptions = [
-    ANY_FILTER_OPTION,
-    {label: 'Success', value: 'SUCCESS'},
-    {label: 'Error', value: 'ERROR'},
-    {label: 'Connection required', value: 'CONNECTION_REQUIRED'},
-    {label: 'Timeout', value: 'TIMEOUT'},
-    {label: 'Approval required', value: 'APPROVAL_REQUIRED'},
-    {label: 'Approval denied', value: 'APPROVAL_DENIED'},
-    {label: 'Suspended', value: 'SUSPENDED'},
-];
-
-const sourceOptionsByType: Record<PlatformType, Array<ComboBoxItemType>> = {
-    [PlatformType.Automation]: [
-        {label: 'MCP Servers', value: 'MCP_SERVER'},
-        {label: 'A2A Servers', value: 'A2A_SERVER'},
-    ],
-    [PlatformType.Embedded]: [
-        {label: 'MCP Servers', value: 'MCP_SERVER'},
-        {label: 'API (Action)', value: 'API_ACTION'},
-        {label: 'API (Tool)', value: 'API_TOOL'},
-        {label: 'API (Trigger)', value: 'API_TRIGGER'},
-    ],
-};
-
-interface ExternalInvocationsProps {
+export interface ExternalInvocationsProps {
     a2aServerOptions?: Array<ComboBoxItemType>;
     environmentId?: number;
     /* Shown instead of the filters and the table when nothing has been recorded yet and no filter is set. */
@@ -75,6 +48,8 @@ export const ExternalInvocations = ({
         ExternalInvocationLogItemType | undefined
     >();
 
+    const externalInvocationsState = useExternalInvocations({environmentId, type, workspaceScope});
+
     const {
         externalInvocationLogPage,
         externalInvocationLogs,
@@ -88,15 +63,9 @@ export const ExternalInvocations = ({
         filterSource,
         filterStartDate,
         filterStatus,
-        handleA2aServerChange,
-        handleEndDateChange,
-        handleMcpServerChange,
         handlePaginationClick,
-        handleSourceChange,
-        handleStartDateChange,
-        handleStatusChange,
         refetchExternalInvocations,
-    } = useExternalInvocations({environmentId, type, workspaceScope});
+    } = externalInvocationsState;
 
     const initialLoadComplete = useInitialLoadComplete(externalInvocationLogsIsLoading);
 
@@ -112,9 +81,7 @@ export const ExternalInvocations = ({
         [mcpServerOptions]
     );
 
-    const showSource = sourceOptionsByType[type].length > 1;
-
-    const visibleSourceOptions = useMemo(() => [ANY_FILTER_OPTION, ...sourceOptionsByType[type]], [type]);
+    const showSource = EXTERNAL_INVOCATION_SOURCE_OPTIONS[type].length > 1;
 
     const hasActiveFilters =
         !!filterA2aServerId ||
@@ -178,57 +145,12 @@ export const ExternalInvocations = ({
             }
             leftSidebarBody={
                 <div className="space-y-4 px-2">
-                    {showSource && (
-                        <div className="flex flex-col space-y-2">
-                            <Label>Source</Label>
-
-                            <ComboBox items={visibleSourceOptions} onChange={handleSourceChange} value={filterSource} />
-                        </div>
-                    )}
-
-                    <div className="flex flex-col space-y-2">
-                        <Label>Status</Label>
-
-                        <ComboBox items={statusOptions} onChange={handleStatusChange} value={filterStatus} />
-                    </div>
-
-                    {sourceHasMcpServer(filterSource) && mcpServerOptions && mcpServerOptions.length > 0 && (
-                        <div className="flex flex-col space-y-2">
-                            <Label>MCP Server</Label>
-
-                            <ComboBox
-                                aria-label="MCP Server"
-                                items={[ANY_FILTER_OPTION, ...mcpServerOptions]}
-                                onChange={handleMcpServerChange}
-                                value={filterMcpServerId}
-                            />
-                        </div>
-                    )}
-
-                    {sourceHasA2aServer(filterSource) && a2aServerOptions && a2aServerOptions.length > 0 && (
-                        <div className="flex flex-col space-y-2">
-                            <Label>A2A Server</Label>
-
-                            <ComboBox
-                                aria-label="A2A Server"
-                                items={[ANY_FILTER_OPTION, ...a2aServerOptions]}
-                                onChange={handleA2aServerChange}
-                                value={filterA2aServerId}
-                            />
-                        </div>
-                    )}
-
-                    <div className="flex flex-col space-y-2">
-                        <Label>Start date</Label>
-
-                        <DatePicker onChange={handleStartDateChange} value={filterStartDate} />
-                    </div>
-
-                    <div className="flex flex-col space-y-2">
-                        <Label>End date</Label>
-
-                        <DatePicker onChange={handleEndDateChange} value={filterEndDate} />
-                    </div>
+                    <ExternalInvocationsFilterFields
+                        a2aServerOptions={a2aServerOptions}
+                        externalInvocations={externalInvocationsState}
+                        mcpServerOptions={mcpServerOptions}
+                        type={type}
+                    />
                 </div>
             }
             leftSidebarHeader={<Header position="sidebar" title="External Invocations" />}

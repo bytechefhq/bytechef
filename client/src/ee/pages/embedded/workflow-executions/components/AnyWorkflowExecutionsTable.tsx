@@ -13,7 +13,7 @@ import {SquareIcon, WorkflowIcon} from 'lucide-react';
 
 const columnHelper = createColumnHelper<typeof coreTableFeatures, AnyWorkflowExecutionRowI>();
 
-const SourceCell = ({row}: {row: AnyWorkflowExecutionRowI}) => {
+export const SourceCell = ({row}: {row: AnyWorkflowExecutionRowI}) => {
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery(
         {connectionDefinitions: true},
         !!row.integrationWorkflowExecution
@@ -51,7 +51,7 @@ const SourceCell = ({row}: {row: AnyWorkflowExecutionRowI}) => {
     );
 };
 
-const getVersion = (row: AnyWorkflowExecutionRowI) => {
+export const getVersion = (row: AnyWorkflowExecutionRowI) => {
     if (row.automationExecution) {
         const projectVersion = getProjectVersion(row.automationExecution);
 
