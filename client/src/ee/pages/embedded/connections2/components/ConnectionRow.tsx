@@ -26,7 +26,6 @@ import ConnectionRowFrame, {
     ConnectionCreatedDateCell,
     ConnectionRowComponentIcon,
 } from '@/pages/automation/connections2/components/ConnectionRowFrame';
-import {ConnectionRowTagList} from '@/pages/automation/connections2/components/ConnectionRowTags';
 import ConnectionUsageList from '@/pages/automation/connections2/components/ConnectionUsageList';
 import LazyConnectionDialog, {
     preloadConnectionDialog,
@@ -41,6 +40,7 @@ import {
 import {getConnectionHealth} from '@/pages/automation/connections2/utils/connectionStatus';
 import {type ConnectionWorkflowUsageI, getWorkflowKey} from '@/pages/automation/connections2/utils/connectionWorkflows';
 import {runListViewTransition} from '@/pages/automation/connections2/utils/listViewTransition';
+import RowTagList from '@/shared/components/RowTagList';
 import {
     IntegrationConnectionWorkflowParentType,
     useIntegrationConnectionWorkflowsQuery,
@@ -333,10 +333,10 @@ const ConnectionRow = memo(
                     {hasTags && <span className="sr-only">Tags: </span>}
 
                     {connection.id !== undefined && (
-                        <ConnectionRowTagList
-                            connectionId={connection.id}
-                            connectionName={connection.name}
+                        <RowTagList
                             editable={!connectedUserOwned}
+                            itemId={connection.id}
+                            itemName={connection.name}
                             remainingTags={remainingTags}
                             tags={connection.tags ?? []}
                             updateTagsMutation={updateConnectionTagsMutation}
