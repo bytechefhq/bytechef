@@ -100,14 +100,15 @@ You answer inline in the chat, and Copilot continues with your choice.
 
 ## Generating a workflow or skill from a prompt
 
-Two menu items open a Copilot conversation pre-scoped to a specific build task, instead of the general-purpose panel you get from a surface's sparkle button.
+These menu items open a Copilot conversation pre-scoped to a specific build task, instead of the general-purpose panel you get from a surface's sparkle button.
 
 | What | How to open | What it does |
 |---|---|---|
 | **Workflow** | In a project's workflow list (from the project list or project details), **Create Workflow → Generate with AI** | Opens the Copilot panel in **Build mode**, pre-scoped to generating a new workflow - trigger, actions, and data flow - in that project from your description |
 | **Skill** | On the Skills page, **Create Skill → Create With AI** | Opens a composer on the Skills page where you talk the skill through with the Copilot in **Build mode**. When the Copilot creates the skill - its name, description, `SKILL.md`, and any bundled files - its details page opens in the composer's place; the Copilot side panel is not opened |
+| **Agent rule** | On an Agent Rules page, **New Rule → Create With AI** | Opens a full-page **Build mode** conversation about a rule for every workspace or for the current workspace, depending on the page. Copilot is instructed to show you the complete rule, say where it applies and wait for your confirmation before it saves. Once the rule is created, the rules list opens. You can also ask it to change an existing rule of that page (admins, Enterprise Edition) |
 
-Both open a regular Build-mode conversation. A workflow keeps its conversation, so you can go on refining it there; a skill opens on its details page, where the Copilot button starts a new conversation about it. Configure connections and other details afterward, as with any other workflow or skill.
+All of them open a regular Build-mode conversation. A workflow keeps its conversation, so you can go on refining it there; a skill opens on its details page, where the Copilot button starts a new conversation about it. Configure connections and other details afterward, as with any other workflow or skill.
 
 A description that names the trigger, the systems, the fields and the conditions gives the best first draft. For example:
 
