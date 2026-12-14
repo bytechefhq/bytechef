@@ -380,6 +380,8 @@ An [Embedded MCP server](/platform/embedded/configure/mcp-servers) exposes tools
 | Files | `getAssetFileContent` |
 | Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
 
+In a client that supports MCP Apps, the result of `getApiCollection` opens in a viewer that lists the endpoints of the collection with their HTTP method, path, linked workflow and enabled state. Other clients show it as text.
+
 ### Delegate tools
 
 Some capabilities are exposed as a single delegate tool that takes a natural-language instruction and calls the underlying operations itself, rather than as a flat list of tools like the ones above. Each accepts a `workspaceId` (find it with `listWorkspaces`).
