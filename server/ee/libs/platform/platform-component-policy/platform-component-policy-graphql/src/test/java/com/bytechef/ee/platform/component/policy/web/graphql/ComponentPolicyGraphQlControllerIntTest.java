@@ -23,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.ContextConfiguration;
 
@@ -56,41 +58,75 @@ class ComponentPolicyGraphQlControllerIntTest {
 
     @Test
     void testComponentPoliciesResolvesEveryDeclaredField() {
-        when(componentPolicyFacade.getComponentPolicies()).thenReturn(List.of(
-            new ComponentPolicyDTO("slack", "Slack", "Team chat", "slack.svg", 2, false)));
+        List<ComponentPolicyDTO> componentPolicies = List.of(
+            new ComponentPolicyDTO("slack", "Slack", "Team chat", "slack.svg", 2, false));
+
+        when(componentPolicyFacade.getComponentPolicies("sla", 1, 10))
+            .thenReturn(new PageImpl<>(componentPolicies, PageRequest.of(1, 10), 11));
 
         graphQlTester
             .document("""
                 query {
-                    componentPolicies {
-                        name
-                        title
-                        description
-                        icon
-                        version
-                        enabled
+                    componentPolicies(search: "sla", pageNumber: 1, pageSize: 10) {
+                        content {
+                            name
+                            title
+                            description
+                            icon
+                            version
+                            enabled
+                        }
+                        number
+                        size
+                        totalElements
+                        totalPages
                     }
                 }
                 """)
             .execute()
-            .path("componentPolicies[0].name")
+            .path("componentPolicies.content[0].name")
             .entity(String.class)
             .isEqualTo("slack")
-            .path("componentPolicies[0].title")
+            .path("componentPolicies.content[0].title")
             .entity(String.class)
             .isEqualTo("Slack")
-            .path("componentPolicies[0].description")
+            .path("componentPolicies.content[0].description")
             .entity(String.class)
             .isEqualTo("Team chat")
-            .path("componentPolicies[0].icon")
+            .path("componentPolicies.content[0].icon")
             .entity(String.class)
             .isEqualTo("slack.svg")
-            .path("componentPolicies[0].version")
+            .path("componentPolicies.content[0].version")
             .entity(Integer.class)
             .isEqualTo(2)
-            .path("componentPolicies[0].enabled")
+            .path("componentPolicies.content[0].enabled")
             .entity(Boolean.class)
-            .isEqualTo(false);
+            .isEqualTo(false)
+            .path("componentPolicies.number")
+            .entity(Integer.class)
+            .isEqualTo(1)
+            .path("componentPolicies.size")
+            .entity(Integer.class)
+            .isEqualTo(10)
+            .path("componentPolicies.totalElements")
+            .entity(Integer.class)
+            .isEqualTo(11)
+            .path("componentPolicies.totalPages")
+            .entity(Integer.class)
+            .isEqualTo(2);
+    }
+
+    @Test
+    void testComponentPoliciesDefaultsToTheFirstPage() {
+        when(componentPolicyFacade.getComponentPolicies(null, 0, 50))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 50), 0));
+
+        graphQlTester
+            .document("query { componentPolicies { totalElements } }")
+            .execute()
+            .path("componentPolicies.totalElements")
+            .entity(Integer.class)
+            .isEqualTo(0);
     }
 
     @Test

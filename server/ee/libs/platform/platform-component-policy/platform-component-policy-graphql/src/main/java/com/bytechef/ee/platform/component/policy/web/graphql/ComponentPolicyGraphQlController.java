@@ -14,6 +14,8 @@ import com.bytechef.ee.platform.component.policy.facade.ComponentPolicyFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -41,8 +43,10 @@ public class ComponentPolicyGraphQlController {
     }
 
     @QueryMapping
-    public List<ComponentPolicyDTO> componentPolicies() {
-        return componentPolicyFacade.getComponentPolicies();
+    public Page<ComponentPolicyDTO> componentPolicies(
+        @Argument @Nullable String search, @Argument int pageNumber, @Argument int pageSize) {
+
+        return componentPolicyFacade.getComponentPolicies(search, pageNumber, pageSize);
     }
 
     @MutationMapping
