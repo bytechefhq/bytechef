@@ -8,9 +8,13 @@
 package com.bytechef.ee.platform.component.policy.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.bytechef.ee.platform.component.policy.config.ComponentPolicyIntTestConfiguration;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy.OperationType;
 import com.bytechef.ee.platform.component.policy.domain.ComponentPolicy;
+import com.bytechef.ee.platform.component.policy.repository.ComponentOperationPolicyRepository;
 import com.bytechef.ee.platform.component.policy.repository.ComponentPolicyRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -29,6 +33,9 @@ import org.springframework.context.annotation.Import;
 class ComponentPolicyServiceIntTest {
 
     @Autowired
+    private ComponentOperationPolicyRepository componentOperationPolicyRepository;
+
+    @Autowired
     private ComponentPolicyRepository componentPolicyRepository;
 
     @Autowired
@@ -36,6 +43,7 @@ class ComponentPolicyServiceIntTest {
 
     @AfterEach
     void afterEach() {
+        componentOperationPolicyRepository.deleteAll();
         componentPolicyRepository.deleteAll();
     }
 
@@ -64,5 +72,42 @@ class ComponentPolicyServiceIntTest {
         componentPolicyService.updateComponentPolicy("github", false);
 
         assertThat(componentPolicyService.getDisabledComponentNames()).containsExactlyInAnyOrder("slack", "github");
+    }
+
+    @Test
+    void testUpdateComponentOperationPolicyDisableAddsDenyListRow() {
+        componentPolicyService.updateComponentOperationPolicy("slack", OperationType.ACTION, "sendMessage", false);
+
+        assertThat(componentPolicyService.getComponentOperationPolicies("slack"))
+            .extracting(ComponentOperationPolicy::getOperationType, ComponentOperationPolicy::getOperationName)
+            .containsExactly(tuple(OperationType.ACTION, "sendMessage"));
+        assertThat(componentPolicyService.getDisabledOperationKeys()).containsExactly("slack#ACTION#sendMessage");
+    }
+
+    @Test
+    void testUpdateComponentOperationPolicyDisableIsIdempotent() {
+        componentPolicyService.updateComponentOperationPolicy("slack", OperationType.ACTION, "sendMessage", false);
+        componentPolicyService.updateComponentOperationPolicy("slack", OperationType.ACTION, "sendMessage", false);
+
+        assertThat(componentOperationPolicyRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void testUpdateComponentOperationPolicyEnableRemovesDenyListRow() {
+        componentPolicyService.updateComponentOperationPolicy("slack", OperationType.TRIGGER, "newMessage", false);
+        componentPolicyService.updateComponentOperationPolicy("slack", OperationType.TRIGGER, "newMessage", true);
+
+        assertThat(componentPolicyService.getComponentOperationPolicies("slack")).isEmpty();
+        assertThat(componentPolicyService.getDisabledOperationKeys()).isEmpty();
+    }
+
+    @Test
+    void testGetComponentOperationPoliciesFiltersByComponent() {
+        componentPolicyService.updateComponentOperationPolicy("slack", OperationType.ACTION, "sendMessage", false);
+        componentPolicyService.updateComponentOperationPolicy("github", OperationType.ACTION, "createIssue", false);
+
+        assertThat(componentPolicyService.getComponentOperationPolicies("github"))
+            .extracting(ComponentOperationPolicy::getOperationName)
+            .containsExactly("createIssue");
     }
 }

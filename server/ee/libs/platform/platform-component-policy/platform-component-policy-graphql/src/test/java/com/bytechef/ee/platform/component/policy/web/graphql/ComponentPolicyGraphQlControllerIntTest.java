@@ -9,8 +9,11 @@ package com.bytechef.ee.platform.component.policy.web.graphql;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy;
+import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy.OperationType;
 import com.bytechef.ee.platform.component.policy.dto.ComponentPolicyDTO;
 import com.bytechef.ee.platform.component.policy.facade.ComponentPolicyFacade;
 import java.util.List;
@@ -111,6 +114,51 @@ class ComponentPolicyGraphQlControllerIntTest {
             .path("updateComponentPolicy.enabled")
             .entity(Boolean.class)
             .isEqualTo(false);
+    }
+
+    @Test
+    void testComponentOperationPoliciesResolvesEveryDeclaredField() {
+        when(componentPolicyFacade.getComponentOperationPolicies("slack"))
+            .thenReturn(List.of(new ComponentOperationPolicy("slack", OperationType.ACTION, "sendMessage")));
+
+        graphQlTester
+            .document("""
+                query {
+                    componentOperationPolicies(componentName: "slack") {
+                        componentName
+                        operationType
+                        operationName
+                    }
+                }
+                """)
+            .execute()
+            .path("componentOperationPolicies[0].componentName")
+            .entity(String.class)
+            .isEqualTo("slack")
+            .path("componentOperationPolicies[0].operationType")
+            .entity(String.class)
+            .isEqualTo("ACTION")
+            .path("componentOperationPolicies[0].operationName")
+            .entity(String.class)
+            .isEqualTo("sendMessage");
+    }
+
+    @Test
+    void testUpdateComponentOperationPolicyPassesEveryArgument() {
+        graphQlTester
+            .document("""
+                mutation {
+                    updateComponentOperationPolicy(
+                        componentName: "slack", operationType: TRIGGER, operationName: "newMessage", enabled: false)
+                }
+                """)
+            .execute()
+            .path("updateComponentOperationPolicy")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(componentPolicyFacade)
+            .updateComponentOperationPolicy("slack", OperationType.TRIGGER, "newMessage", false);
     }
 
     @TestConfiguration
