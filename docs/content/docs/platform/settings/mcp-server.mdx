@@ -278,6 +278,21 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 | `getWorkflowBuildInstructions` | Get the instructions for writing a workflow definition |
 | `getWorkflowExecution` | Get one workflow run with the input, output and error of its trigger and tasks |
 
+### Component rules (Enterprise Edition)
+
+A component rule tags, blocks or holds for approval the component tool calls of AI agents. These tools need a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listComponentRules` | List the rules that govern a workspace, its own and the ones for every workspace |
+| `searchComponentTools` | Find the component and tool a rule should govern |
+| `describeComponentToolParameters` | Get the parameters and the risk level of one component tool |
+| `proposeComponentRuleCondition` | Check the formula of a rule; nothing is saved |
+| `createComponentRule` | Create a rule for one workspace |
+| `updateComponentRule` | Change a rule of one workspace, or switch it on or off |
+
+Rules for every workspace are created and changed on **Settings → AI → Agent Rules**. Deleting a rule is possible only on the Agent Rules pages.
+
 ### API connectors (Enterprise Edition)
 
 An [API connector](/platform/settings/components/api-connectors) is a component built from an OpenAPI specification. These tools need a tenant admin.
