@@ -48,7 +48,7 @@ const IntegrationCodeWorkflowDetail = ({
 
     useEffect(() => {
         return useCopilotPostTurnRegistry.getState().register(Source.CODE_WORKFLOW_EMBEDDED, () => {
-            queryClient.invalidateQueries({queryKey: ['integrationCodeWorkflowSource', {integrationId}]});
+            void queryClient.invalidateQueries({queryKey: ['integrationCodeWorkflowSource', {integrationId}]});
         });
     }, [integrationId, queryClient]);
 
