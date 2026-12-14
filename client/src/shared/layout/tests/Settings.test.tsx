@@ -267,6 +267,19 @@ describe('Settings', () => {
         expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 2 : 0);
     });
 
+    it('marks only the Agent Rules entry of the open level as current', () => {
+        renderSettings(
+            [
+                {items: [{href: '/automation/settings/ai/rules', title: 'Workspace Rules'}], title: 'Current AI'},
+                {items: [{href: '/settings/ai/rules', title: 'Organization Rules'}], title: 'AI'},
+            ],
+            '/automation/settings/ai/rules'
+        );
+
+        expect(screen.getByRole('link', {name: 'Workspace Rules'})).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByRole('link', {name: 'Organization Rules'})).not.toBeInTheDocument();
+    });
+
     it('names the browser tab after the current settings page', () => {
         renderSettings([aiNavGroup], '/settings/ai/skills/1056');
 
