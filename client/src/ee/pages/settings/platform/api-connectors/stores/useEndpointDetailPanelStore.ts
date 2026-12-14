@@ -7,11 +7,17 @@ import {devtools} from 'zustand/middleware';
 const PANEL_CLOSE_ANIMATION_DELAY_MS = 300;
 
 interface EndpointDetailPanelStateI {
+    apiConnectorId?: string;
     apiConnectorName?: string;
     closePanel: () => void;
     closePanelTimeoutId: ReturnType<typeof setTimeout> | null;
     isOpen: boolean;
-    openPanel: (endpoint: ApiConnectorEndpoint, apiConnectorName: string, specification?: string) => void;
+    openPanel: (
+        endpoint: ApiConnectorEndpoint,
+        apiConnectorId: string,
+        apiConnectorName: string,
+        specification?: string
+    ) => void;
     selectedEndpoint?: ApiConnectorEndpoint;
     specification?: string;
 }
@@ -19,6 +25,7 @@ interface EndpointDetailPanelStateI {
 export const useEndpointDetailPanelStore = create<EndpointDetailPanelStateI>()(
     devtools(
         (set, get) => ({
+            apiConnectorId: undefined,
             apiConnectorName: undefined,
 
             closePanel: () => {
@@ -32,6 +39,7 @@ export const useEndpointDetailPanelStore = create<EndpointDetailPanelStateI>()(
 
                 const timeoutId = setTimeout(() => {
                     set({
+                        apiConnectorId: undefined,
                         apiConnectorName: undefined,
                         closePanelTimeoutId: null,
                         selectedEndpoint: undefined,
@@ -46,7 +54,12 @@ export const useEndpointDetailPanelStore = create<EndpointDetailPanelStateI>()(
 
             isOpen: false,
 
-            openPanel: (endpoint: ApiConnectorEndpoint, apiConnectorName: string, specification?: string) => {
+            openPanel: (
+                endpoint: ApiConnectorEndpoint,
+                apiConnectorId: string,
+                apiConnectorName: string,
+                specification?: string
+            ) => {
                 const {closePanelTimeoutId} = get();
 
                 if (closePanelTimeoutId) {
@@ -55,6 +68,7 @@ export const useEndpointDetailPanelStore = create<EndpointDetailPanelStateI>()(
                 }
 
                 set({
+                    apiConnectorId,
                     apiConnectorName,
                     isOpen: true,
                     selectedEndpoint: endpoint,

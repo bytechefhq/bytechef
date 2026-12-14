@@ -10,17 +10,19 @@ import useApiConnectorEndpointListItem from '../hooks/useApiConnectorEndpointLis
 
 interface ApiConnectorEndpointListItemProps {
     apiConnectorEndpoint: ApiConnectorEndpoint;
+    apiConnectorId: string;
     apiConnectorName: string;
     specification?: string;
 }
 
 const ApiConnectorEndpointListItem = ({
     apiConnectorEndpoint,
+    apiConnectorId,
     apiConnectorName,
     specification,
 }: ApiConnectorEndpointListItemProps) => {
     const {handleClick, icon, lastExecutionDate, method, setShowEditWorkflowDialog, showEditWorkflowDialog, textColor} =
-        useApiConnectorEndpointListItem({apiConnectorEndpoint, apiConnectorName, specification});
+        useApiConnectorEndpointListItem({apiConnectorEndpoint, apiConnectorId, apiConnectorName, specification});
 
     return (
         <>

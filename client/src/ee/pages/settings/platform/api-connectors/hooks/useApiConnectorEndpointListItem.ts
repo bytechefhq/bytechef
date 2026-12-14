@@ -6,12 +6,14 @@ import {useEndpointDetailPanelStore} from '../stores/useEndpointDetailPanelStore
 
 interface UseApiConnectorEndpointListItemProps {
     apiConnectorEndpoint: ApiConnectorEndpoint;
+    apiConnectorId: string;
     apiConnectorName: string;
     specification?: string;
 }
 
 const useApiConnectorEndpointListItem = ({
     apiConnectorEndpoint,
+    apiConnectorId,
     apiConnectorName,
     specification,
 }: UseApiConnectorEndpointListItemProps) => {
@@ -66,7 +68,7 @@ const useApiConnectorEndpointListItem = ({
     const {icon, textColor} = httpMethodStyles;
 
     const handleClick = () => {
-        openPanel(apiConnectorEndpoint, apiConnectorName, specification);
+        openPanel(apiConnectorEndpoint, apiConnectorId, apiConnectorName, specification);
     };
 
     return {

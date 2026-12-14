@@ -119,6 +119,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'Create an API collection',
         },
     ],
+    [Source.API_CONNECTOR]: [
+        {
+            label: 'of this connector',
+            prompt: 'List the endpoints of this connector.',
+            title: 'List the endpoints',
+        },
+        {
+            label: 'from a documentation URL',
+            prompt: 'Create an API connector from a documentation URL.',
+            title: 'Create an API connector',
+        },
+        {
+            label: 'to this connector',
+            prompt: 'Add an endpoint to this connector.',
+            title: 'Add an endpoint',
+        },
+        {
+            label: 'from documentation fail?',
+            prompt: 'Why can generating a connector from documentation fail?',
+            title: 'Why can generating a connector',
+        },
+    ],
     [Source.ASSET_FILE]: [
         {
             label: 'with their sizes and types',
