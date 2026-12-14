@@ -121,6 +121,8 @@ const AuditEvents2 = () => {
                         onNextPage={() => setPage((currentPage) => currentPage + 1)}
                         onPreviousPage={() => setPage((currentPage) => currentPage - 1)}
                         page={page}
+                        pageSize={PAGE_SIZE}
+                        totalElements={totalElements}
                         totalPages={totalPages}
                     />
                 )

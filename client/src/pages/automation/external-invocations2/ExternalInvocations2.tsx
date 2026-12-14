@@ -166,6 +166,8 @@ const ExternalInvocations2 = ({
                         onNextPage={() => handlePaginationClick(filterPageNumber + 1)}
                         onPreviousPage={() => handlePaginationClick(filterPageNumber - 1)}
                         page={filterPageNumber}
+                        pageSize={externalInvocationLogPage?.size}
+                        totalElements={externalInvocationLogPage?.totalElements}
                         totalPages={totalPages}
                     />
                 )
