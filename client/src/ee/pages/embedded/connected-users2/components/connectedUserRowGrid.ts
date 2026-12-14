@@ -12,3 +12,9 @@ export const CONNECTED_USER_ROW_AREA_CLASS_NAMES = {
     name: '[grid-area:name] min-w-0',
     status: '[grid-area:status] flex items-center justify-self-end @4xl/list2:justify-self-start',
 };
+
+export const CONNECTED_USER_ROW_CELL_CLASS_NAMES: Record<string, string> = {
+    ...CONNECTED_USER_ROW_AREA_CLASS_NAMES,
+    name: `${CONNECTED_USER_ROW_AREA_CLASS_NAMES.name} flex flex-col`,
+    status: `${CONNECTED_USER_ROW_AREA_CLASS_NAMES.status} gap-1.5 text-sm`,
+};

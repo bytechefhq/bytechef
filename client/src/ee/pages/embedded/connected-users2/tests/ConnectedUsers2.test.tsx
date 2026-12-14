@@ -65,6 +65,10 @@ vi.mock('@/ee/pages/embedded/connected-users/components/ConnectedUserCreateDialo
     default: () => <div data-testid="connected-user-create-dialog" />,
 }));
 
+vi.mock('@/ee/pages/embedded/connected-users/components/ConnectedUserImportDialog', () => ({
+    default: () => <div data-testid="connected-user-import-dialog" />,
+}));
+
 vi.mock('@/shared/layout/LayoutContainer', () => ({
     default: ({
         children,
@@ -252,6 +256,82 @@ describe('ConnectedUsers2', () => {
 
         expect(screen.getByRole('button', {name: 'Actions for Ada Lovelace'})).toBeInTheDocument();
         expect(screen.getByRole('checkbox', {name: 'Select external-2'})).toBeInTheDocument();
+    });
+
+    it('renders the column headers from the table columns', () => {
+        renderPage();
+
+        expect(screen.getAllByRole('columnheader').map((columnHeader) => columnHeader.textContent)).toEqual([
+            'Connected user',
+            'Integrations',
+            'Connections',
+            'Created',
+        ]);
+    });
+
+    it('marks the select all checkbox from the selected rows and highlights a selected row', async () => {
+        renderPage();
+
+        const selectAllCheckbox = screen.getByRole('checkbox', {name: 'Select all'});
+
+        expect(selectAllCheckbox).toHaveAttribute('data-state', 'unchecked');
+
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Select Ada Lovelace'}));
+
+        expect(screen.getByText('1 selected')).toBeInTheDocument();
+        expect(selectAllCheckbox).toHaveAttribute('data-state', 'indeterminate');
+        expect(getRows()[0].firstElementChild).toHaveClass('bg-surface-neutral-primary-hover');
+        expect(useConnectedUserSheetStore.getState().connectedUserSheetOpen).toBe(false);
+
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Select external-2'}));
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Select Grace'}));
+
+        expect(selectAllCheckbox).toHaveAttribute('data-state', 'checked');
+
+        await userEvent.click(selectAllCheckbox);
+
+        expect(screen.queryByText('3 selected')).not.toBeInTheDocument();
+        expect(selectAllCheckbox).toHaveAttribute('data-state', 'unchecked');
+    });
+
+    it('tags each row with its connected user id in the list order', () => {
+        renderPage();
+
+        expect(getRows().map((row) => row.getAttribute('data-connected-user-id'))).toEqual(['11', '22', '33']);
+    });
+
+    it('opens the connected user from the row menu details entry', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Actions for Grace'}));
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Details'}));
+
+        expect(useConnectedUserSheetStore.getState()).toMatchObject({
+            connectedUserId: 33,
+            connectedUserSheetOpen: true,
+        });
+    });
+
+    it('offers Import in the New connected user dropdown instead of a separate header button', async () => {
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'Import'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'More create options'}));
+
+        expect(screen.getByRole('menuitem', {name: 'New connected user'})).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Import'}));
+
+        expect(screen.getByTestId('connected-user-import-dialog')).toBeInTheDocument();
+    });
+
+    it('opens the create dialog from the New connected user button', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: 'New connected user'}));
+
+        expect(screen.getByTestId('connected-user-create-dialog')).toBeInTheDocument();
     });
 
     it('invites the first connected user when there are none, without the sidebar', () => {
