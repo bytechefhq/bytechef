@@ -691,6 +691,13 @@ export type ApprovalTaskQueryVariables = Exact<{
 
 export type ApprovalTaskQuery = { approvalTask: { assigneeId: string | null, createdBy: string | null, createdDate: string | null, description: string | null, dueDate: string | null, id: string, jobResumeId: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus, version: number } | null };
 
+export type ApprovalTaskRuleApprovalQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ApprovalTaskRuleApprovalQuery = { approvalTask: { id: string, ruleApproval: { triggeredByCurrentUser: boolean } | null } | null };
+
 export type ApprovalTasksQueryVariables = Exact<{
   environmentId?: number | null | undefined;
 }>;
@@ -704,6 +711,15 @@ export type CreateApprovalTaskMutationVariables = Exact<{
 
 
 export type CreateApprovalTaskMutation = { createApprovalTask: { assigneeId: string | null, description: string | null, id: string, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus } | null };
+
+export type DecideApprovalTaskMutationVariables = Exact<{
+  id: string | number;
+  approved: boolean;
+  comment?: string | null | undefined;
+}>;
+
+
+export type DecideApprovalTaskMutation = { decideApprovalTask: { id: string, status: Types.ApprovalTaskStatus } | null };
 
 export type DeleteApprovalTaskMutationVariables = Exact<{
   id: string | number;
@@ -2996,7 +3012,7 @@ export type ComponentRulesQueryVariables = Exact<{
 }>;
 
 
-export type ComponentRulesQuery = { componentRules: Array<{ id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null }> };
+export type ComponentRulesQuery = { componentRules: Array<{ id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null, approvalChannels: Array<{ clusterElementName: string, componentName: string, componentVersion: number, connectionId: string | null, parameters: any }> }> };
 
 export type DeleteComponentRuleMutationVariables = Exact<{
   id: string | number;
@@ -3022,11 +3038,12 @@ export type SaveComponentRuleMutationVariables = Exact<{
   description?: string | null | undefined;
   enabled: boolean;
   strict: boolean;
+  approvalChannels?: Array<Types.ComponentRuleApprovalChannelInput> | Types.ComponentRuleApprovalChannelInput | null | undefined;
   workspaceId?: string | number | null | undefined;
 }>;
 
 
-export type SaveComponentRuleMutation = { saveComponentRule: { id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null } };
+export type SaveComponentRuleMutation = { saveComponentRule: { id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null, approvalChannels: Array<{ clusterElementName: string, componentName: string, componentVersion: number, connectionId: string | null, parameters: any }> } };
 
 export type UpdateComponentRuleSettingsMutationVariables = Exact<{
   observeMode: boolean;
@@ -6179,6 +6196,33 @@ export const useApprovalTaskQuery = <
   }
     )};
 
+export const ApprovalTaskRuleApprovalDocument = new TypedDocumentString(`
+    query approvalTaskRuleApproval($id: ID!) {
+  approvalTask(id: $id) {
+    id
+    ruleApproval {
+      triggeredByCurrentUser
+    }
+  }
+}
+    `);
+
+export const useApprovalTaskRuleApprovalQuery = <
+      TData = ApprovalTaskRuleApprovalQuery,
+      TError = unknown
+    >(
+      variables: ApprovalTaskRuleApprovalQueryVariables,
+      options?: Omit<UseQueryOptions<ApprovalTaskRuleApprovalQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ApprovalTaskRuleApprovalQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ApprovalTaskRuleApprovalQuery, TError, TData>(
+      {
+    queryKey: ['approvalTaskRuleApproval', variables],
+    queryFn: fetcher<ApprovalTaskRuleApprovalQuery, ApprovalTaskRuleApprovalQueryVariables>(ApprovalTaskRuleApprovalDocument, variables),
+    ...options
+  }
+    )};
+
 export const ApprovalTasksDocument = new TypedDocumentString(`
     query approvalTasks($environmentId: Int) {
   approvalTasks(environmentId: $environmentId) {
@@ -6237,6 +6281,28 @@ export const useCreateApprovalTaskMutation = <
       {
     mutationKey: ['createApprovalTask'],
     mutationFn: (variables?: CreateApprovalTaskMutationVariables) => fetcher<CreateApprovalTaskMutation, CreateApprovalTaskMutationVariables>(CreateApprovalTaskDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DecideApprovalTaskDocument = new TypedDocumentString(`
+    mutation decideApprovalTask($id: ID!, $approved: Boolean!, $comment: String) {
+  decideApprovalTask(id: $id, approved: $approved, comment: $comment) {
+    id
+    status
+  }
+}
+    `);
+
+export const useDecideApprovalTaskMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DecideApprovalTaskMutation, TError, DecideApprovalTaskMutationVariables, TContext>) => {
+    
+    return useMutation<DecideApprovalTaskMutation, TError, DecideApprovalTaskMutationVariables, TContext>(
+      {
+    mutationKey: ['decideApprovalTask'],
+    mutationFn: (variables?: DecideApprovalTaskMutationVariables) => fetcher<DecideApprovalTaskMutation, DecideApprovalTaskMutationVariables>(DecideApprovalTaskDocument, variables)(),
     ...options
   }
     )};
@@ -14494,6 +14560,13 @@ export const ComponentRulesDocument = new TypedDocumentString(`
     description
     enabled
     strict
+    approvalChannels {
+      clusterElementName
+      componentName
+      componentVersion
+      connectionId
+      parameters
+    }
     workspaceId
   }
 }
@@ -14558,7 +14631,7 @@ export const useResetComponentRuleSettingsMutation = <
     )};
 
 export const SaveComponentRuleDocument = new TypedDocumentString(`
-    mutation SaveComponentRule($id: ID, $componentName: String!, $toolName: String, $phase: ComponentRulePhase!, $ruleAction: ComponentRuleActionType!, $condition: String!, $description: String, $enabled: Boolean!, $strict: Boolean!, $workspaceId: ID) {
+    mutation SaveComponentRule($id: ID, $componentName: String!, $toolName: String, $phase: ComponentRulePhase!, $ruleAction: ComponentRuleActionType!, $condition: String!, $description: String, $enabled: Boolean!, $strict: Boolean!, $approvalChannels: [ComponentRuleApprovalChannelInput!], $workspaceId: ID) {
   saveComponentRule(
     id: $id
     componentName: $componentName
@@ -14569,6 +14642,7 @@ export const SaveComponentRuleDocument = new TypedDocumentString(`
     description: $description
     enabled: $enabled
     strict: $strict
+    approvalChannels: $approvalChannels
     workspaceId: $workspaceId
   ) {
     id
@@ -14583,6 +14657,13 @@ export const SaveComponentRuleDocument = new TypedDocumentString(`
     description
     enabled
     strict
+    approvalChannels {
+      clusterElementName
+      componentName
+      componentVersion
+      connectionId
+      parameters
+    }
     workspaceId
   }
 }
