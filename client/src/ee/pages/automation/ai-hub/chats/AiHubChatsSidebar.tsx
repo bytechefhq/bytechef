@@ -327,7 +327,7 @@ const AiHubChatsSidebar = () => {
                             aria-label={isViewingArchived ? 'Back to active chats' : 'Archive'}
                             aria-pressed={isViewingArchived}
                             className={twMerge(
-                                '-mr-1.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground',
+                                '-mr-1 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-neutral-secondary-hover hover:text-foreground dark:hover:bg-surface-neutral-secondary-hover',
                                 isViewingArchived && 'bg-accent text-foreground'
                             )}
                             onClick={() =>
