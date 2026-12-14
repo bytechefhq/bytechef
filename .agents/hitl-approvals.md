@@ -82,6 +82,9 @@ Tasks inbox section). Load-bearing pieces:
     suspends (wait webhooks) still work. A **HEAD** of any resume link answers 405 and resumes nothing.
   - A streaming resume (`Accept: text/event-stream`) is allowed only when the job has `STREAMING_RESUME` or
     `STREAMED_EXECUTION`; otherwise 406.
+  - An approval that a component rule raised (`APPROVAL_REVIEWER_REQUIRED` in the suspend's continue parameters) and
+    that names no reviewer answers `REVIEWER_REQUIRED` 403 and stays open. Discarding it needs no reviewer, and other
+    approvals are unaffected. See `.agents/component-rules.md`.
   - Other outcomes: `GONE` 410 (consumed, expired, or lost `tryClaimResume`), `JOB_FAILED` 422, `NOT_YET_SUSPENDED`
     409 after a 10s backoff retry. A job suspended for a sub-workflow returns `NOT_YET_SUSPENDED` and resumes only
     itself.
