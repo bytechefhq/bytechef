@@ -54,6 +54,8 @@ import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettin
 import {
     AI_SKILLS_SETTINGS_PATH,
     AI_SKILL_COMPOSER_SETTINGS_PATH,
+    API_CONNECTORS_SETTINGS_PATH,
+    CUSTOM_COMPONENTS_SETTINGS_PATH,
     MEMORIES_SETTINGS_PATH,
     ORGANIZATION_SETTINGS_PAGES,
     ORGANIZATION_SETTINGS_PATH,
@@ -136,7 +138,6 @@ const ApiClients = lazy(() => import('@/ee/pages/automation/api-platform/api-cli
 const ApiClients2 = lazy(() => import('@/ee/pages/automation/api-platform/api-clients2/ApiClients2'));
 const ApiCollections = lazy(() => import('@/ee/pages/automation/api-platform/api-collections/ApiCollections'));
 const ApiCollections2 = lazy(() => import('@/ee/pages/automation/api-platform/api-collections2/ApiCollections2'));
-const ApiConnectors2 = lazy(() => import('@/ee/pages/settings/platform/api-connectors2/ApiConnectors2'));
 const ApiConnectorManualPage = lazy(
     () => import('@/ee/pages/settings/platform/api-connectors/pages/ApiConnectorManualPage')
 );
@@ -178,7 +179,6 @@ const ComponentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rule
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
 const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
 const ConnectedUsers2 = lazy(() => import('@/ee/pages/embedded/connected-users2/ConnectedUsers2'));
-const CustomComponents2 = lazy(() => import('@/ee/pages/settings/platform/custom-components2/CustomComponents2'));
 const CustomComponentDetail = lazy(
     () => import('@/ee/pages/settings/platform/custom-components/CustomComponentDetail')
 );
@@ -582,15 +582,7 @@ const platformSettingsRoutes = {
             path: 'components',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <CustomComponents2 />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
+            element: <Navigate replace to={CUSTOM_COMPONENTS_SETTINGS_PATH} />,
             path: 'custom-components2',
         },
         {
@@ -602,15 +594,7 @@ const platformSettingsRoutes = {
             path: 'api-connectors/*',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <ApiConnectors2 />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
+            element: <Navigate replace to={API_CONNECTORS_SETTINGS_PATH} />,
             path: 'api-connectors2',
         },
         {

@@ -1,3 +1,4 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, resetAll, screen} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -30,10 +31,15 @@ vi.mock('@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEndp
 
 const renderComponents = (tab: 'api-connectors' | 'custom') =>
     render(
-        <MemoryRouter initialEntries={[`/settings/components/${tab}`]}>
-            <Components tab={tab} />
-        </MemoryRouter>
+        <TooltipProvider>
+            <MemoryRouter initialEntries={[`/settings/components/${tab}`]}>
+                <Components tab={tab} />
+            </MemoryRouter>
+        </TooltipProvider>
     );
+
+const enableFlags = (...flags: string[]) =>
+    hoisted.mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flags.includes(flag));
 
 beforeEach(() => {
     hoisted.mockIsFeatureFlagEnabled.mockReturnValue(true);
@@ -80,5 +86,34 @@ describe('Components', () => {
         renderComponents('custom');
 
         expect(screen.getAllByRole('button', {name: /New Component/})).not.toHaveLength(0);
+    });
+
+    it('renders the redesigned lists in the tabs when the redesigned lists flag is enabled', () => {
+        enableFlags('ff-207', 'ff-7980');
+        hoisted.mockUseCustomComponentsQuery.mockReturnValue({data: undefined, error: null, isLoading: true});
+
+        renderComponents('custom');
+
+        expect(screen.getByLabelText('Loading custom components')).toBeInTheDocument();
+        expect(hoisted.mockUseCustomComponentsQuery).toHaveBeenCalledWith(undefined, {enabled: false});
+    });
+
+    it('renders the redesigned API connectors list in its tab when the redesigned lists flag is enabled', () => {
+        enableFlags('ff-207', 'ff-7980');
+        hoisted.mockUseApiConnectorsQuery.mockReturnValue({data: undefined, error: null, isLoading: true});
+
+        renderComponents('api-connectors');
+
+        expect(screen.getByLabelText('Loading API connectors')).toBeInTheDocument();
+        expect(screen.getByTestId('endpoint-detail-panel')).toBeInTheDocument();
+    });
+
+    it('keeps the current lists when the redesigned lists flag is disabled', () => {
+        enableFlags('ff-207');
+
+        renderComponents('custom');
+
+        expect(screen.getByText('No Custom Components')).toBeInTheDocument();
+        expect(hoisted.mockUseCustomComponentsQuery).toHaveBeenCalledWith(undefined, {enabled: true});
     });
 });
