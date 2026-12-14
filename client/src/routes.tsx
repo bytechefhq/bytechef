@@ -133,6 +133,7 @@ const WorkflowTemplates = lazy(() => import('@/pages/automation/templates/workfl
 const AiProviders = lazy(() => import('@/pages/settings/platform/ai-providers/AiProviders'));
 const WebSearchProviders = lazy(() => import('@/pages/settings/platform/web-search-providers/WebSearchProviders'));
 const ApiClients = lazy(() => import('@/ee/pages/automation/api-platform/api-clients/ApiClients'));
+const ApiClients2 = lazy(() => import('@/ee/pages/automation/api-platform/api-clients2/ApiClients2'));
 const ApiCollections = lazy(() => import('@/ee/pages/automation/api-platform/api-collections/ApiCollections'));
 const ApiCollections2 = lazy(() => import('@/ee/pages/automation/api-platform/api-collections2/ApiCollections2'));
 const ApiConnectors = lazy(() => import('@/ee/pages/settings/platform/api-connectors/ApiConnectors'));
@@ -1116,6 +1117,18 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 </PrivateRoute>
                                             ),
                                             path: 'api-clients',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <ApiClients2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'api-clients2',
                                         },
                                     ],
                                     path: 'api-platform',
