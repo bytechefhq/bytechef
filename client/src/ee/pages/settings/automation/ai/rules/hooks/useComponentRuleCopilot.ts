@@ -1,7 +1,12 @@
 import {parseJson} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import useCopilotStateContributorRegistry from '@/shared/components/copilot/stores/useCopilotStateContributorRegistry';
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    type ComponentRuleLevelType,
+    MODE,
+    Source,
+    useCopilotStore,
+} from '@/shared/components/copilot/stores/useCopilotStore';
 import useCopilotToolResultHandlerRegistry from '@/shared/components/copilot/stores/useCopilotToolResultHandlerRegistry';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -13,6 +18,7 @@ interface UseComponentRuleCopilotParamsI {
     componentName: string;
     currentCondition: string;
     onConditionGenerated: (condition: string) => void;
+    ruleLevel?: ComponentRuleLevelType;
     toolName?: string;
     workspaceId?: number;
 }
@@ -28,6 +34,7 @@ const useComponentRuleCopilot = ({
     componentName,
     currentCondition,
     onConditionGenerated,
+    ruleLevel,
     toolName,
     workspaceId,
 }: UseComponentRuleCopilotParamsI): UseComponentRuleCopilotResultI => {
@@ -56,12 +63,12 @@ const useComponentRuleCopilot = ({
         setContext({
             ...context,
             mode: MODE.ASK,
-            parameters: {componentName, toolName},
+            parameters: {componentName, ruleLevel, toolName},
             source: Source.COMPONENT_RULE,
         });
 
         setCopilotPanelOpen(true);
-    }, [componentName, toolName]);
+    }, [componentName, ruleLevel, toolName]);
 
     const handleCopilotClose = useCallback(() => {
         if (conversationTokenRef.current === null) {
@@ -76,6 +83,10 @@ const useComponentRuleCopilot = ({
     }, []);
 
     useEffect(() => {
+        if (!copilotPanelOpen) {
+            return;
+        }
+
         const unregisterContributor = useCopilotStateContributorRegistry.getState().register(() => ({
             componentName,
             currentCondition,
@@ -112,7 +123,7 @@ const useComponentRuleCopilot = ({
             unregisterToolResult();
             unregisterPostTurn();
         };
-    }, [componentName, currentCondition, onConditionGenerated, toolName, workspaceId]);
+    }, [componentName, copilotPanelOpen, currentCondition, onConditionGenerated, toolName, workspaceId]);
 
     useEffect(
         () => () => {

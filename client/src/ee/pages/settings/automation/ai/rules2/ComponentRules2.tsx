@@ -1,10 +1,11 @@
-import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
+import NewRuleMenu from '@/ee/pages/settings/automation/ai/rules/components/NewRuleMenu';
 import ObserveModeNotice from '@/ee/pages/settings/automation/ai/rules/components/ObserveModeNotice';
 import useScopedComponentRules from '@/ee/pages/settings/automation/ai/rules/hooks/useScopedComponentRules';
+import {getAgentRulesLevel} from '@/ee/pages/settings/automation/ai/rules/utils/agentRulesLevel';
 import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
 import ListToolbar, {LIST_BODY_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
@@ -75,6 +76,8 @@ const ComponentRules2 = ({workspaceId}: ComponentRules2Props) => {
         sortKeys: COMPONENT_RULE_SORT_KEYS,
     });
 
+    const level = getAgentRulesLevel(workspaceId);
+
     const enabledCount = componentRules.filter((componentRule) => componentRule.enabled).length;
 
     const statusCounts: Record<ComponentRuleStatusFilterType, number> = {
@@ -126,7 +129,7 @@ const ComponentRules2 = ({workspaceId}: ComponentRules2Props) => {
                 {observeModeNotice && <div className={LIST_BODY_CLASS_NAME}>{observeModeNotice}</div>}
 
                 <EmptyState
-                    actions={<Button label="New Rule" onClick={handleAddClick} />}
+                    actions={<NewRuleMenu level={level} onWriteRuleClick={handleAddClick} />}
                     description="A rule checks the input of a tool call and blocks it, tags it, or asks for an approval first."
                     icon={<ShieldCheckIcon />}
                     title="No Agent Rules"
@@ -187,7 +190,7 @@ const ComponentRules2 = ({workspaceId}: ComponentRules2Props) => {
 
                 <ComponentRuleSettingsDialog workspaceId={workspaceId} />
 
-                {showList && <Button label="New Rule" onClick={handleAddClick} />}
+                {showList && <NewRuleMenu level={level} onWriteRuleClick={handleAddClick} />}
             </ComponentsTabToolbar>
 
             {content}

@@ -18,6 +18,10 @@ import ComponentRuleApprovalChannelsField from '@/ee/pages/settings/automation/a
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import RiskLevelBadge from '@/ee/pages/settings/automation/ai/rules/components/RiskLevelBadge';
 import useComponentRuleCopilot from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleCopilot';
+import {
+    AGENT_RULES_COPILOT_LEVELS,
+    getAgentRulesLevel,
+} from '@/ee/pages/settings/automation/ai/rules/utils/agentRulesLevel';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
@@ -122,6 +126,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
         componentName,
         currentCondition: condition,
         onConditionGenerated: setCondition,
+        ruleLevel: AGENT_RULES_COPILOT_LEVELS[getAgentRulesLevel(workspaceId)],
         toolName: toolName === ALL_TOOLS_VALUE ? undefined : toolName,
         workspaceId: connectionWorkspaceId,
     });

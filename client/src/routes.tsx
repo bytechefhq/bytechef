@@ -176,6 +176,7 @@ const AutomationProjectCodeWorkflow = lazy(
 );
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
+const AgentRuleComposer = lazy(() => import('@/ee/pages/settings/automation/ai/rules/AgentRuleComposer'));
 const AgentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/AgentRules'));
 const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
 const ComponentsIndexRedirect = lazy(
@@ -352,6 +353,18 @@ const currentWorkspaceSettingsRoutes = {
             ),
             path: 'ai/rules',
         },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <AgentRuleComposer level="workspace" />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'ai/rules/new',
+        },
     ],
 };
 
@@ -433,6 +446,18 @@ const platformSettingsRoutes = {
                 </PrivateRoute>
             ),
             path: 'ai/rules',
+        },
+        {
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <AgentRuleComposer level="organization" />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'ai/rules/new',
         },
         {
             element: (

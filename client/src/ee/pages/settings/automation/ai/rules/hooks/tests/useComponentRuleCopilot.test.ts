@@ -21,6 +21,7 @@ describe('useComponentRuleCopilot', () => {
                 componentName: 'slack',
                 currentCondition: '',
                 onConditionGenerated: vi.fn(),
+                ruleLevel: 'ORGANIZATION',
                 toolName: 'sendMessage',
             })
         );
@@ -34,13 +35,17 @@ describe('useComponentRuleCopilot', () => {
         expect(result.current.copilotEnabled).toBe(true);
         expect(result.current.copilotPanelOpen).toBe(true);
         expect(context.source).toBe(Source.COMPONENT_RULE);
-        expect(context.parameters).toEqual({componentName: 'slack', toolName: 'sendMessage'});
+        expect(context.parameters).toEqual({
+            componentName: 'slack',
+            ruleLevel: 'ORGANIZATION',
+            toolName: 'sendMessage',
+        });
     });
 
     it('contributes the given workspace over the current one', () => {
         const unregister = useCopilotStateContributorRegistry.getState().register(() => ({workspaceId: 1}));
 
-        renderHook(() =>
+        const {result} = renderHook(() =>
             useComponentRuleCopilot({
                 componentName: 'slack',
                 currentCondition: '',
@@ -48,6 +53,10 @@ describe('useComponentRuleCopilot', () => {
                 workspaceId: 2,
             })
         );
+
+        act(() => {
+            result.current.openCopilot();
+        });
 
         expect(useCopilotStateContributorRegistry.getState().contribute()).toMatchObject({workspaceId: 2});
 
@@ -147,7 +156,7 @@ describe('useComponentRuleCopilot', () => {
     it('applies a valid proposed condition', () => {
         const onConditionGenerated = vi.fn();
 
-        renderHook(() =>
+        const {result} = renderHook(() =>
             useComponentRuleCopilot({
                 componentName: 'slack',
                 currentCondition: '',
@@ -155,6 +164,10 @@ describe('useComponentRuleCopilot', () => {
                 toolName: 'sendMessage',
             })
         );
+
+        act(() => {
+            result.current.openCopilot();
+        });
 
         act(() => {
             useCopilotToolResultHandlerRegistry
@@ -169,7 +182,7 @@ describe('useComponentRuleCopilot', () => {
     });
 
     it('confirms the applied condition without replacing the explanation', () => {
-        renderHook(() =>
+        const {result} = renderHook(() =>
             useComponentRuleCopilot({
                 componentName: 'slack',
                 currentCondition: '',
@@ -177,6 +190,10 @@ describe('useComponentRuleCopilot', () => {
                 toolName: 'sendMessage',
             })
         );
+
+        act(() => {
+            result.current.openCopilot();
+        });
 
         useCopilotStore.setState({
             messages: [
@@ -204,16 +221,45 @@ describe('useComponentRuleCopilot', () => {
         ]);
     });
 
+    it('leaves proposals of the page panel alone while its own panel is closed', () => {
+        const onConditionGenerated = vi.fn();
+
+        useCopilotStore.setState({messages: []});
+
+        renderHook(() =>
+            useComponentRuleCopilot({
+                componentName: '',
+                currentCondition: '',
+                onConditionGenerated,
+            })
+        );
+
+        act(() => {
+            useCopilotToolResultHandlerRegistry
+                .getState()
+                .runFor('proposeComponentRuleCondition', JSON.stringify({condition: 'true', valid: true}));
+
+            useCopilotPostTurnRegistry.getState().runFor(Source.COMPONENT_RULE);
+        });
+
+        expect(onConditionGenerated).not.toHaveBeenCalled();
+        expect(useCopilotStore.getState().messages).toEqual([]);
+    });
+
     it('ignores a proposal the server marked invalid', () => {
         const onConditionGenerated = vi.fn();
 
-        renderHook(() =>
+        const {result} = renderHook(() =>
             useComponentRuleCopilot({
                 componentName: 'slack',
                 currentCondition: '',
                 onConditionGenerated,
             })
         );
+
+        act(() => {
+            result.current.openCopilot();
+        });
 
         act(() => {
             useCopilotToolResultHandlerRegistry
@@ -230,13 +276,17 @@ describe('useComponentRuleCopilot', () => {
     it('ignores a proposal marked valid but with an empty or missing condition', () => {
         const onConditionGenerated = vi.fn();
 
-        renderHook(() =>
+        const {result} = renderHook(() =>
             useComponentRuleCopilot({
                 componentName: 'slack',
                 currentCondition: '',
                 onConditionGenerated,
             })
         );
+
+        act(() => {
+            result.current.openCopilot();
+        });
 
         act(() => {
             useCopilotToolResultHandlerRegistry
@@ -256,13 +306,17 @@ describe('useComponentRuleCopilot', () => {
     it('stops applying proposals once unmounted', () => {
         const onConditionGenerated = vi.fn();
 
-        const {unmount} = renderHook(() =>
+        const {result, unmount} = renderHook(() =>
             useComponentRuleCopilot({
                 componentName: 'slack',
                 currentCondition: '',
                 onConditionGenerated,
             })
         );
+
+        act(() => {
+            result.current.openCopilot();
+        });
 
         act(() => {
             unmount();
