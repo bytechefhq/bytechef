@@ -7,6 +7,7 @@ import AuditEventsFilters from '@/ee/pages/settings/platform/audit-events/compon
 import {useAuditEventFilters} from '@/ee/pages/settings/platform/audit-events/hooks/useAuditEventFilters';
 import {AuditEventItemType} from '@/ee/pages/settings/platform/audit-events/types';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
+import ListPagination from '@/shared/components/list2/ListPagination';
 import ListSearchInput from '@/shared/components/list2/ListSearchInput';
 import {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
@@ -20,7 +21,6 @@ import {twMerge} from 'tailwind-merge';
 
 import AuditEventList2 from './components/AuditEventList2';
 import AuditEventListSkeleton from './components/AuditEventListSkeleton';
-import AuditEventsPagination2 from './components/AuditEventsPagination2';
 
 const AUDIT_EVENTS_DESCRIPTION = 'A record of who did what in this account, and when.';
 
@@ -116,7 +116,8 @@ const AuditEvents2 = () => {
             auditEvents={auditEvents}
             footer={
                 totalPages > 1 && (
-                    <AuditEventsPagination2
+                    <ListPagination
+                        label="Audit events pages"
                         onNextPage={() => setPage((currentPage) => currentPage + 1)}
                         onPreviousPage={() => setPage((currentPage) => currentPage - 1)}
                         page={page}

@@ -1,15 +1,16 @@
 import Button from '@/components/Button/Button';
 import {ChevronLeftIcon, ChevronRightIcon} from 'lucide-react';
 
-interface AuditEventsPagination2Props {
+interface ListPaginationProps {
+    label: string;
     onNextPage: () => void;
     onPreviousPage: () => void;
     page: number;
     totalPages: number;
 }
 
-const AuditEventsPagination2 = ({onNextPage, onPreviousPage, page, totalPages}: AuditEventsPagination2Props) => (
-    <nav aria-label="Audit events pages" className="flex items-center justify-end gap-2">
+const ListPagination = ({label, onNextPage, onPreviousPage, page, totalPages}: ListPaginationProps) => (
+    <nav aria-label={label} className="flex items-center justify-end gap-2">
         <span className="text-sm text-content-neutral-secondary tabular-nums">{`Page ${page + 1} of ${totalPages}`}</span>
 
         <Button
@@ -28,4 +29,4 @@ const AuditEventsPagination2 = ({onNextPage, onPreviousPage, page, totalPages}: 
     </nav>
 );
 
-export default AuditEventsPagination2;
+export default ListPagination;

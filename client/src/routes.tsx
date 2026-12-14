@@ -23,6 +23,7 @@ import VerifyEmail from '@/pages/account/public/VerifyEmail';
 import AssetFileListSkeleton from '@/pages/automation/asset-files2/components/AssetFileListSkeleton';
 import ConnectionListSkeleton from '@/pages/automation/connections2/components/ConnectionListSkeleton';
 import DataTableListSkeleton from '@/pages/automation/datatables2/components/DataTableListSkeleton';
+import ExternalInvocationListSkeleton from '@/pages/automation/external-invocations2/components/ExternalInvocationListSkeleton';
 import loadAutomationIndexRedirect, {
     ensureApplicationInfoLoaded,
 } from '@/pages/automation/getting-started/loadAutomationIndexRedirect';
@@ -39,6 +40,7 @@ import TriggerForm from '@/pages/automation/trigger-form/TriggerForm';
 import {AccessControl} from '@/shared/auth/AccessControl';
 import PrivateRoute from '@/shared/auth/PrivateRoute';
 import ListPageSkeleton from '@/shared/components/list2/ListPageSkeleton';
+import ExecutionListSkeleton from '@/shared/components/workflow-executions2/ExecutionListSkeleton';
 import {AUTHORITIES} from '@/shared/constants';
 import EEVersion from '@/shared/edition/EEVersion';
 import ErrorPage from '@/shared/error/ErrorPage';
@@ -92,6 +94,10 @@ const AutomationExecutions = lazy(() =>
     import('@/pages/automation/workflow-executions/WorkflowExecutions').then((module) => ({
         default: module.WorkflowExecutions,
     }))
+);
+const AutomationExecutions2 = lazy(() => import('@/pages/automation/workflow-executions2/WorkflowExecutions2'));
+const AutomationExternalInvocations2 = lazy(
+    () => import('@/pages/automation/external-invocations2/AutomationExternalInvocations2')
 );
 const DataTables = lazy(() => import('@/pages/automation/datatables/DataTables'));
 const DataTables2 = lazy(() => import('@/pages/automation/datatables2/DataTables2'));
@@ -198,6 +204,10 @@ const EmbeddedIntegrationWorkflowExecutions = lazy(() =>
     import('@/ee/pages/embedded/workflow-executions/WorkflowExecutions').then((module) => ({
         default: module.WorkflowExecutions,
     }))
+);
+const EmbeddedWorkflowExecutions2 = lazy(() => import('@/ee/pages/embedded/workflow-executions2/WorkflowExecutions2'));
+const EmbeddedExternalInvocations2 = lazy(
+    () => import('@/ee/pages/embedded/external-invocations2/EmbeddedExternalInvocations2')
 );
 const GitConfiguration = lazy(() => import('@/ee/pages/settings/platform/git-configuration/GitConfiguration'));
 const IntegrationInstanceConfigurations = lazy(
@@ -1176,6 +1186,29 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        list={
+                                                            <ExecutionListSkeleton
+                                                                contextLabel="Project"
+                                                                detailLabel="Source"
+                                                            />
+                                                        }
+                                                        sidebarSections={[]}
+                                                        title="Executions"
+                                                    />
+                                                }
+                                            >
+                                                <AutomationExecutions2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'workflow-executions2',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <EEVersion>
                                                 <LazyLoadWrapper>
                                                     <AutomationExternalInvocations />
@@ -1184,6 +1217,26 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'external-invocations',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={<ExternalInvocationListSkeleton />}
+                                                            sidebarSections={[]}
+                                                            title="External Invocations"
+                                                        />
+                                                    }
+                                                >
+                                                    <AutomationExternalInvocations2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'external-invocations2',
                                 },
                                 {
                                     element: (
@@ -1805,6 +1858,29 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper
+                                                fallback={
+                                                    <ListPageSkeleton
+                                                        list={
+                                                            <ExecutionListSkeleton
+                                                                contextLabel="Source"
+                                                                detailLabel="Connected user"
+                                                            />
+                                                        }
+                                                        sidebarSections={[]}
+                                                        title="Executions"
+                                                    />
+                                                }
+                                            >
+                                                <EmbeddedWorkflowExecutions2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'workflow-executions2',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <EEVersion>
                                                 <LazyLoadWrapper>
                                                     <EmbeddedExternalInvocations />
@@ -1813,6 +1889,26 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'external-invocations',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper
+                                                    fallback={
+                                                        <ListPageSkeleton
+                                                            list={<ExternalInvocationListSkeleton showConnectedUser />}
+                                                            sidebarSections={[]}
+                                                            title="External Invocations"
+                                                        />
+                                                    }
+                                                >
+                                                    <EmbeddedExternalInvocations2 />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'external-invocations2',
                                 },
                                 {
                                     element: (
