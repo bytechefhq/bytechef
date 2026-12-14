@@ -11,10 +11,11 @@ import {twMerge} from 'tailwind-merge';
 const COMPOSER_MAX_WIDTH_CLASS_NAME = 'mx-auto max-w-5xl';
 
 const handleCleanMessages = () => {
-    const {generateConversationId, resetMessages} = useCopilotStore.getState();
+    const {context, generateConversationId, resetMessages, setContext} = useCopilotStore.getState();
 
     resetMessages();
     generateConversationId();
+    setContext(context);
 };
 
 interface CopilotComposerLayoutProps {
