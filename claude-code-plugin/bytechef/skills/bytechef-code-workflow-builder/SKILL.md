@@ -1,6 +1,6 @@
 ---
 name: bytechef-code-workflow-builder
-description: Use when the user asks to "build a code workflow", "write a workflow in JavaScript", "write a workflow in Python", "edit the code workflow", "create a code workflow integration", or works with ByteChef code workflow projects or Embedded code workflow integrations over the management MCP server. Covers writing and saving the source yourself, and when to hand the build to buildCodeWorkflow instead.
+description: Use when the user asks to "build a code workflow", "write a workflow in JavaScript", "write a workflow in Python", "edit the code workflow", "create a code workflow integration", "write an Embedded automation as code", or works with ByteChef code workflow projects, Embedded code workflow integrations or Embedded automations written as code over the management MCP server. Covers writing and saving the source yourself, and when to hand the build to buildCodeWorkflow instead.
 transports:
   required: [mcp]
 ---
@@ -15,11 +15,12 @@ and published like any other workflow. Use this skill when the user wants the wo
 already has a code workflow to change. For a workflow built from steps in the visual editor, use the
 workflow builder skill.
 
-Code workflows need an Enterprise Edition server and a tenant admin. There are two kinds:
+Code workflows need an Enterprise Edition server and a tenant admin. There are three kinds:
 
 - a code workflow project, in a workspace, which a workspace API key or a signed-in admin reaches;
 - an Embedded code workflow integration, which wraps one component like any Embedded integration,
-  and which only an Embedded API key, an admin API key or a signed-in admin reaches.
+  and which only an Embedded API key, an admin API key or a signed-in admin reaches;
+- an Embedded automation written as code, in the Embedded automation catalog, reached the same way.
 
 ## The source contract
 
@@ -49,7 +50,8 @@ as `schedule/v1/interval`, and are not code. Group independent tasks with `type:
 expressions or `fromAi(...)` inside a `perform`; it is plain code.
 
 The project `name` is fixed when the project is created: keep the same `name` in every save, or the
-save is refused.
+save is refused. An Embedded automation is the exception: there a changed `name` renames the
+automation the product's users see, so change it only when the user asks for that.
 
 ## Look up the components you call
 
@@ -86,6 +88,19 @@ confirm with the user first.
 To release the draft to the product's users, call `publishIntegration` with the integration's id.
 Publishing creates a new version; confirm with the user first.
 
+## Build an Embedded automation as code
+
+1. Find an existing one with `listEmbeddedAutomationCodeWorkflows` and read its source with
+   `getEmbeddedAutomationCodeWorkflowSource`. To start a
+   new one, call `createEmbeddedAutomationCodeWorkflow` with a name and a language, `JAVASCRIPT` or
+   `PYTHON`.
+2. Write the whole source and save it with `updateEmbeddedAutomationCodeWorkflowSource`. The save
+   compiles it first: on an error nothing was saved, so fix it and save again.
+3. A save changes only the draft.
+
+To release the draft to the product's users, call `publishEmbeddedAutomation` with the automation's
+id. Publishing creates a new version; confirm with the user first.
+
 ## When to use buildCodeWorkflow
 
 `buildCodeWorkflow` hands a plain-language request for a code workflow project to an AI agent
@@ -93,4 +108,4 @@ running on the ByteChef server, which writes and saves the source for you. Use i
 asks for it, or when a large build would fill your context. It needs an AI provider configured on
 the ByteChef server. If it reports that no provider is available, do not retry; write the source
 yourself. Each call is independent, so restate the context it needs. It builds code workflow
-projects only, not Embedded code workflow integrations.
+projects only, not Embedded code workflow integrations or Embedded automations.

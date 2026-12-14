@@ -36,6 +36,9 @@ automation workflows. Look up every component action, trigger and task you use w
 `searchComponents`, `getActionDefinition`, `getTriggerDefinition`, `searchTasks` and
 `getTaskDefinition`, and set only the properties they define.
 
+An automation that `listEmbeddedAutomationCodeWorkflows` lists is written as one JavaScript or Python
+source file. Change it with the code workflow builder skill, not with the workflow tools below.
+
 ## Create and save the automation workflow
 
 1. `createEmbeddedAutomationWorkflow` with the automation's `projectId` and a first definition. It
