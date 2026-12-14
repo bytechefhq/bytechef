@@ -41,14 +41,7 @@ export interface RowTagListProps {
  * Up to two tag chips and a "+N" chip for the rest. Editing lives in a popover behind a button that shows on row
  * hover or keyboard focus, so a page that is mostly read does not repeat an "Add tag" button on every row.
  */
-const RowTagList = ({
-    editable = true,
-    itemId,
-    itemName,
-    remainingTags,
-    tags,
-    updateTagsMutation,
-}: RowTagListProps) => {
+const RowTagList = ({editable = true, itemId, itemName, remainingTags, tags, updateTagsMutation}: RowTagListProps) => {
     const [editorOpen, setEditorOpen] = useState(false);
 
     const visibleTags = tags.slice(0, VISIBLE_TAG_COUNT);
