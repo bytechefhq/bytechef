@@ -1,6 +1,6 @@
 import ComponentRulesTab from '@/ee/pages/settings/automation/ai/rules/ComponentRulesTab';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor, within} from '@testing-library/react';
+import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -66,10 +66,14 @@ describe('ComponentRulesTab', () => {
         useComponentRulesQueryMock.mockClear();
     });
 
-    it('calls the settings mutation when the observe switch is toggled', async () => {
+    it('saves the observe mode only once Save is pressed', async () => {
         renderTab();
 
         await userEvent.click(screen.getByRole('switch', {name: 'Observe mode'}));
+
+        expect(updateComponentRuleSettingsMutateMock).not.toHaveBeenCalled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         expect(updateComponentRuleSettingsMutateMock).toHaveBeenCalledWith({
             approvalExpiresInHours: 24,
@@ -118,10 +122,11 @@ describe('ComponentRulesTab', () => {
         expect(screen.queryByText(/inherited from the organization default/i)).not.toBeInTheDocument();
     });
 
-    it('saves the organization default with a null workspace when its observe switch is toggled', async () => {
+    it('saves the organization observe mode with a null workspace', async () => {
         renderTab(null);
 
         await userEvent.click(screen.getByRole('switch', {name: 'Observe mode by default'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         expect(updateComponentRuleSettingsMutateMock).toHaveBeenCalledWith({
             approvalExpiresInHours: 1440,
@@ -138,9 +143,7 @@ describe('ComponentRulesTab', () => {
         await userEvent.clear(approvalExpiryInput);
         await userEvent.type(approvalExpiryInput, '48');
 
-        const workspaceSettings = screen.getByRole('group', {name: 'Workspace settings'});
-
-        await userEvent.click(within(workspaceSettings).getByRole('button', {name: 'Save'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         expect(updateComponentRuleSettingsMutateMock).toHaveBeenCalledWith({
             approvalExpiresInHours: 48,
@@ -157,9 +160,7 @@ describe('ComponentRulesTab', () => {
         await userEvent.clear(approvalExpiryInput);
         await userEvent.type(approvalExpiryInput, '72');
 
-        const organizationSettings = screen.getByRole('group', {name: 'Organization default'});
-
-        await userEvent.click(within(organizationSettings).getByRole('button', {name: 'Save'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         expect(updateComponentRuleSettingsMutateMock).toHaveBeenCalledWith({
             approvalExpiresInHours: 72,
@@ -176,18 +177,30 @@ describe('ComponentRulesTab', () => {
         await userEvent.clear(approvalExpiryInput);
         await userEvent.type(approvalExpiryInput, approvalExpiresInHours);
 
-        const workspaceSettings = screen.getByRole('group', {name: 'Workspace settings'});
-
-        expect(within(workspaceSettings).getByText(/between 1 and 2160/)).toBeInTheDocument();
-        expect(within(workspaceSettings).getByRole('button', {name: 'Save'})).toBeDisabled();
+        expect(screen.getByText(/between 1 and 2160/)).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
     });
 
-    it('keeps Save disabled while the approval expiry is unchanged', () => {
+    it('keeps Cancel and Save disabled while nothing is changed', () => {
         renderTab();
 
-        const workspaceSettings = screen.getByRole('group', {name: 'Workspace settings'});
+        expect(screen.getByRole('button', {name: 'Cancel'})).toBeDisabled();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+    });
 
-        expect(within(workspaceSettings).getByRole('button', {name: 'Save'})).toBeDisabled();
+    it('puts the saved values back on Cancel', async () => {
+        renderTab();
+
+        const approvalExpiryInput = screen.getByLabelText('Approval expiry (hours)');
+
+        await userEvent.clear(approvalExpiryInput);
+        await userEvent.type(approvalExpiryInput, '48');
+        await userEvent.click(screen.getByRole('switch', {name: 'Observe mode'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+
+        expect(approvalExpiryInput).toHaveValue(24);
+        expect(screen.getByRole('switch', {name: 'Observe mode'})).not.toBeChecked();
+        expect(updateComponentRuleSettingsMutateMock).not.toHaveBeenCalled();
     });
 
     it('resets a workspace override to the organization default', async () => {
