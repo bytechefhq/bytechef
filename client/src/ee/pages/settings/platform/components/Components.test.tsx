@@ -6,9 +6,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import Components from './Components';
 
 const hoisted = vi.hoisted(() => ({
+    isTenantAdmin: true,
     mockIsFeatureFlagEnabled: vi.fn(),
     mockUseApiConnectorsQuery: vi.fn(),
     mockUseCustomComponentsQuery: vi.fn(),
+}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => hoisted.isTenantAdmin,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => {
@@ -42,6 +47,7 @@ const enableFlags = (...flags: string[]) =>
     hoisted.mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flags.includes(flag));
 
 beforeEach(() => {
+    hoisted.isTenantAdmin = true;
     hoisted.mockIsFeatureFlagEnabled.mockReturnValue(true);
     hoisted.mockUseApiConnectorsQuery.mockReturnValue({data: {apiConnectors: []}, error: null, isLoading: false});
     hoisted.mockUseCustomComponentsQuery.mockReturnValue({data: {customComponents: []}, error: null, isLoading: false});
@@ -62,6 +68,15 @@ describe('Components', () => {
 
     it('hides the API Connectors tab when the API connectors feature flag is disabled', () => {
         hoisted.mockIsFeatureFlagEnabled.mockReturnValue(false);
+
+        renderComponents('custom');
+
+        expect(screen.getByRole('tab', {name: 'Custom Components'})).toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: 'API Connectors'})).not.toBeInTheDocument();
+    });
+
+    it('hides the API Connectors tab from a user who is not a tenant admin', () => {
+        hoisted.isTenantAdmin = false;
 
         renderComponents('custom');
 

@@ -51,7 +51,7 @@ const Components = ({tab}: ComponentsProps) => {
     const apiConnectors = apiConnectorsData?.apiConnectors;
     const customComponents = customComponentsData?.customComponents;
 
-    const apiConnectorsEnabled = isFeatureFlagEnabled('ff-207');
+    const apiConnectorsEnabled = tenantAdmin && isFeatureFlagEnabled('ff-207');
 
     return (
         <LayoutContainer
