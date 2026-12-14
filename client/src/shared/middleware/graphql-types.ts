@@ -1220,6 +1220,15 @@ export enum ComponentPolicyOperationType {
   Trigger = 'TRIGGER'
 }
 
+export type ComponentPolicyPage = {
+  __typename?: 'ComponentPolicyPage';
+  content: Array<ComponentPolicy>;
+  number: Scalars['Int']['output'];
+  size: Scalars['Int']['output'];
+  totalElements: Scalars['Int']['output'];
+  totalPages: Scalars['Int']['output'];
+};
+
 export type ComponentRule = {
   __typename?: 'ComponentRule';
   /**
@@ -5106,10 +5115,11 @@ export type Query = {
   /** Lists the disabled operations of a component (deny-list rows only). Admin-only. */
   componentOperationPolicies: Array<ComponentOperationPolicy>;
   /**
-   * Lists every registry component with its tenant-wide visibility flag. Components with no policy row are reported
-   * enabled. Admin-only.
+   * Lists a page of the registry components, sorted by title, with their tenant-wide visibility flag. The search matches
+   * the title or the name. A page holds at most 100 components. Components with no policy row are reported enabled.
+   * Admin-only.
    */
-  componentPolicies: Array<ComponentPolicy>;
+  componentPolicies: ComponentPolicyPage;
   componentPropertyDisplayConditions: Scalars['Map']['output'];
   /**
    * Rule settings for the given workspace: its own override if it has one, else the tenant default. A null
@@ -5767,6 +5777,13 @@ export type QueryComponentDefinitionsArgs = {
 
 export type QueryComponentOperationPoliciesArgs = {
   componentName: Scalars['String']['input'];
+};
+
+
+export type QueryComponentPoliciesArgs = {
+  pageNumber?: Scalars['Int']['input'];
+  pageSize?: Scalars['Int']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 

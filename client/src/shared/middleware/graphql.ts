@@ -2999,10 +2999,14 @@ export type ComponentOperationPoliciesQueryVariables = Exact<{
 
 export type ComponentOperationPoliciesQuery = { componentOperationPolicies: Array<{ componentName: string, operationType: Types.ComponentPolicyOperationType, operationName: string }> };
 
-export type ComponentPoliciesQueryVariables = Exact<{ [key: string]: never; }>;
+export type ComponentPoliciesQueryVariables = Exact<{
+  search?: string | null | undefined;
+  pageNumber: number;
+  pageSize: number;
+}>;
 
 
-export type ComponentPoliciesQuery = { componentPolicies: Array<{ name: string, title: string | null, description: string | null, icon: string | null, version: number, enabled: boolean }> };
+export type ComponentPoliciesQuery = { componentPolicies: { number: number, totalElements: number, totalPages: number, content: Array<{ name: string, title: string | null, description: string | null, icon: string | null, version: number, enabled: boolean }> } };
 
 export type UpdateComponentOperationPolicyMutationVariables = Exact<{
   componentName: string;
@@ -14526,14 +14530,19 @@ export const useComponentOperationPoliciesQuery = <
     )};
 
 export const ComponentPoliciesDocument = new TypedDocumentString(`
-    query ComponentPolicies {
-  componentPolicies {
-    name
-    title
-    description
-    icon
-    version
-    enabled
+    query ComponentPolicies($search: String, $pageNumber: Int!, $pageSize: Int!) {
+  componentPolicies(search: $search, pageNumber: $pageNumber, pageSize: $pageSize) {
+    content {
+      name
+      title
+      description
+      icon
+      version
+      enabled
+    }
+    number
+    totalElements
+    totalPages
   }
 }
     `);
@@ -14542,13 +14551,13 @@ export const useComponentPoliciesQuery = <
       TData = ComponentPoliciesQuery,
       TError = unknown
     >(
-      variables?: ComponentPoliciesQueryVariables,
+      variables: ComponentPoliciesQueryVariables,
       options?: Omit<UseQueryOptions<ComponentPoliciesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ComponentPoliciesQuery, TError, TData>['queryKey'] }
     ) => {
     
     return useQuery<ComponentPoliciesQuery, TError, TData>(
       {
-    queryKey: variables === undefined ? ['ComponentPolicies'] : ['ComponentPolicies', variables],
+    queryKey: ['ComponentPolicies', variables],
     queryFn: fetcher<ComponentPoliciesQuery, ComponentPoliciesQueryVariables>(ComponentPoliciesDocument, variables),
     ...options
   }
