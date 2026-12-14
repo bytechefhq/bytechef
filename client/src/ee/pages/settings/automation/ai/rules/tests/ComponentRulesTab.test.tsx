@@ -1,5 +1,4 @@
 import ComponentRulesTab from '@/ee/pages/settings/automation/ai/rules/ComponentRulesTab';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -48,7 +47,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 const renderTab = () =>
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <ComponentRulesTab />
+            <ComponentRulesTab workspaceId="1" />
         </QueryClientProvider>
     );
 
@@ -60,8 +59,6 @@ const renderTabWithSettings = ({inherited, observeMode}: {inherited: boolean; ob
 
 describe('ComponentRulesTab', () => {
     beforeEach(() => {
-        useWorkspaceStore.setState({currentWorkspaceId: 1});
-
         componentRuleSettingsMock.current = {approvalExpiresInHours: 24, inherited: false, observeMode: false};
         tenantComponentRuleSettingsMock.current = {approvalExpiresInHours: 1440, inherited: false, observeMode: false};
         resetComponentRuleSettingsMutateMock.mockReset();
@@ -95,7 +92,7 @@ describe('ComponentRulesTab', () => {
         expect(screen.getByText(/Observe mode is on/)).toBeInTheDocument();
     });
 
-    it('passes the current workspace to the rules query', async () => {
+    it('passes the given workspace to the rules query', async () => {
         renderTab();
 
         await waitFor(() => {

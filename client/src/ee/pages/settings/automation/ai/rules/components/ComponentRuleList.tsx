@@ -5,12 +5,8 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
 import RiskLevelBadge from '@/ee/pages/settings/automation/ai/rules/components/RiskLevelBadge';
-import {
-    type ComponentRulesQuery,
-    useDeleteComponentRuleMutation,
-    useSaveComponentRuleMutation,
-} from '@/shared/middleware/graphql';
-import {useQueryClient} from '@tanstack/react-query';
+import useComponentRuleMutations from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleMutations';
+import {type ComponentRulesQuery} from '@/shared/middleware/graphql';
 import {PencilIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
 
@@ -25,49 +21,14 @@ interface ComponentRuleListProps {
 const ComponentRuleList = ({componentRules, onEdit, workspaceId}: ComponentRuleListProps) => {
     const [componentRuleToDelete, setComponentRuleToDelete] = useState<ComponentRuleItemType | undefined>();
 
-    const queryClient = useQueryClient();
-
-    const componentRulesQueryKey = ['ComponentRules', {componentName: undefined, workspaceId}];
-
-    const deleteComponentRuleMutation = useDeleteComponentRuleMutation({
-        onSettled: () => {
-            setComponentRuleToDelete(undefined);
-
-            void queryClient.invalidateQueries({queryKey: ['ComponentRules']});
-        },
-    });
-
-    const saveComponentRuleMutation = useSaveComponentRuleMutation<unknown, {previous?: ComponentRulesQuery}>({
-        onError: (_error, _variables, context) => {
-            if (context?.previous) {
-                queryClient.setQueryData(componentRulesQueryKey, context.previous);
-            }
-        },
-        onMutate: async ({enabled, id}) => {
-            await queryClient.cancelQueries({queryKey: componentRulesQueryKey});
-
-            const previous = queryClient.getQueryData<ComponentRulesQuery>(componentRulesQueryKey);
-
-            queryClient.setQueryData<ComponentRulesQuery>(componentRulesQueryKey, (current) =>
-                current
-                    ? {
-                          componentRules: current.componentRules.map((componentRule) =>
-                              componentRule.id === id ? {...componentRule, enabled} : componentRule
-                          ),
-                      }
-                    : current
-            );
-
-            return {previous};
-        },
-        onSettled: () => {
-            void queryClient.invalidateQueries({queryKey: ['ComponentRules']});
-        },
+    const {deleteComponentRule, deletePending, setComponentRuleEnabled} = useComponentRuleMutations({
+        onDeleteSettled: () => setComponentRuleToDelete(undefined),
+        workspaceId,
     });
 
     const handleDeleteConfirm = () => {
         if (componentRuleToDelete) {
-            deleteComponentRuleMutation.mutate({id: componentRuleToDelete.id});
+            deleteComponentRule(componentRuleToDelete);
         }
     };
 
@@ -143,21 +104,7 @@ const ComponentRuleList = ({componentRules, onEdit, workspaceId}: ComponentRuleL
                                 <Switch
                                     aria-label={`${componentLabel} ${toolLabel}`}
                                     checked={componentRule.enabled}
-                                    onCheckedChange={(checked) =>
-                                        saveComponentRuleMutation.mutate({
-                                            approvalChannels: componentRule.approvalChannels,
-                                            componentName: componentRule.componentName,
-                                            condition: componentRule.condition,
-                                            description: componentRule.description,
-                                            enabled: checked,
-                                            id: componentRule.id,
-                                            phase: componentRule.phase,
-                                            ruleAction: componentRule.ruleAction,
-                                            strict: componentRule.strict,
-                                            toolName: componentRule.toolName,
-                                            workspaceId: componentRule.workspaceId,
-                                        })
-                                    }
+                                    onCheckedChange={(checked) => setComponentRuleEnabled(componentRule, checked)}
                                 />
 
                                 <Button
@@ -185,7 +132,7 @@ const ComponentRuleList = ({componentRules, onEdit, workspaceId}: ComponentRuleL
 
             <AlertDialog
                 description="This action cannot be undone. Tool calls this rule governs will no longer be checked by it."
-                isPending={deleteComponentRuleMutation.isPending}
+                isPending={deletePending}
                 onCancel={() => setComponentRuleToDelete(undefined)}
                 onConfirm={handleDeleteConfirm}
                 open={componentRuleToDelete !== undefined}

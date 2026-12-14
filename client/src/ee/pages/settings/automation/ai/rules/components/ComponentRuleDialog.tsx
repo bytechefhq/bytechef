@@ -18,7 +18,6 @@ import ComponentRuleApprovalChannelsField from '@/ee/pages/settings/automation/a
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import RiskLevelBadge from '@/ee/pages/settings/automation/ai/rules/components/RiskLevelBadge';
 import useComponentRuleCopilot from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleCopilot';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {
@@ -71,9 +70,10 @@ interface ComponentRuleDialogProps {
     componentRule?: ComponentRuleItemType;
     onOpenChange: (open: boolean) => void;
     open: boolean;
+    workspaceId?: string;
 }
 
-const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleDialogProps) => {
+const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: ComponentRuleDialogProps) => {
     const [applyToAllWorkspaces, setApplyToAllWorkspaces] = useState<boolean>(false);
     const [approvalChannels, setApprovalChannels] = useState<ComponentRuleApprovalChannelInput[]>([]);
     const [componentName, setComponentName] = useState<string>('');
@@ -83,8 +83,6 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
     const [ruleAction, setRuleAction] = useState<ComponentRuleActionType>(ComponentRuleActionType.Block);
     const [strict, setStrict] = useState<boolean>(false);
     const [toolName, setToolName] = useState<string>(ALL_TOOLS_VALUE);
-
-    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const queryClient = useQueryClient();
 
@@ -121,6 +119,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
         currentCondition: condition,
         onConditionGenerated: setCondition,
         toolName: toolName === ALL_TOOLS_VALUE ? undefined : toolName,
+        workspaceId: workspaceId === undefined ? undefined : Number(workspaceId),
     });
 
     const conditionHelpText = useMemo<ReactNode[]>(() => {
@@ -146,7 +145,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
         return helpText;
     }, [phase]);
 
-    const workspaceUnknown = !applyToAllWorkspaces && currentWorkspaceId == null;
+    const workspaceUnknown = !applyToAllWorkspaces && workspaceId === undefined;
 
     const saveDisabled = !componentName || !condition.trim() || workspaceUnknown || saveComponentRuleMutation.isPending;
 
@@ -170,12 +169,6 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
 
         const normalizedCondition = normalizeCondition(condition);
 
-        const workspaceId = applyToAllWorkspaces
-            ? null
-            : currentWorkspaceId != null
-              ? String(currentWorkspaceId)
-              : null;
-
         saveComponentRuleMutation.mutate(
             {
                 approvalChannels: ruleAction === ComponentRuleActionType.RequireApproval ? approvalChannels : [],
@@ -188,7 +181,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                 ruleAction,
                 strict,
                 toolName: toolName === ALL_TOOLS_VALUE ? null : toolName,
-                workspaceId,
+                workspaceId: applyToAllWorkspaces ? null : workspaceId,
             },
             {
                 onSuccess: () => {
@@ -368,7 +361,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                                 <ComponentRuleApprovalChannelsField
                                     approvalChannels={approvalChannels}
                                     onChange={setApprovalChannels}
-                                    workspaceId={currentWorkspaceId}
+                                    workspaceId={workspaceId === undefined ? undefined : Number(workspaceId)}
                                 />
                             )}
 
