@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import CreateCustomComponentDialog from './CreateCustomComponentDialog';
+import CreateCustomComponentDialog from '../CreateCustomComponentDialog';
 
 const hoisted = vi.hoisted(() => ({
     mockMutate: vi.fn(),
@@ -75,6 +75,29 @@ describe('CreateCustomComponentDialog', () => {
         });
 
         expect(hoisted.mockNavigate).toHaveBeenCalledWith('/settings/components/custom/42');
+    });
+
+    it('creates a Python custom component when Python is selected', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        renderDialog();
+
+        await user.click(screen.getByRole('button', {name: /new component/i}));
+
+        await user.type(screen.getByLabelText('Name'), 'myComponent');
+
+        screen.getByRole('combobox', {name: 'Language'}).focus();
+
+        await user.keyboard('{Enter}');
+
+        await user.click(await screen.findByRole('option', {name: 'Python'}));
+
+        await user.click(screen.getByRole('button', {name: /create/i}));
+
+        expect(hoisted.mockMutate).toHaveBeenCalledWith({
+            language: CustomComponentLanguage.Python,
+            name: 'myComponent',
+        });
     });
 
     it('keeps the dialog open when the mutation does not call onSuccess (e.g. a server-side error)', async () => {
