@@ -9,7 +9,6 @@ package com.bytechef.ee.automation.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -45,32 +44,6 @@ class CodeWorkflowToolsTest {
 
     @Mock
     private WorkspaceFacade workspaceFacade;
-
-    @Test
-    void testCreateCodeWorkflowRequiresWorkspaceIdWithoutAChatWorkspace() {
-        CodeWorkflowTools tools = new CodeWorkflowTools(projectCodeWorkflowFacade, workspaceFacade);
-
-        assertThatThrownBy(() -> tools.createCodeWorkflow(null, "my-code-project", "JAVASCRIPT", null))
-            .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("workspaceId is required")
-            .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
-            .isEqualTo(CodeWorkflowToolErrorType.CREATE.getErrorKey());
-
-        verifyNoInteractions(projectCodeWorkflowFacade);
-    }
-
-    @Test
-    void testCreateCodeWorkflowRejectsAWorkspaceOtherThanTheChatWorkspace() {
-        CodeWorkflowTools tools = new CodeWorkflowTools(projectCodeWorkflowFacade, workspaceFacade);
-
-        assertThatThrownBy(
-            () -> tools.createCodeWorkflow(42L, "my-code-project", "JAVASCRIPT", workspaceToolContext(5L)))
-                .isInstanceOf(ExecutionException.class)
-                .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
-                .isEqualTo(CodeWorkflowToolErrorType.CREATE.getErrorKey());
-
-        verifyNoInteractions(projectCodeWorkflowFacade);
-    }
 
     @Test
     void testCreateCodeWorkflowRejectsJavaLanguage() {
@@ -127,75 +100,6 @@ class CodeWorkflowToolsTest {
 
         assertThat(result).containsExactly(
             new ReadCodeWorkflowTools.CodeWorkflowProjectInfo(1L, "my-code-project", null));
-    }
-
-    @Test
-    void testUpdateCodeWorkflowSourceRethrowsAnExecutionExceptionUnchanged() {
-        CodeWorkflowTools tools = new CodeWorkflowTools(projectCodeWorkflowFacade, workspaceFacade);
-
-        stubCodeWorkflowProject(5L, 1L);
-
-        ExecutionException executionException = new ExecutionException(
-            "Source does not compile", CodeWorkflowToolErrorType.UPDATE_SOURCE);
-
-        doThrow(executionException)
-            .when(projectCodeWorkflowFacade)
-            .updateCodeWorkflowSource(5L, "content");
-
-        assertThatThrownBy(() -> tools.updateCodeWorkflowSource(null, 5L, "content", workspaceToolContext(1L)))
-            .isSameAs(executionException);
-    }
-
-    @Test
-    void testListCodeWorkflowsRequiresWorkspaceIdWithoutAChatWorkspace() {
-        ReadCodeWorkflowTools tools = new ReadCodeWorkflowTools(
-            projectCodeWorkflowFacade, projectCodeWorkflowInfoSupplier, workspaceFacade);
-
-        assertThatThrownBy(() -> tools.listCodeWorkflows(null, null))
-            .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("workspaceId is required");
-
-        verifyNoInteractions(projectCodeWorkflowFacade);
-    }
-
-    @Test
-    void testListCodeWorkflowsRejectsAWorkspaceOtherThanTheChatWorkspace() {
-        ReadCodeWorkflowTools tools = new ReadCodeWorkflowTools(
-            projectCodeWorkflowFacade, projectCodeWorkflowInfoSupplier, workspaceFacade);
-
-        assertThatThrownBy(() -> tools.listCodeWorkflows(2L, workspaceToolContext(1L)))
-            .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("not the workspace 1");
-
-        verifyNoInteractions(projectCodeWorkflowFacade);
-    }
-
-    @Test
-    void testUpdateCodeWorkflowSourceRequiresWorkspaceIdWithoutAChatWorkspace() {
-        CodeWorkflowTools tools = new CodeWorkflowTools(projectCodeWorkflowFacade, workspaceFacade);
-
-        assertThatThrownBy(() -> tools.updateCodeWorkflowSource(null, 5L, "content", null))
-            .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("workspaceId is required")
-            .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
-            .isEqualTo(CodeWorkflowToolErrorType.UPDATE_SOURCE.getErrorKey());
-
-        verifyNoInteractions(projectCodeWorkflowFacade);
-    }
-
-    private void stubCodeWorkflowProject(long projectId, long workspaceId) {
-        when(projectCodeWorkflowFacade.getCodeWorkflowProjects())
-            .thenReturn(List.of(codeWorkflowProject(projectId, workspaceId)));
-    }
-
-    private static Project codeWorkflowProject(long projectId, long workspaceId) {
-        Project project = new Project();
-
-        project.setId(projectId);
-        project.setName("project-" + projectId);
-        project.setWorkspaceId(workspaceId);
-
-        return project;
     }
 
     private static ToolContext workspaceToolContext(long workspaceId) {

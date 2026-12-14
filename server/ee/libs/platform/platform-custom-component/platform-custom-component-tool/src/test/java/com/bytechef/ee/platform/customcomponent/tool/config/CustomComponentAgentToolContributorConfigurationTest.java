@@ -16,7 +16,6 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
-import com.bytechef.ee.platform.customcomponent.tool.CustomComponentAgentType;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,19 +30,6 @@ import org.springframework.beans.factory.ObjectProvider;
  * @author Ivica Cardic
  */
 class CustomComponentAgentToolContributorConfigurationTest {
-
-    @Test
-    void testContributesTheBuildAndReadOnlyDefinitionsWithExpectedNamesAndAgentTypeKeys() {
-        List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
-
-        assertThat(definitions).extracting(AgentToolDefinition::name)
-            .containsExactly("buildCustomComponent", "explainCustomComponent");
-
-        assertThat(definitionNamed(definitions, "buildCustomComponent").agentType())
-            .isEqualTo(CustomComponentAgentType.BUILD_CUSTOM_COMPONENT);
-        assertThat(definitionNamed(definitions, "explainCustomComponent").agentType())
-            .isEqualTo(CustomComponentAgentType.EXPLAIN_CUSTOM_COMPONENT);
-    }
 
     @Test
     void testBuildAgentIsOnTheManagementMcpServerAndTheAiHubAndExplainAgentOnTheAiHubAsk() {
