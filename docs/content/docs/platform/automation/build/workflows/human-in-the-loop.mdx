@@ -83,7 +83,7 @@ In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chat
 
 A channel is a cluster element of type **Channels** (`approvalChannels`) attached to the Approval step. Each channel receives the same request. Delivery is best-effort: a channel that fails is logged and skipped, and the step fails only when every channel fails. The step error lists the cause for each channel.
 
-A step without channels sends no notification. The request can then be resolved only from the Approval Tasks inbox (pending run approvals) or the hosted form.
+A step without channels sends no notification. The request can then be resolved only through a link to the hosted form.
 
 | Channel | Component | Delivery | Resolves in place |
 |---|---|---|---|
@@ -103,7 +103,7 @@ A step without channels sends no notification. The request can then be resolved 
 
 ### Channel notes
 
-- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel pauses without a visible card; resolve it from the pending run approvals list or the hosted form. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
+- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel pauses without a visible card; add another channel, such as **Approval Task**, so someone can find it. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
 - **WhatsApp** free-form messages are delivered only inside an open 24-hour customer service window. Add another channel for recipients who have not messaged you recently.
 - **Approval Task** sets the task's **Due Date** to the request's expiry.
 
@@ -235,10 +235,6 @@ The **Approval Tasks** page is the in-app inbox for approval requests. Open it f
 
 ![The Approval Tasks page, with the task list on the left and the selected task on the right](human-in-the-loop/approval-tasks.png)
 
-### Pending run approvals
-
-Administrators see a **Pending run approvals** list at the top of the page. It lists every run waiting on an approval in the current environment, whatever channel delivered the request, with the workflow name, start time, expiry, and an **Open form** link. The list refreshes every 30 seconds.
-
 ### Task list
 
 The left pane lists approval tasks as cards with status, title, priority and assignee. An **Overdue** badge marks tasks past their due date. Use the search box, the sort menu and the filters (status, priority, assignee) to narrow the list. The list opens filtered to **Open** tasks; click **Clear filters** to show all tasks.
@@ -249,7 +245,11 @@ Tasks are created by the **Approval Task** channel. Click **New Approval Task** 
 
 The right pane shows the selected task: title, **Description**, and the approval form. Submit the form to resolve the request; the run continues as if the approver had used an external link. Completed and expired tasks show a message instead of the form.
 
-When an agent rule raised the request, your decision is recorded under your own login. The person who started the run cannot approve such a request; another administrator has to. They can still discard it.
+When an agent rule raised the request, your decision is recorded under your own login. The person who started the run cannot approve it here; someone else has to. They can still discard it.
+
+If the rule also announces its requests in Slack, Telegram, Discord or WhatsApp, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost names no reviewer: it counts as a rejection and closes the request.
+
+While a run has not paused for a request yet, for example because another approval of the same run comes first, the page says so and shows the form as soon as the run pauses.
 
 | Field | Description |
 |---|---|

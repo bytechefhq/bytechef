@@ -102,7 +102,7 @@ Tasks inbox section). Load-bearing pieces:
   `expiredJobResumeId`; the resume and timer paths also fail the suspended task execution. All paths that fail or
   cancel publish `JobApprovalClosedEvent`, and `ApprovalTaskExpiryListener` marks that job's open rows EXPIRED.
 - **No approval reminders or escalation.** Approvers get the request through the approval channels and the
-  pending-approvals inbox, and an expired approval fails the run, which fires `JOB_FAILED`.
+  Approval Tasks inbox, and an expired approval fails the run, which fires `JOB_FAILED`.
   - `ApprovalExpiryMonitor` holds a ShedLock lock, so only one coordinator runs the sweep: JDBC (`public.shedlock`)
     in server-app, Redis in the distributed coordinator-app.
   - Inbox, MCP and A2A form links are signed to expire with the approval.
@@ -118,9 +118,10 @@ Tasks inbox section). Load-bearing pieces:
   - `ApprovalTaskReconciliationMonitor` (automation-task-service, 15 min,
     `bytechef.automation.approval-task.reconciliation.enabled`) catches what the listeners miss: COMPLETED run or
     moved-on resume id → COMPLETED; FAILED/CANCELLED/purged run, or an unparseable token past `dueDate` → EXPIRED.
+    A resume id that waits in `QUEUED_SUSPENDS` behind another approval leaves its row OPEN.
 
-  The **pending-approvals inbox** (`ApprovalTaskFacade.getPendingApprovals` → `pendingApprovals` GraphQL →
-  `PendingApprovalsList`) lists only `isAwaitingApproval` runs, with form links signed to the approval's expiry.
+  `ApprovalTaskFacade.getPendingApprovals` (the `pendingApprovals` GraphQL query; no page shows it) lists only
+  `isAwaitingApproval` runs, with form links signed to the approval's expiry.
   Distributed EE: worker-app's `RemoteApprovalTaskFacadeClient` makes real calls to configuration-app's
   `/remote/approval-task-facade`. configuration-app hosts `automation-task-service`, which includes the reconciliation
   monitor and listeners.
