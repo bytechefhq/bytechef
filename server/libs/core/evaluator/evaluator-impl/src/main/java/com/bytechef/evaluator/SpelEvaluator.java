@@ -351,6 +351,8 @@ public class SpelEvaluator implements Evaluator {
 
                         throw new ExpressionEvaluationException("Unparseable formula expression: " + string,
                             parseException);
+                    } catch (IllegalArgumentException illegalArgumentException) {
+                        return getUnevaluatedValue(value, lenient, illegalArgumentException);
                     }
                 } else {
                     if (!validateTextExpression(string)) {
@@ -411,6 +413,8 @@ public class SpelEvaluator implements Evaluator {
                         }
 
                         throw toExpressionEvaluationException(value, spelEvaluationException);
+                    } catch (ArithmeticException arithmeticException) {
+                        return getUnevaluatedValue(value, lenient, arithmeticException);
                     }
                 }
             }
@@ -428,6 +432,18 @@ public class SpelEvaluator implements Evaluator {
             }
             default -> {
             }
+        }
+
+        return value;
+    }
+
+    private static Object getUnevaluatedValue(Object value, boolean lenient, RuntimeException runtimeException) {
+        if (!lenient) {
+            throw runtimeException;
+        }
+
+        if (log.isDebugEnabled()) {
+            log.debug("Unevaluatable expression: {}", value, runtimeException);
         }
 
         return value;

@@ -711,6 +711,16 @@ class SpelEvaluatorTest {
         assertEquals("=222+", MapUtils.get(map, "value"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=10/0", "=10%0", "=10/${number}", "=${}"
+    })
+    void testFormulaThatFailsOutsideOfSpelReturnsOriginalValueInLenientMode(String formula) {
+        Map<String, Object> map = EVALUATOR.evaluate(Map.of("value", formula), Map.of("number", 0), true);
+
+        assertEquals(formula, MapUtils.get(map, "value"));
+    }
+
     @Test
     void testIncompleteFormulaWithAccessorReturnsOriginalValueInLenientMode() {
         Map<String, Object> map = EVALUATOR.evaluate(
