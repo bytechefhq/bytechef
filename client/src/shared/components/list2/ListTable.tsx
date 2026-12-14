@@ -102,6 +102,7 @@ export const ListTableSkeleton = ({
             aria-busy="true"
             aria-label={label}
             className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME, !skeletonDelayPassed && 'invisible')}
+            data-list-loading={skeletonDelayPassed ? undefined : 'rows'}
         >
             <div className={LIST_TABLE_CLASS_NAME}>
                 {columnHeader}

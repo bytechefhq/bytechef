@@ -13,7 +13,13 @@ const SidebarSubtitle = ({title}: {title: string}) => (
 const SKELETON_ROW_WIDTHS = ['w-3/4', 'w-1/2', 'w-2/3', 'w-3/5', 'w-4/5'];
 
 const LeftSidebarNavSkeleton = ({rows}: {rows: number}) => (
-    <div aria-busy="true" aria-label="Loading" data-testid="left-sidebar-nav-skeleton" role="status">
+    <div
+        aria-busy="true"
+        aria-label="Loading"
+        className="group-has-[[data-list-loading]]/layout:invisible"
+        data-testid="left-sidebar-nav-skeleton"
+        role="status"
+    >
         {Array.from({length: rows}).map((_, rowIndex) => (
             <div className="flex h-9 items-center px-2" key={rowIndex}>
                 <Skeleton className={twMerge('h-4', SKELETON_ROW_WIDTHS[rowIndex % SKELETON_ROW_WIDTHS.length])} />
