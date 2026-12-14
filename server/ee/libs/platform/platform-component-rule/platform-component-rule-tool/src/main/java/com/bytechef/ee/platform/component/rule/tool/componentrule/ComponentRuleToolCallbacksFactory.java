@@ -44,6 +44,8 @@ public class ComponentRuleToolCallbacksFactory {
 
         toolCallbacks.add(new ListComponentRulesToolCallback(componentRuleFacade));
         toolCallbacks.add(
+            new SearchComponentToolsToolCallback(componentDefinitionService, clusterElementDefinitionService));
+        toolCallbacks.add(
             new DescribeComponentToolParametersToolCallback(
                 componentDefinitionService, clusterElementDefinitionService));
         toolCallbacks.add(new ProposeComponentRuleConditionToolCallback(evaluator));
@@ -55,6 +57,7 @@ public class ComponentRuleToolCallbacksFactory {
         List<ToolCallback> toolCallbacks = new ArrayList<>(readToolCallbacks());
 
         toolCallbacks.add(new CreateComponentRuleToolCallback(componentRuleFacade));
+        toolCallbacks.add(new UpdateComponentRuleToolCallback(componentRuleFacade));
 
         return toolCallbacks;
     }

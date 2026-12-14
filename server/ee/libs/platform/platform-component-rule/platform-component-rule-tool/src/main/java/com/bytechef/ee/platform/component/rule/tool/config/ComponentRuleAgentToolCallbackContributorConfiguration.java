@@ -28,7 +28,7 @@ public class ComponentRuleAgentToolCallbackContributorConfiguration {
 
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
         "createComponentRule", "describeComponentToolParameters", "listComponentRules",
-        "proposeComponentRuleCondition");
+        "proposeComponentRuleCondition", "searchComponentTools", "updateComponentRule");
 
     @Bean
     public AgentToolCallbackContributor componentRuleAgentToolCallbackContributor(

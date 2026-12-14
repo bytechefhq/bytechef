@@ -12,6 +12,7 @@ import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
 import com.bytechef.ee.platform.component.rule.tool.ComponentRuleAgentType;
+import com.bytechef.ee.platform.component.rule.tool.agent.ComponentRuleSpringAIAgent;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -56,7 +57,7 @@ public class ComponentRuleAgentConfiguration {
         OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
-        return SliceSpringAIAgent.builder()
+        return ComponentRuleSpringAIAgent.componentRuleAgentBuilder()
             .agentId(ComponentRuleAgentType.COMPONENT_RULE_ASK.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
@@ -76,7 +77,7 @@ public class ComponentRuleAgentConfiguration {
         OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
 
-        return SliceSpringAIAgent.builder()
+        return ComponentRuleSpringAIAgent.componentRuleAgentBuilder()
             .agentId(ComponentRuleAgentType.COMPONENT_RULE_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)

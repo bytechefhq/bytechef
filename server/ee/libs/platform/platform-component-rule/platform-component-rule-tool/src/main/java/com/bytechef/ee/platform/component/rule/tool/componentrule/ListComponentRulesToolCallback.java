@@ -8,8 +8,8 @@
 package com.bytechef.ee.platform.component.rule.tool.componentrule;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -31,9 +31,11 @@ public class ListComponentRulesToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         List the component rules that govern the current chat's workspace: that workspace's own rules plus the
-        rules that apply to every workspace in the tenant. Optionally narrow to one component with componentName.
+        rules that apply to every workspace. A chat opened from the organization's Agent Rules page lists only the
+        rules that apply to every workspace. Optionally narrow to one component with componentName.
         Returns each rule's id, component, tool (null means every tool of that component), phase, enforcement
-        action, condition, enabled flag and workspaceId (null means the rule applies to every workspace). Read-only.""";
+        action, condition, enabled and strict flags, the components of its approval channels and workspaceId
+        (null means the rule applies to every workspace). Read-only.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -73,10 +75,9 @@ public class ListComponentRulesToolCallback implements ToolCallback {
 
             String componentName = input.componentName();
 
-            AgentToolInvocationContext invocationContext =
-                AgentToolInvocationContext.fromToolContext(toolContext);
+            ComponentRuleScope componentRuleScope = ComponentRuleScope.fetchScope(toolContext);
 
-            Long workspaceId = invocationContext == null ? null : invocationContext.workspaceId();
+            Long workspaceId = componentRuleScope == null ? null : componentRuleScope.workspaceId();
 
             List<ComponentRule> componentRules = componentRuleFacade.getComponentRules(
                 componentName == null || componentName.isBlank() ? null : componentName, workspaceId);
@@ -103,6 +104,11 @@ public class ListComponentRulesToolCallback implements ToolCallback {
             componentRule.getRuleAction()
                 .name(),
             componentRule.getCondition(), componentRule.getDescription(), componentRule.isEnabled(),
+            componentRule.isStrict(),
+            componentRule.getApprovalChannels()
+                .stream()
+                .map(ComponentRuleApprovalChannel::componentName)
+                .toList(),
             componentRule.getWorkspaceId());
     }
 
@@ -111,6 +117,11 @@ public class ListComponentRulesToolCallback implements ToolCallback {
 
     public record ComponentRuleSummary(
         @Nullable Long id, String componentName, @Nullable String toolName, String phase, String ruleAction,
-        String condition, @Nullable String description, boolean enabled, @Nullable Long workspaceId) {
+        String condition, @Nullable String description, boolean enabled, boolean strict, List<String> approvalChannels,
+        @Nullable Long workspaceId) {
+
+        public ComponentRuleSummary {
+            approvalChannels = List.copyOf(approvalChannels);
+        }
     }
 }

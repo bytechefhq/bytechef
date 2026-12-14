@@ -48,6 +48,28 @@ class CreateComponentRuleToolCallbackIntTest extends AbstractComponentRuleToolIn
     }
 
     @Test
+    void testCallPersistsARuleForEveryWorkspaceFromTheOrganizationPage() throws Exception {
+        CreateComponentRuleToolCallback toolCallback = new CreateComponentRuleToolCallback(componentRuleFacade);
+
+        String input =
+            """
+                {"componentName": "slack", "toolName": "sendMessage", "phase": "BEFORE", "ruleAction": "TAG",
+                 "condition": "true"}""";
+
+        JsonNode node = jsonMapper.readTree(toolCallback.call(input, organizationToolContext(WORKSPACE_ID)));
+
+        JsonNode appliesToNode = node.get("appliesTo");
+        JsonNode componentRuleIdNode = node.get("componentRuleId");
+
+        Optional<ComponentRule> componentRuleOptional = componentRuleRepository.findById(
+            componentRuleIdNode.asLong());
+
+        assertThat(appliesToNode.asText()).isEqualTo("EVERY_WORKSPACE");
+        assertThat(componentRuleOptional)
+            .hasValueSatisfying(componentRule -> assertThat(componentRule.getWorkspaceId()).isNull());
+    }
+
+    @Test
     void testCallStoresARequireApprovalRuleAsStrict() throws Exception {
         CreateComponentRuleToolCallback toolCallback = new CreateComponentRuleToolCallback(componentRuleFacade);
 
