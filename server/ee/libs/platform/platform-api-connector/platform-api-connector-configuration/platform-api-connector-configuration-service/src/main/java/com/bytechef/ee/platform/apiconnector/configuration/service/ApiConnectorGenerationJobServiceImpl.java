@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.apiconnector.configuration.service;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorGenerationJob;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorGenerationJob.Status;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -63,7 +64,9 @@ public class ApiConnectorGenerationJobServiceImpl implements ApiConnectorGenerat
 
     @Override
     public Optional<ApiConnectorGenerationJob> get(String jobId) {
-        Cache.ValueWrapper valueWrapper = getCache().get(jobId);
+        Cache cache = getCache();
+
+        Cache.ValueWrapper valueWrapper = cache.get(TenantCacheKeyUtils.getKey(jobId));
 
         if (valueWrapper == null || !(valueWrapper.get() instanceof Map<?, ?> jobMap)) {
             return Optional.empty();
@@ -125,7 +128,7 @@ public class ApiConnectorGenerationJobServiceImpl implements ApiConnectorGenerat
     private void put(ApiConnectorGenerationJob job) {
         Cache cache = getCache();
 
-        cache.put(job.getId(), toMap(job));
+        cache.put(TenantCacheKeyUtils.getKey(job.getId()), toMap(job));
     }
 
     private void update(String jobId, Consumer<ApiConnectorGenerationJob> jobConsumer) {

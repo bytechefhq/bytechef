@@ -17,17 +17,11 @@ import com.bytechef.ee.platform.apiconnector.configuration.dto.GenerateSpecifica
 import com.bytechef.ee.platform.apiconnector.configuration.dto.ParameterDefinitionDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.RequestBodyDefinitionDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.ResponseDefinitionDTO;
-import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
-import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorGenerationJobFacade;
-import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobService;
-import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
-import com.bytechef.ee.platform.apiconnector.configuration.service.OpenApiSpecificationGenerator;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -46,28 +40,15 @@ import org.springframework.stereotype.Controller;
 public class ApiConnectorGraphQlController {
 
     private final ApiConnectorFacade apiConnectorFacade;
-    private final ApiConnectorGenerationJobFacade apiConnectorGenerationJobFacade;
-    private final ApiConnectorGenerationJobService apiConnectorGenerationJobService;
-    private final ApiConnectorService apiConnectorService;
-    private final OpenApiSpecificationGenerator openApiSpecificationGenerator;
 
     @SuppressFBWarnings("EI")
-    public ApiConnectorGraphQlController(
-        ApiConnectorFacade apiConnectorFacade,
-        Optional<ApiConnectorGenerationJobFacade> apiConnectorGenerationJobFacade,
-        ApiConnectorGenerationJobService apiConnectorGenerationJobService, ApiConnectorService apiConnectorService,
-        OpenApiSpecificationGenerator openApiSpecificationGenerator) {
-
+    public ApiConnectorGraphQlController(ApiConnectorFacade apiConnectorFacade) {
         this.apiConnectorFacade = apiConnectorFacade;
-        this.apiConnectorGenerationJobFacade = apiConnectorGenerationJobFacade.orElse(null);
-        this.apiConnectorGenerationJobService = apiConnectorGenerationJobService;
-        this.apiConnectorService = apiConnectorService;
-        this.openApiSpecificationGenerator = openApiSpecificationGenerator;
     }
 
     @QueryMapping
-    public ApiConnector apiConnector(@Argument long id) {
-        return apiConnectorService.getApiConnector(id);
+    public ApiConnectorDTO apiConnector(@Argument long id) {
+        return apiConnectorFacade.getApiConnector(id);
     }
 
     @QueryMapping
@@ -77,106 +58,58 @@ public class ApiConnectorGraphQlController {
 
     @QueryMapping
     public GenerationJobStatusRecord generationJobStatus(@Argument String jobId) {
-        return apiConnectorGenerationJobService.get(jobId)
+        return apiConnectorFacade.fetchGenerationJob(jobId)
             .map(this::toGenerationJobStatusRecord)
             .orElse(null);
     }
 
     @MutationMapping
-    public ApiConnector createApiConnector(@Argument CreateApiConnectorInput input) {
-        ApiConnector apiConnector = new ApiConnector();
-
-        apiConnector.setName(input.name());
-        apiConnector.setTitle(input.title());
-        apiConnector.setDescription(input.description());
-        apiConnector.setIcon(input.icon());
-        apiConnector.setConnectorVersion(input.connectorVersion());
-
-        return apiConnectorService.create(apiConnector);
-    }
-
-    @MutationMapping
     public boolean deleteApiConnector(@Argument long id) {
-        apiConnectorService.delete(id);
+        apiConnectorFacade.deleteApiConnector(id);
 
         return true;
     }
 
     @MutationMapping
     public boolean enableApiConnector(@Argument long id, @Argument boolean enable) {
-        apiConnectorService.enableApiConnector(id, enable);
+        apiConnectorFacade.enableApiConnector(id, enable);
 
         return true;
     }
 
     @MutationMapping
     public ApiConnector updateApiConnector(@Argument long id, @Argument UpdateApiConnectorInput input) {
-        ApiConnector apiConnector = apiConnectorService.getApiConnector(id);
-
-        if (input.name() != null) {
-            apiConnector.setName(input.name());
-        }
-
-        if (input.title() != null) {
-            apiConnector.setTitle(input.title());
-        }
-
-        if (input.description() != null) {
-            apiConnector.setDescription(input.description());
-        }
-
-        if (input.icon() != null) {
-            apiConnector.setIcon(input.icon());
-        }
-
-        if (input.connectorVersion() != null) {
-            apiConnector.setConnectorVersion(input.connectorVersion()
-                .intValue());
-        }
-
-        return apiConnectorService.update(apiConnector);
+        return apiConnectorFacade.updateApiConnector(
+            id, input.name(), input.title(), input.description(), input.icon(), input.version());
     }
 
     @MutationMapping
     public ApiConnector importOpenApiSpecification(@Argument ImportOpenApiSpecificationInput input) {
-        return apiConnectorFacade.importOpenApiSpecification(input.name(), input.specification());
+        return apiConnectorFacade.importOpenApiSpecification(input.name(), input.specification(), input.version());
     }
 
     @MutationMapping
     public GenerateSpecificationResponseRecord generateSpecification(@Argument GenerateSpecificationInput input) {
         GenerateSpecificationRequestDTO requestDTO = toDTO(input);
 
-        String specification = openApiSpecificationGenerator.generate(requestDTO);
+        String specification = apiConnectorFacade.generateSpecification(requestDTO);
 
         return new GenerateSpecificationResponseRecord(specification);
-    }
-
-    @MutationMapping
-    public ApiConnector generateFromDocumentation(@Argument GenerateFromDocumentationInput input) {
-        return apiConnectorFacade.generateFromDocumentation(input.name(), input.documentationUrl());
     }
 
     @MutationMapping
     public GenerationJobStatusRecord startGenerateFromDocumentationPreview(
         @Argument GenerateFromDocumentationInput input) {
 
-        if (apiConnectorGenerationJobFacade == null) {
-            throw new ConfigurationException(
-                "AI service is not configured. Please configure bytechef.ai.copilot settings.",
-                ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
-        }
-
-        ApiConnectorGenerationJob job = apiConnectorGenerationJobService.create(input.documentationUrl());
-
-        apiConnectorGenerationJobFacade.generateOpenApiSpecificationAsync(
-            job.getId(), input.documentationUrl(), input.userPrompt());
+        ApiConnectorGenerationJob job = apiConnectorFacade.startGenerateFromDocumentationPreview(
+            input.documentationUrl(), input.userPrompt());
 
         return toGenerationJobStatusRecord(job);
     }
 
     @MutationMapping
     public boolean cancelGenerationJob(@Argument String jobId) {
-        return apiConnectorGenerationJobService.requestCancellation(jobId);
+        return apiConnectorFacade.cancelGenerationJob(jobId);
     }
 
     private GenerationJobStatusRecord toGenerationJobStatusRecord(ApiConnectorGenerationJob job) {
@@ -195,9 +128,11 @@ public class ApiConnectorGraphQlController {
     }
 
     private EndpointDefinitionDTO toDTO(EndpointDefinitionInput input) {
-        List<ParameterDefinitionDTO> parameters = CollectionUtils.map(input.parameters(), this::toDTO);
+        List<ParameterDefinitionDTO> parameters = CollectionUtils.map(
+            Objects.requireNonNullElse(input.parameters(), List.of()), this::toDTO);
         RequestBodyDefinitionDTO requestBody = input.requestBody() != null ? toDTO(input.requestBody()) : null;
-        List<ResponseDefinitionDTO> responses = CollectionUtils.map(input.responses(), this::toDTO);
+        List<ResponseDefinitionDTO> responses = CollectionUtils.map(
+            Objects.requireNonNullElse(input.responses(), List.of()), this::toDTO);
 
         return new EndpointDefinitionDTO(
             input.path(),
@@ -237,17 +172,12 @@ public class ApiConnectorGraphQlController {
     }
 
     @SuppressFBWarnings("EI")
-    public record CreateApiConnectorInput(
-        String name, String title, String description, String icon, int connectorVersion) {
-    }
-
-    @SuppressFBWarnings("EI")
     public record UpdateApiConnectorInput(
-        String name, String title, String description, String icon, Integer connectorVersion) {
+        String name, String title, String description, String icon, Integer version) {
     }
 
     @SuppressFBWarnings("EI")
-    public record ImportOpenApiSpecificationInput(String name, String icon, String specification) {
+    public record ImportOpenApiSpecificationInput(String name, String icon, String specification, Integer version) {
     }
 
     @SuppressFBWarnings("EI")

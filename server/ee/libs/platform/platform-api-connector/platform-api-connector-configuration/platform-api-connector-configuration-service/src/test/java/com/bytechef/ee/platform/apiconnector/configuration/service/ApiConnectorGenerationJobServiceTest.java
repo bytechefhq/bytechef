@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorGenerationJob;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorGenerationJob.Status;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -131,6 +132,35 @@ class ApiConnectorGenerationJobServiceTest {
                     assertThat(sharedJob.getSpecification()).isNull();
                 });
         }
+    }
+
+    @Test
+    void testAnotherTenantNeitherSeesNorChangesTheJob() {
+        ApiConnectorGenerationJob job = TenantContext.callWithTenantId(
+            "tenant1", () -> firstCoordinator.create("https://example.com/docs"));
+
+        String jobId = job.getId();
+
+        TenantContext.runWithTenantId("tenant2", () -> {
+            assertThat(secondCoordinator.get(jobId)).isEmpty();
+            assertThat(secondCoordinator.requestCancellation(jobId)).isFalse();
+            assertThat(secondCoordinator.isCancellationRequested(jobId)).isFalse();
+
+            secondCoordinator.markAsCompleted(jobId, "openapi: 3.0.1");
+
+            assertThat(secondCoordinator.get(jobId)).isEmpty();
+        });
+
+        TenantContext.runWithTenantId("tenant1", () -> {
+            firstCoordinator.markAsProcessing(jobId);
+
+            assertThat(secondCoordinator.get(jobId))
+                .hasValueSatisfying(sharedJob -> {
+                    assertThat(sharedJob.getStatus()).isEqualTo(Status.PROCESSING);
+                    assertThat(sharedJob.isCancellationRequested()).isFalse();
+                    assertThat(sharedJob.getSpecification()).isNull();
+                });
+        });
     }
 
     @Test

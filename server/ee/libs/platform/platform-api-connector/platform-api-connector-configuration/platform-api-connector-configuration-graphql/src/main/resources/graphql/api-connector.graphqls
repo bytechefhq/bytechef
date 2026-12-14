@@ -6,13 +6,11 @@ extend type Query {
 }
 
 extend type Mutation {
-    createApiConnector(input: CreateApiConnectorInput!): ApiConnector!
     deleteApiConnector(id: ID!): Boolean!
     enableApiConnector(id: ID!, enable: Boolean!): Boolean!
     updateApiConnector(id: ID!, input: UpdateApiConnectorInput!): ApiConnector!
     importOpenApiSpecification(input: ImportOpenApiSpecificationInput!): ApiConnector!
     generateSpecification(input: GenerateSpecificationInput!): GenerateSpecificationResponse!
-    generateFromDocumentation(input: GenerateFromDocumentationInput!): ApiConnector!
     startDiscoverEndpoints(input: DiscoverEndpointsInput!): EndpointDiscoveryResult!
     startGenerateForEndpoints(input: GenerateForEndpointsInput!): GenerationJobStatus!
     startGenerateFromDocumentationPreview(input: GenerateFromDocumentationInput!): GenerationJobStatus!
@@ -93,26 +91,19 @@ type EndpointDiscoveryResult {
     errorMessage: String
 }
 
-input CreateApiConnectorInput {
-    name: String!
-    title: String
-    description: String
-    icon: String
-    connectorVersion: Int!
-}
-
 input UpdateApiConnectorInput {
     name: String
     title: String
     description: String
     icon: String
-    connectorVersion: Int
+    version: Int
 }
 
 input ImportOpenApiSpecificationInput {
     name: String!
     icon: String
     specification: String!
+    version: Int
 }
 
 input GenerateFromDocumentationInput {
