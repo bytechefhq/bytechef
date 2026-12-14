@@ -1,63 +1,29 @@
 import {Skeleton} from '@/components/ui/skeleton';
-import ListColumnSortButton, {LIST_COLUMN_HEADER_TEXT_CLASS_NAME} from '@/shared/components/list2/ListColumnSortButton';
+import {type ListDataTableType} from '@/shared/components/list2/ListDataTable';
 import {LIST_COLUMN_HEADER_ROW_CLASS_NAME, ListSkeletonText} from '@/shared/components/list2/ListTable';
-import {type ListSortI} from '@/shared/components/list2/listSort';
+import {Notification} from '@/shared/middleware/platform/notification';
+import {flexRender} from '@tanstack/react-table';
 import {twMerge} from 'tailwind-merge';
 
 import {
-    DEFAULT_NOTIFICATION_SORT_DIRECTIONS,
+    NOTIFICATION_HEADER_CLASS_NAMES,
     NOTIFICATION_ROW_AREA_CLASS_NAMES,
     NOTIFICATION_ROW_GRID_CLASS_NAME,
-    NOTIFICATION_SORT_KEY_LABELS,
-    type NotificationSortKeyType,
-    getNotificationSortDirectionLabel,
 } from './notificationRowGrid';
 
 interface NotificationListColumnHeaderProps {
-    onColumnSortClick?: (key: NotificationSortKeyType) => void;
-    sort?: ListSortI<NotificationSortKeyType>;
+    table: ListDataTableType<Notification>;
 }
 
-const NotificationListColumnHeader = ({onColumnSortClick, sort}: NotificationListColumnHeaderProps) => {
-    const renderSortableColumn = (key: NotificationSortKeyType) => {
-        const label = NOTIFICATION_SORT_KEY_LABELS[key];
-
-        if (!onColumnSortClick || !sort) {
-            return <span className={LIST_COLUMN_HEADER_TEXT_CLASS_NAME}>{label}</span>;
-        }
-
-        return (
-            <ListColumnSortButton<NotificationSortKeyType>
-                defaultDirection={DEFAULT_NOTIFICATION_SORT_DIRECTIONS[key]}
-                directionLabel={getNotificationSortDirectionLabel}
-                label={label}
-                onSortClick={onColumnSortClick}
-                sort={sort}
-                sortKey={key}
-            />
-        );
-    };
-
-    return (
-        <div className={twMerge(NOTIFICATION_ROW_GRID_CLASS_NAME, LIST_COLUMN_HEADER_ROW_CLASS_NAME)}>
-            <span className={twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.name, 'flex items-center')}>
-                {renderSortableColumn('name')}
+const NotificationListColumnHeader = ({table}: NotificationListColumnHeaderProps) => (
+    <div className={twMerge(NOTIFICATION_ROW_GRID_CLASS_NAME, LIST_COLUMN_HEADER_ROW_CLASS_NAME)}>
+        {table.getHeaderGroups()[0]?.headers.map((header) => (
+            <span className={NOTIFICATION_HEADER_CLASS_NAMES[header.column.id]} key={header.id}>
+                {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
             </span>
-
-            <span className={twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.events, LIST_COLUMN_HEADER_TEXT_CLASS_NAME)}>
-                Events
-            </span>
-
-            <span className={twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.author, LIST_COLUMN_HEADER_TEXT_CLASS_NAME)}>
-                Modified by
-            </span>
-
-            <span className={NOTIFICATION_ROW_AREA_CLASS_NAMES.date}>{renderSortableColumn('modified')}</span>
-
-            <span className={NOTIFICATION_ROW_AREA_CLASS_NAMES.menu} />
-        </div>
-    );
-};
+        ))}
+    </div>
+);
 
 export const NotificationSkeletonRow = () => (
     <>

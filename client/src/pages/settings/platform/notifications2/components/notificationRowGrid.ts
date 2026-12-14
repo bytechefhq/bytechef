@@ -1,3 +1,4 @@
+import {LIST_COLUMN_HEADER_TEXT_CLASS_NAME} from '@/shared/components/list2/ListColumnSortButton';
 import {
     type ListSortI,
     type SortDirectionType,
@@ -5,6 +6,7 @@ import {
     nameCollator,
 } from '@/shared/components/list2/listSort';
 import {Notification, NotificationTypeEnum} from '@/shared/middleware/platform/notification';
+import {twMerge} from 'tailwind-merge';
 
 export const NOTIFICATION_ROW_GRID_CLASS_NAME = [
     'grid grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-x-3 gap-y-1 px-3',
@@ -19,6 +21,24 @@ export const NOTIFICATION_ROW_AREA_CLASS_NAMES = {
     menu: '[grid-area:menu]',
     name: '[grid-area:name] min-w-0',
 };
+
+export const NOTIFICATION_HEADER_CLASS_NAMES: Record<string, string> = {
+    author: twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.author, LIST_COLUMN_HEADER_TEXT_CLASS_NAME),
+    date: NOTIFICATION_ROW_AREA_CLASS_NAMES.date,
+    events: twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.events, LIST_COLUMN_HEADER_TEXT_CLASS_NAME),
+    menu: NOTIFICATION_ROW_AREA_CLASS_NAMES.menu,
+    name: twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.name, 'flex items-center'),
+};
+
+export const NOTIFICATION_CELL_CLASS_NAMES: Record<string, string> = {
+    author: NOTIFICATION_ROW_AREA_CLASS_NAMES.author,
+    date: NOTIFICATION_ROW_AREA_CLASS_NAMES.date,
+    events: NOTIFICATION_ROW_AREA_CLASS_NAMES.events,
+    menu: NOTIFICATION_ROW_AREA_CLASS_NAMES.menu,
+    name: twMerge(NOTIFICATION_ROW_AREA_CLASS_NAMES.name, 'flex flex-col items-start'),
+};
+
+export const NOTIFICATION_INTERACTIVE_COLUMN_IDS = ['menu'];
 
 export type NotificationSortKeyType = 'modified' | 'name';
 
