@@ -37,7 +37,7 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | **Workflow code editor** | Explain, validate, and write the workflow's JSON or YAML definition - the Copilot button sits in the [code editor](/platform/automation/build/workflows/workflows#code-editor)'s header, and Build mode applies the new definition to the editor for you to review and save |
 | **Code Editor** (Script component) | Generate and explain code blocks in JavaScript and Python |
 | **Code workflow editor** | Ask and Build assistants scoped to a code-backed project or integration (see [Code Workflows](/platform/automation/build/workflows/code-workflows#copilot)) |
-| **Custom component editor** | Ask and Build assistants scoped to the JavaScript or Python custom component open on its detail page (see [Custom Components](/platform/settings/components/custom-components#the-detail-page)) |
+| **Custom component editor** | Ask and Build assistants scoped to the JavaScript or Python custom component open on its detail page (see [Custom Components](/platform/settings/components/custom-components#the-source-editor)) |
 | **API connector endpoint** details | The Copilot button sits in the header of the panel that opens when you click an endpoint on the API Connectors settings page - list and explain connectors and failed generations in Ask mode; create a connector from a documentation URL or a specification and change its endpoints in Build mode (see [API Connectors](/platform/settings/components/api-connectors#using-copilot)) |
 | **Cluster Elements** (AI Agent component, vector database components) | Generate full element configurations from scratch |
 | **JSON Schema builder** | Describe or change the schema of a structured property, such as an AI action's Response Schema - the Copilot button sits in the builder's header, and Build mode applies the new schema to the builder |
@@ -53,8 +53,6 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | **API collection** details | List collections and explain a collection's endpoints and the workflows behind them in Ask mode; create a collection in Build mode - the Copilot button sits in the header of the panel that opens when you click a collection on the API Collections page |
 
 An empty conversation shows starter suggestions written for the surface it is on: the workflow editor suggests describing the workflow or finding an action, the workflow code editor suggests explaining or validating the definition, a workflow execution suggests finding why it failed, the JSON Schema builder suggests reviewing or extending the schema, the Code Editor suggests explaining or debugging the script, Evals suggest generating scenarios, recommending judges or explaining a failed run, and Skills suggest summarizing or reviewing a skill. Surfaces without suggestions of their own show none. Click a suggestion to send it as your first message.
-
-Copilot has no code-workflow-aware assistant yet; see [Code Workflows](/platform/automation/build/workflows/code-workflows#copilot).
 
 On the data table and knowledge base pages, opening Copilot while another Copilot conversation is open (for example, from a workflow editor) keeps the earlier conversation. Closing the panel returns you to it. Navigating to a different page closes the panel.
 
