@@ -138,6 +138,7 @@ const AutomationProjectConfigurationListItem = ({
     return (
         <Collapsible
             className={divided ? undefined : 'rounded border border-border/50'}
+            data-automation-configuration=""
             defaultOpen={workflowCount > 0}
         >
             <div
