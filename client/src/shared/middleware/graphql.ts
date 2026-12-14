@@ -691,12 +691,12 @@ export type ApprovalTaskQueryVariables = Exact<{
 
 export type ApprovalTaskQuery = { approvalTask: { assigneeId: string | null, createdBy: string | null, createdDate: string | null, description: string | null, dueDate: string | null, id: string, jobResumeId: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus, version: number } | null };
 
-export type ApprovalTaskRuleApprovalQueryVariables = Exact<{
+export type ApprovalTaskDecisionRouteQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type ApprovalTaskRuleApprovalQuery = { approvalTask: { id: string, ruleApproval: { triggeredByCurrentUser: boolean } | null } | null };
+export type ApprovalTaskDecisionRouteQuery = { approvalTask: { id: string, decisionRoute: Types.ApprovalTaskDecisionRoute } | null };
 
 export type ApprovalTasksQueryVariables = Exact<{
   environmentId?: number | null | undefined;
@@ -6196,29 +6196,27 @@ export const useApprovalTaskQuery = <
   }
     )};
 
-export const ApprovalTaskRuleApprovalDocument = new TypedDocumentString(`
-    query approvalTaskRuleApproval($id: ID!) {
+export const ApprovalTaskDecisionRouteDocument = new TypedDocumentString(`
+    query approvalTaskDecisionRoute($id: ID!) {
   approvalTask(id: $id) {
     id
-    ruleApproval {
-      triggeredByCurrentUser
-    }
+    decisionRoute
   }
 }
     `);
 
-export const useApprovalTaskRuleApprovalQuery = <
-      TData = ApprovalTaskRuleApprovalQuery,
+export const useApprovalTaskDecisionRouteQuery = <
+      TData = ApprovalTaskDecisionRouteQuery,
       TError = unknown
     >(
-      variables: ApprovalTaskRuleApprovalQueryVariables,
-      options?: Omit<UseQueryOptions<ApprovalTaskRuleApprovalQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ApprovalTaskRuleApprovalQuery, TError, TData>['queryKey'] }
+      variables: ApprovalTaskDecisionRouteQueryVariables,
+      options?: Omit<UseQueryOptions<ApprovalTaskDecisionRouteQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ApprovalTaskDecisionRouteQuery, TError, TData>['queryKey'] }
     ) => {
     
-    return useQuery<ApprovalTaskRuleApprovalQuery, TError, TData>(
+    return useQuery<ApprovalTaskDecisionRouteQuery, TError, TData>(
       {
-    queryKey: ['approvalTaskRuleApproval', variables],
-    queryFn: fetcher<ApprovalTaskRuleApprovalQuery, ApprovalTaskRuleApprovalQueryVariables>(ApprovalTaskRuleApprovalDocument, variables),
+    queryKey: ['approvalTaskDecisionRoute', variables],
+    queryFn: fetcher<ApprovalTaskDecisionRouteQuery, ApprovalTaskDecisionRouteQueryVariables>(ApprovalTaskDecisionRouteDocument, variables),
     ...options
   }
     )};

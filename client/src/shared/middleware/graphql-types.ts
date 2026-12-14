@@ -665,6 +665,8 @@ export type ApprovalTask = {
   assigneeId?: Maybe<Scalars['ID']['output']>;
   createdBy?: Maybe<Scalars['String']['output']>;
   createdDate?: Maybe<Scalars['String']['output']>;
+  /** How the current user decides the pending approval. Resolved per task: do not request it in a list. */
+  decisionRoute: ApprovalTaskDecisionRoute;
   description?: Maybe<Scalars['String']['output']>;
   dueDate?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
@@ -673,14 +675,23 @@ export type ApprovalTask = {
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   priority: ApprovalTaskPriority;
-  /**
-   * Set when a component rule raised the pending approval. Such an approval needs an identified reviewer, so it is
-   * decided with decideApprovalTask, never through the hosted form. Resolved per task: do not request it in a list.
-   */
-  ruleApproval?: Maybe<ApprovalTaskRuleApproval>;
   status: ApprovalTaskStatus;
   version: Scalars['Int']['output'];
 };
+
+export enum ApprovalTaskDecisionRoute {
+  /** Through the hosted form. Also the answer for a task whose run no longer waits on it; the form says so. */
+  Form = 'FORM',
+  /** Not yet: the run has not paused for this approval, or waits on another one first. */
+  NotPaused = 'NOT_PAUSED',
+  /**
+   * With decideApprovalTask. A component rule raised the approval, so it needs an identified reviewer, and an approval
+   * through the hosted form would be rejected and close the request.
+   */
+  Rule = 'RULE',
+  /** Like RULE, but the current user started the run, so they can only reject it. */
+  RuleSelfStarted = 'RULE_SELF_STARTED'
+}
 
 export type ApprovalTaskInput = {
   assigneeId?: InputMaybe<Scalars['ID']['input']>;
@@ -699,12 +710,6 @@ export enum ApprovalTaskPriority {
   Low = 'LOW',
   Medium = 'MEDIUM'
 }
-
-export type ApprovalTaskRuleApproval = {
-  __typename?: 'ApprovalTaskRuleApproval';
-  /** True when the current user started the run, so their approval would be rejected. */
-  triggeredByCurrentUser: Scalars['Boolean']['output'];
-};
 
 export enum ApprovalTaskStatus {
   Completed = 'COMPLETED',
@@ -1195,7 +1200,11 @@ export enum ComponentOperationType {
 
 export type ComponentRule = {
   __typename?: 'ComponentRule';
-  /** Where a REQUIRE_APPROVAL rule announces its requests, besides the Approval Tasks page, which always lists them. */
+  /**
+   * Where a REQUIRE_APPROVAL rule announces its requests, besides the Approval Tasks page, which always lists them.
+   * Anyone who can press the in-place buttons of a Slack, Telegram, Discord or WhatsApp channel can approve, admin
+   * or not.
+   */
   approvalChannels: Array<ComponentRuleApprovalChannel>;
   componentIcon?: Maybe<Scalars['String']['output']>;
   componentName: Scalars['String']['output'];
@@ -2799,7 +2808,8 @@ export type Mutation = {
   createWorkspaceMcpServer?: Maybe<McpServer>;
   /**
    * Approves or rejects the pending approval a task tracks, with the current user as the reviewer. Allowed to tenant
-   * admins and, for a component rule approval scoped to a workspace, to that workspace's admins.
+   * admins and, for a component rule approval scoped to a workspace, to that workspace's admins. Approving a component
+   * rule approval of a run the current user started fails and leaves the approval pending.
    */
   decideApprovalTask?: Maybe<ApprovalTask>;
   deleteA2aProject?: Maybe<Scalars['Boolean']['output']>;
