@@ -9,6 +9,7 @@ import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 interface ApprovalFormPropsI {
+    approveDisabledReason?: string;
     id: string | undefined;
     onSubmitted?: (approved: boolean) => void;
     setDocumentTitle?: boolean;
@@ -18,6 +19,7 @@ interface ApprovalFormPropsI {
 }
 
 export default function ApprovalForm({
+    approveDisabledReason,
     id,
     onSubmitted,
     setDocumentTitle = false,
@@ -116,6 +118,10 @@ export default function ApprovalForm({
                     </div>
                 )}
 
+                {presetApproved && approveDisabledReason && (
+                    <p className="mt-4 text-sm text-muted-foreground">{approveDisabledReason}</p>
+                )}
+
                 {submitError && (
                     <p className="mt-4 text-sm text-destructive" role="alert">
                         {submitError}
@@ -124,7 +130,7 @@ export default function ApprovalForm({
 
                 <Button
                     className="mt-6"
-                    disabled={submitting}
+                    disabled={submitting || (presetApproved && !!approveDisabledReason)}
                     onClick={() => handleSubmit(withComment({}), presetApproved)}
                     type="button"
                     variant={presetApproved ? 'default' : 'outline'}
@@ -179,6 +185,8 @@ export default function ApprovalForm({
                         </div>
                     )}
 
+                    {approveDisabledReason && <p className="text-sm text-muted-foreground">{approveDisabledReason}</p>}
+
                     {submitError && (
                         <p className="text-sm text-destructive" role="alert">
                             {submitError}
@@ -187,7 +195,7 @@ export default function ApprovalForm({
 
                     <div className="mt-4 flex gap-3">
                         <Button
-                            disabled={submitting}
+                            disabled={submitting || !!approveDisabledReason}
                             onClick={form.handleSubmit((values) => handleSubmit(withComment(values), true))}
                             type="button"
                         >

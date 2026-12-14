@@ -5,6 +5,7 @@ import {ComponentRuleActionType, ComponentRulePhase} from '@/shared/middleware/g
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {type ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
 beforeAll(() => {
@@ -47,7 +48,43 @@ vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
     }),
 }));
 
+vi.mock('@/shared/queries/platform/clusterElementDefinitions.queries', () => ({
+    useGetRootComponentClusterElementDefinitions: () => ({
+        data: [
+            {componentName: 'approvalTask', componentVersion: 1, name: 'approvalTask', title: 'Approval Task'},
+            {componentName: 'chat', componentVersion: 1, name: 'chat', title: 'Chat Approval'},
+            {componentName: 'discord', componentVersion: 1, name: 'approvalRequest', title: 'Discord Approval'},
+            {componentName: 'slack', componentVersion: 1, name: 'approvalRequest', title: 'Slack Approval'},
+        ],
+    }),
+}));
+
+vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
+    default: ({
+        initialValues,
+        onSubmit,
+        picker,
+        target,
+    }: {
+        initialValues?: {parameters?: Record<string, unknown> | null};
+        onSubmit: (values: {connectionId: string | null; parameters: Record<string, unknown>}) => void;
+        picker?: ReactNode;
+        target: {componentName: string} | null;
+    }) => (
+        <div>
+            {picker}
+
+            <span>{`Configuring ${target?.componentName ?? 'nothing'} ${JSON.stringify(initialValues?.parameters ?? {})}`}</span>
+
+            <button onClick={() => onSubmit({connectionId: '9', parameters: {channel: 'C-ADMINS'}})}>
+                Submit channel
+            </button>
+        </div>
+    ),
+}));
+
 const existingRule: ComponentRuleItemType = {
+    approvalChannels: [],
     componentIcon: null,
     componentName: 'slack',
     componentTitle: 'Slack',
@@ -61,6 +98,20 @@ const existingRule: ComponentRuleItemType = {
     toolName: 'sendMessage',
     toolRiskLevel: null,
     workspaceId: '1',
+};
+
+const approvalRule: ComponentRuleItemType = {
+    ...existingRule,
+    approvalChannels: [
+        {
+            clusterElementName: 'approvalRequest',
+            componentName: 'discord',
+            componentVersion: 1,
+            connectionId: '4',
+            parameters: {channelId: '7'},
+        },
+    ],
+    ruleAction: ComponentRuleActionType.RequireApproval,
 };
 
 const tenantWideRule: ComponentRuleItemType = {...existingRule, id: '6', workspaceId: null};
@@ -273,6 +324,95 @@ describe('ComponentRuleDialog', () => {
         await userEvent.click(screen.getByRole('option', {name: 'Salesforce'}));
 
         expect(screen.getByRole('combobox', {name: 'Tool'})).toHaveTextContent('All tools');
+    });
+
+    it('offers approval channels only for a rule that requires approval', async () => {
+        renderDialog();
+
+        expect(screen.queryByRole('button', {name: 'Add channel'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('radio', {name: 'Require approval'}));
+
+        expect(screen.getByRole('button', {name: 'Add channel'})).toBeInTheDocument();
+    });
+
+    it('never offers the chat or the approval task channel', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'Discord Approval',
+            'Slack Approval',
+        ]);
+    });
+
+    it('saves an added channel next to the existing ones', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Slack Approval'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Submit channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                approvalChannels: [
+                    ...approvalRule.approvalChannels,
+                    {
+                        clusterElementName: 'approvalRequest',
+                        componentName: 'slack',
+                        componentVersion: 1,
+                        connectionId: '9',
+                        parameters: {channel: 'C-ADMINS'},
+                    },
+                ],
+            }),
+            expect.anything()
+        );
+    });
+
+    it('edits a channel with its stored values and removes it', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Edit Discord Approval channel'}));
+
+        expect(screen.getByText('Configuring discord {"channelId":"7"}')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Submit channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                approvalChannels: [
+                    expect.objectContaining({
+                        componentName: 'discord',
+                        connectionId: '9',
+                        parameters: {channel: 'C-ADMINS'},
+                    }),
+                ],
+            }),
+            expect.anything()
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Remove Discord Approval channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenLastCalledWith(
+            expect.objectContaining({approvalChannels: []}),
+            expect.anything()
+        );
+    });
+
+    it('drops the channels when the rule no longer requires approval', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('radio', {name: 'Block'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({approvalChannels: []}), expect.anything());
     });
 
     it('offers the apply-to-all-workspaces control on the admin-only page', () => {

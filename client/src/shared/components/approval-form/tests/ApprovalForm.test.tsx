@@ -67,6 +67,30 @@ describe('ApprovalForm', () => {
         expect(handleSubmitMock.mock.calls[0][1]).toBe(true);
     });
 
+    it('explains why the viewer cannot approve and still lets them discard', () => {
+        searchParamsState.query = '';
+
+        useApprovalFormMock.mockReturnValue(returnFromHook({}));
+
+        render(<ApprovalForm approveDisabledReason="You started this run." id="abc123" />);
+
+        expect(screen.getByText('You started this run.')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Approve'})).toBeDisabled();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Discard'}));
+
+        expect(handleSubmitMock).toHaveBeenCalledWith(expect.anything(), false);
+    });
+
+    it('disables the one-click confirmation when the viewer cannot approve', () => {
+        useApprovalFormMock.mockReturnValue(returnFromHook({}));
+
+        render(<ApprovalForm approveDisabledReason="You started this run." id="abc123" />);
+
+        expect(screen.getByRole('button', {name: 'Confirm approval'})).toBeDisabled();
+        expect(screen.getByText('You started this run.')).toBeInTheDocument();
+    });
+
     it('ignores the ?approved= shortcut when the approval has form fields', () => {
         useApprovalFormMock.mockReturnValue(
             returnFromHook({

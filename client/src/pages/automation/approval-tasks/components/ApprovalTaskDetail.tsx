@@ -2,9 +2,9 @@ import Badge from '@/components/Badge/Badge';
 import DatePicker from '@/components/DatePicker/DatePicker';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
-import ApprovalForm from '@/shared/components/approval-form/ApprovalForm';
 import {CircleIcon, ClockIcon, UserIcon} from 'lucide-react';
 
+import ApprovalTaskDecision from './ApprovalTaskDecision';
 import {useApprovalTaskDetail} from './hooks/useApprovalTaskDetail';
 
 import type {ApprovalTaskI} from '../types/types';
@@ -62,11 +62,12 @@ export default function ApprovalTaskDetail() {
                         <p className="text-lg font-medium text-foreground">
                             This approval request has expired and can no longer be resolved.
                         </p>
-                    ) : approvalTask.jobResumeId ? (
-                        <ApprovalForm
-                            id={approvalTask.jobResumeId}
+                    ) : approvalTask.id && approvalTask.jobResumeId ? (
+                        <ApprovalTaskDecision
+                            approvalTaskId={approvalTask.id}
+                            jobResumeId={approvalTask.jobResumeId}
+                            key={approvalTask.id}
                             onSubmitted={handleApprovalSubmitted}
-                            showHeader={false}
                         />
                     ) : (
                         <p className="text-sm text-muted-foreground">No approval form available for this task.</p>

@@ -45,6 +45,15 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 });
 
 const blockRule: ComponentRuleItemType = {
+    approvalChannels: [
+        {
+            clusterElementName: 'approvalRequest',
+            componentName: 'slack',
+            componentVersion: 1,
+            connectionId: '4',
+            parameters: {channel: 'C-ADMINS'},
+        },
+    ],
     componentIcon: null,
     componentName: 'salesforce',
     componentTitle: 'Salesforce',
@@ -61,6 +70,7 @@ const blockRule: ComponentRuleItemType = {
 };
 
 const tagRule: ComponentRuleItemType = {
+    approvalChannels: [],
     componentIcon: null,
     componentName: 'slack',
     componentTitle: 'Slack',
@@ -77,6 +87,7 @@ const tagRule: ComponentRuleItemType = {
 };
 
 const requireApprovalRule: ComponentRuleItemType = {
+    approvalChannels: [],
     componentIcon: null,
     componentName: 'slack',
     componentTitle: 'Slack',
@@ -93,6 +104,7 @@ const requireApprovalRule: ComponentRuleItemType = {
 };
 
 const tenantWideRule: ComponentRuleItemType = {
+    approvalChannels: [],
     componentIcon: null,
     componentName: 'slack',
     componentTitle: 'Slack',
@@ -186,6 +198,7 @@ describe('ComponentRuleList', () => {
         await userEvent.click(screen.getByRole('switch', {name: 'Salesforce deleteRecord'}));
 
         expect(saveMutateMock).toHaveBeenCalledWith({
+            approvalChannels: blockRule.approvalChannels,
             componentName: 'salesforce',
             condition: "inputParameters['ownerId'] != null",
             description: 'Block deleting an owned record',

@@ -145,6 +145,7 @@ const ComponentRuleList = ({componentRules, onEdit, workspaceId}: ComponentRuleL
                                     checked={componentRule.enabled}
                                     onCheckedChange={(checked) =>
                                         saveComponentRuleMutation.mutate({
+                                            approvalChannels: componentRule.approvalChannels,
                                             componentName: componentRule.componentName,
                                             condition: componentRule.condition,
                                             description: componentRule.description,
