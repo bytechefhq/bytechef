@@ -421,7 +421,7 @@ can approve, admin or not; that is intended. Admins decide through the
 recognized only there. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an
 unevaluable condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
 settings are never cached, so a change applies to the next tool call on every node. A null `workspace_id` means
-every workspace in the tenant. The page is Settings → Current Workspace → Agent Rules. See
+every workspace in the tenant. The rules are on Settings → Components → Agent Rules. See
 `.agents/component-rules.md`, including how worker-app reads the rules from configuration-app on a distributed
 deployment.
 

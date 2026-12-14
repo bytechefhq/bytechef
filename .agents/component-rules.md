@@ -1,9 +1,12 @@
 # Component Rules (EE): agent tool governance
 
-`server/ee/libs/platform/platform-component-rule/` (`-api`, `-service`, `-graphql`). The settings page lives at
-**Settings → Current Workspace → Agent Rules** (`ai/rules` among the workspace settings routes,
-`client/src/ee/pages/settings/automation/ai/rules/`). The route is admin-only and EE-only; there is no read-only
-workspace-member view.
+`server/ee/libs/platform/platform-component-rule/` (`-api`, `-service`, `-graphql`). The rules are the
+**Agent Rules** tab of **Settings → Components** (`/settings/components/agent-rules`, `AgentRulesTab` in
+`client/src/ee/pages/settings/platform/components/components/`). The old `/automation/settings/ai/rules` address
+redirects there. The tab is admin-only and EE-only; there is no read-only workspace-member view. The other tabs of
+that page are tenant-wide, so this one has its own workspace picker; picking a workspace there does not change the
+current workspace. With `ff-7980` on it shows `ai/rules2/ComponentRules2`, otherwise `ai/rules/ComponentRulesTab`,
+both under `client/src/ee/pages/settings/automation/`.
 
 ## What a rule governs
 
