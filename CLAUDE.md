@@ -411,11 +411,14 @@ executions. A rule is keyed on `(componentName, toolName, workspaceId)` of a TOO
 can call. That wrapper must never become a `DelegatingToolCallback`, or the gate's resume unwrap strips the rule
 check. AI Hub chats (`ClusterElementToolCallback`) and the workspace MCP server (`AutomationMcpToolFacade`) run
 tools directly and enforce through `ComponentRuleEnforcerUtils` instead; neither can pause, so `REQUIRE_APPROVAL`
-denies there. A rule-raised approval goes to the rule's own `approvalChannels` plus the Approval Tasks inbox,
-never to the agent node's channels. It counts as rejected when no reviewer is identified (chat card, form, link,
-Mattermost; `ANONYMOUS_REVIEWER`) or when the reviewer is the user who started the run (`SELF_APPROVAL`). Admins decide
-it through the `decideApprovalTask` mutation, the only path that records a ByteChef login as `approvedBy`. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an unevaluable
-condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
+denies there. A rule-raised approval always becomes an approval task (the call fails if it cannot) and is also
+announced on the rule's own `approvalChannels`, never on the agent node's channels. It counts as rejected when no
+reviewer is identified (chat card, form, link, MCP client, Mattermost; `ANONYMOUS_REVIEWER`) or when the reviewer is the
+user who started or restarted the run (`SELF_APPROVAL`). Anyone who can press the in-place buttons of a rule's Slack,
+Telegram, Discord or WhatsApp channel can approve, admin or not; that is intended. Admins decide through the
+`decideApprovalTask` mutation, the only path that records a ByteChef login as `approvedBy`, and self-approval is
+recognized only there. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an
+unevaluable condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
 settings are never cached, so a change applies to the next tool call on every node. A null `workspace_id` means
 every workspace in the tenant. The page is Settings → Current Workspace → Agent Rules. See
 `.agents/component-rules.md`, including how worker-app reads the rules from configuration-app on a distributed
