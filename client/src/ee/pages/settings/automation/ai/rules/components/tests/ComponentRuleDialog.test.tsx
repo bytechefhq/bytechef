@@ -124,7 +124,7 @@ const approvalRule: ComponentRuleItemType = {
     ruleAction: ComponentRuleActionType.RequireApproval,
 };
 
-const tenantWideRule: ComponentRuleItemType = {...existingRule, id: '6', workspaceId: null};
+const organizationRule: ComponentRuleItemType = {...existingRule, id: '6', workspaceId: null};
 
 const renderDialog = (componentRule?: ComponentRuleItemType, workspaceId: string | null = '1') =>
     render(
@@ -133,7 +133,7 @@ const renderDialog = (componentRule?: ComponentRuleItemType, workspaceId: string
                 componentRule={componentRule}
                 onOpenChange={vi.fn()}
                 open={true}
-                workspaceId={workspaceId ?? undefined}
+                workspaceId={workspaceId}
             />
         </QueryClientProvider>
     );
@@ -255,7 +255,7 @@ describe('ComponentRuleDialog', () => {
         );
     });
 
-    it('preserves the rule workspace when editing without touching apply-to-all-workspaces', async () => {
+    it('preserves the rule workspace when editing', async () => {
         renderDialog(existingRule);
 
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
@@ -319,27 +319,6 @@ describe('ComponentRuleDialog', () => {
         expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
 
         await userEvent.type(screen.getByLabelText('Condition'), 'true');
-
-        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
-    });
-
-    it('keeps Save disabled when the current workspace is unknown, rather than defaulting to every workspace', async () => {
-        renderDialog(undefined, null);
-
-        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
-        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
-        await userEvent.type(screen.getByLabelText('Condition'), 'true');
-
-        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
-    });
-
-    it('re-enables Save when Apply to all workspaces is checked despite an unknown current workspace', async () => {
-        renderDialog(undefined, null);
-
-        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
-        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
-        await userEvent.type(screen.getByLabelText('Condition'), 'true');
-        await userEvent.click(screen.getByLabelText('Apply to all workspaces'));
 
         expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
@@ -450,38 +429,30 @@ describe('ComponentRuleDialog', () => {
         expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({approvalChannels: []}), expect.anything());
     });
 
-    it('offers the apply-to-all-workspaces control on the admin-only page', () => {
-        renderDialog();
+    it.each([
+        ['1', 'This rule applies to agents in this workspace only.'],
+        [null, 'This rule applies to every workspace in the organization.'],
+    ])('saves a new rule at the level it is added from, workspace %s', async (workspaceId, scopeText) => {
+        renderDialog(undefined, workspaceId);
 
-        expect(screen.getByLabelText('Apply to all workspaces')).not.toBeChecked();
-    });
-
-    it('checks apply-to-all-workspaces when editing an existing tenant-wide rule', () => {
-        renderDialog(tenantWideRule);
-
-        expect(screen.getByLabelText('Apply to all workspaces')).toBeChecked();
-    });
-
-    it('sends a null workspaceId when apply-to-all-workspaces is checked', async () => {
-        renderDialog();
-
-        await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
-        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
-        await userEvent.type(screen.getByLabelText('Condition'), 'true');
-        await userEvent.click(screen.getByLabelText('Apply to all workspaces'));
-        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-
-        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({workspaceId: null}), expect.anything());
-    });
-
-    it('sends the current workspace id when apply-to-all-workspaces is left unchecked', async () => {
-        renderDialog();
+        expect(screen.getByText(scopeText)).toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
         await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
         await userEvent.type(screen.getByLabelText('Condition'), 'true');
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({workspaceId: '1'}), expect.anything());
+        expect(saveMutateMock).toHaveBeenCalledWith(expect.objectContaining({workspaceId}), expect.anything());
+    });
+
+    it('keeps an organization rule at the organization level when editing it', async () => {
+        renderDialog(organizationRule, null);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(saveMutateMock).toHaveBeenCalledWith(
+            expect.objectContaining({id: '6', workspaceId: null}),
+            expect.anything()
+        );
     });
 });

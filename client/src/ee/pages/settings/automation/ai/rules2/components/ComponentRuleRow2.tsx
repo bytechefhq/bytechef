@@ -43,7 +43,7 @@ const ACTION_BADGE_STYLE_TYPES: Record<ComponentRuleActionType, ComponentProps<t
 interface ComponentRuleRow2Props {
     componentRule: ComponentRuleItemType;
     onEdit: (componentRule: ComponentRuleItemType) => void;
-    workspaceId?: string;
+    workspaceId: string | null;
 }
 
 const ComponentRuleRow2 = ({componentRule, onEdit, workspaceId}: ComponentRuleRow2Props) => {
@@ -55,6 +55,7 @@ const ComponentRuleRow2 = ({componentRule, onEdit, workspaceId}: ComponentRuleRo
     });
 
     const name = getComponentRuleName(componentRule);
+    const readOnly = workspaceId !== null && componentRule.workspaceId == null;
 
     return (
         <li className={LIST_ROW_CLASS_NAME} {...listRowAttributes(`component-rule-${componentRule.id}`)}>
@@ -62,10 +63,10 @@ const ComponentRuleRow2 = ({componentRule, onEdit, workspaceId}: ComponentRuleRo
                 className={twMerge(
                     COMPONENT_RULE_ROW_GRID_CLASS_NAME,
                     LIST_ROW_CONTENT_CLASS_NAME,
-                    LIST_ROW_HOVER_CLASS_NAME
+                    !readOnly && LIST_ROW_HOVER_CLASS_NAME
                 )}
                 onClick={(event) => {
-                    if (isCollapsibleRowClick(event)) {
+                    if (!readOnly && isCollapsibleRowClick(event)) {
                         onEdit(componentRule);
                     }
                 }}
@@ -82,6 +83,7 @@ const ComponentRuleRow2 = ({componentRule, onEdit, workspaceId}: ComponentRuleRo
                         <div className="flex max-w-full min-w-0 items-center gap-2">
                             <button
                                 className={LIST_ROW_NAME_BUTTON_CLASS_NAME}
+                                disabled={readOnly}
                                 onClick={() => onEdit(componentRule)}
                                 title={componentRule.description || undefined}
                                 type="button"
@@ -144,38 +146,41 @@ const ComponentRuleRow2 = ({componentRule, onEdit, workspaceId}: ComponentRuleRo
                     <Switch
                         aria-label={`Enable ${name} rule`}
                         checked={componentRule.enabled}
+                        disabled={readOnly}
                         onCheckedChange={(enabled) => setComponentRuleEnabled(componentRule, enabled)}
                     />
                 </div>
 
                 <div className={COMPONENT_RULE_ROW_AREA_CLASS_NAMES.menu} data-interactive>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                aria-label={`More actions for ${name} rule`}
-                                icon={<EllipsisVerticalIcon />}
-                                size="icon"
-                                variant="ghost"
-                            />
-                        </DropdownMenuTrigger>
+                    {!readOnly && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    aria-label={`More actions for ${name} rule`}
+                                    icon={<EllipsisVerticalIcon />}
+                                    size="icon"
+                                    variant="ghost"
+                                />
+                            </DropdownMenuTrigger>
 
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                                icon={<PencilIcon />}
-                                label="Edit"
-                                onClick={() => onEdit(componentRule)}
-                            />
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                    icon={<PencilIcon />}
+                                    label="Edit"
+                                    onClick={() => onEdit(componentRule)}
+                                />
 
-                            <DropdownMenuSeparator />
+                                <DropdownMenuSeparator />
 
-                            <DropdownMenuItem
-                                icon={<Trash2Icon />}
-                                label="Delete"
-                                onClick={() => setShowDeleteDialog(true)}
-                                variant="destructive"
-                            />
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                                <DropdownMenuItem
+                                    icon={<Trash2Icon />}
+                                    label="Delete"
+                                    onClick={() => setShowDeleteDialog(true)}
+                                    variant="destructive"
+                                />
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                 </div>
             </div>
 

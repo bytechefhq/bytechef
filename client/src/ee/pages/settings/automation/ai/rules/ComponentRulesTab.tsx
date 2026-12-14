@@ -7,28 +7,22 @@ import ComponentRuleList, {
 } from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import ComponentRuleSettingsForms from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleSettingsForms';
 import ObserveModeNotice from '@/ee/pages/settings/automation/ai/rules/components/ObserveModeNotice';
-import {useComponentRuleSettingsQuery, useComponentRulesQuery} from '@/shared/middleware/graphql';
+import useScopedComponentRules from '@/ee/pages/settings/automation/ai/rules/hooks/useScopedComponentRules';
+import {useComponentRuleSettingsQuery} from '@/shared/middleware/graphql';
 import {ShieldCheckIcon} from 'lucide-react';
 import {useState} from 'react';
 
 interface ComponentRulesTabProps {
-    workspaceId?: string;
+    workspaceId: string | null;
 }
 
 const ComponentRulesTab = ({workspaceId}: ComponentRulesTabProps) => {
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editedComponentRule, setEditedComponentRule] = useState<ComponentRuleItemType | undefined>(undefined);
 
-    const {data, error, isLoading} = useComponentRulesQuery(
-        {componentName: undefined, workspaceId},
-        {enabled: workspaceId !== undefined}
-    );
-    const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery(
-        {workspaceId},
-        {enabled: workspaceId !== undefined}
-    );
+    const {componentRules, error, isLoading} = useScopedComponentRules(workspaceId);
+    const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery({workspaceId});
 
-    const componentRules = data?.componentRules ?? [];
     const componentRuleSettings = componentRuleSettingsData?.componentRuleSettings;
 
     const handleEdit = (componentRule: ComponentRuleItemType) => {
@@ -44,7 +38,7 @@ const ComponentRulesTab = ({workspaceId}: ComponentRulesTabProps) => {
     return (
         <PageLoader errors={[error]} loading={isLoading}>
             <div className="mt-4 flex flex-col gap-4">
-                <ComponentRuleSettingsForms workspaceId={workspaceId} />
+                <ComponentRuleSettingsForms showHeading workspaceId={workspaceId} />
 
                 {componentRuleSettings?.observeMode && <ObserveModeNotice />}
 

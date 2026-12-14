@@ -88,7 +88,7 @@ const COMPONENT_RULES = [
     }),
 ];
 
-const renderPage = () =>
+const renderPage = (workspaceId: string | null = '1') =>
     render(
         <TooltipProvider>
             <MemoryRouter>
@@ -97,7 +97,7 @@ const renderPage = () =>
 
                     <ComponentsTabToolbarSlot />
 
-                    <ComponentRules2 workspaceId="1" workspaceSelect={<span>Workspace picker</span>} />
+                    <ComponentRules2 workspaceId={workspaceId} />
                 </ComponentsTabToolbarProvider>
             </MemoryRouter>
         </TooltipProvider>
@@ -127,7 +127,6 @@ describe('ComponentRules2', () => {
 
         renderPage();
 
-        expect(screen.getByText('Workspace picker')).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'New Rule'})).not.toBeInTheDocument();
         expect(screen.getByLabelText('Loading agent rules')).toBeInTheDocument();
     });
@@ -205,8 +204,23 @@ describe('ComponentRules2', () => {
         expect(screen.getByTestId('rule-dialog')).toHaveTextContent('edit 1');
     });
 
-    test('enables a rule without opening it', async () => {
+    test('shows an organization rule as read-only in a workspace', async () => {
         renderPage();
+
+        const gmailRow = within(getRows()[0]);
+
+        expect(gmailRow.getByRole('switch')).toBeDisabled();
+        expect(gmailRow.queryByRole('button', {name: /^more actions/i})).not.toBeInTheDocument();
+
+        await userEvent.click(gmailRow.getByText('All workspaces'));
+
+        expect(screen.queryByTestId('rule-dialog')).not.toBeInTheDocument();
+    });
+
+    test('lists only the organization rules at the organization level and enables one without opening it', async () => {
+        renderPage(null);
+
+        expect(getSwitchNames()).toEqual(['Enable Gmail sendEmail rule']);
 
         await userEvent.click(screen.getByRole('switch', {name: 'Enable Gmail sendEmail rule'}));
 
