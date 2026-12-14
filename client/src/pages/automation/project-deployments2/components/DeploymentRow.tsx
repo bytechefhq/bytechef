@@ -190,6 +190,7 @@ const DeploymentRow = ({
                         className={twMerge(
                             DEPLOYMENT_ROW_GRID_CLASS_NAME,
                             'min-h-12 py-2 @4xl/list2:py-1.5',
+                            embedded && 'pr-0',
                             isExpandable && 'cursor-pointer'
                         )}
                         onClick={
@@ -306,8 +307,13 @@ const DeploymentRow = ({
                     )}
 
                     {isExpandable && (
-                        <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
-                            <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3 [&_li]:pr-1.5 [&_li>div:last-child]:gap-x-3">
+                        <CollapsibleContent className={embedded ? '-mr-1.5 pb-1.5 pl-12' : 'pr-1.5 pb-1.5 pl-12'}>
+                            <div
+                                className={twMerge(
+                                    'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3 [&_li>div:last-child]:gap-x-3',
+                                    embedded ? 'rounded-r-none border-r-0 [&_li]:pr-0' : '[&_li]:pr-1.5'
+                                )}
+                            >
                                 <ProjectDeploymentWorkflowList
                                     componentDefinitions={componentDefinitions}
                                     environmentId={projectDeployment.environmentId!}

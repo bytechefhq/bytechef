@@ -245,7 +245,7 @@ const AutomationProjectRow = ({
                     </div>
 
                     <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
-                        <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-3 pr-1.5 pl-3">
+                        <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-3 pr-1.5 pl-3 [&_[data-automation-configuration]_li]:pr-0 [&_[data-automation-configuration]>div:first-child]:pr-0">
                             {open && (
                                 <AutomationProjectListItemPanel
                                     activeTab={activeTab ?? 'workflows'}
