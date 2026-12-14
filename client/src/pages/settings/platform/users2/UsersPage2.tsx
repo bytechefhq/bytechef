@@ -1,6 +1,5 @@
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
-import TablePagination from '@/components/TablePagination';
 import DeleteUserAlertDialog from '@/pages/settings/platform/users/components/DeleteUserAlertDialog';
 import EditUserDialog from '@/pages/settings/platform/users/components/EditUserDialog';
 import InviteUserDialog from '@/pages/settings/platform/users/components/InviteUserDialog';
@@ -9,8 +8,10 @@ import useEditUserDialog from '@/pages/settings/platform/users/components/hooks/
 import useInviteUserDialog from '@/pages/settings/platform/users/components/hooks/useInviteUserDialog';
 import useUsersTable from '@/pages/settings/platform/users/components/hooks/useUsersTable';
 import {USERS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
+import ListFooter from '@/shared/components/list2/ListFooter';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
+import ListPagination from '@/shared/components/list2/ListPagination';
 import ListTable from '@/shared/components/list2/ListTable';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {parseListFilter} from '@/shared/components/list2/listSort';
@@ -145,20 +146,9 @@ const UsersPage2 = () => {
         header = <ListHeaderSkeleton />;
     }
 
-    let content = (
+    const listContent = (
         <ListTable
             columnHeader={<UserListColumnHeader onColumnSortClick={handleColumnSortClick} sort={sort} />}
-            footer={
-                totalPages > 1 && (
-                    <TablePagination
-                        onClick={setPageNumber}
-                        pageNumber={pageNumber}
-                        pageSize={pageSize}
-                        totalElements={totalElements}
-                        totalPages={totalPages}
-                    />
-                )
-            }
             itemCount={visibleUsers.length}
             label="Users"
             listSearchText={listSearchText}
@@ -175,6 +165,8 @@ const UsersPage2 = () => {
             ))}
         </ListTable>
     );
+
+    let content = listContent;
 
     if (isLoading) {
         content = <UserListSkeleton />;
@@ -204,8 +196,22 @@ const UsersPage2 = () => {
         );
     }
 
+    const footer = content === listContent && totalPages > 1 && (
+        <ListFooter>
+            <ListPagination
+                label="Users pages"
+                onNextPage={() => setPageNumber((currentPageNumber) => currentPageNumber + 1)}
+                onPreviousPage={() => setPageNumber((currentPageNumber) => currentPageNumber - 1)}
+                page={pageNumber}
+                pageSize={pageSize}
+                totalElements={totalElements}
+                totalPages={totalPages}
+            />
+        </ListFooter>
+    );
+
     return (
-        <LayoutContainer header={header} leftSidebarOpen={false}>
+        <LayoutContainer footer={footer} header={header} leftSidebarOpen={false}>
             {content}
 
             <DeleteUserAlertDialog />

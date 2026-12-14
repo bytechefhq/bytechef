@@ -122,6 +122,29 @@ describe('UsersPage2', () => {
         expect(screen.getByText('Pending')).toBeInTheDocument();
     });
 
+    it('pages through the users from the footer below the list', async () => {
+        hoisted.usersTableState = {...hoisted.usersTableState, totalElements: 60, totalPages: 3};
+
+        renderPage();
+
+        const listFooter = screen.getByTestId('list-footer');
+
+        const pagination = within(listFooter).getByRole('navigation', {name: 'Users pages'});
+
+        expect(within(pagination).getByText('Showing 1 to 20 of 60 results')).toBeInTheDocument();
+
+        await userEvent.click(within(pagination).getByRole('button', {name: 'Next'}));
+
+        expect(within(pagination).getByText('Showing 21 to 40 of 60 results')).toBeInTheDocument();
+        expect(within(pagination).getByText('Page 2 of 3')).toBeInTheDocument();
+    });
+
+    it('hides the footer when all users fit on one page', () => {
+        renderPage();
+
+        expect(screen.queryByTestId('list-footer')).not.toBeInTheDocument();
+    });
+
     it('filters the users by name, email or external id', async () => {
         renderPage();
 
