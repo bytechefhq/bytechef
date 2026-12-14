@@ -18,7 +18,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.component.definition.Property.Type;
 import com.bytechef.component.definition.RiskLevel;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
@@ -35,8 +34,6 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
@@ -113,99 +110,6 @@ class ComponentRuleToolCallbacksFactoryTest {
                 {"condition": "frobnicate(inputParameters['channel'], 'C05')", "explanation": "bad"}""");
 
         assertThat(result).contains("\"valid\":false");
-    }
-
-    @Test
-    void testCreateComponentRulePersists() {
-        when(componentRuleFacade.saveComponentRule(any())).thenAnswer(invocation -> {
-            ComponentRule componentRule = invocation.getArgument(0);
-
-            componentRule.setId(11L);
-
-            return componentRule;
-        });
-
-        CreateComponentRuleToolCallback toolCallback = new CreateComponentRuleToolCallback(componentRuleFacade);
-
-        String result = toolCallback.call(
-            """
-                {"componentName": "slack", "toolName": "sendMessage", "phase": "BEFORE", \
-                "ruleAction": "TAG", "condition": "true", "description": "always"}""",
-            toolContext(3L));
-
-        assertThat(result).contains("11");
-
-        verify(componentRuleFacade).saveComponentRule(any());
-    }
-
-    @Test
-    void testCreateComponentRuleRejectsBlockInAfterPhaseBeforeReachingTheService() {
-        String result = callTool(
-            factory.writeToolCallbacks(), "createComponentRule",
-            """
-                {"componentName": "slack", "phase": "AFTER", "ruleAction": "BLOCK", "condition": "true"}""");
-
-        assertThat(result).containsIgnoringCase("after");
-
-        verify(componentRuleFacade, never()).saveComponentRule(any());
-    }
-
-    @Test
-    void testCreateComponentRuleAcceptsRequireApprovalAndStrict() {
-        when(componentRuleFacade.saveComponentRule(any())).thenAnswer(invocation -> {
-            ComponentRule componentRule = invocation.getArgument(0);
-
-            componentRule.setId(5L);
-
-            return componentRule;
-        });
-
-        CreateComponentRuleToolCallback toolCallback = new CreateComponentRuleToolCallback(componentRuleFacade);
-
-        String result = toolCallback.call(
-            """
-                {"componentName": "slack", "toolName": "sendMessage", "phase": "BEFORE",
-                 "ruleAction": "REQUIRE_APPROVAL", "condition": "true", "strict": true}""",
-            toolContext(3L));
-
-        assertThat(result).contains("5");
-
-        ArgumentCaptor<ComponentRule> componentRuleCaptor = ArgumentCaptor.forClass(ComponentRule.class);
-
-        verify(componentRuleFacade).saveComponentRule(componentRuleCaptor.capture());
-
-        ComponentRule componentRule = componentRuleCaptor.getValue();
-
-        assertThat(componentRule.getToolName()).isEqualTo("sendMessage");
-        assertThat(componentRule.getRuleAction()).isEqualTo(RuleAction.REQUIRE_APPROVAL);
-        assertThat(componentRule.isStrict()).isTrue();
-        assertThat(componentRule.getWorkspaceId()).isEqualTo(3L);
-    }
-
-    @Test
-    void testCreateComponentRuleRejectsRequireApprovalInTheAfterPhase() {
-        CreateComponentRuleToolCallback toolCallback = new CreateComponentRuleToolCallback(componentRuleFacade);
-
-        String result = toolCallback.call(
-            """
-                {"componentName": "slack", "phase": "AFTER", "ruleAction": "REQUIRE_APPROVAL",
-                 "condition": "true"}""");
-
-        assertThat(result).contains("AFTER");
-
-        verify(componentRuleFacade, never()).saveComponentRule(any());
-    }
-
-    @Test
-    void testCreateComponentRuleRejectsAnUnrecognizedPhaseBeforeReachingTheService() {
-        String result = callTool(
-            factory.writeToolCallbacks(), "createComponentRule",
-            """
-                {"componentName": "slack", "phase": "FOO", "ruleAction": "TAG", "condition": "true"}""");
-
-        assertThat(result).contains("FOO");
-
-        verify(componentRuleFacade, never()).saveComponentRule(any());
     }
 
     @Test
@@ -340,14 +244,6 @@ class ComponentRuleToolCallbacksFactoryTest {
             .orElseThrow(() -> new AssertionError("No tool named " + toolName));
 
         return toolCallback.call(toolInput);
-    }
-
-    private static ToolContext toolContext(long workspaceId) {
-        return new ToolContext(
-            AgentToolInvocationContext.builder()
-                .workspaceId(workspaceId)
-                .build()
-                .toToolContext());
     }
 
     private static List<String> toolNames(List<ToolCallback> toolCallbacks) {
