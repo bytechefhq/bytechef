@@ -18,6 +18,7 @@ import {
     API_CONNECTORS_DOCUMENTATION_URL,
     CUSTOM_COMPONENTS_DOCUMENTATION_URL,
 } from '@/pages/settings/settingsDocumentationUrls';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useApiConnectorsQuery, useCustomComponentsQuery} from '@/shared/middleware/graphql';
@@ -33,6 +34,7 @@ interface ComponentsProps {
 
 const Components = ({tab}: ComponentsProps) => {
     const isFeatureFlagEnabled = useFeatureFlagsStore();
+    const tenantAdmin = useIsTenantAdmin();
 
     const navigate = useNavigate();
 
