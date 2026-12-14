@@ -1,5 +1,6 @@
 import useComponentRuleCopilot from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleCopilot';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import useCopilotStateContributorRegistry from '@/shared/components/copilot/stores/useCopilotStateContributorRegistry';
 import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import useCopilotToolResultHandlerRegistry from '@/shared/components/copilot/stores/useCopilotToolResultHandlerRegistry';
 import {act, renderHook} from '@testing-library/react';
@@ -34,6 +35,23 @@ describe('useComponentRuleCopilot', () => {
         expect(result.current.copilotPanelOpen).toBe(true);
         expect(context.source).toBe(Source.COMPONENT_RULE);
         expect(context.parameters).toEqual({componentName: 'slack', toolName: 'sendMessage'});
+    });
+
+    it('contributes the given workspace over the current one', () => {
+        const unregister = useCopilotStateContributorRegistry.getState().register(() => ({workspaceId: 1}));
+
+        renderHook(() =>
+            useComponentRuleCopilot({
+                componentName: 'slack',
+                currentCondition: '',
+                onConditionGenerated: vi.fn(),
+                workspaceId: 2,
+            })
+        );
+
+        expect(useCopilotStateContributorRegistry.getState().contribute()).toMatchObject({workspaceId: 2});
+
+        unregister();
     });
 
     it('takes one conversation snapshot however often the panel is opened', () => {

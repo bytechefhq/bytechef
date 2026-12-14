@@ -14,6 +14,7 @@ interface UseComponentRuleCopilotParamsI {
     currentCondition: string;
     onConditionGenerated: (condition: string) => void;
     toolName?: string;
+    workspaceId?: number;
 }
 
 interface UseComponentRuleCopilotResultI {
@@ -28,6 +29,7 @@ const useComponentRuleCopilot = ({
     currentCondition,
     onConditionGenerated,
     toolName,
+    workspaceId,
 }: UseComponentRuleCopilotParamsI): UseComponentRuleCopilotResultI => {
     const [copilotPanelOpen, setCopilotPanelOpen] = useState(false);
 
@@ -78,6 +80,7 @@ const useComponentRuleCopilot = ({
             componentName,
             currentCondition,
             toolName,
+            workspaceId,
         }));
 
         const unregisterToolResult = useCopilotToolResultHandlerRegistry
@@ -109,7 +112,7 @@ const useComponentRuleCopilot = ({
             unregisterToolResult();
             unregisterPostTurn();
         };
-    }, [componentName, currentCondition, onConditionGenerated, toolName]);
+    }, [componentName, currentCondition, onConditionGenerated, toolName, workspaceId]);
 
     useEffect(
         () => () => {

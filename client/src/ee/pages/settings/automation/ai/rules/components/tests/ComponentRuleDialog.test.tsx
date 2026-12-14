@@ -1,6 +1,5 @@
 import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {ComponentRuleActionType, ComponentRulePhase} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -127,17 +126,20 @@ const approvalRule: ComponentRuleItemType = {
 
 const tenantWideRule: ComponentRuleItemType = {...existingRule, id: '6', workspaceId: null};
 
-const renderDialog = (componentRule?: ComponentRuleItemType) =>
+const renderDialog = (componentRule?: ComponentRuleItemType, workspaceId: string | null = '1') =>
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <ComponentRuleDialog componentRule={componentRule} onOpenChange={vi.fn()} open={true} />
+            <ComponentRuleDialog
+                componentRule={componentRule}
+                onOpenChange={vi.fn()}
+                open={true}
+                workspaceId={workspaceId ?? undefined}
+            />
         </QueryClientProvider>
     );
 
 describe('ComponentRuleDialog', () => {
     beforeEach(() => {
-        useWorkspaceStore.setState({currentWorkspaceId: 1});
-
         copilot.enabled = false;
 
         saveMutateMock.mockReset();
@@ -322,9 +324,7 @@ describe('ComponentRuleDialog', () => {
     });
 
     it('keeps Save disabled when the current workspace is unknown, rather than defaulting to every workspace', async () => {
-        useWorkspaceStore.setState({currentWorkspaceId: undefined});
-
-        renderDialog();
+        renderDialog(undefined, null);
 
         await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
         await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
@@ -334,9 +334,7 @@ describe('ComponentRuleDialog', () => {
     });
 
     it('re-enables Save when Apply to all workspaces is checked despite an unknown current workspace', async () => {
-        useWorkspaceStore.setState({currentWorkspaceId: undefined});
-
-        renderDialog();
+        renderDialog(undefined, null);
 
         await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
         await userEvent.click(screen.getByRole('option', {name: 'Slack'}));

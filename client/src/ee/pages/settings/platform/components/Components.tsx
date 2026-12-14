@@ -6,6 +6,7 @@ import ApiConnectorList from '@/ee/pages/settings/platform/api-connectors/compon
 import ApiConnectors2 from '@/ee/pages/settings/platform/api-connectors2/ApiConnectors2';
 import ComponentPoliciesTab from '@/ee/pages/settings/platform/component-policies/ComponentPoliciesTab';
 import ComponentVisibilityTab from '@/ee/pages/settings/platform/component-policies/components/ComponentVisibilityTab';
+import AgentRulesTab from '@/ee/pages/settings/platform/components/components/AgentRulesTab';
 import NewComponentMenu from '@/ee/pages/settings/platform/components/components/NewComponentMenu';
 import CustomComponentList from '@/ee/pages/settings/platform/custom-components/components/CustomComponentList';
 import CustomComponents2 from '@/ee/pages/settings/platform/custom-components2/CustomComponents2';
@@ -13,6 +14,7 @@ import {
     API_CONNECTORS_DOCUMENTATION_URL,
     CUSTOM_COMPONENTS_DOCUMENTATION_URL,
 } from '@/pages/settings/settingsDocumentationUrls';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useApiConnectorsQuery, useCustomComponentsQuery} from '@/shared/middleware/graphql';
@@ -20,7 +22,7 @@ import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {Link2Icon} from 'lucide-react';
 import {useNavigate} from 'react-router-dom';
 
-export type ComponentsTabType = 'api-connectors' | 'component-visibility' | 'custom' | 'policies';
+export type ComponentsTabType = 'agent-rules' | 'api-connectors' | 'component-visibility' | 'custom' | 'policies';
 
 interface ComponentsProps {
     tab: ComponentsTabType;
@@ -28,6 +30,7 @@ interface ComponentsProps {
 
 const Components = ({tab}: ComponentsProps) => {
     const isFeatureFlagEnabled = useFeatureFlagsStore();
+    const tenantAdmin = useIsTenantAdmin();
 
     const navigate = useNavigate();
 
@@ -57,7 +60,7 @@ const Components = ({tab}: ComponentsProps) => {
                     centerTitle={true}
                     description="Extend the catalog with custom components and API connectors."
                     position="main"
-                    right={<NewComponentMenu />}
+                    right={tab !== 'agent-rules' && <NewComponentMenu />}
                     title="Components"
                 />
             }
@@ -70,6 +73,8 @@ const Components = ({tab}: ComponentsProps) => {
                     <TabsTrigger value="custom">Custom Components</TabsTrigger>
 
                     {apiConnectorsEnabled && <TabsTrigger value="api-connectors">API Connectors</TabsTrigger>}
+
+                    {tenantAdmin && <TabsTrigger value="agent-rules">Agent Rules</TabsTrigger>}
                 </TabsList>
 
                 <TabsContent value="policies">
@@ -132,6 +137,10 @@ const Components = ({tab}: ComponentsProps) => {
                     )}
 
                     <ApiConnectorEndpointDetailPanel />
+                </TabsContent>
+
+                <TabsContent className="flex flex-col" value="agent-rules">
+                    <AgentRulesTab />
                 </TabsContent>
             </Tabs>
         </LayoutContainer>
