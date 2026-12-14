@@ -51,7 +51,7 @@ export default function ApprovalTaskDetail() {
                     <fieldset className="mb-6 border-0">
                         <span className="mb-2 block text-sm font-medium text-foreground">Description</span>
 
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm break-words whitespace-pre-line text-muted-foreground">
                             {approvalTask.description || 'No description provided'}
                         </p>
                     </fieldset>
