@@ -16,13 +16,14 @@ const splitAtOrganization = (navItems: SettingsNavItemI[]) => {
 };
 
 describe('getSettingsNavItems', () => {
-    it('marks the Organization MCP Server page as beta in both modes', () => {
+    it.each([
+        ['/settings/components', 'Components'],
+        ['/settings/mcp-server', 'MCP Server'],
+    ])('marks the Organization page %s as beta in both modes', (href, title) => {
         [PlatformType.AUTOMATION, PlatformType.EMBEDDED].forEach((mode) => {
-            const mcpServerNavItem = getSettingsNavItems(mode).find(
-                (navItem) => navItem.href === '/settings/mcp-server'
-            );
+            const betaNavItem = getSettingsNavItems(mode).find((navItem) => navItem.href === href);
 
-            expect(mcpServerNavItem).toMatchObject({badge: 'Beta', title: 'MCP Server'});
+            expect(betaNavItem).toMatchObject({badge: 'Beta', title});
         });
     });
 
@@ -36,9 +37,9 @@ describe('getSettingsNavItems', () => {
         ]);
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
             'Providers',
+            'Web Search',
             'Skills',
             'Agent Rules',
-            'Web Search',
         ]);
     });
 
@@ -55,9 +56,9 @@ describe('getSettingsNavItems', () => {
         expect(findAiGroup(section)?.items).toEqual([{href: '/embedded/settings/ai/memories', title: 'Memories'}]);
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
             'Providers',
+            'Web Search',
             'Skills',
             'Agent Rules',
-            'Web Search',
         ]);
     });
 
