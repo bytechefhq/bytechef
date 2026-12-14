@@ -81,6 +81,22 @@ Each workflow row has a **Configure** button, a toggle and a menu:
 Tag servers with the **Tags** control on each row. The left sidebar filters the list by **Projects** (the projects
 exposed by any server in the selected environment) and by **Tags**. The active filter is shown above the list.
 
+### Copilot
+
+When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the panel that opens when you click a server has
+a Copilot button in its header. Copilot works on that server, with your own permissions:
+
+- **Ask** mode lists the server's projects and skills, and the published projects and workflows you could add.
+- **Build** mode changes the server's name, description, **Enabled** and **Require authentication** settings, adds or
+  removes a project, chooses which of its workflows are exposed, and switches a skill on or off or rewrites its
+  **Skill Name** and **Skill Description**.
+
+Copilot cannot create or delete a server, and it never sees the secret key. It adds a workflow with the connections
+already set in the project; set other connections, and any inputs, on the **Workflow Skills** tab.
+
+The [AI Hub](/platform/automation/build/hub) and the
+[management MCP server](/platform/settings/mcp-server#a2a-servers) have the same tools.
+
 ### How a task runs
 
 When a client sends `message/send`:

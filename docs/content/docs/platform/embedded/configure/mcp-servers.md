@@ -118,6 +118,17 @@ Expand a server row, then expand one of its components to see the tools it expos
 
 The switch applies to the whole server, for every connected user. When you edit a component's tools, each tool keeps its switch state. Newly added tools start switched on.
 
+## Copilot
+
+When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the panel that opens when you click a server has a Copilot button in its header. Copilot works on that server and needs a tenant admin:
+
+- **Ask** mode lists the server's components, tools and linked configurations, and the automation and integration instance configurations of its environment that you could link.
+- **Build** mode changes the server's name and its enabled, authentication and tool authorization settings, switches a tool on or off, links a configuration or changes which of its workflows are tools, and unlinks a configuration.
+
+Copilot cannot create or delete a server, add or remove components, change a tool's parameters, or see the secret key.
+
+The [management MCP server](/platform/settings/mcp-server#embedded-mcp-servers-enterprise-edition) has the same tools.
+
 ## Connecting to a server
 
 Each server is reachable at `/api/embedded/{secretKey}/mcp`. A request names its environment with the `X-Environment` header (`PRODUCTION` when omitted), and it must be the server's own environment: an authenticated request for another environment is rejected with `401`, and so is an anonymous one that sends the header with another environment. Send `X-Environment` on every request to a Development or Staging server, and sign the JWT with that environment's signing key.

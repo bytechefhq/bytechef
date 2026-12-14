@@ -71,11 +71,11 @@ Tools that act on an object by its id, such as an MCP server or a deployment, ch
 
 An admin can create an API key in Embedded mode under **Settings** → **API Keys** and send it as a Bearer header. The key belongs to one environment and fixes it, like a workspace key, but it has no workspace:
 
-- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest), the Embedded code workflow tools (`listIntegrationCodeWorkflows`, `getIntegrationCodeWorkflowSource`, `createIntegrationCodeWorkflow`, `updateIntegrationCodeWorkflowSource`) and the component, task and documentation lookups. Any other tool is not listed for the key and is refused.
-- The integration and automation tools require a tenant admin, so the key works only while its owner is one.
+- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest), the Embedded code workflow tools (`listIntegrationCodeWorkflows`, `getIntegrationCodeWorkflowSource`, `createIntegrationCodeWorkflow`, `updateIntegrationCodeWorkflowSource`, `listEmbeddedAutomationCodeWorkflows`, `getEmbeddedAutomationCodeWorkflowSource`, `createEmbeddedAutomationCodeWorkflow`, `updateEmbeddedAutomationCodeWorkflowSource`), the [Embedded MCP server tools](#embedded-mcp-servers-enterprise-edition) and the component, task and documentation lookups. Any other tool is not listed for the key and is refused.
+- The integration, automation and Embedded MCP server tools require a tenant admin, so the key works only while its owner is one.
 - An `X-ENVIRONMENT` header must match the key's environment, or the request is rejected with `401`.
 
-A workspace API key, in turn, does not see the integration and automation tools and is refused by them.
+A workspace API key, in turn, does not see the integration, automation and Embedded MCP server tools and is refused by them.
 
 ### Admin API key (administration scripts)
 
@@ -275,6 +275,8 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 | `listWorkflows` | List the workflows of a project; pass an optional `query` to keep only workflows whose name or description contains it |
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
+| `getWorkflowBuildInstructions` | Get the instructions for writing a workflow definition |
+| `getWorkflowExecution` | Get one workflow run with the input, output and error of its trigger and tasks |
 
 ### API connectors (Enterprise Edition)
 
@@ -303,6 +305,53 @@ A code workflow is a project whose workflows are written as one JavaScript or Py
 
 Publish a code workflow project with `publishProject`, like any other project.
 
+### Custom components (Enterprise Edition)
+
+A [custom component](/platform/settings/components/custom-components) is a component written as source code. Every tool except `listCustomComponents` needs a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listCustomComponents` | List the custom components |
+| `getCustomComponentSource` | Get the source of a custom component |
+| `createCustomComponent` | Create an empty custom component draft |
+| `updateCustomComponentSource` | Replace the source of a custom component's draft |
+| `publishCustomComponent` | Publish a draft, so workflows can use it |
+| `deleteCustomComponent` | Delete a custom component |
+
+### A2A servers
+
+An [A2A server](/platform/automation/deploy/a2a-servers) exposes workflows to other agents as skills. No tool creates or deletes a server or returns its secret key.
+
+| Tool | Description |
+|---|---|
+| `listA2aServers` | List the A2A servers of a workspace |
+| `getA2aServer` | Get a server with its projects and skills |
+| `listA2aEligibleProjects` | List the projects with a published version that a server can expose |
+| `listA2aEligibleWorkflows` | List the workflows of a project version that can become skills |
+| `updateA2aServer` | Change a server's name, description, enabled state or whether it requires authentication |
+| `createA2aProject` | Add a published project version to a server and expose the chosen workflows as skills |
+| `updateA2aProject` | Replace the workflows a project on the server exposes |
+| `deleteA2aProject` | Remove a project and its skills from a server |
+| `updateA2aSkill` | Switch a skill on or off, or change its name and description |
+
+### Embedded MCP servers (Enterprise Edition)
+
+An [Embedded MCP server](/platform/embedded/configure/mcp-servers) exposes tools to your connected users' agents. These tools need a tenant admin and are not listed for a workspace API key. With an [Embedded API key](#embedded-api-key-integration-and-automation-builders) they work on the servers of the key's environment. No tool creates or deletes a server or returns its secret key.
+
+| Tool | Description |
+|---|---|
+| `getEmbeddedMcpServer` | Get a server with its components and tools |
+| `listEmbeddedMcpServerAutomationProjectConfigurations` | List the automation configurations linked to a server, with their workflow tools |
+| `listEmbeddedMcpServerIntegrationInstanceConfigurations` | List the integration instance configurations linked to a server, with their workflow tools |
+| `listEmbeddedMcpServerCandidateConfigurations` | List the configurations of the server's environment that can be linked |
+| `listEmbeddedMcpServerEligibleWorkflows` | List the workflows of one configuration that can become tools |
+| `updateEmbeddedMcpServer` | Change a server's name, enabled state, or authentication and tool authorization settings |
+| `updateEmbeddedMcpToolEnabled` | Switch a component tool or workflow tool on or off |
+| `setEmbeddedMcpAutomationProjectConfigurationWorkflows` | Link an automation configuration, or replace which of its workflows are tools |
+| `removeEmbeddedMcpAutomationProjectConfiguration` | Unlink an automation configuration |
+| `setEmbeddedMcpIntegrationInstanceConfigurationWorkflows` | Link an integration instance configuration, or replace which of its workflows are tools |
+| `removeEmbeddedMcpIntegrationInstanceConfiguration` | Unlink an integration instance configuration |
+
 ### Workspace resources
 
 | Group | Tools |
@@ -312,6 +361,8 @@ Publish a code workflow project with `publishProject`, like any other project.
 | Deployments | `listProjectDeployments`, `createProjectDeployment`, `updateProjectDeployment`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
 | Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
 | AI Agent evaluations (the AI Agent node by `workflowId` and `workflowNodeName`, tests, scenarios, judges and runs by their id; `deleteAiAgentEvalItem` and `startAiAgentEvalRun` need approval in the AI Hub) | `getAiAgentEvalConfiguration`, `createAiAgentEvalTest`, `updateAiAgentEvalTest`, `createAiAgentEvalScenarios`, `updateAiAgentEvalScenario`, `createAiAgentEvalJudge`, `updateAiAgentEvalJudge`, `saveAiAgentEvalToolSimulation`, `deleteAiAgentEvalItem`, `startAiAgentEvalRun`, `listAiAgentEvalRuns`, `getAiAgentEvalRun`, `getAiAgentEvalTranscript`, `compareAiAgentEvalRuns` |
+| API collections (Enterprise Edition) | `listApiCollections`, `getApiCollection`, `createApiCollection` |
+| Files | `getAssetFileContent` |
 | Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
 
 ### Delegate tools
@@ -321,6 +372,7 @@ Some capabilities are exposed as a single delegate tool that takes a natural-lan
 | Tool | Description |
 |---|---|
 | `buildCodeWorkflow` | Writes and saves the source of a code workflow project from a natural-language request (Enterprise Edition) |
+| `buildCustomComponent` | Writes and saves the source of a custom component from a natural-language request (Enterprise Edition) |
 | `buildWorkflow` | Designs, edits, debugs or explains a workflow. Give it a `projectId` to create a new workflow or a `workflowId` to change one. It looks up components, actions, triggers, task dispatchers, cluster elements and script code itself, so the server has no separate tools for them |
 | `importWorkflow` | Converts a workflow definition from another tool (n8n, Make, Zapier, Workato, …) into a ByteChef workflow. Give it a `projectId` to create a new workflow or a `workflowId` to convert into an existing one, never both |
 | `authorSkill` | Lists, explains, creates or updates skills |
