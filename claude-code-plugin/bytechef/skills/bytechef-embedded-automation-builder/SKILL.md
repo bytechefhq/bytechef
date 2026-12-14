@@ -42,6 +42,11 @@ automation workflows. Look up every component action, trigger and task you use w
 `getTaskDefinition`, and set only the properties they define.
 <!-- /transport -->
 
+<!-- transport: mcp uses: listEmbeddedAutomationCodeWorkflows -->
+An automation that `listEmbeddedAutomationCodeWorkflows` lists is written as one JavaScript or Python
+source file. Change it with the code workflow builder skill, not with the workflow tools below.
+<!-- /transport -->
+
 ## Create and save the automation workflow
 
 <!-- transport: mcp uses: createEmbeddedAutomationWorkflow, listEmbeddedAutomationWorkflows, getEmbeddedAutomationWorkflow, updateEmbeddedAutomationWorkflow -->
