@@ -57,6 +57,7 @@ const AiHubChatsSidebarToggle = ({className, placement = 'content'}: AiHubChatsS
             <TooltipTrigger asChild>
                 <Button
                     aria-label={label}
+                    className="hover:bg-surface-neutral-secondary-hover dark:hover:bg-surface-neutral-secondary-hover"
                     icon={<PanelLeftIcon />}
                     onClick={() => {
                         cancelPendingPeek();
