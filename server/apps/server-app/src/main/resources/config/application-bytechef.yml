@@ -83,6 +83,9 @@ bytechef:
         deep-seek:
           options:
             model: deepseek-chat
+        grok:
+          options:
+            model: grok-4.7
         groq:
           options:
             model: llama-3.3-70b-versatile

@@ -21,6 +21,7 @@ import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.platform.ai.llm.Provider.ANTHROPIC;
 import static com.bytechef.platform.ai.llm.Provider.AZURE_OPEN_AI;
 import static com.bytechef.platform.ai.llm.Provider.DEEPSEEK;
+import static com.bytechef.platform.ai.llm.Provider.GROK;
 import static com.bytechef.platform.ai.llm.Provider.GROQ;
 import static com.bytechef.platform.ai.llm.Provider.MISTRAL;
 import static com.bytechef.platform.ai.llm.Provider.NVIDIA;
@@ -133,6 +134,15 @@ public class AiTextUtils {
                 Ai.Provider.DeepSeek deepSeek = aiProvider.getDeepSeek();
 
                 yield deepSeek.getApiKey() != null;
+            }
+            case GROK -> {
+                if (checkAiProvider(GROK.getKey(), activeProviderKeys)) {
+                    yield true;
+                }
+
+                Ai.Provider.Grok grok = aiProvider.getGrok();
+
+                yield grok.getApiKey() != null;
             }
             case GROQ -> {
                 if (checkAiProvider(GROQ.getKey(), activeProviderKeys)) {

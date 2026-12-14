@@ -60,6 +60,7 @@ dependencies {
     implementation(project(":server:libs:modules:components:ai:llm:anthropic"))
     implementation(project(":server:libs:modules:components:ai:llm:azure-open-ai"))
     implementation(project(":server:libs:modules:components:ai:llm:deepseek"))
+    implementation(project(":server:libs:modules:components:ai:llm:grok"))
     implementation(project(":server:libs:modules:components:ai:llm:groq"))
     implementation(project(":server:libs:modules:components:ai:llm:mistral"))
     implementation(project(":server:libs:modules:components:ai:llm:nvidia"))

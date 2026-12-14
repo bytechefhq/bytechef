@@ -433,6 +433,7 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
             case ANTHROPIC -> "anthropic";
             case AZURE_OPEN_AI -> "azure";
             case DEEPSEEK -> "deepseek";
+            case GROK -> "xai";
             case GROQ -> "groq";
             case HUGGING_FACE -> null;
             case MISTRAL -> "mistral";

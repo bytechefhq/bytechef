@@ -142,6 +142,7 @@ fragment while this heading was hidden - give it back.
 | `BYTECHEF_AI_PROVIDER_AZURE_OPEN_AI_API_KEY`  | Azure OpenAI API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_AZURE_OPEN_AI_ENDPOINT` | Azure OpenAI resource endpoint, e.g. `https://my-resource.openai.azure.com` | - |
 | `BYTECHEF_AI_PROVIDER_DEEP_SEEK_API_KEY`     | DeepSeek API key (sensitive) | - |
+| `BYTECHEF_AI_PROVIDER_GROK_API_KEY`          | xAI Grok API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_GROQ_API_KEY`          | Groq API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_MISTRAL_API_KEY`       | Mistral API key (sensitive) | - |
 | `BYTECHEF_AI_PROVIDER_NVIDIA_API_KEY`        | NVIDIA API key (sensitive) | - |
@@ -160,6 +161,7 @@ fragment while this heading was hidden - give it back.
 | `BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_TEMPERATURE` | Anthropic chat temperature (0.0-1.0) | `0.5` |
 | `BYTECHEF_AI_PROVIDER_CHAT_AZURE_OPEN_AI_OPTIONS_MODEL` | Azure OpenAI chat model name (e.g., `gpt-4o`) | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_DEEP_SEEK_OPTIONS_MODEL` | DeepSeek chat model name | `deepseek-chat` |
+| `BYTECHEF_AI_PROVIDER_CHAT_GROK_OPTIONS_MODEL` | xAI Grok chat model name | `grok-4.7` |
 | `BYTECHEF_AI_PROVIDER_CHAT_GROQ_OPTIONS_MODEL` | Groq chat model name | `llama-3.3-70b-versatile` |
 | `BYTECHEF_AI_PROVIDER_CHAT_MISTRAL_OPTIONS_MODEL` | Mistral chat model name | `mistral-large-latest` |
 | `BYTECHEF_AI_PROVIDER_CHAT_NVIDIA_OPTIONS_MODEL` | NVIDIA chat model name | `meta/llama-3.1-70b-instruct` |

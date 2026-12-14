@@ -51,6 +51,7 @@ const THINKING_MODEL_PROVIDERS = [
     'anthropic',
     'azureOpenAi',
     'gemini',
+    'grok',
     'groq',
     'mistral',
     'nvidia',

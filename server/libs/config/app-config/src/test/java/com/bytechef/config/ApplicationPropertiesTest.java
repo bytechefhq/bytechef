@@ -47,6 +47,29 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 class ApplicationPropertiesTest {
 
     @Test
+    void testBindsTheAiProviderGrokSettingsAndResolvesThemByProviderName() {
+        MapConfigurationPropertySource mapConfigurationPropertySource = new MapConfigurationPropertySource(
+            Map.of(
+                "bytechef.ai.provider.grok.api-key", "grok-api-key",
+                "bytechef.ai.provider.chat.grok.options.model", "grok-4.7"));
+
+        Binder binder = new Binder(mapConfigurationPropertySource);
+
+        ApplicationProperties applicationProperties = binder.bind(
+            "bytechef", Bindable.of(ApplicationProperties.class), new NoUnboundElementsBindHandler(BindHandler.DEFAULT))
+            .get();
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Provider provider = ai.getProvider();
+
+        ApplicationProperties.Ai.Provider.Chat chat = provider.getChat();
+
+        assertThat(provider.getApiKey("grok")).isEqualTo("grok-api-key");
+        assertThat(chat.getModel("grok")).isEqualTo("grok-4.7");
+    }
+
+    @Test
     void testBindsTheAiMemoryRedisSettingsWithoutUnknownProperties() {
         MapConfigurationPropertySource mapConfigurationPropertySource = new MapConfigurationPropertySource(
             Map.of(

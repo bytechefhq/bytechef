@@ -99,7 +99,7 @@ public final class AiAgentConstants {
     public static final String SYSTEM_PROMPT_PARAMETER = "systemPrompt";
     public static final String THINKING = "thinking";
     public static final Set<String> THINKING_MODEL_PROVIDERS = Set.of(
-        "anthropic", "azureOpenAi", "gemini", "groq", "mistral", "nvidia", "ollama", "openAi", "perplexity");
+        "anthropic", "azureOpenAi", "gemini", "grok", "groq", "mistral", "nvidia", "ollama", "openAi", "perplexity");
     public static final String TOOL_DESCRIPTION_PARAM = "toolDescription";
     public static final String TOOL_NAME_PARAM = "toolName";
     public static final String TOOL_PARAM_ACTION_NAME = "actionName";

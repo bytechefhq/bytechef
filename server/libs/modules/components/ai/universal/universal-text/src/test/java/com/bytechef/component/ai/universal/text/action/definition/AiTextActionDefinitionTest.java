@@ -45,6 +45,7 @@ class AiTextActionDefinitionTest {
 
     @ParameterizedTest
     @CsvSource({
+        "GROK, grok-api-key, https://api.x.ai/v1",
         "GROQ, groq-api-key, https://api.groq.com/openai/v1",
         "NVIDIA, nvidia-api-key, https://integrate.api.nvidia.com/v1",
         "PERPLEXITY, perplexity-api-key, https://api.perplexity.ai"
@@ -78,6 +79,10 @@ class AiTextActionDefinitionTest {
 
     private static ApplicationProperties.Ai.Provider createAiProvider() {
         ApplicationProperties.Ai.Provider aiProvider = new ApplicationProperties.Ai.Provider();
+
+        ApplicationProperties.Ai.Provider.Grok grok = aiProvider.getGrok();
+
+        grok.setApiKey("grok-api-key");
 
         ApplicationProperties.Ai.Provider.Groq groq = aiProvider.getGroq();
 
