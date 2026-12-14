@@ -18,6 +18,7 @@ import {
     API_CONNECTORS_DOCUMENTATION_URL,
     CUSTOM_COMPONENTS_DOCUMENTATION_URL,
 } from '@/pages/settings/settingsDocumentationUrls';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -55,12 +56,10 @@ const Components = ({tab}: ComponentsProps) => {
     const apiConnectors = apiConnectorsData?.apiConnectors;
     const customComponents = customComponentsData?.customComponents;
 
-    const apiConnectorsEnabled = tenantAdmin && isFeatureFlagEnabled('ff-207');
-
-    const visibleTabs: {label: string; value: ComponentsTabType}[] = [
-        {label: 'Component Visibility', value: 'component-visibility'},
+    const visibleTabs: {beta?: boolean; label: string; value: ComponentsTabType}[] = [
+        {beta: true, label: 'Component Visibility', value: 'component-visibility'},
         {label: 'Custom Components', value: 'custom'},
-        ...(apiConnectorsEnabled ? [{label: 'API Connectors', value: 'api-connectors' as const}] : []),
+        ...(tenantAdmin ? [{beta: true, label: 'API Connectors', value: 'api-connectors' as const}] : []),
     ];
 
     return (
@@ -70,7 +69,7 @@ const Components = ({tab}: ComponentsProps) => {
                     centerTitle={true}
                     description="Extend the catalog with custom components and API connectors."
                     position="main"
-                    right={<NewComponentMenu />}
+                    right={(tab === 'custom' || tab === 'api-connectors') && <NewComponentMenu />}
                     title="Components"
                 />
             }
@@ -80,9 +79,11 @@ const Components = ({tab}: ComponentsProps) => {
                 <ComponentsTabToolbarProvider>
                     <div className="mx-6 mt-2 mb-2 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
                         <TabsList>
-                            {visibleTabs.map(({label, value}) => (
+                            {visibleTabs.map(({beta, label, value}) => (
                                 <TabsTrigger key={value} value={value}>
                                     {label}
+
+                                    {beta && <BetaBadge className="ml-2" />}
 
                                     {value === tab && <ComponentsTabCountSlot />}
                                 </TabsTrigger>

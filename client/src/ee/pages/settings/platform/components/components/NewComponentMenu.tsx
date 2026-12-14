@@ -11,19 +11,14 @@ import CreateCustomComponentDialog from '@/ee/pages/settings/platform/custom-com
 import UploadCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/UploadCustomComponentDialog';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {API_CONNECTORS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {ChevronDownIcon, FileUpIcon, LinkIcon, PlusIcon, UploadIcon} from 'lucide-react';
 
 const API_CONNECTOR_NEW_BASE_PATH = `${API_CONNECTORS_SETTINGS_PATH}/new`;
 
 const NewComponentMenu = () => {
-    const isFeatureFlagEnabled = useFeatureFlagsStore();
-
     const isTenantAdmin = useIsTenantAdmin();
 
     const {handleMenuItemClick} = useApiConnectorCreateMenu();
-
-    const apiConnectorsEnabled = isTenantAdmin && isFeatureFlagEnabled('ff-207');
 
     return (
         <DropdownMenu>
@@ -53,9 +48,9 @@ const NewComponentMenu = () => {
                     }
                 />
 
-                {apiConnectorsEnabled && <DropdownMenuSeparator />}
+                {isTenantAdmin && <DropdownMenuSeparator />}
 
-                {apiConnectorsEnabled && (
+                {isTenantAdmin && (
                     <>
                         <DropdownMenuItem onClick={() => handleMenuItemClick(`${API_CONNECTOR_NEW_BASE_PATH}/manual`)}>
                             <PlusIcon className="mr-2 size-4" />
