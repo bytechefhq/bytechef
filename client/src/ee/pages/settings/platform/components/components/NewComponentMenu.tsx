@@ -9,6 +9,7 @@ import {
 import useApiConnectorCreateMenu from '@/ee/pages/settings/platform/api-connectors/components/hooks/useApiConnectorCreateMenu';
 import CreateCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/CreateCustomComponentDialog';
 import UploadCustomComponentDialog from '@/ee/pages/settings/platform/custom-components/components/UploadCustomComponentDialog';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {API_CONNECTORS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {ChevronDownIcon, FileUpIcon, LinkIcon, PlusIcon, UploadIcon} from 'lucide-react';
@@ -18,9 +19,11 @@ const API_CONNECTOR_NEW_BASE_PATH = `${API_CONNECTORS_SETTINGS_PATH}/new`;
 const NewComponentMenu = () => {
     const isFeatureFlagEnabled = useFeatureFlagsStore();
 
+    const isTenantAdmin = useIsTenantAdmin();
+
     const {handleMenuItemClick} = useApiConnectorCreateMenu();
 
-    const apiConnectorsEnabled = isFeatureFlagEnabled('ff-207');
+    const apiConnectorsEnabled = isTenantAdmin && isFeatureFlagEnabled('ff-207');
 
     return (
         <DropdownMenu>
