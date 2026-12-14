@@ -1,5 +1,5 @@
 import {WorkflowExecution} from '@/shared/middleware/automation/workflow/execution';
-import {useState} from 'react';
+import {useCallback, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 import useWorkflowExecutionSheetStore from '../stores/useWorkflowExecutionSheetStore';
@@ -14,13 +14,16 @@ export const useWorkflowExecutionsTable = () => {
         }))
     );
 
-    const handleRowClick = (execution: WorkflowExecution) => {
-        if (execution.id != null) {
-            setWorkflowExecutionId(execution.id, execution.job ? 'JOB' : 'TRIGGER_EXECUTION');
+    const handleRowClick = useCallback(
+        (execution: WorkflowExecution) => {
+            if (execution.id != null) {
+                setWorkflowExecutionId(execution.id, execution.job ? 'JOB' : 'TRIGGER_EXECUTION');
 
-            setWorkflowExecutionSheetOpen(true);
-        }
-    };
+                setWorkflowExecutionSheetOpen(true);
+            }
+        },
+        [setWorkflowExecutionId, setWorkflowExecutionSheetOpen]
+    );
 
     const handleToggleExpand = (jobId: string) => {
         setExpandedJobIds((previousExpandedJobIds) => {

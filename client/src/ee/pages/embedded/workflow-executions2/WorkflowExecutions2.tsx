@@ -11,17 +11,20 @@ import ListStatusChips from '@/shared/components/list2/ListStatusChips';
 import ListTable from '@/shared/components/list2/ListTable';
 import ExecutionListColumnHeader from '@/shared/components/workflow-executions2/ExecutionListColumnHeader';
 import ExecutionListError from '@/shared/components/workflow-executions2/ExecutionListError';
+import ExecutionListRows from '@/shared/components/workflow-executions2/ExecutionListRows';
 import ExecutionListSkeleton from '@/shared/components/workflow-executions2/ExecutionListSkeleton';
 import ExecutionsRefreshButton from '@/shared/components/workflow-executions2/ExecutionsRefreshButton';
 import {EXECUTION_STATUS_CHIP_OPTIONS} from '@/shared/components/workflow-executions2/executionStatusChipOptions';
+import useExecutionListTable from '@/shared/components/workflow-executions2/useExecutionListTable';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useMemo} from 'react';
 
-import EmbeddedExecutionRows2, {
+import {
     type EmbeddedExecutionRowType,
     getEmbeddedExecutionColumnLabels,
-} from './components/EmbeddedExecutionRows2';
+    useEmbeddedExecutionListItems,
+} from './components/embeddedExecutionListItems';
 
 const WORKFLOW_EXECUTIONS2_PATH = '/embedded/workflow-executions2';
 
@@ -91,12 +94,19 @@ const WorkflowExecutions2 = () => {
 
     const columnLabels = getEmbeddedExecutionColumnLabels(filterSource);
 
+    const executionListItems = useEmbeddedExecutionListItems({
+        executions: (workflowExecutions || []) as EmbeddedExecutionRowType[],
+        source: filterSource,
+    });
+
+    const executionListTable = useExecutionListTable({...columnLabels, items: executionListItems});
+
     const page = filterPageNumber || 0;
     const totalPages = workflowExecutionPage?.totalPages || 0;
 
     let content = (
         <ListTable
-            columnHeader={<ExecutionListColumnHeader {...columnLabels} />}
+            columnHeader={<ExecutionListColumnHeader table={executionListTable} />}
             footer={
                 totalPages > 1 && (
                     <ListPagination
@@ -131,10 +141,7 @@ const WorkflowExecutions2 = () => {
                 </div>
             }
         >
-            <EmbeddedExecutionRows2
-                executions={(workflowExecutions || []) as EmbeddedExecutionRowType[]}
-                source={filterSource}
-            />
+            <ExecutionListRows table={executionListTable} />
         </ListTable>
     );
 

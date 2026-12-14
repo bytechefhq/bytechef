@@ -18,9 +18,11 @@ import ListStatusChips from '@/shared/components/list2/ListStatusChips';
 import ListTable from '@/shared/components/list2/ListTable';
 import ExecutionListColumnHeader from '@/shared/components/workflow-executions2/ExecutionListColumnHeader';
 import ExecutionListError from '@/shared/components/workflow-executions2/ExecutionListError';
+import ExecutionListRows from '@/shared/components/workflow-executions2/ExecutionListRows';
 import ExecutionListSkeleton from '@/shared/components/workflow-executions2/ExecutionListSkeleton';
 import ExecutionsRefreshButton from '@/shared/components/workflow-executions2/ExecutionsRefreshButton';
 import {EXECUTION_STATUS_CHIP_OPTIONS} from '@/shared/components/workflow-executions2/executionStatusChipOptions';
+import useExecutionListTable from '@/shared/components/workflow-executions2/useExecutionListTable';
 import useEeEdition from '@/shared/edition/useEeEdition';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -28,7 +30,7 @@ import {GetWorkflowExecutionsPageSourceEnum} from '@/shared/middleware/automatio
 import {ActivityIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
-import AutomationExecutionRows2 from './components/AutomationExecutionRows2';
+import {getAutomationExecutionListItems} from './components/automationExecutionListItems';
 
 const WORKFLOW_EXECUTIONS2_PATH = '/automation/workflow-executions2';
 
@@ -65,7 +67,7 @@ const WorkflowExecutions2 = () => {
         workflows,
     } = workflowExecutionsState;
 
-    const {expandedJobIds, handleRowClick, handleToggleExpand} = useWorkflowExecutionsTable();
+    const {handleRowClick} = useWorkflowExecutionsTable();
 
     const eeEdition = useEeEdition();
 
@@ -138,6 +140,18 @@ const WorkflowExecutions2 = () => {
         detailLabel: showSource ? 'Source' : getWorkflowExecutionsSourceDeploymentHeader(filterSource),
     };
 
+    const executionListItems = useMemo(
+        () =>
+            getAutomationExecutionListItems({
+                executions: workflowExecutions || [],
+                onSelect: handleRowClick,
+                showSource,
+            }),
+        [handleRowClick, showSource, workflowExecutions]
+    );
+
+    const executionListTable = useExecutionListTable({...columnLabels, items: executionListItems});
+
     const page = filterPageNumber || 0;
     const totalPages = workflowExecutionPage?.totalPages || 0;
 
@@ -147,7 +161,7 @@ const WorkflowExecutions2 = () => {
 
     let content = (
         <ListTable
-            columnHeader={<ExecutionListColumnHeader {...columnLabels} />}
+            columnHeader={<ExecutionListColumnHeader table={executionListTable} />}
             footer={
                 totalPages > 1 && (
                     <ListPagination
@@ -182,13 +196,7 @@ const WorkflowExecutions2 = () => {
                 </div>
             }
         >
-            <AutomationExecutionRows2
-                executions={workflowExecutions || []}
-                expandedJobIds={expandedJobIds}
-                onSelect={handleRowClick}
-                onToggleExpand={handleToggleExpand}
-                showSource={showSource}
-            />
+            <ExecutionListRows table={executionListTable} />
         </ListTable>
     );
 
