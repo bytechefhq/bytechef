@@ -1,10 +1,7 @@
 import {type ExternalInvocationsProps} from '@/pages/automation/external-invocations/ExternalInvocations';
 import ExternalInvocationDetailsDialog from '@/pages/automation/external-invocations/components/ExternalInvocationDetailsDialog';
 import ExternalInvocationsFilterFields from '@/pages/automation/external-invocations/components/ExternalInvocationsFilterFields';
-import {
-    SOURCES_WITHOUT_JOB_VIEW,
-    serverLabel,
-} from '@/pages/automation/external-invocations/components/ExternalInvocationsTable';
+import {serverLabel} from '@/pages/automation/external-invocations/components/ExternalInvocationsTable';
 import {useExternalInvocations} from '@/pages/automation/external-invocations/hooks/useExternalInvocations';
 import {
     EXTERNAL_INVOCATION_SOURCE_OPTIONS,
@@ -24,11 +21,13 @@ import ExecutionsRefreshButton from '@/shared/components/workflow-executions2/Ex
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {PlatformType} from '@/shared/middleware/graphql';
-import {useMemo, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 
 import ExternalInvocationListColumnHeader from './components/ExternalInvocationListColumnHeader';
+import ExternalInvocationListRows from './components/ExternalInvocationListRows';
 import ExternalInvocationListSkeleton from './components/ExternalInvocationListSkeleton';
-import ExternalInvocationRow2 from './components/ExternalInvocationRow2';
+import {getExternalInvocationListItems} from './components/externalInvocationListItems';
+import useExternalInvocationListTable from './components/useExternalInvocationListTable';
 
 const STATUS_CHIP_OPTIONS: ListStatusChipOptionI[] = [
     {label: 'All'},
@@ -144,21 +143,45 @@ const ExternalInvocations2 = ({
         filterPageNumber === 0 &&
         externalInvocationLogs.length === 0;
 
-    const getServerLabel = (externalInvocationLog: ExternalInvocationLogItemType) => {
-        const server = serverLabel(externalInvocationLog, mcpServerNames, a2aServerNames);
+    const getServerLabel = useCallback(
+        (externalInvocationLog: ExternalInvocationLogItemType) => {
+            const server = serverLabel(externalInvocationLog, mcpServerNames, a2aServerNames);
 
-        if (!showSource) {
-            return server;
-        }
+            if (!showSource) {
+                return server;
+            }
 
-        const source = SOURCE_LABELS[externalInvocationLog.source] || externalInvocationLog.source;
+            const source = SOURCE_LABELS[externalInvocationLog.source] || externalInvocationLog.source;
 
-        return server === '—' ? source : `${source} · ${server}`;
-    };
+            return server === '—' ? source : `${source} · ${server}`;
+        },
+        [a2aServerNames, mcpServerNames, showSource]
+    );
+
+    const externalInvocationListItems = useMemo(
+        () =>
+            getExternalInvocationListItems({
+                externalInvocationLogs,
+                getServerLabel,
+                onShowDetails: setSelectedExternalInvocationLog,
+                onViewJob,
+            }),
+        [externalInvocationLogs, getServerLabel, onViewJob]
+    );
+
+    const externalInvocationListTable = useExternalInvocationListTable({
+        items: externalInvocationListItems,
+        showConnectedUser,
+    });
 
     let content = (
         <ListTable
-            columnHeader={<ExternalInvocationListColumnHeader showConnectedUser={showConnectedUser} />}
+            columnHeader={
+                <ExternalInvocationListColumnHeader
+                    showConnectedUser={showConnectedUser}
+                    table={externalInvocationListTable}
+                />
+            }
             footer={
                 totalPages > 1 && (
                     <ListPagination
@@ -193,30 +216,7 @@ const ExternalInvocations2 = ({
                 </div>
             }
         >
-            {externalInvocationLogs.map((externalInvocationLog) => {
-                const jobId = externalInvocationLog.jobId;
-
-                const viewable =
-                    onViewJob != null &&
-                    jobId != null &&
-                    !SOURCES_WITHOUT_JOB_VIEW.includes(externalInvocationLog.source);
-
-                return (
-                    <ExternalInvocationRow2
-                        externalInvocationLog={externalInvocationLog}
-                        key={externalInvocationLog.id}
-                        onOpen={() =>
-                            viewable
-                                ? onViewJob(Number(jobId))
-                                : setSelectedExternalInvocationLog(externalInvocationLog)
-                        }
-                        onViewJob={onViewJob}
-                        serverLabel={getServerLabel(externalInvocationLog)}
-                        showConnectedUser={showConnectedUser}
-                        viewable={viewable}
-                    />
-                );
-            })}
+            <ExternalInvocationListRows showConnectedUser={showConnectedUser} table={externalInvocationListTable} />
         </ListTable>
     );
 

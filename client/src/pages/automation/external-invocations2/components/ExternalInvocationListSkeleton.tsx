@@ -3,40 +3,57 @@ import {ListSkeletonText, ListTableSkeleton} from '@/shared/components/list2/Lis
 import {twMerge} from 'tailwind-merge';
 
 import ExternalInvocationListColumnHeader from './ExternalInvocationListColumnHeader';
+import {type ExternalInvocationListItemI} from './externalInvocationListColumns';
 import {
     EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES,
     getExternalInvocationRowGridClassName,
 } from './externalInvocationRowGrid';
+import useExternalInvocationListTable from './useExternalInvocationListTable';
 
-const ExternalInvocationListSkeleton = ({showConnectedUser = false}: {showConnectedUser?: boolean}) => (
-    <ListTableSkeleton
-        columnHeader={<ExternalInvocationListColumnHeader showConnectedUser={showConnectedUser} />}
-        label="Loading external invocations"
-        renderSkeletonRow={() => (
-            <>
-                <Skeleton className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.type, 'size-4')} />
+const EMPTY_ITEMS: ExternalInvocationListItemI[] = [];
 
-                <Skeleton
-                    className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.status, 'h-5 w-20 rounded-full')}
+interface ExternalInvocationListSkeletonProps {
+    showConnectedUser?: boolean;
+}
+
+const ExternalInvocationListSkeleton = ({showConnectedUser = false}: ExternalInvocationListSkeletonProps) => {
+    const externalInvocationListTable = useExternalInvocationListTable({items: EMPTY_ITEMS, showConnectedUser});
+
+    return (
+        <ListTableSkeleton
+            columnHeader={
+                <ExternalInvocationListColumnHeader
+                    showConnectedUser={showConnectedUser}
+                    table={externalInvocationListTable}
                 />
+            }
+            label="Loading external invocations"
+            renderSkeletonRow={() => (
+                <>
+                    <Skeleton className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.type, 'size-4')} />
 
-                <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.name, 'w-40')} />
+                    <Skeleton
+                        className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.status, 'h-5 w-20 rounded-full')}
+                    />
 
-                <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.server, 'w-28')} />
+                    <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.name, 'w-40')} />
 
-                {showConnectedUser && (
-                    <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.user, 'w-24')} />
-                )}
+                    <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.server, 'w-28')} />
 
-                <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.target, 'w-36')} />
+                    {showConnectedUser && (
+                        <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.user, 'w-24')} />
+                    )}
 
-                <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.duration, 'w-12')} />
+                    <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.target, 'w-36')} />
 
-                <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.date, 'w-32')} />
-            </>
-        )}
-        rowGridClassName={getExternalInvocationRowGridClassName(showConnectedUser)}
-    />
-);
+                    <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.duration, 'w-12')} />
+
+                    <ListSkeletonText className={twMerge(EXTERNAL_INVOCATION_ROW_AREA_CLASS_NAMES.date, 'w-32')} />
+                </>
+            )}
+            rowGridClassName={getExternalInvocationRowGridClassName(showConnectedUser)}
+        />
+    );
+};
 
 export default ExternalInvocationListSkeleton;

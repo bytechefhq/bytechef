@@ -117,5 +117,64 @@ describe('ExternalInvocations2', () => {
         renderPage({type: PlatformType.Automation});
 
         expect(screen.queryByText('Connected user')).not.toBeInTheDocument();
+        expect(screen.queryByText('demo-user')).not.toBeInTheDocument();
+    });
+
+    it('renders the column header labels in order', () => {
+        renderPage();
+
+        const headerLabels = Array.from(
+            screen.getByText('Connected user').parentElement?.querySelectorAll(':scope > span') ?? []
+        )
+            .map((headerLabel) => headerLabel.textContent)
+            .filter(Boolean);
+
+        expect(headerLabels).toEqual(['Status', 'Name', 'Server', 'Connected user', 'Target', 'Duration', 'Date']);
+    });
+
+    it('places each cell in its grid area', () => {
+        renderPage();
+
+        const nameButton = screen.getByRole('button', {name: 'SLACK_SEARCH_MESSAGES'});
+
+        expect(nameButton.parentElement).toHaveClass('[grid-area:name]');
+        expect(screen.getByText('SUCCESS').closest('[class*="grid-area:status"]')).not.toBeNull();
+        expect(screen.getByText('MCP · Slack tools').closest('[class*="grid-area:server"]')).not.toBeNull();
+        expect(screen.getByText('demo-user')).toHaveClass('[grid-area:user]');
+        expect(screen.getByText('252ms')).toHaveClass('[grid-area:duration]');
+        expect(screen.getByText('MCP · Slack tools')).toHaveAttribute('title', 'MCP · Slack tools');
+    });
+
+    it('renders one row per invocation and opens the details on a row click', async () => {
+        hoisted.state = buildState({
+            externalInvocationLogs: [buildLog(), buildLog({id: '2', invocationName: 'GITHUB_LIST_ISSUES'})],
+        });
+
+        renderPage();
+
+        expect(screen.getAllByRole('listitem')).toHaveLength(2);
+
+        await userEvent.click(screen.getAllByText('demo-user')[0]);
+
+        expect(screen.getByText('Details of SLACK_SEARCH_MESSAGES')).toBeInTheDocument();
+    });
+
+    it('shows the job menu only for invocations that started a job', () => {
+        hoisted.state = buildState({
+            externalInvocationLogs: [buildLog({jobId: '99'}), buildLog({id: '2', invocationName: 'OTHER'})],
+        });
+
+        renderPage({onViewJob: vi.fn()});
+
+        expect(screen.getAllByRole('button', {name: 'External invocation actions'})).toHaveLength(1);
+    });
+
+    it('shows the column header while loading', () => {
+        hoisted.state = buildState({externalInvocationLogsIsLoading: true});
+
+        renderPage();
+
+        expect(screen.getByText('Connected user')).toBeInTheDocument();
+        expect(screen.queryByText('SLACK_SEARCH_MESSAGES')).not.toBeInTheDocument();
     });
 });
