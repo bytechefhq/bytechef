@@ -32,7 +32,7 @@ Settings of the [Agent Utils](/platform/automation/build/workflows/ai/agent/agen
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts the Smart Web Fetch tool and the A2A Agent Tool may reach even though they resolve to a private, loopback or link-local address. Every other such host is refused | - |
+| `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts the Smart Web Fetch tool, the A2A Agent Tool and the API connector documentation fetch may reach even though they resolve to a private, loopback or link-local address. Every other such host is refused | - |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_BASEDIR` | Directory under which each tenant's agents get their own [workspace](/platform/automation/build/workflows/ai/agent/agent-utils#agent-workspace) for the File System, Glob, Grep, List Directory and Shell tools. When empty, those tools fail at run time | `${user.home}/bytechef/data/ai-agent-workspaces` |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_CLEANUP_INTERVAL` | How often each server removes expired test workspaces and the workspaces of deleted deployments, integration instances, workflows and tenants from its disk | `1h` |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_IDLE_RETENTION` | Remove the workspace of a deployed workflow when nothing in it has changed for this long. When unset, workspaces are kept while their deployment exists | - |

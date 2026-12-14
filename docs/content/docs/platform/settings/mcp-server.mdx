@@ -59,7 +59,7 @@ Authorization: Bearer <your-workspace-api-key>
 A workspace API key belongs to one workspace and one environment, and so does every call made with it. Create one key per environment; for an agent that builds and tests workflows, that is one Development key.
 
 - The tools act with your own permissions in that workspace. A tool you have no permission for fails, exactly as the same action fails in the UI. This holds for an admin's own workspace key too: it does not carry tenant administration rights.
-- Tools that only an admin can use, such as the code workflow and custom component tools, are not listed for the key and cannot be called with it.
+- Tools that only an admin can use, such as the API connector, code workflow and custom component tools, are not listed for the key and cannot be called with it.
 - A tool that names another workspace, or an object that belongs to another workspace, is refused. `listWorkspaces` returns only the key's workspace.
 - Tools that take an `environment` argument default to the key's environment. Naming another environment is refused.
 - To state the environment explicitly, add an `X-ENVIRONMENT` header (`DEVELOPMENT`, `STAGING` or `PRODUCTION`). It must match the key's environment, or the request is rejected with `401`.
@@ -275,6 +275,20 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 | `listWorkflows` | List the workflows of a project; pass an optional `query` to keep only workflows whose name or description contains it |
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
+
+### API connectors (Enterprise Edition)
+
+An [API connector](/platform/settings/components/api-connectors) is a component built from an OpenAPI specification. These tools need a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listApiConnectors` | List the API connectors, with their ids, versions and endpoint counts |
+| `getApiConnector` | Get an API connector with its endpoints, and optionally one operation or the whole specification |
+| `generateApiConnectorSpecification` | Start generating an OpenAPI specification from a documentation URL |
+| `getApiConnectorGenerationJob` | Get the status of a generation, its endpoints, or the reason it failed |
+| `createApiConnector` | Create a disabled API connector from a finished generation or an OpenAPI specification |
+| `updateApiConnector` | Replace the specification of an API connector |
+| `updateApiConnectorEndpoints` | Add, change or remove endpoints of an API connector |
 
 ### Code workflows (Enterprise Edition)
 
