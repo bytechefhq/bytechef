@@ -49,7 +49,7 @@ const ProjectCodeWorkflowDetail = ({
 
     useEffect(() => {
         return useCopilotPostTurnRegistry.getState().register(Source.CODE_WORKFLOW, () => {
-            queryClient.invalidateQueries({queryKey: ['codeWorkflowSource', {projectId}]});
+            void queryClient.invalidateQueries({queryKey: ['codeWorkflowSource', {projectId}]});
         });
     }, [projectId, queryClient]);
 
