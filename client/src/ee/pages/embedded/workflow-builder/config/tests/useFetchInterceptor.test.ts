@@ -213,6 +213,25 @@ describe('useFetchInterceptor (embedded)', () => {
             expect(hoisted.clearCurrentWorkspaceId).toHaveBeenCalled();
         });
 
+        it('keeps the user signed in when a resume answers 403', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'This request needs an identified approver.', title: 'Approver required'},
+                status: 403,
+                url: 'http://localhost/job/resume/abc123',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
+        });
+
         it('clears auth state on a 403 whose body is not JSON', async () => {
             renderHook(() => useFetchInterceptor());
 
