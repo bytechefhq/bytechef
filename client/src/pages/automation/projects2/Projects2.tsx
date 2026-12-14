@@ -17,6 +17,7 @@ import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
+import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -29,7 +30,7 @@ import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/ta
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {FilterXIcon, FolderIcon} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
@@ -54,8 +55,12 @@ interface OpenProjectI {
     tab: ProjectListItemTabType;
 }
 
-const getInitialOpenProjects = (searchParams: URLSearchParams, locationState: unknown) => {
-    const openProjects = new Map<number, OpenProjectI>();
+const getInitialOpenProjects = (
+    searchParams: URLSearchParams,
+    locationState: unknown,
+    retainedOpenProjects?: Map<number, OpenProjectI>
+) => {
+    const openProjects = new Map<number, OpenProjectI>(retainedOpenProjects);
 
     const projectId = Number(searchParams.get('projectId'));
 
@@ -74,11 +79,14 @@ const Projects2 = () => {
 
     const location = useLocation();
 
-    const [openProjects, setOpenProjects] = useState<Map<number, OpenProjectI>>(() =>
-        getInitialOpenProjects(searchParams, location.state)
+    const [openProjects, setOpenProjects] = useRetainedListState<Map<number, OpenProjectI>>(
+        'automationProjects',
+        (retainedOpenProjects) => getInitialOpenProjects(searchParams, location.state, retainedOpenProjects)
     );
 
-    const scrollToProjectIdRef = useRef<number | undefined>(openProjects.keys().next().value);
+    const scrollToProjectIdRef = useRef<number | undefined>(
+        searchParams.get('tab') === 'deployments' ? Number(searchParams.get('projectId')) || undefined : undefined
+    );
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const ff_1039 = useFeatureFlagsStore()('ff-1039');
@@ -212,7 +220,7 @@ const Projects2 = () => {
                 return nextOpenProjects;
             });
         },
-        []
+        [setOpenProjects]
     );
 
     const renderProjectRow = (project: Project) => {

@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {Project} from '@/shared/middleware/automation/configuration';
+import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
 import {render, screen, userEvent, waitFor} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
@@ -74,8 +75,24 @@ vi.mock('@/pages/automation/journey/automationJourneySteps', () => ({
 vi.mock('@/components/JourneySteps/JourneySteps', () => ({default: () => null}));
 
 vi.mock('../components/ProjectRow', () => ({
-    default: ({agentCount, project}: {agentCount: number; project: Project}) => (
-        <li data-agent-count={agentCount} data-list2-row="" data-testid="project-row">
+    default: ({
+        activeTab,
+        agentCount,
+        onTabChange,
+        project,
+    }: {
+        activeTab?: string;
+        agentCount: number;
+        onTabChange: (tab?: string) => void;
+        project: Project;
+    }) => (
+        <li
+            data-active-tab={activeTab}
+            data-agent-count={agentCount}
+            data-list2-row=""
+            data-testid="project-row"
+            onClick={() => onTabChange('workflows')}
+        >
             {project.name}
         </li>
     ),
@@ -107,6 +124,8 @@ const renderPage = () =>
 const getRowNames = () => screen.queryAllByTestId('project-row').map((row) => row.textContent);
 
 beforeEach(() => {
+    useRetainedListStateStore.setState({retainedListStates: {}});
+
     hoisted.agents = [];
     hoisted.projectsIsLoading = false;
     hoisted.tagsIsLoading = false;
@@ -214,5 +233,22 @@ describe('Projects2', () => {
 
         expect(screen.getByText('Create your first project')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Create Project'})).toBeInTheDocument();
+    });
+});
+
+describe('Projects2 open projects', () => {
+    it('shows the projects the user left open after coming back to the list', async () => {
+        hoisted.projects = [project({id: 1, name: 'Alpha'}), project({id: 2, name: 'Beta'})];
+
+        const {unmount} = renderPage();
+
+        await userEvent.click(screen.getByText('Beta'));
+
+        unmount();
+
+        renderPage();
+
+        expect(screen.getByText('Beta')).toHaveAttribute('data-active-tab', 'workflows');
+        expect(screen.getByText('Alpha')).not.toHaveAttribute('data-active-tab');
     });
 });
