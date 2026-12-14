@@ -18,6 +18,7 @@ package com.bytechef.component.ai.agent.utils.cluster;
 
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
+import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -107,8 +108,17 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
         return ToolApprovalRequestUtils.raise(
             new ToolApprovalRequestUtils.Request(
-                toolName, toolInput, formTitle, formDescription, expiresAt, approvalChannelClusterElements,
-                componentConnections, Map.of(), clusterElementDefinitionService, actionContext));
+                toolName, toolInput, formTitle, formDescription, expiresAt, getApprovalChannels(), Map.of(),
+                clusterElementDefinitionService, actionContext));
+    }
+
+    private List<ApprovalChannel> getApprovalChannels() {
+        return approvalChannelClusterElements.stream()
+            .map(clusterElement -> new ApprovalChannel(
+                clusterElement.getComponentName(), clusterElement.getComponentVersion(),
+                clusterElement.getClusterElementName(), clusterElement.getParameters(),
+                componentConnections.get(clusterElement.getWorkflowNodeName())))
+            .toList();
     }
 
     private String getName() {

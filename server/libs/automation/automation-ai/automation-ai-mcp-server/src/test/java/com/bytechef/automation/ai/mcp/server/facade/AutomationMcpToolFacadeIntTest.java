@@ -774,7 +774,8 @@ class AutomationMcpToolFacadeIntTest {
         when(componentRuleEnforcer.enforceBeforeCall(any()))
             .thenReturn(
                 new Decision.RequireApproval(
-                    List.of(7L), "Approve tool call: SLACK_SEND_MESSAGE", "Rule 7", Instant.now(), List.of()));
+                    List.of(7L), "Approve tool call: SLACK_SEND_MESSAGE", "Rule 7", Instant.now(), List.of(), List.of(),
+                    null, null));
 
         facade = createFacade(List.of(componentRuleEnforcer));
 

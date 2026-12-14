@@ -7,6 +7,13 @@
 
 package com.bytechef.ee.platform.component.rule.config;
 
+import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
+import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
+import com.bytechef.atlas.execution.repository.JobRepository;
+import com.bytechef.atlas.execution.repository.jdbc.converter.StringToWebhooksConverter;
+import com.bytechef.atlas.execution.repository.jdbc.converter.WebhooksToStringConverter;
+import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.JobServiceImpl;
 import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerContributor;
@@ -16,6 +23,12 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImp
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
+import com.bytechef.commons.data.jdbc.converter.ExecutionErrorToStringConverter;
+import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
+import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
+import com.bytechef.commons.data.jdbc.converter.StringToExecutionErrorConverter;
+import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
+import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.evaluator.Evaluator;
@@ -23,6 +36,9 @@ import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.service.PropertyServiceImpl;
+import com.bytechef.platform.connection.repository.ConnectionRepository;
+import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.connection.service.ConnectionServiceImpl;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
@@ -80,9 +96,19 @@ public class ComponentRuleIntTestConfiguration {
     }
 
     @Bean
+    ConnectionService connectionService(ConnectionRepository connectionRepository) {
+        return new ConnectionServiceImpl(connectionRepository);
+    }
+
+    @Bean
     Evaluator evaluator() {
         return SpelEvaluator.builder()
             .build();
+    }
+
+    @Bean
+    JobService jobService(JobRepository jobRepository) {
+        return new JobServiceImpl(jobRepository);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")
@@ -101,7 +127,17 @@ public class ComponentRuleIntTestConfiguration {
         protected List<?> userConverters() {
             return Arrays.asList(
                 new EncryptedMapWrapperToStringConverter(encryption, objectMapper),
-                new EncryptedStringToMapWrapperConverter(encryption, objectMapper));
+                new EncryptedStringToMapWrapperConverter(encryption, objectMapper),
+                new ExecutionErrorToStringConverter(objectMapper),
+                new FileEntryToStringConverter(objectMapper),
+                new MapWrapperToStringConverter(objectMapper),
+                new StringToExecutionErrorConverter(objectMapper),
+                new StringToFileEntryConverter(objectMapper),
+                new StringToMapWrapperConverter(objectMapper),
+                new StringToWebhooksConverter(objectMapper),
+                new StringToWorkflowTaskConverter(objectMapper),
+                new WebhooksToStringConverter(objectMapper),
+                new WorkflowTaskToStringConverter(objectMapper));
         }
     }
 }

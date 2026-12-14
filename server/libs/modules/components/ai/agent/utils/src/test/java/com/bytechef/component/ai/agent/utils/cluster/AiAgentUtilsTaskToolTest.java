@@ -151,7 +151,7 @@ class AiAgentUtilsTaskToolTest {
 
         when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(
             new Decision.RequireApproval(List.of(7L), "Approve the request", "Rule 7", now.plusSeconds(3600),
-                List.of()));
+                List.of(), List.of(), null, null));
 
         ActionContextAware actionContext = mock(ActionContextAware.class);
 

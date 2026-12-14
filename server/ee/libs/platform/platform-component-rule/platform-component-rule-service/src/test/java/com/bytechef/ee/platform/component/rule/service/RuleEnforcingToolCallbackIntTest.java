@@ -145,6 +145,7 @@ public class RuleEnforcingToolCallbackIntTest {
 
         actionContext = mock(ActionContextAware.class);
 
+        when(actionContext.getJobId()).thenReturn(null);
         when(actionContext.getJobPrincipalId()).thenReturn(deploymentId);
         when(actionContext.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
 
@@ -200,7 +201,7 @@ public class RuleEnforcingToolCallbackIntTest {
         saveComponentRule(RuleAction.REQUIRE_APPROVAL, "true", null, false);
 
         RuleEnforcingToolCallback toolCallback = new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext, List.of(), Map.of(),
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext,
             clusterElementDefinitionService, false, inputParameters -> inputParameters);
 
         String result = toolCallback.call(RESTRICTED_CHANNEL_INPUT, null);
@@ -266,7 +267,7 @@ public class RuleEnforcingToolCallbackIntTest {
 
     private RuleEnforcingToolCallback createToolCallback() {
         return new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext, List.of(), Map.of(),
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, actionContext,
             clusterElementDefinitionService, true, inputParameters -> inputParameters);
     }
 

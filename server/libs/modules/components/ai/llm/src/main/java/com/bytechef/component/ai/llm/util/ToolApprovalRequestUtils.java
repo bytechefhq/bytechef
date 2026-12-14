@@ -29,11 +29,10 @@ import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.tool.GatedToolSuspension.ApprovalRequest;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
-import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
-import com.bytechef.platform.configuration.domain.ClusterElement;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.HashMap;
@@ -63,8 +62,7 @@ public final class ToolApprovalRequestUtils {
     @SuppressFBWarnings("EI")
     public record Request(
         String toolName, String toolInput, String formTitle, String formDescription, Instant expiresAt,
-        List<ClusterElement> approvalChannelClusterElements, Map<String, ComponentConnection> componentConnections,
-        Map<String, Object> additionalContinueParameters,
+        List<ApprovalChannel> approvalChannels, Map<String, Object> additionalContinueParameters,
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext) {
     }
 
@@ -114,7 +112,7 @@ public final class ToolApprovalRequestUtils {
 
     private static void deliverApprovalRequest(Request request, ApprovalLinks approvalLinks) {
         ActionContextAware actionContext = request.actionContext();
-        List<ClusterElement> approvalChannelClusterElements = request.approvalChannelClusterElements();
+        List<ApprovalChannel> approvalChannels = request.approvalChannels();
         ClusterElementDefinitionService clusterElementDefinitionService = request.clusterElementDefinitionService();
         String formUrl = approvalLinks.formUrl();
 
@@ -132,7 +130,7 @@ public final class ToolApprovalRequestUtils {
             serverOwnedParameters.put(SHORT_RESUME_ID, approvalLinks.shortResumeId());
         }
 
-        if (approvalChannelClusterElements.isEmpty()) {
+        if (approvalChannels.isEmpty()) {
             clusterElementDefinitionService.executeApprovalChannel(
                 CHAT_APPROVAL_CHANNEL_COMPONENT, 1, CHAT_APPROVAL_CHANNEL_NAME, serverOwnedParameters, formUrl,
                 null, actionContext);
@@ -140,16 +138,11 @@ public final class ToolApprovalRequestUtils {
             return;
         }
 
-        Map<String, ComponentConnection> componentConnections = request.componentConnections();
-
         int deliveredCount = 0;
         Exception lastException = null;
 
-        for (ClusterElement approvalChannel : approvalChannelClusterElements) {
-            ComponentConnection componentConnection = componentConnections.get(
-                approvalChannel.getWorkflowNodeName());
-
-            Map<String, Object> mergedInputParameters = new HashMap<>(approvalChannel.getParameters());
+        for (ApprovalChannel approvalChannel : approvalChannels) {
+            Map<String, Object> mergedInputParameters = new HashMap<>(approvalChannel.parameters());
 
             mergedInputParameters.putAll(serverOwnedParameters);
 
@@ -159,8 +152,9 @@ public final class ToolApprovalRequestUtils {
 
             try {
                 clusterElementDefinitionService.executeApprovalChannel(
-                    approvalChannel.getComponentName(), approvalChannel.getComponentVersion(),
-                    approvalChannel.getClusterElementName(), mergedInputParameters, formUrl, componentConnection,
+                    approvalChannel.componentName(), approvalChannel.componentVersion(),
+                    approvalChannel.clusterElementName(), mergedInputParameters, formUrl,
+                    approvalChannel.componentConnection(),
                     actionContext);
 
                 deliveredCount++;
@@ -169,13 +163,13 @@ public final class ToolApprovalRequestUtils {
 
                 log.warn(
                     "Approval channel {}/{} failed to deliver the tool approval request",
-                    approvalChannel.getComponentName(), approvalChannel.getClusterElementName(), exception);
+                    approvalChannel.componentName(), approvalChannel.clusterElementName(), exception);
             }
         }
 
         if (deliveredCount == 0) {
             throw new IllegalStateException(
-                "None of the " + approvalChannelClusterElements.size() + " configured approval channels could " +
+                "None of the " + approvalChannels.size() + " configured approval channels could " +
                     "deliver the approval request for tool '" + request.toolName() + "'.",
                 lastException);
         }
