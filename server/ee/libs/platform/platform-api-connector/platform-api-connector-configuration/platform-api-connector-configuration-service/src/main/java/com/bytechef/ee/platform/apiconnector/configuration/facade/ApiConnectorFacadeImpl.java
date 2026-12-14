@@ -401,9 +401,9 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     private static String generateDefinition(String name, String title, Path openApiSpecificationPath)
         throws Exception {
 
-        Path definitionPath = OpenApiGenerator.generate(GENERATED_COMPONENT_NAME, openApiSpecificationPath);
+        String definition = OpenApiGenerator.generate(GENERATED_COMPONENT_NAME, openApiSpecificationPath);
 
-        ObjectNode definitionNode = (ObjectNode) JsonUtils.readTree(Files.readString(definitionPath));
+        ObjectNode definitionNode = (ObjectNode) JsonUtils.readTree(definition);
 
         definitionNode.put("name", name);
         definitionNode.put("title", title);
