@@ -429,6 +429,68 @@ class ApprovalControllerIntTest {
             when(taskExecutionService.fetchTaskExecution(TASK_EXECUTION_ID)).thenReturn(Optional.of(taskExecution));
         }
 
+        @Test
+        void testApproveKeepsARuleApprovalOpenAndExplainsWhere() throws Exception {
+            stubRuleApprovalSuspend();
+
+            mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, true))))
+                .andExpect(status().isForbidden());
+
+            mockMvc
+                .perform(
+                    post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, true))).accept(MediaType.TEXT_HTML))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(containsString("It is still open")));
+
+            verifyNeverResumed();
+            verify(jobService, never()).update(any());
+        }
+
+        @Test
+        void testApproveKeepsARuleApprovalOpenForALinkIssuedByAnEarlierStep() throws Exception {
+            stubRuleApprovalSuspend();
+
+            String pairUuid = UUID.randomUUID()
+                .toString();
+
+            mockMvc
+                .perform(
+                    post(
+                        "/approvals/{id}",
+                        sign(ApprovalId.of(TENANT_ID, JOB_ID, pairUuid, true, TASK_EXECUTION_ID - 1))))
+                .andExpect(status().isForbidden());
+
+            verifyNeverResumed();
+        }
+
+        @Test
+        void testDiscardResolvesARuleApprovalThroughALink() throws Exception {
+            stubRuleApprovalSuspend();
+
+            mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, false))))
+                .andExpect(status().isNoContent());
+
+            verify(jobFacade).resumeClaimedJob(JOB_ID, TASK_EXECUTION_ID, Map.of("approved", false));
+        }
+
+        private void stubRuleApprovalSuspend() {
+            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+
+            TaskExecution taskExecution = new TaskExecution();
+
+            taskExecution.putMetadata(
+                MetadataConstants.SUSPEND,
+                Map.of(
+                    "continueParameters", Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true),
+                    "expiresAt", Instant.now()
+                        .plusSeconds(3600)
+                        .toEpochMilli()));
+            taskExecution.setWorkflowTask(
+                new WorkflowTask(Map.of("name", "aiAgent_1", "type", "aiAgent/v1/chat", "parameters", Map.of())));
+
+            when(taskExecutionService.fetchTaskExecution(TASK_EXECUTION_ID)).thenReturn(Optional.of(taskExecution));
+        }
+
         private Map<String, Object> suspendedMetadata(Map<String, Object> additionalMetadata) {
             Map<String, Object> metadata = new HashMap<>();
 

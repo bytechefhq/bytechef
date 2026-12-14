@@ -22,6 +22,7 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
@@ -61,8 +62,8 @@ public class RuleEnforcingToolCallback implements ToolCallback {
     private static final String REVIEWER_NOTE =
         "\n\nAn administrator rule requires this approval, so the reviewer must be identified and must not be the " +
             "person who started the run. Decide it in ByteChef under Approval Tasks, or with the Approve and Discard " +
-            "buttons of a Slack, Telegram, Discord or WhatsApp message. If a button opens a form instead, do not " +
-            "approve there: an approval submitted through a form or a link is rejected and closes the request.";
+            "buttons of a Slack, Telegram, Discord or WhatsApp message. A form, a link or a Mattermost button can " +
+            "only discard it, because it does not tell ByteChef who approved.";
 
     private static final Logger log = LoggerFactory.getLogger(RuleEnforcingToolCallback.class);
 
@@ -171,6 +172,7 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
         Map<String, Object> continueParameters = new HashMap<>();
 
+        continueParameters.put(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true);
         continueParameters.put(ToolSuspendConstants.RULE_IDS, requireApproval.ruleIds());
         continueParameters.put(ToolSuspendConstants.RULE_COMPONENT_NAME, toolCall.componentName());
         continueParameters.put(ToolSuspendConstants.RULE_TOOL_NAME, toolCall.toolName());

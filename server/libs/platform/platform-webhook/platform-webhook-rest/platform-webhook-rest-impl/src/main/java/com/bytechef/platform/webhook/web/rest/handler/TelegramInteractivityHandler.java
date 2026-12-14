@@ -47,6 +47,8 @@ public class TelegramInteractivityHandler {
 
     private static final String NO_LONGER_AVAILABLE_TEXT = "This approval is no longer available.";
     private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
+    private static final String REVIEWER_REQUIRED_TEXT =
+        "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
     private final ConnectionService connectionService;
@@ -140,6 +142,12 @@ public class TelegramInteractivityHandler {
 
         if (outcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
             answerCallback(connection, callbackQuery, NOT_YET_SUSPENDED_TEXT);
+
+            return Result.HANDLED;
+        }
+
+        if (outcome == JobResumeOutcome.REVIEWER_REQUIRED) {
+            answerCallback(connection, callbackQuery, REVIEWER_REQUIRED_TEXT);
 
             return Result.HANDLED;
         }
@@ -251,7 +259,7 @@ public class TelegramInteractivityHandler {
                 case EXPIRED -> "⌛ This approval expired before it was resolved.";
                 case UNAVAILABLE -> "⚠️ This approval is no longer available.";
             };
-            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, STREAMING_NOT_ALLOWED ->
+            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
                 "⚠️ This approval is no longer available.";
         };
 

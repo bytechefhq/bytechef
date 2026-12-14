@@ -54,6 +54,8 @@ public class SlackInteractivityHandler {
     private static final String COMMENT_ACTION_ID = "comment";
     private static final String COMMENT_BLOCK_ID = "comment_block";
     private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
+    private static final String REVIEWER_REQUIRED_TEXT =
+        "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
     private static final long TIMESTAMP_TOLERANCE_SECONDS = 300;
     private static final String VIEWS_OPEN_URL = "https://slack.com/api/views.open";
 
@@ -500,6 +502,14 @@ public class SlackInteractivityHandler {
             return;
         }
 
+        if (outcome == JobResumeOutcome.REVIEWER_REQUIRED) {
+            postToResponseUrl(
+                responseUrl,
+                Map.of("response_type", "ephemeral", "replace_original", false, "text", REVIEWER_REQUIRED_TEXT));
+
+            return;
+        }
+
         String by = userName == null ? "" : " by @" + userName;
 
         String text = switch (outcome) {
@@ -509,7 +519,7 @@ public class SlackInteractivityHandler {
                 case EXPIRED -> ":hourglass: This approval expired before it was resolved.";
                 case UNAVAILABLE -> ":warning: This approval is no longer available.";
             };
-            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, STREAMING_NOT_ALLOWED ->
+            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
                 ":warning: This approval is no longer available.";
         };
 

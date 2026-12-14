@@ -393,6 +393,40 @@ class SlackInteractivityHandlerTest {
         mockRestServiceServer.verify();
     }
 
+    @Test
+    void testApprovalWithoutAReviewerRepliesEphemerallyAndKeepsTheMessage() throws Exception {
+        RestClient.Builder restClientBuilder = RestClient.builder();
+
+        MockRestServiceServer mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
+            .build();
+
+        SlackInteractivityHandler handler = new SlackInteractivityHandler(
+            approvalResolutionLookup, connectionService, jobResumeFacade, null, restClientBuilder.build());
+
+        mockRestServiceServer.expect(requestTo("https://hooks.slack.invalid/actions/x"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(
+                content().json(
+                    "{\"response_type\":\"ephemeral\",\"replace_original\":false,"
+                        + "\"text\":\"This request needs an identified approver. It is still open under Approval Tasks in ByteChef.\"}",
+                    JsonCompareMode.STRICT))
+            .andRespond(withSuccess());
+
+        String rawBody = rawBody(SlackInteractivityHandler.ACTION_APPROVE);
+        String timestamp = String.valueOf(Instant.now()
+            .getEpochSecond());
+
+        when(jobResumeFacade.resumeJob(anyString(), eq(Map.of("approved", true)), eq("@jane")))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        SlackInteractivityHandler.Result result = handler.handle(
+            rawBody, timestamp, sign(timestamp, rawBody, SIGNING_SECRET));
+
+        assertEquals(SlackInteractivityHandler.Result.HANDLED, result);
+
+        mockRestServiceServer.verify();
+    }
+
     private static String rawBody(String actionId) {
         return rawBody(actionId, defaultResumeId());
     }

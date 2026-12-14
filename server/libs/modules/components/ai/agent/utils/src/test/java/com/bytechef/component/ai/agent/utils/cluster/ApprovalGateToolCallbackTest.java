@@ -122,6 +122,7 @@ class ApprovalGateToolCallbackTest {
             .isEqualTo("{\"channel\": \"#general\"}");
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_RESUME)).isEqualTo(true);
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_FORM_PARAMETERS)).isInstanceOf(Map.class);
+        assertThat(continueParameters.containsKey(MetadataConstants.APPROVAL_REVIEWER_REQUIRED)).isFalse();
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_RAISED_AT)).isNotNull();
 
         verify(delegate, never()).call(any());

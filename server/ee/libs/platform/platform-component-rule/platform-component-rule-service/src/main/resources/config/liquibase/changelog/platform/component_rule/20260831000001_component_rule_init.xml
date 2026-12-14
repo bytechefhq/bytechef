@@ -29,7 +29,6 @@
             <column name="strict" type="BOOLEAN" defaultValueBoolean="false">
                 <constraints nullable="false"/>
             </column>
-            <column name="approval_channels" type="TEXT"/>
             <column name="created_date" type="TIMESTAMP">
                 <constraints nullable="false"/>
             </column>

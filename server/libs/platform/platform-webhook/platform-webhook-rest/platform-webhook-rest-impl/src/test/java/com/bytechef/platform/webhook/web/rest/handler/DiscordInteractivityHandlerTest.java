@@ -176,6 +176,26 @@ class DiscordInteractivityHandlerTest {
     }
 
     @Test
+    void testApprovalWithoutAReviewerRepliesEphemerallyAndKeepsTheMessage() throws Exception {
+        String rawBody = buttonClickBody(SHORT_ID + ":a");
+
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("@jane")))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        DiscordInteractivityHandler interactivityHandler = handler(publicKeyHex);
+
+        DiscordInteractivityHandler.Response response = interactivityHandler.handle(
+            rawBody, sign(rawBody), TIMESTAMP);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(
+            Map.of("type", 4, "data",
+                Map.of("content",
+                    "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.",
+                    "flags", 64)));
+    }
+
+    @Test
     void testBadSignatureIsRejectedWithoutResuming() throws Exception {
         String rawBody = buttonClickBody(SHORT_ID + ":a");
 

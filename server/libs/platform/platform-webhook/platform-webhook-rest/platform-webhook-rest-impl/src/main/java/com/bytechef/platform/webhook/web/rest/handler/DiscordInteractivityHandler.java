@@ -50,6 +50,8 @@ public class DiscordInteractivityHandler {
     private static final Logger log = LoggerFactory.getLogger(DiscordInteractivityHandler.class);
 
     private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
+    private static final String REVIEWER_REQUIRED_TEXT =
+        "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
     private final JobResumeFacade jobResumeFacade;
@@ -136,6 +138,10 @@ public class DiscordInteractivityHandler {
             return new Response(200, ephemeralReply(NOT_YET_SUSPENDED_TEXT));
         }
 
+        if (outcome == JobResumeOutcome.REVIEWER_REQUIRED) {
+            return new Response(200, ephemeralReply(REVIEWER_REQUIRED_TEXT));
+        }
+
         String by = userName == null ? "" : " by @" + userName;
 
         String text = switch (outcome) {
@@ -145,7 +151,7 @@ public class DiscordInteractivityHandler {
                 case EXPIRED -> "⌛ This approval expired before it was resolved.";
                 case UNAVAILABLE -> "⚠️ This approval is no longer available.";
             };
-            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, STREAMING_NOT_ALLOWED ->
+            case INVALID_ID, JOB_FAILED, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED ->
                 "⚠️ This approval is no longer available.";
         };
 

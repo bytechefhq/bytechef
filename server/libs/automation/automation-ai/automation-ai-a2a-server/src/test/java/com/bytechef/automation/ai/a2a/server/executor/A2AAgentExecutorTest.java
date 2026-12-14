@@ -186,6 +186,39 @@ class A2AAgentExecutorTest {
     }
 
     @Test
+    void testPausedRuleApprovalPointsToApprovalTasksInsteadOfTheForm() {
+        stubServer();
+        stubExposedWorkflow("wf1", 20L, Map.of());
+
+        Job job = mock(Job.class);
+        TaskExecution taskExecution = mock(TaskExecution.class);
+
+        when(job.getId()).thenReturn(100L);
+        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(
+            JobResumeId.of(100L)
+                .toString());
+        when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
+        when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
+        doReturn(
+            Map.of(
+                "suspend",
+                Map.of("continueParameters", Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true))))
+                    .when(taskExecution)
+                    .getMetadata();
+        when(taskExecutionService.fetchTaskExecution(7L)).thenReturn(Optional.of(taskExecution));
+
+        A2AAgentRun agentRun = start(CompletableFuture.completedFuture(job), null);
+
+        A2AAgentResult agentResult = agentRun.result()
+            .join();
+
+        assertThat(agentResult).isInstanceOfSatisfying(
+            InputRequired.class, inputRequired -> assertThat(inputRequired.text()).contains("Approval Tasks")
+                .doesNotContain("Resolve it at"));
+    }
+
+    @Test
     void testPausedRunIsInputRequiredAndItsTaskIdIsNotTheResumeToken() {
         stubServer();
         stubExposedWorkflow("wf1", 20L, Map.of());

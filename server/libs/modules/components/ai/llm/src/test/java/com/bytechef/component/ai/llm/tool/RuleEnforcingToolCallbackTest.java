@@ -44,6 +44,7 @@ import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -295,6 +296,7 @@ class RuleEnforcingToolCallbackTest {
         assertThat(continueParameters)
             .containsEntry(ToolSuspendConstants.GATED_TOOL_NAME, "SLACK_SEND_MESSAGE")
             .containsEntry(ToolSuspendConstants.GATED_TOOL_INPUT, "{\"channel\": \"#general\"}")
+            .containsEntry(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true)
             .containsEntry(ToolSuspendConstants.RULE_IDS, List.of(7L, 9L))
             .containsEntry(ToolSuspendConstants.RULE_COMPONENT_NAME, "slack")
             .containsEntry(ToolSuspendConstants.RULE_TOOL_NAME, "sendMessage")

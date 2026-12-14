@@ -203,6 +203,20 @@ class WhatsAppInteractivityHandlerTest {
     }
 
     @Test
+    void testApprovalWithoutAReviewerRepliesThatTheRequestIsStillOpen() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID);
+
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("Jane")))
+            .thenReturn(JobResumeOutcome.REVIEWER_REQUIRED);
+
+        expectReply("This request needs an identified approver. It is still open under Approval Tasks in ByteChef.");
+
+        whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
     void testInvalidIdRepliesThatTheApprovalIsNoLongerAvailable() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
