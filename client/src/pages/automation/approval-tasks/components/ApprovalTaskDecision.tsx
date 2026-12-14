@@ -1,6 +1,13 @@
 import Button from '@/components/Button/Button';
 import ApprovalForm from '@/shared/components/approval-form/ApprovalForm';
-import {useApprovalTaskRuleApprovalQuery, useDecideApprovalTaskMutation} from '@/shared/middleware/graphql';
+import {
+    ApprovalTaskDecisionRoute,
+    useApprovalTaskDecisionRouteQuery,
+    useDecideApprovalTaskMutation,
+} from '@/shared/middleware/graphql';
+import {useQueryClient} from '@tanstack/react-query';
+
+const NOT_PAUSED_REFETCH_INTERVAL = 3000;
 
 interface ApprovalTaskDecisionProps {
     approvalTaskId: string;
@@ -9,9 +16,24 @@ interface ApprovalTaskDecisionProps {
 }
 
 const ApprovalTaskDecision = ({approvalTaskId, jobResumeId, onSubmitted}: ApprovalTaskDecisionProps) => {
-    const {data, isError, isPending, refetch} = useApprovalTaskRuleApprovalQuery({id: approvalTaskId});
+    const queryClient = useQueryClient();
 
-    const decideApprovalTaskMutation = useDecideApprovalTaskMutation();
+    const {data, isPending, refetch} = useApprovalTaskDecisionRouteQuery(
+        {id: approvalTaskId},
+        {
+            refetchInterval: (query) =>
+                query.state.data?.approvalTask?.decisionRoute === ApprovalTaskDecisionRoute.NotPaused
+                    ? NOT_PAUSED_REFETCH_INTERVAL
+                    : false,
+        }
+    );
+
+    const decideApprovalTaskMutation = useDecideApprovalTaskMutation({
+        onError: () => {
+            void queryClient.invalidateQueries({queryKey: ['approvalTaskDecisionRoute', {id: approvalTaskId}]});
+            void queryClient.invalidateQueries({queryKey: ['approvalTasks']});
+        },
+    });
 
     if (isPending) {
         return (
@@ -21,7 +43,9 @@ const ApprovalTaskDecision = ({approvalTaskId, jobResumeId, onSubmitted}: Approv
         );
     }
 
-    if (isError) {
+    const decisionRoute = data?.approvalTask?.decisionRoute;
+
+    if (!decisionRoute) {
         return (
             <div className="flex flex-col items-start gap-3" role="alert">
                 <p className="text-sm text-muted-foreground">This approval could not be loaded.</p>
@@ -31,9 +55,15 @@ const ApprovalTaskDecision = ({approvalTaskId, jobResumeId, onSubmitted}: Approv
         );
     }
 
-    const ruleApproval = data.approvalTask?.ruleApproval;
+    if (decisionRoute === ApprovalTaskDecisionRoute.NotPaused) {
+        return (
+            <p className="text-sm text-muted-foreground" role="status">
+                The run has not paused for this approval yet. It can be decided here as soon as the run pauses.
+            </p>
+        );
+    }
 
-    if (!ruleApproval) {
+    if (decisionRoute === ApprovalTaskDecisionRoute.Form) {
         return <ApprovalForm id={jobResumeId} onSubmitted={onSubmitted} showHeader={false} />;
     }
 
@@ -48,8 +78,8 @@ const ApprovalTaskDecision = ({approvalTaskId, jobResumeId, onSubmitted}: Approv
     return (
         <ApprovalForm
             approveDisabledReason={
-                ruleApproval.triggeredByCurrentUser
-                    ? 'You started this run, so another admin has to approve it. You can still discard it.'
+                decisionRoute === ApprovalTaskDecisionRoute.RuleSelfStarted
+                    ? 'You started this run, so someone else has to approve it. You can still discard it.'
                     : undefined
             }
             id={jobResumeId}

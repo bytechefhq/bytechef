@@ -1,21 +1,28 @@
+import {ApprovalTaskDecisionRoute} from '@/shared/middleware/graphql';
 import {fireEvent, render, screen, waitFor} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ApprovalTaskDecision from '../ApprovalTaskDecision';
 
-const {decideMock, refetchMock, ruleApprovalQuery} = vi.hoisted(() => ({
+type RefetchIntervalType = (query: {state: {data: unknown}}) => number | false;
+
+const {decideMock, decisionRouteQuery, refetchIntervalRef, refetchMock} = vi.hoisted(() => ({
     decideMock: vi.fn(),
-    refetchMock: vi.fn(),
-    ruleApprovalQuery: {
+    decisionRouteQuery: {
         data: undefined as unknown,
-        isError: false,
         isPending: false,
     },
+    refetchIntervalRef: {current: undefined as RefetchIntervalType | undefined},
+    refetchMock: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
-    useApprovalTaskRuleApprovalQuery: () => ({...ruleApprovalQuery, refetch: refetchMock}),
+    useApprovalTaskDecisionRouteQuery: (_variables: unknown, options: {refetchInterval: RefetchIntervalType}) => {
+        refetchIntervalRef.current = options.refetchInterval;
+
+        return {...decisionRouteQuery, refetch: refetchMock};
+    },
     useDecideApprovalTaskMutation: () => ({mutateAsync: decideMock}),
 }));
 
@@ -43,6 +50,10 @@ vi.mock('@/shared/components/approval-form/ApprovalForm', () => ({
     ),
 }));
 
+const setDecisionRoute = (decisionRoute: ApprovalTaskDecisionRoute) => {
+    decisionRouteQuery.data = {approvalTask: {decisionRoute, id: '5'}};
+};
+
 const renderDecision = () =>
     render(<ApprovalTaskDecision approvalTaskId="5" jobResumeId="token" onSubmitted={vi.fn()} />);
 
@@ -51,13 +62,12 @@ describe('ApprovalTaskDecision', () => {
         decideMock.mockReset();
         refetchMock.mockReset();
 
-        ruleApprovalQuery.data = undefined;
-        ruleApprovalQuery.isError = false;
-        ruleApprovalQuery.isPending = false;
+        decisionRouteQuery.data = undefined;
+        decisionRouteQuery.isPending = false;
     });
 
     it('decides a rule approval as the signed-in user', async () => {
-        ruleApprovalQuery.data = {approvalTask: {id: '5', ruleApproval: {triggeredByCurrentUser: false}}};
+        setDecisionRoute(ApprovalTaskDecisionRoute.Rule);
 
         renderDecision();
 
@@ -67,7 +77,7 @@ describe('ApprovalTaskDecision', () => {
     });
 
     it('tells the user who started the run that someone else has to approve', () => {
-        ruleApprovalQuery.data = {approvalTask: {id: '5', ruleApproval: {triggeredByCurrentUser: true}}};
+        setDecisionRoute(ApprovalTaskDecisionRoute.RuleSelfStarted);
 
         renderDecision();
 
@@ -75,15 +85,29 @@ describe('ApprovalTaskDecision', () => {
     });
 
     it('keeps the hosted form for an approval no rule raised', () => {
-        ruleApprovalQuery.data = {approvalTask: {id: '5', ruleApproval: null}};
+        setDecisionRoute(ApprovalTaskDecisionRoute.Form);
 
         renderDecision();
 
         expect(screen.getByText('Hosted form')).toBeInTheDocument();
     });
 
+    it('waits for a run that has not paused yet instead of showing a form', () => {
+        setDecisionRoute(ApprovalTaskDecisionRoute.NotPaused);
+
+        renderDecision();
+
+        expect(screen.getByText(/has not paused for this approval yet/)).toBeInTheDocument();
+        expect(screen.queryByText('Form token')).not.toBeInTheDocument();
+        expect(refetchIntervalRef.current?.({state: {data: decisionRouteQuery.data}})).toBeGreaterThan(0);
+
+        setDecisionRoute(ApprovalTaskDecisionRoute.Rule);
+
+        expect(refetchIntervalRef.current?.({state: {data: decisionRouteQuery.data}})).toBe(false);
+    });
+
     it('never falls back to the hosted form while the kind of approval is unknown', () => {
-        ruleApprovalQuery.isPending = true;
+        decisionRouteQuery.isPending = true;
 
         const {unmount} = renderDecision();
 
@@ -91,8 +115,7 @@ describe('ApprovalTaskDecision', () => {
 
         unmount();
 
-        ruleApprovalQuery.isPending = false;
-        ruleApprovalQuery.isError = true;
+        decisionRouteQuery.isPending = false;
 
         renderDecision();
 

@@ -1,8 +1,0 @@
-query approvalTaskRuleApproval($id: ID!) {
-    approvalTask(id: $id) {
-        id
-        ruleApproval {
-            triggeredByCurrentUser
-        }
-    }
-}

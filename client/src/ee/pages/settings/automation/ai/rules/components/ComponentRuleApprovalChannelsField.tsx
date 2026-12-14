@@ -159,7 +159,9 @@ const ComponentRuleApprovalChannelsField = ({
 
             <p className="text-xs text-muted-foreground">
                 Every request is listed under Approval Tasks, where an admin decides it. Add channels to announce it
-                elsewhere too. The person who started the run cannot approve it.
+                elsewhere too. In Slack, Telegram, Discord and WhatsApp, anyone who can press the buttons of the message
+                can approve, admin or not, so pick a channel only your approvers can see. The person who started the run
+                cannot approve it when signed in to ByteChef, but a channel does not recognize them.
             </p>
 
             {showAddDialog && workspaceId != null && (
