@@ -79,7 +79,14 @@ const ListTable = ({
             )}
         </div>
 
-        {footer}
+        {footer && (
+            <div
+                className="sticky bottom-0 z-10 -mx-4 -mb-6 border-t border-stroke-neutral-primary bg-background px-4 py-3"
+                data-testid="list-table-footer"
+            >
+                {footer}
+            </div>
+        )}
     </div>
 );
 

@@ -155,6 +155,8 @@ const WorkflowExecutions2 = () => {
                         onNextPage={() => handlePaginationClick(page + 1)}
                         onPreviousPage={() => handlePaginationClick(page - 1)}
                         page={page}
+                        pageSize={workflowExecutionPage?.size}
+                        totalElements={workflowExecutionPage?.totalElements}
                         totalPages={totalPages}
                     />
                 )
