@@ -21,12 +21,14 @@ import org.graalvm.polyglot.Context;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
+@Timeout(120)
 class IntegrationCodeWorkflowToolsIntTest extends AbstractEmbeddedConfigurationToolIntTest {
 
     private IntegrationCodeWorkflowTools integrationCodeWorkflowTools;
