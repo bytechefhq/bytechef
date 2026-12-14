@@ -3,11 +3,10 @@ import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 
-import NewComponentMenu from './NewComponentMenu';
+import NewComponentMenu from '../NewComponentMenu';
 
 const hoisted = vi.hoisted(() => ({
     isTenantAdmin: true,
-    mockIsFeatureFlagEnabled: vi.fn(),
 }));
 
 vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
@@ -23,10 +22,6 @@ vi.mock('@/shared/middleware/graphql', async () => {
     };
 });
 
-vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
-    useFeatureFlagsStore: () => hoisted.mockIsFeatureFlagEnabled,
-}));
-
 const renderNewComponentMenu = () =>
     render(
         <MemoryRouter>
@@ -36,7 +31,6 @@ const renderNewComponentMenu = () =>
 
 beforeEach(() => {
     hoisted.isTenantAdmin = true;
-    hoisted.mockIsFeatureFlagEnabled.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -44,7 +38,7 @@ afterEach(() => {
 });
 
 describe('NewComponentMenu', () => {
-    test('offers creating and importing a custom component without the API connectors feature flag', async () => {
+    test('offers creating and importing a custom component', async () => {
         const user = userEvent.setup();
 
         renderNewComponentMenu();
@@ -53,12 +47,9 @@ describe('NewComponentMenu', () => {
 
         expect(screen.getByRole('menuitem', {name: /^custom component$/i})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: /import custom component/i})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: /^api connector$/i})).not.toBeInTheDocument();
     });
 
-    test('offers the API connector entries once the API connectors feature flag is on', async () => {
-        hoisted.mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'ff-207');
-
+    test('offers an admin the API connector entries', async () => {
         const user = userEvent.setup();
 
         renderNewComponentMenu();
@@ -71,8 +62,6 @@ describe('NewComponentMenu', () => {
 
     test('hides the API connector entries from a user who is not a tenant admin', async () => {
         hoisted.isTenantAdmin = false;
-        hoisted.mockIsFeatureFlagEnabled.mockImplementation((flag: string) => flag === 'ff-207');
-
         const user = userEvent.setup();
 
         renderNewComponentMenu();

@@ -3,7 +3,7 @@ import {render, resetAll, screen} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import Components from './Components';
+import Components from '../Components';
 
 const hoisted = vi.hoisted(() => ({
     isTenantAdmin: true,
@@ -30,11 +30,15 @@ vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
     useFeatureFlagsStore: () => hoisted.mockIsFeatureFlagEnabled,
 }));
 
+vi.mock('@/ee/pages/settings/platform/component-policies/components/ComponentVisibilityTab', () => ({
+    default: () => null,
+}));
+
 vi.mock('@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEndpointDetailPanel', () => ({
     default: () => <div data-testid="endpoint-detail-panel" />,
 }));
 
-const renderComponents = (tab: 'api-connectors' | 'custom') =>
+const renderComponents = (tab: 'api-connectors' | 'component-visibility' | 'custom') =>
     render(
         <TooltipProvider>
             <MemoryRouter initialEntries={[`/settings/components/${tab}`]}>
@@ -58,21 +62,12 @@ afterEach(() => {
 });
 
 describe('Components', () => {
-    it('renders both tabs when the API connectors feature flag is enabled', () => {
+    it('shows an admin every tab, with Component Visibility and API Connectors marked as beta', () => {
         renderComponents('custom');
 
-        expect(screen.getByRole('tab', {name: 'Component Visibility'})).toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Component Visibility Beta'})).toBeInTheDocument();
         expect(screen.getByRole('tab', {name: 'Custom Components'})).toBeInTheDocument();
-        expect(screen.getByRole('tab', {name: 'API Connectors'})).toBeInTheDocument();
-    });
-
-    it('hides the API Connectors tab when the API connectors feature flag is disabled', () => {
-        hoisted.mockIsFeatureFlagEnabled.mockReturnValue(false);
-
-        renderComponents('custom');
-
-        expect(screen.getByRole('tab', {name: 'Custom Components'})).toBeInTheDocument();
-        expect(screen.queryByRole('tab', {name: 'API Connectors'})).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'API Connectors Beta'})).toBeInTheDocument();
     });
 
     it('hides the API Connectors tab from a user who is not a tenant admin', () => {
@@ -81,7 +76,7 @@ describe('Components', () => {
         renderComponents('custom');
 
         expect(screen.getByRole('tab', {name: 'Custom Components'})).toBeInTheDocument();
-        expect(screen.queryByRole('tab', {name: 'API Connectors'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: /API Connectors/})).not.toBeInTheDocument();
     });
 
     it('shows the custom components empty state on the custom tab', () => {
@@ -103,8 +98,14 @@ describe('Components', () => {
         expect(screen.getAllByRole('button', {name: /New Component/})).not.toHaveLength(0);
     });
 
+    it('offers no New Component menu on the Component Visibility tab', () => {
+        renderComponents('component-visibility');
+
+        expect(screen.queryByRole('button', {name: /New Component/})).not.toBeInTheDocument();
+    });
+
     it('renders the redesigned lists in the tabs when the redesigned lists flag is enabled', () => {
-        enableFlags('ff-207', 'ff-7980');
+        enableFlags('ff-7980');
         hoisted.mockUseCustomComponentsQuery.mockReturnValue({data: undefined, error: null, isLoading: true});
 
         renderComponents('custom');
@@ -114,7 +115,7 @@ describe('Components', () => {
     });
 
     it('renders the redesigned API connectors list in its tab when the redesigned lists flag is enabled', () => {
-        enableFlags('ff-207', 'ff-7980');
+        enableFlags('ff-7980');
         hoisted.mockUseApiConnectorsQuery.mockReturnValue({data: undefined, error: null, isLoading: true});
 
         renderComponents('api-connectors');
@@ -124,7 +125,7 @@ describe('Components', () => {
     });
 
     it('keeps the current lists when the redesigned lists flag is disabled', () => {
-        enableFlags('ff-207');
+        enableFlags();
 
         renderComponents('custom');
 
