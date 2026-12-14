@@ -16,6 +16,7 @@ import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepositor
 import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleToolIntTestConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,6 +97,18 @@ abstract class AbstractComponentRuleToolIntTest {
             .build();
 
         return new ToolContext(invocationContext.toToolContext());
+    }
+
+    protected static ToolContext organizationToolContext(@Nullable Long workspaceId) {
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(workspaceId)
+            .build();
+
+        Map<String, Object> context = invocationContext.toToolContext();
+
+        context.put(ComponentRuleScope.TOOL_CONTEXT_RULE_LEVEL_KEY, ComponentRuleScope.ORGANIZATION_RULE_LEVEL);
+
+        return new ToolContext(context);
     }
 
     private void deleteWorkspace(long workspaceId) {

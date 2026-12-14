@@ -303,31 +303,45 @@ The approval route works there too: worker-app reads the job and the channel's c
 ## AI authoring tools and the rule copilot
 
 GraphQL is not the only write path.
-`server/ee/libs/platform/platform-component-rule/platform-component-rule-tool/.../tool/componentrule/` holds four tool
-callbacks, built by `ComponentRuleToolCallbacksFactory`: `listComponentRules`, `describeComponentToolParameters` and
-`proposeComponentRuleCondition` (the read list), plus `createComponentRule` (the write list adds it).
-`proposeComponentRuleCondition` persists nothing; it only validates a condition, so it sits on the read list and the
-Ask agent can answer "how would I write this rule" without a mode switch. `listComponentRules` and
-`createComponentRule` go through `ComponentRuleFacade`, never `ComponentRuleService`, so a tool call gets the same
-`@PreAuthorize(ADMIN)` check and `COMPONENT_RULE_CHANGED` audit event as the settings page.
+`server/ee/libs/platform/platform-component-rule/platform-component-rule-tool/.../tool/componentrule/` holds six tool
+callbacks, built by `ComponentRuleToolCallbacksFactory`: `listComponentRules`, `searchComponentTools`,
+`describeComponentToolParameters` and `proposeComponentRuleCondition` (the read list), plus `createComponentRule` and
+`updateComponentRule` (the write list adds them). `proposeComponentRuleCondition` persists nothing; it only validates a
+condition, so it sits on the read list and the Ask agent can answer "how would I write this rule" without a mode
+switch. The list, create and update tools go through `ComponentRuleFacade`, never `ComponentRuleService`, so a tool
+call gets the same `@PreAuthorize(ADMIN)` check and `COMPONENT_RULE_CHANGED` audit event as the settings page. No tool
+deletes a rule, changes the rule settings or chooses approval channels; `updateComponentRule` drops a rule's channels
+when its action stops being `REQUIRE_APPROVAL`.
 
 `ComponentRuleAgentConfiguration` (same module, `tool/config/`) registers the factory and the `component_rule_ask` /
 `component_rule_build` Copilot agents. It is gated on `@ConditionalOnEEVersion` plus Copilot OR AI Hub enabled, since
 both surfaces consume the factory. `ComponentRuleAgentToolCallbackContributorConfiguration` contributes the read list
 to the `AI_HUB_ASK` scope and the write list to `AI_HUB`, pinned rather than catalog-demoted; `AiHubConfiguration`
-collects them from those scopes. The rule dialog shows a **Generate with AI** button only when
-`ai.copilot.enabled` is on. It opens a Copilot panel inside the dialog, in Ask mode scoped to the chosen component and
-tool (`useComponentRuleCopilot`); a second click while the panel is open does nothing, and closing the panel or the
-dialog restores the conversation that was active before. A valid `proposeComponentRuleCondition` result is dropped into
-the condition field, and nothing is saved until the admin clicks Save.
+collects them from those scopes.
 
-`CreateComponentRuleToolCallback` resolves the workspace from `AgentToolInvocationContext.fromToolContext(...)` and has
-no `workspaceId` field on its schema: the model choosing the workspace would be guessing. An unresolvable workspace
-returns a tool error and writes nothing. There is no tenant-wide fallback here, because a tenant-wide rule from a tool
-would be exactly the silent widening the design forbids; a tenant-wide rule stays creatable only through the settings
-page's admin-gated "Apply to all workspaces" checkbox. `ListComponentRulesToolCallback` returns the workspace's rules
-plus the tenant-wide ones, each carrying its own `workspaceId`; when the workspace cannot be resolved it narrows to
-tenant-wide only, matching the enforcer.
+Both Agent Rules pages offer Copilot when `ai.copilot.enabled` is on:
+
+- **New Rule → Create With AI** opens a full-page Build conversation (`AgentRuleComposer`, `ai/rules/new` under each
+  page) and returns to the list when the turn that created a rule ends. The same conversation can change existing rules.
+  The list page itself has no Copilot button, like every other list page.
+- **Generate with AI** in the rule dialog opens a panel inside the dialog, in Ask mode, scoped to the chosen component
+  and tool (`useComponentRuleCopilot`). A second click while the panel is open does nothing, and closing the panel or
+  the dialog restores the conversation that was active before. A valid `proposeComponentRuleCondition` result is
+  dropped into the condition field only while that panel is open, and nothing is saved until the admin clicks Save.
+
+The page decides which rules a conversation works on, never the model. The client sends
+`parameters.ruleLevel`, `ComponentRuleSpringAIAgent` copies it into the tool context, and `ComponentRuleScope` resolves
+it: `ORGANIZATION` means the rules of every workspace (`workspaceId` null), anything else means the workspace from
+`AgentToolInvocationContext.fromToolContext(...)`. No tool has a level or `workspaceId` field on its schema. AI Hub
+never sets the level, so its chats work on workspace rules only.
+
+An unresolvable workspace returns a tool error and writes nothing, because a null `workspaceId` would silently widen
+the rule to every workspace. `updateComponentRule` refuses a rule of the other level or of another workspace.
+`listComponentRules` returns the workspace's rules plus the ones for every workspace, each with its own `workspaceId`;
+at the organization level, or when the workspace cannot be resolved, it returns only the rules for every workspace.
+
+The confirmation before a rule is saved is an instruction in `prompt_component_rule_build.txt`, not a check in code.
+The tool result carries `appliesTo` (`EVERY_WORKSPACE` or `THIS_WORKSPACE`) so the model reports the real scope.
 
 ## Not on this branch
 

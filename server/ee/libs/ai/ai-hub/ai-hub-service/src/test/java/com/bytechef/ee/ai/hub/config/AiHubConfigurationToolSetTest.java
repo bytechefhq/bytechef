@@ -49,8 +49,8 @@ class AiHubConfigurationToolSetTest {
             "listDataTables", "listKnowledgeBases", "listProjects", "listWorkflows", "openAiAgentTab",
             "openCodeWorkflowTab",
             "openCustomComponentTab", "openWorkflowChatTab", "openWorkflowTab", "proposeComponentRuleCondition",
-            "queryDataTable", "queryKnowledgeBase", "searchAiAgentReferences", "searchAiAgentTools", "searchProjects",
-            "searchWorkflows");
+            "queryDataTable", "queryKnowledgeBase", "searchAiAgentReferences", "searchAiAgentTools",
+            "searchComponentTools", "searchProjects", "searchWorkflows");
     }
 
     @Test
@@ -143,10 +143,11 @@ class AiHubConfigurationToolSetTest {
             "listWorkflows", "openAiAgentTab", "openCodeWorkflowTab", "openCustomComponentTab", "openWorkflowChatTab",
             "openWorkflowTab", "proposeComponentRuleCondition", "queryDataTable", "queryKnowledgeBase",
             "saveWorkflowTestConnection",
-            "searchAiAgentReferences", "searchAiAgentTools", "searchProjects", "searchWorkflows",
+            "searchAiAgentReferences", "searchAiAgentTools", "searchComponentTools", "searchProjects",
+            "searchWorkflows",
             "selectClusterElementPropertyOption", "selectConnection", "selectPropertyOption",
             "selectTriggerPropertyOption", "updateAiAgent", "updateAiAgentElement", "updateAssetFileContent",
-            "updateDataTableRow");
+            "updateComponentRule", "updateDataTableRow");
     }
 
     @Test

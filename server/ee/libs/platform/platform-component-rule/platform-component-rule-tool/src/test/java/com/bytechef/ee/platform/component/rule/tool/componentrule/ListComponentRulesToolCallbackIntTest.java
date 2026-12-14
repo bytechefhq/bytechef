@@ -55,6 +55,17 @@ class ListComponentRulesToolCallbackIntTest extends AbstractComponentRuleToolInt
     }
 
     @Test
+    void testCallListsOnlyTheRulesForEveryWorkspaceFromTheOrganizationPage() throws Exception {
+        saveComponentRule(WORKSPACE_ID);
+
+        ComponentRule tenantWideComponentRule = saveComponentRule(null);
+
+        String result = toolCallback.call("{}", organizationToolContext(WORKSPACE_ID));
+
+        assertThat(ids(jsonMapper.readTree(result))).containsExactly(tenantWideComponentRule.getId());
+    }
+
+    @Test
     void testCallSummaryCarriesWorkspaceIdSoTheModelCanTellRulesApart() throws Exception {
         saveComponentRule(WORKSPACE_ID);
 

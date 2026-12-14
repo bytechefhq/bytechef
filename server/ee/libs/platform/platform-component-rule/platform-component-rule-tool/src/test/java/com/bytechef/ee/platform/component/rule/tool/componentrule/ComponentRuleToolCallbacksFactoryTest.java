@@ -57,15 +57,51 @@ class ComponentRuleToolCallbacksFactoryTest {
     void testReadToolCallbacksAreGroundingOnly() {
         assertThat(toolNames(factory.readToolCallbacks()))
             .containsExactlyInAnyOrder(
-                "listComponentRules", "describeComponentToolParameters", "proposeComponentRuleCondition");
+                "listComponentRules", "searchComponentTools", "describeComponentToolParameters",
+                "proposeComponentRuleCondition");
     }
 
     @Test
-    void testWriteToolCallbacksAddExactlyOneMutation() {
+    void testWriteToolCallbacksAddOnlyCreateAndUpdate() {
         assertThat(toolNames(factory.writeToolCallbacks()))
             .containsExactlyInAnyOrder(
-                "listComponentRules", "describeComponentToolParameters", "proposeComponentRuleCondition",
-                "createComponentRule");
+                "listComponentRules", "searchComponentTools", "describeComponentToolParameters",
+                "proposeComponentRuleCondition", "createComponentRule", "updateComponentRule");
+    }
+
+    @Test
+    void testSearchComponentToolsMatchesTheComponentTitle() {
+        ComponentDefinition gmailComponentDefinition = componentDefinition("googleMail", 1);
+        ComponentDefinition slackComponentDefinition = componentDefinition("slack", 1);
+
+        when(gmailComponentDefinition.getTitle()).thenReturn("Gmail");
+        when(slackComponentDefinition.getTitle()).thenReturn("Slack");
+        when(componentDefinitionService.getComponentDefinitions())
+            .thenReturn(List.of(gmailComponentDefinition, slackComponentDefinition));
+
+        ClusterElementDefinition sendEmailDefinition = toolDefinition("googleMail", "sendEmail");
+        ClusterElementDefinition getMailDefinition = toolDefinition("googleMail", "getMail");
+        ClusterElementDefinition sendMessageDefinition = toolDefinition("slack", "sendMessage");
+        ClusterElementDefinition addReactionDefinition = toolDefinition("slack", "addReaction");
+
+        when(clusterElementDefinitionService.getClusterElementDefinitionStubs(BaseToolFunction.TOOLS))
+            .thenReturn(
+                List.of(addReactionDefinition, sendMessageDefinition, getMailDefinition, sendEmailDefinition));
+
+        String result = callTool(factory.readToolCallbacks(), "searchComponentTools", """
+            {"query": "Gmail send"}""");
+
+        assertThat(result).contains("\"componentTitle\":\"Gmail\"");
+        assertThat(result.indexOf("sendEmail")).isLessThan(result.indexOf("getMail"));
+        assertThat(result.indexOf("getMail")).isLessThan(result.indexOf("sendMessage"));
+        assertThat(result).doesNotContain("addReaction");
+    }
+
+    @Test
+    void testSearchComponentToolsRequiresAQuery() {
+        String result = callTool(factory.readToolCallbacks(), "searchComponentTools", "{}");
+
+        assertThat(result).contains("query is required");
     }
 
     @Test
@@ -263,6 +299,15 @@ class ComponentRuleToolCallbacksFactoryTest {
         when(componentDefinition.getVersion()).thenReturn(version);
 
         return componentDefinition;
+    }
+
+    private static ClusterElementDefinition toolDefinition(String componentName, String toolName) {
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn(componentName);
+        when(clusterElementDefinition.getName()).thenReturn(toolName);
+
+        return clusterElementDefinition;
     }
 
     private static int countOccurrences(String haystack, String needle) {
