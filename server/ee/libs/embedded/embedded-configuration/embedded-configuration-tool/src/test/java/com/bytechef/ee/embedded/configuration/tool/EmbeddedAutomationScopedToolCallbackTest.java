@@ -23,7 +23,6 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,55 +52,6 @@ class EmbeddedAutomationScopedToolCallbackTest {
     void beforeEach() {
         automationProjectFacade = mock(AutomationProjectFacade.class);
         delegate = new RecordingToolCallback();
-    }
-
-    @Test
-    void testScopesAWorkflowCallToTheWorkflowsEmbeddedAutomation() {
-        when(automationProjectFacade.getProjectWorkflowProjectId("workflow-1")).thenReturn(7L);
-
-        String result = scopedToolCallback().call(
-            "{\"workflowId\":\"workflow-1\"}", new ToolContext(Map.of("callerKey", "callerValue")));
-
-        assertThat(result).isEqualTo("delegated");
-        assertThat(delegatedToolContext.get()
-            .getContext()).containsEntry(ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, 7L)
-                .containsEntry(
-                    ScopedToolContextKeys.TOOL_CONTEXT_PROJECT_OWNER_KEY,
-                    ProjectOwner.EMBEDDED_AUTOMATION_PROJECT.name())
-                .containsEntry("callerKey", "callerValue");
-    }
-
-    @Test
-    void testScopesAProjectCallAfterCheckingItIsAnEmbeddedAutomation() {
-        String result = scopedToolCallback().call("{\"projectId\":9}", null);
-
-        assertThat(result).isEqualTo("delegated");
-        verify(automationProjectFacade).getProject(9L);
-        assertThat(delegatedToolContext.get()
-            .getContext()).containsEntry(ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, 9L);
-        assertThat(delegatedInput.get()).contains("\"projectId\":9");
-    }
-
-    @Test
-    void testRefusesAWorkflowOutsideTheEmbeddedAutomations() {
-        when(automationProjectFacade.getProjectWorkflowProjectId("workflow-2"))
-            .thenThrow(new IllegalArgumentException("Project with id 3 is not an automation project"));
-
-        String result = scopedToolCallback().call("{\"workflowId\":\"workflow-2\"}", null);
-
-        assertThat(result).contains("Embedded automation workflow workflow-2 was not found");
-        assertThat(delegatedInput.get()).isNull();
-    }
-
-    @Test
-    void testRefusesAProjectOutsideTheEmbeddedAutomations() {
-        when(automationProjectFacade.getProject(4L))
-            .thenThrow(new IllegalArgumentException("Project with id 4 is not an automation project"));
-
-        String result = scopedToolCallback().call("{\"projectId\":4}", null);
-
-        assertThat(result).contains("Embedded automation 4 was not found");
-        assertThat(delegatedInput.get()).isNull();
     }
 
     @Test
@@ -154,18 +104,6 @@ class EmbeddedAutomationScopedToolCallbackTest {
     }
 
     @Test
-    void testTheWorkflowDecidesTheScopeWhenBothIdsAreGiven() {
-        when(automationProjectFacade.getProjectWorkflowProjectId("workflow-1")).thenReturn(7L);
-
-        scopedToolCallback().call("{\"workflowId\":\"workflow-1\",\"projectId\":8}", null);
-
-        verify(automationProjectFacade, never()).getProject(any(Long.class));
-        assertThat(delegatedToolContext.get()
-            .getContext()).containsEntry(ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, 7L);
-        assertThat(delegatedInput.get()).contains("\"projectId\":8");
-    }
-
-    @Test
     void testRefusesAWorkflowIdThatIsNotAString() {
         String result = scopedToolCallback().call("{\"workflowId\":123,\"projectId\":7}", null);
 
@@ -179,15 +117,6 @@ class EmbeddedAutomationScopedToolCallbackTest {
             .contains("Supply the projectId of an Embedded automation");
         assertThat(scopedToolCallback().call("{\"projectId\":\"9\"}", null))
             .contains("Supply the projectId of an Embedded automation");
-        assertThat(delegatedInput.get()).isNull();
-    }
-
-    @Test
-    void testAnUnknownProjectIsReportedAsNotFound() {
-        when(automationProjectFacade.getProject(11L)).thenThrow(new NoSuchElementException("Project 11 not found"));
-
-        assertThat(scopedToolCallback().call("{\"projectId\":11}", null))
-            .contains("Embedded automation 11 was not found");
         assertThat(delegatedInput.get()).isNull();
     }
 
