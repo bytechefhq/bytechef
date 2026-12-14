@@ -4,7 +4,7 @@ import {PropsWithChildren, ReactNode, useEffect, useMemo, useState} from 'react'
 import {twMerge} from 'tailwind-merge';
 
 import LeftSidebarToggleContext, {useLeftSidebarToggle} from './LeftSidebarToggleContext';
-import useSkeletonDelayPassed from './useSkeletonDelayPassed';
+import {SKELETON_DELAY_MS} from './useSkeletonDelayPassed';
 
 interface SidebarContentLayoutProps {
     className?: string;
@@ -76,8 +76,6 @@ const LayoutContainer = ({
 
     const isMobile = useIsMobile();
 
-    const skeletonDelayPassed = useSkeletonDelayPassed();
-
     const isLeftSidebarControlled = leftSidebarOpen !== undefined;
 
     // Hidden is for a page with nothing in it to filter (an empty list's first run). Unlike closed, it skips the
@@ -90,6 +88,7 @@ const LayoutContainer = ({
     const [leftAsideMounted, setLeftAsideMounted] = useState(asideVisible);
     const [leftAsideSlidIn, setLeftAsideSlidIn] = useState(asideVisible);
     const [leftSidebarTransitionEnabled, setLeftSidebarTransitionEnabled] = useState(!leftSidebarHidden);
+    const [firstLoadDelayPassed, setFirstLoadDelayPassed] = useState(false);
 
     const ownLeftSidebarToggle = useMemo(
         () => ({
@@ -147,6 +146,12 @@ const LayoutContainer = ({
         return () => cancelAnimationFrame(frameId);
     }, [asideVisible, leftSidebarAnimate, leftSidebarTransitionEnabled]);
 
+    useEffect(() => {
+        const timerId = setTimeout(() => setFirstLoadDelayPassed(true), SKELETON_DELAY_MS);
+
+        return () => clearTimeout(timerId);
+    }, []);
+
     // A page hides its sidebar until it has loaded, so revealing it must not slide the content over. Enable the
     // padding transition only a frame after the sidebar first shows, once its padding has painted without one.
     useEffect(() => {
@@ -173,8 +178,8 @@ const LayoutContainer = ({
         <LeftSidebarToggleContext.Provider value={leftSidebarToggle}>
             <div
                 className={twMerge(
-                    'size-full overflow-auto',
-                    !skeletonDelayPassed && 'has-[[data-list-loading]]:invisible',
+                    'group/layout size-full overflow-auto',
+                    !firstLoadDelayPassed && 'has-[[data-list-loading]]:invisible',
                     className
                 )}
                 data-testid="layout-container"
@@ -226,7 +231,7 @@ const LayoutContainer = ({
                     {topHeader}
 
                     <div className="flex size-full">
-                        <main className="flex size-full flex-col">
+                        <main className="flex size-full flex-col has-[[data-list-loading=page]]:invisible">
                             {header}
 
                             <div className="flex flex-1 overflow-y-auto">{children}</div>

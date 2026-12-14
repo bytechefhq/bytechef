@@ -41,14 +41,12 @@ describe('ListPageSkeleton', () => {
     it('marks the page as loading so its layout waits before showing the placeholders', () => {
         renderSkeleton(['Tags']);
 
-        expect(screen.getByTestId('list-header-skeleton')).toHaveAttribute('data-list-loading');
+        expect(screen.getByTestId('list-header-skeleton')).toHaveAttribute('data-list-loading', 'page');
         expect(screen.getByTestId('layout-container')).toHaveClass('has-[[data-list-loading]]:invisible');
     });
 
     it('stops hiding the placeholders once the delay has passed, so swapping them does not blink the page', () => {
         vi.useFakeTimers();
-
-        window.history.pushState({}, '', '/skeleton-delay');
 
         try {
             renderSkeleton(['Tags']);
@@ -58,6 +56,7 @@ describe('ListPageSkeleton', () => {
             });
 
             expect(screen.getByTestId('layout-container')).not.toHaveClass('has-[[data-list-loading]]:invisible');
+            expect(screen.getByTestId('list-header-skeleton')).not.toHaveAttribute('data-list-loading');
         } finally {
             vi.useRealTimers();
         }
