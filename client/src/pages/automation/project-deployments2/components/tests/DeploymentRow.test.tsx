@@ -105,12 +105,16 @@ describe('DeploymentRow', () => {
         expect(await screen.findByRole('tooltip')).toHaveTextContent('Running since Dec 12, 2026 at 3:04 PM');
     });
 
-    it('offers the newer version as a filled button without an outline', () => {
+    it('offers the newer version as a yellow badge that opens the update', () => {
         renderRow(false);
 
         const updateButton = screen.getByRole('button', {name: 'Update TextHelper 2 to V12'});
 
         expect(updateButton).toHaveTextContent('V12 available');
-        expect(updateButton).not.toHaveClass('border');
+        expect(updateButton).toHaveClass(
+            'rounded-full',
+            'bg-surface-warning-secondary',
+            'text-content-warning-primary'
+        );
     });
 });

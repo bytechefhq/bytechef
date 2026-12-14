@@ -219,8 +219,8 @@ const IntegrationRow2 = ({
                         <div className={INTEGRATION_ROW_AREA_CLASS_NAMES.menu}>{menu}</div>
                     </div>
 
-                    <CollapsibleContent className="pr-3 pb-3 pl-12">
-                        <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-3">
+                    <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
+                        <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-3 pr-1.5 pl-3">
                             {tabs}
                         </div>
                     </CollapsibleContent>
