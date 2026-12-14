@@ -6,9 +6,11 @@ const REDESIGNED_EMBEDDED_LIST_HREFS: Record<string, string> = {
     '/embedded/configurations': '/embedded/configurations2',
     '/embedded/connected-users': '/embedded/connected-users2',
     '/embedded/connections': '/embedded/connections2',
+    '/embedded/external-invocations': '/embedded/external-invocations2',
     '/embedded/integrations': '/embedded/integrations2',
     '/embedded/mcp-servers': '/embedded/mcp-servers2',
     '/embedded/trigger-subscriptions': '/embedded/trigger-subscriptions2',
+    '/embedded/workflow-executions': '/embedded/workflow-executions2',
 };
 
 export const toRedesignedEmbeddedListPath = (path: string): string => REDESIGNED_EMBEDDED_LIST_HREFS[path] ?? path;
