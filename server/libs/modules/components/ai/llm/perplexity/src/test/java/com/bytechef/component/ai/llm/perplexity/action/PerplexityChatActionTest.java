@@ -36,15 +36,20 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentCaptor.forClass;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.ai.llm.ChatModel;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.openai.client.OpenAIClient;
+import com.openai.client.OpenAIClientAsync;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.client.okhttp.OpenAIOkHttpClientAsync;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -172,6 +177,28 @@ class PerplexityChatActionTest {
             createThinkingChatOptions(Map.of(MODEL, "sonar-deep-research", REASONING_EFFORT, "high"));
 
         assertNull(options.getReasoningEffort());
+    }
+
+    @Test
+    void testCreateChatModelPointsTheStreamingClientToPerplexity() {
+        OpenAIOkHttpClientAsync.Builder mockedAsyncClientBuilder = mock(
+            OpenAIOkHttpClientAsync.Builder.class, RETURNS_SELF);
+
+        doReturn(mock(OpenAIClientAsync.class)).when(mockedAsyncClientBuilder)
+            .build();
+
+        try (MockedStatic<OpenAIOkHttpClientAsync> asyncClientMockedStatic = mockStatic(
+            OpenAIOkHttpClientAsync.class)) {
+
+            asyncClientMockedStatic.when(OpenAIOkHttpClientAsync::builder)
+                .thenReturn(mockedAsyncClientBuilder);
+
+            createThinkingChatOptions(Map.of(MODEL, "sonar"));
+        }
+
+        verify(mockedAsyncClientBuilder).apiKey("TOKEN");
+        verify(mockedAsyncClientBuilder).baseUrl("https://api.perplexity.ai");
+        verify(mockedAsyncClientBuilder).timeout(Duration.ofMinutes(5));
     }
 
     private OpenAiChatOptions createThinkingChatOptions(Map<String, Object> inputParameters) {
