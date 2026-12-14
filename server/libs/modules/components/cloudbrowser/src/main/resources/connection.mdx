@@ -1,0 +1,6 @@
+## Connection Setup
+
+1. Create a workspace REST token with the `rest:read` scope in Cloudbrowser. See the [Cloudbrowser API token guide](https://cloudbrowser.tv/docs/api-tokens).
+2. Select **Cloudbrowser REST Token** when you add a connection in ByteChef and paste the token into **REST API Token**.
+
+Use **Get Usage** to decide whether to queue a workflow based on the workspace's available slots or budget. **List Browsers** returns one page. Pass its **Next Cursor** into another **List Browsers** step to read the next page.
