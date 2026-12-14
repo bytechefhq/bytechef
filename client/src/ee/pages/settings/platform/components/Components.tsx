@@ -81,10 +81,8 @@ const Components = ({tab}: ComponentsProps) => {
                     <ComponentPoliciesTab />
                 </TabsContent>
 
-                <TabsContent value="component-visibility">
-                    <div className="w-full px-6 3xl:mx-auto 3xl:w-4/5">
-                        <ComponentVisibilityTab />
-                    </div>
+                <TabsContent className="flex flex-col" value="component-visibility">
+                    <ComponentVisibilityTab />
                 </TabsContent>
 
                 <TabsContent className="flex flex-col" value="custom">

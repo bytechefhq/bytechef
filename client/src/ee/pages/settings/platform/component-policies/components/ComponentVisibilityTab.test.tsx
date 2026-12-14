@@ -196,10 +196,26 @@ describe('ComponentVisibilityTab', () => {
     it('filters components by the search term', async () => {
         renderWithProviders(<ComponentVisibilityTab />);
 
-        await userEvent.type(screen.getByRole('textbox'), 'slack');
+        await userEvent.type(screen.getByRole('searchbox', {name: 'Search components'}), 'slack');
 
         expect(screen.getAllByRole('switch')).toHaveLength(1);
         expect(screen.getByRole('switch', {name: /slack/i})).toBeInTheDocument();
+    });
+
+    it('shows the component count and clears a search without matches', async () => {
+        renderWithProviders(<ComponentVisibilityTab />);
+
+        expect(screen.getByLabelText('2 components')).toBeInTheDocument();
+
+        await userEvent.type(screen.getByRole('searchbox', {name: 'Search components'}), 'unknown');
+
+        expect(screen.getByText('No components match “unknown”.')).toBeInTheDocument();
+
+        const clearSearchButtons = screen.getAllByRole('button', {name: 'Clear search'});
+
+        await userEvent.click(clearSearchButtons[clearSearchButtons.length - 1]);
+
+        expect(screen.getAllByRole('switch')).toHaveLength(2);
     });
 
     it('optimistically updates a component policy and refetches on error', async () => {
