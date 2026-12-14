@@ -15,7 +15,6 @@ import {
     SOURCE_LABELS,
 } from '@/pages/automation/external-invocations/utils/externalInvocationLabels';
 import ListActiveFilterBadges, {type ListActiveFilterI} from '@/shared/components/list2/ListActiveFilterBadges';
-import ListFiltersPopover from '@/shared/components/list2/ListFiltersPopover';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListPagination from '@/shared/components/list2/ListPagination';
 import ListStatusChips, {type ListStatusChipOptionI} from '@/shared/components/list2/ListStatusChips';
@@ -246,19 +245,6 @@ const ExternalInvocations2 = ({
                                     label="Refresh external invocations"
                                     onRefresh={() => refetchExternalInvocations()}
                                 />
-
-                                <ListFiltersPopover
-                                    activeFilterCount={activeFilters.length}
-                                    label="External invocation filters"
-                                    onResetFilters={handleResetFilters}
-                                >
-                                    <ExternalInvocationsFilterFields
-                                        a2aServerOptions={a2aServerOptions}
-                                        externalInvocations={externalInvocationsState}
-                                        mcpServerOptions={mcpServerOptions}
-                                        type={type}
-                                    />
-                                </ListFiltersPopover>
                             </div>
                         )
                     }
@@ -272,7 +258,19 @@ const ExternalInvocations2 = ({
                     }
                 />
             }
-            leftSidebarOpen={false}
+            leftSidebarBody={
+                <div className="space-y-4 px-2">
+                    <ExternalInvocationsFilterFields
+                        a2aServerOptions={a2aServerOptions}
+                        externalInvocations={externalInvocationsState}
+                        mcpServerOptions={mcpServerOptions}
+                        type={type}
+                    />
+                </div>
+            }
+            leftSidebarHeader={<Header position="sidebar" title="External Invocations" />}
+            leftSidebarHidden={isFirstRun}
+            leftSidebarWidth="64"
         >
             {content}
 

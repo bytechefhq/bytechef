@@ -1,5 +1,4 @@
 import ListActiveFilterBadges from '@/shared/components/list2/ListActiveFilterBadges';
-import ListFiltersPopover from '@/shared/components/list2/ListFiltersPopover';
 import ListPagination from '@/shared/components/list2/ListPagination';
 import ListStatusChips from '@/shared/components/list2/ListStatusChips';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
@@ -88,37 +87,5 @@ describe('ListActiveFilterBadges', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Clear all'}));
 
         expect(onResetFilters).toHaveBeenCalledOnce();
-    });
-});
-
-describe('ListFiltersPopover', () => {
-    it('shows the applied count and the fields, and clears them all', async () => {
-        const onResetFilters = vi.fn();
-
-        render(
-            <ListFiltersPopover activeFilterCount={2} label="Execution filters" onResetFilters={onResetFilters}>
-                <span>Project field</span>
-            </ListFiltersPopover>
-        );
-
-        await userEvent.click(screen.getByRole('button', {name: 'Execution filters, 2 applied'}));
-
-        expect(screen.getByText('Project field')).toBeInTheDocument();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Clear all'}));
-
-        expect(onResetFilters).toHaveBeenCalledOnce();
-    });
-
-    it('hides Clear all when nothing is applied', async () => {
-        render(
-            <ListFiltersPopover activeFilterCount={0} label="Execution filters" onResetFilters={vi.fn()}>
-                <span>Project field</span>
-            </ListFiltersPopover>
-        );
-
-        await userEvent.click(screen.getByRole('button', {name: 'Execution filters'}));
-
-        expect(screen.queryByRole('button', {name: 'Clear all'})).not.toBeInTheDocument();
     });
 });

@@ -1195,6 +1195,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                                                 detailLabel="Source"
                                                             />
                                                         }
+                                                        sidebarFieldCount={6}
                                                         sidebarSections={[]}
                                                         title="Executions"
                                                     />
@@ -1226,6 +1227,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                                     fallback={
                                                         <ListPageSkeleton
                                                             list={<ExternalInvocationListSkeleton />}
+                                                            sidebarFieldCount={6}
                                                             sidebarSections={[]}
                                                             title="External Invocations"
                                                         />
@@ -1867,6 +1869,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                                                 detailLabel="Connected user"
                                                             />
                                                         }
+                                                        sidebarFieldCount={6}
                                                         sidebarSections={[]}
                                                         title="Executions"
                                                     />
@@ -1898,6 +1901,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                                     fallback={
                                                         <ListPageSkeleton
                                                             list={<ExternalInvocationListSkeleton showConnectedUser />}
+                                                            sidebarFieldCount={6}
                                                             sidebarSections={[]}
                                                             title="External Invocations"
                                                         />

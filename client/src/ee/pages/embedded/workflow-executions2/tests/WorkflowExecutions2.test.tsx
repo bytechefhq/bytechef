@@ -99,7 +99,8 @@ describe('Embedded WorkflowExecutions2', () => {
     it('lists integration executions with the integration and connected user columns', () => {
         renderPage();
 
-        expect(screen.getByText('Integration')).toBeInTheDocument();
+        expect(screen.getAllByText('Integration')).toHaveLength(2);
+        expect(screen.getByText('Connected user')).toBeInTheDocument();
         expect(screen.getByText('cevisio')).toBeInTheDocument();
         expect(screen.getByText('User 42')).toBeInTheDocument();
         expect(screen.getByText('V2')).toBeInTheDocument();
@@ -129,6 +130,12 @@ describe('Embedded WorkflowExecutions2', () => {
         renderPage();
 
         expect(screen.queryByRole('button', {name: /Clear filter Source/})).not.toBeInTheDocument();
+    });
+
+    it('shows the filter fields in the left sidebar', () => {
+        renderPage();
+
+        expect(screen.getByText('Connected User')).toBeInTheDocument();
     });
 
     it('shows the first run state', () => {
