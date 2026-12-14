@@ -513,6 +513,8 @@ public class WebhookBridgeAgent extends LocalAgent {
         }
 
         if (RESUME_SUSPENDED_EVENT.equals(eventName)) {
+            agUiStreamBridge.sendWaitingMessage();
+
             return true;
         }
 

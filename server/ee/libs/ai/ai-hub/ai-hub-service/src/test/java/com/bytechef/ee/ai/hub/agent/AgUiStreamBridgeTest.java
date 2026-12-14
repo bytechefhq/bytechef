@@ -50,6 +50,7 @@ class AgUiStreamBridgeTest {
     private static final String MESSAGE_ID = "msg-1";
     private static final String THREAD_ID = "thread-1";
     private static final String RUN_ID = "run-1";
+    private static final String WAITING_MESSAGE = "The workflow is waiting for a response before it can continue.";
 
     private AgentSubscriber subscriber;
     private WebhookResumeRegistry webhookResumeRegistry;
@@ -244,6 +245,49 @@ class AgUiStreamBridgeTest {
 
         verify(subscriber, times(1)).onRunFinishedEvent(any());
         assertThat(finalizeCount.get()).isEqualTo(1);
+    }
+
+    @Test
+    void testOnSuspendWithoutAnyReplyTellsTheUserTheWorkflowIsWaiting() {
+        agUiStreamBridge.onEvent(Map.of("__eventType", "tool_execution", "toolName", "search"));
+        agUiStreamBridge.onSuspend();
+
+        ArgumentCaptor<TextMessageContentEvent> contentCaptor = ArgumentCaptor.forClass(TextMessageContentEvent.class);
+
+        verify(subscriber).onTextMessageContentEvent(contentCaptor.capture());
+
+        TextMessageContentEvent contentEvent = contentCaptor.getValue();
+
+        assertThat(contentEvent.getDelta()).isEqualTo(WAITING_MESSAGE);
+        assertThat(agUiStreamBridge.getAccumulatedAssistantText()).isEqualTo(WAITING_MESSAGE);
+        verify(subscriber).onTextMessageEndEvent(any(TextMessageEndEvent.class));
+        verify(subscriber).onRunFinishedEvent(any(RunFinishedEvent.class));
+    }
+
+    @Test
+    void testOnSuspendAfterTextAddsNoWaitingMessage() {
+        agUiStreamBridge.onEvent("I need an approval first.");
+        agUiStreamBridge.onSuspend();
+
+        assertThat(agUiStreamBridge.getAccumulatedAssistantText()).isEqualTo("I need an approval first.");
+        verify(subscriber, times(1)).onTextMessageContentEvent(any());
+    }
+
+    @Test
+    void testOnSuspendAfterAQuestionAddsNoWaitingMessage() {
+        agUiStreamBridge.onEvent(
+            Map.of("__eventType", "ask_user_question", "questions", List.of(Map.of("question", "Which account?"))));
+        agUiStreamBridge.onSuspend();
+
+        verify(subscriber, never()).onTextMessageContentEvent(any());
+        verify(subscriber).onRunFinishedEvent(any());
+    }
+
+    @Test
+    void testOnCompleteWithoutAnyReplyAddsNoWaitingMessage() {
+        agUiStreamBridge.onComplete();
+
+        verify(subscriber, never()).onTextMessageContentEvent(any());
     }
 
     @Test
