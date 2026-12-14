@@ -1,6 +1,7 @@
 import ComboBox from '@/components/ComboBox/ComboBox';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
+import stripModelSuffix from '@/pages/automation/agents/utils/stripModelSuffix';
 import ComponentConfigDialog, {
     ComponentConfigDialogInitialValuesI,
 } from '@/shared/components/component-config/ComponentConfigDialog';
@@ -35,8 +36,6 @@ const MODEL_PROPERTY_NAME = 'model';
 const EXCLUDED_PROPERTY_NAMES = [MODEL_PROPERTY_NAME];
 
 const EMPTY_INITIAL_VALUES: ComponentConfigDialogInitialValuesI = {connectionId: null, parameters: {}};
-
-const stripModelSuffix = (title: string) => title.replace(/\s+Model$/, '');
 
 const AgentModelDialog = ({
     connectionId,

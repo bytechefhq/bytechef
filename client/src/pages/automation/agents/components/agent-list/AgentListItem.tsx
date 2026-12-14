@@ -18,7 +18,6 @@ import {AiAgent, useDeleteAiAgentMutation} from '@/shared/middleware/graphql';
 import {usePublishProjectMutation} from '@/shared/mutations/automation/projects.mutations';
 import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
-import isInteractiveElementClick from '@/shared/util/interactive-element-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {
     BotIcon,
@@ -94,31 +93,19 @@ const AgentListItem = ({agent}: AgentListItemProps) => {
         }
     };
 
-    const handleClick = (event: React.MouseEvent) => {
-        if (isInteractiveElementClick(event.target)) {
-            return;
-        }
-
-        void navigate(getAgentPath(agent));
-    };
-
     return (
         <li>
-            <div
-                className="flex cursor-pointer items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover"
-                onClick={handleClick}
-                role="presentation"
-            >
+            <div className="relative flex cursor-pointer items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
                 <Link
                     aria-label={`Link to agent ${agent.title}`}
-                    className="flex min-w-0 flex-1 items-center gap-2"
+                    className="flex min-w-0 flex-1 items-center gap-2 after:absolute after:inset-0 after:rounded-md"
                     to={getAgentPath(agent)}
                 >
                     <div className="flex w-80 min-w-0 shrink-0 items-center gap-2 pr-1 text-sm font-semibold">
                         <BotIcon className="size-4 shrink-0 text-content-neutral-secondary" />
 
                         <Tooltip>
-                            <TooltipTrigger className="line-clamp-1 min-w-0 flex-1 truncate text-start">
+                            <TooltipTrigger className="relative z-10 line-clamp-1 min-w-0 flex-1 truncate text-start">
                                 {agent.title}
                             </TooltipTrigger>
 
@@ -141,7 +128,7 @@ const AgentListItem = ({agent}: AgentListItemProps) => {
                     )}
 
                     <Tooltip>
-                        <TooltipTrigger className="hidden items-center text-sm text-content-neutral-secondary xl:block">
+                        <TooltipTrigger className="relative z-10 hidden items-center text-sm text-content-neutral-secondary xl:block">
                             <span className="text-xs">
                                 {agent.lastModifiedDate &&
                                     `Modified at ${new Date(agent.lastModifiedDate).toLocaleDateString()} ${new Date(agent.lastModifiedDate).toLocaleTimeString()}`}
@@ -153,7 +140,13 @@ const AgentListItem = ({agent}: AgentListItemProps) => {
 
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
+                            <Button
+                                aria-label="Agent actions"
+                                className="relative z-10"
+                                icon={<EllipsisVerticalIcon />}
+                                size="icon"
+                                variant="ghost"
+                            />
                         </DropdownMenuTrigger>
 
                         <DropdownMenuContent align="end">

@@ -17,10 +17,21 @@ export const exportAgent = async (id: string, title: string): Promise<void> => {
     URL.revokeObjectURL(url);
 };
 
-const slugify = (title: string): string =>
-    title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'agent';
+const trimDashes = (value: string): string => {
+    let start = 0;
+    let end = value.length;
+
+    while (start < end && value[start] === '-') {
+        start++;
+    }
+
+    while (end > start && value[end - 1] === '-') {
+        end--;
+    }
+
+    return value.slice(start, end);
+};
+
+const slugify = (title: string): string => trimDashes(title.toLowerCase().replace(/[^a-z0-9]+/g, '-')) || 'agent';
 
 export default exportAgent;

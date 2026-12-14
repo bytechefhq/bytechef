@@ -8,9 +8,8 @@ import {Project} from '@/shared/middleware/automation/configuration';
 import {AiAgent} from '@/shared/middleware/graphql';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
-import isInteractiveElementClick from '@/shared/util/interactive-element-utils';
 import {ChevronDownIcon, RocketIcon} from 'lucide-react';
-import {MouseEvent, useMemo, useRef, useState} from 'react';
+import {MouseEvent, useMemo} from 'react';
 import {Link} from 'react-router-dom';
 
 import AgentListItem from './AgentListItem';
@@ -27,10 +26,6 @@ interface AgentProjectGroupI {
 }
 
 const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) => {
-    const [isProjectDeploymentDialogOpen, setIsProjectDeploymentDialogOpen] = useState(false);
-
-    const triggerRef = useRef<HTMLButtonElement | null>(null);
-
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const project = projectGroup.project;
@@ -45,18 +40,6 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
         false
     );
 
-    const handleRowClick = (event: React.MouseEvent) => {
-        if (isProjectDeploymentDialogOpen) {
-            return;
-        }
-
-        if (isInteractiveElementClick(event.target)) {
-            return;
-        }
-
-        triggerRef.current?.click();
-    };
-
     const handleProjectDeploymentDialogOpen = async (event: MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
 
@@ -69,15 +52,11 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
 
     return (
         <Collapsible className="group mb-2 rounded border border-border/50" defaultOpen>
-            <div
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-3 hover:bg-surface-neutral-primary-hover"
-                onClick={handleRowClick}
-                role="presentation"
-            >
+            <div className="relative flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-3 hover:bg-surface-neutral-primary-hover">
                 <div className="flex-1">
                     <div className="flex min-h-8 items-center gap-1.5">
                         <Link
-                            className="text-base font-semibold hover:underline"
+                            className="relative z-10 text-base font-semibold hover:underline"
                             to={
                                 '/automation/projects/' +
                                 projectGroup.projectId +
@@ -90,10 +69,7 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
                     </div>
 
                     <div className="mt-2 flex min-h-6 items-center">
-                        <CollapsibleTrigger
-                            className="group/trigger flex items-center text-xs font-semibold text-muted-foreground"
-                            ref={triggerRef}
-                        >
+                        <CollapsibleTrigger className="group/trigger flex items-center text-xs font-semibold text-muted-foreground after:absolute after:inset-0 after:rounded-md">
                             <div className="mr-1">
                                 {projectGroup.agents.length} {projectGroup.agents.length === 1 ? 'agent' : 'agents'}
                             </div>
@@ -115,7 +91,6 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
                                     </Badge>
 
                                     <ProjectDeploymentDialog
-                                        onOpenChange={setIsProjectDeploymentDialogOpen}
                                         projectDeployment={{
                                             name: project.name,
                                             projectId: project.id,
@@ -125,7 +100,7 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
                                         showTabs
                                         triggerNode={
                                             <Button
-                                                className="hover:bg-surface-neutral-primary-hover"
+                                                className="relative z-10 hover:bg-surface-neutral-primary-hover"
                                                 onClick={handleProjectDeploymentDialogOpen}
                                                 size="sm"
                                                 variant="outline"
@@ -145,7 +120,7 @@ const AgentProjectGroup = ({projectGroup}: {projectGroup: AgentProjectGroupI}) =
                         </div>
 
                         <Tooltip>
-                            <TooltipTrigger>
+                            <TooltipTrigger className="relative z-10">
                                 <div className="flex min-h-7 items-center text-xs text-muted-foreground">
                                     {project.lastPublishedDate
                                         ? `Published at ${new Date(project.lastPublishedDate).toLocaleDateString()} ${new Date(project.lastPublishedDate).toLocaleTimeString()}`

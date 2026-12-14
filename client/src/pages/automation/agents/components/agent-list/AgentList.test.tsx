@@ -1,21 +1,23 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {AiAgent} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AgentList from './AgentList';
 
-const {agentListItemMock, projectDeploymentDialogMock, projectsQueryDataMock} = vi.hoisted(() => ({
-    agentListItemMock: vi.fn(),
-    projectDeploymentDialogMock: vi.fn(),
-    projectsQueryDataMock: [
-        {id: 2, lastProjectVersion: 3, lastPublishedDate: new Date('2026-01-05T10:00:00Z'), name: 'Zeta Project'},
-        {id: 1, lastProjectVersion: 1, lastStatus: 'DRAFT', name: 'Alpha Project'},
-    ] as unknown[],
-}));
+const {agentListItemMock, projectDeploymentDialogMock, projectDeploymentsRefetchMock, projectsQueryDataMock} =
+    vi.hoisted(() => ({
+        agentListItemMock: vi.fn(),
+        projectDeploymentDialogMock: vi.fn(),
+        projectDeploymentsRefetchMock: vi.fn(),
+        projectsQueryDataMock: [
+            {id: 2, lastProjectVersion: 3, lastPublishedDate: new Date('2026-01-05T10:00:00Z'), name: 'Zeta Project'},
+            {id: 1, lastProjectVersion: 1, lastStatus: 'DRAFT', name: 'Alpha Project'},
+        ] as unknown[],
+    }));
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: vi.fn((selector) => selector({currentWorkspaceId: 7})),
@@ -28,7 +30,11 @@ vi.mock('@/shared/queries/automation/projects.queries', () => ({
 }));
 
 vi.mock('@/shared/queries/automation/projectDeployments.queries', () => ({
-    useGetWorkspaceProjectDeploymentsQuery: () => ({data: [], isFetching: false, refetch: vi.fn()}),
+    useGetWorkspaceProjectDeploymentsQuery: () => ({
+        data: [],
+        isFetching: false,
+        refetch: projectDeploymentsRefetchMock,
+    }),
 }));
 
 vi.mock('@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog', () => ({
@@ -137,12 +143,50 @@ describe('AgentList', () => {
         const [props] = projectDeploymentDialogMock.mock.calls[0];
 
         expect(props.projectDeployment).toEqual({name: 'Zeta Project', projectId: 2});
-        expect(typeof props.onOpenChange).toBe('function');
     });
 
     it('shows no folder icon beside the project row heading', () => {
         const {container} = renderList([{id: 'agent-1', projectId: '1', title: 'Solo'}]);
 
         expect(container.querySelector('.lucide-folder')).not.toBeInTheDocument();
+    });
+
+    it('collapses and expands the group from its agent count control, which covers the whole project row', () => {
+        renderList([{id: 'agent-1', projectId: '1', title: 'Solo'}]);
+
+        const trigger = screen.getByRole('button', {name: '1 agent'});
+
+        expect(trigger).toHaveClass('after:absolute', 'after:inset-0');
+        expect(screen.getByRole('link')).toHaveClass('relative', 'z-10');
+
+        fireEvent.click(trigger);
+
+        expect(screen.queryByTestId('agent-item-agent-1')).not.toBeInTheDocument();
+
+        fireEvent.click(trigger);
+
+        expect(screen.getByTestId('agent-item-agent-1')).toBeInTheDocument();
+    });
+
+    it('loads the project deployments when Deploy is clicked, without collapsing the group', async () => {
+        projectDeploymentsRefetchMock.mockClear();
+
+        renderList([{id: 'agent-zeta', projectId: '2', title: 'Zeta Agent'}]);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Deploy'}));
+
+        await waitFor(() => expect(projectDeploymentsRefetchMock).toHaveBeenCalledTimes(1));
+
+        expect(screen.getByTestId('agent-item-agent-zeta')).toBeInTheDocument();
+    });
+
+    it('does not load deployments for an agent whose project is not in the workspace list', () => {
+        projectDeploymentsRefetchMock.mockClear();
+
+        renderList([{id: 'agent-orphan', projectId: '99', title: 'Orphan'}]);
+
+        expect(screen.getByRole('link')).toHaveTextContent('Untitled Project');
+        expect(screen.queryByRole('button', {name: 'Deploy'})).not.toBeInTheDocument();
+        expect(projectDeploymentsRefetchMock).not.toHaveBeenCalled();
     });
 });

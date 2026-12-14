@@ -58,6 +58,49 @@ describe('AgentTabButtons', () => {
         expect(onDeleteClick).toHaveBeenCalled();
     });
 
+    it.each(['Edit', 'Agent History', 'Export', 'Delete'])(
+        'runs the %s action before closing the dropdown menu',
+        (label) => {
+            const callOrder: string[] = [];
+
+            const handlers = renderAgentTabButtons();
+
+            const actionByLabel = {
+                'Agent History': handlers.onShowVersionHistorySheet,
+                Delete: handlers.onDeleteClick,
+                Edit: handlers.onShowEditDialog,
+                Export: handlers.onExportClick,
+            }[label]!;
+
+            actionByLabel.mockImplementation(() => callOrder.push('action'));
+            handlers.onCloseDropdownMenu.mockImplementation(() => callOrder.push('close'));
+
+            fireEvent.click(screen.getByRole('button', {name: label}));
+
+            expect(callOrder).toEqual(['action', 'close']);
+        }
+    );
+
+    it('closes the dropdown menu when the icon inside a button is clicked', () => {
+        const {onCloseDropdownMenu, onExportClick} = renderAgentTabButtons();
+
+        const icon = screen.getByRole('button', {name: 'Export'}).querySelector('svg')!;
+
+        fireEvent.click(icon);
+
+        expect(onExportClick).toHaveBeenCalledTimes(1);
+        expect(onCloseDropdownMenu).toHaveBeenCalledTimes(1);
+    });
+
+    it('neither deletes nor closes the dropdown menu while the delete mutation is pending', () => {
+        const {onCloseDropdownMenu, onDeleteClick} = renderAgentTabButtons(true);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Delete'}));
+
+        expect(onDeleteClick).not.toHaveBeenCalled();
+        expect(onCloseDropdownMenu).not.toHaveBeenCalled();
+    });
+
     it('disables the Delete button while the delete mutation is pending', () => {
         renderAgentTabButtons(true);
 

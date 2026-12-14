@@ -1,16 +1,36 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {AiAgent, useDeleteAiAgentMutation} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
 import AgentListItem from './AgentListItem';
 
-const {deleteAgentMutate, navigateMock, publishProjectMutate} = vi.hoisted(() => ({
+const {
+    deleteAgentMutate,
+    exportAgentMock,
+    navigateMock,
+    publishProjectMutate,
+    publishProjectMutationOptions,
+    toastErrorMock,
+    toastSuccessMock,
+} = vi.hoisted(() => ({
     deleteAgentMutate: vi.fn(),
+    exportAgentMock: vi.fn(),
     navigateMock: vi.fn(),
     publishProjectMutate: vi.fn(),
+    publishProjectMutationOptions: {current: undefined as {onSuccess?: () => void} | undefined},
+    toastErrorMock: vi.fn(),
+    toastSuccessMock: vi.fn(),
+}));
+
+vi.mock('sonner', () => ({
+    toast: {error: toastErrorMock, success: toastSuccessMock},
+}));
+
+vi.mock('@/pages/automation/agents/utils/agentImportExport', () => ({
+    default: exportAgentMock,
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -27,7 +47,11 @@ vi.mock('@/shared/queries/automation/projects.queries', () => ({
 }));
 
 vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
-    usePublishProjectMutation: () => ({isPending: false, mutate: publishProjectMutate}),
+    usePublishProjectMutation: (options: {onSuccess?: () => void}) => {
+        publishProjectMutationOptions.current = options;
+
+        return {isPending: false, mutate: publishProjectMutate};
+    },
 }));
 
 vi.mock('@/components/ui/dropdown-menu', () => ({
@@ -174,6 +198,104 @@ describe('AgentListItem', () => {
 
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgents']});
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgentDeployments']});
+
+        invalidateQueriesSpy.mockRestore();
+    });
+
+    it('makes the agent link the click target of the whole row, with the menu and tooltips above it', () => {
+        renderItem({lastModifiedDate: '2026-09-22T07:58:07Z'});
+
+        const link = screen.getByRole('link', {name: 'Link to agent Refund Agent'});
+        const row = link.parentElement!;
+
+        expect(row).not.toHaveAttribute('role');
+        expect(row).toHaveClass('relative');
+        expect(link).toHaveClass('after:absolute', 'after:inset-0');
+        expect(screen.getByRole('button', {name: 'Agent actions'})).toHaveClass('relative', 'z-10');
+        expect(screen.getByText(/^Modified at /).closest('button')).toHaveClass('relative', 'z-10');
+    });
+
+    it('opens the agent from the Edit menu item', () => {
+        navigateMock.mockClear();
+
+        renderItem({id: '3', projectId: '9'});
+
+        fireEvent.click(screen.getByRole('button', {name: 'Edit'}));
+
+        expect(navigateMock).toHaveBeenCalledWith('/automation/projects/9/agents/3');
+    });
+
+    it('exports the agent from the row menu', async () => {
+        exportAgentMock.mockReset().mockResolvedValue(undefined);
+        toastErrorMock.mockClear();
+
+        renderItem({id: '3', title: 'Billing Agent'});
+
+        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+
+        await waitFor(() => expect(exportAgentMock).toHaveBeenCalledWith('3', 'Billing Agent'));
+
+        expect(toastErrorMock).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed export', async () => {
+        exportAgentMock.mockReset().mockRejectedValue(new Error('Export failed'));
+        toastErrorMock.mockClear();
+
+        renderItem({});
+
+        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+
+        await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith('Export failed'));
+    });
+
+    it('reports a failed export that carries no error message', async () => {
+        exportAgentMock.mockReset().mockRejectedValue('boom');
+        toastErrorMock.mockClear();
+
+        renderItem({});
+
+        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+
+        await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith('Failed to export the agent.'));
+    });
+
+    it('reports a failed deletion', () => {
+        toastErrorMock.mockClear();
+
+        renderItem({});
+
+        const [options] = vi.mocked(useDeleteAiAgentMutation).mock.calls.at(-1)!;
+
+        act(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (options?.onError as any)?.(new Error('Agent is in use'));
+        });
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Agent is in use');
+
+        act(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (options?.onError as any)?.('boom');
+        });
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Failed to delete the agent.');
+    });
+
+    it('refreshes the project and its versions and confirms once the project is published', () => {
+        const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+        toastSuccessMock.mockClear();
+
+        renderItem({projectId: '7'});
+
+        act(() => {
+            publishProjectMutationOptions.current?.onSuccess?.();
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projects']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: expect.arrayContaining([7])});
+        expect(toastSuccessMock).toHaveBeenCalledWith('The project has been published.');
 
         invalidateQueriesSpy.mockRestore();
     });

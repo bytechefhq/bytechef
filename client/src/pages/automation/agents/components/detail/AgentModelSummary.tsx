@@ -1,3 +1,4 @@
+import stripModelSuffix from '@/pages/automation/agents/utils/stripModelSuffix';
 import {useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {useGetRootComponentClusterElementDefinitions} from '@/shared/queries/platform/clusterElementDefinitions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -12,8 +13,6 @@ interface AgentModelSummaryProps {
 }
 
 const MODEL_PROPERTY_NAME = 'model';
-
-const stripModelSuffix = (title: string) => title.replace(/\s+Model$/, '');
 
 const AgentModelSummary = ({disabled, model, onClick, provider}: AgentModelSummaryProps) => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
