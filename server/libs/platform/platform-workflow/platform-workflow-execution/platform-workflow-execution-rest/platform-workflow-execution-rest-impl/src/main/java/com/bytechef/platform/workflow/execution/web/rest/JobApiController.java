@@ -22,11 +22,13 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.OptionalUtils;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobBasicModel;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobModel;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Optional;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -88,7 +90,9 @@ public class JobApiController implements JobApi {
                     .formatted(id));
         }
 
-        jobFacade.resumeJob(id);
+        Optional<String> currentUserLoginOptional = SecurityUtils.fetchCurrentUserLogin();
+
+        jobResumeFacade.restartJob(id, currentUserLoginOptional.orElse(null));
 
         return ResponseEntity.noContent()
             .build();

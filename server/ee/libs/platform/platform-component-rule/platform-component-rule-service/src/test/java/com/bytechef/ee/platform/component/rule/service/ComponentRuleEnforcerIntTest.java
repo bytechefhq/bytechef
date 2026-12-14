@@ -47,6 +47,7 @@ import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepositor
 import com.bytechef.ee.platform.component.rule.workspace.JobPrincipalWorkspaceResolver;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.RuleMatch;
@@ -59,12 +60,14 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -779,6 +782,36 @@ public class ComponentRuleEnforcerIntTest {
     }
 
     @Test
+    public void testAnApprovalInAWorkflowAnAgentCallsNamesTheUserWhoStartedTheAgentRun() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long agentJobId = saveJob("jane@example.com", null);
+        long toolJobId = saveJob("system", null);
+
+        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(agentJobId, "resume-id", null);
+
+        saveJobMetadata(toolJobId, agentSubflowLink.toMetadata());
+
+        long toolChildJobId = saveJob("system", saveTaskExecution(toolJobId));
+
+        assertThat(enforceApproval(createRunToolCall(toolJobId)).triggeredBy()).isEqualTo("jane@example.com");
+        assertThat(enforceApproval(createRunToolCall(toolChildJobId)).triggeredBy()).isEqualTo("jane@example.com");
+    }
+
+    @Test
+    public void testAnApprovalOfARestartedRunNamesTheUserWhoRestartedIt() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long rootJobId = saveJob("system", null);
+        long childJobId = saveJob("system", saveTaskExecution(rootJobId));
+
+        saveJobMetadata(rootJobId, Map.of(MetadataConstants.RESTARTED_BY, "bob@example.com"));
+
+        assertThat(enforceApproval(createRunToolCall(rootJobId)).triggeredBy()).isEqualTo("bob@example.com");
+        assertThat(enforceApproval(createRunToolCall(childJobId)).triggeredBy()).isEqualTo("bob@example.com");
+    }
+
+    @Test
     public void testAnApprovalOfARunNoUserStartedNamesNobody() {
         saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
 
@@ -888,6 +921,16 @@ public class ComponentRuleEnforcerIntTest {
         jdbcTemplate.update("UPDATE job SET created_by = ? WHERE id = ?", createdBy, jobId);
 
         return jobId;
+    }
+
+    private void saveJobMetadata(long jobId, Map<String, ?> metadata) {
+        Optional<Job> jobOptional = jobRepository.findById(jobId);
+
+        Job job = jobOptional.orElseThrow();
+
+        job.setMetadata(metadata);
+
+        jobRepository.save(job);
     }
 
     private long saveTaskExecution(long jobId) {

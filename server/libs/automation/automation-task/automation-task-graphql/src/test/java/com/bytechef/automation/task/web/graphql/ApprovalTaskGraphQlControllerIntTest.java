@@ -25,14 +25,13 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTask.Priority;
 import com.bytechef.automation.task.domain.ApprovalTask.Status;
-import com.bytechef.automation.task.domain.ApprovalTaskRuleApproval;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -130,27 +129,23 @@ class ApprovalTaskGraphQlControllerIntTest {
     }
 
     @Test
-    void testApprovalTaskTellsWhetherAComponentRuleRaisedIt() {
+    void testApprovalTaskTellsHowItIsDecided() {
         ApprovalTask approvalTask = ApprovalTask.builder()
             .id(1L)
             .name("Approve tool call")
             .build();
 
         when(approvalTaskFacade.getApprovalTask(1L)).thenReturn(approvalTask);
-        when(approvalTaskFacade.fetchApprovalTaskRuleApproval(1L))
-            .thenReturn(Optional.of(new ApprovalTaskRuleApproval(true)), Optional.empty());
 
-        String document = "{ approvalTask(id: \"1\") { ruleApproval { triggeredByCurrentUser } } }";
+        for (ApprovalTaskDecisionRoute approvalTaskDecisionRoute : ApprovalTaskDecisionRoute.values()) {
+            when(approvalTaskFacade.getApprovalTaskDecisionRoute(1L)).thenReturn(approvalTaskDecisionRoute);
 
-        graphQlTester.document(document)
-            .execute()
-            .path("approvalTask.ruleApproval.triggeredByCurrentUser")
-            .entity(Boolean.class)
-            .isEqualTo(true);
-        graphQlTester.document(document)
-            .execute()
-            .path("approvalTask.ruleApproval")
-            .valueIsNull();
+            graphQlTester.document("{ approvalTask(id: \"1\") { decisionRoute } }")
+                .execute()
+                .path("approvalTask.decisionRoute")
+                .entity(ApprovalTaskDecisionRoute.class)
+                .isEqualTo(approvalTaskDecisionRoute);
+        }
     }
 
     @Test

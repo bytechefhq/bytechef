@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.execution.facade;
 
 import java.util.Map;
 import java.util.function.LongConsumer;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -63,6 +64,8 @@ public interface JobResumeFacade {
      * @return {@code true} when the run waits, or waited, on an approval
      */
     boolean isApprovalResumeId(String id);
+
+    void restartJob(long jobId, @Nullable String restartedBy);
 
     /**
      * Resumes a job whose suspend deadline passed, without resume data. Does nothing unless the job is still stopped on

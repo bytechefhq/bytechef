@@ -251,6 +251,27 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     @Override
+    public void restartJob(long jobId, @Nullable String restartedBy) {
+        transactionOperations.executeWithoutResult(transactionStatus -> {
+            Job job = jobService.getJob(jobId);
+
+            Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+            if (restartedBy == null) {
+                jobMetadata.remove(MetadataConstants.RESTARTED_BY);
+            } else {
+                jobMetadata.put(MetadataConstants.RESTARTED_BY, restartedBy);
+            }
+
+            job.setMetadata(jobMetadata);
+
+            jobService.update(job);
+
+            jobFacade.resumeJob(jobId);
+        });
+    }
+
+    @Override
     public JobResumeOutcome resumeExpiredJob(String id) {
         JobResumeId jobResumeId = parseJobResumeId(id);
 

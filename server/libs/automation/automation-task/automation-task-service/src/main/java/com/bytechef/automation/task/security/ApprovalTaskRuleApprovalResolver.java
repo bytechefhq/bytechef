@@ -22,12 +22,14 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.task.domain.ApprovalTask;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
@@ -61,7 +63,52 @@ public class ApprovalTaskRuleApprovalResolver {
         this.taskExecutionService = taskExecutionService;
     }
 
-    public Optional<RuleApproval> fetchRuleApproval(long approvalTaskId) {
+    public ApprovalTaskDecisionRoute resolveDecisionRoute(long approvalTaskId, String login) {
+        Optional<ApprovalSuspend> approvalSuspendOptional = fetchApprovalSuspend(approvalTaskId);
+
+        if (approvalSuspendOptional.isEmpty()) {
+            return ApprovalTaskDecisionRoute.FORM;
+        }
+
+        ApprovalSuspend approvalSuspend = approvalSuspendOptional.get();
+
+        if (!approvalSuspend.paused()) {
+            return ApprovalTaskDecisionRoute.NOT_PAUSED;
+        }
+
+        Optional<RuleApproval> ruleApprovalOptional = fetchRuleApproval(approvalSuspend);
+
+        if (ruleApprovalOptional.isEmpty()) {
+            return ApprovalTaskDecisionRoute.FORM;
+        }
+
+        RuleApproval ruleApproval = ruleApprovalOptional.get();
+
+        return login.equalsIgnoreCase(ruleApproval.triggeredBy())
+            ? ApprovalTaskDecisionRoute.RULE_SELF_STARTED : ApprovalTaskDecisionRoute.RULE;
+    }
+
+    public boolean isRuleWorkspaceAdmin(long approvalTaskId) {
+        Optional<ApprovalSuspend> approvalSuspendOptional = fetchApprovalSuspend(approvalTaskId);
+
+        if (approvalSuspendOptional.isEmpty()) {
+            return false;
+        }
+
+        Optional<RuleApproval> ruleApprovalOptional = fetchRuleApproval(approvalSuspendOptional.get());
+
+        if (ruleApprovalOptional.isEmpty()) {
+            return false;
+        }
+
+        RuleApproval ruleApproval = ruleApprovalOptional.get();
+
+        Long workspaceId = ruleApproval.workspaceId();
+
+        return workspaceId != null && permissionService.hasWorkspaceRole(workspaceId, ADMIN_ROLE);
+    }
+
+    private Optional<ApprovalSuspend> fetchApprovalSuspend(long approvalTaskId) {
         ApprovalTask approvalTask = approvalTaskService.getApprovalTask(approvalTaskId);
 
         String jobResumeIdString = approvalTask.getJobResumeId();
@@ -80,13 +127,30 @@ public class ApprovalTaskRuleApprovalResolver {
 
         Job job = jobService.getJob(jobResumeId.getJobId());
 
-        String currentJobResumeId = (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID);
-
-        if (!jobResumeId.matches(currentJobResumeId)) {
-            return Optional.empty();
+        if (jobResumeId.matches((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID))) {
+            return Optional.of(
+                new ApprovalSuspend(
+                    true, MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID)));
         }
 
-        Long taskExecutionId = MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
+        Optional<Map<?, ?>> queuedSuspendOptional = JobSuspends.fetchQueuedSuspend(job, jobResumeId);
+
+        if (queuedSuspendOptional.isPresent()) {
+            Map<?, ?> queuedSuspend = queuedSuspendOptional.get();
+
+            Number taskExecutionId = (Number) queuedSuspend.get(MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+            return Optional.of(new ApprovalSuspend(false, taskExecutionId.longValue()));
+        }
+
+        Job.Status status = job.getStatus();
+
+        return status == Job.Status.CREATED || status == Job.Status.STARTED
+            ? Optional.of(new ApprovalSuspend(false, null)) : Optional.empty();
+    }
+
+    private Optional<RuleApproval> fetchRuleApproval(ApprovalSuspend approvalSuspend) {
+        Long taskExecutionId = approvalSuspend.taskExecutionId();
 
         if (taskExecutionId == null) {
             return Optional.empty();
@@ -109,20 +173,9 @@ public class ApprovalTaskRuleApprovalResolver {
                 workspaceId == null ? null : Long.valueOf(workspaceId.toString())));
     }
 
-    public boolean isRuleWorkspaceAdmin(long approvalTaskId) {
-        Optional<RuleApproval> ruleApprovalOptional = fetchRuleApproval(approvalTaskId);
-
-        if (ruleApprovalOptional.isEmpty()) {
-            return false;
-        }
-
-        RuleApproval ruleApproval = ruleApprovalOptional.get();
-
-        Long workspaceId = ruleApproval.workspaceId();
-
-        return workspaceId != null && permissionService.hasWorkspaceRole(workspaceId, ADMIN_ROLE);
+    private record ApprovalSuspend(boolean paused, @Nullable Long taskExecutionId) {
     }
 
-    public record RuleApproval(@Nullable String triggeredBy, @Nullable Long workspaceId) {
+    private record RuleApproval(@Nullable String triggeredBy, @Nullable Long workspaceId) {
     }
 }

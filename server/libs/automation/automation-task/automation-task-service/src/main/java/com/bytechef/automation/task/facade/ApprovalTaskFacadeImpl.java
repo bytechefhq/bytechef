@@ -26,7 +26,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.task.audit.ApprovalTaskAuditEvents;
 import com.bytechef.automation.task.domain.ApprovalTask;
-import com.bytechef.automation.task.domain.ApprovalTaskRuleApproval;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.security.ApprovalTaskRuleApprovalResolver;
@@ -41,6 +41,8 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -74,12 +76,15 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
 
     private static final String APPROVED = "approved";
     private static final String COMMENT = "comment";
+    private static final String NOT_PAUSED_MESSAGE =
+        "The run has not paused for this approval yet. Try again shortly.";
 
     private static final Logger log = LoggerFactory.getLogger(ApprovalTaskFacadeImpl.class);
 
     private final ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver;
     private final ApprovalTaskService approvalTaskService;
     private final ApprovalTokens approvalTokens;
+    private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final JobResumeFacade jobResumeFacade;
     private final JobService jobService;
     private final PrincipalJobService principalJobService;
@@ -91,14 +96,16 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     @SuppressFBWarnings("EI")
     public ApprovalTaskFacadeImpl(
         ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver, ApprovalTaskService approvalTaskService,
-        ApprovalTokens approvalTokens, JobResumeFacade jobResumeFacade, JobService jobService,
-        PrincipalJobService principalJobService, ProjectDeploymentService projectDeploymentService,
+        ApprovalTokens approvalTokens, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
+        JobResumeFacade jobResumeFacade, JobService jobService, PrincipalJobService principalJobService,
+        ProjectDeploymentService projectDeploymentService,
         @Value("${bytechef.public-url:#{null}}") @Nullable String publicUrl,
         TaskExecutionService taskExecutionService, WorkflowService workflowService) {
 
         this.approvalTaskRuleApprovalResolver = approvalTaskRuleApprovalResolver;
         this.approvalTaskService = approvalTaskService;
         this.approvalTokens = approvalTokens;
+        this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
         this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
         this.principalJobService = principalJobService;
@@ -154,6 +161,20 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
             throw new ApprovalTaskStatusException("No run waits on this task, so there is nothing to decide.");
         }
 
+        String currentUserLogin = SecurityUtils.getCurrentUserLogin();
+
+        ApprovalTaskDecisionRoute approvalTaskDecisionRoute = approvalTaskRuleApprovalResolver.resolveDecisionRoute(
+            id, currentUserLogin);
+
+        if (approvalTaskDecisionRoute == ApprovalTaskDecisionRoute.NOT_PAUSED) {
+            throw new ApprovalTaskStatusException(NOT_PAUSED_MESSAGE);
+        }
+
+        if (approved && approvalTaskDecisionRoute == ApprovalTaskDecisionRoute.RULE_SELF_STARTED) {
+            throw new ApprovalTaskStatusException(
+                "You started this run, so someone else has to approve this request. You can still discard it.");
+        }
+
         Map<String, Object> data = new HashMap<>();
 
         data.put(APPROVED, approved);
@@ -165,18 +186,21 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         JobResumeOutcome jobResumeOutcome;
 
         try {
-            jobResumeOutcome = jobResumeFacade.resumeJob(jobResumeId, data, SecurityUtils.getCurrentUserLogin());
+            jobResumeOutcome = jobResumeFacade.resumeJob(jobResumeId, data, currentUserLogin);
         } catch (ApprovalInputException approvalInputException) {
             throw new ApprovalTaskStatusException(approvalInputException.getMessage());
         }
 
-        if (jobResumeOutcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
-            throw new ApprovalTaskStatusException("The run has not paused for this approval yet. Try again shortly.");
-        }
-
         if (jobResumeOutcome != JobResumeOutcome.OK) {
+            log.warn("Approval task {} could not be decided: {}", id, jobResumeOutcome);
+
             throw new ApprovalTaskStatusException(
-                "This approval can no longer be decided: it was already decided, expired or cancelled.");
+                switch (jobResumeOutcome) {
+                    case NOT_YET_SUSPENDED -> NOT_PAUSED_MESSAGE;
+                    case JOB_FAILED -> "The run failed, so this approval can no longer be decided.";
+                    case INVALID_ID -> "The run no longer waits on this approval.";
+                    default -> "This approval can no longer be decided: it was already decided, expired or cancelled.";
+                });
         }
 
         return approvalTaskService.getApprovalTask(id);
@@ -194,19 +218,15 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     @Override
     @PreAuthorize("isTenantAdmin()")
     @Transactional(readOnly = true)
-    public Optional<ApprovalTaskRuleApproval> fetchApprovalTaskRuleApproval(long id) {
-        String currentUserLogin = SecurityUtils.getCurrentUserLogin();
-
-        return approvalTaskRuleApprovalResolver.fetchRuleApproval(id)
-            .map(ruleApproval -> new ApprovalTaskRuleApproval(
-                currentUserLogin.equalsIgnoreCase(ruleApproval.triggeredBy())));
+    public ApprovalTask getApprovalTask(long id) {
+        return approvalTaskService.getApprovalTask(id);
     }
 
     @Override
     @PreAuthorize("isTenantAdmin()")
     @Transactional(readOnly = true)
-    public ApprovalTask getApprovalTask(long id) {
-        return approvalTaskService.getApprovalTask(id);
+    public ApprovalTaskDecisionRoute getApprovalTaskDecisionRoute(long id) {
+        return approvalTaskRuleApprovalResolver.resolveDecisionRoute(id, SecurityUtils.getCurrentUserLogin());
     }
 
     @Override
@@ -312,13 +332,25 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         Optional<Long> projectDeploymentIdOptional = principalJobService.fetchJobPrincipalId(
             jobId, PlatformType.AUTOMATION);
 
-        if (projectDeploymentIdOptional.isEmpty()) {
+        if (projectDeploymentIdOptional.isPresent()) {
+            ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(
+                projectDeploymentIdOptional.get());
+
+            return projectDeployment.getEnvironment();
+        }
+
+        Optional<Long> integrationInstanceIdOptional = principalJobService.fetchJobPrincipalId(
+            jobId, PlatformType.EMBEDDED);
+
+        if (integrationInstanceIdOptional.isEmpty()) {
             return Environment.DEVELOPMENT;
         }
 
-        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(
-            projectDeploymentIdOptional.get());
+        JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(
+            PlatformType.EMBEDDED);
 
-        return projectDeployment.getEnvironment();
+        Environment[] environments = Environment.values();
+
+        return environments[(int) jobPrincipalAccessor.getEnvironmentId(integrationInstanceIdOptional.get())];
     }
 }

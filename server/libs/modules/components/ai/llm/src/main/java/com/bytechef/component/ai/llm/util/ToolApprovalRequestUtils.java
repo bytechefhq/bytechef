@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,7 +63,8 @@ public final class ToolApprovalRequestUtils {
     @SuppressFBWarnings("EI")
     public record Request(
         String toolName, String toolInput, String formTitle, String formDescription, Instant expiresAt,
-        List<ApprovalChannel> approvalChannels, Map<String, Object> additionalContinueParameters,
+        @Nullable ApprovalChannel requiredApprovalChannel, List<ApprovalChannel> approvalChannels,
+        Map<String, Object> additionalContinueParameters,
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext) {
     }
 
@@ -112,6 +114,7 @@ public final class ToolApprovalRequestUtils {
 
     private static void deliverApprovalRequest(Request request, ApprovalLinks approvalLinks) {
         ActionContextAware actionContext = request.actionContext();
+        ApprovalChannel requiredApprovalChannel = request.requiredApprovalChannel();
         List<ApprovalChannel> approvalChannels = request.approvalChannels();
         ClusterElementDefinitionService clusterElementDefinitionService = request.clusterElementDefinitionService();
         String formUrl = approvalLinks.formUrl();
@@ -130,7 +133,9 @@ public final class ToolApprovalRequestUtils {
             serverOwnedParameters.put(SHORT_RESUME_ID, approvalLinks.shortResumeId());
         }
 
-        if (approvalChannels.isEmpty()) {
+        if (requiredApprovalChannel != null) {
+            executeApprovalChannel(request, requiredApprovalChannel, serverOwnedParameters, formUrl);
+        } else if (approvalChannels.isEmpty()) {
             clusterElementDefinitionService.executeApprovalChannel(
                 CHAT_APPROVAL_CHANNEL_COMPONENT, 1, CHAT_APPROVAL_CHANNEL_NAME, serverOwnedParameters, formUrl,
                 null, actionContext);
@@ -142,20 +147,8 @@ public final class ToolApprovalRequestUtils {
         Exception lastException = null;
 
         for (ApprovalChannel approvalChannel : approvalChannels) {
-            Map<String, Object> mergedInputParameters = new HashMap<>(approvalChannel.parameters());
-
-            mergedInputParameters.putAll(serverOwnedParameters);
-
-            if (approvalLinks.shortResumeId() == null) {
-                mergedInputParameters.remove(SHORT_RESUME_ID);
-            }
-
             try {
-                clusterElementDefinitionService.executeApprovalChannel(
-                    approvalChannel.componentName(), approvalChannel.componentVersion(),
-                    approvalChannel.clusterElementName(), mergedInputParameters, formUrl,
-                    approvalChannel.componentConnection(),
-                    actionContext);
+                executeApprovalChannel(request, approvalChannel, serverOwnedParameters, formUrl);
 
                 deliveredCount++;
             } catch (Exception exception) {
@@ -167,11 +160,26 @@ public final class ToolApprovalRequestUtils {
             }
         }
 
-        if (deliveredCount == 0) {
+        if (requiredApprovalChannel == null && deliveredCount == 0) {
             throw new IllegalStateException(
                 "None of the " + approvalChannels.size() + " configured approval channels could " +
                     "deliver the approval request for tool '" + request.toolName() + "'.",
                 lastException);
         }
+    }
+
+    private static void executeApprovalChannel(
+        Request request, ApprovalChannel approvalChannel, Map<String, Object> serverOwnedParameters, String formUrl) {
+
+        Map<String, Object> inputParameters = new HashMap<>(approvalChannel.parameters());
+
+        inputParameters.remove(SHORT_RESUME_ID);
+        inputParameters.putAll(serverOwnedParameters);
+
+        ClusterElementDefinitionService clusterElementDefinitionService = request.clusterElementDefinitionService();
+
+        clusterElementDefinitionService.executeApprovalChannel(
+            approvalChannel.componentName(), approvalChannel.componentVersion(), approvalChannel.clusterElementName(),
+            inputParameters, formUrl, approvalChannel.componentConnection(), request.actionContext());
     }
 }

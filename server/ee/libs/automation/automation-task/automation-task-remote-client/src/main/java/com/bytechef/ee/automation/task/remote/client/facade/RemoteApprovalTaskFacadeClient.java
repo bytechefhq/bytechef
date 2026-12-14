@@ -8,14 +8,13 @@
 package com.bytechef.ee.automation.task.remote.client.facade;
 
 import com.bytechef.automation.task.domain.ApprovalTask;
-import com.bytechef.automation.task.domain.ApprovalTaskRuleApproval;
+import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.ee.remote.client.LoadBalancedRestClient;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -65,12 +64,12 @@ public class RemoteApprovalTaskFacadeClient implements ApprovalTaskFacade {
     }
 
     @Override
-    public Optional<ApprovalTaskRuleApproval> fetchApprovalTaskRuleApproval(long id) {
+    public ApprovalTask getApprovalTask(long id) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public ApprovalTask getApprovalTask(long id) {
+    public ApprovalTaskDecisionRoute getApprovalTaskDecisionRoute(long id) {
         throw new UnsupportedOperationException();
     }
 

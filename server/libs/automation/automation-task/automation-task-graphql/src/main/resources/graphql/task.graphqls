@@ -11,6 +11,20 @@ enum ApprovalTaskPriority {
     LOW
 }
 
+enum ApprovalTaskDecisionRoute {
+    "Through the hosted form. Also the answer for a task whose run no longer waits on it; the form says so."
+    FORM
+    "Not yet: the run has not paused for this approval, or waits on another one first."
+    NOT_PAUSED
+    """
+    With decideApprovalTask. A component rule raised the approval, so it needs an identified reviewer, and an approval
+    through the hosted form would be rejected and close the request.
+    """
+    RULE
+    "Like RULE, but the current user started the run, so they can only reject it."
+    RULE_SELF_STARTED
+}
+
 type ApprovalTask {
     id: ID!
     name: String!
@@ -24,17 +38,9 @@ type ApprovalTask {
     createdDate: String
     lastModifiedBy: String
     lastModifiedDate: String
-    """
-    Set when a component rule raised the pending approval. Such an approval needs an identified reviewer, so it is
-    decided with decideApprovalTask, never through the hosted form. Resolved per task: do not request it in a list.
-    """
-    ruleApproval: ApprovalTaskRuleApproval
+    "How the current user decides the pending approval. Resolved per task: do not request it in a list."
+    decisionRoute: ApprovalTaskDecisionRoute!
     version: Int!
-}
-
-type ApprovalTaskRuleApproval {
-    "True when the current user started the run, so their approval would be rejected."
-    triggeredByCurrentUser: Boolean!
 }
 
 input ApprovalTaskInput {
@@ -69,7 +75,8 @@ extend type Mutation {
     updateApprovalTask(approvalTask: ApprovalTaskInput!): ApprovalTask
     """
     Approves or rejects the pending approval a task tracks, with the current user as the reviewer. Allowed to tenant
-    admins and, for a component rule approval scoped to a workspace, to that workspace's admins.
+    admins and, for a component rule approval scoped to a workspace, to that workspace's admins. Approving a component
+    rule approval of a run the current user started fails and leaves the approval pending.
     """
     decideApprovalTask(id: ID!, approved: Boolean!, comment: String): ApprovalTask
     deleteApprovalTask(id: ID!): Boolean

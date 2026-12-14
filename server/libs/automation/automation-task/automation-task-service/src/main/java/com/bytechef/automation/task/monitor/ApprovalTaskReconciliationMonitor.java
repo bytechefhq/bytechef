@@ -23,11 +23,13 @@ import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
@@ -165,6 +167,12 @@ public class ApprovalTaskReconciliationMonitor {
         }
 
         if (jobResumeId.matches(currentJobResumeId.toString())) {
+            return null;
+        }
+
+        Optional<Map<?, ?>> queuedSuspendOptional = JobSuspends.fetchQueuedSuspend(job, jobResumeId);
+
+        if (queuedSuspendOptional.isPresent()) {
             return null;
         }
 
