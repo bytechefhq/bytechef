@@ -21,7 +21,7 @@ import {Link2Icon} from 'lucide-react';
 import {UseFormReturn} from 'react-hook-form';
 
 import NotificationListColumnHeader, {NotificationSkeletonRow} from './components/NotificationListColumnHeader';
-import NotificationRow2 from './components/NotificationRow2';
+import NotificationListRows from './components/NotificationListRows';
 import {
     DEFAULT_NOTIFICATION_SORT,
     DEFAULT_NOTIFICATION_SORT_DIRECTIONS,
@@ -32,6 +32,7 @@ import {
     getNotificationSortDirectionLabel,
     matchesNotificationSearch,
 } from './components/notificationRowGrid';
+import useNotificationListTable from './components/useNotificationListTable';
 
 const EMPTY_NOTIFICATIONS: Notification[] = [];
 
@@ -82,6 +83,14 @@ const Notifications2 = () => {
 
     const showList = !isNotificationsLoading && !notificationsError && notifications.length > 0;
     const isFirstRun = !isNotificationsLoading && !notificationsError && notifications.length === 0;
+
+    const {handleEditClick, table} = useNotificationListTable({
+        notifications: visibleItems,
+        onColumnSortClick: showList ? handleColumnSortClick : undefined,
+        onDeleteClick: openDeleteDialog,
+        onEditClick: openEditDialog,
+        sort: showList ? sort : undefined,
+    });
 
     const notificationToDeleteId = selectedNotification?.id;
 
@@ -142,7 +151,7 @@ const Notifications2 = () => {
     if (isNotificationsLoading) {
         content = (
             <ListTableSkeleton
-                columnHeader={<NotificationListColumnHeader />}
+                columnHeader={<NotificationListColumnHeader table={table} />}
                 label="Loading notifications"
                 renderSkeletonRow={() => <NotificationSkeletonRow />}
                 rowGridClassName={NOTIFICATION_ROW_GRID_CLASS_NAME}
@@ -161,21 +170,14 @@ const Notifications2 = () => {
     } else if (showList) {
         content = (
             <ListTable
-                columnHeader={<NotificationListColumnHeader onColumnSortClick={handleColumnSortClick} sort={sort} />}
+                columnHeader={<NotificationListColumnHeader table={table} />}
                 itemCount={visibleItems.length}
                 label="Notifications"
                 listSearchText={listSearchText}
                 onClearSearch={() => handleSearchTextChange('')}
                 pluralLabel="notifications"
             >
-                {visibleItems.map((notification) => (
-                    <NotificationRow2
-                        key={notification.id}
-                        notification={notification}
-                        onDeleteClick={openDeleteDialog}
-                        onEditClick={openEditDialog}
-                    />
-                ))}
+                <NotificationListRows onRowSelect={handleEditClick} table={table} />
             </ListTable>
         );
     }

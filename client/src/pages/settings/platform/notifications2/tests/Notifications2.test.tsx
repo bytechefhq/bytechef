@@ -151,4 +151,60 @@ describe('Notifications2', () => {
 
         expect(getRowNames()).toEqual(['Datadog']);
     });
+
+    it('renders the TanStack column header with sort buttons and plain labels in their grid areas', () => {
+        hoisted.notificationsData = [createNotification(1, 'Datadog', '2026-02-01T10:00:00Z', ['JOB_FAILED'])];
+
+        renderNotifications();
+
+        const nameSortButton = screen.getByRole('button', {name: /^name: sort/i});
+        const modifiedSortButton = screen.getByRole('button', {name: /^modified: sort/i});
+
+        expect(nameSortButton).toHaveAttribute('aria-pressed', 'true');
+        expect(nameSortButton.parentElement).toHaveClass('[grid-area:name]', 'flex', 'items-center');
+        expect(modifiedSortButton).toHaveAttribute('aria-pressed', 'false');
+        expect(modifiedSortButton.parentElement).toHaveClass('[grid-area:date]');
+        expect(screen.getByText('Events')).toHaveClass('[grid-area:events]', 'uppercase');
+        expect(screen.getByText('Modified by')).toHaveClass('[grid-area:author]', 'uppercase');
+    });
+
+    it('renders TanStack row cells in their grid areas with fallbacks for missing values', async () => {
+        const notification: Notification = {
+            ...createNotification(1, 'Datadog', '2026-02-01T10:00:00Z', []),
+            lastModifiedBy: undefined,
+            lastModifiedDate: undefined,
+            type: 'WEBHOOK',
+        };
+
+        hoisted.notificationsData = [notification];
+
+        renderNotifications();
+
+        const row = within(screen.getByRole('list', {name: 'Notifications'})).getByRole('listitem');
+        const nameButton = within(row).getByRole('button', {name: 'Datadog'});
+
+        expect(nameButton.parentElement).toHaveClass('[grid-area:name]', 'flex-col');
+        expect(within(row).getByText('Webhook')).toBeInTheDocument();
+        expect(within(row).getAllByText('-')).toHaveLength(2);
+        expect(row.querySelector('.\\[grid-area\\:menu\\]')).toHaveAttribute('data-interactive', '');
+
+        await userEvent.click(nameButton);
+
+        expect(hoisted.openEditDialog).toHaveBeenCalledTimes(1);
+        expect(hoisted.openEditDialog).toHaveBeenCalledWith(notification);
+    });
+
+    it('opens the edit dialog from the row menu', async () => {
+        const notification = createNotification(1, 'Datadog', '2026-02-01T10:00:00Z', ['JOB_FAILED']);
+
+        hoisted.notificationsData = [notification];
+
+        renderNotifications();
+
+        await userEvent.click(screen.getByRole('button', {name: 'More actions for Datadog'}));
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
+
+        expect(hoisted.openEditDialog).toHaveBeenCalledTimes(1);
+        expect(hoisted.openEditDialog).toHaveBeenCalledWith(notification);
+    });
 });
