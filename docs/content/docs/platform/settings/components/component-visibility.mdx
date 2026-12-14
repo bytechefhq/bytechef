@@ -15,7 +15,7 @@ comingSoon: true
 
 ## The page
 
-The tab shows the number of components, a **Search components** field behind the magnifier icon that filters by title or name, and a list of every registered component. Each row carries the component's icon, title, description, and an on/off switch.
+The tab shows the number of components, a **Search components** field behind the magnifier icon that filters by title or name, and a list of every registered component, which loads more components as you scroll. Each row carries the component's icon, title, description, and an on/off switch.
 
 Expand a row with its chevron to reveal that component's individual **actions and triggers**, each with its own switch. Disabling one operation leaves the rest of the component usable.
 
@@ -55,7 +55,7 @@ The tab is backed by four admin-only GraphQL operations:
 
 | Operation | Effect |
 |---|---|
-| `componentPolicies` (query) | Lists every registry component with its tenant-wide `enabled` flag. Components with no policy row report enabled. |
+| `componentPolicies(search, pageNumber, pageSize)` (query) | Lists a page of the registry components, sorted by title, with their tenant-wide `enabled` flag. `search` matches the title or the name, and a page holds 50 components by default and 100 at most. Components with no policy row report enabled. |
 | `componentOperationPolicies(componentName)` (query) | Lists the disabled operations of one component - deny-list rows only. |
 | `updateComponentPolicy(name, enabled)` (mutation) | Enables or disables one component tenant-wide. |
 | `updateComponentOperationPolicy(componentName, operationType, operationName, enabled)` (mutation) | Disables or re-enables a single action or trigger. `operationType` is `ACTION` or `TRIGGER`. |
