@@ -170,6 +170,12 @@ describe('toApprovalResumeError', () => {
         );
     });
 
+    it('explains that the request needs an identified approver', async () => {
+        expect((await toApprovalResumeError(new Response(null, {status: 403}))).userMessage).toContain(
+            'identified approver'
+        );
+    });
+
     it('has no user message for other statuses', async () => {
         expect((await toApprovalResumeError(new Response(null, {status: 500}))).userMessage).toBeNull();
     });

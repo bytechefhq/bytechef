@@ -37,6 +37,7 @@ const AI_HUB_CHAT_URL_PATTERN = /\/internal\/ai\/chat\/ai_hub(?:[?#]|$)/;
 function handlesErrorInline(url: string): boolean {
     return (
         url.includes('/approval-form/') ||
+        url.includes('/job/resume/') ||
         url.includes('/component-operations/') ||
         isInlineTestOutputUrl(url) ||
         AI_HUB_CHAT_URL_PATTERN.test(url) ||

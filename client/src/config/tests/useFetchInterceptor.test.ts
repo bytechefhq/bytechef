@@ -356,6 +356,25 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('skips toast for resume errors, which the approval surfaces show themselves', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'This request needs an identified approver.', title: 'Approver required'},
+                status: 403,
+                url: 'http://localhost/job/resume/abc123',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
         it('skips toast for AI Hub chat turn errors, which the hub surfaces itself', async () => {
             renderHook(() => useFetchInterceptor());
 

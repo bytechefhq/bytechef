@@ -115,6 +115,35 @@ describe('ApprovalRequestMessage', () => {
         expect(screen.getByRole('button', {name: 'Approve'})).toBeEnabled();
     });
 
+    it('keeps a request that needs an identified approver open and still lets the person discard it', async () => {
+        const resolveApproval = vi.fn().mockRejectedValueOnce(new ResumeError(403)).mockResolvedValueOnce(undefined);
+
+        render(
+            <ApprovalRequestMessage
+                {...({
+                    data: {
+                        formUrl: 'https://example.com/approvals/abc123',
+                        kind: 'approval-request',
+                        resumeId: 'abc123',
+                    },
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                } as any)}
+            />,
+            {wrapper: withResolution(resolveApproval)}
+        );
+
+        fireEvent.click(screen.getByRole('button', {name: 'Approve'}));
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('needs an identified approver'));
+
+        expect(screen.queryByRole('link', {name: 'Open the approval form'})).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Discard'}));
+
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Discarded.'));
+        expect(resolveApproval).toHaveBeenLastCalledWith('abc123', {approved: false});
+    });
+
     it('resumes the job directly with the trimmed comment when no resolution context is present', async () => {
         mutateAsyncMock.mockResolvedValue(undefined);
 

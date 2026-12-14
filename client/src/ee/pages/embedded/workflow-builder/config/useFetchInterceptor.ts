@@ -88,7 +88,7 @@ export default function useFetchInterceptor() {
                     return response;
                 }
 
-                if (response.status === 403) {
+                if (response.status === 403 && !String(response.url).includes('/job/resume/')) {
                     readProblemDetail(response)
                         .then((problemDetail) => {
                             if (isAccessDeniedProblemDetail(problemDetail)) {

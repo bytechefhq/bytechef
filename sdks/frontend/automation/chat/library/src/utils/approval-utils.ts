@@ -113,6 +113,13 @@ export async function toApprovalResumeError(response: Response): Promise<Approva
         );
     }
 
+    if (status === 403) {
+        return new ApprovalResumeError(
+            status,
+            'This request needs an identified approver. It is still open for an administrator to approve.'
+        );
+    }
+
     if (status === 409) {
         return new ApprovalResumeError(status, 'Still preparing — try again in a moment.');
     }

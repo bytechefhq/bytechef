@@ -45,6 +45,10 @@ describe('useResumeJobMutation', () => {
         await expect(submitDecision(409)).rejects.toThrow('Still preparing — try again in a moment.');
     });
 
+    it('tells the user the request stays open for an identified approver', async () => {
+        await expect(submitDecision(403)).rejects.toThrow('It is still open');
+    });
+
     it('tells the user the workflow failed', async () => {
         await expect(submitDecision(422)).rejects.toThrow(
             'The workflow failed, so this decision can no longer be applied.'

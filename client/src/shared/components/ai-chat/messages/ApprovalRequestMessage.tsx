@@ -1,7 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import {useApprovalResolution} from '@/shared/components/ai-chat/approvalResolutionContext';
+import {REVIEWER_REQUIRED_MESSAGE, useApprovalResolution} from '@/shared/components/ai-chat/approvalResolutionContext';
 import ApprovalForm from '@/shared/components/approval-form/ApprovalForm';
 import {useResumeJobMutation} from '@/shared/mutations/platform/resumeJobs.mutations';
 import {DataMessagePartProps} from '@assistant-ui/react';
@@ -137,7 +137,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                         <div className="text-sm text-destructive" role="alert">
                             {submitError}
 
-                            {data.formUrl && (
+                            {data.formUrl && submitError !== REVIEWER_REQUIRED_MESSAGE && (
                                 <>
                                     {' '}
                                     <a className="underline" href={data.formUrl} rel="noreferrer" target="_blank">
