@@ -20,6 +20,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTask.Priority;
 import com.bytechef.automation.task.domain.ApprovalTask.Status;
+import com.bytechef.automation.task.domain.ApprovalTaskRuleApproval;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
@@ -40,6 +41,7 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.stereotype.Controller;
 
@@ -65,6 +67,13 @@ public class ApprovalTaskGraphQlController {
     }
 
     @MutationMapping
+    public ApprovalTask decideApprovalTask(
+        @Argument long id, @Argument boolean approved, @Argument @Nullable String comment) {
+
+        return approvalTaskFacade.decideApprovalTask(id, approved, comment);
+    }
+
+    @MutationMapping
     public boolean deleteApprovalTask(@Argument long id) {
         approvalTaskFacade.deleteApprovalTask(id);
 
@@ -84,6 +93,14 @@ public class ApprovalTaskGraphQlController {
     @QueryMapping
     public List<ApprovalTask> approvalTasksByIds(@Argument List<Long> ids) {
         return approvalTaskFacade.getApprovalTasks(ids);
+    }
+
+    @SchemaMapping(typeName = "ApprovalTask", field = "ruleApproval")
+    public @Nullable ApprovalTaskRuleApproval ruleApproval(ApprovalTask approvalTask) {
+        long id = Objects.requireNonNull(approvalTask.getId(), "'id' must not be null");
+
+        return approvalTaskFacade.fetchApprovalTaskRuleApproval(id)
+            .orElse(null);
     }
 
     @QueryMapping

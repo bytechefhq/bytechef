@@ -50,7 +50,7 @@ public class SuspendUtils {
     }
 
     public static @Nullable Instant extractApprovalRaisedAt(Map<String, ?> taskExecutionMetadata) {
-        Map<?, ?> continueParameters = getContinueParameters(taskExecutionMetadata);
+        Map<?, ?> continueParameters = extractContinueParameters(taskExecutionMetadata);
 
         if (continueParameters == null) {
             return null;
@@ -60,7 +60,7 @@ public class SuspendUtils {
             continueParameters.get(MetadataConstants.APPROVAL_RAISED_AT), MetadataConstants.APPROVAL_RAISED_AT);
     }
 
-    private static @Nullable Map<?, ?> getContinueParameters(Map<String, ?> taskExecutionMetadata) {
+    public static @Nullable Map<?, ?> extractContinueParameters(Map<String, ?> taskExecutionMetadata) {
         if (taskExecutionMetadata.get(MetadataConstants.SUSPEND) instanceof Suspend suspend) {
             return suspend.continueParameters();
         }
