@@ -114,7 +114,7 @@ const WorkflowEditorToolbar = ({
 
     return (
         <>
-            <Panel className="m-2 mb-3" position="bottom-left">
+            <Panel className="m-3" position="bottom-left">
                 <div className="flex items-start gap-2" style={{minWidth: 'max-content', overflowX: 'auto'}}>
                     <div className="flex items-center gap-1 rounded-md bg-surface-neutral-secondary px-3 py-[10px]">
                         <span className="text-xs font-medium whitespace-nowrap text-content-neutral-primary">

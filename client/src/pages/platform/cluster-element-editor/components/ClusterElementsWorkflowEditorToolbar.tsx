@@ -39,7 +39,7 @@ const ClusterElementsWorkflowEditorToolbar = ({onResetLayout}: ClusterElementsWo
     }, [nodesLocked, setNodesLocked]);
 
     return (
-        <Panel className="m-2 mb-3" position="bottom-left">
+        <Panel className="m-3" position="bottom-left">
             <ButtonGroup>
                 <Tooltip>
                     <TooltipTrigger asChild>
