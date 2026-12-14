@@ -88,8 +88,11 @@ export interface CodeWorkflowCopilotParametersI {
     projectId?: string;
 }
 
+export type ComponentRuleLevelType = 'ORGANIZATION' | 'WORKSPACE';
+
 export interface ComponentRuleCopilotParametersI {
     componentName?: string;
+    ruleLevel?: ComponentRuleLevelType;
     toolName?: string;
 }
 

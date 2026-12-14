@@ -1,13 +1,14 @@
 import EmptyList from '@/components/EmptyList';
 import PageLoader from '@/components/PageLoader';
-import {Button} from '@/components/ui/button';
 import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
 import ComponentRuleList, {
     type ComponentRuleItemType,
 } from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import ComponentRuleSettingsForms from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleSettingsForms';
+import NewRuleMenu from '@/ee/pages/settings/automation/ai/rules/components/NewRuleMenu';
 import ObserveModeNotice from '@/ee/pages/settings/automation/ai/rules/components/ObserveModeNotice';
 import useScopedComponentRules from '@/ee/pages/settings/automation/ai/rules/hooks/useScopedComponentRules';
+import {getAgentRulesLevel} from '@/ee/pages/settings/automation/ai/rules/utils/agentRulesLevel';
 import {useComponentRuleSettingsQuery} from '@/shared/middleware/graphql';
 import {ShieldCheckIcon} from 'lucide-react';
 import {useState} from 'react';
@@ -24,6 +25,8 @@ const ComponentRulesTab = ({workspaceId}: ComponentRulesTabProps) => {
     const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery({workspaceId});
 
     const componentRuleSettings = componentRuleSettingsData?.componentRuleSettings;
+
+    const level = getAgentRulesLevel(workspaceId);
 
     const handleEdit = (componentRule: ComponentRuleItemType) => {
         setEditedComponentRule(componentRule);
@@ -45,7 +48,7 @@ const ComponentRulesTab = ({workspaceId}: ComponentRulesTabProps) => {
                 {componentRules.length > 0 ? (
                     <>
                         <div className="flex justify-end">
-                            <Button onClick={handleAdd}>Add Rule</Button>
+                            <NewRuleMenu level={level} onWriteRuleClick={handleAdd} />
                         </div>
 
                         <ComponentRuleList
@@ -57,7 +60,7 @@ const ComponentRulesTab = ({workspaceId}: ComponentRulesTabProps) => {
                 ) : (
                     <div className="flex flex-1 items-center justify-center py-12">
                         <EmptyList
-                            button={<Button onClick={handleAdd}>Add Rule</Button>}
+                            button={<NewRuleMenu level={level} onWriteRuleClick={handleAdd} />}
                             icon={<ShieldCheckIcon className="size-12 text-content-neutral-tertiary" />}
                             message="Rules conditionally block or tag individual tool calls based on their input."
                             title="No Component Rules"

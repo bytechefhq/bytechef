@@ -1,5 +1,6 @@
 import PageLoader from '@/components/PageLoader';
 import ComponentRulesTab from '@/ee/pages/settings/automation/ai/rules/ComponentRulesTab';
+import {type AgentRulesLevelType} from '@/ee/pages/settings/automation/ai/rules/utils/agentRulesLevel';
 import ComponentRules2 from '@/ee/pages/settings/automation/ai/rules2/ComponentRules2';
 import {
     ComponentsTabCountSlot,
@@ -15,8 +16,6 @@ const DESCRIPTIONS: Record<AgentRulesLevelType, string> = {
     organization: 'Choose which tool calls AI agents may make in every workspace.',
     workspace: "Choose which tool calls AI agents in this workspace may make. The organization's rules apply here too.",
 };
-
-type AgentRulesLevelType = 'organization' | 'workspace';
 
 interface AgentRulesProps {
     level: AgentRulesLevelType;
