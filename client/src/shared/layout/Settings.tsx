@@ -116,7 +116,7 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
                         if (navItem.items) {
                             return (
                                 <SettingsNavGroup
-                                    isCurrent={(href) => location.pathname.includes(href)}
+                                    isCurrent={(href) => isCurrentHref(location.pathname, href)}
                                     items={navItem.items as SettingsNavGroupItemI[]}
                                     key={navItem.items.map((groupItem) => groupItem.href).join()}
                                     title={navItem.title}
