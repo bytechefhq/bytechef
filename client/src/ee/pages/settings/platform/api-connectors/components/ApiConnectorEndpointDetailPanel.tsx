@@ -42,7 +42,7 @@ const ApiConnectorEndpointDetailPanel = () => {
                                 <Badge
                                     className={twMerge('w-20', getHttpMethodBadgeColor(selectedEndpoint.httpMethod))}
                                     label={selectedEndpoint.httpMethod || 'GET'}
-                                    styleType="outline-outline"
+                                    styleType="secondary-filled"
                                     weight="semibold"
                                 />
 
