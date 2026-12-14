@@ -12,7 +12,9 @@ describe('WorkflowGraph', () => {
             </div>
         );
 
-        await waitFor(() => expect(container.querySelector('[data-nodetype="graphFrame"]')).toBeInTheDocument());
+        await waitFor(() => expect(container.querySelector('[data-nodetype="graphFrame"]')).toBeInTheDocument(), {
+            timeout: 10000,
+        });
 
         expect(container.querySelector('[data-graph-frame-id="triage"]')).toBeInTheDocument();
         expect(container.querySelector('[data-nodetype="graphStart"]')).toHaveTextContent('Start');

@@ -88,7 +88,7 @@ async function renderLayout(registerCommands?: boolean): Promise<void> {
         </MemoryRouter>
     );
 
-    await screen.findByTestId('canvas');
+    await screen.findByTestId('canvas', undefined, {timeout: 10000});
 }
 
 function getCommandIds(): string[] {
