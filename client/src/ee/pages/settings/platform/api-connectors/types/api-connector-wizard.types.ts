@@ -21,6 +21,7 @@ export interface ApiConnectorWizardActionsI {
     setDocumentationUrl: (url: string) => void;
     setEndpoints: (endpoints: EndpointDefinitionI[]) => void;
     setError: (error?: string) => void;
+    setFailedJobId: (jobId: string | null) => void;
     setIcon: (icon: string) => void;
     setIsProcessing: (isProcessing: boolean) => void;
     setJobId: (jobId: string | null) => void;
@@ -40,6 +41,7 @@ export interface ApiConnectorWizardStateI {
     documentationUrl?: string;
     endpoints: EndpointDefinitionI[];
     error?: string;
+    failedJobId: string | null;
     icon?: string;
     isProcessing: boolean;
     jobId: string | null;

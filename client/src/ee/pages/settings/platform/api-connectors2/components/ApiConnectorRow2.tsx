@@ -166,6 +166,7 @@ const ApiConnectorRow2 = ({apiConnector}: ApiConnectorRow2Props) => {
                             <li className="flex items-center justify-between px-2 py-1" key={endpoint.id}>
                                 <ApiConnectorEndpointListItem
                                     apiConnectorEndpoint={endpoint}
+                                    apiConnectorId={apiConnector.id}
                                     apiConnectorName={apiConnector.name}
                                     specification={apiConnector.specification ?? undefined}
                                 />

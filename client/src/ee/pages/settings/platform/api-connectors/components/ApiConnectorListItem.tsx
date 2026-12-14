@@ -139,6 +139,7 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
                             >
                                 <ApiConnectorEndpointListItem
                                     apiConnectorEndpoint={endpoint}
+                                    apiConnectorId={apiConnector.id}
                                     apiConnectorName={apiConnector.name}
                                     specification={apiConnector.specification ?? undefined}
                                 />
