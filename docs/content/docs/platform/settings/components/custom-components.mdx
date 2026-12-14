@@ -996,10 +996,12 @@ still use the version.
 ### The New Component menu
 
 **New Component** in the page header (or in the empty state, when there are no custom components yet) opens a menu
-with two entries:
+with these entries for custom components:
 
-- **New Component** opens the [create dialog](#creating-a-component).
-- **Import Component** opens the [import dialog](#importing-files).
+- **Custom Component** opens the [create dialog](#creating-a-component).
+- **Import Custom Component** opens the [import dialog](#importing-files).
+- **Custom Component With AI** opens a [conversation with Copilot](#creating-a-component-with-ai). It is shown to admins
+  when [Copilot](/platform/automation/build/ai-copilot) is enabled.
 
 ### Creating a component
 
@@ -1013,6 +1015,15 @@ The **New Custom Component** dialog ("Create an empty custom component and start
 **Create** generates a starter component, version 1, as a **draft**, and opens it in the source editor. The starter
 declares one action, `myAction`, with one `input` property, a `perform(input, connection, context)` that returns its
 input, and commented-out examples of a connection, `context.log` and `context.http`.
+
+### Creating a component with AI
+
+**Custom Component With AI** opens a full-page conversation with Copilot in Build mode. Describe the system to connect
+and the actions or triggers you need. Copilot creates a JavaScript component, writes its source and corrects it until it
+loads. When Copilot finishes its reply, the component opens in the source editor.
+
+The component is a **draft** unless you ask Copilot to publish it. Review the source, then click **Publish**. To change
+the component later, open it and use the Copilot button in the page header.
 
 ### The source editor
 
