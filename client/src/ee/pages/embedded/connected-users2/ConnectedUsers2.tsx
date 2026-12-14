@@ -1,9 +1,16 @@
 import Button from '@/components/Button/Button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/DropdownMenu/DropdownMenu';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import TablePagination from '@/components/TablePagination';
+import {ButtonGroup} from '@/components/ui/button-group';
 import {Label} from '@/components/ui/label';
 import {CONNECTED_USER_STEPS, DatePickerWithRange} from '@/ee/pages/embedded/connected-users/ConnectedUsers';
 import ConnectedUserCreateDialog from '@/ee/pages/embedded/connected-users/components/ConnectedUserCreateDialog';
@@ -29,15 +36,18 @@ import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {UploadIcon, UsersIcon} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {ChevronDownIcon, PlusIcon, UploadIcon, UsersIcon} from 'lucide-react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 import {useDebouncedCallback} from 'use-debounce';
 import {useShallow} from 'zustand/react/shallow';
 
-import ConnectedUserListSkeleton, {ConnectedUserListColumnHeader} from './components/ConnectedUserListSkeleton';
-import ConnectedUserRow from './components/ConnectedUserRow';
+import ConnectedUserListColumnHeader from './components/ConnectedUserListColumnHeader';
+import ConnectedUserListRows from './components/ConnectedUserListRows';
+import ConnectedUserListSkeleton from './components/ConnectedUserListSkeleton';
+import {ConnectedUserListContext, type ConnectedUserListItemI} from './components/connectedUserListColumns';
+import useConnectedUserListTable from './hooks/useConnectedUserListTable';
 import {
     CONNECTED_USER_CREDENTIAL_STATUS_LABELS,
     parseConnectedUsersSearchParams,
@@ -150,22 +160,18 @@ const ConnectedUsers2 = () => {
 
     const isFirstRun = !connectedUsersIsLoading && !connectedUsersError && !hasActiveFilter && totalElements === 0;
 
-    const allSelected =
-        connectedUsers.length > 0 && visibleSelectedConnectedUserIds.length === connectedUsers.length
-            ? true
-            : visibleSelectedConnectedUserIds.length > 0
-              ? 'indeterminate'
-              : false;
-
     const searchParamsKey = searchParams.toString();
 
-    const handleOpenConnectedUser = (connectedUserId?: number) => {
-        if (connectedUserId) {
-            setConnectedUserId(connectedUserId);
+    const handleOpenConnectedUser = useCallback(
+        (connectedUserId?: number) => {
+            if (connectedUserId) {
+                setConnectedUserId(connectedUserId);
 
-            setConnectedUserSheetOpen(true);
-        }
-    };
+                setConnectedUserSheetOpen(true);
+            }
+        },
+        [setConnectedUserId, setConnectedUserSheetOpen]
+    );
 
     const handleSearchTextChange = (nextSearchText: string) => {
         setSearchText(nextSearchText);
@@ -173,12 +179,47 @@ const ConnectedUsers2 = () => {
         debouncedSetSearchParam(nextSearchText);
     };
 
-    const handleSelectedChange = (connectedUserId: number, selected: boolean) =>
-        setSelectedConnectedUserIds((previousIds) =>
-            selected
-                ? [...previousIds.filter((previousId) => previousId !== connectedUserId), connectedUserId]
-                : previousIds.filter((previousId) => previousId !== connectedUserId)
-        );
+    const handleSelectedChange = useCallback(
+        (connectedUserId: number, selected: boolean) =>
+            setSelectedConnectedUserIds((previousIds) =>
+                selected
+                    ? [...previousIds.filter((previousId) => previousId !== connectedUserId), connectedUserId]
+                    : previousIds.filter((previousId) => previousId !== connectedUserId)
+            ),
+        []
+    );
+
+    const handleSelectAllChange = useCallback(
+        (selected: boolean) =>
+            setSelectedConnectedUserIds(
+                selected
+                    ? connectedUsers
+                          .map((connectedUser) => connectedUser.id)
+                          .filter((connectedUserId): connectedUserId is number => Number.isInteger(connectedUserId))
+                    : []
+            ),
+        [connectedUsers]
+    );
+
+    const connectedUserListItems = useMemo<ConnectedUserListItemI[]>(
+        () =>
+            connectedUsers.map((connectedUser) => ({
+                connectedUser,
+                displayName: connectedUser.name || connectedUser.externalId,
+                id: String(connectedUser.id),
+                onOpen: () => handleOpenConnectedUser(connectedUser.id),
+                onSelectedChange: (selected: boolean) => handleSelectedChange(connectedUser.id!, selected),
+                selected: visibleSelectedConnectedUserIds.includes(connectedUser.id!),
+            })),
+        [connectedUsers, handleOpenConnectedUser, handleSelectedChange, visibleSelectedConnectedUserIds]
+    );
+
+    const connectedUserListContextValue = useMemo(
+        () => ({componentDefinitions, onSelectAllChange: handleSelectAllChange}),
+        [componentDefinitions, handleSelectAllChange]
+    );
+
+    const connectedUserListTable = useConnectedUserListTable(connectedUserListItems);
 
     const handleUpgraded = () => {
         void queryClient.invalidateQueries({queryKey: ConnectedUserKeys.connectedUsers});
@@ -230,14 +271,31 @@ const ConnectedUsers2 = () => {
                                     searchText={searchText}
                                 />
 
-                                <Button
-                                    icon={<UploadIcon />}
-                                    label="Import"
-                                    onClick={() => setImportDialogOpen(true)}
-                                    variant="outline"
-                                />
+                                <ButtonGroup>
+                                    <Button label="New connected user" onClick={() => setCreateDialogOpen(true)} />
 
-                                <Button label="New connected user" onClick={() => setCreateDialogOpen(true)} />
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button aria-label="More create options">
+                                                <ChevronDownIcon />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                                icon={<PlusIcon />}
+                                                label="New connected user"
+                                                onClick={() => setCreateDialogOpen(true)}
+                                            />
+
+                                            <DropdownMenuItem
+                                                icon={<UploadIcon />}
+                                                label="Import"
+                                                onClick={() => setImportDialogOpen(true)}
+                                            />
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </ButtonGroup>
                             </div>
                         }
                         title={
@@ -322,35 +380,13 @@ const ConnectedUsers2 = () => {
 
                         <div className={LIST_BODY_CLASS_NAME}>
                             <div className="overflow-hidden rounded-md border border-stroke-neutral-secondary">
-                                <ConnectedUserListColumnHeader
-                                    allSelected={allSelected}
-                                    onSelectAllChange={(selected) =>
-                                        setSelectedConnectedUserIds(
-                                            selected
-                                                ? connectedUsers
-                                                      .map((connectedUser) => connectedUser.id)
-                                                      .filter((connectedUserId): connectedUserId is number =>
-                                                          Number.isInteger(connectedUserId)
-                                                      )
-                                                : []
-                                        )
-                                    }
-                                />
+                                <ConnectedUserListContext.Provider value={connectedUserListContextValue}>
+                                    <ConnectedUserListColumnHeader table={connectedUserListTable} />
 
-                                <ul aria-label="Connected users">
-                                    {connectedUsers.map((connectedUser) => (
-                                        <ConnectedUserRow
-                                            componentDefinitions={componentDefinitions}
-                                            connectedUser={connectedUser}
-                                            key={connectedUser.id}
-                                            onOpen={() => handleOpenConnectedUser(connectedUser.id)}
-                                            onSelectedChange={(selected) =>
-                                                handleSelectedChange(connectedUser.id!, selected)
-                                            }
-                                            selected={visibleSelectedConnectedUserIds.includes(connectedUser.id!)}
-                                        />
-                                    ))}
-                                </ul>
+                                    <ul aria-label="Connected users">
+                                        <ConnectedUserListRows table={connectedUserListTable} />
+                                    </ul>
+                                </ConnectedUserListContext.Provider>
                             </div>
 
                             <TablePagination
