@@ -11,11 +11,22 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 
-const WorkspaceAgentRules = () => {
+const DESCRIPTIONS: Record<AgentRulesLevelType, string> = {
+    organization: 'Choose which tool calls AI agents may make in every workspace.',
+    workspace: "Choose which tool calls AI agents in this workspace may make. The organization's rules apply here too.",
+};
+
+type AgentRulesLevelType = 'organization' | 'workspace';
+
+interface AgentRulesProps {
+    level: AgentRulesLevelType;
+}
+
+const AgentRules = ({level}: AgentRulesProps) => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const isFeatureFlagEnabled = useFeatureFlagsStore();
 
-    const workspaceId = currentWorkspaceId?.toString();
+    const workspaceId = level === 'organization' ? null : currentWorkspaceId?.toString();
 
     return (
         <ComponentsTabToolbarProvider>
@@ -23,7 +34,7 @@ const WorkspaceAgentRules = () => {
                 header={
                     <Header
                         centerTitle
-                        description="Choose which tool calls AI agents in this workspace may make. The organization's rules apply here too."
+                        description={DESCRIPTIONS[level]}
                         position="main"
                         right={<ComponentsTabToolbarSlot />}
                         title={
@@ -51,4 +62,4 @@ const WorkspaceAgentRules = () => {
     );
 };
 
-export default WorkspaceAgentRules;
+export default AgentRules;

@@ -1,5 +1,6 @@
 import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {
+    AGENT_RULES_SETTINGS_PATH,
     AI_PROVIDERS_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
     BILLING_SETTINGS_PATH,
@@ -88,6 +89,10 @@ const organizationNavItems: SettingsNavItemI[] = [
             {
                 href: AI_SKILLS_SETTINGS_PATH,
                 title: 'Skills',
+            },
+            {
+                href: AGENT_RULES_SETTINGS_PATH,
+                title: 'Agent Rules',
             },
             {
                 href: WEB_SEARCH_SETTINGS_PATH,

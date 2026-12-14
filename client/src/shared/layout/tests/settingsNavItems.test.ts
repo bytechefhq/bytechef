@@ -26,7 +26,7 @@ describe('getSettingsNavItems', () => {
         });
     });
 
-    it('lists Memories, Agent Rules and Hub under an AI group of the Automation current workspace, not under the Organization AI group', () => {
+    it('lists Agent Rules in the AI groups of the Automation current workspace and of the Organization', () => {
         const {organization, section} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
 
         expect(findAiGroup(section)?.items).toEqual([
@@ -37,6 +37,7 @@ describe('getSettingsNavItems', () => {
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
             'Providers',
             'Skills',
+            'Agent Rules',
             'Web Search',
         ]);
     });
@@ -55,6 +56,7 @@ describe('getSettingsNavItems', () => {
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
             'Providers',
             'Skills',
+            'Agent Rules',
             'Web Search',
         ]);
     });

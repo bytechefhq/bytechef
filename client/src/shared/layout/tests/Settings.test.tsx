@@ -259,9 +259,12 @@ describe('Settings', () => {
         hoisted.edition = edition;
         hoisted.tenantAdmin = tenantAdmin;
 
-        renderSettings([{href: '/automation/settings/ai/rules', title: 'Agent Rules'}]);
+        renderSettings([
+            {href: '/automation/settings/ai/rules', title: 'Agent Rules'},
+            {href: '/settings/ai/rules', title: 'Agent Rules'},
+        ]);
 
-        expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 1 : 0);
+        expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 2 : 0);
     });
 
     it('names the browser tab after the current settings page', () => {
