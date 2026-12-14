@@ -66,7 +66,7 @@ import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import redirectOutsideDevelopmentEnvironment from '@/shared/util/redirectOutsideDevelopmentEnvironment';
 import {QueryClient} from '@tanstack/react-query';
 import {Suspense, lazy} from 'react';
-import {createBrowserRouter, redirect} from 'react-router-dom';
+import {Navigate, createBrowserRouter, redirect, useLocation} from 'react-router-dom';
 
 const App = lazy(() => import('@/App'));
 const AccountProfile = lazy(() => import('@/pages/account/settings/AccountProfile'));
@@ -136,7 +136,6 @@ const ApiClients = lazy(() => import('@/ee/pages/automation/api-platform/api-cli
 const ApiClients2 = lazy(() => import('@/ee/pages/automation/api-platform/api-clients2/ApiClients2'));
 const ApiCollections = lazy(() => import('@/ee/pages/automation/api-platform/api-collections/ApiCollections'));
 const ApiCollections2 = lazy(() => import('@/ee/pages/automation/api-platform/api-collections2/ApiCollections2'));
-const ApiConnectors = lazy(() => import('@/ee/pages/settings/platform/api-connectors/ApiConnectors'));
 const ApiConnectors2 = lazy(() => import('@/ee/pages/settings/platform/api-connectors2/ApiConnectors2'));
 const ApiConnectorManualPage = lazy(
     () => import('@/ee/pages/settings/platform/api-connectors/pages/ApiConnectorManualPage')
@@ -177,8 +176,8 @@ const AutomationProjectCodeWorkflow = lazy(
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
 const ComponentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/ComponentRules'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
+const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
 const ConnectedUsers2 = lazy(() => import('@/ee/pages/embedded/connected-users2/ConnectedUsers2'));
-const CustomComponents = lazy(() => import('@/ee/pages/settings/platform/custom-components/CustomComponents'));
 const CustomComponents2 = lazy(() => import('@/ee/pages/settings/platform/custom-components2/CustomComponents2'));
 const CustomComponentDetail = lazy(
     () => import('@/ee/pages/settings/platform/custom-components/CustomComponentDetail')
@@ -350,6 +349,20 @@ const currentWorkspaceSettingsRoutes = {
     ],
 };
 
+const LegacyCustomComponentsRedirect = () => {
+    const {hash, pathname, search} = useLocation();
+
+    return <Navigate replace to={`${pathname.replace('/custom-components', '/components/custom')}${search}${hash}`} />;
+};
+
+const LegacyApiConnectorsRedirect = () => {
+    const {hash, pathname, search} = useLocation();
+
+    return (
+        <Navigate replace to={`${pathname.replace('/api-connectors', '/components/api-connectors')}${search}${hash}`} />
+    );
+};
+
 // Platform settings routes
 const platformSettingsRoutes = {
     children: [
@@ -466,16 +479,20 @@ const platformSettingsRoutes = {
         {
             children: [
                 {
+                    element: <Navigate replace to="custom" />,
+                    index: true,
+                },
+                {
                     element: (
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
-                                    <CustomComponents />
+                                    <Components tab="custom" />
                                 </LazyLoadWrapper>
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    index: true,
+                    path: 'custom',
                 },
                 {
                     element: (
@@ -487,10 +504,58 @@ const platformSettingsRoutes = {
                             </EEVersion>
                         </PrivateRoute>
                     ),
-                    path: ':id',
+                    path: 'custom/:id',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <Components tab="api-connectors" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'api-connectors',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <ApiConnectorManualPage />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'api-connectors/new/manual',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <ApiConnectorImportPage />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'api-connectors/new/import',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <ApiConnectorAiPage />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'api-connectors/new/ai',
                 },
             ],
-            path: 'custom-components',
+            path: 'components',
         },
         {
             element: (
@@ -505,57 +570,12 @@ const platformSettingsRoutes = {
             path: 'custom-components2',
         },
         {
-            children: [
-                {
-                    element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                            <EEVersion>
-                                <LazyLoadWrapper>
-                                    <ApiConnectors />
-                                </LazyLoadWrapper>
-                            </EEVersion>
-                        </PrivateRoute>
-                    ),
-                    index: true,
-                },
-                {
-                    element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                            <EEVersion>
-                                <LazyLoadWrapper>
-                                    <ApiConnectorManualPage />
-                                </LazyLoadWrapper>
-                            </EEVersion>
-                        </PrivateRoute>
-                    ),
-                    path: 'new/manual',
-                },
-                {
-                    element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                            <EEVersion>
-                                <LazyLoadWrapper>
-                                    <ApiConnectorImportPage />
-                                </LazyLoadWrapper>
-                            </EEVersion>
-                        </PrivateRoute>
-                    ),
-                    path: 'new/import',
-                },
-                {
-                    element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                            <EEVersion>
-                                <LazyLoadWrapper>
-                                    <ApiConnectorAiPage />
-                                </LazyLoadWrapper>
-                            </EEVersion>
-                        </PrivateRoute>
-                    ),
-                    path: 'new/ai',
-                },
-            ],
-            path: 'api-connectors',
+            element: <LegacyCustomComponentsRedirect />,
+            path: 'custom-components/*',
+        },
+        {
+            element: <LegacyApiConnectorsRedirect />,
+            path: 'api-connectors/*',
         },
         {
             element: (

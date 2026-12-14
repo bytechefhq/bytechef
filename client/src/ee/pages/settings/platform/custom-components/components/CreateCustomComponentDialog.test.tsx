@@ -74,7 +74,7 @@ describe('CreateCustomComponentDialog', () => {
             name: 'myComponent',
         });
 
-        expect(hoisted.mockNavigate).toHaveBeenCalledWith('42');
+        expect(hoisted.mockNavigate).toHaveBeenCalledWith('/settings/components/custom/42');
     });
 
     it('keeps the dialog open when the mutation does not call onSuccess (e.g. a server-side error)', async () => {

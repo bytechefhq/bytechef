@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {CustomComponentLanguage, useCreateCustomComponentMutation} from '@/shared/middleware/graphql';
+import {CUSTOM_COMPONENTS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
 import {PlusIcon} from 'lucide-react';
@@ -60,7 +61,7 @@ const CreateCustomComponentDialog = ({trigger}: CreateCustomComponentDialogProps
             setOpen(false);
             reset();
 
-            void navigate(String(data.createCustomComponent.id));
+            void navigate(`${CUSTOM_COMPONENTS_SETTINGS_PATH}/${data.createCustomComponent.id}`);
         },
     });
 
