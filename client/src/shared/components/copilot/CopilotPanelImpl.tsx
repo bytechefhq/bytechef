@@ -41,6 +41,7 @@ interface CopilotPanelProps {
 interface CopilotPanelContentProps extends Omit<CopilotPanelProps, 'open'> {
     hideHeader?: boolean;
     suggestions?: CopilotSuggestionType[];
+    transparent?: boolean;
 }
 
 export const CopilotPanelContent = ({
@@ -50,6 +51,7 @@ export const CopilotPanelContent = ({
     onClose,
     source,
     suggestions: suggestionsOverride,
+    transparent = false,
 }: CopilotPanelContentProps) => {
     const {
         composerPlaceholder,
@@ -170,7 +172,13 @@ export const CopilotPanelContent = ({
     }, [closeGlobalPanel, generateConversationId, location.pathname, onClose, resetMessages]);
 
     return (
-        <div className={twMerge('relative h-full min-h-[50vh] w-[450px] bg-surface-main', className)}>
+        <div
+            className={twMerge(
+                'relative h-full min-h-[50vh] w-[450px]',
+                transparent ? 'bg-background' : 'bg-surface-main',
+                className
+            )}
+        >
             {!hideHeader && (
                 <div
                     className={twMerge(
@@ -246,6 +254,7 @@ export const CopilotPanelContent = ({
                                     />
                                 ) : null
                             }
+                            transparent={transparent}
                         />
                     </CopilotRuntimeProvider>
                 )}
