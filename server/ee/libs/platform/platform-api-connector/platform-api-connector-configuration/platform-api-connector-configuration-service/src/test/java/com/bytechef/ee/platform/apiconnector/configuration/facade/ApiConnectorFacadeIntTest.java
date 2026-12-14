@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -284,6 +285,60 @@ class ApiConnectorFacadeIntTest {
         assertThat(apiConnectorRepository.count()).isZero();
         assertThat(getFileUrls(DEFINITIONS_DIRECTORY)).isEmpty();
         assertThat(getFileUrls(SPECIFICATIONS_DIRECTORY)).isEmpty();
+    }
+
+    @Test
+    void testGetApiConnectorsReadsTheCurrentFilesWhenAConnectorIsUpdatedMeanwhile() {
+        ApiConnector apiConnector = apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION);
+
+        ApiConnector staleApiConnector = getStoredApiConnector(apiConnector.getId());
+
+        apiConnectorFacade.updateApiConnector(
+            apiConnector.getId(), null, null, SPECIFICATION.replace("listPets", "findPets"),
+            getStoredVersion(apiConnector.getId()));
+
+        doReturn(List.of(staleApiConnector))
+            .when(apiConnectorService)
+            .getApiConnectors();
+        doReturn(staleApiConnector)
+            .when(apiConnectorService)
+            .getApiConnector(apiConnector.getId());
+
+        assertThat(apiConnectorFacade.getApiConnectors())
+            .singleElement()
+            .satisfies(apiConnectorDTO -> assertThat(apiConnectorDTO.specification()).contains("findPets"));
+
+        ApiConnectorDTO apiConnectorDTO = apiConnectorFacade.getApiConnector(apiConnector.getId());
+
+        assertThat(apiConnectorDTO.definition()).contains("findPets");
+    }
+
+    @Test
+    void testGetApiConnectorsSkipsAConnectorDeletedMeanwhile() {
+        ApiConnector apiConnector = apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION);
+
+        ApiConnector staleApiConnector = getStoredApiConnector(apiConnector.getId());
+
+        apiConnectorFacade.deleteApiConnector(apiConnector.getId());
+
+        doReturn(List.of(staleApiConnector))
+            .when(apiConnectorService)
+            .getApiConnectors();
+
+        assertThat(apiConnectorFacade.getApiConnectors()).isEmpty();
+    }
+
+    @Test
+    void testGetApiConnectorsFailsWhenTheCurrentFileCannotBeRead() {
+        apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION);
+
+        doThrow(new IllegalStateException("Storage unavailable"))
+            .when(apiConnectorFileStorage)
+            .readApiConnectorSpecification(any());
+
+        assertThatThrownBy(() -> apiConnectorFacade.getApiConnectors())
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Storage unavailable");
     }
 
     @Test

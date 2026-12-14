@@ -7,11 +7,14 @@
 
 package com.bytechef.ee.platform.apiconnector.handler;
 
+import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnector;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
+import com.bytechef.ee.platform.apiconnector.configuration.util.ApiConnectorUtils;
 import com.bytechef.ee.platform.apiconnector.handler.reader.ComponentDefinitionReader;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.component.definition.ComponentDefinitionWrapper;
 import com.bytechef.platform.component.handler.DynamicComponentHandlerRegistry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -43,7 +46,8 @@ public class ApiConnectorDynamicComponentHandlerRegistry implements DynamicCompo
         return apiConnectorService.getApiConnectors()
             .stream()
             .filter(ApiConnector::getEnabled)
-            .map(componentDefinitionReader::readComponentDefinition)
+            .map(this::readComponentDefinition)
+            .flatMap(Optional::stream)
             .map(componentDefinition -> (ComponentHandler) () -> componentDefinition)
             .toList();
     }
@@ -51,6 +55,12 @@ public class ApiConnectorDynamicComponentHandlerRegistry implements DynamicCompo
     @Override
     public Optional<ComponentHandler> fetchComponentHandler(String name, int connectorVersion) {
         return apiConnectorService.fetchApiConnector(name, connectorVersion)
-            .map(apiConnector -> () -> componentDefinitionReader.readComponentDefinition(apiConnector));
+            .map(apiConnector -> () -> OptionalUtils.get(
+                readComponentDefinition(apiConnector), "API connector %s was deleted".formatted(name)));
+    }
+
+    private Optional<ComponentDefinitionWrapper> readComponentDefinition(ApiConnector apiConnector) {
+        return ApiConnectorUtils.readFiles(
+            apiConnector, apiConnectorService, componentDefinitionReader::readComponentDefinition);
     }
 }

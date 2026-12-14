@@ -24,6 +24,8 @@ public interface ApiConnectorService {
 
     ApiConnector getApiConnector(long id);
 
+    Optional<ApiConnector> fetchApiConnector(long id);
+
     Optional<ApiConnector> fetchApiConnector(String componentName, int componentVersion);
 
     List<ApiConnector> getApiConnectors();
