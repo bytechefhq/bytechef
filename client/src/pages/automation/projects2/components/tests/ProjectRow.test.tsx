@@ -83,7 +83,7 @@ describe('ProjectRow', () => {
         renderRow('workflows');
 
         expect(screen.getByRole('tab', {name: 'Workflows (2)'})).toBeInTheDocument();
-        expect(screen.getByRole('tab', {name: 'Agents (2)'})).toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Agents (2) Beta'})).toBeInTheDocument();
         expect(screen.getByRole('tab', {name: 'Deployments'})).toBeInTheDocument();
     });
 

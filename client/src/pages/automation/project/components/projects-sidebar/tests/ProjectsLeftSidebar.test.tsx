@@ -284,7 +284,7 @@ describe('ProjectsLeftSidebar', () => {
 
         renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
 
-        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Agents (0)'}));
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Agents (0) Beta'}));
 
         const emptyMessage = await screen.findByText('No agents yet.');
 
@@ -301,7 +301,7 @@ describe('ProjectsLeftSidebar', () => {
         renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
 
         expect(screen.getByRole('tab', {name: 'Workflows (2)'})).toHaveAttribute('data-state', 'active');
-        expect(screen.getByRole('tab', {name: 'Agents (1)'})).toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Agents (1) Beta'})).toBeInTheDocument();
         expect(screen.queryByText('No agents yet.')).not.toBeInTheDocument();
     });
 
@@ -310,7 +310,7 @@ describe('ProjectsLeftSidebar', () => {
 
         renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
 
-        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Agents (0)'}));
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Agents (0) Beta'}));
 
         expect(screen.getByText('No agents yet.')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'New Agent'})).toBeInTheDocument();
@@ -324,7 +324,7 @@ describe('ProjectsLeftSidebar', () => {
 
         renderWithProviders(<ProjectsLeftSidebar {...baseProps} currentAgentId="a1" projectId={7} />);
 
-        expect(screen.getByRole('tab', {name: 'Agents (0)'})).toHaveAttribute('data-state', 'active');
+        expect(screen.getByRole('tab', {name: 'Agents (0) Beta'})).toHaveAttribute('data-state', 'active');
         expect(screen.getByText('No agents yet.')).toBeInTheDocument();
     });
 

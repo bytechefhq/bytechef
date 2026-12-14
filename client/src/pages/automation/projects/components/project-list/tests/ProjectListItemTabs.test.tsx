@@ -39,7 +39,7 @@ describe('ProjectListItemTabs', () => {
     it('shows the agents content when agents is active', () => {
         renderProjectListItemTabs('agents');
 
-        expect(screen.getByRole('tab', {name: 'Agents (2)'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', {name: 'Agents (2) Beta'})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByText('Agents content')).toBeInTheDocument();
         expect(screen.queryByText('Workflows content')).not.toBeInTheDocument();
     });
