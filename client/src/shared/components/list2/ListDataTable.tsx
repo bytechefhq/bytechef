@@ -69,7 +69,7 @@ export const ListDataTableHeader = <TData extends RowData>({
 }: ListDataTableHeaderProps<TData>) => (
     <div className={twMerge(gridClassName, LIST_COLUMN_HEADER_ROW_CLASS_NAME)}>
         {table.getHeaderGroups()[0]?.headers.map((header) =>
-            header.isPlaceholder || !header.column.columnDef.header ? null : (
+            header.isPlaceholder ? null : (
                 <span
                     className={twMerge(areaClassNames[header.column.id], LIST_COLUMN_HEADER_TEXT_CLASS_NAME)}
                     key={header.id}
