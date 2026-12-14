@@ -4,15 +4,16 @@ import PageLoader from '@/components/PageLoader';
 import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import ObserveModeNotice from '@/ee/pages/settings/automation/ai/rules/components/ObserveModeNotice';
+import useScopedComponentRules from '@/ee/pages/settings/automation/ai/rules/hooks/useScopedComponentRules';
 import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
 import ListToolbar, {LIST_BODY_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {parseListFilter} from '@/shared/components/list2/listSort';
 import {useListControls} from '@/shared/components/list2/useListControls';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
-import {useComponentRuleSettingsQuery, useComponentRulesQuery} from '@/shared/middleware/graphql';
+import {useComponentRuleSettingsQuery} from '@/shared/middleware/graphql';
 import {ShieldCheckIcon} from 'lucide-react';
-import {type ReactNode, useMemo, useState} from 'react';
+import {useMemo, useState} from 'react';
 
 import ComponentRuleListColumnHeader, {ComponentRuleSkeletonRow} from './components/ComponentRuleListColumnHeader';
 import ComponentRuleRow2 from './components/ComponentRuleRow2';
@@ -32,27 +33,16 @@ import {
     matchesComponentRuleStatusFilter,
 } from './components/componentRuleRowGrid';
 
-const EMPTY_COMPONENT_RULES: ComponentRuleItemType[] = [];
-
 interface ComponentRules2Props {
-    workspaceId?: string;
-    workspaceSelect?: ReactNode;
+    workspaceId: string | null;
 }
 
-const ComponentRules2 = ({workspaceId, workspaceSelect}: ComponentRules2Props) => {
+const ComponentRules2 = ({workspaceId}: ComponentRules2Props) => {
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editedComponentRule, setEditedComponentRule] = useState<ComponentRuleItemType | undefined>(undefined);
 
-    const {data, error, isLoading} = useComponentRulesQuery(
-        {componentName: undefined, workspaceId},
-        {enabled: workspaceId !== undefined}
-    );
-    const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery(
-        {workspaceId},
-        {enabled: workspaceId !== undefined}
-    );
-
-    const componentRules = data?.componentRules ?? EMPTY_COMPONENT_RULES;
+    const {componentRules, error, isLoading} = useScopedComponentRules(workspaceId);
+    const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery({workspaceId});
 
     const {searchParams, updateListSearchParams} = useListSearchParams(componentRules.length);
 
@@ -174,8 +164,6 @@ const ComponentRules2 = ({workspaceId, workspaceSelect}: ComponentRules2Props) =
                 count={showList ? visibleCount : undefined}
                 countLabel={visibleCount === 1 ? 'agent rule' : 'agent rules'}
             >
-                {workspaceSelect}
-
                 {showList && (
                     <ListToolbar
                         counts={statusCounts}

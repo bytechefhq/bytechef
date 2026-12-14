@@ -10,17 +10,14 @@ import {
 import {useQueryClient} from '@tanstack/react-query';
 
 interface ComponentRuleSettingsFormsProps {
-    workspaceId?: string;
+    showHeading?: boolean;
+    workspaceId: string | null;
 }
 
-const ComponentRuleSettingsForms = ({workspaceId}: ComponentRuleSettingsFormsProps) => {
+const ComponentRuleSettingsForms = ({showHeading, workspaceId}: ComponentRuleSettingsFormsProps) => {
     const queryClient = useQueryClient();
 
-    const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery(
-        {workspaceId},
-        {enabled: workspaceId !== undefined}
-    );
-    const {data: tenantComponentRuleSettingsData} = useComponentRuleSettingsQuery({workspaceId: null});
+    const {data: componentRuleSettingsData} = useComponentRuleSettingsQuery({workspaceId});
 
     const invalidateComponentRuleSettings = () => {
         void queryClient.invalidateQueries({queryKey: ['ComponentRuleSettings']});
@@ -34,68 +31,53 @@ const ComponentRuleSettingsForms = ({workspaceId}: ComponentRuleSettingsFormsPro
     });
 
     const componentRuleSettings = componentRuleSettingsData?.componentRuleSettings;
-    const tenantComponentRuleSettings = tenantComponentRuleSettingsData?.componentRuleSettings;
 
-    const handleResetToTenantDefault = () => {
-        if (workspaceId === undefined) {
-            return;
-        }
-
-        resetComponentRuleSettingsMutation.mutate({workspaceId});
-    };
-
-    const handleTenantSettingsSave = ({approvalExpiresInHours, observeMode}: ComponentRuleSettingsValuesI) => {
-        updateComponentRuleSettingsMutation.mutate({approvalExpiresInHours, observeMode, workspaceId: null});
-    };
-
-    const handleWorkspaceSettingsSave = ({approvalExpiresInHours, observeMode}: ComponentRuleSettingsValuesI) => {
-        if (workspaceId === undefined) {
-            return;
-        }
-
+    const handleSettingsSave = ({approvalExpiresInHours, observeMode}: ComponentRuleSettingsValuesI) =>
         updateComponentRuleSettingsMutation.mutate({approvalExpiresInHours, observeMode, workspaceId});
-    };
 
-    return (
-        <div className="grid gap-6 md:grid-cols-2">
-            <ComponentRuleSettingsSection
-                approvalExpiryLabel="Approval expiry (hours)"
-                componentRuleSettings={componentRuleSettings}
-                description="Applies to agents in the selected workspace."
-                disabled={workspaceId === undefined}
-                id="component-rule-workspace-settings"
-                observeModeLabel="Observe mode"
-                onSave={handleWorkspaceSettingsSave}
-                title="Workspace settings"
-            >
-                {componentRuleSettings?.inherited ? (
-                    <p className="text-xs text-muted-foreground">Inherited from the tenant default.</p>
-                ) : (
-                    componentRuleSettings && (
-                        <div>
-                            <Button
-                                disabled={resetComponentRuleSettingsMutation.isPending}
-                                onClick={handleResetToTenantDefault}
-                                size="sm"
-                                variant="outline"
-                            >
-                                Reset to tenant default
-                            </Button>
-                        </div>
-                    )
-                )}
-            </ComponentRuleSettingsSection>
-
+    if (workspaceId === null) {
+        return (
             <ComponentRuleSettingsSection
                 approvalExpiryLabel="Default approval expiry (hours)"
-                componentRuleSettings={tenantComponentRuleSettings}
+                componentRuleSettings={componentRuleSettings}
                 description="Applies to every workspace that has no settings of its own."
-                id="component-rule-tenant-settings"
+                id="component-rule-organization-settings"
                 observeModeLabel="Observe mode by default"
-                onSave={handleTenantSettingsSave}
-                title="Tenant default"
+                onSave={handleSettingsSave}
+                showHeading={showHeading}
+                title="Organization default"
             />
-        </div>
+        );
+    }
+
+    return (
+        <ComponentRuleSettingsSection
+            approvalExpiryLabel="Approval expiry (hours)"
+            componentRuleSettings={componentRuleSettings}
+            description="Applies to agents in this workspace."
+            id="component-rule-workspace-settings"
+            observeModeLabel="Observe mode"
+            onSave={handleSettingsSave}
+            showHeading={showHeading}
+            title="Workspace settings"
+        >
+            {componentRuleSettings?.inherited ? (
+                <p className="text-xs text-muted-foreground">Inherited from the organization default.</p>
+            ) : (
+                componentRuleSettings && (
+                    <div>
+                        <Button
+                            disabled={resetComponentRuleSettingsMutation.isPending}
+                            onClick={() => resetComponentRuleSettingsMutation.mutate({workspaceId})}
+                            size="sm"
+                            variant="outline"
+                        >
+                            Reset to organization default
+                        </Button>
+                    </div>
+                )
+            )}
+        </ComponentRuleSettingsSection>
     );
 };
 

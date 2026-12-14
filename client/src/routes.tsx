@@ -52,7 +52,6 @@ import {ProjectApi} from '@/shared/middleware/automation/configuration';
 import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
 import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettingsRedirect';
 import {
-    AGENT_RULES_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
     AI_SKILL_COMPOSER_SETTINGS_PATH,
     API_CONNECTORS_SETTINGS_PATH,
@@ -177,6 +176,7 @@ const AutomationProjectCodeWorkflow = lazy(
 );
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
+const WorkspaceAgentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/WorkspaceAgentRules'));
 const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
 const ComponentsIndexRedirect = lazy(
     () => import('@/ee/pages/settings/platform/components/components/ComponentsIndexRedirect')
@@ -338,7 +338,15 @@ const currentWorkspaceSettingsRoutes = {
             path: 'ai/hub',
         },
         {
-            element: <Navigate replace to={AGENT_RULES_SETTINGS_PATH} />,
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <WorkspaceAgentRules />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
             path: 'ai/rules',
         },
     ],

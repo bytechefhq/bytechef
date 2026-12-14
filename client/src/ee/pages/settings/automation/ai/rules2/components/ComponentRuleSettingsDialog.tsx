@@ -13,7 +13,7 @@ import ComponentRuleSettingsForms from '@/ee/pages/settings/automation/ai/rules/
 import {SlidersHorizontalIcon} from 'lucide-react';
 
 interface ComponentRuleSettingsDialogProps {
-    workspaceId?: string;
+    workspaceId: string | null;
 }
 
 const ComponentRuleSettingsDialog = ({workspaceId}: ComponentRuleSettingsDialogProps) => (
@@ -22,10 +22,14 @@ const ComponentRuleSettingsDialog = ({workspaceId}: ComponentRuleSettingsDialogP
             <Button icon={<SlidersHorizontalIcon />} label="Rule Settings" size="sm" variant="outline" />
         </DialogTrigger>
 
-        <DialogContent size="lg">
+        <DialogContent size="md">
             <DialogMain>
                 <DialogHeader
-                    description="Observe mode and how long an approval waits for a decision."
+                    description={
+                        workspaceId === null
+                            ? 'Applies to every workspace that has no settings of its own.'
+                            : 'Applies to agents in this workspace.'
+                    }
                     title="Rule Settings"
                 />
 

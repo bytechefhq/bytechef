@@ -44,10 +44,10 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
     };
 });
 
-const renderTab = () =>
+const renderTab = (workspaceId: string | null = '1') =>
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <ComponentRulesTab workspaceId="1" />
+            <ComponentRulesTab workspaceId={workspaceId} />
         </QueryClientProvider>
     );
 
@@ -96,33 +96,30 @@ describe('ComponentRulesTab', () => {
         renderTab();
 
         await waitFor(() => {
-            expect(useComponentRulesQueryMock).toHaveBeenCalledWith(
-                expect.objectContaining({workspaceId: '1'}),
-                expect.anything()
-            );
+            expect(useComponentRulesQueryMock).toHaveBeenCalledWith(expect.objectContaining({workspaceId: '1'}));
         });
     });
 
     it('labels an inherited settings value as inherited', () => {
         renderTabWithSettings({inherited: true, observeMode: false});
 
-        expect(screen.getByText(/inherited from the tenant default/i)).toBeInTheDocument();
+        expect(screen.getByText(/inherited from the organization default/i)).toBeInTheDocument();
     });
 
     it('does not label a settings value as inherited when the workspace has its own override', () => {
         renderTabWithSettings({inherited: false, observeMode: true});
 
-        expect(screen.queryByText(/inherited from the tenant default/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/inherited from the organization default/i)).not.toBeInTheDocument();
     });
 
-    it('does not label an override as inherited even when its value equals what the tenant default happens to be', () => {
+    it('does not label an override as inherited even when its value equals what the organization default happens to be', () => {
         renderTabWithSettings({inherited: false, observeMode: false});
 
-        expect(screen.queryByText(/inherited from the tenant default/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/inherited from the organization default/i)).not.toBeInTheDocument();
     });
 
-    it('saves the tenant default with a null workspace when its observe switch is toggled', async () => {
-        renderTab();
+    it('saves the organization default with a null workspace when its observe switch is toggled', async () => {
+        renderTab(null);
 
         await userEvent.click(screen.getByRole('switch', {name: 'Observe mode by default'}));
 
@@ -152,17 +149,17 @@ describe('ComponentRulesTab', () => {
         });
     });
 
-    it('saves a changed tenant default approval expiry', async () => {
-        renderTab();
+    it('saves a changed organization default approval expiry', async () => {
+        renderTab(null);
 
         const approvalExpiryInput = screen.getByLabelText('Default approval expiry (hours)');
 
         await userEvent.clear(approvalExpiryInput);
         await userEvent.type(approvalExpiryInput, '72');
 
-        const tenantSettings = screen.getByRole('group', {name: 'Tenant default'});
+        const organizationSettings = screen.getByRole('group', {name: 'Organization default'});
 
-        await userEvent.click(within(tenantSettings).getByRole('button', {name: 'Save'}));
+        await userEvent.click(within(organizationSettings).getByRole('button', {name: 'Save'}));
 
         expect(updateComponentRuleSettingsMutateMock).toHaveBeenCalledWith({
             approvalExpiresInHours: 72,
@@ -193,17 +190,31 @@ describe('ComponentRulesTab', () => {
         expect(within(workspaceSettings).getByRole('button', {name: 'Save'})).toBeDisabled();
     });
 
-    it('resets a workspace override to the tenant default', async () => {
+    it('resets a workspace override to the organization default', async () => {
         renderTabWithSettings({inherited: false, observeMode: true});
 
-        await userEvent.click(screen.getByRole('button', {name: 'Reset to tenant default'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Reset to organization default'}));
 
         expect(resetComponentRuleSettingsMutateMock).toHaveBeenCalledWith({workspaceId: '1'});
     });
 
-    it('offers no reset while the workspace inherits the tenant default', () => {
+    it('offers no reset while the workspace inherits the organization default', () => {
         renderTabWithSettings({inherited: true, observeMode: false});
 
-        expect(screen.queryByRole('button', {name: 'Reset to tenant default'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Reset to organization default'})).not.toBeInTheDocument();
+    });
+
+    it('shows only the settings of its own level', () => {
+        const {unmount} = renderTab();
+
+        expect(screen.getByRole('group', {name: 'Workspace settings'})).toBeInTheDocument();
+        expect(screen.queryByRole('group', {name: 'Organization default'})).not.toBeInTheDocument();
+
+        unmount();
+
+        renderTab(null);
+
+        expect(screen.getByRole('group', {name: 'Organization default'})).toBeInTheDocument();
+        expect(screen.queryByRole('group', {name: 'Workspace settings'})).not.toBeInTheDocument();
     });
 });

@@ -8,7 +8,7 @@ import {useQueryClient} from '@tanstack/react-query';
 
 interface UseComponentRuleMutationsProps {
     onDeleteSettled: () => void;
-    workspaceId?: string;
+    workspaceId: string | null;
 }
 
 const useComponentRuleMutations = ({onDeleteSettled, workspaceId}: UseComponentRuleMutationsProps) => {

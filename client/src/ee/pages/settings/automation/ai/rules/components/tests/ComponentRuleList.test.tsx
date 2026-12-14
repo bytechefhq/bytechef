@@ -250,10 +250,12 @@ describe('ComponentRuleList', () => {
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     });
 
-    it('marks a tenant-wide rule as applying to all workspaces', () => {
-        renderList([tenantWideRule, blockRule]);
+    it('shows an organization rule as read-only in a workspace', () => {
+        renderList([tenantWideRule]);
 
         expect(screen.getByText('All workspaces')).toBeInTheDocument();
+        expect(screen.getByRole('switch')).toBeDisabled();
+        expect(screen.queryByRole('button', {name: /^(edit|delete) /i})).not.toBeInTheDocument();
     });
 
     it('reverts the switch to its prior enabled value when the save fails', async () => {

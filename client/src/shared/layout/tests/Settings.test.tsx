@@ -9,7 +9,10 @@ const hoisted = vi.hoisted(() => ({
     aiHubEnabled: false,
     edition: 'EE' as 'CE' | 'EE',
     enabledFeatureFlags: [] as string[],
+    tenantAdmin: true,
 }));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({useIsTenantAdmin: () => hoisted.tenantAdmin}));
 
 vi.mock('@/shared/layout/Header', () => ({
     default: () => null,
@@ -53,6 +56,7 @@ describe('Settings', () => {
         hoisted.aiHubEnabled = false;
         hoisted.edition = 'EE';
         hoisted.enabledFeatureFlags = [];
+        hoisted.tenantAdmin = true;
     });
 
     it('hides a section heading when every item below it is hidden by a feature flag', () => {
@@ -245,6 +249,19 @@ describe('Settings', () => {
             expect(screen.getByRole('link', {name: 'Memories'})).toBeInTheDocument();
             expect(screen.queryByText('Hub')).not.toBeInTheDocument();
         });
+    });
+
+    it.each([
+        ['EE' as const, true, true],
+        ['EE' as const, false, false],
+        ['CE' as const, true, false],
+    ])('on edition %s with an administrator %s shows Agent Rules: %s', (edition, tenantAdmin, visible) => {
+        hoisted.edition = edition;
+        hoisted.tenantAdmin = tenantAdmin;
+
+        renderSettings([{href: '/automation/settings/ai/rules', title: 'Agent Rules'}]);
+
+        expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 1 : 0);
     });
 
     it('names the browser tab after the current settings page', () => {

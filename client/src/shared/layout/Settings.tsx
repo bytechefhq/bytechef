@@ -1,3 +1,4 @@
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {LeftSidebarNav, LeftSidebarNavItem} from '@/shared/layout/LeftSidebarNav';
@@ -48,6 +49,8 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
     const aiHubEnabled = useApplicationInfoStore((state) => state.ai.hub.enabled);
     const isFeatureFlagEnabled = useFeatureFlagsStore();
 
+    const tenantAdmin = useIsTenantAdmin();
+
     const location = useLocation();
 
     const isNavItemVisible = (navItem: SettingsNavItemI) => {
@@ -63,6 +66,10 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
 
         if (pageKey === 'ai/hub') {
             return edition === EditionType.EE && aiHubEnabled;
+        }
+
+        if (pageKey === 'ai/rules') {
+            return edition === EditionType.EE && tenantAdmin;
         }
 
         if (pageKey === 'billing') {

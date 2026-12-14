@@ -15,7 +15,7 @@ export type ComponentRuleItemType = ComponentRulesQuery['componentRules'][number
 interface ComponentRuleListProps {
     componentRules: ComponentRuleItemType[];
     onEdit: (componentRule: ComponentRuleItemType) => void;
-    workspaceId?: string;
+    workspaceId: string | null;
 }
 
 const ComponentRuleList = ({componentRules, onEdit, workspaceId}: ComponentRuleListProps) => {
@@ -39,6 +39,7 @@ const ComponentRuleList = ({componentRules, onEdit, workspaceId}: ComponentRuleL
                     const componentLabel = componentRule.componentTitle ?? componentRule.componentName;
                     const toolLabel = componentRule.toolName ?? 'all tools';
                     const isTenantWide = componentRule.workspaceId == null;
+                    const readOnly = workspaceId !== null && isTenantWide;
 
                     return (
                         <li className="flex items-center justify-between gap-3 px-4 py-3" key={componentRule.id}>
@@ -104,26 +105,31 @@ const ComponentRuleList = ({componentRules, onEdit, workspaceId}: ComponentRuleL
                                 <Switch
                                     aria-label={`${componentLabel} ${toolLabel}`}
                                     checked={componentRule.enabled}
+                                    disabled={readOnly}
                                     onCheckedChange={(checked) => setComponentRuleEnabled(componentRule, checked)}
                                 />
 
-                                <Button
-                                    aria-label={`Edit ${componentLabel} ${toolLabel} rule`}
-                                    onClick={() => onEdit(componentRule)}
-                                    size="icon"
-                                    variant="ghost"
-                                >
-                                    <PencilIcon className="size-4" />
-                                </Button>
+                                {!readOnly && (
+                                    <>
+                                        <Button
+                                            aria-label={`Edit ${componentLabel} ${toolLabel} rule`}
+                                            onClick={() => onEdit(componentRule)}
+                                            size="icon"
+                                            variant="ghost"
+                                        >
+                                            <PencilIcon className="size-4" />
+                                        </Button>
 
-                                <Button
-                                    aria-label={`Delete ${componentLabel} ${toolLabel} rule`}
-                                    onClick={() => setComponentRuleToDelete(componentRule)}
-                                    size="icon"
-                                    variant="ghost"
-                                >
-                                    <Trash2Icon className="size-4" />
-                                </Button>
+                                        <Button
+                                            aria-label={`Delete ${componentLabel} ${toolLabel} rule`}
+                                            onClick={() => setComponentRuleToDelete(componentRule)}
+                                            size="icon"
+                                            variant="ghost"
+                                        >
+                                            <Trash2Icon className="size-4" />
+                                        </Button>
+                                    </>
+                                )}
                             </div>
                         </li>
                     );
