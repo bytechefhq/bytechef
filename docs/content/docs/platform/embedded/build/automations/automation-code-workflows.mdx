@@ -134,6 +134,18 @@ the row menu has **Edit Source** too. One source covers all of the project's wor
 The workflow-structure actions of the visual catalog don't apply to a code project: its workflows come from the
 source, so you add, rename or remove a workflow by editing the source, and duplicating a code project is refused.
 
+### Copilot
+
+When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the code editor's header has a Copilot button.
+Copilot works on the code project you have open:
+
+- **Ask** mode reads the source, explains it and finds bugs in it. It changes nothing.
+- **Build** mode writes the source and saves it to the **draft**. The save goes through the same check as your own, so
+  source that fails to load is rejected. Publish the project when you want the change to go live.
+
+Save your own edits before you ask Copilot for a change: when it saves new source, the editor loads that source and
+unsaved edits are lost.
+
 ## Deploy once, reference per user
 
 Unlike the visual bridge - where each connected user gets their own **copy** of a workflow template
