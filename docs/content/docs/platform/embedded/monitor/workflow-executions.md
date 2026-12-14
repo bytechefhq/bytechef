@@ -68,6 +68,15 @@ For both kinds of execution, the detail colors the run on its read-only canvas a
 
 <!-- TODO screenshot: Workflow execution detail sheet open, showing the workflow panel with a selected step and its Input / Output / Error tabs -->
 
+### AI Copilot for integration executions
+
+When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the detail of an integration execution has a Copilot button. Copilot opens on that run:
+
+- **Ask** mode explains what each step did, which step failed and why. It changes nothing.
+- **Build** mode can also fix the integration workflow when the failure comes from its definition. The workflow is shared, so the fix reaches every connected user once you publish the integration.
+
+A failure caused by one connected user's data or connection is explained, not fixed in the workflow.
+
 ### AI Copilot for automation executions
 
 > **Coming soon.** Analyzing an automation execution with the AI Copilot from the execution detail is not generally available yet.
