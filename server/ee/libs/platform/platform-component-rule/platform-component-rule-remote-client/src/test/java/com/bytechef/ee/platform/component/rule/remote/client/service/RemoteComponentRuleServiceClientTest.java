@@ -15,8 +15,10 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.remote.client.LoadBalancedRestClient;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -47,6 +49,15 @@ class RemoteComponentRuleServiceClientTest {
             "description": "No posts to general",
             "enabled": true,
             "strict": true,
+            "approvalChannels": [
+              {
+                "componentName": "discord",
+                "componentVersion": 1,
+                "clusterElementName": "approvalRequest",
+                "parameters": {"channelId": "9"},
+                "connectionId": 5
+              }
+            ],
             "version": 2
           }
         ]
@@ -88,6 +99,9 @@ class RemoteComponentRuleServiceClientTest {
         assertThat(componentRule.getCondition()).isEqualTo("inputParameters.channel == 'general'");
         assertThat(componentRule.isEnabled()).isTrue();
         assertThat(componentRule.isStrict()).isTrue();
+        assertThat(componentRule.getApprovalChannels())
+            .containsExactly(
+                new ComponentRuleApprovalChannel("discord", 1, "approvalRequest", Map.of("channelId", "9"), 5L));
 
         mockRestServiceServer.verify();
     }

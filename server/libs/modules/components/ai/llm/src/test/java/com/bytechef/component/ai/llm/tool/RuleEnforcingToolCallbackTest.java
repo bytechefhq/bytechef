@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -39,6 +41,8 @@ import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -76,6 +80,12 @@ class RuleEnforcingToolCallbackTest {
 
     private static final ClusterElement CLUSTER_ELEMENT = new ClusterElement(
         null, null, Map.of(), null, "slack/v1/sendMessage", Map.of(), "slack_1");
+
+    private static final ComponentConnection SLACK_COMPONENT_CONNECTION = new ComponentConnection(
+        "slack", 1, 3L, Map.of(), null);
+
+    private static final ApprovalChannel SLACK_APPROVAL_CHANNEL = new ApprovalChannel(
+        "slack", 1, "approvalRequest", Map.of("channel", "C-ADMINS"), SLACK_COMPONENT_CONNECTION);
 
     private final ToolCallback delegate = mock(ToolCallback.class);
     private final ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
@@ -144,8 +154,8 @@ class RuleEnforcingToolCallbackTest {
         when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
 
         RuleEnforcingToolCallback toolCallback = new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext, List.of(),
-            Map.of(), clusterElementDefinitionService, false, inputParameters -> inputParameters);
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext,
+            clusterElementDefinitionService, false, inputParameters -> inputParameters);
 
         String result = toolCallback.call("{}", null);
 
@@ -165,8 +175,8 @@ class RuleEnforcingToolCallbackTest {
         when(delegate.call(anyString(), any())).thenReturn("sent");
 
         RuleEnforcingToolCallback toolCallback = new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(), 3L, (ActionContext) actionContext, List.of(), Map.of(),
-            clusterElementDefinitionService, true, inputParameters -> inputParameters);
+            delegate, CLUSTER_ELEMENT, List.of(), 3L, (ActionContext) actionContext, clusterElementDefinitionService,
+            true, inputParameters -> inputParameters);
 
         assertThat(toolCallback.call("{}", null)).isEqualTo("sent");
     }
@@ -286,12 +296,50 @@ class RuleEnforcingToolCallbackTest {
             .containsEntry(ToolSuspendConstants.GATED_TOOL_INPUT, "{\"channel\": \"#general\"}")
             .containsEntry(ToolSuspendConstants.RULE_IDS, List.of(7L, 9L))
             .containsEntry(ToolSuspendConstants.RULE_COMPONENT_NAME, "slack")
-            .containsEntry(ToolSuspendConstants.RULE_TOOL_NAME, "sendMessage");
+            .containsEntry(ToolSuspendConstants.RULE_TOOL_NAME, "sendMessage")
+            .containsEntry(ToolSuspendConstants.RULE_TRIGGERED_BY, "jane")
+            .containsEntry(ToolSuspendConstants.RULE_WORKSPACE_ID, 42L);
+
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testRequireApprovalIsDeliveredToTheRuleChannelsAndTheApprovalTasksPageOnly() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        createToolCallback().call("{}", null);
 
         verify(clusterElementDefinitionService).executeApprovalChannel(
-            eq("chat"), eq(1), eq("chat"), anyMap(), eq("https://example.com/resume/abc123"), isNull(),
+            eq("slack"), eq(1), eq("approvalRequest"),
+            argThat(parameters -> "C-ADMINS".equals(parameters.get("channel"))),
+            eq("https://example.com/resume/abc123"), eq(SLACK_COMPONENT_CONNECTION), eq(actionContext));
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), eq(1), eq("approvalTask"), anyMap(), eq("https://example.com/resume/abc123"), isNull(),
             eq(actionContext));
-        verify(delegate, never()).call(anyString(), any());
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            eq("chat"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+    }
+
+    @Test
+    void testRequireApprovalWithoutChannelsOrAKnownUserStillReachesTheApprovalTasksPage() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(
+            new Decision.RequireApproval(
+                List.of(7L), "Approve tool call", "because the rule says so", Instant.now(), List.of(), List.of(), null,
+                null));
+
+        createToolCallback().call("{}", null);
+
+        ActionContext.Suspend suspend = actionContext.getSuspend();
+
+        assertThat(suspend.continueParameters()
+            .keySet())
+                .doesNotContain(ToolSuspendConstants.RULE_TRIGGERED_BY, ToolSuspendConstants.RULE_WORKSPACE_ID);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), eq(1), eq("approvalTask"), anyMap(), anyString(), isNull(), eq(actionContext));
+        verifyNoMoreInteractions(clusterElementDefinitionService);
     }
 
     @Test
@@ -305,14 +353,16 @@ class RuleEnforcingToolCallbackTest {
         ArgumentCaptor<Map<String, ?>> inputParametersCaptor = ArgumentCaptor.forClass(Map.class);
 
         verify(clusterElementDefinitionService).executeApprovalChannel(
-            eq("chat"), eq(1), eq("chat"), inputParametersCaptor.capture(), anyString(), isNull(),
+            eq("approvalTask"), eq(1), eq("approvalTask"), inputParametersCaptor.capture(), anyString(), isNull(),
             eq(actionContext));
 
         Map<String, ?> inputParameters = inputParametersCaptor.getValue();
 
-        assertThat(inputParameters.get(ApprovalChannelFunction.FORM_DESCRIPTION)).isEqualTo(
-            "because the rule says so\n\nThe AI agent wants to call the tool 'SLACK_SEND_MESSAGE' with these " +
-                "arguments:\n\n{\"channel\": \"#general\", \"amount\": 500}");
+        assertThat((String) inputParameters.get(ApprovalChannelFunction.FORM_DESCRIPTION))
+            .startsWith(
+                "because the rule says so\n\nThe AI agent wants to call the tool 'SLACK_SEND_MESSAGE' with these " +
+                    "arguments:\n\n{\"channel\": \"#general\", \"amount\": 500}")
+            .contains("Decide it in ByteChef under Approval Tasks");
     }
 
     @Test
@@ -320,8 +370,8 @@ class RuleEnforcingToolCallbackTest {
         when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
 
         RuleEnforcingToolCallback toolCallback = new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext, List.of(),
-            Map.of(), clusterElementDefinitionService, true,
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext,
+            clusterElementDefinitionService, true,
             inputParameters -> {
                 Map<String, Object> resolvedParameters = new HashMap<>(inputParameters);
 
@@ -341,8 +391,8 @@ class RuleEnforcingToolCallbackTest {
         when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
 
         RuleEnforcingToolCallback toolCallback = new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext, List.of(),
-            Map.of(), clusterElementDefinitionService, true,
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext,
+            clusterElementDefinitionService, true,
             inputParameters -> {
                 throw new IllegalStateException("boom");
             });
@@ -361,6 +411,25 @@ class RuleEnforcingToolCallbackTest {
         when(delegate.getToolMetadata()).thenReturn(toolMetadata);
 
         assertThat(createToolCallback().getToolMetadata()).isSameAs(toolMetadata);
+    }
+
+    @Test
+    void testAnEditorRunPassesNoJobBecauseItsJobIsNotPersisted() {
+        when(actionContext.isEditorEnvironment()).thenReturn(true);
+        when(actionContext.getJobId()).thenReturn(11L);
+        when(actionContext.getTaskExecutionId()).thenReturn(12L);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        createToolCallback().call("{}", null);
+
+        ArgumentCaptor<ToolCall> toolCallArgumentCaptor = ArgumentCaptor.forClass(ToolCall.class);
+
+        verify(componentRuleEnforcer).enforceBeforeCall(toolCallArgumentCaptor.capture());
+
+        ToolCall toolCall = toolCallArgumentCaptor.getValue();
+
+        assertThat(toolCall.jobId()).isNull();
+        assertThat(toolCall.taskExecutionId()).isNull();
     }
 
     @Test
@@ -454,12 +523,13 @@ class RuleEnforcingToolCallbackTest {
         Instant now = Instant.now();
 
         return new Decision.RequireApproval(
-            ruleIds, "Approve tool call", "because the rule says so", now.plusSeconds(3600), List.of());
+            ruleIds, "Approve tool call", "because the rule says so", now.plusSeconds(3600), List.of(),
+            List.of(SLACK_APPROVAL_CHANNEL), 42L, "jane");
     }
 
     private RuleEnforcingToolCallback createToolCallback() {
         return new RuleEnforcingToolCallback(
-            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext, List.of(),
-            Map.of(), clusterElementDefinitionService, true, inputParameters -> inputParameters);
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext,
+            clusterElementDefinitionService, true, inputParameters -> inputParameters);
     }
 }

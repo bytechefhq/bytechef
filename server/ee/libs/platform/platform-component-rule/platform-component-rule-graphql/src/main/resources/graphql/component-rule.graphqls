@@ -22,8 +22,29 @@ type ComponentRule {
     description: String
     enabled: Boolean!
     strict: Boolean!
+    "Where a REQUIRE_APPROVAL rule announces its requests, besides the Approval Tasks page, which always lists them."
+    approvalChannels: [ComponentRuleApprovalChannel!]!
     "The workspace this rule governs. Null means the rule applies to every workspace in the tenant."
     workspaceId: ID
+}
+
+"""
+One channel that announces a REQUIRE_APPROVAL rule's requests: a cluster element of type APPROVAL_CHANNELS.
+"""
+type ComponentRuleApprovalChannel {
+    componentName: String!
+    componentVersion: Int!
+    clusterElementName: String!
+    parameters: Map
+    connectionId: ID
+}
+
+input ComponentRuleApprovalChannelInput {
+    componentName: String!
+    componentVersion: Int!
+    clusterElementName: String!
+    parameters: Map
+    connectionId: ID
 }
 
 type ComponentRuleSettings {
@@ -68,6 +89,11 @@ extend type Mutation {
         description: String
         enabled: Boolean!
         strict: Boolean!
+        """
+        Extra channels for a REQUIRE_APPROVAL rule. The chat and approvalTask components are rejected: the first
+        reaches the person the rule restrains, the second is always used.
+        """
+        approvalChannels: [ComponentRuleApprovalChannelInput!]
         "The workspace this rule should govern. Null means every workspace in the tenant."
         workspaceId: ID
     ): ComponentRule!

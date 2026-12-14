@@ -19,6 +19,7 @@ import com.bytechef.ee.platform.component.rule.audit.ComponentRuleAuditEvents;
 import com.bytechef.ee.platform.component.rule.config.ComponentRuleAuditIntTestConfiguration;
 import com.bytechef.ee.platform.component.rule.config.ComponentRuleIntTestConfiguration;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepository;
 import com.bytechef.exception.ConfigurationException;
@@ -26,6 +27,7 @@ import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,6 +120,25 @@ public class ComponentRuleFacadeAuditIntTest {
             .containsEntry("enabled", "true")
             .containsEntry("strict", "false")
             .doesNotContainKeys("condition", "description", "captureError", "dataError", "mapperError");
+    }
+
+    @Test
+    public void testSaveComponentRuleRecordsTheApprovalChannelsWithoutTheirSettings() {
+        ComponentRule componentRule = createComponentRule(
+            ComponentRule.RulePhase.BEFORE, ComponentRule.RuleAction.REQUIRE_APPROVAL);
+
+        componentRule.setApprovalChannels(
+            List.of(
+                new ComponentRuleApprovalChannel(
+                    "slack", 1, "approvalRequest", Map.of("channel", "C-ADMINS"), null)));
+
+        componentRuleFacade.saveComponentRule(componentRule);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent();
+
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("approvalChannels", "slack/approvalRequest")
+            .doesNotContainValue("C-ADMINS");
     }
 
     @Test

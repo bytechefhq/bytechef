@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.component.rule.service;
 
+import com.bytechef.ee.platform.component.rule.approval.ComponentRuleApprovalRouteResolver;
 import com.bytechef.ee.platform.component.rule.audit.ComponentRuleAuditEvents;
 import com.bytechef.ee.platform.component.rule.audit.ComponentRuleEnforcementAuditMapper;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
@@ -58,6 +59,7 @@ public class ComponentRuleEnforcerImpl implements ComponentRuleEnforcer {
         private static final MatchResult STRICT_FALLBACK = new MatchResult(true, true);
     }
 
+    private final ComponentRuleApprovalRouteResolver componentRuleApprovalRouteResolver;
     private final ComponentRuleService componentRuleService;
     private final ComponentRuleSettingsService componentRuleSettingsService;
     private final Evaluator evaluator;
@@ -65,10 +67,12 @@ public class ComponentRuleEnforcerImpl implements ComponentRuleEnforcer {
 
     @SuppressFBWarnings("EI2")
     public ComponentRuleEnforcerImpl(
+        ComponentRuleApprovalRouteResolver componentRuleApprovalRouteResolver,
         ComponentRuleService componentRuleService, Evaluator evaluator,
         ComponentRuleSettingsService componentRuleSettingsService,
         JobPrincipalWorkspaceResolver jobPrincipalWorkspaceResolver) {
 
+        this.componentRuleApprovalRouteResolver = componentRuleApprovalRouteResolver;
         this.componentRuleService = componentRuleService;
         this.evaluator = evaluator;
         this.componentRuleSettingsService = componentRuleSettingsService;
@@ -131,6 +135,25 @@ public class ComponentRuleEnforcerImpl implements ComponentRuleEnforcer {
         if (!approvalComponentRules.isEmpty() && toolCall.approvedBy() == null) {
             List<RuleMatch> approvalRuleMatches = toRuleMatches(approvalComponentRules);
 
+            String triggeredBy;
+
+            try {
+                triggeredBy = componentRuleApprovalRouteResolver.resolveTriggeredBy(toolCall.jobId());
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Could not look up who started job id={}; denying the call to {}#{}", toolCall.jobId(),
+                    toolCall.componentName(), toolCall.toolName(), exception);
+
+                return new Decision.Block(
+                    ("Tool '%s' of component '%s' was denied because it requires approval and the person who started " +
+                        "the run could not be checked.").formatted(toolCall.toolName(), toolCall.componentName()),
+                    approvalRuleMatches);
+            }
+
+            List<ComponentRule> componentRulesRequiringApproval = approvalComponentRules.stream()
+                .map(MatchedComponentRule::componentRule)
+                .toList();
+
             List<Long> approvalRuleIds = approvalRuleMatches.stream()
                 .map(RuleMatch::ruleId)
                 .toList();
@@ -140,7 +163,11 @@ public class ComponentRuleEnforcerImpl implements ComponentRuleEnforcer {
 
             return new Decision.RequireApproval(
                 approvalRuleIds, "Approve tool call: " + toolCall.toolCallName(),
-                buildApprovalDescription(matchingComponentRules, toolCall), expiresAt, approvalRuleMatches);
+                buildApprovalDescription(matchingComponentRules, toolCall), expiresAt, approvalRuleMatches,
+                componentRuleApprovalRouteResolver.resolveApprovalChannels(componentRulesRequiringApproval),
+                componentRuleApprovalRouteResolver.resolveApproverWorkspaceId(
+                    componentRulesRequiringApproval, workspaceId),
+                triggeredBy);
         }
 
         List<MatchedComponentRule> tagComponentRules = filter(matchingComponentRules, RuleAction.TAG);

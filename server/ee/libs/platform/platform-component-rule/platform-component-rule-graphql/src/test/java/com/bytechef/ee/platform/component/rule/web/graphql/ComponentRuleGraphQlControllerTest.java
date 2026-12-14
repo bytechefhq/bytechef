@@ -19,18 +19,24 @@ import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.test.config.graphql.GraphQLScalarTypes;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -40,7 +46,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  *
  * @author Ivica Cardic
  */
-@ContextConfiguration(classes = ComponentRuleGraphQlController.class)
+@ContextConfiguration(
+    classes = {
+        ComponentRuleGraphQlController.class, ComponentRuleGraphQlControllerTest.GraphQlScalarConfiguration.class
+    })
 @GraphQlTest(
     controllers = ComponentRuleGraphQlController.class,
     properties = {
@@ -51,13 +60,19 @@ class ComponentRuleGraphQlControllerTest {
     private static final String SAVE_COMPONENT_RULE = """
         mutation saveComponentRule(
             $id: ID, $toolName: String, $phase: ComponentRulePhase!, $ruleAction: ComponentRuleActionType!,
-            $condition: String!, $description: String, $enabled: Boolean!, $strict: Boolean!, $workspaceId: ID
+            $condition: String!, $description: String, $enabled: Boolean!, $strict: Boolean!,
+            $approvalChannels: [ComponentRuleApprovalChannelInput!], $workspaceId: ID
         ) {
             saveComponentRule(
                 id: $id, componentName: "slack", toolName: $toolName, phase: $phase, ruleAction: $ruleAction,
                 condition: $condition, description: $description, enabled: $enabled, strict: $strict,
-                workspaceId: $workspaceId
+                approvalChannels: $approvalChannels, workspaceId: $workspaceId
             ) {
+                approvalChannels {
+                    componentName
+                    connectionId
+                    parameters
+                }
                 id
                 workspaceId
             }
@@ -357,6 +372,42 @@ class ComponentRuleGraphQlControllerTest {
     }
 
     @Test
+    void testSaveComponentRuleCarriesTheApprovalChannels() {
+        when(componentRuleFacade.saveComponentRule(any())).thenAnswer(invocation -> withId(invocation.getArgument(0)));
+
+        graphQlTester
+            .document(SAVE_COMPONENT_RULE)
+            .variable("phase", "BEFORE")
+            .variable("ruleAction", "REQUIRE_APPROVAL")
+            .variable("condition", "true")
+            .variable("enabled", true)
+            .variable("strict", false)
+            .variable(
+                "approvalChannels",
+                List.of(
+                    Map.of(
+                        "componentName", "slack", "componentVersion", 1, "clusterElementName", "approvalRequest",
+                        "parameters", Map.of("channel", "C-ADMINS"), "connectionId", "3")))
+            .execute()
+            .path("saveComponentRule.approvalChannels[0].componentName")
+            .entity(String.class)
+            .isEqualTo("slack")
+            .path("saveComponentRule.approvalChannels[0].connectionId")
+            .entity(String.class)
+            .isEqualTo("3")
+            .path("saveComponentRule.approvalChannels[0].parameters.channel")
+            .entity(String.class)
+            .isEqualTo("C-ADMINS");
+
+        ComponentRule componentRule = captureSavedComponentRule();
+
+        assertThat(componentRule.getApprovalChannels())
+            .containsExactly(
+                new ComponentRuleApprovalChannel(
+                    "slack", 1, "approvalRequest", Map.of("channel", "C-ADMINS"), 3L));
+    }
+
+    @Test
     void testDeleteComponentRuleDelegatesToTheFacade() {
         graphQlTester
             .document("""
@@ -476,6 +527,7 @@ class ComponentRuleGraphQlControllerTest {
         ComponentRule savedComponentRule = new ComponentRule();
 
         savedComponentRule.setId(1L);
+        savedComponentRule.setApprovalChannels(componentRule.getApprovalChannels());
         savedComponentRule.setComponentName(componentRule.getComponentName());
         savedComponentRule.setToolName(componentRule.getToolName());
         savedComponentRule.setWorkspaceId(componentRule.getWorkspaceId());
@@ -486,5 +538,14 @@ class ComponentRuleGraphQlControllerTest {
         savedComponentRule.setStrict(componentRule.isStrict());
 
         return savedComponentRule;
+    }
+
+    @Configuration
+    static class GraphQlScalarConfiguration {
+
+        @Bean
+        RuntimeWiringConfigurer mapScalarRuntimeWiringConfigurer() {
+            return builder -> builder.scalar(GraphQLScalarTypes.mapScalar());
+        }
     }
 }

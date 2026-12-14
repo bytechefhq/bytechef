@@ -21,7 +21,6 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_FORMAT;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_SCHEMA;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.SIMULATION_MODEL;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
@@ -130,8 +129,12 @@ public abstract class AbstractAiAgentChatAction {
     private static final String ANONYMOUS_RULE_APPROVAL_REASON =
         "Not approved: a component rule requires this approval, and it was resolved without an identified reviewer " +
             "(from the chat card, the approval form, an approval link or Mattermost). A rule approval must be " +
-            "resolved through an approval channel that identifies the reviewer: Slack, Telegram, Discord or WhatsApp.";
+            "decided by an administrator in ByteChef under Approval Tasks, or through an approval channel that " +
+            "identifies the reviewer: Slack, Telegram, Discord or WhatsApp.";
     private static final String APPROVED = "approved";
+    private static final String SELF_RULE_APPROVAL_REASON =
+        "Not approved: a component rule requires this approval, and the person who started the run cannot approve " +
+            "it. Another administrator must approve it.";
     private static final String TOOL_SIMULATION_UNAVAILABLE = "[tool simulation unavailable]";
 
     static final String NO_HUMAN_RESPONSE_TOOL_RESULT = "{\"status\":\"NO_RESPONSE\",\"message\":\"No response was " +
@@ -254,8 +257,8 @@ public abstract class AbstractAiAgentChatAction {
                     concatToolCallbacks(
                         getToolCallbacks(
                             clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
-                            clusterElementMap.getClusterElements(APPROVAL_CHANNELS), connectionParameters,
-                            toolExecutionListener, toolSimulations, providerChatModel, conversationId, context),
+                            connectionParameters, toolExecutionListener, toolSimulations, providerChatModel,
+                            conversationId, context),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
 
@@ -739,15 +742,24 @@ public abstract class AbstractAiAgentChatAction {
             return JsonUtils.write(denial);
         }
 
-        if (!ruleIds.isEmpty() && reviewer == null) {
-            ActionContextAware ruleActionContext = (ActionContextAware) context;
+        if (!ruleIds.isEmpty()) {
+            String triggeredBy = continueParameters.getString(ToolSuspendConstants.RULE_TRIGGERED_BY);
 
-            clusterElementToolCallbacks.recordRuleApprovalResolution(
-                ruleIds, ruleComponentName, ruleToolName, gatedToolName, false, null,
-                ComponentRuleEnforcer.ANONYMOUS_REVIEWER, ruleActionContext.getJobId(),
-                ruleActionContext.getTaskExecutionId());
+            String rejectionReason = getRuleApprovalRejectionReason(reviewer, triggeredBy);
 
-            return JsonUtils.write(Map.of("denied", true, "reason", ANONYMOUS_RULE_APPROVAL_REASON));
+            if (rejectionReason != null) {
+                ActionContextAware ruleActionContext = (ActionContextAware) context;
+
+                clusterElementToolCallbacks.recordRuleApprovalResolution(
+                    ruleIds, ruleComponentName, ruleToolName, gatedToolName, false, reviewer, rejectionReason,
+                    ruleActionContext.getJobId(), ruleActionContext.getTaskExecutionId());
+
+                return JsonUtils.write(
+                    Map.of(
+                        "denied", true, "reason",
+                        ComponentRuleEnforcer.SELF_APPROVAL.equals(rejectionReason)
+                            ? SELF_RULE_APPROVAL_REASON : ANONYMOUS_RULE_APPROVAL_REASON));
+            }
         }
 
         String gatedToolInput = gatedToolSuspension.toolInput();
@@ -755,15 +767,12 @@ public abstract class AbstractAiAgentChatAction {
 
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
-        List<ClusterElement> approvalChannelClusterElements = clusterElementMap.getClusterElements(
-            APPROVAL_CHANNELS);
-
         ClusterElement gatedClusterElement = null;
         ToolCallback gatedToolCallback = null;
 
         for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
             for (ToolCallback toolCallback : clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, context, approvalChannelClusterElements)) {
+                clusterElement, connectionParameters, context)) {
 
                 ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
@@ -850,6 +859,16 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return JsonUtils.write(approvedResult);
+    }
+
+    private static @Nullable String getRuleApprovalRejectionReason(
+        @Nullable String reviewer, @Nullable String triggeredBy) {
+
+        if (reviewer == null) {
+            return ComponentRuleEnforcer.ANONYMOUS_REVIEWER;
+        }
+
+        return reviewer.equalsIgnoreCase(triggeredBy) ? ComponentRuleEnforcer.SELF_APPROVAL : null;
     }
 
     private static @Nullable GatedToolCallback findGatedToolCallback(ToolCallback toolCallback) {
@@ -1276,8 +1295,7 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     private List<ToolCallback> getToolCallbacks(
-        List<ClusterElement> toolClusterElements, List<ClusterElement> approvalChannelClusterElements,
-        Map<String, ComponentConnection> connectionParameters,
+        List<ClusterElement> toolClusterElements, Map<String, ComponentConnection> connectionParameters,
         @Nullable ToolExecutionListener toolExecutionListener,
         @Nullable Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
         @Nullable String conversationId, ActionContext context) {
@@ -1288,7 +1306,7 @@ public abstract class AbstractAiAgentChatAction {
         for (ClusterElement clusterElement : toolClusterElements) {
             List<ToolCallback> clusterElementCallbacks = clusterElementToolCallbacks.build(
                 clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
-                context, approvalChannelClusterElements);
+                context);
 
             if (toolSimulations != null && !toolSimulations.isEmpty()) {
                 clusterElementCallbacks = clusterElementCallbacks.stream()

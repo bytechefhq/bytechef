@@ -12,6 +12,7 @@ import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -82,6 +83,7 @@ public class ComponentRuleGraphQlController {
         @Argument @Nullable String id, @Argument String componentName, @Argument @Nullable String toolName,
         @Argument RulePhase phase, @Argument RuleAction ruleAction, @Argument String condition,
         @Argument @Nullable String description, @Argument boolean enabled, @Argument boolean strict,
+        @Argument @Nullable List<ComponentRuleApprovalChannel> approvalChannels,
         @Argument @Nullable String workspaceId) {
 
         Long resolvedWorkspaceId = parseId(workspaceId);
@@ -98,6 +100,7 @@ public class ComponentRuleGraphQlController {
         componentRule.setDescription(description);
         componentRule.setEnabled(enabled);
         componentRule.setStrict(strict);
+        componentRule.setApprovalChannels(approvalChannels);
 
         ComponentRule savedComponentRule = componentRuleFacade.saveComponentRule(componentRule);
 
@@ -182,7 +185,7 @@ public class ComponentRuleGraphQlController {
             componentDefinition == null ? null : componentDefinition.getIcon(), componentRule.getToolName(),
             toToolRiskLevel(componentRule, componentDefinition), componentRule.getPhase(),
             componentRule.getRuleAction(), componentRule.getCondition(), componentRule.getDescription(),
-            componentRule.isEnabled(), componentRule.isStrict(),
+            componentRule.isEnabled(), componentRule.isStrict(), componentRule.getApprovalChannels(),
             componentRule.getWorkspaceId() == null ? null : String.valueOf(componentRule.getWorkspaceId()));
     }
 
@@ -216,7 +219,11 @@ public class ComponentRuleGraphQlController {
         String id, String componentName, @Nullable String componentTitle, @Nullable String componentIcon,
         @Nullable String toolName, @Nullable RiskLevel toolRiskLevel, RulePhase phase, RuleAction ruleAction,
         String condition, @Nullable String description, boolean enabled, boolean strict,
-        @Nullable String workspaceId) {
+        List<ComponentRuleApprovalChannel> approvalChannels, @Nullable String workspaceId) {
+
+        public ComponentRuleItem {
+            approvalChannels = List.copyOf(approvalChannels);
+        }
 
         String sortKey() {
             return componentTitle == null ? componentName : componentTitle;

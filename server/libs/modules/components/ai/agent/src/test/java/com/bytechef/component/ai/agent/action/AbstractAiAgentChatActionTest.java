@@ -3121,7 +3121,8 @@ class AbstractAiAgentChatActionTest {
                 }
 
                 return new ComponentRuleEnforcer.Decision.RequireApproval(
-                    List.of(7L), "Approve tool call: " + GATED_TOOL_NAME, "Rule 7", Instant.now(), List.of());
+                    List.of(7L), "Approve tool call: " + GATED_TOOL_NAME, "Rule 7", Instant.now(), List.of(), List.of(),
+                    null, null);
             });
 
             AiAgentUtilsApprovalGate approvalGate = new AiAgentUtilsApprovalGate(
@@ -3225,6 +3226,67 @@ class AbstractAiAgentChatActionTest {
         }
 
         @Test
+        void testTheUserWhoStartedTheRunCannotApproveARule() throws Exception {
+            ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
+                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                List.of(componentRuleEnforcer)) {};
+
+            String resumeData = governedAction.resolveGatedToolResumeData(
+                NO_SIMULATION_INPUT, ruleContinueParameters("Jane@example.com"), continueParameters(GATED_TOOL_NAME),
+                dataWithApprovedBy(true, "jane@example.com"), Map.of(), EXTENSIONS, context, null);
+
+            verify(componentRuleEnforcer).recordApprovalResolution(
+                eq(List.of(7L)), any(), eq(false), eq("jane@example.com"), eq(ComponentRuleEnforcer.SELF_APPROVAL));
+            verify(componentRuleEnforcer, never()).enforceBeforeCall(any());
+            verifyNoInteractions(toolCallback);
+
+            assertThat(resumeData)
+                .contains("\"denied\":true")
+                .contains("the person who started the run cannot approve it");
+        }
+
+        @Test
+        void testAnotherUserApprovesARuleOfAKnownUser() throws Exception {
+            when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("message sent: ts=1721");
+
+            ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+            when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
+
+            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
+                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                List.of(componentRuleEnforcer)) {};
+
+            String resumeData = governedAction.resolveGatedToolResumeData(
+                NO_SIMULATION_INPUT, ruleContinueParameters("jane@example.com"), continueParameters(GATED_TOOL_NAME),
+                dataWithApprovedBy(true, "admin@example.com"), Map.of(), EXTENSIONS, context, null);
+
+            verify(componentRuleEnforcer).recordApprovalResolution(
+                eq(List.of(7L)), any(), eq(true), eq("admin@example.com"), isNull());
+
+            assertThat(resumeData).contains("message sent: ts=1721");
+        }
+
+        @Test
+        void testTheUserWhoStartedTheRunCanRejectARuleApproval() throws Exception {
+            ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
+                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                List.of(componentRuleEnforcer)) {};
+
+            governedAction.resolveGatedToolResumeData(
+                NO_SIMULATION_INPUT, ruleContinueParameters("jane@example.com"), continueParameters(GATED_TOOL_NAME),
+                dataWithApprovedBy(false, "jane@example.com"), Map.of(), EXTENSIONS, context, null);
+
+            verify(componentRuleEnforcer).recordApprovalResolution(
+                eq(List.of(7L)), any(), eq(false), eq("jane@example.com"), isNull());
+            verifyNoInteractions(toolCallback);
+        }
+
+        @Test
         void testAGateOnlyApprovalWithoutAReviewerStillRunsTheTool() throws Exception {
             when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("message sent: ts=1721");
 
@@ -3280,6 +3342,15 @@ class AbstractAiAgentChatActionTest {
                     ToolSuspendConstants.RULE_IDS, List.of(7),
                     ToolSuspendConstants.RULE_COMPONENT_NAME, "slack",
                     ToolSuspendConstants.RULE_TOOL_NAME, "sendMessage"));
+        }
+
+        private static Parameters ruleContinueParameters(String triggeredBy) {
+            return ParametersFactory.create(
+                Map.of(
+                    ToolSuspendConstants.RULE_IDS, List.of(7),
+                    ToolSuspendConstants.RULE_COMPONENT_NAME, "slack",
+                    ToolSuspendConstants.RULE_TOOL_NAME, "sendMessage",
+                    ToolSuspendConstants.RULE_TRIGGERED_BY, triggeredBy));
         }
 
         private void stubApprovalGate() {

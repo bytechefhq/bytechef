@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.component.rule;
 
+import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -29,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 public interface ComponentRuleEnforcer {
 
     String ANONYMOUS_REVIEWER = "ANONYMOUS_REVIEWER";
+    String SELF_APPROVAL = "SELF_APPROVAL";
 
     @SuppressFBWarnings("EI")
     record ToolCall(
@@ -73,7 +75,8 @@ public interface ComponentRuleEnforcer {
 
         @SuppressFBWarnings("EI")
         record RequireApproval(
-            List<Long> ruleIds, String title, String description, Instant expiresAt, List<RuleMatch> ruleMatches)
+            List<Long> ruleIds, String title, String description, Instant expiresAt, List<RuleMatch> ruleMatches,
+            List<ApprovalChannel> approvalChannels, @Nullable Long approverWorkspaceId, @Nullable String triggeredBy)
             implements Decision {
         }
     }

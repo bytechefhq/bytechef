@@ -19,7 +19,6 @@ package com.bytechef.component.ai.agent.utils.cluster;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -98,7 +97,7 @@ class AiAgentUtilsApprovalGateTest {
 
     @Test
     void testWrapsEveryCallbackOfEveryGatedElementExactlyOnce() {
-        when(clusterElementToolCallbacks.build(any(), any(), any(ActionContext.class), anyList()))
+        when(clusterElementToolCallbacks.build(any(), any(), any(ActionContext.class)))
             .thenReturn(List.of(mock(ToolCallback.class), mock(ToolCallback.class)));
 
         List<ToolCallback> toolCallbacks = approvalGate.buildGatedToolCallbacks(

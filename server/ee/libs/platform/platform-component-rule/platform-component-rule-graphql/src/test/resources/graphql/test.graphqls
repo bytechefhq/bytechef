@@ -12,3 +12,5 @@ enum RiskLevel {
     HIGH
     CRITICAL
 }
+
+scalar Map

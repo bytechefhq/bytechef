@@ -129,7 +129,8 @@ class ClusterElementToolCallbackTest {
         when(componentRuleEnforcer.enforceBeforeCall(any()))
             .thenReturn(
                 new Decision.RequireApproval(
-                    List.of(7L), "Approve tool call: slack_sendMessage", "Rule 7", Instant.now(), List.of()));
+                    List.of(7L), "Approve tool call: slack_sendMessage", "Rule 7", Instant.now(), List.of(), List.of(),
+                    null, null));
 
         ClusterElementToolCallback ruleEnforcingToolCallback = createClusterElementToolCallback(
             List.of(componentRuleEnforcer));
