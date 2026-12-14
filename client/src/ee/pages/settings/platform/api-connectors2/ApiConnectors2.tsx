@@ -1,5 +1,6 @@
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {API_CONNECTORS_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
 import ListTable, {ListTableSkeleton} from '@/shared/components/list2/ListTable';
 import ListToolbar from '@/shared/components/list2/ListToolbar';
@@ -134,14 +135,10 @@ const ApiConnectors2 = ({emptyStateActions}: ApiConnectors2Props) => {
     return (
         <PageLoader errors={[error]} loading={false}>
             {showList && (
-                <div className="flex items-center justify-between gap-2 px-6 pb-2">
-                    <span
-                        aria-label={`${enabledFilteredApiConnectors.length} ${enabledFilteredApiConnectors.length === 1 ? 'API connector' : 'API connectors'}`}
-                        className="text-sm font-medium text-content-neutral-secondary tabular-nums"
-                    >
-                        {enabledFilteredApiConnectors.length}
-                    </span>
-
+                <ComponentsTabToolbar
+                    count={enabledFilteredApiConnectors.length}
+                    countLabel={enabledFilteredApiConnectors.length === 1 ? 'API connector' : 'API connectors'}
+                >
                     <ListToolbar
                         counts={enabledCounts}
                         defaultSortDirections={DEFAULT_API_CONNECTOR_SORT_DIRECTIONS}
@@ -160,7 +157,7 @@ const ApiConnectors2 = ({emptyStateActions}: ApiConnectors2Props) => {
                         sortKeys={API_CONNECTOR_SORT_KEYS}
                         statusFilter={enabledFilter}
                     />
-                </div>
+                </ComponentsTabToolbar>
             )}
 
             {content}

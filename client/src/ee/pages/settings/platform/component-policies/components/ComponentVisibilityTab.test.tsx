@@ -1,3 +1,8 @@
+import {
+    ComponentsTabCountSlot,
+    ComponentsTabToolbarProvider,
+    ComponentsTabToolbarSlot,
+} from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
@@ -63,7 +68,17 @@ const renderWithProviders = (ui: ReactNode) => {
         },
     });
 
-    const renderResult = render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+    const renderResult = render(
+        <QueryClientProvider client={queryClient}>
+            <ComponentsTabToolbarProvider>
+                <ComponentsTabCountSlot />
+
+                <ComponentsTabToolbarSlot />
+
+                {ui}
+            </ComponentsTabToolbarProvider>
+        </QueryClientProvider>
+    );
 
     return {queryClient, ...renderResult};
 };

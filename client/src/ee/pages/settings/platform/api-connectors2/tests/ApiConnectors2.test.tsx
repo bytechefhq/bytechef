@@ -1,4 +1,9 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {
+    ComponentsTabCountSlot,
+    ComponentsTabToolbarProvider,
+    ComponentsTabToolbarSlot,
+} from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {HttpMethod} from '@/shared/middleware/graphql';
 import {render, resetAll, screen, within} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -58,7 +63,13 @@ const renderApiConnectors = () =>
     render(
         <TooltipProvider>
             <MemoryRouter>
-                <ApiConnectors2 emptyStateActions={<button type="button">Empty state action</button>} />
+                <ComponentsTabToolbarProvider>
+                    <ComponentsTabCountSlot />
+
+                    <ComponentsTabToolbarSlot />
+
+                    <ApiConnectors2 emptyStateActions={<button type="button">Empty state action</button>} />
+                </ComponentsTabToolbarProvider>
             </MemoryRouter>
         </TooltipProvider>
     );
