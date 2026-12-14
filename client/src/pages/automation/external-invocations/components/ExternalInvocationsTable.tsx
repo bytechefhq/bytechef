@@ -53,9 +53,9 @@ const SOURCE_TYPES: Record<string, InvocationTypeI> = {
     API_TRIGGER: {icon: RadioTowerIcon, label: 'Trigger'},
 };
 
-const SOURCES_WITHOUT_JOB_VIEW = ['API_TRIGGER'];
+export const SOURCES_WITHOUT_JOB_VIEW = ['API_TRIGGER'];
 
-const serverLabel = (
+export const serverLabel = (
     externalInvocationLog: ExternalInvocationLogItemType,
     mcpServerNames: Record<string, string> | undefined,
     a2aServerNames: Record<string, string> | undefined
@@ -81,7 +81,7 @@ const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, openRow: ()
     openRow();
 };
 
-const InvocationTypeCell = ({externalInvocationLog}: {externalInvocationLog: ExternalInvocationLogItemType}) => {
+export const InvocationTypeCell = ({externalInvocationLog}: {externalInvocationLog: ExternalInvocationLogItemType}) => {
     const invocationType = SOURCE_TYPES[externalInvocationLog.source] || KIND_TYPES[externalInvocationLog.kind];
 
     if (!invocationType) {
