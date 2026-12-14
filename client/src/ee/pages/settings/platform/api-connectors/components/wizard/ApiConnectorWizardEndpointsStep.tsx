@@ -56,7 +56,7 @@ const ApiConnectorWizardEndpointsStep = () => {
                                 <Badge
                                     className={twMerge('w-20', getHttpMethodBadgeColor(endpoint.httpMethod))}
                                     label={endpoint.httpMethod}
-                                    styleType="outline-outline"
+                                    styleType="secondary-filled"
                                     weight="semibold"
                                 />
 

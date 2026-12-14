@@ -28,44 +28,24 @@ const useApiConnectorEndpointListItem = ({
 
     const method = apiConnectorEndpoint.httpMethod;
 
-    const httpMethodStyles = useMemo(() => {
+    const icon = useMemo(() => {
         const iconClassName = 'size-3';
 
         switch (method) {
             case 'GET':
-                return {
-                    icon: createElement(CloudDownloadIcon, {className: iconClassName}),
-                    textColor: 'text-content-brand-primary',
-                };
+                return createElement(CloudDownloadIcon, {className: iconClassName});
             case 'POST':
-                return {
-                    icon: createElement(UploadIcon, {className: iconClassName}),
-                    textColor: 'text-content-success-primary',
-                };
+                return createElement(UploadIcon, {className: iconClassName});
             case 'PUT':
-                return {
-                    icon: createElement(SendToBackIcon, {className: iconClassName}),
-                    textColor: 'text-content-warning-primary',
-                };
+                return createElement(SendToBackIcon, {className: iconClassName});
             case 'PATCH':
-                return {
-                    icon: createElement(FolderSyncIcon, {className: iconClassName}),
-                    textColor: 'text-orange-700 dark:text-orange-400',
-                };
+                return createElement(FolderSyncIcon, {className: iconClassName});
             case 'DELETE':
-                return {
-                    icon: createElement(Trash2Icon, {className: iconClassName}),
-                    textColor: 'text-content-destructive-primary',
-                };
+                return createElement(Trash2Icon, {className: iconClassName});
             default:
-                return {
-                    icon: createElement(InfoIcon, {className: iconClassName}),
-                    textColor: 'text-content-neutral-primary',
-                };
+                return createElement(InfoIcon, {className: iconClassName});
         }
     }, [method]);
-
-    const {icon, textColor} = httpMethodStyles;
 
     const handleClick = () => {
         openPanel(apiConnectorEndpoint, apiConnectorId, apiConnectorName, specification);
@@ -78,7 +58,6 @@ const useApiConnectorEndpointListItem = ({
         method,
         setShowEditWorkflowDialog,
         showEditWorkflowDialog,
-        textColor,
     };
 };
 

@@ -4,7 +4,7 @@ import {Label} from '@/components/ui/label';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {twMerge} from 'tailwind-merge';
 
-import {getHttpMethodPillColor} from '../../utils/httpMethod-utils';
+import {getHttpMethodBadgeColor} from '../../utils/httpMethod-utils';
 import useApiConnectorWizardEndpointSelectionStep from './hooks/useApiConnectorWizardEndpointSelectionStep';
 
 const ApiConnectorWizardEndpointSelectionStep = () => {
@@ -73,7 +73,7 @@ const ApiConnectorWizardEndpointSelectionStep = () => {
                                                     <span
                                                         className={twMerge(
                                                             'inline-flex items-center rounded px-2 py-0.5 text-xs font-medium',
-                                                            getHttpMethodPillColor(endpoint.method)
+                                                            getHttpMethodBadgeColor(endpoint.method)
                                                         )}
                                                     >
                                                         {endpoint.method}
