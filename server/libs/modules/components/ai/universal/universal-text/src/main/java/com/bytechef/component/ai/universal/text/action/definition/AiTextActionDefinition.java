@@ -34,6 +34,7 @@ import com.bytechef.component.ai.llm.anthropic.action.AnthropicChatAction;
 import com.bytechef.component.ai.llm.azure.openai.action.AzureOpenAiChatAction;
 import com.bytechef.component.ai.llm.deepseek.action.DeepSeekChatAction;
 import com.bytechef.component.ai.llm.gemini.action.GeminiChatAction;
+import com.bytechef.component.ai.llm.groq.action.GroqChatAction;
 import com.bytechef.component.ai.llm.mistral.action.MistralChatAction;
 import com.bytechef.component.ai.llm.nvidia.action.NvidiaChatAction;
 import com.bytechef.component.ai.llm.ollama.action.OllamaChatAction;
@@ -294,7 +295,7 @@ public class AiTextActionDefinition extends AbstractActionDefinitionWrapper {
             token = groq.getApiKey();
         }
 
-        return new ChatModelResult(PerplexityChatAction.CHAT_MODEL, token);
+        return new ChatModelResult(GroqChatAction.CHAT_MODEL, token);
     }
 
     private ChatModelResult getMistralChatModel(List<String> activeProviderKeys, Long environmentId) {
