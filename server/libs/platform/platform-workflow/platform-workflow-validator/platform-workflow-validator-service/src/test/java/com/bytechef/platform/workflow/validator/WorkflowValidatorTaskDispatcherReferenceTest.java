@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Ivica Cardic
@@ -365,6 +367,34 @@ class WorkflowValidatorTaskDispatcherReferenceTest {
         assertEquals("", result.warnings());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "each", "map"
+    })
+    void anItemOfUnknownTypeFitsEveryProperty(String dispatcherName) {
+        String workflow = dispatcherName.equals("each") ? EACH_WORKFLOW : MAP_WORKFLOW;
+        String dispatcherWorkflowNodeName = dispatcherName + "_1";
+
+        Result result = validate(
+            toNumberWorkflow(workflow, dispatcherWorkflowNodeName), Map.of(),
+            Map.of(dispatcherWorkflowNodeName, itemVariableOutput(List.of())));
+
+        assertEquals("", result.errors());
+        assertEquals("", result.warnings());
+    }
+
+    @Test
+    void anItemWithKnownPropertiesIsCheckedAgainstTheVariableOutput() {
+        PropertyInfo variableOutput = itemVariableOutput(
+            List.of(new PropertyInfo("name", "STRING", null, false, false, null, null)));
+
+        Result result = validate(
+            toNumberWorkflow(EACH_WORKFLOW, "each_1"), Map.of(), Map.of("each_1", variableOutput));
+
+        assertEquals(
+            "[var_1] Property 'each_1.item' in output of 'each/v1' is of type object, not number", result.errors());
+    }
+
     @Test
     void aTaskNestedDeeperInsideTheMapCanReferenceTheMapItem() {
         Result result = validate(DEEP_MAP_WORKFLOW, Map.of(), Map.of("map_1", ITEM_VARIABLE_OUTPUT));
@@ -458,6 +488,22 @@ class WorkflowValidatorTaskDispatcherReferenceTest {
         assertEquals(
             "[logger_2] Property 'logger_1.caseValue' might not exist in the output of 'logger/v1/info'",
             result.warnings());
+    }
+
+    private static PropertyInfo itemVariableOutput(List<PropertyInfo> itemPropertyInfos) {
+        return new PropertyInfo(
+            null, "OBJECT", null, false, false, null, null, List.of(
+                new PropertyInfo("item", "OBJECT", null, false, false, null, null, itemPropertyInfos, null),
+                new PropertyInfo("index", "INTEGER", null, false, false, null, null)),
+            null);
+    }
+
+    private static String toNumberWorkflow(String workflow, String dispatcherWorkflowNodeName) {
+        String item = "\"${" + dispatcherWorkflowNodeName + ".item}\"";
+
+        return workflow
+            .replace("\"type\": \"var/v1/set\"", "\"type\": \"number/v1/set\"")
+            .replace("{\"type\": \"STRING\", \"value\": " + item + "}", "{\"value\": " + item + "}");
     }
 
     private static Result validate(

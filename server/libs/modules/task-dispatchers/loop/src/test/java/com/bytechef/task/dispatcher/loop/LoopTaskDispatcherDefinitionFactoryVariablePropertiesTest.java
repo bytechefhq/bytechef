@@ -30,6 +30,7 @@ import com.bytechef.definition.BaseProperty.BaseValueProperty;
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.ModifiableObjectProperty;
 import com.bytechef.platform.workflow.task.dispatcher.domain.Property;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +84,15 @@ class LoopTaskDispatcherDefinitionFactoryVariablePropertiesTest {
         assertTrue(sampleOutput.containsKey(ITEM), "Sample output should contain item key");
         assertTrue(sampleOutput.containsKey(INDEX), "Sample output should contain index key");
         assertEquals(0, sampleOutput.get(INDEX), "Index should be 0");
+    }
+
+    @Test
+    void testVariablePropertiesSkipsLeadingNullItems() {
+        OutputResponse outputResponse = LoopTaskDispatcherDefinitionFactory.variableProperties(
+            Map.of(ITEMS, Arrays.asList(null, "second")));
+
+        assertOutputSchemaHasItemAndIndex(outputResponse);
+        assertEquals(Map.of(ITEM, "second", INDEX, 0), outputResponse.getSampleOutput());
     }
 
     @Test
