@@ -17,7 +17,7 @@ import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {ClipboardSignatureIcon, EditIcon, Trash2Icon} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 
 const KEY_ID_COLUMN_LABEL = 'Key ID';
 
@@ -59,7 +59,7 @@ const SigningKeys2 = () => {
 
     const showList = !signingKeysLoading && signingKeyItems.length > 0;
 
-    const openSigningKeyDialog = (signingKey: SigningKey | undefined, dialog: 'delete' | 'edit') => {
+    const openSigningKeyDialog = useCallback((signingKey: SigningKey | undefined, dialog: 'delete' | 'edit') => {
         setCurrentSigningKey(signingKey);
 
         if (dialog === 'delete') {
@@ -67,7 +67,29 @@ const SigningKeys2 = () => {
         } else {
             setShowEditDialog(true);
         }
-    };
+    }, []);
+
+    const renderMenuItems = useCallback(
+        (item: SigningKeyListItemI) => (
+            <>
+                <DropdownMenuItem
+                    icon={<EditIcon />}
+                    label="Edit"
+                    onClick={() => openSigningKeyDialog(item.signingKey, 'edit')}
+                />
+
+                <DropdownMenuSeparator />
+
+                <DropdownMenuItem
+                    icon={<Trash2Icon />}
+                    label="Delete"
+                    onClick={() => openSigningKeyDialog(item.signingKey, 'delete')}
+                    variant="destructive"
+                />
+            </>
+        ),
+        [openSigningKeyDialog]
+    );
 
     let header = <ListHeaderSkeleton />;
 
@@ -129,24 +151,7 @@ const SigningKeys2 = () => {
                 onClearSearch={() => handleSearchTextChange('')}
                 onColumnSortClick={handleColumnSortClick}
                 pluralLabel="signing keys"
-                renderMenuItems={(item) => (
-                    <>
-                        <DropdownMenuItem
-                            icon={<EditIcon />}
-                            label="Edit"
-                            onClick={() => openSigningKeyDialog(item.signingKey, 'edit')}
-                        />
-
-                        <DropdownMenuSeparator />
-
-                        <DropdownMenuItem
-                            icon={<Trash2Icon />}
-                            label="Delete"
-                            onClick={() => openSigningKeyDialog(item.signingKey, 'delete')}
-                            variant="destructive"
-                        />
-                    </>
-                )}
+                renderMenuItems={renderMenuItems}
                 sort={sort}
                 viewTransitionPrefix="signing-key"
             />

@@ -18,6 +18,9 @@ export interface KeyListItemI {
 
 export const KEY_SORT_KEYS: KeySortKeyType[] = ['name', 'created', 'lastUsed'];
 
+export const isKeySortKey = (value: string): value is KeySortKeyType =>
+    KEY_SORT_KEYS.some((sortKey) => sortKey === value);
+
 export const DEFAULT_KEY_SORT: ListSortI<KeySortKeyType> = {direction: 'asc', key: 'name'};
 
 export const DEFAULT_KEY_SORT_DIRECTIONS: Record<KeySortKeyType, SortDirectionType> = {
