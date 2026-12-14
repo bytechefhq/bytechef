@@ -39,6 +39,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +60,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @ExtendWith(ObjectMapperSetupExtension.class)
 @Import(PostgreSQLContainerConfiguration.class)
 @SpringBootTest(classes = CodeWorkflowToolIntTestConfiguration.class)
+@Timeout(120)
 class CodeWorkflowToolsIntTest {
 
     private static final long OTHER_WORKSPACE_ID = 9302;
