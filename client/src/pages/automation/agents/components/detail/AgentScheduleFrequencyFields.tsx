@@ -48,7 +48,7 @@ const AgentScheduleFrequencyFields = ({cadence, errors, onChange}: AgentSchedule
                     id="agent-schedule-interval-minutes"
                     max={59}
                     min={1}
-                    onChange={(event) => update({intervalMinutes: parseInt(event.target.value, 10) || null})}
+                    onChange={(event) => update({intervalMinutes: Number.parseInt(event.target.value, 10) || null})}
                     placeholder="minutes (1-59)"
                     type="number"
                     value={cadence.intervalMinutes ?? ''}
@@ -68,7 +68,7 @@ const AgentScheduleFrequencyFields = ({cadence, errors, onChange}: AgentSchedule
                     id="agent-schedule-minute-of-hour"
                     max={59}
                     min={0}
-                    onChange={(event) => update({minuteOfHour: parseInt(event.target.value, 10) || 0})}
+                    onChange={(event) => update({minuteOfHour: Number.parseInt(event.target.value, 10) || 0})}
                     type="number"
                     value={cadence.minuteOfHour ?? ''}
                 />
@@ -89,7 +89,7 @@ const AgentScheduleFrequencyFields = ({cadence, errors, onChange}: AgentSchedule
                     <Label htmlFor="agent-schedule-day-of-week">Day of week</Label>
 
                     <Select
-                        onValueChange={(selected) => update({dayOfWeek: parseInt(selected, 10)})}
+                        onValueChange={(selected) => update({dayOfWeek: Number.parseInt(selected, 10)})}
                         value={cadence.dayOfWeek?.toString() ?? ''}
                     >
                         <SelectTrigger id="agent-schedule-day-of-week">
@@ -123,7 +123,7 @@ const AgentScheduleFrequencyFields = ({cadence, errors, onChange}: AgentSchedule
                         id="agent-schedule-day-of-month"
                         max={31}
                         min={1}
-                        onChange={(event) => update({dayOfMonth: parseInt(event.target.value, 10) || null})}
+                        onChange={(event) => update({dayOfMonth: Number.parseInt(event.target.value, 10) || null})}
                         type="number"
                         value={cadence.dayOfMonth ?? ''}
                     />

@@ -1,7 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Separator} from '@/components/ui/separator';
 import {DownloadIcon, EditIcon, HistoryIcon, Trash2Icon} from 'lucide-react';
-import {MouseEvent} from 'react';
 
 interface AgentTabButtonsProps {
     isDeletePending: boolean;
@@ -20,19 +19,19 @@ const AgentTabButtons = ({
     onShowEditDialog,
     onShowVersionHistorySheet,
 }: AgentTabButtonsProps) => {
-    const handleButtonClick = (event: MouseEvent<HTMLDivElement>) => {
-        if ((event.target as HTMLElement).tagName === 'BUTTON') {
-            onCloseDropdownMenu();
-        }
+    const closeDropdownMenuAfter = (action: () => void) => () => {
+        action();
+
+        onCloseDropdownMenu();
     };
 
     return (
-        <div className="flex flex-col" onClick={handleButtonClick} role="presentation">
+        <div className="flex flex-col">
             <Button
                 className="dropdown-menu-item"
                 icon={<EditIcon />}
                 label="Edit"
-                onClick={onShowEditDialog}
+                onClick={closeDropdownMenuAfter(onShowEditDialog)}
                 variant="ghost"
             />
 
@@ -40,7 +39,7 @@ const AgentTabButtons = ({
                 className="dropdown-menu-item"
                 icon={<HistoryIcon />}
                 label="Agent History"
-                onClick={onShowVersionHistorySheet}
+                onClick={closeDropdownMenuAfter(onShowVersionHistorySheet)}
                 variant="ghost"
             />
 
@@ -48,7 +47,7 @@ const AgentTabButtons = ({
                 className="dropdown-menu-item"
                 icon={<DownloadIcon />}
                 label="Export"
-                onClick={onExportClick}
+                onClick={closeDropdownMenuAfter(onExportClick)}
                 variant="ghost"
             />
 
@@ -59,7 +58,7 @@ const AgentTabButtons = ({
                 disabled={isDeletePending}
                 icon={<Trash2Icon />}
                 label="Delete"
-                onClick={onDeleteClick}
+                onClick={closeDropdownMenuAfter(onDeleteClick)}
                 variant="ghost"
             />
         </div>
