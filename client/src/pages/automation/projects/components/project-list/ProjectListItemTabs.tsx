@@ -36,7 +36,7 @@ const ProjectListItemTabs = ({
                     <TabsTrigger value="agents">
                         {`Agents (${agentCount})`}
 
-                        <BetaBadge />
+                        <BetaBadge className="px-1.5 py-0 text-[10px] leading-4" />
                     </TabsTrigger>
                 )}
 
