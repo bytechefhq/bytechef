@@ -1,11 +1,10 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import AgentDetailHeader from '@/pages/automation/agents/components/detail/AgentDetailHeader';
+import {QueryClient, QueryClientProvider, onlineManager} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
-
-import AgentDetailHeader from './AgentDetailHeader';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
     agentVersionsQueryMock: vi.fn(),
@@ -83,17 +82,16 @@ vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
     },
 }));
 
-const wrap = (ui: ReactNode) => {
-    const queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
+const createQueryClient = () => new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
 
-    return render(
+const wrap = (ui: ReactNode, queryClient = createQueryClient()) =>
+    render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>
                 <TooltipProvider>{ui}</TooltipProvider>
             </MemoryRouter>
         </QueryClientProvider>
     );
-};
 
 const renderHeaderElement = (
     project?: {id: number; name: string; workspaceId: number},
@@ -124,6 +122,12 @@ beforeEach(() => {
     hoisted.exportAgentMock.mockReset();
     hoisted.projectVersionHistorySheetMock.mockReset();
     hoisted.toastErrorMock.mockReset();
+
+    onlineManager.setOnline(true);
+});
+
+afterEach(() => {
+    onlineManager.setOnline(true);
 });
 
 describe('AgentDetailHeader', () => {
@@ -134,10 +138,62 @@ describe('AgentDetailHeader', () => {
         expect(screen.queryByText('V4')).not.toBeInTheDocument();
     });
 
-    it('shows the status dot and a settings menu with an Agent tab once the project has loaded', () => {
-        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+    it('shows no saving indicator while nothing is being saved', () => {
+        renderHeader();
 
-        expect(screen.getByLabelText('Loading indicator')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument();
+    });
+
+    it('shows no saving indicator while data is only being fetched', () => {
+        const queryClient = createQueryClient();
+
+        void queryClient.fetchQuery({queryFn: () => new Promise<never>(() => {}), queryKey: ['pending']});
+
+        wrap(renderHeaderElement(), queryClient);
+
+        expect(queryClient.isFetching()).toBe(1);
+        expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument();
+    });
+
+    it('shows the labelled saving indicator only while a change is being saved', async () => {
+        const queryClient = createQueryClient();
+
+        let finishSaving = () => {};
+
+        const mutation = queryClient.getMutationCache().build(queryClient, {
+            mutationFn: () =>
+                new Promise<void>((resolve) => {
+                    finishSaving = resolve;
+                }),
+        });
+
+        wrap(renderHeaderElement(), queryClient);
+
+        act(() => {
+            void mutation.execute(undefined);
+        });
+
+        await waitFor(() => expect(screen.getByLabelText('Loading indicator')).toHaveTextContent('Saving…'));
+
+        act(() => finishSaving());
+
+        await waitFor(() => expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument());
+    });
+
+    it('shows the offline indicator while the connection is down', () => {
+        renderHeader();
+
+        act(() => onlineManager.setOnline(false));
+
+        expect(screen.getByLabelText('Loading indicator')).toHaveTextContent('Offline');
+
+        act(() => onlineManager.setOnline(true));
+
+        expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument();
+    });
+
+    it('shows a settings menu with an Agent tab once the project has loaded', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         expect(screen.getByTestId('settings-menu')).toBeInTheDocument();
         expect(mockSettingsMenu).toHaveBeenCalledWith(

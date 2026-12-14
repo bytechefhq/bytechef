@@ -19,10 +19,14 @@ import {useAiAgentVersionsQuery} from '@/shared/middleware/graphql';
 import {usePublishProjectMutation} from '@/shared/mutations/automation/projects.mutations';
 import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
-import {onlineManager, useIsFetching, useQueryClient} from '@tanstack/react-query';
+import {onlineManager, useIsMutating, useQueryClient} from '@tanstack/react-query';
 import {PlayIcon, RocketIcon, SparklesIcon} from 'lucide-react';
-import {ReactNode, useMemo, useState} from 'react';
+import {ReactNode, useMemo, useState, useSyncExternalStore} from 'react';
 import {toast} from 'sonner';
+
+const getOnlineStatus = () => onlineManager.isOnline();
+
+const subscribeToOnlineStatus = (onOnlineStatusChange: () => void) => onlineManager.subscribe(onOnlineStatusChange);
 
 interface AgentDetailHeaderProps {
     description?: string | null;
@@ -49,8 +53,8 @@ const AgentDetailHeader = ({
 }: AgentDetailHeaderProps) => {
     const [showVersionHistorySheet, setShowVersionHistorySheet] = useState(false);
 
-    const isFetching = useIsFetching();
-    const isOnline = onlineManager.isOnline();
+    const isOnline = useSyncExternalStore(subscribeToOnlineStatus, getOnlineStatus);
+    const isSaving = useIsMutating();
 
     const queryClient = useQueryClient();
 
@@ -111,8 +115,6 @@ const AgentDetailHeader = ({
                 position="main"
                 right={
                     <div className="flex items-center gap-1">
-                        <LoadingIndicator isFetching={isFetching} isOnline={isOnline} />
-
                         {project && (
                             <SettingsMenu
                                 firstTab={{
@@ -181,7 +183,20 @@ const AgentDetailHeader = ({
                         )}
                     </div>
                 }
-                title={leading}
+                title={
+                    <div className="flex min-w-0 items-center gap-2">
+                        {leading}
+
+                        {(isSaving > 0 || !isOnline) && (
+                            <LoadingIndicator
+                                className="shrink-0"
+                                isFetching={isSaving}
+                                isOnline={isOnline}
+                                showLabel
+                            />
+                        )}
+                    </div>
+                }
             />
 
             {showEditDialog && (
