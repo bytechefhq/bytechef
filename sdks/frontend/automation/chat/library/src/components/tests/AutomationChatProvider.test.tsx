@@ -1,5 +1,5 @@
 import {AppendMessage, useExternalStoreRuntime} from '@assistant-ui/react';
-import {act, render} from '@testing-library/react';
+import {act, render, waitFor} from '@testing-library/react';
 import {ReactNode, useEffect} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -176,6 +176,139 @@ describe('AutomationChatProvider approvals', () => {
         expect(useChatStore.getState().messages).toEqual([
             {content: '**Approve refund** — approved.', role: 'assistant'},
         ]);
+    });
+});
+
+describe('AutomationChatProvider paused runs', () => {
+    const WAITING_MESSAGE = 'The workflow is waiting for a response before it can continue.';
+
+    const fetchSpy = vi.fn<typeof fetch>();
+    const originalFetch = globalThis.fetch;
+
+    function dispatchEvent(name: string, data: unknown) {
+        const options = useSSEMock.mock.lastCall![1] as UseSSEOptionsType;
+
+        act(() => {
+            options.eventHandlers![name](data);
+        });
+    }
+
+    async function sendMessage(text: string) {
+        const options = vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            onNew: (message: AppendMessage) => Promise<void>;
+        };
+
+        await act(async () => {
+            await options.onNew({content: [{text, type: 'text'}]} as unknown as AppendMessage);
+        });
+    }
+
+    function getLastMessage() {
+        const {messages} = useChatStore.getState();
+
+        return messages[messages.length - 1];
+    }
+
+    beforeEach(() => {
+        globalThis.fetch = fetchSpy;
+
+        useSSEMock.mockReturnValue({close: vi.fn(), connectionState: 'CONNECTED', data: null, error: null});
+
+        useChatStore.setState({messages: [], pendingApproval: null, resumeUrl: null});
+    });
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        capturedResolution.current = null;
+
+        vi.clearAllMocks();
+    });
+
+    it('says the workflow is waiting when the run pauses before any reply', async () => {
+        renderProvider();
+
+        await sendMessage('Refund order 42');
+
+        dispatchEvent('suspended', '');
+
+        expect(getLastMessage()).toEqual({content: WAITING_MESSAGE, role: 'assistant'});
+
+        const runtimeOptions = vi.mocked(useExternalStoreRuntime).mock.lastCall![0];
+
+        expect(runtimeOptions.isRunning).toBe(false);
+        expect(useSSEMock.mock.lastCall![0]).toBeNull();
+    });
+
+    it('keeps the streamed text when the run pauses after it', async () => {
+        renderProvider();
+
+        await sendMessage('Refund order 42');
+
+        dispatchEvent('stream', 'I need an approval first.');
+        dispatchEvent('suspended', '');
+
+        expect(getLastMessage()).toEqual({content: 'I need an approval first.', role: 'assistant'});
+    });
+
+    it('keeps the question when the run pauses for an answer', async () => {
+        renderProvider();
+
+        await sendMessage('Refund order 42');
+
+        dispatchEvent('ask_user_question', {
+            questions: [{header: 'Account', multiSelect: false, options: [], question: 'Which account?'}],
+            resumeUrl: 'https://bytechef.example.com/job/resume/question',
+        });
+        dispatchEvent('suspended', '');
+
+        expect(getLastMessage()!.content).toContain('Which account?');
+    });
+
+    it('adds no waiting message next to an approval card', async () => {
+        renderProvider();
+
+        await sendMessage('Refund order 42');
+
+        dispatchEvent('approval_request', {formTitle: 'Approve refund', resumeId: 'abc'});
+        dispatchEvent('suspended', '');
+
+        expect(useChatStore.getState().pendingApproval).not.toBeNull();
+        expect(getLastMessage()).toEqual({content: '', role: 'assistant'});
+    });
+
+    it('says the workflow is waiting on a later turn while an earlier approval card is still open', async () => {
+        renderProvider();
+
+        await sendMessage('Refund order 42');
+
+        dispatchEvent('approval_request', {formTitle: 'Approve refund', resumeId: 'abc'});
+
+        await sendMessage('Refund order 43');
+
+        dispatchEvent('suspended', '');
+
+        expect(getLastMessage()).toEqual({content: WAITING_MESSAGE, role: 'assistant'});
+    });
+
+    it('says the workflow is waiting when the run pauses again after an approval', async () => {
+        renderProvider();
+
+        dispatchApprovalRequest({formTitle: 'Approve refund', resumeId: 'abc'});
+
+        fetchSpy.mockResolvedValue(
+            new Response('event: suspended\ndata: ""\n\n', {
+                headers: {'Content-Type': 'text/event-stream'},
+                status: 200,
+            })
+        );
+
+        await act(async () => {
+            await capturedResolution.current!.resolveApproval(useChatStore.getState().pendingApproval!, {
+                approved: true,
+            });
+        });
+
+        await waitFor(() => expect(getLastMessage()).toEqual({content: WAITING_MESSAGE, role: 'assistant'}));
     });
 });
 
