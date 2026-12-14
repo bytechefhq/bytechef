@@ -2,7 +2,7 @@ import useRetainedListStateStore, {RetainedListKeyType} from '@/shared/stores/us
 import {useEffect, useState} from 'react';
 
 const RETAINED_LIST_PATHNAME_PATTERNS: Record<RetainedListKeyType, RegExp> = {
-    automationProjects: /^\/automation\/projects(\/\d+\/(agents|data-syncs|project-workflows)\/.+)?\/?$/,
+    automationProjects: /^\/automation\/projects(2|\/\d+\/(agents|data-syncs|project-workflows)\/.+)?\/?$/,
     embeddedAutomationActiveTabs: /^\/embedded\/automations(\/.+)?\/?$/,
     embeddedAutomationOpenProjectIds: /^\/embedded\/automations(\/.+)?\/?$/,
     embeddedAutomationProjects: /^\/embedded\/automations(2|\/.+)?\/?$/,

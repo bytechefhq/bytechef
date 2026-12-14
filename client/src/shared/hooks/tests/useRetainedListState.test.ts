@@ -51,6 +51,17 @@ describe('useClearRetainedListStatesOnLeave', () => {
         expect(useRetainedListStateStore.getState().retainedListStates.automationProjects).toEqual(new Set([1]));
     });
 
+    it('keeps the redesigned projects list while moving between it and the workflow editor', () => {
+        const {rerender} = renderHook(({pathname}) => useClearRetainedListStatesOnLeave(pathname), {
+            initialProps: {pathname: '/automation/projects2'},
+        });
+
+        rerender({pathname: '/automation/projects/1/project-workflows/2'});
+        rerender({pathname: '/automation/projects2'});
+
+        expect(useRetainedListStateStore.getState().retainedListStates.automationProjects).toEqual(new Set([1]));
+    });
+
     it('forgets the projects list after leaving it for another page', () => {
         const {rerender} = renderHook(({pathname}) => useClearRetainedListStatesOnLeave(pathname), {
             initialProps: {pathname: '/automation/projects'},
