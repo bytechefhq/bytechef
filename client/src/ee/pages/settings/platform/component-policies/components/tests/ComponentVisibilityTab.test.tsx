@@ -3,22 +3,27 @@ import {
     ComponentsTabToolbarProvider,
     ComponentsTabToolbarSlot,
 } from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
+import {type ComponentPoliciesQueryVariables} from '@/shared/middleware/graphql';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import ComponentVisibilityTab from './ComponentVisibilityTab';
+import ComponentVisibilityTab from '../ComponentVisibilityTab';
 
-const {componentOperationPoliciesMock, getComponentDefinitionMock, updateComponentOperationPolicyMock} = vi.hoisted(
-    () => ({
-        componentOperationPoliciesMock: vi.fn(),
-        getComponentDefinitionMock: vi.fn(),
-        updateComponentOperationPolicyMock: vi.fn(),
-    })
-);
+const {
+    componentOperationPoliciesMock,
+    fetchComponentPolicies,
+    getComponentDefinitionMock,
+    updateComponentOperationPolicyMock,
+} = vi.hoisted(() => ({
+    componentOperationPoliciesMock: vi.fn(),
+    fetchComponentPolicies: vi.fn(),
+    getComponentDefinitionMock: vi.fn(),
+    updateComponentOperationPolicyMock: vi.fn(),
+}));
 
 const mutateMock = vi.fn();
 const updateComponentOperationPolicyMutateMock = vi.fn();
@@ -32,16 +37,6 @@ let latestUpdateComponentPolicyMutationOptions: any;
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useComponentOperationPoliciesQuery: componentOperationPoliciesMock,
-    useComponentPoliciesQuery: () => ({
-        data: {
-            componentPolicies: [
-                {enabled: true, icon: null, name: 'mailchimp', title: 'Mailchimp', version: 1},
-                {enabled: false, icon: null, name: 'slack', title: 'Slack', version: 1},
-            ],
-        },
-        error: null,
-        isLoading: false,
-    }),
     useUpdateComponentOperationPolicyMutation: updateComponentOperationPolicyMock,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     useUpdateComponentPolicyMutation: (options: any) => {
@@ -51,12 +46,64 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     },
 }));
 
+vi.mock('@/shared/middleware/graphqlFetcher', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphqlFetcher')>()),
+    fetcher: (_document: unknown, variables: ComponentPoliciesQueryVariables) => () =>
+        fetchComponentPolicies(variables),
+}));
+
 vi.mock('@/shared/queries/platform/componentDefinitions.queries', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/queries/platform/componentDefinitions.queries')>()),
     useGetComponentDefinitionQuery: getComponentDefinitionMock,
 }));
 
-const renderWithProviders = (ui: ReactNode) => {
+const COMPONENT_POLICIES = [
+    {enabled: true, icon: null, name: 'mailchimp', title: 'Mailchimp', version: 1},
+    {enabled: false, icon: null, name: 'slack', title: 'Slack', version: 1},
+];
+
+const mockComponentPolicies = (componentPolicies: {name: string; title: string}[]) =>
+    fetchComponentPolicies.mockImplementation(
+        async ({pageNumber, pageSize, search}: ComponentPoliciesQueryVariables) => {
+            const matches = componentPolicies.filter(({title}) =>
+                title.toLowerCase().includes((search ?? '').toLowerCase())
+            );
+
+            return {
+                componentPolicies: {
+                    content: matches.slice(pageNumber * pageSize, (pageNumber + 1) * pageSize),
+                    number: pageNumber,
+                    totalElements: matches.length,
+                    totalPages: Math.ceil(matches.length / pageSize),
+                },
+            };
+        }
+    );
+
+const createManyComponentPolicies = (count: number) =>
+    Array.from({length: count}, (_, index) => ({
+        ...COMPONENT_POLICIES[0],
+        name: `component${index}`,
+        title: `Component ${index}`,
+    }));
+
+let showLoadMoreRow: (() => void) | undefined;
+
+class IntersectionObserverMock {
+    constructor(callback: (entries: {isIntersecting: boolean}[]) => void) {
+        showLoadMoreRow = () => callback([{isIntersecting: true}]);
+    }
+
+    disconnect() {
+        showLoadMoreRow = undefined;
+    }
+
+    observe() {}
+
+    unobserve() {}
+}
+
+const renderWithProviders = async (ui: ReactNode) => {
     const queryClient = new QueryClient({
         defaultOptions: {
             mutations: {
@@ -80,11 +127,16 @@ const renderWithProviders = (ui: ReactNode) => {
         </QueryClientProvider>
     );
 
+    await screen.findAllByRole('switch');
+
     return {queryClient, ...renderResult};
 };
 
 describe('ComponentVisibilityTab', () => {
     beforeEach(() => {
+        vi.stubGlobal('IntersectionObserver', IntersectionObserverMock);
+
+        mockComponentPolicies(COMPONENT_POLICIES);
         mutateMock.mockClear();
         updateComponentOperationPolicyMutateMock.mockClear();
 
@@ -109,8 +161,8 @@ describe('ComponentVisibilityTab', () => {
         });
     });
 
-    it('renders a switch per component reflecting enabled state', () => {
-        renderWithProviders(<ComponentVisibilityTab />);
+    it('renders a switch per component reflecting enabled state', async () => {
+        await renderWithProviders(<ComponentVisibilityTab />);
 
         const switches = screen.getAllByRole('switch');
 
@@ -118,7 +170,7 @@ describe('ComponentVisibilityTab', () => {
     });
 
     it('calls the mutation when a switch is toggled', async () => {
-        renderWithProviders(<ComponentVisibilityTab />);
+        await renderWithProviders(<ComponentVisibilityTab />);
 
         const slackSwitch = screen.getByRole('switch', {name: /slack/i});
 
@@ -128,7 +180,7 @@ describe('ComponentVisibilityTab', () => {
     });
 
     it('expands a component row and disables an action', async () => {
-        renderWithProviders(<ComponentVisibilityTab />);
+        await renderWithProviders(<ComponentVisibilityTab />);
 
         await userEvent.click(screen.getByLabelText('Expand mailchimp operations'));
 
@@ -147,7 +199,7 @@ describe('ComponentVisibilityTab', () => {
     });
 
     it('disables operation switches and dims the label when the component master toggle is off', async () => {
-        renderWithProviders(<ComponentVisibilityTab />);
+        await renderWithProviders(<ComponentVisibilityTab />);
 
         await userEvent.click(screen.getByLabelText('Expand slack operations'));
 
@@ -169,7 +221,7 @@ describe('ComponentVisibilityTab', () => {
             },
         });
 
-        renderWithProviders(<ComponentVisibilityTab />);
+        await renderWithProviders(<ComponentVisibilityTab />);
 
         await userEvent.click(screen.getByLabelText('Expand mailchimp operations'));
 
@@ -190,7 +242,7 @@ describe('ComponentVisibilityTab', () => {
     });
 
     it('invalidates both the operation policies and the component definition on a successful toggle', async () => {
-        const {queryClient} = renderWithProviders(<ComponentVisibilityTab />);
+        const {queryClient} = await renderWithProviders(<ComponentVisibilityTab />);
 
         const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
@@ -208,71 +260,91 @@ describe('ComponentVisibilityTab', () => {
         });
     });
 
-    it('filters components by the search term', async () => {
-        renderWithProviders(<ComponentVisibilityTab />);
+    it('searches the whole catalog on the server', async () => {
+        mockComponentPolicies([...createManyComponentPolicies(60), COMPONENT_POLICIES[1]]);
+
+        await renderWithProviders(<ComponentVisibilityTab />);
+
+        expect(screen.queryByRole('switch', {name: 'Slack'})).not.toBeInTheDocument();
 
         await userEvent.type(screen.getByRole('searchbox', {name: 'Search components'}), 'slack');
 
+        expect(await screen.findByRole('switch', {name: 'Slack'})).toBeInTheDocument();
         expect(screen.getAllByRole('switch')).toHaveLength(1);
-        expect(screen.getByRole('switch', {name: /slack/i})).toBeInTheDocument();
+        expect(fetchComponentPolicies).toHaveBeenLastCalledWith({pageNumber: 0, pageSize: 50, search: 'slack'});
     });
 
     it('shows the component count and clears a search without matches', async () => {
-        renderWithProviders(<ComponentVisibilityTab />);
+        await renderWithProviders(<ComponentVisibilityTab />);
 
         expect(screen.getByLabelText('2 components')).toBeInTheDocument();
 
         await userEvent.type(screen.getByRole('searchbox', {name: 'Search components'}), 'unknown');
 
-        expect(screen.getByText('No components match “unknown”.')).toBeInTheDocument();
+        expect(await screen.findByText('No components match “unknown”.')).toBeInTheDocument();
 
         const clearSearchButtons = screen.getAllByRole('button', {name: 'Clear search'});
 
         await userEvent.click(clearSearchButtons[clearSearchButtons.length - 1]);
 
-        expect(screen.getAllByRole('switch')).toHaveLength(2);
+        expect(await screen.findAllByRole('switch')).toHaveLength(2);
+    });
+
+    it('loads the next page only once the end of the list is reached', async () => {
+        mockComponentPolicies(createManyComponentPolicies(60));
+
+        await renderWithProviders(<ComponentVisibilityTab />);
+
+        expect(screen.getAllByRole('switch')).toHaveLength(50);
+        expect(screen.getByLabelText('60 components')).toBeInTheDocument();
+        expect(fetchComponentPolicies).toHaveBeenCalledTimes(1);
+
+        act(() => showLoadMoreRow?.());
+
+        await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(60));
+
+        expect(fetchComponentPolicies).toHaveBeenLastCalledWith({pageNumber: 1, pageSize: 50, search: undefined});
+        expect(screen.queryByLabelText('Loading more components')).not.toBeInTheDocument();
+    });
+
+    it('keeps the loaded components and offers a retry when the next page fails', async () => {
+        mockComponentPolicies(createManyComponentPolicies(60));
+
+        await renderWithProviders(<ComponentVisibilityTab />);
+
+        fetchComponentPolicies.mockRejectedValueOnce(new Error('failed'));
+
+        act(() => showLoadMoreRow?.());
+
+        const loadMoreButton = await screen.findByRole('button', {name: 'Load more components'});
+
+        expect(screen.getAllByRole('switch')).toHaveLength(50);
+
+        await userEvent.click(loadMoreButton);
+
+        await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(60));
     });
 
     it('optimistically updates a component policy and refetches on error', async () => {
-        const {queryClient} = renderWithProviders(<ComponentVisibilityTab />);
+        const {queryClient} = await renderWithProviders(<ComponentVisibilityTab />);
 
         const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-        queryClient.setQueryData(['ComponentPolicies'], {
-            componentPolicies: [
-                {enabled: true, name: 'mailchimp'},
-                {enabled: false, name: 'slack'},
-            ],
-        });
+        expect(screen.getByRole('switch', {name: 'Slack'})).not.toBeChecked();
 
-        const context = await latestUpdateComponentPolicyMutationOptions.onMutate({enabled: true, name: 'slack'});
+        await act(() => latestUpdateComponentPolicyMutationOptions.onMutate({enabled: true, name: 'slack'}));
 
-        expect(context.previous.componentPolicies[1].enabled).toBe(false);
-        expect(queryClient.getQueryData(['ComponentPolicies'])).toEqual({
-            componentPolicies: [
-                {enabled: true, name: 'mailchimp'},
-                {enabled: true, name: 'slack'},
-            ],
-        });
+        await waitFor(() => expect(screen.getByRole('switch', {name: 'Slack'})).toBeChecked());
 
-        latestUpdateComponentPolicyMutationOptions.onError();
+        act(() => latestUpdateComponentPolicyMutationOptions.onError());
 
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['ComponentPolicies']});
-    });
 
-    it('leaves an empty component policies cache untouched on mutate', async () => {
-        const {queryClient} = renderWithProviders(<ComponentVisibilityTab />);
-
-        queryClient.removeQueries({queryKey: ['ComponentPolicies']});
-
-        const context = await latestUpdateComponentPolicyMutationOptions.onMutate({enabled: true, name: 'slack'});
-
-        expect(context.previous).toBeUndefined();
-        expect(queryClient.getQueryData(['ComponentPolicies'])).toBeUndefined();
+        await waitFor(() => expect(screen.getByRole('switch', {name: 'Slack'})).not.toBeChecked());
     });
 
     it('optimistically disables and re-enables an operation and rolls back on error', async () => {
-        const {queryClient} = renderWithProviders(<ComponentVisibilityTab />);
+        const {queryClient} = await renderWithProviders(<ComponentVisibilityTab />);
 
         await userEvent.click(screen.getByLabelText('Expand mailchimp operations'));
 
@@ -319,7 +391,7 @@ describe('ComponentVisibilityTab', () => {
     });
 
     it('skips the operation rollback when there is no previous cache entry', async () => {
-        const {queryClient} = renderWithProviders(<ComponentVisibilityTab />);
+        const {queryClient} = await renderWithProviders(<ComponentVisibilityTab />);
 
         await userEvent.click(screen.getByLabelText('Expand mailchimp operations'));
 
@@ -348,7 +420,7 @@ describe('ComponentVisibilityTab', () => {
             },
         });
 
-        renderWithProviders(<ComponentVisibilityTab />);
+        await renderWithProviders(<ComponentVisibilityTab />);
 
         await userEvent.click(screen.getByLabelText('Expand mailchimp operations'));
 

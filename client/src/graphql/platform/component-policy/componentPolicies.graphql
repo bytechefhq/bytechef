@@ -1,10 +1,15 @@
-query ComponentPolicies {
-    componentPolicies {
-        name
-        title
-        description
-        icon
-        version
-        enabled
+query ComponentPolicies($search: String, $pageNumber: Int!, $pageSize: Int!) {
+    componentPolicies(search: $search, pageNumber: $pageNumber, pageSize: $pageSize) {
+        content {
+            name
+            title
+            description
+            icon
+            version
+            enabled
+        }
+        number
+        totalElements
+        totalPages
     }
 }

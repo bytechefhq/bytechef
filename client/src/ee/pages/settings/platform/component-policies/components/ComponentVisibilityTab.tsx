@@ -1,68 +1,73 @@
+import Button from '@/components/Button/Button';
 import LazyLoadSVG from '@/components/LazyLoadSVG/LazyLoadSVG';
 import PageLoader from '@/components/PageLoader';
 import Switch from '@/components/Switch/Switch';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {Skeleton} from '@/components/ui/skeleton';
+import useComponentPoliciesInfiniteQuery, {
+    COMPONENT_POLICIES_QUERY_KEY,
+} from '@/ee/pages/settings/platform/component-policies/hooks/useComponentPoliciesInfiniteQuery';
 import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import ListSearchInput from '@/shared/components/list2/ListSearchInput';
-import ListTable, {LIST_ROW_CLASS_NAME} from '@/shared/components/list2/ListTable';
+import ListTable, {LIST_ROW_CLASS_NAME, ListSkeletonText} from '@/shared/components/list2/ListTable';
 import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
-import {
-    type ComponentPoliciesQuery,
-    useComponentPoliciesQuery,
-    useUpdateComponentPolicyMutation,
-} from '@/shared/middleware/graphql';
-import {useQueryClient} from '@tanstack/react-query';
+import {type ComponentPoliciesQuery, useUpdateComponentPolicyMutation} from '@/shared/middleware/graphql';
+import {type InfiniteData, useQueryClient} from '@tanstack/react-query';
 import {ChevronDownIcon, ChevronRightIcon} from 'lucide-react';
-import {useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {useDebounce} from 'use-debounce';
 
 import ComponentOperationPolicyList from './ComponentOperationPolicyList';
 
-type ComponentPolicyItemType = ComponentPoliciesQuery['componentPolicies'][number];
+type ComponentPolicyItemType = ComponentPoliciesQuery['componentPolicies']['content'][number];
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 const ComponentVisibilityTab = () => {
     const [expandedComponentNames, setExpandedComponentNames] = useState<Set<string>>(new Set());
+    const [loadMoreElement, setLoadMoreElement] = useState<HTMLLIElement | null>(null);
     const [searchText, setSearchText] = useState('');
 
     const searchInputRef = useRef<HTMLInputElement>(null);
 
     const queryClient = useQueryClient();
 
-    const {data, error, isLoading} = useComponentPoliciesQuery();
+    const [search] = useDebounce(searchText.trim(), SEARCH_DEBOUNCE_MS);
+
+    const {data, error, fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage, isLoading} =
+        useComponentPoliciesInfiniteQuery(search);
 
     const updateComponentPolicyMutation = useUpdateComponentPolicyMutation({
         onError: () => {
-            void queryClient.invalidateQueries({queryKey: ['ComponentPolicies']});
+            void queryClient.invalidateQueries({queryKey: COMPONENT_POLICIES_QUERY_KEY});
         },
         onMutate: async ({enabled, name}: {enabled: boolean; name: string}) => {
-            await queryClient.cancelQueries({queryKey: ['ComponentPolicies']});
+            await queryClient.cancelQueries({queryKey: COMPONENT_POLICIES_QUERY_KEY});
 
-            const previous = queryClient.getQueryData<ComponentPoliciesQuery>(['ComponentPolicies']);
-
-            queryClient.setQueryData<ComponentPoliciesQuery>(['ComponentPolicies'], (current) =>
-                current
-                    ? {
-                          componentPolicies: current.componentPolicies.map((componentPolicy) =>
-                              componentPolicy.name === name ? {...componentPolicy, enabled} : componentPolicy
-                          ),
-                      }
-                    : current
+            queryClient.setQueriesData<InfiniteData<ComponentPoliciesQuery>>(
+                {queryKey: COMPONENT_POLICIES_QUERY_KEY},
+                (current) =>
+                    current && {
+                        ...current,
+                        pages: current.pages.map(({componentPolicies}) => ({
+                            componentPolicies: {
+                                ...componentPolicies,
+                                content: componentPolicies.content.map((componentPolicy) =>
+                                    componentPolicy.name === name ? {...componentPolicy, enabled} : componentPolicy
+                                ),
+                            },
+                        })),
+                    }
             );
-
-            return {previous};
         },
     });
 
-    const componentPolicies = useMemo(() => {
-        const normalizedSearchText = searchText.trim().toLowerCase();
+    const componentPolicies = useMemo(
+        () => (data?.pages ?? []).flatMap((page) => page.componentPolicies.content),
+        [data?.pages]
+    );
 
-        return (data?.componentPolicies ?? []).filter((componentPolicy) => {
-            const haystack = `${componentPolicy.title ?? ''} ${componentPolicy.name}`.toLowerCase();
-
-            return haystack.includes(normalizedSearchText);
-        });
-    }, [data?.componentPolicies, searchText]);
-
-    const componentCount = data?.componentPolicies.length ?? 0;
+    const componentCount = data?.pages[0]?.componentPolicies.totalElements ?? 0;
 
     const toggleComponentExpanded = (componentName: string, expanded: boolean) =>
         setExpandedComponentNames((currentExpandedComponentNames) => {
@@ -79,8 +84,24 @@ const ComponentVisibilityTab = () => {
 
     useSlashToSearch(searchInputRef);
 
+    useEffect(() => {
+        if (!loadMoreElement || !hasNextPage || isFetchingNextPage || isFetchNextPageError) {
+            return;
+        }
+
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                void fetchNextPage();
+            }
+        });
+
+        observer.observe(loadMoreElement);
+
+        return () => observer.disconnect();
+    }, [fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage, loadMoreElement]);
+
     return (
-        <PageLoader errors={[error]} loading={isLoading}>
+        <PageLoader errors={[isFetchNextPageError ? null : error]} loading={isLoading}>
             <ComponentsTabToolbar count={componentCount} countLabel={componentCount === 1 ? 'component' : 'components'}>
                 <ListSearchInput
                     onSearchTextChange={setSearchText}
@@ -95,7 +116,7 @@ const ComponentVisibilityTab = () => {
                 columnHeader={null}
                 itemCount={componentPolicies.length}
                 label="Components"
-                listSearchText={searchText}
+                listSearchText={search}
                 onClearSearch={() => setSearchText('')}
                 pluralLabel="components"
             >
@@ -163,6 +184,27 @@ const ComponentVisibilityTab = () => {
                         </li>
                     );
                 })}
+
+                {hasNextPage && (
+                    <li className={LIST_ROW_CLASS_NAME} ref={setLoadMoreElement}>
+                        {isFetchNextPageError ? (
+                            <div className="flex justify-center px-4 py-3">
+                                <Button
+                                    label="Load more components"
+                                    onClick={() => void fetchNextPage()}
+                                    size="sm"
+                                    variant="outline"
+                                />
+                            </div>
+                        ) : (
+                            <div aria-label="Loading more components" className="flex items-center gap-3 px-4 py-3">
+                                <Skeleton className="ml-7 size-6 flex-none" />
+
+                                <ListSkeletonText className="w-48" />
+                            </div>
+                        )}
+                    </li>
+                )}
             </ListTable>
         </PageLoader>
     );
