@@ -44,7 +44,8 @@ public enum Provider {
     VERTEX_GEMINI(14, "vertexGemini", "ai.provider.vertexGemini", "Vertex Gemini"),
     PERPLEXITY(16, "perplexity", "ai.provider.perplexity", "Perplexity"),
     DEEPSEEK(17, "deepseek", "ai.provider.deepseek", "DeepSeek"),
-    OLLAMA(18, "ollama", "ai.provider.ollama", "Ollama");
+    OLLAMA(18, "ollama", "ai.provider.ollama", "Ollama"),
+    GROK(19, "grok", "ai.provider.grok", "xAI Grok");
 
     public static final Set<Provider> EMBEDDING_PROVIDERS = EnumSet.of(
         MISTRAL,
@@ -55,6 +56,7 @@ public enum Provider {
         ANTHROPIC,
         AZURE_OPEN_AI,
         DEEPSEEK,
+        GROK,
         GROQ,
         MISTRAL,
         NVIDIA,

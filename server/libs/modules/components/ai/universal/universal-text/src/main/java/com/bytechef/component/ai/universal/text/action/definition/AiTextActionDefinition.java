@@ -21,6 +21,7 @@ import static com.bytechef.component.definition.Authorization.TOKEN;
 import static com.bytechef.platform.ai.llm.Provider.ANTHROPIC;
 import static com.bytechef.platform.ai.llm.Provider.AZURE_OPEN_AI;
 import static com.bytechef.platform.ai.llm.Provider.DEEPSEEK;
+import static com.bytechef.platform.ai.llm.Provider.GROK;
 import static com.bytechef.platform.ai.llm.Provider.GROQ;
 import static com.bytechef.platform.ai.llm.Provider.MISTRAL;
 import static com.bytechef.platform.ai.llm.Provider.NVIDIA;
@@ -34,6 +35,7 @@ import com.bytechef.component.ai.llm.anthropic.action.AnthropicChatAction;
 import com.bytechef.component.ai.llm.azure.openai.action.AzureOpenAiChatAction;
 import com.bytechef.component.ai.llm.deepseek.action.DeepSeekChatAction;
 import com.bytechef.component.ai.llm.gemini.action.GeminiChatAction;
+import com.bytechef.component.ai.llm.grok.action.GrokChatAction;
 import com.bytechef.component.ai.llm.groq.action.GroqChatAction;
 import com.bytechef.component.ai.llm.mistral.action.MistralChatAction;
 import com.bytechef.component.ai.llm.nvidia.action.NvidiaChatAction;
@@ -48,6 +50,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.Anthropic;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.AzureOpenAi;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.DeepSeek;
+import com.bytechef.config.ApplicationProperties.Ai.Provider.Grok;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.Groq;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.Mistral;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.Nvidia;
@@ -143,6 +146,7 @@ public class AiTextActionDefinition extends AbstractActionDefinitionWrapper {
             case ANTHROPIC -> getAnthropicChatModel(activeProviderKeys, environmentId);
             case AZURE_OPEN_AI -> getAzureOpenAiChatModel(activeProviderKeys, environmentId);
             case DEEPSEEK -> getDeepSeekModel(activeProviderKeys, environmentId);
+            case GROK -> getGrokChatModel(activeProviderKeys, environmentId);
             case GROQ -> getGroqChatModel(activeProviderKeys, environmentId);
             case MISTRAL -> getMistralChatModel(activeProviderKeys, environmentId);
             case NVIDIA -> getNvidiaChatModel(activeProviderKeys, environmentId);
@@ -284,6 +288,18 @@ public class AiTextActionDefinition extends AbstractActionDefinitionWrapper {
         }
 
         return new ChatModelResult(DeepSeekChatAction.CHAT_MODEL, token);
+    }
+
+    private ChatModelResult getGrokChatModel(List<String> activeProviderKeys, Long environmentId) {
+        String token = getAiProviderToken(GROK.getKey(), activeProviderKeys, environmentId);
+
+        if (token == null) {
+            Grok grok = aiProvider.getGrok();
+
+            token = grok.getApiKey();
+        }
+
+        return new ChatModelResult(GrokChatAction.CHAT_MODEL, token);
     }
 
     private ChatModelResult getGroqChatModel(List<String> activeProviderKeys, Long environmentId) {

@@ -432,7 +432,8 @@ class AiProviderFacadeIntTest {
     void testGetChatProviderCatalogExcludesUnsupportedProviders() {
         List<String> keys = getCatalogKeys();
 
-        assertThat(keys).contains("ai.provider.anthropic", "ai.provider.openAi", "ai.provider.groq")
+        assertThat(keys)
+            .contains("ai.provider.anthropic", "ai.provider.openAi", "ai.provider.grok", "ai.provider.groq")
             .doesNotContain("ai.provider.stability", "ai.provider.huggingFace");
     }
 

@@ -25,6 +25,7 @@ import com.bytechef.component.ai.llm.anthropic.action.AnthropicChatAction;
 import com.bytechef.component.ai.llm.azure.openai.action.AzureOpenAiChatAction;
 import com.bytechef.component.ai.llm.deepseek.action.DeepSeekChatAction;
 import com.bytechef.component.ai.llm.gemini.action.GeminiChatAction;
+import com.bytechef.component.ai.llm.grok.action.GrokChatAction;
 import com.bytechef.component.ai.llm.groq.action.GroqChatAction;
 import com.bytechef.component.ai.llm.mistral.action.MistralChatAction;
 import com.bytechef.component.ai.llm.nvidia.action.NvidiaChatAction;
@@ -85,6 +86,7 @@ public class CatalogChatModelFactory {
             case ANTHROPIC -> AnthropicChatAction.CHAT_MODEL;
             case AZURE_OPEN_AI -> AzureOpenAiChatAction.CHAT_MODEL;
             case DEEPSEEK -> DeepSeekChatAction.CHAT_MODEL;
+            case GROK -> GrokChatAction.CHAT_MODEL;
             case GROQ -> GroqChatAction.CHAT_MODEL;
             case MISTRAL -> MistralChatAction.CHAT_MODEL;
             case NVIDIA -> NvidiaChatAction.CHAT_MODEL;

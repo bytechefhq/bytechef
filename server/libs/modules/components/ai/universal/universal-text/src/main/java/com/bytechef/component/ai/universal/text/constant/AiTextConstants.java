@@ -23,6 +23,7 @@ import static com.bytechef.config.ApplicationProperties.Ai;
 import static com.bytechef.platform.ai.llm.Provider.ANTHROPIC;
 import static com.bytechef.platform.ai.llm.Provider.AZURE_OPEN_AI;
 import static com.bytechef.platform.ai.llm.Provider.DEEPSEEK;
+import static com.bytechef.platform.ai.llm.Provider.GROK;
 import static com.bytechef.platform.ai.llm.Provider.GROQ;
 import static com.bytechef.platform.ai.llm.Provider.MISTRAL;
 import static com.bytechef.platform.ai.llm.Provider.NVIDIA;
@@ -97,8 +98,8 @@ public class AiTextConstants {
     public static final ModifiableStringProperty MODEL_NO_OPTIONS_PROPERTY = string(MODEL)
         .label("Model")
         .description("ID of the model to use.")
-        .displayCondition("contains({'%s','%s','%s','%s','%s','%s'}, provider)".formatted(
-            AZURE_OPEN_AI, DEEPSEEK, GROQ, NVIDIA, OLLAMA, PERPLEXITY))
+        .displayCondition("contains({'%s','%s','%s','%s','%s','%s','%s'}, provider)".formatted(
+            AZURE_OPEN_AI, DEEPSEEK, GROK, GROQ, NVIDIA, OLLAMA, PERPLEXITY))
         .required(true);
 
     public static final ModifiableStringProperty MODEL_URL_PROPERTY = string(MODEL)

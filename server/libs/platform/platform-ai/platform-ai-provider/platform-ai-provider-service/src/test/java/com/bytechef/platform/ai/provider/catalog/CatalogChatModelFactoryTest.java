@@ -23,6 +23,7 @@ import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.chat.prompt.ChatOptions;
 
 /**
  * @author Ivica Cardic
@@ -64,6 +65,18 @@ class CatalogChatModelFactoryTest {
             Provider.AZURE_OPEN_AI, "gpt-4o", "sk-test-key", "https://test-resource.openai.azure.com");
 
         assertThat(chatModel).isNotNull();
+    }
+
+    @Test
+    void testCreateChatModelForGrokReturnsModel() {
+        org.springframework.ai.chat.model.ChatModel chatModel =
+            factory.createChatModel(Provider.GROK, "grok-4.7", "test-key", null);
+
+        assertThat(chatModel).isNotNull();
+
+        ChatOptions chatOptions = chatModel.getOptions();
+
+        assertThat(chatOptions.getModel()).isEqualTo("grok-4.7");
     }
 
     @Test
