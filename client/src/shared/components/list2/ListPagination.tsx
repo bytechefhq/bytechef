@@ -31,23 +31,30 @@ const ListPagination = ({
                 </span>
             )}
 
-            <span
-                className={twMerge('text-sm text-content-neutral-secondary tabular-nums', !showRange && 'ml-auto')}
-            >{`Page ${page + 1} of ${totalPages}`}</span>
+            {totalPages > 1 && (
+                <>
+                    <span
+                        className={twMerge(
+                            'text-sm text-content-neutral-secondary tabular-nums',
+                            !showRange && 'ml-auto'
+                        )}
+                    >{`Page ${page + 1} of ${totalPages}`}</span>
 
-            <Button
-                disabled={page === 0}
-                icon={<ChevronLeftIcon />}
-                label="Previous"
-                onClick={onPreviousPage}
-                size="sm"
-                variant="outline"
-            />
+                    <Button
+                        disabled={page === 0}
+                        icon={<ChevronLeftIcon />}
+                        label="Previous"
+                        onClick={onPreviousPage}
+                        size="sm"
+                        variant="outline"
+                    />
 
-            <Button disabled={page + 1 >= totalPages} onClick={onNextPage} size="sm" variant="outline">
-                Next
-                <ChevronRightIcon />
-            </Button>
+                    <Button disabled={page + 1 >= totalPages} onClick={onNextPage} size="sm" variant="outline">
+                        Next
+                        <ChevronRightIcon />
+                    </Button>
+                </>
+            )}
         </nav>
     );
 };

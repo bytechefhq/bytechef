@@ -108,7 +108,7 @@ const WorkflowExecutions2 = () => {
         <ListTable
             columnHeader={<ExecutionListColumnHeader table={executionListTable} />}
             footer={
-                totalPages > 1 && (
+                totalPages > 0 && (
                     <ListPagination
                         label="Execution pages"
                         onNextPage={() => handlePaginationClick(page + 1)}
