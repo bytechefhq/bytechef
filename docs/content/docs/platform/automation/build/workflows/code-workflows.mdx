@@ -1072,6 +1072,21 @@ plus the step's input keys and connection names. See
 [Code Editor Autocomplete](/platform/automation/build/workflows/code-editor-autocomplete) for examples in each
 language, and try them on a [sample project](/platform/sample-repositories#code-workflows).
 
+### Copilot
+
+When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the source editor's header has a Copilot button.
+Copilot works on the project or integration you have open, and using it needs a tenant admin:
+
+- **Ask** mode reads the source, explains it and finds bugs in it. It changes nothing.
+- **Build** mode writes the source and saves it to the **draft**. The save goes through the same check as your own, so
+  source that fails to load is rejected and Copilot tries again. Publish the project or integration when you want the
+  change to go live.
+
+Save your own edits before you ask Copilot for a change: when it saves new source, the editor loads that source and
+unsaved edits are lost.
+
+The [AI Hub](/platform/automation/build/hub) can also list, explain, create and update code projects from a chat.
+
 ## Deploying through the API
 
 Code workflows also deploy programmatically; the natural home is your CI pipeline - build the artifact, then push it
@@ -1241,13 +1256,3 @@ for reuse and schema. When a step needs more CPU, memory or packages than the sa
 One cost worth knowing about: every script execution builds a fresh guest context and re-evaluates the source, so a
 script step pays a small start-up cost on each run that a Java custom component, loaded once, does not. A JavaScript or
 Python custom component re-evaluates its source on every call too. For most workflows the difference is invisible.
-
----
-
-## Not yet available
-
-### Copilot
-
-The [AI Copilot](/platform/automation/build/ai-copilot) and the [AI Hub](/platform/automation/build/hub) don't know
-about code workflows yet: there is no code-workflow-aware assistant in the code editor and no AI Hub specialist that
-creates or edits a code workflow. Write the source yourself, starting from a [sample](#sample-projects).
