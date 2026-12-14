@@ -71,13 +71,15 @@ class CustomComponentToolsIntTest {
     }
 
     @Test
-    void testCreateCustomComponentReturnsConfirmationMessage() {
-        String result = customComponentTools.createCustomComponent("myComponent", Language.JAVASCRIPT);
+    void testCreateCustomComponentReturnsTheCreatedComponent() {
+        CustomComponent createdCustomComponent = customComponentTools.createCustomComponent(
+            "myComponent", Language.JAVASCRIPT);
 
         CustomComponent customComponent = getCustomComponent("myComponent");
 
         assertThat(customComponent.getStatus()).isEqualTo(CustomComponent.Status.DRAFT);
-        assertThat(result).isEqualTo("Created custom component " + customComponent.getId() + " (myComponent).");
+        assertThat(createdCustomComponent.getId()).isEqualTo(customComponent.getId());
+        assertThat(createdCustomComponent.getName()).isEqualTo("myComponent");
     }
 
     @Test
