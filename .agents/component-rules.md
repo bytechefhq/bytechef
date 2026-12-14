@@ -3,14 +3,14 @@
 `server/ee/libs/platform/platform-component-rule/` (`-api`, `-service`, `-graphql`). The rules are managed at two levels,
 and each page creates and edits only the rules and settings of its own level:
 
-- **Organization**: the **Agent Rules** tab of **Settings → Components** (`/settings/components/agent-rules`,
-  `AgentRulesTab`) lists the rules that apply to every workspace (`workspaceId` null) and holds the default settings.
-- **Workspace**: **Current Workspace → AI → Agent Rules** (`/automation/settings/ai/rules`, `WorkspaceAgentRules`) lists
-  the current workspace's rules, plus the organization's rules as read-only rows, and holds the workspace's settings.
+- **Organization**: **Settings → AI → Agent Rules** (`/settings/ai/rules`) lists the rules that apply to every workspace
+  (`workspaceId` null) and holds the default settings.
+- **Workspace**: **Current Workspace → AI → Agent Rules** (`/automation/settings/ai/rules`) lists the current
+  workspace's rules, plus the organization's rules as read-only rows, and holds the workspace's settings.
 
-Both are admin-only and EE-only; there is no read-only workspace-member view. With `ff-7980` on they show
-`ai/rules2/ComponentRules2`, otherwise `ai/rules/ComponentRulesTab`, both under
-`client/src/ee/pages/settings/automation/`; a null `workspaceId` prop means the organization level. The
+Both are the `AgentRules` page with a different `level`. They are admin-only and EE-only; there is no read-only
+workspace-member view. With `ff-7980` on they show `ai/rules2/ComponentRules2`, otherwise `ai/rules/ComponentRulesTab`,
+both under `client/src/ee/pages/settings/automation/`; a null `workspaceId` prop means the organization level. The
 `componentRules` query returns every rule of the tenant for a null `workspaceId`, so `useScopedComponentRules` filters
 the organization level on the client. An organization rule's approval channel picks its connection from the current
 workspace.
