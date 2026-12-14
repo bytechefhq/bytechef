@@ -16,7 +16,6 @@ import {EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embedd
 import IntegrationListSkeleton, {
     IntegrationListColumnHeader,
 } from '@/ee/pages/embedded/integrations2/components/IntegrationListSkeleton';
-import {INTEGRATION_ROW_GRID_CLASS_NAME} from '@/ee/pages/embedded/integrations2/components/integrationRowGrid';
 import CategoryGroupedRows from '@/pages/automation/projects2/components/CategoryGroupedRows';
 import {useProjectListControls} from '@/pages/automation/projects2/hooks/useProjectListControls';
 import {
@@ -339,7 +338,6 @@ const Automations2 = () => {
                             grouped={groupByCategory}
                             label="Projects"
                             renderRow={renderProjectRow}
-                            rowGridClassName={INTEGRATION_ROW_GRID_CLASS_NAME}
                             viewTransitionNamePrefix="automation-project"
                         />
                     ) : (

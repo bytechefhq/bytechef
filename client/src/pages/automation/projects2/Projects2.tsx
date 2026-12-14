@@ -37,7 +37,6 @@ import CategoryGroupedRows from './components/CategoryGroupedRows';
 import ProjectDeploymentRows from './components/ProjectDeploymentRows';
 import ProjectListSkeleton, {ProjectListColumnHeader} from './components/ProjectListSkeleton';
 import ProjectRow from './components/ProjectRow';
-import {PROJECT_ROW_GRID_CLASS_NAME} from './components/projectRowGrid';
 import {useProjectListControls} from './hooks/useProjectListControls';
 import {
     EMPTY_PROJECT_STATUS_FILTER_MESSAGES,
@@ -382,7 +381,6 @@ const Projects2 = () => {
                                     grouped={groupByCategory}
                                     label="Projects"
                                     renderRow={renderProjectRow}
-                                    rowGridClassName={PROJECT_ROW_GRID_CLASS_NAME}
                                     viewTransitionNamePrefix="project"
                                 />
                             ) : (
