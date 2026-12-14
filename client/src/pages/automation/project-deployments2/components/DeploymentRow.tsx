@@ -190,7 +190,6 @@ const DeploymentRow = ({
                         className={twMerge(
                             DEPLOYMENT_ROW_GRID_CLASS_NAME,
                             'min-h-12 py-2 @4xl/list2:py-1.5',
-                            embedded && 'pr-[1.1875rem]',
                             isExpandable && 'cursor-pointer'
                         )}
                         onClick={
@@ -266,7 +265,7 @@ const DeploymentRow = ({
                             {updateAvailable && (
                                 <Button
                                     aria-label={`Update ${projectDeployment.name} to V${latestPublishedVersion}`}
-                                    className="h-6 px-2 text-xs"
+                                    className="h-auto rounded-full bg-surface-warning-secondary px-2 py-0.5 text-xs font-semibold text-content-warning-primary hover:bg-surface-warning-secondary-hover active:bg-surface-warning-secondary-active"
                                     label={`V${latestPublishedVersion} available`}
                                     onClick={openChangeProjectVersion}
                                     size="sm"

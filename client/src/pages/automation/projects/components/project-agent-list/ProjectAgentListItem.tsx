@@ -37,7 +37,7 @@ const ProjectAgentListItem = ({agent}: ProjectAgentListItemProps) => {
     );
 
     return (
-        <li className="group/row flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
+        <li className="group/row flex items-center justify-between rounded-md py-1 pl-3 hover:bg-surface-neutral-primary-hover">
             <Link
                 aria-label={`Link to agent ${agent.title}`}
                 className="flex min-w-0 flex-1 items-center gap-2"

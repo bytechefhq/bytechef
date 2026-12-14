@@ -113,7 +113,6 @@ const ConfigurationRow = ({
                         className={twMerge(
                             CONFIGURATION_ROW_GRID_CLASS_NAME,
                             'min-h-12 py-2 @4xl/list2:py-1.5',
-                            embedded && 'pr-[1.1875rem]',
                             isExpandable && 'cursor-pointer'
                         )}
                         onClick={
@@ -191,7 +190,7 @@ const ConfigurationRow = ({
                             {updateAvailable && (
                                 <Button
                                     aria-label={`Update ${configuration.name} to V${latestPublishedVersion}`}
-                                    className="h-6 px-2 text-xs"
+                                    className="h-auto rounded-full bg-surface-warning-secondary px-2 py-0.5 text-xs font-semibold text-content-warning-primary hover:bg-surface-warning-secondary-hover active:bg-surface-warning-secondary-active"
                                     label={`V${latestPublishedVersion} available`}
                                     onClick={openUpdateIntegrationVersion}
                                     size="sm"
@@ -229,7 +228,7 @@ const ConfigurationRow = ({
 
                     {isExpandable && (
                         <CollapsibleContent className="pr-1.5 pb-1.5 pl-12">
-                            <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3">
+                            <div className="rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3 [&_li]:pr-1.5">
                                 <IntegrationInstanceConfigurationWorkflowList
                                     componentDefinitions={componentDefinitions}
                                     componentName={integration.componentName}
