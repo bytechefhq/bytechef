@@ -6,12 +6,13 @@ import {describe, expect, it, vi} from 'vitest';
 
 import ListPageSkeleton from '../ListPageSkeleton';
 
-const renderSkeleton = (sidebarSections: string[]) =>
+const renderSkeleton = (sidebarSections: string[], sidebarFieldCount?: number) =>
     render(
         <TooltipProvider>
             <MemoryRouter>
                 <ListPageSkeleton
                     list={<div aria-busy="true" aria-label="Loading projects" role="status" />}
+                    sidebarFieldCount={sidebarFieldCount}
                     sidebarSections={sidebarSections}
                     title="Projects"
                 />
@@ -67,5 +68,12 @@ describe('ListPageSkeleton', () => {
 
         expect(screen.queryByText('Projects')).not.toBeInTheDocument();
         expect(within(screen.getByTestId('list-page-skeleton')).getByLabelText('Loading projects')).toBeInTheDocument();
+    });
+
+    it('shows field placeholders for a sidebar of filter fields', () => {
+        renderSkeleton([], 3);
+
+        expect(screen.getByText('Projects')).toBeInTheDocument();
+        expect(screen.getByTestId('list-page-skeleton-fields').children).toHaveLength(3);
     });
 });

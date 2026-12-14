@@ -12,7 +12,6 @@ import {
     getWorkflowExecutionsSources,
 } from '@/pages/automation/workflow-executions/utils/workflowExecutionsSources';
 import ListActiveFilterBadges, {type ListActiveFilterI} from '@/shared/components/list2/ListActiveFilterBadges';
-import ListFiltersPopover from '@/shared/components/list2/ListFiltersPopover';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
 import ListPagination from '@/shared/components/list2/ListPagination';
 import ListStatusChips from '@/shared/components/list2/ListStatusChips';
@@ -224,17 +223,6 @@ const WorkflowExecutions2 = () => {
                                     label="Refresh executions"
                                     onRefresh={() => refetchWorkflowExecutions()}
                                 />
-
-                                <ListFiltersPopover
-                                    activeFilterCount={activeFilters.length}
-                                    label="Execution filters"
-                                    onResetFilters={handleClearFilters}
-                                >
-                                    <WorkflowExecutionsFilterFields
-                                        sources={sources}
-                                        workflowExecutions={workflowExecutionsState}
-                                    />
-                                </ListFiltersPopover>
                             </div>
                         )
                     }
@@ -248,7 +236,14 @@ const WorkflowExecutions2 = () => {
                     }
                 />
             }
-            leftSidebarOpen={false}
+            leftSidebarBody={
+                <div className="space-y-4 px-2">
+                    <WorkflowExecutionsFilterFields sources={sources} workflowExecutions={workflowExecutionsState} />
+                </div>
+            }
+            leftSidebarHeader={<Header position="sidebar" title="Executions" />}
+            leftSidebarHidden={isFirstRun}
+            leftSidebarWidth="64"
         >
             {content}
 
