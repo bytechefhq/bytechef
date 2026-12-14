@@ -1,17 +1,8 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
  */
 
 package com.bytechef.ee.platform.apiconnector.configuration.generator;
@@ -23,6 +14,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
 public class OpenApiGenerator {
 
     private static final String[] LIBS = new String[] {
@@ -31,24 +27,31 @@ public class OpenApiGenerator {
         "/libs/definition-api-1.0.jar"
     };
 
-    public static Path generate(String componentName, Path openApiSpecificationPath) throws Exception {
+    public static String generate(String componentName, Path openApiSpecificationPath) throws Exception {
         Path jarsDir = Files.createTempDirectory("jars");
-        Path outputPath = Files.createTempDirectory("open_api_output");
-
-        for (String lib : LIBS) {
-            extractJarFromResource(lib, jarsDir);
-        }
 
         try {
-            ComponentInitOpenApiGenerator generator = new ComponentInitOpenApiGenerator(
-                "com.bytechef.component", componentName, 1, true, openApiSpecificationPath.toString(),
-                outputPath.toString(), jarsDir.toString());
+            Path outputPath = Files.createTempDirectory("open_api_output");
 
-            generator.generate();
+            try {
+                for (String lib : LIBS) {
+                    extractJarFromResource(lib, jarsDir);
+                }
 
-            return outputPath.resolve(componentName)
-                .resolve("src/test/resources/definition")
-                .resolve(componentName + "_v1.json");
+                ComponentInitOpenApiGenerator generator = new ComponentInitOpenApiGenerator(
+                    "com.bytechef.component", componentName, 1, true, openApiSpecificationPath.toString(),
+                    outputPath.toString(), jarsDir.toString());
+
+                generator.generate();
+
+                Path definitionPath = outputPath.resolve(componentName)
+                    .resolve("src/test/resources/definition")
+                    .resolve(componentName + "_v1.json");
+
+                return Files.readString(definitionPath);
+            } finally {
+                deleteDirectoryRecursively(outputPath.toFile());
+            }
         } finally {
             deleteDirectoryRecursively(jarsDir.toFile());
         }
