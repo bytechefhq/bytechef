@@ -43,6 +43,8 @@ public class AgUiStreamBridge implements SseStreamBridge {
 
     public static final String WORKFLOW_EVENT_NAME = "workflow-event";
 
+    private static final String WAITING_MESSAGE = "The workflow is waiting for a response before it can continue.";
+
     private final AgentSubscriber subscriber;
     private final String messageId;
     private final String threadId;
@@ -118,6 +120,18 @@ public class AgUiStreamBridge implements SseStreamBridge {
         }
     }
 
+    public void sendWaitingMessage() {
+        synchronized (dispatchLock) {
+            String assistantText = assistantTextBuilder.toString();
+
+            if (askedQuestion != null || !assistantText.isBlank()) {
+                return;
+            }
+
+            dispatchEvent(WAITING_MESSAGE);
+        }
+    }
+
     private void dispatchEvent(Object payload) {
         if (completed.get()) {
             if (log.isDebugEnabled()) {
@@ -177,6 +191,13 @@ public class AgUiStreamBridge implements SseStreamBridge {
         dispatch(finished);
 
         runFinalize();
+    }
+
+    @Override
+    public void onSuspend() {
+        sendWaitingMessage();
+
+        onComplete();
     }
 
     @Override
