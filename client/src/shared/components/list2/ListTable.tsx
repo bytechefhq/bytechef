@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Skeleton} from '@/components/ui/skeleton';
+import useSkeletonDelayPassed from '@/shared/layout/useSkeletonDelayPassed';
 import {type ReactNode} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -93,19 +94,29 @@ export const ListTableSkeleton = ({
     renderSkeletonRow,
     rowCount = 6,
     rowGridClassName,
-}: ListTableSkeletonProps) => (
-    <div aria-busy="true" aria-label={label} className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME)}>
-        <div className={LIST_TABLE_CLASS_NAME}>
-            {columnHeader}
+}: ListTableSkeletonProps) => {
+    const skeletonDelayPassed = useSkeletonDelayPassed();
 
-            {Array.from({length: rowCount}, (_, index) => (
-                <div className="border-b border-stroke-neutral-secondary last:border-b-0" key={index}>
-                    <div className={twMerge(rowGridClassName, LIST_ROW_CONTENT_CLASS_NAME)}>{renderSkeletonRow()}</div>
-                </div>
-            ))}
+    return (
+        <div
+            aria-busy="true"
+            aria-label={label}
+            className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME, !skeletonDelayPassed && 'invisible')}
+        >
+            <div className={LIST_TABLE_CLASS_NAME}>
+                {columnHeader}
+
+                {Array.from({length: rowCount}, (_, index) => (
+                    <div className="border-b border-stroke-neutral-secondary last:border-b-0" key={index}>
+                        <div className={twMerge(rowGridClassName, LIST_ROW_CONTENT_CLASS_NAME)}>
+                            {renderSkeletonRow()}
+                        </div>
+                    </div>
+                ))}
+            </div>
         </div>
-    </div>
-);
+    );
+};
 
 export const ListSkeletonText = ({className}: {className?: string}) => (
     <Skeleton className={twMerge('my-0.5 h-4 w-24', className)} />

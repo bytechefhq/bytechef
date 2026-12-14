@@ -1,5 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {SKELETON_DELAY_MS} from '@/shared/layout/LayoutContainer';
+import {SKELETON_DELAY_MS} from '@/shared/layout/useSkeletonDelayPassed';
 import {act, render, screen, within} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {describe, expect, it, vi} from 'vitest';
