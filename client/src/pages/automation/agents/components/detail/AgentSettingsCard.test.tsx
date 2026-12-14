@@ -16,13 +16,19 @@ const {
     addAgentElementMutate,
     deleteAgentElementMutate,
     getWorkspaceConnectionsQuery,
+    invalidateAgentQueriesMock,
+    mutationOptions,
     mutationPendingState,
+    toastErrorMock,
     updateAiAgentSettingsMutate,
 } = vi.hoisted(() => ({
     addAgentElementMutate: vi.fn(),
     deleteAgentElementMutate: vi.fn(),
     getWorkspaceConnectionsQuery: vi.fn().mockReturnValue({data: []}),
+    invalidateAgentQueriesMock: vi.fn(),
+    mutationOptions: {} as Record<string, {onError: (error: unknown) => void; onSuccess: () => void}>,
     mutationPendingState: {isSettingsPending: false},
+    toastErrorMock: vi.fn(),
     updateAiAgentSettingsMutate: vi.fn(),
 }));
 
@@ -43,13 +49,26 @@ vi.mock('@/shared/queries/automation/connections.queries', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAddAiAgentElementMutation: () => ({isPending: false, mutate: addAgentElementMutate}),
-    useDeleteAiAgentElementMutation: () => ({isPending: false, mutate: deleteAgentElementMutate}),
-    useUpdateAiAgentSettingsMutation: () => ({
-        isPending: mutationPendingState.isSettingsPending,
-        mutate: updateAiAgentSettingsMutate,
-    }),
+    useAddAiAgentElementMutation: (options: never) => {
+        mutationOptions.add = options;
+
+        return {isPending: false, mutate: addAgentElementMutate};
+    },
+    useDeleteAiAgentElementMutation: (options: never) => {
+        mutationOptions.delete = options;
+
+        return {isPending: false, mutate: deleteAgentElementMutate};
+    },
+    useUpdateAiAgentSettingsMutation: (options: never) => {
+        mutationOptions.settings = options;
+
+        return {isPending: mutationPendingState.isSettingsPending, mutate: updateAiAgentSettingsMutate};
+    },
 }));
+
+vi.mock('@/pages/automation/agents/utils/invalidateAgentQueries', () => ({default: invalidateAgentQueriesMock}));
+
+vi.mock('sonner', () => ({toast: {error: toastErrorMock}}));
 
 const wrap = (ui: ReactNode) => {
     const queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
@@ -63,6 +82,8 @@ beforeEach(() => {
     updateAiAgentSettingsMutate.mockReset();
     getWorkspaceConnectionsQuery.mockReset().mockReturnValue({data: []});
     mutationPendingState.isSettingsPending = false;
+    invalidateAgentQueriesMock.mockReset();
+    toastErrorMock.mockReset();
 });
 
 describe('AgentSettingsCard', () => {
@@ -480,5 +501,84 @@ describe('AgentSettingsCard', () => {
         expect(updateAiAgentSettingsMutate).toHaveBeenLastCalledWith(
             expect.objectContaining({settings: expect.objectContaining({maxToolCalls: 30})})
         );
+    });
+
+    it('does not commit max tool calls when the value on blur is unchanged', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={{maxToolCalls: 30}} />);
+
+        await user.click(screen.getByLabelText('Max tool calls'));
+        await user.tab();
+
+        expect(updateAiAgentSettingsMutate).not.toHaveBeenCalled();
+    });
+
+    it('lists the workspace connections for the search provider and saves the picked one', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        getWorkspaceConnectionsQuery.mockReturnValue({
+            data: [
+                {id: 42, name: 'Brave production'},
+                {id: 43, name: 'Brave staging'},
+            ],
+        });
+
+        wrap(
+            <AgentSettingsCard
+                agentId="agent-1"
+                channels={[]}
+                elements={[]}
+                settings={{builtInTools: {webSearch: true, webSearchConnectionId: 42}}}
+            />
+        );
+
+        await user.click(screen.getByLabelText('Brave connection'));
+        await user.click(await screen.findByRole('option', {name: 'Brave staging'}));
+
+        expect(updateAiAgentSettingsMutate).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                settings: expect.objectContaining({
+                    builtInTools: expect.objectContaining({webSearchConnectionId: 43}),
+                }),
+            })
+        );
+
+        await user.click(screen.getByLabelText('Brave connection'));
+        await user.click(await screen.findByRole('option', {name: 'No connection'}));
+
+        const [call] = updateAiAgentSettingsMutate.mock.calls.at(-1) as [
+            {settings: {builtInTools: Record<string, unknown>}},
+        ];
+
+        expect(call.settings.builtInTools).not.toHaveProperty('webSearchConnectionId');
+    });
+
+    it('refreshes the agent after a settings or memory change', () => {
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+
+        mutationOptions.settings.onSuccess();
+        mutationOptions.add.onSuccess();
+        mutationOptions.delete.onSuccess();
+
+        expect(invalidateAgentQueriesMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('reports failed settings and memory changes', () => {
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+
+        mutationOptions.settings.onError(new Error('Settings rejected'));
+        mutationOptions.settings.onError('boom');
+        mutationOptions.add.onError(new Error('Memory rejected'));
+        mutationOptions.add.onError('boom');
+        mutationOptions.delete.onError('boom');
+
+        expect(toastErrorMock.mock.calls).toEqual([
+            ['Settings rejected'],
+            ['Failed to update settings.'],
+            ['Memory rejected'],
+            ['Failed to update memory.'],
+            ['Failed to update memory.'],
+        ]);
     });
 });

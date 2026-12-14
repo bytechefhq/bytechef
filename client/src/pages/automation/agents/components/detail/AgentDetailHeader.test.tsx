@@ -1,16 +1,24 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AgentDetailHeader from './AgentDetailHeader';
 
 const hoisted = vi.hoisted(() => ({
+    agentVersionsQueryMock: vi.fn(),
+    exportAgentMock: vi.fn(),
+    projectVersionHistorySheetMock: vi.fn(),
     publishProjectMutate: vi.fn(),
     publishProjectOptions: undefined as {onSuccess?: () => void} | undefined,
+    toastErrorMock: vi.fn(),
 }));
+
+vi.mock('sonner', () => ({toast: {error: hoisted.toastErrorMock, success: vi.fn()}}));
+
+vi.mock('@/pages/automation/agents/utils/agentImportExport', () => ({default: hoisted.exportAgentMock}));
 
 vi.mock('@/pages/automation/agents/components/AgentDialog', () => ({
     default: ({agent}: {agent: {id: string; title: string}}) => (
@@ -20,7 +28,13 @@ vi.mock('@/pages/automation/agents/components/AgentDialog', () => ({
 vi.mock('@/pages/automation/project/components/project-header/components/DeployButton', () => ({
     default: ({project}: {project: {name: string}}) => <button>{`Deploy ${project.name}`}</button>,
 }));
-vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () => ({default: () => null}));
+vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () => ({
+    default: (props: {projectVersions: unknown[]; title: string}) => {
+        hoisted.projectVersionHistorySheetMock(props);
+
+        return <div data-testid="version-history-sheet">{props.title}</div>;
+    },
+}));
 vi.mock('@/shared/components/PublishPopover', () => ({
     default: ({
         onPublishSubmit,
@@ -56,7 +70,8 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 const mockDeleteAiAgentMutate = vi.fn();
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAiAgentVersionsQuery: () => ({data: undefined}),
+    useAiAgentVersionsQuery: (variables: unknown, options: {enabled: boolean}) =>
+        hoisted.agentVersionsQueryMock(variables, options),
     useDeleteAiAgentMutation: () => ({isPending: false, mutate: mockDeleteAiAgentMutate}),
 }));
 
@@ -95,6 +110,21 @@ const renderHeaderElement = (
 );
 
 const renderHeader = (project?: {id: number; name: string; workspaceId: number}) => wrap(renderHeaderElement(project));
+
+const openAgentTab = () => {
+    const {firstTab} = mockSettingsMenu.mock.calls.at(-1)![0] as {
+        firstTab: {content: (onCloseDropdownMenu: () => void) => ReactNode};
+    };
+
+    return wrap(firstTab.content(vi.fn()));
+};
+
+beforeEach(() => {
+    hoisted.agentVersionsQueryMock.mockReset().mockReturnValue({data: undefined});
+    hoisted.exportAgentMock.mockReset();
+    hoisted.projectVersionHistorySheetMock.mockReset();
+    hoisted.toastErrorMock.mockReset();
+});
 
 describe('AgentDetailHeader', () => {
     it('does not render an agent-only version badge', () => {
@@ -212,5 +242,76 @@ describe('AgentDetailHeader', () => {
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectVersions', 'projects', 7]});
 
         invalidateQueriesSpy.mockRestore();
+    });
+
+    it('exports the agent from the Agent tab', async () => {
+        hoisted.exportAgentMock.mockResolvedValue(undefined);
+
+        wrap(renderHeaderElement({id: 7, name: 'Support Project', workspaceId: 1}, {id: 'agent-3', title: 'Billing'}));
+
+        openAgentTab();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+
+        await waitFor(() => expect(hoisted.exportAgentMock).toHaveBeenCalledWith('agent-3', 'Billing'));
+
+        expect(hoisted.toastErrorMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [new Error('Export failed'), 'Export failed'],
+        ['boom', 'Failed to export the agent.'],
+    ])('reports a failed export (%s)', async (error, message) => {
+        hoisted.exportAgentMock.mockRejectedValue(error);
+
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        openAgentTab();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+
+        await waitFor(() => expect(hoisted.toastErrorMock).toHaveBeenCalledWith(message));
+    });
+
+    it('loads the agent versions only once Agent History is opened, and lists them in the history sheet', () => {
+        hoisted.agentVersionsQueryMock.mockImplementation((_variables, options: {enabled: boolean}) => ({
+            data: options.enabled
+                ? {
+                      aiAgentVersions: [
+                          {
+                              description: 'First release',
+                              publishedDate: '2026-01-05T10:00:00Z',
+                              status: 'PUBLISHED',
+                              version: 1,
+                          },
+                          {description: null, publishedDate: null, status: 'DRAFT', version: 2},
+                      ],
+                  }
+                : undefined,
+        }));
+
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        expect(hoisted.agentVersionsQueryMock).toHaveBeenLastCalledWith({id: 'agent-1'}, {enabled: false});
+        expect(screen.queryByTestId('version-history-sheet')).not.toBeInTheDocument();
+
+        openAgentTab();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Agent History'}));
+
+        expect(hoisted.agentVersionsQueryMock).toHaveBeenLastCalledWith({id: 'agent-1'}, {enabled: true});
+        expect(screen.getByTestId('version-history-sheet')).toHaveTextContent('Agent History');
+
+        const [props] = hoisted.projectVersionHistorySheetMock.mock.calls.at(-1)!;
+
+        expect(props.projectVersions).toEqual([
+            {
+                description: 'First release',
+                publishedDate: new Date('2026-01-05T10:00:00Z'),
+                status: 'PUBLISHED',
+                version: 1,
+            },
+            {description: undefined, publishedDate: undefined, status: 'DRAFT', version: 2},
+        ]);
     });
 });

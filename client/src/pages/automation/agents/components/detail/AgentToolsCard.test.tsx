@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, within} from '@testing-library/react';
+import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -20,7 +20,11 @@ const {
     getComponentDefinitionsQuery,
     getRootComponentClusterElementDefinitions,
     getWorkspaceConnectionsQuery,
+    invalidateAgentQueriesMock,
+    mutationOptions,
+    toastErrorMock,
     updateAgentElementMutate,
+    updateAgentElementMutateAsync,
 } = vi.hoisted(() => ({
     addAgentElementMutate: vi.fn(),
     deleteAgentElementMutate: vi.fn(),
@@ -28,22 +32,53 @@ const {
     getComponentDefinitionsQuery: vi.fn().mockReturnValue({data: []}),
     getRootComponentClusterElementDefinitions: vi.fn().mockReturnValue({data: []}),
     getWorkspaceConnectionsQuery: vi.fn().mockReturnValue({data: []}),
+    invalidateAgentQueriesMock: vi.fn(),
+    mutationOptions: {} as Record<string, {onError: (error: unknown) => void; onSuccess: () => void}>,
+    toastErrorMock: vi.fn(),
     updateAgentElementMutate: vi.fn(),
+    updateAgentElementMutateAsync: vi.fn(),
 }));
 
 vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
     default: ({
+        initialValues,
+        onClose,
         onSubmit,
         picker,
+        submitLabel,
+        target,
+        title,
     }: {
-        onSubmit: (values: {connectionId: null; parameters: object}) => void;
+        initialValues?: {connectionId: number | null; parameters: object};
+        onClose: () => void;
+        onSubmit: (values: {connectionId: number | null; parameters: object}) => void;
         picker?: ReactNode;
+        submitLabel?: string;
+        target?: {clusterElementName: string; componentName: string; componentVersion: number} | null;
+        title?: string;
     }) => (
-        <div data-testid="component-config-dialog">
+        <div aria-label={title ?? 'Configure'} data-testid="component-config-dialog" role="dialog">
             {picker}
 
-            <button onClick={() => onSubmit({connectionId: null, parameters: {}})} type="button">
-                Add
+            {target && <span>{`${target.componentName}:${target.componentVersion}:${target.clusterElementName}`}</span>}
+
+            {initialValues && <span>{JSON.stringify(initialValues)}</span>}
+
+            <button
+                onClick={() =>
+                    onSubmit(
+                        submitLabel
+                            ? {connectionId: null, parameters: {}}
+                            : {connectionId: 9, parameters: {amount: 250}}
+                    )
+                }
+                type="button"
+            >
+                {submitLabel ?? 'Save'}
+            </button>
+
+            <button onClick={onClose} type="button">
+                Cancel
             </button>
         </div>
     ),
@@ -74,10 +109,26 @@ vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAddAiAgentElementMutation: () => ({isPending: false, mutate: addAgentElementMutate}),
-    useDeleteAiAgentElementMutation: () => ({isPending: false, mutate: deleteAgentElementMutate}),
-    useUpdateAiAgentElementMutation: () => ({isPending: false, mutate: updateAgentElementMutate}),
+    useAddAiAgentElementMutation: (options: never) => {
+        mutationOptions.add = options;
+
+        return {isPending: false, mutate: addAgentElementMutate};
+    },
+    useDeleteAiAgentElementMutation: (options: never) => {
+        mutationOptions.delete = options;
+
+        return {isPending: false, mutate: deleteAgentElementMutate};
+    },
+    useUpdateAiAgentElementMutation: (options: never) => {
+        mutationOptions.update = options;
+
+        return {isPending: false, mutate: updateAgentElementMutate, mutateAsync: updateAgentElementMutateAsync};
+    },
 }));
+
+vi.mock('@/pages/automation/agents/utils/invalidateAgentQueries', () => ({default: invalidateAgentQueriesMock}));
+
+vi.mock('sonner', () => ({toast: {error: toastErrorMock}}));
 
 const wrap = (ui: ReactNode) => {
     const queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
@@ -102,6 +153,9 @@ beforeEach(() => {
     addAgentElementMutate.mockReset();
     deleteAgentElementMutate.mockReset();
     updateAgentElementMutate.mockReset();
+    updateAgentElementMutateAsync.mockReset().mockResolvedValue({});
+    invalidateAgentQueriesMock.mockReset();
+    toastErrorMock.mockReset();
     getComponentDefinitionQuery.mockReset().mockReturnValue({data: undefined});
     getComponentDefinitionsQuery.mockReset().mockReturnValue({data: []});
     getRootComponentClusterElementDefinitions.mockReset().mockReturnValue({data: []});
@@ -298,5 +352,116 @@ describe('AgentToolsCard', () => {
                 },
             },
         });
+    });
+
+    it('shows the empty state when the agent has no tools', () => {
+        wrap(<AgentToolsCard agentId="agent-1" elements={[]} />);
+
+        expect(screen.getByText('No tools added yet.')).toBeInTheDocument();
+    });
+
+    it('closes the add dialog without adding anything when it is cancelled', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        await openPicker(user);
+
+        await user.click(screen.getByRole('button', {name: 'Cancel'}));
+
+        expect(screen.queryByRole('dialog', {name: 'Add Tool'})).not.toBeInTheDocument();
+        expect(addAgentElementMutate).not.toHaveBeenCalled();
+    });
+
+    it('refreshes the agent and closes the add dialog once the tool is added', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        await openPicker(user);
+
+        act(() => {
+            mutationOptions.add.onSuccess();
+        });
+
+        expect(invalidateAgentQueriesMock).toHaveBeenCalled();
+        expect(screen.queryByRole('dialog', {name: 'Add Tool'})).not.toBeInTheDocument();
+    });
+
+    it('deletes a tool from its row and refreshes the agent', async () => {
+        const user = userEvent.setup();
+
+        wrap(<AgentToolsCard agentId="agent-1" elements={[toolElement]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Delete tool'}));
+
+        expect(deleteAgentElementMutate).toHaveBeenCalledWith({id: 'tool-1'});
+
+        mutationOptions.delete.onSuccess();
+        mutationOptions.update.onSuccess();
+
+        expect(invalidateAgentQueriesMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('opens the configure dialog with the stored values and saves the new connection and properties', async () => {
+        const user = userEvent.setup();
+
+        getComponentDefinitionQuery.mockReturnValue({
+            data: {clusterRoot: false, name: 'stripe', title: 'Stripe', version: 1},
+        });
+
+        wrap(<AgentToolsCard agentId="agent-1" elements={[{...toolElement, connectionId: 4} as never]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Configure tool'}));
+
+        const dialog = screen.getByRole('dialog');
+
+        expect(within(dialog).getByText('stripe:1:createRefund')).toBeInTheDocument();
+        expect(within(dialog).getByText('{"connectionId":4,"parameters":{"amount":100}}')).toBeInTheDocument();
+
+        await user.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+        expect(updateAgentElementMutateAsync).toHaveBeenCalledWith({
+            input: {
+                connectionId: 9,
+                id: 'tool-1',
+                parameters: {
+                    actionName: 'createRefund',
+                    componentName: 'stripe',
+                    componentVersion: 1,
+                    parameters: {amount: 250},
+                },
+            },
+        });
+
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+    });
+
+    it('closes the configure dialog without saving when it is cancelled', async () => {
+        const user = userEvent.setup();
+
+        getComponentDefinitionQuery.mockReturnValue({
+            data: {clusterRoot: false, name: 'stripe', title: 'Stripe', version: 1},
+        });
+
+        wrap(<AgentToolsCard agentId="agent-1" elements={[toolElement]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Configure tool'}));
+        await user.click(screen.getByRole('button', {name: 'Cancel'}));
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(updateAgentElementMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('shows the error of a failed tool change, or a generic message', () => {
+        wrap(<AgentToolsCard agentId="agent-1" elements={[]} />);
+
+        mutationOptions.add.onError(new Error('Tool not found'));
+        mutationOptions.add.onError('boom');
+        mutationOptions.delete.onError('boom');
+        mutationOptions.update.onError('boom');
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Tool not found');
+        expect(toastErrorMock).toHaveBeenCalledWith('Failed to add the tool.');
+        expect(toastErrorMock).toHaveBeenCalledWith('Failed to remove the tool.');
+        expect(toastErrorMock).toHaveBeenCalledWith('Failed to update the tool.');
     });
 });
