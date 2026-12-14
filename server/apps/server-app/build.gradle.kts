@@ -435,6 +435,7 @@ dependencies {
     runtimeOnly("com.zaxxer:HikariCP")
     runtimeOnly("org.postgresql:postgresql")
 
+    testImplementation(libs.io.swagger.parser.v3.swagger.parser)
     testImplementation(project(":sdks:backend:java:component-api"))
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-tool"))
