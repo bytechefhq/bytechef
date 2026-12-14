@@ -72,6 +72,36 @@ class IntegrationCodeWorkflowToolsIntTest extends AbstractEmbeddedConfigurationT
     }
 
     @Test
+    void testCreateIntegrationCodeWorkflowRejectsJavaLanguage() {
+        assertThatThrownBy(() -> integrationCodeWorkflowTools.createIntegrationCodeWorkflow("my-integration", "JAVA"))
+            .isInstanceOf(ExecutionException.class)
+            .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
+            .isEqualTo(IntegrationCodeWorkflowToolErrorType.UNSUPPORTED_LANGUAGE.getErrorKey());
+
+        assertThat(integrationCodeWorkflowFacade.getCodeWorkflowIntegrations()).isEmpty();
+    }
+
+    @Test
+    void testCreateIntegrationCodeWorkflowRejectsUnknownLanguage() {
+        assertThatThrownBy(() -> integrationCodeWorkflowTools.createIntegrationCodeWorkflow("my-integration", "COBOL"))
+            .isInstanceOf(ExecutionException.class)
+            .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
+            .isEqualTo(IntegrationCodeWorkflowToolErrorType.UNSUPPORTED_LANGUAGE.getErrorKey());
+
+        assertThat(integrationCodeWorkflowFacade.getCodeWorkflowIntegrations()).isEmpty();
+    }
+
+    @Test
+    void testCreateIntegrationCodeWorkflowRejectsBlankLanguage() {
+        assertThatThrownBy(() -> integrationCodeWorkflowTools.createIntegrationCodeWorkflow("my-integration", "   "))
+            .isInstanceOf(ExecutionException.class)
+            .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
+            .isEqualTo(IntegrationCodeWorkflowToolErrorType.UNSUPPORTED_LANGUAGE.getErrorKey());
+
+        assertThat(integrationCodeWorkflowFacade.getCodeWorkflowIntegrations()).isEmpty();
+    }
+
+    @Test
     void testUpdateIntegrationCodeWorkflowSourceReturnsConfirmationMessage() {
         long integrationId = createCodeWorkflowIntegration();
 

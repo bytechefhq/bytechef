@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 
 import com.bytechef.ee.embedded.configuration.domain.Integration;
@@ -16,6 +17,7 @@ import com.bytechef.ee.embedded.configuration.tool.model.IntegrationCodeWorkflow
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.exception.ExecutionException;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -65,6 +67,19 @@ class ReadIntegrationCodeWorkflowToolsIntTest extends AbstractEmbeddedConfigurat
         verify(integrationCodeWorkflowFacade).getCodeWorkflowIntegrations();
         assertThat(result).containsExactly(
             new IntegrationCodeWorkflowInfo(integrationId, "my-integration", "JAVASCRIPT"));
+    }
+
+    @Test
+    void testListIntegrationCodeWorkflowsReturnsNullLanguageWhenInfoUnavailable() {
+        long integrationId = createCodeWorkflowIntegration();
+
+        doReturn(Optional.empty())
+            .when(integrationCodeWorkflowFacade)
+            .getCodeWorkflowLanguage(integrationId);
+
+        List<IntegrationCodeWorkflowInfo> result = readIntegrationCodeWorkflowTools.listIntegrationCodeWorkflows();
+
+        assertThat(result).containsExactly(new IntegrationCodeWorkflowInfo(integrationId, "my-integration", null));
     }
 
     @Test
