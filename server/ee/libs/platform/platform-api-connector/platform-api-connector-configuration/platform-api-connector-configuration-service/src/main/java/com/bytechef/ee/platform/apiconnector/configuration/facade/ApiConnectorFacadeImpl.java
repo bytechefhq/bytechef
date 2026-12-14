@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.apiconnector.configuration.facade;
 
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.ee.platform.apiconnector.configuration.audit.ApiConnectorAuditEvents;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnector;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorEndpoint;
@@ -21,6 +22,7 @@ import com.bytechef.ee.platform.apiconnector.configuration.generator.OpenApiGene
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.OpenApiSpecificationGenerator;
+import com.bytechef.ee.platform.apiconnector.configuration.util.ApiConnectorUtils;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -170,7 +172,11 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     @Override
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public ApiConnectorDTO getApiConnector(long id) {
-        return toApiConnectorDTO(apiConnectorService.getApiConnector(id));
+        ApiConnector apiConnector = apiConnectorService.getApiConnector(id);
+
+        return OptionalUtils.get(
+            ApiConnectorUtils.readFiles(apiConnector, apiConnectorService, this::toApiConnectorDTO),
+            "API connector %s was deleted".formatted(id));
     }
 
     @Override
@@ -287,7 +293,9 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     public List<ApiConnectorDTO> getApiConnectors() {
         return apiConnectorService.getApiConnectors()
             .stream()
-            .map(this::toApiConnectorDTO)
+            .map(apiConnector -> ApiConnectorUtils.readFiles(
+                apiConnector, apiConnectorService, this::toApiConnectorDTO))
+            .flatMap(Optional::stream)
             .toList();
     }
 

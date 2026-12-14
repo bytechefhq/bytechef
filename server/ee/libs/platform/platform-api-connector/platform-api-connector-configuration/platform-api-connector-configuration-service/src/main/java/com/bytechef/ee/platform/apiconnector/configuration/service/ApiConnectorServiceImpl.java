@@ -57,6 +57,12 @@ public class ApiConnectorServiceImpl implements ApiConnectorService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<ApiConnector> fetchApiConnector(long id) {
+        return apiConnectorRepository.findById(id);
+    }
+
+    @Override
     public Optional<ApiConnector> fetchApiConnector(String name, int connectorVersion) {
         return apiConnectorRepository.findByNameAndConnectorVersion(name, connectorVersion);
     }
