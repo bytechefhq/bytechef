@@ -14,7 +14,7 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {ApiKey} from '@/shared/middleware/graphql';
 import {EditIcon, KeyIcon, Trash2Icon} from 'lucide-react';
-import {useMemo} from 'react';
+import {useCallback, useMemo} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 import KeyList from './components/KeyList';
@@ -96,15 +96,35 @@ const ApiKeysContent2 = ({
     const loading = apiKeysLoading || !!permissions?.loading;
     const showList = !loading && canView && apiKeyItems.length > 0;
 
-    const openApiKeyDialog = (apiKey: ApiKey, dialog: 'delete' | 'edit') => {
-        setCurrentApiKey(apiKey);
+    const renderMenuItems = useCallback(
+        (item: ApiKeyListItemI) => {
+            const openApiKeyDialog = (dialog: 'delete' | 'edit') => {
+                setCurrentApiKey(item.apiKey);
 
-        if (dialog === 'delete') {
-            setShowDeleteDialog(true);
-        } else {
-            setShowEditDialog(true);
-        }
-    };
+                if (dialog === 'delete') {
+                    setShowDeleteDialog(true);
+                } else {
+                    setShowEditDialog(true);
+                }
+            };
+
+            return (
+                <>
+                    <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={() => openApiKeyDialog('edit')} />
+
+                    <DropdownMenuSeparator />
+
+                    <DropdownMenuItem
+                        icon={<Trash2Icon />}
+                        label="Delete"
+                        onClick={() => openApiKeyDialog('delete')}
+                        variant="destructive"
+                    />
+                </>
+            );
+        },
+        [setCurrentApiKey, setShowDeleteDialog, setShowEditDialog]
+    );
 
     let header = <ListHeaderSkeleton />;
 
@@ -174,28 +194,7 @@ const ApiKeysContent2 = ({
                 onClearSearch={() => handleSearchTextChange('')}
                 onColumnSortClick={handleColumnSortClick}
                 pluralLabel="API keys"
-                renderMenuItems={
-                    canManage
-                        ? (item) => (
-                              <>
-                                  <DropdownMenuItem
-                                      icon={<EditIcon />}
-                                      label="Edit"
-                                      onClick={() => openApiKeyDialog(item.apiKey, 'edit')}
-                                  />
-
-                                  <DropdownMenuSeparator />
-
-                                  <DropdownMenuItem
-                                      icon={<Trash2Icon />}
-                                      label="Delete"
-                                      onClick={() => openApiKeyDialog(item.apiKey, 'delete')}
-                                      variant="destructive"
-                                  />
-                              </>
-                          )
-                        : undefined
-                }
+                renderMenuItems={canManage ? renderMenuItems : undefined}
                 sort={sort}
                 viewTransitionPrefix="api-key"
             />
