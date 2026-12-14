@@ -7,6 +7,14 @@ type ComponentPolicy {
     enabled: Boolean!
 }
 
+type ComponentPolicyPage {
+    content: [ComponentPolicy!]!
+    number: Int!
+    size: Int!
+    totalElements: Int!
+    totalPages: Int!
+}
+
 enum ComponentPolicyOperationType {
     ACTION
     TRIGGER
@@ -20,10 +28,11 @@ type ComponentOperationPolicy {
 
 extend type Query {
     """
-    Lists every registry component with its tenant-wide visibility flag. Components with no policy row are reported
-    enabled. Admin-only.
+    Lists a page of the registry components, sorted by title, with their tenant-wide visibility flag. The search matches
+    the title or the name. A page holds at most 100 components. Components with no policy row are reported enabled.
+    Admin-only.
     """
-    componentPolicies: [ComponentPolicy!]!
+    componentPolicies(search: String, pageNumber: Int! = 0, pageSize: Int! = 50): ComponentPolicyPage!
 
     """
     Lists the disabled operations of a component (deny-list rows only). Admin-only.

@@ -11,6 +11,8 @@ import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy
 import com.bytechef.ee.platform.component.policy.domain.ComponentOperationPolicy.OperationType;
 import com.bytechef.ee.platform.component.policy.dto.ComponentPolicyDTO;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
 
 /**
  * @version ee
@@ -21,7 +23,7 @@ public interface ComponentPolicyFacade {
 
     List<ComponentOperationPolicy> getComponentOperationPolicies(String componentName);
 
-    List<ComponentPolicyDTO> getComponentPolicies();
+    Page<ComponentPolicyDTO> getComponentPolicies(@Nullable String search, int pageNumber, int pageSize);
 
     void updateComponentOperationPolicy(
         String componentName, OperationType operationType, String operationName, boolean enabled);

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -76,7 +77,7 @@ class ComponentPolicyFacadeIntTest {
     void testNonAdminIsDenied() {
         authenticate("ROLE_USER");
 
-        assertThatThrownBy(() -> componentPolicyFacade.getComponentPolicies())
+        assertThatThrownBy(() -> componentPolicyFacade.getComponentPolicies(null, 0, 50))
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> componentPolicyFacade.updateComponentPolicy("slack", false))
             .isInstanceOf(AccessDeniedException.class);
@@ -101,7 +102,7 @@ class ComponentPolicyFacadeIntTest {
 
         componentPolicyFacade.updateComponentPolicy("slack", false);
 
-        assertThat(componentPolicyFacade.getComponentPolicies())
+        assertThat(componentPolicyFacade.getComponentPolicies(null, 0, 50))
             .extracting(ComponentPolicyDTO::name, ComponentPolicyDTO::enabled)
             .containsExactly(tuple("mailchimp", true), tuple("slack", false));
     }
@@ -116,9 +117,55 @@ class ComponentPolicyFacadeIntTest {
         when(componentDefinitionService.getComponentDefinitions())
             .thenReturn(List.of(redisComponentDefinition, redisVectorStoreComponentDefinition));
 
-        assertThat(componentPolicyFacade.getComponentPolicies())
+        assertThat(componentPolicyFacade.getComponentPolicies(null, 0, 50))
             .extracting(ComponentPolicyDTO::name, ComponentPolicyDTO::version)
             .containsExactly(tuple("redis", 2));
+    }
+
+    @Test
+    void testGetComponentPoliciesReturnsTheRequestedPage() {
+        authenticate(AuthorityConstants.ADMIN);
+
+        List<ComponentDefinition> componentDefinitions = List.of(
+            mockComponentDefinition("slack", "Slack", 1), mockComponentDefinition("asana", "Asana", 1),
+            mockComponentDefinition("mailchimp", "Mailchimp", 1));
+
+        when(componentDefinitionService.getComponentDefinitions()).thenReturn(componentDefinitions);
+
+        Page<ComponentPolicyDTO> firstPage = componentPolicyFacade.getComponentPolicies(null, 0, 2);
+
+        assertThat(firstPage.getContent())
+            .extracting(ComponentPolicyDTO::name)
+            .containsExactly("asana", "mailchimp");
+        assertThat(firstPage.getTotalElements()).isEqualTo(3);
+        assertThat(firstPage.getTotalPages()).isEqualTo(2);
+
+        assertThat(componentPolicyFacade.getComponentPolicies(null, 1, 2))
+            .extracting(ComponentPolicyDTO::name)
+            .containsExactly("slack");
+        assertThat(componentPolicyFacade.getComponentPolicies(null, 2, 2)).isEmpty();
+    }
+
+    @Test
+    void testGetComponentPoliciesSearchesTitleAndNameOfTheWholeCatalog() {
+        authenticate(AuthorityConstants.ADMIN);
+
+        List<ComponentDefinition> componentDefinitions = List.of(
+            mockComponentDefinition("asana", "Asana", 1), mockComponentDefinition("googleMail", "Gmail", 1),
+            mockComponentDefinition("slack", "Slack", 1));
+
+        when(componentDefinitionService.getComponentDefinitions()).thenReturn(componentDefinitions);
+
+        Page<ComponentPolicyDTO> componentPolicyPage = componentPolicyFacade.getComponentPolicies(" SLA ", 0, 1);
+
+        assertThat(componentPolicyPage.getContent())
+            .extracting(ComponentPolicyDTO::name)
+            .containsExactly("slack");
+        assertThat(componentPolicyPage.getTotalElements()).isEqualTo(1);
+
+        assertThat(componentPolicyFacade.getComponentPolicies("googlemail", 0, 1))
+            .extracting(ComponentPolicyDTO::title)
+            .containsExactly("Gmail");
     }
 
     @Test

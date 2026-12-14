@@ -26,6 +26,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
@@ -37,6 +43,8 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnEEVersion
 public class ComponentPolicyFacadeImpl implements ComponentPolicyFacade {
+
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final ComponentDefinitionService componentDefinitionService;
     private final ComponentPolicyService componentPolicyService;
@@ -57,7 +65,7 @@ public class ComponentPolicyFacadeImpl implements ComponentPolicyFacade {
 
     @Override
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
-    public List<ComponentPolicyDTO> getComponentPolicies() {
+    public Page<ComponentPolicyDTO> getComponentPolicies(@Nullable String search, int pageNumber, int pageSize) {
         Set<String> disabledComponentNames = componentPolicyService.getDisabledComponentNames();
 
         Map<String, ComponentDefinition> componentDefinitionsByName =
@@ -68,12 +76,26 @@ public class ComponentPolicyFacadeImpl implements ComponentPolicyFacade {
                         ComponentDefinition::getName, Function.identity(),
                         ComponentPolicyFacadeImpl::preferHighestVersion));
 
-        return componentDefinitionsByName.values()
+        String searchText = search == null ? "" : StringUtils.trim(search);
+
+        List<ComponentPolicyDTO> componentPolicies = componentDefinitionsByName.values()
             .stream()
             .map(componentDefinition -> toComponentPolicyDTO(
                 componentDefinition, !disabledComponentNames.contains(componentDefinition.getName())))
-            .sorted(Comparator.comparing(ComponentPolicyFacadeImpl::getSortKey, String.CASE_INSENSITIVE_ORDER))
+            .filter(componentPolicyDTO -> matchesSearch(componentPolicyDTO, searchText))
+            .sorted(
+                Comparator.comparing(ComponentPolicyFacadeImpl::getSortKey, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(ComponentPolicyDTO::name))
             .toList();
+
+        PageRequest pageRequest = PageRequest.of(pageNumber, Math.min(pageSize, MAX_PAGE_SIZE));
+
+        List<ComponentPolicyDTO> content = componentPolicies.stream()
+            .skip(pageRequest.getOffset())
+            .limit(pageRequest.getPageSize())
+            .toList();
+
+        return new PageImpl<>(content, pageRequest, componentPolicies.size());
     }
 
     @Override
@@ -109,6 +131,11 @@ public class ComponentPolicyFacadeImpl implements ComponentPolicyFacade {
         String title = componentPolicyDTO.title();
 
         return title == null ? componentPolicyDTO.name() : title;
+    }
+
+    private static boolean matchesSearch(ComponentPolicyDTO componentPolicyDTO, String searchText) {
+        return Strings.CI.contains(componentPolicyDTO.title(), searchText) ||
+            Strings.CI.contains(componentPolicyDTO.name(), searchText);
     }
 
     private static ComponentDefinition preferHighestVersion(
