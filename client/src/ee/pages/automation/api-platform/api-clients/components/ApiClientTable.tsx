@@ -1,12 +1,9 @@
-import AlertDialog from '@/components/AlertDialog';
 import Button from '@/components/Button/Button';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
+import ApiClientDeleteDialog from '@/ee/pages/automation/api-platform/api-clients/components/ApiClientDeleteDialog';
 import ApiClientDialog from '@/ee/pages/automation/api-platform/api-clients/components/ApiClientDialog';
 import {ApiClient} from '@/ee/shared/middleware/automation/api-platform';
-import {useDeleteApiClientMutation} from '@/ee/shared/mutations/platform/apiClients.mutations';
-import {ApiClientKeys} from '@/ee/shared/queries/platform/apiClients.queries';
 import {coreTableFeatures} from '@/shared/util/table-features';
-import {useQueryClient} from '@tanstack/react-query';
 import {createColumnHelper, flexRender, useTable} from '@tanstack/react-table';
 import {EditIcon, Trash2Icon} from 'lucide-react';
 import {useMemo, useState} from 'react';
@@ -17,34 +14,6 @@ const columnHelper = createColumnHelper<typeof coreTableFeatures, ApiClient>();
 interface ApiClientTableProps {
     apiClients: ApiClient[];
 }
-
-const ApiClientDeleteDialog = ({apiClientId, onClose}: {apiClientId: number; onClose: () => void}) => {
-    const queryClient = useQueryClient();
-
-    const deleteApiClientMutation = useDeleteApiClientMutation({
-        onSuccess: () => {
-            void queryClient.invalidateQueries({
-                queryKey: ApiClientKeys.apiClients,
-            });
-
-            onClose();
-        },
-    });
-
-    const handleClick = () => {
-        deleteApiClientMutation.mutate(apiClientId);
-    };
-
-    return (
-        <AlertDialog
-            description="This action cannot be undone. This will permanently delete API key."
-            isPending={deleteApiClientMutation.isPending}
-            onCancel={onClose}
-            onConfirm={handleClick}
-            open
-        />
-    );
-};
 
 const ApiClientTable = ({apiClients}: ApiClientTableProps) => {
     const [currentApiClient, setCurrentApiClient] = useState<ApiClient>();
