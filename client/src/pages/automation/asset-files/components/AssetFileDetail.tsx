@@ -5,6 +5,7 @@ import AssetFileViewer, {type AssetFileViewerModeType} from '@/shared/components
 import {
     type GetAssetFileQuery,
     type GetAssetFileTextContentQuery,
+    type UpdateAssetFileTextContentMutationVariables,
     useGetAssetFileTextContentQuery,
     useGetAssetFileVersionsQuery,
     useRestoreAssetFileVersionMutation,
@@ -82,7 +83,23 @@ const AssetFileDetail = ({actions, file, keepUnsavedDraft}: AssetFileDetailProps
         void queryClient.invalidateQueries({queryKey: ['GetAssetFileVersions', {id: file.id}]});
     };
 
+    const isSaveRunning = () =>
+        queryClient.isMutating({
+            mutationKey: ['UpdateAssetFileTextContent'],
+            predicate: ({state}) =>
+                (state.variables as UpdateAssetFileTextContentMutationVariables | undefined)?.id === file.id,
+        }) > 0;
+
     const updateTextContentMutation = useUpdateAssetFileTextContentMutation({
+        onError: () => {
+            const {clearDraft, drafts} = useSourceDraftStore.getState();
+
+            const currentDraft = drafts[draftKey];
+
+            if (currentDraft && currentDraft.content === currentDraft.baseSource) {
+                clearDraft(draftKey);
+            }
+        },
         onSuccess: (_data, {content, id}) => {
             const {clearDraft, drafts, setDraft} = useSourceDraftStore.getState();
 
@@ -127,7 +144,7 @@ const AssetFileDetail = ({actions, file, keepUnsavedDraft}: AssetFileDetailProps
     const handleEditorContentChange = (content: string) => {
         const {clearDraft, drafts, setDraft} = useSourceDraftStore.getState();
 
-        if (content === savedContent) {
+        if (content === savedContent && !isSaveRunning()) {
             clearDraft(draftKey);
 
             return;

@@ -1,6 +1,7 @@
 import {AssetFileSource} from '@/shared/middleware/graphql';
 import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {act, fireEvent, render, screen} from '@/shared/util/test-utils';
+import {type QueryClient} from '@tanstack/react-query';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AssetFileDetail from '../AssetFileDetail';
@@ -9,11 +10,28 @@ type SaveSuccessType = (data: unknown, variables: {content: string; id: string})
 
 const hoisted = vi.hoisted(() => ({
     mutate: vi.fn(),
+    onErrorRef: {current: undefined as (() => void) | undefined},
     onSuccessRef: {
         current: undefined as ((data: unknown, variables: {content: string; id: string}) => void) | undefined,
     },
+    queryClientRef: {current: undefined as QueryClient | undefined},
     textContentRef: {current: 'saved' as string | undefined},
 }));
+
+vi.mock('@tanstack/react-query', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@tanstack/react-query')>();
+
+    return {
+        ...actual,
+        useQueryClient: () => {
+            const queryClient = actual.useQueryClient();
+
+            hoisted.queryClientRef.current = queryClient;
+
+            return queryClient;
+        },
+    };
+});
 
 vi.mock('sonner', () => ({toast: {success: vi.fn()}}));
 
@@ -38,7 +56,14 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     useGetAssetFileTextContentQuery: () => ({data: {assetFileTextContent: hoisted.textContentRef.current}}),
     useGetAssetFileVersionsQuery: () => ({data: undefined}),
     useRestoreAssetFileVersionMutation: () => ({isPending: false, mutate: vi.fn()}),
-    useUpdateAssetFileTextContentMutation: ({onSuccess}: {onSuccess: SaveSuccessType}) => {
+    useUpdateAssetFileTextContentMutation: ({
+        onError,
+        onSuccess,
+    }: {
+        onError: () => void;
+        onSuccess: SaveSuccessType;
+    }) => {
+        hoisted.onErrorRef.current = onError;
         hoisted.onSuccessRef.current = onSuccess;
 
         return {isPending: false, mutate: hoisted.mutate};
@@ -63,6 +88,41 @@ const file = {
 };
 
 const DRAFT_KEY = 'assetFile:3';
+
+const startSave = (content: string) => {
+    let finishSave = () => {};
+    let failSave = () => {};
+
+    const pendingSave = new Promise<void>((resolve, reject) => {
+        finishSave = resolve;
+        failSave = () => reject(new Error('failed'));
+    });
+
+    const mutation = hoisted.queryClientRef.current!.getMutationCache().build(hoisted.queryClientRef.current!, {
+        mutationFn: () => pendingSave,
+        mutationKey: ['UpdateAssetFileTextContent'],
+    });
+
+    const execution = mutation.execute({content, id: '3'} as never).catch(() => undefined);
+
+    return {
+        fail: async () => {
+            failSave();
+
+            await execution;
+
+            hoisted.onErrorRef.current?.();
+        },
+        finish: async () => {
+            finishSave();
+
+            await execution;
+
+            hoisted.textContentRef.current = content;
+            hoisted.onSuccessRef.current?.({}, {content, id: '3'});
+        },
+    };
+};
 
 const editor = () => screen.getByRole('textbox', {name: 'Editor'});
 
@@ -171,5 +231,43 @@ describe('AssetFileDetail', () => {
         expect(editor()).toHaveValue('typed more');
         expect(drafts()[DRAFT_KEY]).toEqual({baseSource: 'typed', content: 'typed more'});
         expect(screen.queryByTestId('asset-file-changed-since-draft')).not.toBeInTheDocument();
+    });
+
+    it.each([{reopened: false}, {reopened: true}])(
+        'keeps text undone to the old content while a save is running (reopened: $reopened)',
+        async ({reopened}) => {
+            const {rerender} = render(<AssetFileDetail file={file} keepUnsavedDraft />);
+
+            type('typed');
+
+            const save = startSave('typed');
+
+            if (reopened) {
+                rerender(<div />);
+                rerender(<AssetFileDetail file={file} keepUnsavedDraft />);
+            }
+
+            type('saved');
+
+            await act(() => save.finish());
+
+            expect(editor()).toHaveValue('saved');
+            expect(drafts()[DRAFT_KEY]).toEqual({baseSource: 'typed', content: 'saved'});
+        }
+    );
+
+    it('has nothing unsaved when the save fails after the text was undone', async () => {
+        render(<AssetFileDetail file={file} keepUnsavedDraft />);
+
+        type('typed');
+
+        const save = startSave('typed');
+
+        type('saved');
+
+        await act(() => save.fail());
+
+        expect(drafts()).toEqual({});
+        expect(editor()).toHaveValue('saved');
     });
 });
