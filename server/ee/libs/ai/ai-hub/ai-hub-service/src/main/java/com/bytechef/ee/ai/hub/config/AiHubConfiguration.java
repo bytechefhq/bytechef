@@ -42,6 +42,7 @@ import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenAiAgentTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenCodeWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenCustomComponentTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
@@ -103,7 +104,7 @@ public class AiHubConfiguration {
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         ObjectProvider<AiAgentFacade> aiAgentFacadeProvider, ProjectWorkflowFacade projectWorkflowFacade,
         CustomComponentFacade customComponentFacade, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
-        AgentToolCatalog agentToolCatalog,
+        OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory, AgentToolCatalog agentToolCatalog,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService aiHubChatService,
         AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
@@ -114,6 +115,7 @@ public class AiHubConfiguration {
         addPinned(toolCallbacks, List.of(new OpenWorkflowTabToolCallback(projectWorkflowFacade, null)));
         addPinned(toolCallbacks, openCustomComponentTabToolCallbacks(customComponentFacade, null));
         addPinned(toolCallbacks, List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, null)));
+        addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(null));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
         addPinned(
             toolCallbacks,
@@ -129,8 +131,8 @@ public class AiHubConfiguration {
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         ObjectProvider<AiAgentFacade> aiAgentFacadeProvider, AgentToolCatalog agentToolCatalog,
         CustomComponentFacade customComponentFacade, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
-        ProjectWorkflowFacade projectWorkflowFacade,
-        ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectWorkflowFacade projectWorkflowFacade, ProjectDeploymentFacade projectDeploymentFacade,
+        OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService aiHubChatService,
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
@@ -147,6 +149,7 @@ public class AiHubConfiguration {
         addPinned(
             toolCallbacks,
             List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, aiHubChatArtifactRecorder)));
+        addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(aiHubChatArtifactRecorder));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
         addUnpinned(
             toolCallbacks,

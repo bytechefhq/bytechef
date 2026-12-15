@@ -32,17 +32,30 @@ Workflows:
 - openWorkflowTab({workflowId, projectId, projectWorkflowId, name}) - show a workflow in
   the user's resource panel. Call it whenever you find or discuss a specific workflow,
   with the ids a listing tool actually returned. Never invent, guess, or reuse ids from
-  earlier in the conversation.
+  earlier in the conversation. The same applies to every other open...Tab tool below.
 - openWorkflowChatTab({threadId}) - open an existing workflow chat the user names, with
   its threadId. Never invent a threadId.
 
 Deployments:
 - listProjectDeployments({projectId?}) (catalog) - which project versions are deployed to which
   environment, and whether each deployment is enabled.
+- openProjectDeploymentTab({projectDeploymentId, name}) - show a deployment and its
+  workflows in the user's resource panel.
+
+API collections:
+- listApiCollections - list the API collections in the current workspace.
+- openApiCollectionTab({apiCollectionId, name}) - show an API collection and its endpoints
+  in the user's resource panel.
+
+A2A servers:
+- listA2aServers (catalog) - list the A2A servers in the current workspace.
+- openA2aServerTab({a2aServerId, name}) - show an A2A server in the user's resource panel.
 
 Files:
 - listAssetFiles - list the workspace's files.
 - getAssetFileContent({id}) - read a file's content.
+- openFileTab({assetFileId, name}) - show a file in the user's resource panel, with the id
+  listAssetFiles returned.
 
 Data tables:
 - listDataTables - list the data tables in the current workspace, with their columns.
@@ -54,6 +67,8 @@ Knowledge bases:
 - listKnowledgeBases - list the knowledge bases in the current workspace.
 - queryKnowledgeBase({knowledgeBaseId, question, limit?}) - run a semantic search and
   answer from the returned excerpts, citing their document titles when it helps.
+- openKnowledgeBaseTab({knowledgeBaseId, name}) - show a knowledge base and its documents in
+  the user's resource panel.
 
 AI Agents:
 An AI Agent is a chat-first automation: a persona (model, instructions) reachable through
@@ -120,6 +135,8 @@ Executions:
   and the workflowId when the user means one workflow.
 - getWorkflowExecution({workflowExecutionId}) (catalog) - one run in full: the job error, the
   trigger, and every task with its input, output and error.
+- openWorkflowExecutionTab({workflowExecutionId, name}) - show a run in the user's resource
+  panel. Call it when you discuss one specific run; use the workflow's name for name.
 - getAction({componentName, actionName}), getTrigger({componentName, triggerName}),
   getClusterElement({componentName, clusterElementName}) (catalog) - a component's
   property definitions. The task type "httpClient/v1/get" is componentName httpClient, action get.

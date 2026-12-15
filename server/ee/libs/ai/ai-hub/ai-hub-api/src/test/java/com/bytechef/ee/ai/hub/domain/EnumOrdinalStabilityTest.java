@@ -52,6 +52,12 @@ class EnumOrdinalStabilityTest {
         expected.put("DATA_TABLE", 4);
         expected.put("CODE_WORKFLOW", 5);
         expected.put("CUSTOM_COMPONENT", 6);
+        expected.put("WORKFLOW_EXECUTION", 7);
+        expected.put("PROJECT_DEPLOYMENT", 8);
+        expected.put("API_COLLECTION", 9);
+        expected.put("MCP_SERVER", 10);
+        expected.put("A2A_SERVER", 11);
+        expected.put("KNOWLEDGE_BASE", 12);
 
         assertOrdinalsMatch(AiHubChatArtifactType.values(), expected);
     }
