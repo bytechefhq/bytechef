@@ -1,4 +1,5 @@
 import '@xyflow/react/dist/base.css';
+import useLayoutedGraph from '@/pages/platform/workflow-editor/hooks/useLayoutedGraph';
 import ReadOnlyNode from '@/pages/platform/workflow-editor/nodes/ReadOnlyNode';
 import ReadOnlyPlaceholderNode from '@/pages/platform/workflow-editor/nodes/ReadOnlyPlaceholderNode';
 import {WorkflowChangeHighlightContext} from '@/pages/platform/workflow-editor/providers/workflowChangeHighlightContext';
@@ -13,7 +14,7 @@ import {
     TaskDispatcherDefinitionBasic,
     Workflow,
 } from '@/shared/middleware/platform/configuration';
-import {Background, BackgroundVariant, Edge, Node, ReactFlow, ReactFlowProvider, useReactFlow} from '@xyflow/react';
+import {Background, BackgroundVariant, Node, ReactFlow, ReactFlowProvider, useReactFlow} from '@xyflow/react';
 import {useEffect, useRef, useState} from 'react';
 
 import ChangeCanvasEdge from './ChangeCanvasEdge';
@@ -77,11 +78,12 @@ const WorkflowChangeCanvas = ({
     workflow,
 }: WorkflowChangeCanvasProps) => {
     const [canvasWidth, setCanvasWidth] = useState(DEFAULT_CANVAS_WIDTH);
-    const [elements, setElements] = useState<{edges: Edge[]; nodes: Node[]}>({edges: [], nodes: []});
 
     const containerRef = useRef<HTMLDivElement>(null);
 
     const layoutDirection = useLayoutDirectionStore((state) => state.layoutDirection);
+
+    const {applyLayout, graph: layoutedGraph, handleNodesChange} = useLayoutedGraph();
 
     useEffect(() => {
         const container = containerRef.current;
@@ -125,7 +127,7 @@ const WorkflowChangeCanvas = ({
 
             if (nodes.length === 0) {
                 if (!cancelled) {
-                    setElements({edges: [], nodes: []});
+                    applyLayout({edges: [], nodes: []});
                 }
 
                 return;
@@ -140,11 +142,11 @@ const WorkflowChangeCanvas = ({
                 });
 
                 if (!cancelled) {
-                    setElements({edges: layoutResult.edges, nodes: layoutResult.nodes});
+                    applyLayout({edges: layoutResult.edges, nodes: layoutResult.nodes});
                 }
             } catch {
                 if (!cancelled) {
-                    setElements({edges: [], nodes: []});
+                    applyLayout({edges: [], nodes: []});
                 }
             }
         };
@@ -154,7 +156,7 @@ const WorkflowChangeCanvas = ({
         return () => {
             cancelled = true;
         };
-    }, [canvasWidth, componentDefinitions, layoutDirection, taskDispatcherDefinitions, workflow]);
+    }, [applyLayout, canvasWidth, componentDefinitions, layoutDirection, taskDispatcherDefinitions, workflow]);
 
     return (
         <WorkflowEditorReadOnlyContext.Provider value={true}>
@@ -163,19 +165,20 @@ const WorkflowChangeCanvas = ({
                     <ReactFlowProvider>
                         <ReactFlow
                             edgeTypes={EDGE_TYPES}
-                            edges={elements.edges}
+                            edges={layoutedGraph.edges}
                             elementsSelectable={false}
                             fitView
                             fitViewOptions={FIT_VIEW_OPTIONS}
                             maxZoom={1.5}
                             minZoom={0.001}
                             nodeTypes={NODE_TYPES}
-                            nodes={elements.nodes}
+                            nodes={layoutedGraph.nodes}
                             nodesConnectable={false}
                             nodesDraggable={false}
+                            onNodesChange={handleNodesChange}
                             proOptions={{hideAttribution: true}}
                         >
-                            <FitViewOnLayout nodes={elements.nodes} />
+                            <FitViewOnLayout nodes={layoutedGraph.nodes} />
 
                             <Background color={CANVAS_BACKGROUND_COLOR} size={2} variant={BackgroundVariant.Dots} />
                         </ReactFlow>

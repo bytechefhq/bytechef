@@ -1,5 +1,6 @@
 import GraphStartEdge from '@/pages/platform/workflow-editor/edges/GraphStartEdge';
 import GraphTransitionEdge from '@/pages/platform/workflow-editor/edges/GraphTransitionEdge';
+import useLayoutedGraph from '@/pages/platform/workflow-editor/hooks/useLayoutedGraph';
 import GraphStartNode from '@/pages/platform/workflow-editor/nodes/GraphStartNode';
 import ReadOnlyGraphFrameNode from '@/pages/platform/workflow-editor/nodes/ReadOnlyGraphFrameNode';
 import ReadOnlyNode from '@/pages/platform/workflow-editor/nodes/ReadOnlyNode';
@@ -81,13 +82,14 @@ interface WorkflowGraphProps {
 
 export default function WorkflowGraph({workflowDefinition}: WorkflowGraphProps) {
     const [canvasWidth, setCanvasWidth] = useState(DEFAULT_CANVAS_WIDTH);
-    const [graph, setGraph] = useState<WidgetGraphI>({edges: [], nodes: []});
     const [status, setStatus] = useState<LayoutStatusType>('loading');
 
     const containerRef = useRef<HTMLDivElement>(null);
 
     const layoutDirection = useLayoutDirectionStore((state) => state.layoutDirection);
     const resetLayoutDirection = useLayoutDirectionStore((state) => state.resetLayoutDirection);
+
+    const {applyLayout, graph, handleNodesChange} = useLayoutedGraph();
 
     useEffect(() => {
         const container = containerRef.current;
@@ -115,7 +117,7 @@ export default function WorkflowGraph({workflowDefinition}: WorkflowGraphProps) 
         layoutWidgetGraph({canvasWidth, direction: layoutDirection, workflowDefinition})
             .then((layoutedGraph) => {
                 if (!cancelled) {
-                    setGraph(layoutedGraph);
+                    applyLayout(layoutedGraph);
                     setStatus(layoutedGraph.nodes.length > 0 ? 'ready' : 'error');
                 }
             })
@@ -128,7 +130,7 @@ export default function WorkflowGraph({workflowDefinition}: WorkflowGraphProps) 
         return () => {
             cancelled = true;
         };
-    }, [canvasWidth, layoutDirection, workflowDefinition]);
+    }, [applyLayout, canvasWidth, layoutDirection, workflowDefinition]);
 
     return (
         <WorkflowEditorReadOnlyContext.Provider value={true}>
@@ -162,6 +164,7 @@ export default function WorkflowGraph({workflowDefinition}: WorkflowGraphProps) 
                             nodes={graph.nodes}
                             nodesConnectable={false}
                             nodesDraggable={false}
+                            onNodesChange={handleNodesChange}
                             panOnScroll={false}
                             proOptions={{hideAttribution: true}}
                         >
