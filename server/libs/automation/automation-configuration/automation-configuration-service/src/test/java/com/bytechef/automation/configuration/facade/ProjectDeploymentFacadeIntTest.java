@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.calls;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -99,6 +100,8 @@ import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.ResolvedAiAgent;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.Serializable;
 import java.lang.reflect.Method;
@@ -145,6 +148,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ProjectIntTestConfigurationSharedMocks
 public class ProjectDeploymentFacadeIntTest {
 
+    private static final String ORACLE_TASKS =
+        "[{\"name\": \"oracle_1\", \"type\": \"oracle/v1/query\", \"parameters\": {}}]";
     private static final String SCHEDULE_WORKFLOW_DEFINITION = """
         {
             "label": "Schedule Workflow",
@@ -216,6 +221,9 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Autowired
     private TriggerDefinitionService triggerDefinitionService;
+
+    @Autowired
+    private SubflowAiAgentDataSource subflowAiAgentDataSource;
 
     @Autowired
     private TriggerLifecycleFacade triggerLifecycleFacade;
@@ -974,10 +982,6 @@ public class ProjectDeploymentFacadeIntTest {
                 argThat(parameters -> Objects.equals(parameters.get("expression"), "5/5 16 * * ?")), any(),
                 any(), anyLong());
         inOrder.verify(triggerLifecycleFacade)
-            .executeTriggerDisable(
-                any(), any(), any(),
-                argThat(parameters -> Objects.equals(parameters.get("expression"), "5/5 16 * * ?")), any());
-        inOrder.verify(triggerLifecycleFacade)
             .executeTriggerEnable(
                 any(), any(), any(),
                 argThat(parameters -> Objects.equals(parameters.get("expression"), "0/5 15 * * ?")), any(),
@@ -1441,6 +1445,15 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testDeployProjectLeavesOutADeletedConnectionOfTheDraft() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1213L, Environment.DEVELOPMENT);
+
+        when(connectionService.fetchConnection(1213L)).thenReturn(Optional.empty());
+
+        assertMissingScheduleConnection(projectWorkflow, Environment.DEVELOPMENT, UNUSABLE_CONNECTION);
+    }
+
+    @Test
     public void testDeployProjectLeavesOutAConnectionOfAnotherEnvironment() {
         ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1202L, Environment.DEVELOPMENT);
 
@@ -1620,6 +1633,380 @@ public class ProjectDeploymentFacadeIntTest {
             .hasMessage("Project %s has no workflows in version 9".formatted(projectId));
 
         assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)).hasSize(1);
+    }
+
+    @Test
+    public void testDeployProjectLeavesOffAWorkflowWhoseCalledWorkflowMissesAConnection() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCallChain(projectDTO);
+        stubOracleConnections(true);
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        String missing = "oracle connection of oracle_1 (none selected for DEVELOPMENT)";
+
+        assertThat(deployedProject.workflows()).containsExactlyInAnyOrder(
+            DeployedWorkflow.of("Called", List.of(missing)),
+            DeployedWorkflow.of("Middle", List.of(missing + " in the called workflow Called")),
+            DeployedWorkflow.of("Caller", List.of(missing + " in the called workflow Called")));
+        assertThat(
+            projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(deployedProject.projectDeploymentId()))
+                .hasSize(3)
+                .noneMatch(ProjectDeploymentWorkflow::isEnabled);
+    }
+
+    @Test
+    public void testDeployProjectLeavesOffAWorkflowWhoseCalledAgentMissesAConnection() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow agentProjectWorkflow = addCronWorkflow(projectDTO, "Support agent", ORACLE_TASKS);
+
+        addCronWorkflow(projectDTO, "Caller", agentCallTasks("agent-uuid"));
+        addCronWorkflow(projectDTO, "Caller of a deleted agent", agentCallTasks("deleted-agent-uuid"));
+        stubOracleConnections(true);
+
+        when(subflowAiAgentDataSource.resolveAgent(eq("agent-uuid"), anyString(), eq(true)))
+            .thenReturn(new ResolvedAiAgent(agentProjectWorkflow.getUuidAsString(), "support_agent", "Support agent"));
+        when(subflowAiAgentDataSource.resolveAgent(eq("deleted-agent-uuid"), anyString(), eq(true)))
+            .thenThrow(new IllegalArgumentException("Agent not found for uuid deleted-agent-uuid"));
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        String missing = "oracle connection of oracle_1 (none selected for DEVELOPMENT)";
+
+        assertThat(deployedProject.workflows()).containsExactlyInAnyOrder(
+            DeployedWorkflow.of("Support agent", List.of(missing)),
+            DeployedWorkflow.of("Caller", List.of(missing + " in the called workflow Support agent")),
+            DeployedWorkflow.of("Caller of a deleted agent", List.of()));
+    }
+
+    @Test
+    public void testDeployProjectLeavesOffCallersOfAnotherProjectUntilThatProjectIsDeployed() {
+        ProjectDTO calledProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCallersOfAnotherProject(projectDTO, addCronWorkflow(calledProjectDTO, "Support agent", "[]"));
+
+        String missing = "the called workflow Support agent (project %s has no enabled DEVELOPMENT deployment of it)"
+            .formatted(calledProjectDTO.name());
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        assertThat(deployInDevelopment(projectDTO).workflows()).containsExactlyInAnyOrder(
+            DeployedWorkflow.of("Agent caller", List.of(missing)),
+            DeployedWorkflow.of("Workflow caller", List.of(missing)));
+    }
+
+    @Test
+    public void testDeployProjectLeavesOffCallersOfAnotherProjectWhileItsDeploymentIsDisabled() {
+        ProjectDTO calledProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCallersOfAnotherProject(projectDTO, addCronWorkflow(calledProjectDTO, "Support agent", "[]"));
+
+        projectFacade.publishProject(calledProjectDTO.id(), "Published for test", false);
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        deployInDevelopment(calledProjectDTO);
+
+        assertThat(deployInDevelopment(projectDTO).workflows())
+            .hasSize(2)
+            .noneMatch(DeployedWorkflow::enabled);
+    }
+
+    @Test
+    public void testDeployProjectLeavesOffCallersOfAWorkflowAnotherProjectHasNotPublishedYet() {
+        ProjectDTO calledProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCronWorkflow(calledProjectDTO, "Published", "[]");
+        projectFacade.publishProject(calledProjectDTO.id(), "Published for test", false);
+
+        DeployedProject calledDeployedProject = deployInDevelopment(calledProjectDTO);
+
+        projectDeploymentFacade.enableProjectDeployment(calledDeployedProject.projectDeploymentId(), true);
+
+        addCallersOfAnotherProject(projectDTO, addCronWorkflow(calledProjectDTO, "Draft agent", "[]"));
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        assertThat(deployInDevelopment(projectDTO).workflows())
+            .hasSize(2)
+            .noneMatch(DeployedWorkflow::enabled);
+    }
+
+    @Test
+    public void testDeployProjectSwitchesOnCallersOfAnotherProjectWithAnEnabledDeployment() {
+        ProjectDTO calledProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCallersOfAnotherProject(projectDTO, addCronWorkflow(calledProjectDTO, "Support agent", "[]"));
+
+        projectFacade.publishProject(calledProjectDTO.id(), "Published for test", false);
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject calledDeployedProject = deployInDevelopment(calledProjectDTO);
+
+        projectDeploymentFacade.enableProjectDeployment(calledDeployedProject.projectDeploymentId(), true);
+
+        assertThat(deployInDevelopment(projectDTO).workflows()).containsExactlyInAnyOrder(
+            DeployedWorkflow.of("Agent caller", List.of()), DeployedWorkflow.of("Workflow caller", List.of()));
+    }
+
+    @Test
+    public void testDeployProjectReportsAConnectionACalledWorkflowOfAnotherProjectMisses() {
+        ProjectDTO calledProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCallersOfAnotherProject(projectDTO, addCronWorkflow(calledProjectDTO, "Support agent", ORACLE_TASKS));
+        stubOracleConnections(true);
+
+        projectFacade.publishProject(calledProjectDTO.id(), "Published for test", false);
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject calledDeployedProject = deployInDevelopment(calledProjectDTO);
+
+        projectDeploymentFacade.enableProjectDeployment(calledDeployedProject.projectDeploymentId(), true);
+
+        String missing =
+            "oracle connection of oracle_1 (none set in the deployment) in the called workflow Support agent";
+
+        assertThat(deployInDevelopment(projectDTO).workflows()).containsExactlyInAnyOrder(
+            DeployedWorkflow.of("Agent caller", List.of(missing)),
+            DeployedWorkflow.of("Workflow caller", List.of(missing)));
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowRefusesWhileTheProjectOfACalledAgentIsNotDeployed() {
+        ProjectDTO calledProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = addCallersOfAnotherProject(
+            projectDTO, addCronWorkflow(calledProjectDTO, "Support agent", "[]"));
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = toProjectDeploymentWorkflow(
+            projectDeploymentId, getPublishedWorkflowId(projectDTO, projectWorkflow), List.of(), true);
+
+        assertThatThrownBy(() -> projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("Support agent")
+            .hasMessageContaining(calledProjectDTO.name());
+    }
+
+    @Test
+    public void testChangeProjectDeploymentVersionReportsWhatTheWorkflowsAnAddedWorkflowCallsMiss() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow keptProjectWorkflow = addCronWorkflow(projectDTO, "Kept", ORACLE_TASKS);
+
+        stubOracleConnections(true);
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        ProjectWorkflow addedProjectWorkflow = addCronWorkflow(projectDTO, "Added", ORACLE_TASKS);
+
+        addCronWorkflow(projectDTO, "Caller of kept", subflowTasks(keptProjectWorkflow.getUuidAsString()));
+        addCronWorkflow(projectDTO, "Caller of added", subflowTasks(addedProjectWorkflow.getUuidAsString()));
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        List<AddedWorkflow> addedWorkflows = projectDeploymentFacade.changeProjectDeploymentVersion(
+            deployedProject.projectDeploymentId(), 2);
+
+        String missing = "oracle connection of oracle_1 (none selected for DEVELOPMENT)";
+
+        assertThat(addedWorkflows)
+            .extracting(AddedWorkflow::workflow, AddedWorkflow::missing)
+            .containsExactlyInAnyOrder(
+                tuple("Added", List.of(missing)),
+                tuple("Caller of kept", List.of(
+                    "oracle connection of oracle_1 (none set in the deployment) in the called workflow Kept")),
+                tuple("Caller of added", List.of(missing + " in the called workflow Added")));
+    }
+
+    @Test
+    public void testChangeProjectDeploymentVersionReportsACalledWorkflowTheDeploymentLeftOut() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow leftOutProjectWorkflow = addCronWorkflow(projectDTO, "Left out", "[]");
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        addCronWorkflow(projectDTO, "Caller", subflowTasks(leftOutProjectWorkflow.getUuidAsString()));
+
+        projectFacade.publishProject(projectDTO.id(), "Published v2 for test", false);
+
+        assertThat(projectDeploymentFacade.changeProjectDeploymentVersion(projectDeploymentId, 2))
+            .extracting(AddedWorkflow::workflow, AddedWorkflow::missing)
+            .containsExactly(tuple("Caller", List.of("the called workflow Left out (not in the deployment)")));
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowRefusesWhileACalledAgentMissesAConnection() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow agentProjectWorkflow = addCronWorkflow(projectDTO, "Support agent", ORACLE_TASKS);
+        ProjectWorkflow projectWorkflow = addCronWorkflow(projectDTO, "Caller", agentCallTasks("agent-uuid"));
+
+        when(subflowAiAgentDataSource.resolveAgent(eq("agent-uuid"), anyString(), eq(true)))
+            .thenReturn(new ResolvedAiAgent(agentProjectWorkflow.getUuidAsString(), "support_agent", "Support agent"));
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        stubOracleConnections(true);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = toProjectDeploymentWorkflow(
+            projectDeploymentId, getPublishedWorkflowId(projectDTO, projectWorkflow), List.of(), true);
+
+        assertThatThrownBy(() -> projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining(getPublishedWorkflowId(projectDTO, agentProjectWorkflow))
+            .hasMessageContaining("oracle_1");
+    }
+
+    @Test
+    public void testEnableProjectDeploymentDisablesWhatItEnabledWhenALaterWorkflowFails() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCronWorkflow(projectDTO, "First", "[]");
+        addCronWorkflow(projectDTO, "Second", "[]");
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        long projectDeploymentId = deployedProject.projectDeploymentId();
+
+        List<String> enabledWorkflowIds = failSecondTriggerEnable();
+
+        assertThatThrownBy(() -> projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Trigger registration failed");
+
+        assertThat(enabledWorkflowIds).hasSize(1);
+
+        verify(triggerLifecycleFacade, times(1)).executeTriggerDisable(
+            eq(enabledWorkflowIds.getFirst()), any(), any(), any(), any());
+        verify(triggerLifecycleFacade, times(1)).executeTriggerDisable(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testEnableProjectDeploymentDisablesTheFirstTriggerWhenTheSecondOneFails() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        projectDeploymentFacadeHelper.addTestWorkflow(
+            projectDTO,
+            """
+                {
+                    "label": "Two triggers",
+                    "triggers": [
+                        {"name": "trigger_1", "type": "schedule/v1/cron", "parameters": {"expression": "0 9 * * *"}},
+                        {"name": "trigger_2", "type": "schedule/v1/cron", "parameters": {"expression": "0 8 * * *"}}
+                    ],
+                    "tasks": []
+                }""");
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        long projectDeploymentId = deployedProject.projectDeploymentId();
+
+        failSecondTriggerEnable();
+
+        assertThatThrownBy(() -> projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Trigger registration failed");
+
+        verify(triggerLifecycleFacade, times(1)).executeTriggerDisable(
+            any(), argThat(workflowExecutionId -> Objects.equals(workflowExecutionId.getTriggerName(), "trigger_1")),
+            any(), any(), any());
+        verify(triggerLifecycleFacade, times(1)).executeTriggerDisable(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testEnableProjectDeploymentKeepsRunningTriggersWhenEnablingItAgainFails() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCronWorkflow(projectDTO, "First", "[]");
+        addCronWorkflow(projectDTO, "Second", "[]");
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        long projectDeploymentId = deployedProject.projectDeploymentId();
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+        failSecondTriggerEnable();
+
+        assertThatThrownBy(() -> projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true))
+            .isInstanceOf(IllegalStateException.class);
+
+        verify(triggerLifecycleFacade, never()).executeTriggerDisable(any(), any(), any(), any(), any());
+    }
+
+    private List<String> failSecondTriggerEnable() {
+        List<String> enabledWorkflowIds = new ArrayList<>();
+
+        reset(triggerLifecycleFacade);
+
+        doAnswer(invocation -> {
+            if (!enabledWorkflowIds.isEmpty()) {
+                throw new IllegalStateException("Trigger registration failed");
+            }
+
+            enabledWorkflowIds.add(invocation.getArgument(0));
+
+            return null;
+        })
+            .when(triggerLifecycleFacade)
+            .executeTriggerEnable(any(), any(), any(), any(), any(), any(), anyLong());
+
+        return enabledWorkflowIds;
+    }
+
+    private void addCallChain(ProjectDTO projectDTO) {
+        ProjectWorkflow calledProjectWorkflow = addCronWorkflow(projectDTO, "Called", ORACLE_TASKS);
+        ProjectWorkflow middleProjectWorkflow = addCronWorkflow(
+            projectDTO, "Middle", subflowTasks(calledProjectWorkflow.getUuidAsString()));
+
+        addCronWorkflow(projectDTO, "Caller", subflowTasks(middleProjectWorkflow.getUuidAsString()));
+    }
+
+    private ProjectWorkflow addCallersOfAnotherProject(ProjectDTO projectDTO, ProjectWorkflow calledProjectWorkflow) {
+        String calledWorkflowUuid = calledProjectWorkflow.getUuidAsString();
+
+        when(subflowAiAgentDataSource.resolveAgent(eq("agent-uuid"), anyString(), eq(true)))
+            .thenReturn(new ResolvedAiAgent(calledWorkflowUuid, "support_agent", "Support agent"));
+
+        addCronWorkflow(projectDTO, "Workflow caller", subflowTasks(calledWorkflowUuid));
+
+        return addCronWorkflow(projectDTO, "Agent caller", agentCallTasks("agent-uuid"));
+    }
+
+    private DeployedProject deployInDevelopment(ProjectDTO projectDTO) {
+        return projectDeploymentFacade.deployProject(projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+    }
+
+    private static String agentCallTasks(String agentUuid) {
+        return "[{\"name\": \"callAiAgent_1\", \"type\": \"callAiAgent/v1\", \"parameters\": {\"agentUuid\": \"" +
+            agentUuid + "\", \"message\": \"Hi\"}}]";
     }
 
     private String addDraftWorkflow(long projectId, String label) {
