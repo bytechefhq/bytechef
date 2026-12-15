@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.datasync.tool;
 
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireText;
 
@@ -75,7 +76,7 @@ class SetDataSyncTriggerToolCallback
 
     @Override
     protected Object execute(SetDataSyncTriggerInput input, @Nullable ToolContext toolContext) {
-        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        long dataSyncId = requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext);
         TriggerType triggerType = requireInput(input.triggerType(), "triggerType");
 
         Map<String, String> triggerParameters = triggerType == TriggerType.SCHEDULE

@@ -107,8 +107,13 @@ because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves 
 (`instructions_data_sync_mcp.txt`) appear only when every tool is served. Publishing and deploying use the project tools.
 
 - `setDataSyncElement` takes `SOURCE` or `DESTINATION`, checks that the operation exists for that side, and returns
-  `mappingDeleted`. It refuses a changed operation while fields are mapped, unless `deleteMapping` is true. The mapping
-  has its own tool, which accepts field pairs with an optional default value.
+  `mappingDeleted`. It refuses a changed operation while fields are mapped, unless `deleteMapping` is true
+  (`MAPPING_DELETION_NOT_ALLOWED`). The facade checks that consent after locking the `data_sync` row
+  (`getDataSyncForUpdate`), which `updateDataSyncElement` locks too, so a mapping saved at the same time is not lost
+  unseen. The mapping has its own tool, which accepts field pairs with an optional default value.
+- A tool that takes a `dataSyncId` refuses a Data Sync of another workspace than the chat's (`requireDataSyncId`). Over
+  MCP an API key is bound to its workspace by the permission checks, and `runDataSyncDeployment` also refuses a
+  deployment outside the key's environment.
 - `setDataSyncTrigger` takes five-field Quartz expressions only (`DataSyncCronExpressionUtils`) and refuses numeric
   days of the week, because Quartz counts from 1 = Sunday. Then, like publish, it asks the configured scheduler
   (`TriggerScheduler.validateScheduleTrigger`), so `L` passes on Quartz and is refused on JobRunr. Publish has no rules

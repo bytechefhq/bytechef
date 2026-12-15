@@ -58,6 +58,7 @@ import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.dto.DataSyncDeploymentDTO;
+import com.bytechef.automation.datasync.dto.DataSyncElementChangeDTO;
 import com.bytechef.automation.datasync.dto.DataSyncFieldDTO;
 import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
@@ -93,12 +94,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -114,7 +122,9 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -182,6 +192,9 @@ class DataSyncFacadeIntTest {
 
     @Autowired
     private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Long workspaceId;
 
@@ -651,6 +664,123 @@ class DataSyncFacadeIntTest {
             .contains(Kind.PROCESSOR);
 
         dataSyncFacade.setDataSyncElement(id, Kind.DESTINATION, "postgresql", 1, "upsert", Map.of(), 2L);
+
+        assertThat(dataSyncElementRepository.findAllByDataSyncIdOrderByKindAsc(id))
+            .extracting(DataSyncElement::getKind)
+            .containsExactly(Kind.SOURCE, Kind.DESTINATION);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "SOURCE, jsonFile, 1, read", "SOURCE, csvFile, 2, read", "SOURCE, csvFile, 1, readAll",
+        "DESTINATION, jsonFile, 1, insert", "DESTINATION, postgresql, 2, insert", "DESTINATION, postgresql, 1, upsert"
+    })
+    void testChangingAnOperationRefusesToDeleteAMappingThatWasNotAllowed(
+        Kind kind, String componentName, int componentVersion, String operationName) {
+
+        long id = createFullyConfigured();
+
+        setMapping(id, "email");
+
+        assertThatThrownBy(
+            () -> dataSyncFacade.setDataSyncElement(
+                id, kind, componentName, componentVersion, operationName, Map.of(), null, false))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("1 mapped field")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(DataSyncErrorType.MAPPING_DELETION_NOT_ALLOWED.getErrorKey()));
+
+        assertThat(elementOf(id, Kind.SOURCE).getOperationName()).isEqualTo("read");
+        assertThat(elementOf(id, Kind.DESTINATION).getOperationName()).isEqualTo("insert");
+        assertThat(getMappedSourceFields(id)).containsExactly("email");
+    }
+
+    @Test
+    void testChangingAnOperationReportsWhetherItDeletedAMapping() {
+        long id = createFullyConfigured();
+
+        setMapping(id, "email");
+
+        DataSyncElementChangeDTO sameOperationChange = dataSyncFacade.setDataSyncElement(
+            id, Kind.SOURCE, "csvFile", 1, "read", Map.of("delimiter", ";"), 1L, false);
+
+        assertThat(sameOperationChange.mappingDeleted()).isFalse();
+        assertThat(getMappedSourceFields(id)).containsExactly("email");
+
+        DataSyncElementChangeDTO operationChange = dataSyncFacade.setDataSyncElement(
+            id, Kind.SOURCE, "jsonFile", 1, "read", Map.of(), 3L, true);
+
+        DataSyncElement changedElement = operationChange.element();
+
+        assertThat(operationChange.mappingDeleted()).isTrue();
+        assertThat(changedElement.getComponentName()).isEqualTo("jsonFile");
+        assertThat(dataSyncElementRepository.findAllByDataSyncIdOrderByKindAsc(id))
+            .extracting(DataSyncElement::getKind)
+            .containsExactly(Kind.SOURCE, Kind.DESTINATION);
+    }
+
+    @Test
+    void testChangingAnOperationDeletesAnEmptyMappingWithoutAsking() {
+        long id = createFullyConfigured();
+
+        DataSyncElementChangeDTO operationChange = dataSyncFacade.setDataSyncElement(
+            id, Kind.DESTINATION, "postgresql", 1, "upsert", Map.of(), 2L, false);
+
+        assertThat(operationChange.mappingDeleted()).isFalse();
+    }
+
+    @Test
+    void testChangingAnOperationSeesAMappingThatIsBeingSavedAtTheSameTime() throws Exception {
+        long id = createFullyConfigured();
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<DataSyncElementChangeDTO> change = transactionTemplate.execute(transactionStatus -> {
+                setMapping(id, "email");
+
+                Future<DataSyncElementChangeDTO> waitingChange = executorService.submit(
+                    () -> dataSyncFacade.setDataSyncElement(
+                        id, Kind.SOURCE, "jsonFile", 1, "read", Map.of(), 3L, false));
+
+                assertThatThrownBy(() -> waitingChange.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+
+                return waitingChange;
+            });
+
+            assertThatThrownBy(() -> change.get(30, TimeUnit.SECONDS)).cause()
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("1 mapped field");
+        }
+
+        assertThat(elementOf(id, Kind.SOURCE).getComponentName()).isEqualTo("csvFile");
+        assertThat(getMappedSourceFields(id)).containsExactly("email");
+    }
+
+    @Test
+    void testUpdatingAMappingWaitsForAnOperationChangeThatDeletesIt() throws Exception {
+        long id = createFullyConfigured();
+
+        DataSyncElement processor = elementOf(id, Kind.PROCESSOR);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<?> update = transactionTemplate.execute(transactionStatus -> {
+                dataSyncFacade.setDataSyncElement(id, Kind.SOURCE, "jsonFile", 1, "read", Map.of(), 3L, false);
+
+                Future<?> waitingUpdate = executorService.submit(
+                    () -> dataSyncFacade.updateDataSyncElement(
+                        processor.getId(), Map.of("mappings", List.of(mapping("email"))), null));
+
+                assertThatThrownBy(() -> waitingUpdate.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+
+                return waitingUpdate;
+            });
+
+            assertThatThrownBy(() -> update.get(30, TimeUnit.SECONDS)).cause()
+                .isInstanceOf(IllegalArgumentException.class);
+        }
 
         assertThat(dataSyncElementRepository.findAllByDataSyncIdOrderByKindAsc(id))
             .extracting(DataSyncElement::getKind)
@@ -1685,6 +1815,26 @@ class DataSyncFacadeIntTest {
         return id;
     }
 
+    private void setMapping(long id, String sourceField) {
+        dataSyncFacade.setDataSyncElement(
+            id, Kind.PROCESSOR, DataSyncElement.PROCESSOR_COMPONENT_NAME, DataSyncElement.PROCESSOR_COMPONENT_VERSION,
+            DataSyncElement.PROCESSOR_OPERATION_NAME, Map.of("mappings", List.of(mapping(sourceField))), null);
+    }
+
+    private static Map<String, String> mapping(String sourceField) {
+        return Map.of("sourceField", sourceField, "destinationField", sourceField);
+    }
+
+    private List<Object> getMappedSourceFields(long id) {
+        Map<String, ?> parameters = elementOf(id, Kind.PROCESSOR).getParameters();
+
+        List<?> mappings = (List<?>) parameters.get("mappings");
+
+        return mappings.stream()
+            .<Object>map(mapping -> ((Map<?, ?>) mapping).get("sourceField"))
+            .toList();
+    }
+
     private void configure(long id) {
         dataSyncFacade.setDataSyncElement(id, Kind.SOURCE, "csvFile", 1, "read", Map.of(), 1L);
         dataSyncFacade.setDataSyncElement(id, Kind.DESTINATION, "postgresql", 1, "insert", Map.of(), 2L);
@@ -2090,6 +2240,17 @@ class DataSyncFacadeIntTest {
                 dataSyncGrant(id, DATA_SYNC_EDIT));
 
             assertThat(elementOf(id, Kind.SOURCE).getId()).isEqualTo(dataSyncElement.getId());
+        }
+
+        @Test
+        void testChangingADataSyncElementRequiresEdit() {
+            long id = createFullyConfigured();
+
+            DataSyncElementChangeDTO dataSyncElementChangeDTO = assertGated(
+                () -> dataSyncFacade.setDataSyncElement(id, Kind.SOURCE, "csvFile", 1, "read", Map.of(), 1L, false),
+                dataSyncGrant(id, DATA_SYNC_EDIT));
+
+            assertThat(dataSyncElementChangeDTO.mappingDeleted()).isFalse();
         }
 
         @Test

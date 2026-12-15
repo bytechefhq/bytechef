@@ -17,7 +17,7 @@
 package com.bytechef.automation.datasync.tool;
 
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.fetchElement;
-import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireSideKind;
 
 import com.bytechef.automation.datasync.domain.DataSyncElement;
@@ -67,7 +67,7 @@ class UpdateDataSyncElementToolCallback
 
     @Override
     protected Object execute(UpdateDataSyncElementInput input, @Nullable ToolContext toolContext) {
-        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        long dataSyncId = requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext);
         Kind kind = requireSideKind(input.kind());
 
         if (input.parameters() == null && input.connectionId() == null) {

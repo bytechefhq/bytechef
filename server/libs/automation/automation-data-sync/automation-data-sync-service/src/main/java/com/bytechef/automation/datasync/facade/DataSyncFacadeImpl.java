@@ -45,6 +45,7 @@ import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.dto.DataSyncDeploymentDTO;
+import com.bytechef.automation.datasync.dto.DataSyncElementChangeDTO;
 import com.bytechef.automation.datasync.dto.DataSyncFieldDTO;
 import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
@@ -449,7 +450,33 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         long id, Kind kind, String componentName, int componentVersion, String operationName,
         @Nullable Map<String, ?> parameters, @Nullable Long connectionId) {
 
-        DataSync dataSync = dataSyncService.getDataSync(id);
+        DataSyncElementChangeDTO dataSyncElementChangeDTO = changeDataSyncElement(
+            id, kind, componentName, componentVersion, operationName, parameters, connectionId, true);
+
+        return dataSyncElementChangeDTO.element();
+    }
+
+    @Override
+    @Audited(event = DataSyncAuditEvents.DATA_SYNC_ELEMENT_SET, data = {
+        @AuditData(key = "dataSyncId", value = "#id"),
+        @AuditData(key = "dataSyncElementId", value = "#result?.element?.id"),
+        @AuditData(key = "kind", value = "#kind")
+    })
+    @PreAuthorize("hasPermission(#id, 'DataSync', 'DATA_SYNC_EDIT')")
+    @Transactional
+    public DataSyncElementChangeDTO setDataSyncElement(
+        long id, Kind kind, String componentName, int componentVersion, String operationName,
+        @Nullable Map<String, ?> parameters, @Nullable Long connectionId, boolean deleteMapping) {
+
+        return changeDataSyncElement(
+            id, kind, componentName, componentVersion, operationName, parameters, connectionId, deleteMapping);
+    }
+
+    private DataSyncElementChangeDTO changeDataSyncElement(
+        long id, Kind kind, String componentName, int componentVersion, String operationName,
+        @Nullable Map<String, ?> parameters, @Nullable Long connectionId, boolean deleteMapping) {
+
+        DataSync dataSync = dataSyncService.getDataSyncForUpdate(id);
 
         if (kind == Kind.PROCESSOR
             && !DataSyncWorkflowUtils.isFieldMapper(componentName, componentVersion, operationName)) {
@@ -472,6 +499,20 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
                 || !Objects.equals(element.getOperationName(), operationName))
             .orElse(true);
 
+        Optional<DataSyncElement> deletedProcessor = elements.stream()
+            .filter(element -> sideComponentChanged && element.getKind() == Kind.PROCESSOR)
+            .findFirst();
+
+        int deletedMappingCount = deletedProcessor.map(DataSyncFacadeImpl::countMappings)
+            .orElse(0);
+
+        if (deletedMappingCount > 0 && !deleteMapping) {
+            throw new ConfigurationException(
+                "Changing the %s operation deletes the field mapping of Data Sync %d (%d mapped field(s))".formatted(
+                    kind, id, deletedMappingCount),
+                DataSyncErrorType.MAPPING_DELETION_NOT_ALLOWED);
+        }
+
         DataSyncElement element = existing.orElseGet(() -> new DataSyncElement(id, kind));
 
         element.setComponentName(componentName);
@@ -484,16 +525,17 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
             ? dataSyncElementService.update(element)
             : dataSyncElementService.create(element);
 
-        if (sideComponentChanged) {
-            elements.stream()
-                .filter(candidate -> candidate.getKind() == Kind.PROCESSOR)
-                .findFirst()
-                .ifPresent(processor -> dataSyncElementService.delete(processor.getId()));
-        }
+        deletedProcessor.ifPresent(processor -> dataSyncElementService.delete(processor.getId()));
 
         regenerateAndSaveWorkflow(dataSync);
 
-        return savedElement;
+        return new DataSyncElementChangeDTO(savedElement, deletedMappingCount > 0);
+    }
+
+    private static int countMappings(DataSyncElement processor) {
+        Map<String, ?> parameters = processor.getParameters();
+
+        return parameters.get("mappings") instanceof List<?> mappings ? mappings.size() : 0;
     }
 
     @Override
@@ -505,9 +547,11 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     public void updateDataSyncElement(
         long elementId, @Nullable Map<String, ?> parameters, @Nullable Long connectionId) {
 
-        DataSyncElement element = dataSyncElementService.getDataSyncElement(elementId);
+        DataSyncElement currentElement = dataSyncElementService.getDataSyncElement(elementId);
 
-        DataSync dataSync = dataSyncService.getDataSync(element.getDataSyncId());
+        DataSync dataSync = dataSyncService.getDataSyncForUpdate(currentElement.getDataSyncId());
+
+        DataSyncElement element = dataSyncElementService.getDataSyncElement(elementId);
 
         validateElementConnection(dataSync, element.getComponentName(), connectionId);
 

@@ -16,7 +16,7 @@
 
 package com.bytechef.automation.datasync.tool;
 
-import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -57,7 +57,7 @@ class UpdateDataSyncToolCallback extends AbstractDataSyncToolCallback<UpdateData
 
     @Override
     protected Object execute(UpdateDataSyncInput input, @Nullable ToolContext toolContext) {
-        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        long dataSyncId = requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext);
 
         if (input.title() == null && input.description() == null) {
             throw new IllegalArgumentException("title or description is required");

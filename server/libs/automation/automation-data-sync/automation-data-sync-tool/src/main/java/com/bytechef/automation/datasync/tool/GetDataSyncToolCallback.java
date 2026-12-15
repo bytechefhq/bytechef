@@ -16,7 +16,7 @@
 
 package com.bytechef.automation.datasync.tool;
 
-import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 
 import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
@@ -65,7 +65,8 @@ class GetDataSyncToolCallback extends AbstractDataSyncToolCallback<GetDataSyncTo
 
     @Override
     protected Object execute(GetDataSyncInput input, @Nullable ToolContext toolContext) {
-        DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(requireInput(input.dataSyncId(), "dataSyncId"));
+        DataSyncDTO dataSyncDTO =
+            dataSyncFacade.getDataSync(requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext));
 
         return toOutput(dataSyncDTO);
     }

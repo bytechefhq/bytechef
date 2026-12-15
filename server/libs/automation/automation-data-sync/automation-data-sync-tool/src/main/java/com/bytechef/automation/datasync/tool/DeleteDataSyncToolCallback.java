@@ -16,7 +16,7 @@
 
 package com.bytechef.automation.datasync.tool;
 
-import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -57,7 +57,7 @@ class DeleteDataSyncToolCallback extends AbstractDataSyncToolCallback<DeleteData
 
     @Override
     protected Object execute(DeleteDataSyncInput input, @Nullable ToolContext toolContext) {
-        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        long dataSyncId = requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext);
 
         dataSyncFacade.deleteDataSync(dataSyncId);
 

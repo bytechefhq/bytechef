@@ -141,6 +141,8 @@ public class QuartzTriggerScheduler implements TriggerScheduler {
             throw new IllegalArgumentException(exception.getMessage(), exception);
         }
 
+        cronExpression.setTimeZone(TimeZone.getTimeZone(ZoneId.of(zoneId)));
+
         if (cronExpression.getNextValidTimeAfter(new Date()) == null) {
             throw new IllegalArgumentException("The cron expression never runs");
         }

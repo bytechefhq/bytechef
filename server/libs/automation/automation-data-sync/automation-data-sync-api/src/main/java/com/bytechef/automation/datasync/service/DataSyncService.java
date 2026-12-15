@@ -32,6 +32,8 @@ public interface DataSyncService {
 
     DataSync getDataSync(long id);
 
+    DataSync getDataSyncForUpdate(long id);
+
     List<DataSync> getDataSyncs(long workspaceId);
 
     long getProjectId(DataSync dataSync);

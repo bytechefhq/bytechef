@@ -60,6 +60,12 @@ public class DataSyncServiceImpl implements DataSyncService {
     }
 
     @Override
+    public DataSync getDataSyncForUpdate(long id) {
+        return dataSyncRepository.findByIdForUpdate(id)
+            .orElseThrow(() -> new IllegalArgumentException("DataSync with id " + id + " not found"));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<DataSync> getDataSyncs(long workspaceId) {
         return dataSyncRepository.findByWorkspaceId(workspaceId);
