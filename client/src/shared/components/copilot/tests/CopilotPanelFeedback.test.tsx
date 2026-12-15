@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {CopilotPanelContent} from '@/shared/components/copilot/CopilotPanelImpl';
-import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
@@ -19,7 +19,9 @@ vi.mock('@/shared/components/copilot/runtime-providers/CopilotRuntimeProvider', 
 }));
 
 vi.mock('@/shared/components/ai-chat/messages/AiChatFeedbackButtons', () => ({
-    default: () => <div data-testid="feedback-buttons" />,
+    default: ({reportable = true}: {reportable?: boolean}) => (
+        <div data-reportable={reportable} data-testid="feedback-buttons" />
+    ),
 }));
 
 vi.mock('@/components/assistant-ui/thread', () => ({
@@ -28,8 +30,8 @@ vi.mock('@/components/assistant-ui/thread', () => ({
     ),
 }));
 
-const renderPanel = (source: Source) => {
-    useCopilotStore.setState({context: {mode: undefined, parameters: {}, source} as never});
+const renderPanel = (source: Source, mode?: MODE) => {
+    useCopilotStore.setState({context: {mode, parameters: {}, source} as never});
 
     render(
         <MemoryRouter>
@@ -49,6 +51,18 @@ describe('CopilotPanel feedback', () => {
         renderPanel(Source.WORKFLOW_EDITOR);
 
         expect(screen.getByTestId('feedback-buttons')).toBeInTheDocument();
+    });
+
+    it.each([
+        [Source.JSON_SCHEMA_BUILDER, MODE.ASK, 'false'],
+        [Source.JSON_SCHEMA_BUILDER, MODE.BUILD, 'true'],
+        [Source.SAMPLE_OUTPUT, MODE.ASK, 'false'],
+        [Source.SAMPLE_OUTPUT, MODE.BUILD, 'true'],
+        [Source.WORKFLOW_EDITOR, MODE.ASK, 'true'],
+    ])('rates %s answers in %s mode and offers a problem report: %s', (source, mode, reportable) => {
+        renderPanel(source, mode);
+
+        expect(screen.getByTestId('feedback-buttons')).toHaveAttribute('data-reportable', reportable);
     });
 
     it('offers no rating buttons to connected users', () => {

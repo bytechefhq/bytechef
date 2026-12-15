@@ -18,6 +18,7 @@ import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotP
 import {
     MODE,
     Source,
+    hasCopilotTools,
     isConnectedUserSource,
     isWorkflowEditorSource,
     useCopilotStore,
@@ -241,7 +242,13 @@ export const CopilotPanelContent = ({
                 {!showProviderCatalogLoader && !showNoProvidersEnabled && (
                     <CopilotRuntimeProvider source={source} suggestions={suggestions}>
                         <Thread
-                            assistantMessageActions={connectedUser ? null : <AiChatFeedbackButtons />}
+                            assistantMessageActions={
+                                connectedUser ? null : (
+                                    <AiChatFeedbackButtons
+                                        reportable={hasCopilotTools(source ?? context?.source, context?.mode)}
+                                    />
+                                )
+                            }
                             composerActions={
                                 !source ? (
                                     <ModeSwitch

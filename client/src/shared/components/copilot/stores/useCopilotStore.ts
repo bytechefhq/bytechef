@@ -51,6 +51,9 @@ export const isWorkflowEditorSource = (source: Source) =>
     source === Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION ||
     source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
+export const hasCopilotTools = (source: Source | undefined, mode: MODE | undefined) =>
+    mode === MODE.BUILD || (source !== Source.JSON_SCHEMA_BUILDER && source !== Source.SAMPLE_OUTPUT);
+
 export const isConnectedUserSource = (source: Source | undefined) => source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
 export interface AiAgentCopilotParametersI {
