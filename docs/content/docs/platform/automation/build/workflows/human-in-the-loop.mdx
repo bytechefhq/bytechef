@@ -103,7 +103,7 @@ A step without channels sends no notification. The request can then be resolved 
 
 ### Channel notes
 
-- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel pauses without a visible card; add another channel, such as **Approval Task**, so someone can find it. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
+- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel fails at the approval, because there is no chat to ask in; add another channel, such as **Approval Task**. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
 - **WhatsApp** free-form messages are delivered only inside an open 24-hour customer service window. Add another channel for recipients who have not messaged you recently.
 - **Approval Task** sets the task's **Due Date** to the request's expiry.
 
@@ -202,7 +202,7 @@ Later steps read the value as `${approval_1.discount}`.
 
 The **Approval Gate Tool** (AI Agent Utils) requires approval before the agent calls specific tools. Attach the gate to the agent under **Tools**, then attach the tools to protect beneath the gate.
 
-- Each call to a gated tool pauses the run and shows the reviewer the tool name and the arguments chosen by the model.
+- Each call to a gated tool pauses the run and shows the reviewer the tool name, the arguments chosen by the model, and the inputs set in the tool's configuration. Passwords, code and nested values are listed by name only.
 - **Approve** runs the call with exactly those arguments.
 - **Discard** returns a "denied by reviewer" result to the agent, which can then choose another approach.
 - The model cannot call a gated tool without approval, and does not see the gate itself.

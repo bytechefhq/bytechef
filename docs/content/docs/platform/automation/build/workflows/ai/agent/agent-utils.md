@@ -34,7 +34,7 @@ The **Todo Write Tool** gives the agent a task list that it maintains itself. Ta
 
 The **Approval Gate Tool** requires a human approval before the agent calls specific tools. Attach the gate in the agent's **Tools** slot, then attach the tools to protect inside the gate. In the AI Agent Editor, gated tools appear in a group marked **requires approval**, with its own **Add Tool** and **Add Channel** buttons.
 
-Each call to a gated tool pauses the run and shows the reviewer the tool name and the arguments the model chose. **Approve** runs the call with those arguments. **Discard** returns a denial to the agent, which can choose another approach.
+Each call to a gated tool pauses the run and shows the reviewer the tool name, the arguments the model chose, and the inputs set in the tool's configuration. Passwords, code and nested values are listed by name only. **Approve** runs the call with those arguments. **Discard** returns a denial to the agent, which can choose another approach.
 
 | Property | Type | Default | Description |
 |---|---|---|---|
