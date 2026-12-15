@@ -16,6 +16,10 @@
 
 package com.bytechef.task.dispatcher.loop.config;
 
+import static com.bytechef.task.dispatcher.loop.constant.LoopTaskDispatcherConstants.ITERATEE;
+import static com.bytechef.task.dispatcher.loop.constant.LoopTaskDispatcherConstants.LOOP;
+
+import com.bytechef.atlas.configuration.domain.DeferredEvaluationParameterKeys;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.service.ContextService;
@@ -35,6 +39,10 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class LoopTaskDispatcherConfiguration {
+
+    static {
+        DeferredEvaluationParameterKeys.register(LOOP + "/", ITERATEE);
+    }
 
     @Autowired
     private Evaluator evaluator;

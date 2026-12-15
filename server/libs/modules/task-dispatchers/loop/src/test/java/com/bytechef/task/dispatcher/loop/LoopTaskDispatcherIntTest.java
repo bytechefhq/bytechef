@@ -37,8 +37,10 @@ import com.bytechef.task.dispatcher.condition.completion.ConditionTaskCompletion
 import com.bytechef.task.dispatcher.loop.completion.LoopTaskCompletionHandler;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.awaitility.Awaitility;
@@ -160,6 +162,24 @@ public class LoopTaskDispatcherIntTest {
                 .boxed()
                 .collect(Collectors.toList()),
             testVarTaskHandler.get("sumVar2"));
+    }
+
+    @Test
+    void testIterateeFormulasAreEvaluatedForEachIteration() {
+        taskDispatcherJobExecution = taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("loop_v1_iteration_formulas"), this::getTaskCompletionHandlerFactories,
+            this::getTaskDispatcherResolverFactories, getTaskHandlerMap());
+
+        assertNoTaskErrors(taskDispatcherJobExecution);
+
+        Assertions.assertEquals(List.of("filled", "empty"), testVarTaskHandler.get("existingCode"));
+        Assertions.assertEquals(List.of("missing"), testVarTaskHandler.get("missingCode"));
+        Assertions.assertEquals(List.of("12345678901", "", "none"), testVarTaskHandler.get("codeOrDefault"));
+        Assertions.assertEquals(List.of(true, true, true), testVarTaskHandler.get("codeOrDefaultExists"));
+
+        Set<Object> uuids = new HashSet<>(testVarTaskHandler.get("uuid"));
+
+        Assertions.assertEquals(3, uuids.size());
     }
 
     @RepeatedTest(10)

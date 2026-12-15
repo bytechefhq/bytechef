@@ -158,6 +158,26 @@ public class ForkJoinTaskDispatcherIntTest {
     }
 
     @Test
+    public void testBranchFormulasAreEvaluatedAfterTheEarlierTasksOfTheBranch() {
+        taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("fork-join_v1-branch-formulas"),
+            (
+                contextService, counterService, taskExecutionService) -> List.of(
+                    (taskCompletionHandler, taskDispatcher) -> new ForkJoinTaskCompletionHandler(
+                        contextService, counterService, EVALUATOR, taskExecutionService,
+                        taskCompletionHandler, taskDispatcher, taskFileStorage)),
+            (
+                eventPublisher, contextService, counterService, taskExecutionService) -> List.of(
+                    taskDispatcher -> new ForkJoinTaskDispatcher(
+                        contextService, counterService, EVALUATOR, eventPublisher, taskDispatcher,
+                        taskExecutionService, taskFileStorage)),
+            () -> Map.of("var/v1/set", testVarTaskHandler));
+
+        Assertions.assertEquals(true, testVarTaskHandler.get("var1Exists"));
+        Assertions.assertEquals(100, testVarTaskHandler.get("var2OrDefault"));
+    }
+
+    @Test
     @Timeout(60)
     public void testDispatchWithFailedBranchCancelsOtherBranch() throws InterruptedException {
         CountDownLatch releaseSlowTaskLatch = new CountDownLatch(1);

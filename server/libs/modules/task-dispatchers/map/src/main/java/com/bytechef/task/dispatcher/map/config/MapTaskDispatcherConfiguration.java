@@ -16,6 +16,10 @@
 
 package com.bytechef.task.dispatcher.map.config;
 
+import static com.bytechef.task.dispatcher.map.constant.MapTaskDispatcherConstants.ITERATEE;
+import static com.bytechef.task.dispatcher.map.constant.MapTaskDispatcherConstants.MAP;
+
+import com.bytechef.atlas.configuration.domain.DeferredEvaluationParameterKeys;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.service.ContextService;
@@ -37,6 +41,10 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConditionalOnBean(ContextService.class)
 public class MapTaskDispatcherConfiguration {
+
+    static {
+        DeferredEvaluationParameterKeys.register(MAP + "/", ITERATEE);
+    }
 
     @Autowired
     private Evaluator evaluator;
