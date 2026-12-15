@@ -75,6 +75,10 @@ export const runError =
     (message: string, code?: string): AgUiEventType =>
     () => [wireEvent('RUN_ERROR', code === undefined ? {message} : {code, message})];
 
+export const customEvent =
+    (name: string, value: unknown): AgUiEventType =>
+    () => [wireEvent('CUSTOM', {name, value})];
+
 export const textMessage =
     (text: string, messageId: string = randomUUID()): AgUiEventType =>
     () => [

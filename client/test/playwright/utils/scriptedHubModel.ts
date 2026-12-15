@@ -59,6 +59,7 @@ export interface ScriptedHubModelI {
     lastMessage: () => string;
     offeredToolNames: () => string[];
     setEmbeddingAvailable: (available: boolean) => void;
+    toolResults: () => string[];
 }
 
 export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
@@ -170,6 +171,10 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
         setEmbeddingAvailable: (available) => {
             embeddingAvailable = available;
         },
+        toolResults: () =>
+            (chatRequests.at(-1)?.messages ?? [])
+                .filter((message) => message.role === 'tool')
+                .map((message) => message.content ?? ''),
     };
 }
 

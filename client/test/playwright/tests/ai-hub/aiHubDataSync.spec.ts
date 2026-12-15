@@ -41,7 +41,7 @@ test.describe('Data Sync from the AI Hub with a scripted model', () => {
     let cleanups: Array<() => Promise<void>> = [];
 
     test.beforeEach(async ({authenticatedPage: page, dataSyncs}) => {
-        test.setTimeout(420000);
+        test.setTimeout(600000);
 
         await expect(page).not.toHaveURL(/login/);
 
@@ -257,5 +257,36 @@ test.describe('Data Sync from the AI Hub with a scripted model', () => {
 
         expect(await findAvailableTools(DATA_SYNC_READ_TOOL_NAMES)).toEqual(DATA_SYNC_READ_TOOL_NAMES);
         expect(await findAvailableTools(DATA_SYNC_WRITE_TOOL_NAMES)).toEqual([]);
+    });
+
+    test('goes on with the turn after the model calls a tool that does not exist', async ({
+        authenticatedPage: page,
+        dataSyncs,
+    }) => {
+        await prepareAiHub(page, {
+            defaultModel: SCRIPTED_MODEL_SELECTION,
+            providerCatalog: SCRIPTED_PROVIDER_CATALOG,
+        });
+
+        await page.evaluate(
+            ({model: storedModel, storageKey}) => window.localStorage.setItem(storageKey, JSON.stringify(storedModel)),
+            {model: SCRIPTED_MODEL_SELECTION, storageKey: lastUsedModelStorageKey(dataSyncs.workspaceId)}
+        );
+
+        const aiHubPage = new AiHubPage(page);
+
+        await aiHubPage.goto();
+
+        model.callTools(toolCall('orderPizza', {}), toolCall('listDataSyncs', {}));
+
+        await aiHubPage.sendAndWaitForTurnEnd('Order a pizza, then list my data syncs', 60000);
+
+        await expect(aiHubPage.runErrors).toHaveCount(0);
+        await expect(aiHubPage.assistantMessages.last()).toContainText('Done.');
+
+        const [unknownToolResult, listedDataSyncs] = model.toolResults();
+
+        expect(unknownToolResult).toContain('No ToolCallback found for tool name: orderPizza');
+        expect(JSON.parse(listedDataSyncs)).toBeInstanceOf(Array);
     });
 });

@@ -48,7 +48,9 @@ export class AiHubPage {
         this.resourcePanel = page
             .locator('div')
             .filter({has: page.getByRole('button', {name: 'Close resource panel'})})
-            .last();
+            .filter({has: page.getByRole('button', {name: /^Close (?!resource panel)/})})
+            .last()
+            .locator('xpath=..');
         this.resourcePickerSearchInput = page.getByPlaceholder('Search resources…');
         this.retryBanner = page.getByTestId('ai-hub-retry-banner');
         this.runErrors = page.getByTestId('ai-hub-run-error');
@@ -104,8 +106,34 @@ export class AiHubPage {
         await expect(this.workflowChatsMenuTrigger).toHaveAttribute('data-state', 'open');
     }
 
+    async startWorkflowChat(label: string): Promise<void> {
+        await this.goto();
+
+        await this.modelPickerButton.click();
+
+        await this.openWorkflowChatsMenu();
+
+        await this.workflowChatMenuItem(label).click();
+
+        await expect(this.workflowChatBadge).toBeVisible();
+    }
+
     userMessage(text: string): Locator {
         return this.userMessages.filter({hasText: text});
+    }
+
+    async pickResource(resourceName: string): Promise<void> {
+        await this.page.getByRole('button', {name: 'Open a resource'}).click();
+
+        await this.resourcePickerSearchInput.fill(resourceName);
+
+        await this.page.getByRole('option', {name: resourceName}).click();
+
+        await expect(this.resourceTab(resourceName)).toBeVisible();
+    }
+
+    resourceTab(resourceName: string): Locator {
+        return this.page.getByRole('button', {name: `Close ${resourceName}`});
     }
 
     workflowTab(workflowName: string): Locator {
