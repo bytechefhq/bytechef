@@ -20,10 +20,10 @@ import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel.ApprovalDelivery;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel.Binding;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ChannelResolver;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * @author Ivica Cardic
@@ -51,7 +51,7 @@ public final class TestAgentChannels {
     private TestAgentChannels() {
     }
 
-    public static Function<String, ResolvedAgentChannel> resolver() {
+    public static ChannelResolver resolver() {
         return RESOLVED_AGENT_CHANNELS::get;
     }
 

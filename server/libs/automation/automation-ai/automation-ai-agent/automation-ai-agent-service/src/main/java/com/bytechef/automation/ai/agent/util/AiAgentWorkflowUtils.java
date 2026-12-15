@@ -120,7 +120,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -137,8 +136,8 @@ public final class AiAgentWorkflowUtils {
 
     public static String generate(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, @Nullable Long creatorUserId,
-        Function<String, ResolvedAgentChannel> channelResolver, ToolResolver toolResolver) {
+        SubAgentResolver subAgentResolver, @Nullable Long creatorUserId,
+        ChannelResolver channelResolver, ToolResolver toolResolver) {
 
         Objects.requireNonNull(agent, "agent");
         Objects.requireNonNull(channels, "channels");
@@ -164,6 +163,19 @@ public final class AiAgentWorkflowUtils {
                 buildBranchOut(channelNodes)));
 
         return JsonUtils.write(definition);
+    }
+
+    @FunctionalInterface
+    public interface ChannelResolver {
+
+        @Nullable
+        ResolvedAgentChannel resolve(String channelType);
+    }
+
+    @FunctionalInterface
+    public interface SubAgentResolver {
+
+        SubAgentRef resolve(Long referenceId);
     }
 
     @FunctionalInterface
@@ -195,7 +207,7 @@ public final class AiAgentWorkflowUtils {
 
     public static List<ConnectionRef> buildConnectionRefs(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<String, ResolvedAgentChannel> channelResolver) {
+        ChannelResolver channelResolver) {
 
         Objects.requireNonNull(agent, "agent");
         Objects.requireNonNull(channels, "channels");
@@ -306,7 +318,7 @@ public final class AiAgentWorkflowUtils {
     }
 
     private static List<ApprovalDeliveryChannel> buildApprovalDeliveryChannels(
-        List<AiAgentChannel> channels, Function<String, ResolvedAgentChannel> channelResolver) {
+        List<AiAgentChannel> channels, ChannelResolver channelResolver) {
 
         Map<Long, ChannelNode> channelNodes = new HashMap<>();
 
@@ -371,7 +383,7 @@ public final class AiAgentWorkflowUtils {
     }
 
     private static List<ChannelNode> buildChannelNodes(
-        List<AiAgentChannel> channels, Function<String, ResolvedAgentChannel> channelResolver) {
+        List<AiAgentChannel> channels, ChannelResolver channelResolver) {
 
         List<AiAgentChannel> chatChannels = channelsOfType(channels, AiAgentChannelType.CHAT);
         List<AiAgentChannel> workflowCallChannels = channelsOfType(channels, AiAgentChannelType.WORKFLOW_CALL);
@@ -400,9 +412,9 @@ public final class AiAgentWorkflowUtils {
     }
 
     private static ResolvedAgentChannel resolveChannel(
-        Function<String, ResolvedAgentChannel> channelResolver, String channelType) {
+        ChannelResolver channelResolver, String channelType) {
 
-        ResolvedAgentChannel resolvedAgentChannel = channelResolver.apply(channelType);
+        ResolvedAgentChannel resolvedAgentChannel = channelResolver.resolve(channelType);
 
         if (resolvedAgentChannel == null) {
             throw new IllegalArgumentException("Unknown agent channel type: " + channelType);
@@ -549,7 +561,7 @@ public final class AiAgentWorkflowUtils {
 
     private static Map<String, Object> buildAiAgentNode(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, Function<String, ResolvedAgentChannel> channelResolver,
+        SubAgentResolver subAgentResolver, ChannelResolver channelResolver,
         ToolResolver toolResolver) {
 
         Map<String, Object> parameters = new LinkedHashMap<>();
@@ -588,7 +600,7 @@ public final class AiAgentWorkflowUtils {
 
     private static Map<String, Object> buildClusterElements(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, Function<String, ResolvedAgentChannel> channelResolver,
+        SubAgentResolver subAgentResolver, ChannelResolver channelResolver,
         ToolResolver toolResolver) {
 
         NodeNames nodeNames = new NodeNames(elements);
@@ -764,8 +776,8 @@ public final class AiAgentWorkflowUtils {
 
     private static List<Map<String, Object>> buildTools(
         Map<String, ?> settings, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, NodeNames nodeNames,
-        Function<String, ResolvedAgentChannel> channelResolver, ToolResolver toolResolver) {
+        SubAgentResolver subAgentResolver, NodeNames nodeNames,
+        ChannelResolver channelResolver, ToolResolver toolResolver) {
 
         List<Map<String, Object>> tools = new ArrayList<>();
 
@@ -1061,10 +1073,10 @@ public final class AiAgentWorkflowUtils {
     }
 
     private static Map<String, Object> buildSubAgentElement(
-        AiAgentElement element, NodeNames nodeNames, Function<Long, SubAgentRef> subAgentResolver) {
+        AiAgentElement element, NodeNames nodeNames, SubAgentResolver subAgentResolver) {
 
         Long referenceId = Objects.requireNonNull(element.getReferenceId(), "SUB_AGENT element referenceId");
-        SubAgentRef subAgentRef = subAgentResolver.apply(referenceId);
+        SubAgentRef subAgentRef = subAgentResolver.resolve(referenceId);
         String description = subAgentRef.description();
 
         Map<String, Object> parameters = new LinkedHashMap<>();

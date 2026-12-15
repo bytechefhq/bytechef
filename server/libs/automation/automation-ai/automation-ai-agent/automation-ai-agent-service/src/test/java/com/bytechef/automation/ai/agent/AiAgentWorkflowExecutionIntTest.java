@@ -32,7 +32,7 @@ import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.test.TestAgentChannels;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
-import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentResolver;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.evaluator.Evaluator;
@@ -52,7 +52,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -74,7 +73,7 @@ class AiAgentWorkflowExecutionIntTest {
     private static final String WORKFLOW_ID =
         EncodingUtils.base64EncodeToString("agent_workflow_branch_in".getBytes(StandardCharsets.UTF_8));
 
-    private static final Function<Long, SubAgentRef> NO_SUB_AGENTS = referenceId -> {
+    private static final SubAgentResolver NO_SUB_AGENTS = referenceId -> {
         throw new AssertionError("The fixture carries no SUB_AGENT elements");
     };
 

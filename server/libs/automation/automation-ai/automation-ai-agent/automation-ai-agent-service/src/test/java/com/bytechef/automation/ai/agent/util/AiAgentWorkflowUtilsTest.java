@@ -29,8 +29,10 @@ import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.test.TestAgentChannels;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ChannelResolver;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentResolver;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ToolResolver;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.jackson.config.JacksonConfiguration;
@@ -42,7 +44,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,12 +57,12 @@ import tools.jackson.core.type.TypeReference;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentWorkflowUtilsTest {
 
-    private static final Function<String, ResolvedAgentChannel> CHANNEL_RESOLVER = TestAgentChannels.resolver();
+    private static final ChannelResolver CHANNEL_RESOLVER = TestAgentChannels.resolver();
 
     private static final UUID AGENT_UUID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final String STORED_SCHEDULE_PROMPT = "Summarize today's news";
 
-    private static final Function<Long, SubAgentRef> NO_SUB_AGENTS = referenceId -> {
+    private static final SubAgentResolver NO_SUB_AGENTS = referenceId -> {
         throw new AssertionError("Task 8 fixtures carry no SUB_AGENT elements");
     };
 
@@ -77,7 +78,7 @@ class AiAgentWorkflowUtilsTest {
         "aiAgentUtils/v1/updateAiSkill", "aiAgentUtils/v1/deleteAiSkill", "aiAgentUtils/v1/appendFilesToAiSkill",
         "aiAgentUtils/v1/removeFileFromAiSkill");
 
-    private static final Function<Long, SubAgentRef> FULL_ELEMENTS_SUB_AGENT_RESOLVER = referenceId -> {
+    private static final SubAgentResolver FULL_ELEMENTS_SUB_AGENT_RESOLVER = referenceId -> {
         if (referenceId == SUB_AGENT_REFERENCE_ID) {
             return new SubAgentRef(SUB_AGENT_NAME, SUB_AGENT_DESCRIPTION, SUB_AGENT_AGENT_UUID);
         }
@@ -1774,7 +1775,7 @@ class AiAgentWorkflowUtilsTest {
     }
 
     private static Map<String, Object> generateClusterElements(
-        AiAgent agent, List<AiAgentElement> elements, Function<Long, SubAgentRef> subAgentResolver) {
+        AiAgent agent, List<AiAgentElement> elements, SubAgentResolver subAgentResolver) {
 
         List<AiAgentChannel> channels = twoChannelFixtureChannels();
 
@@ -2013,8 +2014,8 @@ class AiAgentWorkflowUtilsTest {
 
     private static String generate(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, Long creatorUserId,
-        Function<String, ResolvedAgentChannel> channelResolver) {
+        SubAgentResolver subAgentResolver, Long creatorUserId,
+        ChannelResolver channelResolver) {
 
         return generate(
             agent, channels, elements, subAgentResolver, creatorUserId, channelResolver,
@@ -2023,8 +2024,8 @@ class AiAgentWorkflowUtilsTest {
 
     private static String generate(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, Long creatorUserId,
-        Function<String, ResolvedAgentChannel> channelResolver, ToolResolver toolResolver) {
+        SubAgentResolver subAgentResolver, Long creatorUserId,
+        ChannelResolver channelResolver, ToolResolver toolResolver) {
 
         assignNodeNames(channels, elements);
 
@@ -2034,7 +2035,7 @@ class AiAgentWorkflowUtilsTest {
 
     private static List<AiAgentWorkflowUtils.ConnectionRef> buildConnectionRefs(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<String, ResolvedAgentChannel> channelResolver) {
+        ChannelResolver channelResolver) {
 
         assignNodeNames(channels, elements);
 
