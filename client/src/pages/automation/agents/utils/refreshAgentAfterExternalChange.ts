@@ -8,8 +8,8 @@ export default async function refreshAgentAfterExternalChange(queryClient: Query
     const agentQueriesBefore = snapshotAgentQueries(queryClient);
 
     await Promise.all([
-        void queryClient.invalidateQueries({queryKey: ['aiAgent']}),
-        void queryClient.invalidateQueries({queryKey: ['aiAgents']}),
+        queryClient.invalidateQueries({queryKey: ['aiAgent']}),
+        queryClient.invalidateQueries({queryKey: ['aiAgents']}),
     ]);
 
     if (snapshotAgentQueries(queryClient) !== agentQueriesBefore) {
