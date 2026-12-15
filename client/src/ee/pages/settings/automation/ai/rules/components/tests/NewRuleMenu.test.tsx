@@ -59,7 +59,7 @@ describe('NewRuleMenu', () => {
 
     it.each([
         ['organization' as const, '/settings/ai/rules/new'],
-        ['workspace' as const, '/automation/settings/ai/rules/new'],
+        ['workspace' as const, '/automation/settings/ai/agents/rules/new'],
     ])('opens the composer of the %s level', async (level, path) => {
         renderMenu(level);
 

@@ -34,7 +34,11 @@ const FILTER_ITEMS: {label: string; value: FilterValueType}[] = [
     })),
 ];
 
-const Memories = () => {
+interface MemoriesProps {
+    tabbed?: boolean;
+}
+
+const Memories = ({tabbed}: MemoriesProps) => {
     const [activeFilter, setActiveFilter] = useState<FilterValueType>('ALL');
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
@@ -145,6 +149,7 @@ const Memories = () => {
                 </MemoriesTableRow>
             ))}
             searchTerm={searchTerm}
+            tabbed={tabbed}
             totalCount={memories?.length ?? 0}
         >
             {currentWorkspaceId !== undefined && (

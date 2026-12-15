@@ -3,6 +3,7 @@ import EmptyList from '@/components/EmptyList';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import {Input} from '@/components/ui/input';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {MEMORIES_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
 import FilterBadges from '@/shared/components/filters/FilterBadges';
 import FilterMenu, {type FilterGroupI, hasActiveFilters} from '@/shared/components/filters/FilterMenu';
@@ -30,6 +31,7 @@ interface MemoriesPageLayoutPropsI {
     rows: ReactNode[];
     onSearchTermChange: (searchTerm: string) => void;
     searchTerm: string;
+    tabbed?: boolean;
     /** The number of memories the filters returned, before the search. */
     totalCount: number;
 }
@@ -46,38 +48,30 @@ const MemoriesPageLayout = ({
     onSearchTermChange,
     rows,
     searchTerm,
+    tabbed = false,
     totalCount,
 }: MemoriesPageLayoutPropsI) => {
     const filtersActive = hasActiveFilters(filterGroups);
 
-    return (
-        <LayoutContainer
-            header={
-                <Header
-                    centerTitle
-                    description={description}
-                    position="main"
-                    right={
-                        <div className="flex items-center gap-2">
-                            <div className="relative w-64">
-                                <SearchIcon className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+    const toolbar = (
+        <div className="flex items-center gap-2">
+            <div className="relative w-64">
+                <SearchIcon className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 
-                                <Input
-                                    className="pl-9"
-                                    onChange={(event) => onSearchTermChange(event.target.value)}
-                                    placeholder="Search by title or description..."
-                                    value={searchTerm}
-                                />
-                            </div>
-
-                            <FilterMenu groups={filterGroups} title="Filter Memories" />
-                        </div>
-                    }
-                    title="AI Memories"
+                <Input
+                    className="pl-9"
+                    onChange={(event) => onSearchTermChange(event.target.value)}
+                    placeholder="Search by title or description..."
+                    value={searchTerm}
                 />
-            }
-            leftSidebarOpen={false}
-        >
+            </div>
+
+            <FilterMenu groups={filterGroups} title="Filter Memories" />
+        </div>
+    );
+
+    const content = (
+        <>
             <PageLoader className="min-h-full" loading={isLoading}>
                 <div className="flex w-full flex-col p-4 pt-0 3xl:mx-auto 3xl:w-4/5">
                     {filtersActive && (
@@ -161,6 +155,27 @@ const MemoriesPageLayout = ({
             </PageLoader>
 
             {children}
+        </>
+    );
+
+    if (tabbed) {
+        return (
+            <>
+                <ComponentsTabToolbar>{toolbar}</ComponentsTabToolbar>
+
+                {content}
+            </>
+        );
+    }
+
+    return (
+        <LayoutContainer
+            header={
+                <Header centerTitle description={description} position="main" right={toolbar} title="AI Memories" />
+            }
+            leftSidebarOpen={false}
+        >
+            {content}
         </LayoutContainer>
     );
 };

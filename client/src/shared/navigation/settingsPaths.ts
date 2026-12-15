@@ -37,12 +37,13 @@ export const EMBEDDED_MEMORIES_SETTINGS_PATH = '/embedded/settings/ai/memories';
 
 export const WEB_SEARCH_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/web-search`;
 
-export const WORKSPACE_AGENT_RULES_SETTINGS_PATH = '/automation/settings/ai/rules';
+export const AGENTS_SETTINGS_PATH = '/automation/settings/ai/agents';
 
-export const MEMORIES_SETTINGS_PATH = '/automation/settings/ai/memories';
+export const WORKSPACE_AGENT_RULES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/rules`;
+
+export const MEMORIES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/memories`;
 
 const REDESIGNED_SETTINGS_HREFS: Record<string, string> = {
-    '/automation/settings/ai/memories': '/automation/settings/ai/memories2',
     '/automation/settings/workspace-api-keys': '/automation/settings/workspace-api-keys2',
     '/automation/settings/workspaces': '/automation/settings/workspaces2',
     '/embedded/settings/ai/memories': '/embedded/settings/ai/memories2',

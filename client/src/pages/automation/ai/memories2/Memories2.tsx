@@ -36,7 +36,11 @@ const TYPE_FILTER_OPTIONS: {label: string; value: TypeFilterValueType}[] = [
 
 const getPrincipalKey = (principal: AiAutoMemoryPrincipalI) => `${principal.principalType}:${principal.principalId}`;
 
-const Memories2 = () => {
+interface Memories2Props {
+    tabbed?: boolean;
+}
+
+const Memories2 = ({tabbed}: Memories2Props) => {
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
     const [typeFilter, setTypeFilter] = useState<TypeFilterValueType>('ALL');
 
@@ -146,6 +150,7 @@ const Memories2 = () => {
                     </p>
                 </MemoryRow2>
             )}
+            tabbed={tabbed}
         >
             {currentWorkspaceId !== undefined && (
                 <>
