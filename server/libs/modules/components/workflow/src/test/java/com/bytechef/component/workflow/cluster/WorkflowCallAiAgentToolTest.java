@@ -330,6 +330,30 @@ class WorkflowCallAiAgentToolTest {
     }
 
     @Test
+    void testToolNamesTheAgentThatFailedInTheEditor() throws Exception {
+        SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
+        SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
+
+        when(subflowAiAgentDataSource.resolveAgent("agent-uuid-1", null, true))
+            .thenReturn(new ResolvedAiAgent("workflow-uuid-1", "Support Agent", "Handles support questions."));
+        when(subflowSyncExecutor.execute(any(), any(), any(), anyBoolean(), any(), any()))
+            .thenThrow(new IllegalStateException("The AI agent's model 'openAi' has no connection."));
+
+        ClusterElementContext context = mock(ClusterElementContext.class);
+
+        when(context.isEditorEnvironment()).thenReturn(true);
+
+        Object result = getToolFunction(
+            subflowAiAgentDataSource, mock(SubflowResolver.class), subflowSyncExecutor).apply(
+                MockParametersFactory.create(
+                    Map.of("agentUuid", "agent-uuid-1", "message", "hi", "toolName", "fact_checker")),
+                MockParametersFactory.create(Map.of()), context);
+
+        assertEquals(
+            "Error: the sub-agent 'fact_checker' failed: The AI agent's model 'openAi' has no connection.", result);
+    }
+
+    @Test
     void testToolRunsTheAgentWorkflowSynchronouslyInASyncJob() throws Exception {
         SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
         SubflowResolver subflowResolver = mock(SubflowResolver.class);

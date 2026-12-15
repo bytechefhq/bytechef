@@ -71,6 +71,11 @@ final class SubflowToolSupport {
             + "(including " + toolLabel + ") is supported per turn.";
     }
 
+    static String agentFailedErrorPrefix(@Nullable String agentName) {
+        return agentName == null || agentName.isBlank()
+            ? "Error: the sub-agent failed: " : "Error: the sub-agent '" + agentName + "' failed: ";
+    }
+
     static AgentContextCheck checkAgentContext(
         ClusterElementContext context, String clusterElementName, String toolLabel) {
 
@@ -133,7 +138,7 @@ final class SubflowToolSupport {
 
     static @Nullable Object executeSynchronously(
         SubflowSyncExecutor subflowSyncExecutor, String workflowUuid, Map<String, ?> inputs,
-        boolean editorEnvironment, @Nullable Long callerJobId, @Nullable Long environmentId) {
+        boolean editorEnvironment, @Nullable Long callerJobId, @Nullable Long environmentId, String errorPrefix) {
 
         try {
             return subflowSyncExecutor.execute(
@@ -141,7 +146,7 @@ final class SubflowToolSupport {
         } catch (RuntimeException exception) {
             log.warn("Synchronous sub-workflow {} failed", workflowUuid, exception);
 
-            return ERROR_SYNC_EXECUTION_FAILED_PREFIX + describe(exception);
+            return errorPrefix + describe(exception);
         }
     }
 
