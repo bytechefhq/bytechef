@@ -134,8 +134,9 @@ class AppInstanceServiceIntTest {
         AppInstanceService.CreatedAppInstance created = TenantContext.callWithTenantId(
             "public", () -> appInstanceService.create(byteChefAppInstance));
 
-        AppInstance stored = appInstanceRepository.findById(created.appInstance()
-            .getId())
+        AppInstance createdAppInstance = created.appInstance();
+
+        AppInstance stored = appInstanceRepository.findById(createdAppInstance.getId())
             .orElseThrow();
 
         assertThat(created.secretKey()).isNull();

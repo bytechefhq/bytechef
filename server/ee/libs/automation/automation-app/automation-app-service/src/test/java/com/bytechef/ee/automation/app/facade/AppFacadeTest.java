@@ -441,6 +441,26 @@ class AppFacadeTest {
     }
 
     @Test
+    void testCreateAppRunByByteChefStoresTheInstanceAsRequiredAndSkipsTheAuthorizationServerCheck() {
+        stubCreate();
+        enableAuthorizationServer(false);
+
+        AppSecretKeyDTO noneResult = appFacade.createApp(
+            7L, Environment.DEVELOPMENT, "crm", null, AppHostingTarget.BYTECHEF, ResourceVisibility.WORKSPACE,
+            AppUserAuthMode.NONE, null, false);
+
+        AppSecretKeyDTO requiredResult = appFacade.createApp(
+            7L, Environment.STAGING, "crm", null, AppHostingTarget.BYTECHEF, ResourceVisibility.WORKSPACE,
+            AppUserAuthMode.REQUIRED, null, false);
+
+        AppInstanceDTO noneInstance = noneResult.appInstance();
+        AppInstanceDTO requiredInstance = requiredResult.appInstance();
+
+        assertThat(noneInstance.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
+        assertThat(requiredInstance.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
+    }
+
+    @Test
     void testCreateAppAttachesAnExistingCategoryByIdAndCanBeDiscoverable() {
         stubCreate();
 
