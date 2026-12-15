@@ -298,6 +298,7 @@ To put it live, call `createProjectDeployment`, then `toggleProjectDeployment` t
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
 | `getWorkflowBuildInstructions` | Get the instructions for writing a workflow definition |
+| `listWorkflowExecutions` | List the recent workflow runs of a workspace, newest first, optionally of one workflow or with one status |
 | `getWorkflowExecution` | Get one workflow run with the input, output and error of its trigger and tasks |
 
 ### Component rules (Enterprise Edition)
@@ -399,10 +400,27 @@ An [Embedded MCP server](/platform/embedded/configure/mcp-servers) exposes tools
 | Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
 | AI Agent evaluations (the AI Agent node by `workflowId` and `workflowNodeName`, tests, scenarios, judges and runs by their id; `deleteAiAgentEvalItem` and `startAiAgentEvalRun` need approval in the AI Hub) | `getAiAgentEvalConfiguration`, `createAiAgentEvalTest`, `updateAiAgentEvalTest`, `createAiAgentEvalScenarios`, `updateAiAgentEvalScenario`, `createAiAgentEvalJudge`, `updateAiAgentEvalJudge`, `saveAiAgentEvalToolSimulation`, `deleteAiAgentEvalItem`, `startAiAgentEvalRun`, `listAiAgentEvalRuns`, `getAiAgentEvalRun`, `getAiAgentEvalTranscript`, `compareAiAgentEvalRuns` |
 | API collections (Enterprise Edition) | `listApiCollections`, `getApiCollection`, `createApiCollection` |
-| Files | `getAssetFileContent` |
+| Files (read-only) | `listAssetFiles`, `getAssetFileContent` |
 | Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
 
-In a client that supports MCP Apps, the result of `getApiCollection` opens in a viewer that lists the endpoints of the collection with their HTTP method, path, linked workflow and enabled state. Other clients show it as text.
+### Viewers (MCP Apps)
+
+In a client that supports MCP Apps, the results of these tools open in a read-only viewer. Other clients show them as text.
+
+| Tool | Viewer |
+|---|---|
+| `getWorkflow` | The workflow on a canvas |
+| `getWorkflowExecution` | The timeline of a run, with the input, output and error of each step |
+| `getAiAgent` | The model, instructions, channels, tools and capabilities of an AI Agent |
+| `getApiCollection` | The endpoints of the collection with their HTTP method, path, linked workflow and enabled state |
+| `queryDataTable` | The rows of a data table |
+| `getAssetFileContent` | The content of a text file |
+| `getCodeWorkflowSource` | The source of a code workflow |
+| `getCustomComponentSource` | The source of a custom component |
+
+`getApiCollection`, `getCodeWorkflowSource` and `getCustomComponentSource` are Enterprise Edition tools, and the last two need a tenant admin. The Embedded tools that open viewers are listed under [Embedded API key](#embedded-api-key-integration-and-automation-builders).
+
+Ask for what you want to see by name, for example `Show me the last run of the workflow "Sync orders".` See [Seeing what you have](/platform/automation/build/ai-examples#seeing-what-you-have) for more prompts.
 
 ### Problem reports
 
