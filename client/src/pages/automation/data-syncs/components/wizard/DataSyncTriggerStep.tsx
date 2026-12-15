@@ -104,7 +104,10 @@ export default function DataSyncTriggerStep({dataSync}: DataSyncTriggerStepProps
         );
     };
 
-    const timezones = useMemo(() => Intl.supportedValuesOf('timeZone'), []);
+    const timezones = useMemo(
+        () => Array.from(new Set([DEFAULT_TIMEZONE, timezone, ...Intl.supportedValuesOf('timeZone')])),
+        [timezone]
+    );
 
     const cadenceErrors = useMemo(() => validateAgentScheduleCadence(cadence), [cadence]);
 
