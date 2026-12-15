@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.tool.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
@@ -34,6 +35,7 @@ import com.bytechef.ee.embedded.configuration.tool.ReadEmbeddedAutomationCodeWor
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.constant.PlatformType;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -187,6 +189,29 @@ class EmbeddedMcpContributorConfigurationTest {
             .contains(
                 "createEmbeddedAutomationCodeWorkflow", "listEmbeddedAutomationCodeWorkflows",
                 "publishEmbeddedAutomation");
+    }
+
+    @Test
+    void testReadToolsOpenInTheWorkflowEditorAndTheCodeWorkflowViewer() {
+        Map<String, McpAppUiDescriptor> descriptors = contributor.getMcpAppUiDescriptors();
+
+        assertThat(toolCallbacksByName().keySet()).containsAll(descriptors.keySet());
+        assertThat(descriptors).containsOnlyKeys(
+            "getEmbeddedAutomationCodeWorkflowSource", "getEmbeddedAutomationWorkflow",
+            "getIntegrationCodeWorkflowSource", "getIntegrationWorkflow");
+        assertThat(
+            List.of(descriptors.get("getEmbeddedAutomationWorkflow"), descriptors.get("getIntegrationWorkflow")))
+                .extracting(McpAppUiDescriptor::resourceUri)
+                .containsOnly(EmbeddedMcpContributorConfiguration.WORKFLOW_EDITOR_URI);
+        assertThat(
+            List.of(
+                descriptors.get("getEmbeddedAutomationCodeWorkflowSource"),
+                descriptors.get("getIntegrationCodeWorkflowSource")))
+                    .extracting(McpAppUiDescriptor::resourceUri)
+                    .containsOnly(EmbeddedMcpContributorConfiguration.CODE_WORKFLOW_VIEWER_URI);
+        assertThat(descriptors)
+            .allSatisfy(
+                (toolName, descriptor) -> assertThat(descriptor.viewerInstruction()).startsWith(toolName + " shows "));
     }
 
     @Test
