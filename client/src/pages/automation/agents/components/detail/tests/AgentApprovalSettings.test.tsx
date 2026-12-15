@@ -170,7 +170,9 @@ describe('AgentApprovalSettings', () => {
             />
         );
 
-        expect(screen.getByText(/channels: Chat, Slack\. .*schedule.*Approval Tasks/)).toBeInTheDocument();
+        expect(
+            screen.getByText(/channels: Chat, Slack\. .*schedule.*Approval Tasks, where an administrator decides it/)
+        ).toBeInTheDocument();
     });
 
     it('does not mention Approval Tasks for an agent without a schedule', () => {
