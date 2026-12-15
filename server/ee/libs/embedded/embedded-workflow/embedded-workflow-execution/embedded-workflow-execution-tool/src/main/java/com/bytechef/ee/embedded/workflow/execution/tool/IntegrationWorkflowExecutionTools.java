@@ -78,7 +78,9 @@ public class IntegrationWorkflowExecutionTools {
             WorkflowExecutionDTO workflowExecution = integrationWorkflowExecutionFacade.getWorkflowExecution(
                 workflowExecutionId);
 
-            checkEnvironment(workflowExecution, getEnvironmentId(toolContext));
+            checkEnvironment(
+                workflowExecution,
+                getEnvironmentId(toolContext, EmbeddedWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION));
 
             return toDetailInfo(workflowExecution);
         } catch (ExecutionException executionException) {
@@ -109,10 +111,12 @@ public class IntegrationWorkflowExecutionTools {
         ToolContext toolContext) {
 
         try {
+            long environmentId = getEnvironmentId(
+                toolContext, EmbeddedWorkflowExecutionErrorType.LIST_WORKFLOW_EXECUTIONS);
             Status status = parseStatus(jobStatus);
 
             Page<WorkflowExecutionDTO> page = integrationWorkflowExecutionFacade.getWorkflowExecutions(
-                getEnvironmentId(toolContext), status, null, null, integrationId, null, connectedUserId, workflowId,
+                environmentId, status, null, null, integrationId, null, connectedUserId, workflowId,
                 0);
 
             return page.getContent()
@@ -255,11 +259,7 @@ public class IntegrationWorkflowExecutionTools {
         return error == null ? null : error.getMessage();
     }
 
-    private static void checkEnvironment(WorkflowExecutionDTO workflowExecution, @Nullable Long environmentId) {
-        if (environmentId == null) {
-            return;
-        }
-
+    private static void checkEnvironment(WorkflowExecutionDTO workflowExecution, long environmentId) {
         IntegrationInstanceConfiguration integrationInstanceConfiguration =
             workflowExecution.integrationInstanceConfiguration();
 
@@ -273,20 +273,26 @@ public class IntegrationWorkflowExecutionTools {
         }
     }
 
-    private static @Nullable Long getEnvironmentId(@Nullable ToolContext toolContext) {
-        if (toolContext == null) {
-            return null;
+    private static long getEnvironmentId(
+        @Nullable ToolContext toolContext, EmbeddedWorkflowExecutionErrorType errorType) {
+
+        Long environmentId = null;
+
+        if (toolContext != null) {
+            Map<String, Object> context = toolContext.getContext();
+
+            environmentId = asLong(context.get(ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY));
+
+            if (environmentId == null) {
+                environmentId = asLong(context.get(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY));
+            }
         }
 
-        Map<String, Object> context = toolContext.getContext();
-
-        Long environmentId = asLong(context.get(ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY));
-
-        if (environmentId != null) {
-            return environmentId;
+        if (environmentId == null) {
+            throw new ExecutionException("No environment is selected for embedded workflow executions", errorType);
         }
 
-        return asLong(context.get(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY));
+        return environmentId;
     }
 
     private static @Nullable Long asLong(@Nullable Object value) {

@@ -38,6 +38,7 @@ import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.workflow.execution.facade.IntegrationWorkflowExecutionFacadeImpl;
 import com.bytechef.ee.embedded.workflow.execution.tool.config.EmbeddedWorkflowExecutionToolIntTestConfiguration;
 import com.bytechef.ee.embedded.workflow.execution.tool.model.IntegrationWorkflowExecutionDetailInfo;
+import com.bytechef.ee.embedded.workflow.execution.tool.model.IntegrationWorkflowExecutionSummary;
 import com.bytechef.ee.embedded.workflow.execution.tool.model.IntegrationWorkflowSubflowExecutionInfo;
 import com.bytechef.ee.embedded.workflow.execution.tool.model.IntegrationWorkflowTaskExecutionInfo;
 import com.bytechef.error.ExecutionError;
@@ -260,6 +261,52 @@ class IntegrationWorkflowExecutionToolsIntTest {
             () -> integrationWorkflowExecutionTools.getIntegrationWorkflowExecution(jobId, toolContext))
                 .isInstanceOf(ExecutionException.class)
                 .hasMessageContaining("Workflow execution " + jobId + " not found in the current environment");
+    }
+
+    @Test
+    void testGetIntegrationWorkflowExecutionRefusesWithoutAnEnvironment() {
+        Job job = createRootJob();
+
+        long jobId = Objects.requireNonNull(job.getId());
+
+        ToolContext toolContext = new ToolContext(Map.of());
+
+        assertThatThrownBy(
+            () -> integrationWorkflowExecutionTools.getIntegrationWorkflowExecution(jobId, toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("No environment is selected");
+    }
+
+    @Test
+    void testListIntegrationWorkflowExecutionsReturnsOnlyRunsOfTheCurrentEnvironment() {
+        Job job = createRootJob();
+
+        long jobId = Objects.requireNonNull(job.getId());
+        String workflowId = job.getWorkflowId();
+
+        assertThat(
+            integrationWorkflowExecutionTools.listIntegrationWorkflowExecutions(
+                null, null, null, workflowId, toolContext(Environment.DEVELOPMENT)))
+                    .extracting(IntegrationWorkflowExecutionSummary::id)
+                    .containsExactly(jobId);
+
+        assertThat(
+            integrationWorkflowExecutionTools.listIntegrationWorkflowExecutions(
+                null, null, null, workflowId, toolContext(Environment.PRODUCTION)))
+                    .isEmpty();
+    }
+
+    @Test
+    void testListIntegrationWorkflowExecutionsRejectsAnUnknownStatus() {
+        createRootJob();
+
+        ToolContext toolContext = toolContext(Environment.DEVELOPMENT);
+
+        assertThatThrownBy(
+            () -> integrationWorkflowExecutionTools.listIntegrationWorkflowExecutions(
+                "DONE", null, null, null, toolContext))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageContaining("Unknown jobStatus 'DONE'");
     }
 
     private Job createRootJob() {
