@@ -14,7 +14,7 @@ const AiHubSettings = () => (
         }
         leftSidebarOpen={false}
     >
-        <div className="flex w-full flex-1 flex-col gap-8 px-4 py-6 3xl:mx-auto 3xl:w-4/5">
+        <div className="flex w-full flex-col gap-8 self-start px-4 py-6 3xl:mx-auto 3xl:w-4/5">
             <ToolApprovals />
         </div>
     </LayoutContainer>
