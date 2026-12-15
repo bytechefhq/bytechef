@@ -1,5 +1,6 @@
 import CopyButton from '@/components/CopyButton/CopyButton';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import TruncatedText from '@/shared/components/TruncatedText';
 import {TYPE_ICONS} from '@/shared/typeIcons';
 import {PropertyAllType} from '@/shared/types';
 import {InfoIcon} from 'lucide-react';
@@ -14,6 +15,7 @@ interface PropertyFieldProps {
     parentPath?: string;
     /* eslint-disable  @typescript-eslint/no-explicit-any */
     sampleOutput: any;
+    showCopyButton?: boolean;
     valueToCopy?: string;
     workflowNodeName: string;
 }
@@ -23,6 +25,7 @@ const PropertyField = ({
     parentPath,
     property,
     sampleOutput,
+    showCopyButton = true,
     valueToCopy,
     workflowNodeName,
 }: PropertyFieldProps) => {
@@ -50,24 +53,24 @@ const PropertyField = ({
                 <span>{label}</span>
 
                 {sampleValue !== undefined && typeof sampleValue !== 'object' && (
-                    <span
-                        className="flex-1 truncate text-xs text-content-neutral-secondary"
-                        title={String(sampleValue)}
-                    >
-                        {String(sampleValue)}
-                    </span>
+                    <TruncatedText
+                        className="min-w-0 flex-1 text-xs text-content-neutral-secondary"
+                        text={String(sampleValue)}
+                    />
                 )}
             </div>
 
             <div className="flex items-center">
-                <CopyButton
-                    aria-label="Copy data pill"
-                    className="invisible mx-1 group-hover:visible"
-                    iconClassName="text-content-neutral-secondary"
-                    size="iconXs"
-                    value={valueToCopy}
-                    variant="ghost"
-                />
+                {showCopyButton && (
+                    <CopyButton
+                        aria-label="Copy data pill"
+                        className="invisible mx-1 group-hover:visible"
+                        iconClassName="text-content-neutral-secondary"
+                        size="iconXs"
+                        value={valueToCopy}
+                        variant="ghost"
+                    />
+                )}
 
                 <Tooltip>
                     <TooltipTrigger>

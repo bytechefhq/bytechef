@@ -6,10 +6,11 @@ import {twMerge} from 'tailwind-merge';
 
 interface ListSearchInputProps {
     onSearchTextChange: (searchText: string) => void;
-    searchInputRef: Ref<HTMLInputElement>;
+    searchInputRef?: Ref<HTMLInputElement>;
     searchLabel: string;
     searchPlaceholder: string;
     searchText: string;
+    shortcutHint?: boolean;
 }
 
 const ListSearchInput = ({
@@ -18,6 +19,7 @@ const ListSearchInput = ({
     searchLabel,
     searchPlaceholder,
     searchText,
+    shortcutHint = true,
 }: ListSearchInputProps) => (
     <div
         className={twMerge(
@@ -59,11 +61,11 @@ const ListSearchInput = ({
                 size="xxs"
                 variant="ghost"
             />
-        ) : (
+        ) : shortcutHint ? (
             <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-stroke-neutral-secondary px-1.5 font-sans text-xs text-content-neutral-secondary sm:group-focus-within/search:block">
                 /
             </kbd>
-        )}
+        ) : null}
     </div>
 );
 

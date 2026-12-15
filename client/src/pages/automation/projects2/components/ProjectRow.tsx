@@ -7,6 +7,7 @@ import ProjectListItemTabs, {
 import {useProjectListItemActions} from '@/pages/automation/projects/components/project-list/useProjectListItemActions';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import RowTagList from '@/shared/components/RowTagList';
+import TruncatedText from '@/shared/components/TruncatedText';
 import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
@@ -20,7 +21,6 @@ import {Link} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import {getProjectPublishState} from '../utils/projectStatus';
-import TruncatedText from './TruncatedText';
 import {PROJECT_ROW_AREA_CLASS_NAMES, PROJECT_ROW_GRID_CLASS_NAME} from './projectRowGrid';
 
 const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', 'textarea', '[role="dialog"]'];
