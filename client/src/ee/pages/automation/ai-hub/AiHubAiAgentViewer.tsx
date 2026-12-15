@@ -1,13 +1,16 @@
 import Button from '@/components/Button/Button';
 import AiHubOpenInFullViewLink from '@/ee/pages/automation/ai-hub/AiHubOpenInFullViewLink';
+import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
+import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
 import AgentDetailContent from '@/pages/automation/agents/AgentDetailContent';
 import AgentTestChatPanel from '@/pages/automation/agents/components/detail/AgentTestChatPanel';
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
 import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
 import ProjectReadOnlyBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectReadOnlyBreadcrumb';
 import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import SavingIndicator from '@/shared/components/SavingIndicator';
-import {useAiAgentQuery} from '@/shared/middleware/graphql';
+import {useAiAgentQuery, useAiAgentsQuery} from '@/shared/middleware/graphql';
 import {PlayIcon} from 'lucide-react';
 import {useState} from 'react';
 
@@ -19,13 +22,34 @@ interface AiHubAiAgentViewerPropsI {
 const AiHubAiAgentViewer = ({aiAgentId, name}: AiHubAiAgentViewerPropsI) => {
     const [testPanelOpen, setTestPanelOpen] = useState(false);
 
-    const {data, dataUpdatedAt} = useAiAgentQuery({id: aiAgentId}, {enabled: !!aiAgentId});
+    const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const {data, dataUpdatedAt, error, isLoading} = useAiAgentQuery({id: aiAgentId}, {enabled: !!aiAgentId});
+
+    const {
+        data: agentsData,
+        isFetching: agentsFetching,
+        isLoading: agentsLoading,
+    } = useAiAgentsQuery({workspaceId: String(workspaceId)}, {enabled: error != null && workspaceId != null});
 
     const agent = data?.aiAgent;
 
     const project = useProjectOfItem({itemUpdatedAt: dataUpdatedAt, projectId: agent?.projectId});
 
     const testPanelVisible = testPanelOpen && !!agent?.draftWorkflowId;
+
+    const loadState = getAiHubResourceLoadState({
+        error,
+        isListFetching: agentsFetching,
+        isListLoading: agentsLoading,
+        isListed: agentsData?.aiAgents?.some((item) => item?.id === aiAgentId),
+        isLoading,
+        isResourceLoaded: agent != null,
+    });
+
+    if (loadState === 'missing') {
+        return <AiHubViewerMessage message="This AI Agent no longer exists. It may have been deleted." />;
+    }
 
     return (
         <div className="flex size-full flex-col">

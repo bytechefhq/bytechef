@@ -4,7 +4,9 @@ import {
     type AiHubTabType,
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import {AI_AGENT_EVALS_QUERY_KEYS} from '@/pages/platform/cluster-element-editor/ai-agent-evals/aiAgentEvalsQueryKeys';
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
+import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
 import {type QueryClient, type QueryKey} from '@tanstack/react-query';
@@ -23,16 +25,19 @@ import {
     ShieldCheckIcon,
 } from 'lucide-react';
 
-export interface AiHubResourceI {
+interface ToolQueriesI {
+    mutatingToolNames: string[];
+    queryKeys: QueryKey[];
+}
+
+export interface AiHubResourceI extends ToolQueriesI {
     artifactTypes: string[];
     badgeClassName: string;
     icon: LucideIcon;
     idArgument: string;
     label: string;
-    mutatingToolNames: string[];
     openToolName: string;
     pluralLabel: string;
-    queryKeys: QueryKey[];
 }
 
 export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> = {
@@ -160,12 +165,16 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         idArgument: 'projectId',
         label: 'Project',
         mutatingToolNames: [
+            'buildCodeWorkflow',
             'buildWorkflow',
             'createProject',
+            'createProjectDeployment',
             'createProjectWorkflow',
             'deleteProject',
+            'deleteProjectDeployment',
             'deleteWorkflow',
             'importWorkflow',
+            'promoteWorkflow',
             'publishProject',
             'updateProject',
             'updateWorkflow',
@@ -207,6 +216,42 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
     },
 };
 
+export const DATA_TABLE_QUERY_KEYS: QueryKey[] = [['dataTables'], ['dataTableRowsPage']];
+
+const ADDITIONAL_TOOL_QUERIES: ToolQueriesI[] = [
+    {
+        mutatingToolNames: [
+            'createAiAgentEvalJudge',
+            'createAiAgentEvalScenarios',
+            'createAiAgentEvalTest',
+            'deleteAiAgentEvalItem',
+            'saveAiAgentEvalToolSimulation',
+            'startAiAgentEvalRun',
+            'updateAiAgentEvalJudge',
+            'updateAiAgentEvalScenario',
+            'updateAiAgentEvalTest',
+        ],
+        queryKeys: AI_AGENT_EVALS_QUERY_KEYS,
+    },
+    {
+        mutatingToolNames: [
+            'addDataTableColumn',
+            'addDataTableRow',
+            'cloneDataTable',
+            'createDataTable',
+            'createDataTableFromCsv',
+            'deleteDataTableRow',
+            'dropDataTable',
+            'updateDataTableRow',
+        ],
+        queryKeys: DATA_TABLE_QUERY_KEYS,
+    },
+    {
+        mutatingToolNames: ['publishProject'],
+        queryKeys: [ProjectVersionKeys.projectVersions],
+    },
+];
+
 export const AI_HUB_RESOURCE_KINDS = Object.keys(AI_HUB_RESOURCES) as AiHubResourceTabKindType[];
 
 export const AI_HUB_RESOURCE_LABELS = Object.fromEntries(
@@ -222,9 +267,7 @@ export const findResourceKindByOpenToolName = (toolName: string): AiHubResourceT
     AI_HUB_RESOURCE_KINDS.find((kind) => AI_HUB_RESOURCES[kind].openToolName === toolName);
 
 export function invalidateAiHubResourceQueries(queryClient: QueryClient, toolName: string): void {
-    for (const kind of AI_HUB_RESOURCE_KINDS) {
-        const {mutatingToolNames, queryKeys} = AI_HUB_RESOURCES[kind];
-
+    for (const {mutatingToolNames, queryKeys} of [...Object.values(AI_HUB_RESOURCES), ...ADDITIONAL_TOOL_QUERIES]) {
         if (!mutatingToolNames.includes(toolName)) {
             continue;
         }

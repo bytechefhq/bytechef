@@ -604,15 +604,16 @@ describe('buildAiHubSubscriber', () => {
     });
 
     describe('AI Agent-mutating tools', () => {
-        it('notifies onAiAgentMutated for the agent builder mutations only', () => {
+        it('notifies onAiAgentMutated for the tools that change or remove agents only', () => {
             const onAiAgentMutated = vi.fn();
             const subscriber = createSubscriber({onAiAgentMutated});
 
             deliverToolResult(subscriber, 'call-create', 'createAiAgent', '{"id":"42"}');
             deliverToolResult(subscriber, 'call-element', 'addAiAgentElement', '{"id":"7"}');
+            deliverToolResult(subscriber, 'call-delete-project', 'deleteProject', 'null');
             deliverToolResult(subscriber, 'call-list', 'listAiAgents', '[]');
 
-            expect(onAiAgentMutated).toHaveBeenCalledTimes(2);
+            expect(onAiAgentMutated).toHaveBeenCalledTimes(3);
         });
 
         it('notifies onAiAgentMutated when an approved call resumes in a continuation run', () => {
