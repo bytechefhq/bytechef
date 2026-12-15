@@ -61,6 +61,21 @@ describe('DataSyncTriggerStep', () => {
         });
     });
 
+    it.each(['UTC', 'Europe/Kyiv'])('shows the timezone %s when the browser does not list it', (timezone) => {
+        const supportedValuesOfSpy = vi.spyOn(Intl, 'supportedValuesOf').mockReturnValue(['Europe/Zagreb']);
+
+        renderStep(DataSyncTriggerType.Schedule, {
+            expression: '0 9 * * ?',
+            frequencyKind: 'DAILY',
+            timeOfDay: '09:00',
+            timezone,
+        });
+
+        expect(screen.getByLabelText('Timezone')).toHaveTextContent(timezone);
+
+        supportedValuesOfSpy.mockRestore();
+    });
+
     it('saves a valid cadence with its cron expression and timezone', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
