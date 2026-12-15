@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import AiHubReadOnlyWorkflowContent from '@/ee/pages/automation/ai-hub/resources/AiHubReadOnlyWorkflowContent';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
@@ -17,7 +18,7 @@ const AiHubApiCollectionViewer = ({resourceId}: AiHubResourceViewerProps) => {
     }
 
     if (isLoading || workspaceId == null) {
-        return <AiHubViewerMessage message="Loading API collection..." />;
+        return <AiHubViewerLoading label="Loading API collection..." />;
     }
 
     if (!apiCollection) {

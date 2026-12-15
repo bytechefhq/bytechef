@@ -17,8 +17,10 @@ import {
     Link2Icon,
     type LucideIcon,
     NetworkIcon,
+    PlugIcon,
     RocketIcon,
     ServerIcon,
+    ShieldCheckIcon,
 } from 'lucide-react';
 
 export interface AiHubResourceI {
@@ -61,6 +63,28 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         openToolName: 'openApiCollectionTab',
         pluralLabel: 'API Collections',
         queryKeys: [ApiCollectionKeys.apiCollections],
+    },
+    apiConnector: {
+        artifactTypes: ['API_CONNECTOR'],
+        badgeClassName: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+        icon: PlugIcon,
+        idArgument: 'apiConnectorId',
+        label: 'API Connector',
+        mutatingToolNames: ['createApiConnector', 'updateApiConnector', 'updateApiConnectorEndpoints'],
+        openToolName: 'openApiConnectorTab',
+        pluralLabel: 'API Connectors',
+        queryKeys: [['apiConnectors']],
+    },
+    componentRule: {
+        artifactTypes: ['COMPONENT_RULE'],
+        badgeClassName: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
+        icon: ShieldCheckIcon,
+        idArgument: 'componentRuleId',
+        label: 'Agent Rule',
+        mutatingToolNames: ['createComponentRule', 'updateComponentRule'],
+        openToolName: 'openComponentRuleTab',
+        pluralLabel: 'Agent Rules',
+        queryKeys: [['ComponentRules']],
     },
     dataSync: {
         artifactTypes: ['DATA_SYNC'],

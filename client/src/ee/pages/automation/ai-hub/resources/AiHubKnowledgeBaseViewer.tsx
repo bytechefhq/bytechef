@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
 import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
@@ -37,7 +38,7 @@ const AiHubKnowledgeBaseViewer = ({onClose, resourceId}: AiHubResourceViewerProp
     });
 
     if (loadState === 'loading' || embeddingActiveLoading) {
-        return <AiHubViewerMessage message="Loading knowledge base..." />;
+        return <AiHubViewerLoading label="Loading knowledge base..." />;
     }
 
     if (loadState === 'failed') {

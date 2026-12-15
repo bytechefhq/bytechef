@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import AiHubReadOnlyWorkflowContent from '@/ee/pages/automation/ai-hub/resources/AiHubReadOnlyWorkflowContent';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
@@ -40,7 +41,7 @@ const AiHubMcpServerViewer = ({resourceId}: AiHubResourceViewerProps) => {
     }
 
     if (isLoading || workspaceId == null) {
-        return <AiHubViewerMessage message="Loading MCP server..." />;
+        return <AiHubViewerLoading label="Loading MCP server..." />;
     }
 
     if (!mcpServer) {

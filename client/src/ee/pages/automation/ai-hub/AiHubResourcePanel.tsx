@@ -5,9 +5,8 @@ import AiHubAiAgentViewer from '@/ee/pages/automation/ai-hub/AiHubAiAgentViewer'
 import AiHubDataTableViewer from '@/ee/pages/automation/ai-hub/AiHubDataTableViewer';
 import AiHubWorkflowViewer from '@/ee/pages/automation/ai-hub/AiHubWorkflowViewer';
 import WorkflowTabLabel from '@/ee/pages/automation/ai-hub/WorkflowTabLabel';
-import ResourcePickerMenu, {
-    ResourcePickerSelectionType,
-} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import ResourcePickerMenu from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import openPickedResource from '@/ee/pages/automation/ai-hub/resource-picker/openPickedResource';
 import AiHubResourceViewer from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewer';
 import {AI_HUB_RESOURCES, isResourceTab} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {
@@ -91,23 +90,11 @@ const AiHubResourcePanel = () => {
 
     const activeTabRef = useRef<HTMLDivElement | null>(null);
 
-    const {
-        activeTabId,
-        closeTab,
-        openAiAgentTab,
-        openResourceTab,
-        openTabs,
-        openWorkflowTab,
-        setActiveTab,
-        setRightPanelOpen,
-    } = useAiHubTabsStore(
+    const {activeTabId, closeTab, openTabs, setActiveTab, setRightPanelOpen} = useAiHubTabsStore(
         useShallow((state) => ({
             activeTabId: state.activeTabId,
             closeTab: state.closeTab,
-            openAiAgentTab: state.openAiAgentTab,
-            openResourceTab: state.openResourceTab,
             openTabs: state.openTabs,
-            openWorkflowTab: state.openWorkflowTab,
             setActiveTab: state.setActiveTab,
             setRightPanelOpen: state.setRightPanelOpen,
         }))
@@ -143,27 +130,6 @@ const AiHubResourcePanel = () => {
         }
 
         setUnsavedTabIdToClose(undefined);
-    };
-
-    const handleResourceSelect = (selection: ResourcePickerSelectionType) => {
-        if (selection.kind === 'aiAgent') {
-            openAiAgentTab({aiAgentId: selection.id, name: selection.name});
-
-            return;
-        }
-
-        if (selection.kind !== 'workflow') {
-            openResourceTab({kind: selection.kind, name: selection.name, resourceId: selection.id});
-
-            return;
-        }
-
-        openWorkflowTab({
-            name: selection.name,
-            projectId: selection.projectId,
-            projectWorkflowId: selection.projectWorkflowId,
-            workflowId: selection.id,
-        });
     };
 
     useEffect(() => {
@@ -221,7 +187,7 @@ const AiHubResourcePanel = () => {
 
                     <Tooltip>
                         <ResourcePickerMenu
-                            onSelect={handleResourceSelect}
+                            onSelect={openPickedResource}
                             trigger={
                                 <TooltipTrigger asChild>
                                     <Button

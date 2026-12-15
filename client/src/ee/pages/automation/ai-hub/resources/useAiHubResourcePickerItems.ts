@@ -1,10 +1,19 @@
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
-import {type AiHubResourceTabKindType} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {type PickerKindType} from '@/ee/pages/automation/ai-hub/resource-picker/pickerKinds';
+import {
+    COMPONENT_RULE_ACTION_LABELS,
+    getComponentRuleName,
+} from '@/ee/pages/settings/automation/ai/rules2/components/componentRuleRowGrid';
+import {getApiConnectorTitle} from '@/ee/pages/settings/platform/api-connectors2/utils/apiConnectorList';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import {WorkflowExecutionFromJSON} from '@/shared/middleware/automation/workflow/execution';
 import {
     useA2aServersQuery,
+    useApiConnectorsQuery,
+    useComponentRulesQuery,
+    useCustomComponentsQuery,
     useDataSyncsQuery,
+    useDataTablesQuery,
     useGetAssetFilesQuery,
     useKnowledgeBasesQuery,
     useWorkspaceMcpServersQuery,
@@ -15,7 +24,9 @@ import {useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery} from '@/shared/qu
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 
 export interface AiHubResourcePickerItemI {
+    detail?: string;
     id: string;
+    language?: string;
     name: string;
 }
 
@@ -39,13 +50,13 @@ const toItems = (resources: ReadonlyArray<NamedResourceI | null | undefined> | n
 
 export default function useAiHubResourcePickerItems(
     workspaceId: number,
-    isKindShown: (kind: AiHubResourceTabKindType) => boolean
-): Record<AiHubResourceTabKindType, AiHubResourcePickerSectionI> {
+    isKindShown: (kind: PickerKindType) => boolean
+): Record<PickerKindType, AiHubResourcePickerSectionI> {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const workspaceIdKnown = isWorkspaceIdKnown(workspaceId);
 
-    const isKindEnabled = (kind: AiHubResourceTabKindType) => workspaceIdKnown && isKindShown(kind);
+    const isKindEnabled = (kind: PickerKindType) => workspaceIdKnown && isKindShown(kind);
 
     const isCurrentEnvironment = (resource: {environmentId?: number | string | null} | null) =>
         Number(resource?.environmentId) === currentEnvironmentId;
@@ -58,7 +69,17 @@ export default function useAiHubResourcePickerItems(
         {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('apiCollection')
     );
+    const apiConnectorsQuery = useApiConnectorsQuery(undefined, {enabled: isKindEnabled('apiConnector')});
+    const componentRulesQuery = useComponentRulesQuery(
+        {componentName: undefined, workspaceId: String(workspaceId)},
+        {enabled: isKindEnabled('componentRule')}
+    );
+    const customComponentsQuery = useCustomComponentsQuery(undefined, {enabled: isKindEnabled('customComponent')});
     const dataSyncsQuery = useDataSyncsQuery({workspaceId: String(workspaceId)}, {enabled: isKindEnabled('dataSync')});
+    const dataTablesQuery = useDataTablesQuery(
+        {environmentId: String(currentEnvironmentId), workspaceId: String(workspaceId)},
+        {enabled: isKindEnabled('dataTable')}
+    );
     const filesQuery = useGetAssetFilesQuery(
         {environment: currentEnvironmentId, workspaceId: String(workspaceId)},
         {enabled: isKindEnabled('file')}
@@ -75,7 +96,10 @@ export default function useAiHubResourcePickerItems(
         {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('projectDeployment')
     );
-    const projectsQuery = useGetWorkspaceProjectsQuery({id: workspaceId}, isKindEnabled('project'));
+    const projectsQuery = useGetWorkspaceProjectsQuery(
+        {id: workspaceId},
+        isKindEnabled('codeWorkflow') || isKindEnabled('project')
+    );
     const workflowExecutionsQuery = useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery(
         {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('workflowExecution')
@@ -107,10 +131,51 @@ export default function useAiHubResourcePickerItems(
             toItems(a2aServersQuery.data?.a2aServers?.filter((server) => isCurrentEnvironment(server)))
         ),
         apiCollection: toSection(apiCollectionsQuery, toItems(apiCollectionsQuery.data)),
+        apiConnector: toSection(
+            apiConnectorsQuery,
+            (apiConnectorsQuery.data?.apiConnectors ?? []).map((apiConnector) => ({
+                id: apiConnector.id,
+                name: getApiConnectorTitle(apiConnector),
+            }))
+        ),
+        codeWorkflow: toSection(
+            projectsQuery,
+            (projectsQuery.data ?? []).flatMap(({codeWorkflow, codeWorkflowLanguage, id, name}) =>
+                codeWorkflow && codeWorkflowLanguage && id != null
+                    ? [{id: String(id), language: codeWorkflowLanguage, name}]
+                    : []
+            )
+        ),
+        componentRule: toSection(
+            componentRulesQuery,
+            (componentRulesQuery.data?.componentRules ?? []).map((componentRule) => ({
+                detail: COMPONENT_RULE_ACTION_LABELS[componentRule.ruleAction],
+                id: componentRule.id,
+                name: getComponentRuleName(componentRule),
+            }))
+        ),
+        customComponent: toSection(
+            customComponentsQuery,
+            toItems(
+                customComponentsQuery.data?.customComponents?.map(
+                    (customComponent) =>
+                        customComponent && {
+                            id: customComponent.id,
+                            name: customComponent.title || customComponent.name,
+                        }
+                )
+            )
+        ),
         dataSync: toSection(
             dataSyncsQuery,
             toItems(
                 dataSyncsQuery.data?.dataSyncs?.map((dataSync) => dataSync && {id: dataSync.id, name: dataSync.title})
+            )
+        ),
+        dataTable: toSection(
+            dataTablesQuery,
+            toItems(
+                dataTablesQuery.data?.dataTables?.map((dataTable) => ({id: dataTable.id, name: dataTable.baseName}))
             )
         ),
         file: toSection(filesQuery, toItems(filesQuery.data?.assetFiles)),

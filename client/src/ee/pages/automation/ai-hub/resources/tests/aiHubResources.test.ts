@@ -34,6 +34,8 @@ describe('aiHubResources', () => {
 
     it.each([
         ['createApiCollection', [['apiCollections']]],
+        ['updateApiConnectorEndpoints', [['apiConnectors']]],
+        ['createComponentRule', [['ComponentRules']]],
         ['createKnowledgeBase', [['knowledgeBases'], ['knowledgeBase']]],
         ...[
             'createDataSync',

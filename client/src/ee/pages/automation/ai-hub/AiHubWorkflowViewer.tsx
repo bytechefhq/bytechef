@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import EmbeddableWorkflowEditor from '@/pages/platform/workflow-editor/EmbeddableWorkflowEditor';
 import {ResponseError} from '@/shared/middleware/automation/configuration';
@@ -36,7 +37,7 @@ const AiHubWorkflowViewer = ({projectId, projectWorkflowId}: AiHubWorkflowViewer
             )}
 
             {hasWorkflowReference && !isWorkflowMissing && workflow === undefined && (
-                <AiHubViewerMessage message="Loading workflow..." />
+                <AiHubViewerLoading label="Loading workflow..." />
             )}
 
             {hasWorkflowReference && !isWorkflowMissing && workflow !== undefined && (

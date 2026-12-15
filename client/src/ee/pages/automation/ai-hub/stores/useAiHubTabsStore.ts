@@ -44,6 +44,8 @@ export interface AiHubDataTableTabI {
 export type AiHubResourceTabKindType =
     | 'a2aServer'
     | 'apiCollection'
+    | 'apiConnector'
+    | 'componentRule'
     | 'dataSync'
     | 'file'
     | 'knowledgeBase'

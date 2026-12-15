@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useDataTablesQuery} from '@/shared/middleware/graphql';
@@ -80,7 +81,7 @@ const AiHubDataTableViewer = ({dataTableId, environmentId}: AiHubDataTableViewer
     }
 
     if (tablesLoading || workspaceId == null) {
-        return <AiHubViewerMessage message="Loading data table..." />;
+        return <AiHubViewerLoading label="Loading data table..." />;
     }
 
     if (dataTable == null) {
@@ -88,7 +89,7 @@ const AiHubDataTableViewer = ({dataTableId, environmentId}: AiHubDataTableViewer
     }
 
     if (rowsLoading) {
-        return <AiHubViewerMessage message="Loading rows..." />;
+        return <AiHubViewerLoading label="Loading rows..." />;
     }
 
     if (columns.length === 0) {

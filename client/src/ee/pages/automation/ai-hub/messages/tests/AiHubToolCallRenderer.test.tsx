@@ -149,6 +149,8 @@ describe('AiHubToolCallRenderer', () => {
                 'openWorkflowTab',
                 'openA2aServerTab',
                 'openApiCollectionTab',
+                'openApiConnectorTab',
+                'openComponentRuleTab',
                 'openDataSyncTab',
                 'openFileTab',
                 'openKnowledgeBaseTab',

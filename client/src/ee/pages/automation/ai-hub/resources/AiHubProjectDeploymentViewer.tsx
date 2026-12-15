@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import AiHubReadOnlyWorkflowContent from '@/ee/pages/automation/ai-hub/resources/AiHubReadOnlyWorkflowContent';
 import AiHubResourceRowList from '@/ee/pages/automation/ai-hub/resources/AiHubResourceRowList';
@@ -47,7 +48,7 @@ const AiHubProjectDeploymentViewer = ({resourceId}: AiHubResourceViewerProps) =>
     }
 
     if (isLoading || workspaceId == null) {
-        return <AiHubViewerMessage message="Loading project deployment..." />;
+        return <AiHubViewerLoading label="Loading project deployment..." />;
     }
 
     if (!projectDeployment) {
