@@ -83,6 +83,7 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_PROMOTION_VERSION_REQUIRED = new AppErrorType(155);
     public static final AppErrorType APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED = new AppErrorType(156);
     public static final AppErrorType APP_PROMOTION_TARGET_INVALID = new AppErrorType(157);
+    public static final AppErrorType BYTECHEF_HOSTING_NOT_ALLOWED = new AppErrorType(158);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -142,7 +143,8 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_PROMOTION_IN_PROGRESS.getErrorKey(), "APP_PROMOTION_IN_PROGRESS"),
         Map.entry(APP_PROMOTION_VERSION_REQUIRED.getErrorKey(), "APP_PROMOTION_VERSION_REQUIRED"),
         Map.entry(APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED.getErrorKey(), "APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED"),
-        Map.entry(APP_PROMOTION_TARGET_INVALID.getErrorKey(), "APP_PROMOTION_TARGET_INVALID"));
+        Map.entry(APP_PROMOTION_TARGET_INVALID.getErrorKey(), "APP_PROMOTION_TARGET_INVALID"),
+        Map.entry(BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey(), "BYTECHEF_HOSTING_NOT_ALLOWED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

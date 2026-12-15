@@ -126,6 +126,25 @@ class AppInstanceServiceIntTest {
     }
 
     @Test
+    void testCreateByteChefInstanceStoresNoSecretKey() {
+        AppInstance byteChefAppInstance = newAppInstance("Croatia", Environment.PRODUCTION);
+
+        byteChefAppInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+
+        AppInstanceService.CreatedAppInstance created = TenantContext.callWithTenantId(
+            "public", () -> appInstanceService.create(byteChefAppInstance));
+
+        AppInstance stored = appInstanceRepository.findById(created.appInstance()
+            .getId())
+            .orElseThrow();
+
+        assertThat(created.secretKey()).isNull();
+        assertThat(stored.getSecretKeyHash()).isNull();
+        assertThat(stored.getSecretKeyHint()).isNull();
+        assertThat(stored.getHostingTarget()).isEqualTo(AppHostingTarget.BYTECHEF);
+    }
+
+    @Test
     void testCreateGivesEachInstanceAFreshLineage() {
         AppInstance first = create("Croatia", Environment.PRODUCTION).appInstance();
         AppInstance second = create("Slovenia", Environment.PRODUCTION).appInstance();

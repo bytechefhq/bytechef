@@ -32,7 +32,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(58);
+        assertThat(constantCount).isEqualTo(59);
     }
 
     @Test
