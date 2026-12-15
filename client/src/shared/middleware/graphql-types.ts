@@ -2074,6 +2074,8 @@ export type EnvironmentPromotionResult = {
   targetId: Scalars['ID']['output'];
   targetUrl?: Maybe<Scalars['String']['output']>;
   unresolvedConnectionIds: Array<Scalars['ID']['output']>;
+  /** What the promotion did differently than asked, such as a workflow added disabled. */
+  warnings: Array<Scalars['String']['output']>;
 };
 
 export enum EvaluatorFunctionCategory {
@@ -4966,6 +4968,11 @@ export type PromotionConnectionMapping = {
   __typename?: 'PromotionConnectionMapping';
   componentName: Scalars['String']['output'];
   connectionVersion: Scalars['Int']['output'];
+  /**
+   * The distinct target connections the steps using the source connection have now. With more than one, omit the source
+   * connection from the mappings of `promoteToEnvironment` to let every step keep its own.
+   */
+  existingTargetConnectionIds: Array<Scalars['ID']['output']>;
   sourceConnectionId: Scalars['ID']['output'];
   sourceConnectionName: Scalars['String']['output'];
   suggestedTargetConnectionId?: Maybe<Scalars['ID']['output']>;
