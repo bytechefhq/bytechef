@@ -1,6 +1,6 @@
 import {MODE, Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {useCopilotEmptyWorkflowHintStore} from '../../stores/useCopilotEmptyWorkflowHintStore';
@@ -28,7 +28,7 @@ describe('CopilotEmptyWorkflowHint', () => {
 
         hoisted.openCopilotMock.mockReset();
 
-        useCopilotEmptyWorkflowHintStore.setState({available: true, dismissed: false});
+        useCopilotEmptyWorkflowHintStore.setState({available: true, covered: false, dismissed: false});
 
         setCopilotEnabled(true);
     });
@@ -64,6 +64,18 @@ describe('CopilotEmptyWorkflowHint', () => {
         render(<CopilotEmptyWorkflowHint />);
 
         expect(screen.queryByRole('button', {name: HINT_LABEL})).not.toBeInTheDocument();
+    });
+
+    it('hides while the canvas around it is covered', () => {
+        render(<CopilotEmptyWorkflowHint />);
+
+        act(() => useCopilotEmptyWorkflowHintStore.getState().setCovered(true));
+
+        expect(screen.queryByRole('button', {name: HINT_LABEL})).not.toBeInTheDocument();
+
+        act(() => useCopilotEmptyWorkflowHintStore.getState().setCovered(false));
+
+        expect(screen.getByRole('button', {name: HINT_LABEL})).toBeInTheDocument();
     });
 
     it('renders nothing when the editor hides the Copilot', () => {
