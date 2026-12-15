@@ -83,7 +83,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class AutomationAiAgentIntTestConfiguration {
 
     public static final Map<Long, String> CONNECTION_COMPONENT_NAMES = Map.of(
-        42L, "openai", 55L, "slack", 56L, "slack", 77L, "slack", 88L, "gmail", 99L, "openai", 100L, "telegram");
+        42L, "openAi", 55L, "slack", 56L, "slack", 77L, "slack", 88L, "gmail", 99L, "openAi", 100L, "telegram");
 
     public static final List<Long> WORKSPACE_CONNECTION_IDS = List.copyOf(new TreeSet<>(
         CONNECTION_COMPONENT_NAMES.keySet()));

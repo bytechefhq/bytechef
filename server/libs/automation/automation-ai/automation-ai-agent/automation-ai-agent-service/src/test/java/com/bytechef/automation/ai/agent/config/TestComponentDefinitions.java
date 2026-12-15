@@ -67,7 +67,8 @@ public final class TestComponentDefinitions {
             telegramComponentDefinition(), twilioComponentDefinition(), scheduleComponentDefinition(),
             mathHelperComponentDefinition(), gmailComponentDefinition(), a2aComponentDefinition(),
             weatherComponentDefinition(), modelComponentDefinition("anthropic"),
-            modelComponentDefinition("liteLlm"))) {
+            modelComponentDefinition("liteLlm"), modelComponentDefinitionWithoutOptions("groq"),
+            modelComponentDefinitionWithoutOptions("openAi"), modelComponentDefinitionWithoutOptions("openRouter"))) {
 
             componentDefinitions.put(
                 modifiableComponentDefinition.getName(), new ComponentDefinition(modifiableComponentDefinition));
@@ -278,6 +279,16 @@ public final class TestComponentDefinitions {
                         string("model").options(
                             option("claude-sonnet-4-5", "claude-sonnet-4-5"),
                             option("claude-sonnet-5-5", "claude-sonnet-5-5"))));
+    }
+
+    private static ModifiableComponentDefinition modelComponentDefinitionWithoutOptions(String componentName) {
+        return component(componentName)
+            .title(componentName)
+            .clusterElements(
+                ComponentDsl.<ModelFunction>clusterElement("model")
+                    .title("Model")
+                    .type(ModelFunction.MODEL)
+                    .properties(string("model")));
     }
 
     @SuppressWarnings("PMD.UnusedFormalParameter")
