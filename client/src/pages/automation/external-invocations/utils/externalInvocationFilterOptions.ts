@@ -20,6 +20,7 @@ export const EXTERNAL_INVOCATION_SOURCE_OPTIONS: Record<PlatformType, Array<Comb
         {label: 'A2A Servers', value: 'A2A_SERVER'},
         {label: 'App (Action)', value: 'APP_ACTION'},
         {label: 'App (API)', value: 'APP_API'},
+        {label: 'App (Data table)', value: 'APP_DATA_TABLE'},
         {label: 'App (Tool)', value: 'APP_TOOL'},
         {label: 'App (Proxy)', value: 'APP_PROXY'},
         {label: 'App (Workflow)', value: 'APP_WORKFLOW'},

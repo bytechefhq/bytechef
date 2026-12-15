@@ -17,6 +17,7 @@ import {
     PuzzleIcon,
     RadioTowerIcon,
     SparklesIcon,
+    TableIcon,
     WorkflowIcon,
     ZapIcon,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ const SOURCE_TYPES: Record<string, InvocationTypeI> = {
     API_ACTION: {icon: ZapIcon, label: 'Action'},
     API_TRIGGER: {icon: RadioTowerIcon, label: 'Trigger'},
     APP_ACTION: {icon: ZapIcon, label: 'Action'},
+    APP_DATA_TABLE: {icon: TableIcon, label: 'Data table'},
 };
 
 export const SOURCES_WITHOUT_JOB_VIEW = ['API_TRIGGER'];
