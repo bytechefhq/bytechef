@@ -20,8 +20,10 @@ import com.bytechef.commons.util.JsonUtils;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
@@ -105,7 +107,7 @@ public final class ToolCallBudget implements ToolCallingManager {
         Map<CallKey, Integer> priorCallCounts = countPriorToolCalls(instructions);
 
         for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
-            int priorCallCount = priorCallCounts.merge(callKey(toolCall), 1, Integer::sum) - 1;
+            int priorCallCount = priorCallCounts.getOrDefault(callKey(toolCall), 0);
 
             if (priorCallCount >= MAX_IDENTICAL_CALLS) {
                 throw repeatedCallException(instructions, assistantMessage, toolCall);
@@ -136,8 +138,14 @@ public final class ToolCallBudget implements ToolCallingManager {
 
         for (Message message : currentTurnMessages(instructions)) {
             if (message instanceof AssistantMessage assistantMessage) {
+                Set<CallKey> callKeys = new HashSet<>();
+
                 for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
-                    callCounts.merge(callKey(toolCall), 1, Integer::sum);
+                    callKeys.add(callKey(toolCall));
+                }
+
+                for (CallKey callKey : callKeys) {
+                    callCounts.merge(callKey, 1, Integer::sum);
                 }
             }
         }
