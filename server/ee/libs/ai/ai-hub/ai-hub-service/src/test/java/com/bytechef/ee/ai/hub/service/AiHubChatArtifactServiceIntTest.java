@@ -172,6 +172,28 @@ public class AiHubChatArtifactServiceIntTest {
     }
 
     @Test
+    public void testOpeningBinaryFileKeepsItsArtifact() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        aiHubChatArtifactService.record(
+            THREAD_ID, USER_ID, AiHubChatArtifactType.BINARY_FILE, AiHubChatArtifactAction.CREATED, "9", "logo.png",
+            null);
+        aiHubChatArtifactService.record(
+            THREAD_ID, USER_ID, AiHubChatArtifactType.FILE, AiHubChatArtifactAction.REFERENCED, "9", "logo.png", null);
+        aiHubChatArtifactService.recordReference(
+            aiHubChat.getId(), WORKSPACE_ID, AiHubChatArtifactType.FILE, "9", "logo.png", null);
+
+        List<AiHubChatArtifact> artifacts = findArtifacts(aiHubChat.getId());
+
+        assertThat(artifacts).hasSize(1);
+
+        AiHubChatArtifact saved = artifacts.getFirst();
+
+        assertThat(saved.getType()).isEqualTo(AiHubChatArtifactType.BINARY_FILE);
+        assertThat(saved.getAction()).isEqualTo(AiHubChatArtifactAction.CREATED);
+    }
+
+    @Test
     public void testRecordWarnsAndSkipsSaveWhenChatNotFound() {
         aiHubChatArtifactService.record(
             THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW, AiHubChatArtifactAction.CREATED, "wf-1", "My Flow",

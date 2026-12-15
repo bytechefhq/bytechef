@@ -138,8 +138,8 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
 
         aiHubChatService.getChat(chatId, workspaceId);
 
-        Optional<AiHubChatArtifact> existingOptional = aiHubChatArtifactRepository
-            .findFirstByChatIdAndTypeAndArtifactId(chatId, aiHubChatArtifactType.ordinal(), artifactId);
+        Optional<AiHubChatArtifact> existingOptional = findExistingArtifact(
+            chatId, aiHubChatArtifactType, artifactId);
 
         if (existingOptional.isPresent()) {
             return existingOptional.get();
@@ -181,8 +181,8 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         long chatId, AiHubChatArtifactType aiHubChatArtifactType, AiHubChatArtifactAction aiHubChatArtifactAction,
         String artifactId, String artifactName, @Nullable Map<String, Object> metadata) {
 
-        Optional<AiHubChatArtifact> existingOptional = aiHubChatArtifactRepository
-            .findFirstByChatIdAndTypeAndArtifactId(chatId, aiHubChatArtifactType.ordinal(), artifactId);
+        Optional<AiHubChatArtifact> existingOptional = findExistingArtifact(
+            chatId, aiHubChatArtifactType, artifactId);
 
         if (existingOptional.isEmpty()) {
             aiHubChatArtifactRepository.save(
@@ -225,6 +225,25 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         }
 
         return aiHubChatArtifact;
+    }
+
+    private Optional<AiHubChatArtifact> findExistingArtifact(
+        long chatId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId) {
+
+        Optional<AiHubChatArtifact> artifactOptional = aiHubChatArtifactRepository
+            .findFirstByChatIdAndTypeAndArtifactId(chatId, aiHubChatArtifactType.ordinal(), artifactId);
+
+        if (artifactOptional.isPresent()) {
+            return artifactOptional;
+        }
+
+        return switch (aiHubChatArtifactType) {
+            case BINARY_FILE -> aiHubChatArtifactRepository.findFirstByChatIdAndTypeAndArtifactId(
+                chatId, AiHubChatArtifactType.FILE.ordinal(), artifactId);
+            case FILE -> aiHubChatArtifactRepository.findFirstByChatIdAndTypeAndArtifactId(
+                chatId, AiHubChatArtifactType.BINARY_FILE.ordinal(), artifactId);
+            default -> Optional.empty();
+        };
     }
 
     private List<AiHubChatArtifact> withoutDeletedDataTables(List<AiHubChatArtifact> artifacts, long workspaceId) {

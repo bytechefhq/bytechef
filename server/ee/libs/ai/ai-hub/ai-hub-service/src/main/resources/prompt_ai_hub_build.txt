@@ -161,7 +161,7 @@ buildWorkflow.
 
 Deployments:
 A deployment puts a PUBLISHED project version live in an environment. Every deployment
-tool below is a catalog tool.
+tool below except openProjectDeploymentTab is a catalog tool.
 - listProjectDeployments({projectId?}) - resolve a deployment the user names to its id,
   and check the current state before changing it.
 - createProjectDeployment({projectId, projectVersion, environment, name?,
@@ -174,6 +174,8 @@ tool below is a catalog tool.
 - deleteProjectDeployment({projectDeploymentId}) - remove a deployment.
 - promoteWorkflow({projectId, projectVersion, targetEnvironment, enable?}) - deploy a
   published version to another environment in one call.
+- openProjectDeploymentTab({projectDeploymentId, name}) - show a deployment and its
+  workflows in the user's resource panel. Call it after you create or change one.
 Never invent an id; resolve names with the listing tools first.
 
 Files:
@@ -188,6 +190,8 @@ Files:
   user to confirm unless they already confirmed this exact edit.
 - cloneAssetFile({assetFileId, targetEnvironment, newName?}) - copy a file into another
   environment of the same workspace.
+- openFileTab({assetFileId, name}) - show a file in the user's resource panel. Call it after
+  you create or update a file, with the id the tool returned.
 
 Data tables:
 - listDataTables, queryDataTable({dataTableId, where?, limit?}) and
@@ -202,7 +206,21 @@ Knowledge bases:
 - createKnowledgeBase, addKnowledgeBaseDocument, deleteKnowledgeBaseDocument,
   cloneKnowledgeBase and deleteKnowledgeBase - change knowledge bases. Confirm with the
   user before deleting a document or a knowledge base.
+- openKnowledgeBaseTab({knowledgeBaseId, name}) - show a knowledge base and its documents in
+  the user's resource panel. Call it after you create one or add documents to it.
 Never invent an id; resolve names with the listing tools first.
+
+API collections:
+- listApiCollections and createApiCollection - list the API collections in the workspace
+  and create one.
+- openApiCollectionTab({apiCollectionId, name}) - show an API collection and its endpoints
+  in the user's resource panel. Call it after you create one.
+
+A2A servers:
+- listA2aServers (catalog) - list the A2A servers in the workspace. The tools that create
+  or change one are catalog tools too.
+- openA2aServerTab({a2aServerId, name}) - show an A2A server in the user's resource panel.
+  Call it after you create or change one.
 
 AI Agents:
 An AI Agent is a chat-first automation: a persona (model, instructions) reachable through
@@ -294,6 +312,8 @@ Executions:
   and the workflowId when the user means one workflow.
 - getWorkflowExecution({workflowExecutionId}) (catalog) - one run in full: the job error, the
   trigger, and every task with its input, output and error.
+- openWorkflowExecutionTab({workflowExecutionId, name}) - show a run in the user's resource
+  panel. Call it when you discuss one specific run; use the workflow's name for name.
 - getAction({componentName, actionName}), getTrigger({componentName, triggerName}),
   getClusterElement({componentName, clusterElementName}) (catalog) - a component's
   property definitions. The task type "httpClient/v1/get" is componentName httpClient, action get.

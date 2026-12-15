@@ -21,6 +21,7 @@ import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import com.bytechef.automation.ai.agent.tool.config.AiAgentAgentToolCallbackContributorConfiguration;
@@ -63,6 +64,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
@@ -200,6 +202,13 @@ public final class AiHubAgentFixtures {
             .build(),
         null);
 
+    public final OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory =
+        new OpenResourceTabToolCallbacksFactory(
+            availableProvider(mock(A2aServerFacade.class)), availableProvider(mock(ApiCollectionFacade.class)),
+            availableProvider(mock(AssetFileFacade.class)), availableProvider(projectDeploymentFacade),
+            availableProvider(mock(ProjectWorkflowExecutionFacade.class)),
+            availableProvider(mock(WorkspaceKnowledgeBaseFacade.class)));
+
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
     private boolean toolSearchAvailable;
@@ -295,7 +304,7 @@ public final class AiHubAgentFixtures {
     public AiHubModeToolCallbacks askToolCallbacks() {
         return aiHubConfiguration.aiHubAskToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), projectWorkflowFacade,
-            customComponentFacade, projectCodeWorkflowFacade, agentToolCatalog,
+            customComponentFacade, projectCodeWorkflowFacade, openResourceTabToolCallbacksFactory, agentToolCatalog,
             workspaceScopedToolCallbackFactory, aiHubChatService, aiHubToolApprovalPolicy);
     }
 
@@ -311,7 +320,7 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubBuildToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), agentToolCatalog,
             customComponentFacade, projectCodeWorkflowFacade, projectWorkflowFacade,
-            projectDeploymentFacade,
+            projectDeploymentFacade, openResourceTabToolCallbacksFactory,
             workspaceScopedToolCallbackFactory, aiHubChatService, artifactRecorder, aiHubToolApprovalPolicy);
     }
 
