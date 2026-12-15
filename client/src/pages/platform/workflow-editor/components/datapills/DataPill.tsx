@@ -5,7 +5,7 @@ import {buildDataPillPath, getDataPillSampleValue} from '@/pages/platform/workfl
 import {TYPE_ICONS} from '@/shared/typeIcons';
 import {DataPillDragPayloadType, PropertyAllType} from '@/shared/types';
 import {handleActivationKeyDown} from '@/shared/util/keyboard-utils';
-import {DragEvent, MouseEvent} from 'react';
+import {DragEvent, MouseEvent, ReactNode, RefObject, useRef, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -30,6 +30,44 @@ interface DataPillProps {
     sampleOutput?: any;
 }
 
+interface DataPillTooltipProps {
+    children: ReactNode;
+    description?: string;
+    name: string;
+    nameRef: RefObject<HTMLSpanElement | null>;
+}
+
+const DataPillTooltip = ({children, description, name, nameRef}: DataPillTooltipProps) => {
+    const [nameTruncated, setNameTruncated] = useState(false);
+    const [tooltipOpen, setTooltipOpen] = useState(false);
+
+    const handleTooltipOpenChange = (open: boolean) => {
+        if (!open) {
+            setTooltipOpen(false);
+
+            return;
+        }
+
+        const nameElement = nameRef.current;
+        const truncated = !!nameElement && nameElement.scrollWidth > nameElement.clientWidth;
+
+        setNameTruncated(truncated);
+        setTooltipOpen(truncated || !!description);
+    };
+
+    return (
+        <Tooltip onOpenChange={handleTooltipOpenChange} open={tooltipOpen}>
+            <TooltipTrigger asChild>{children}</TooltipTrigger>
+
+            <TooltipContent className="max-w-72 break-normal whitespace-normal" side="right" sideOffset={8}>
+                {nameTruncated && <span className="block break-all">{name}</span>}
+
+                {description && <span className="block">{description}</span>}
+            </TooltipContent>
+        </Tooltip>
+    );
+};
+
 const DataPillSampleValue = ({sampleOutput}: {sampleOutput: string | number | boolean | object | null}) => {
     const sampleOutputString =
         typeof sampleOutput === 'object' && sampleOutput !== null ? JSON.stringify(sampleOutput) : String(sampleOutput);
@@ -38,7 +76,7 @@ const DataPillSampleValue = ({sampleOutput}: {sampleOutput: string | number | bo
         return (
             <Tooltip>
                 <TooltipTrigger asChild>
-                    <span className="flex-1 truncate text-xs text-muted-foreground">{sampleOutputString}</span>
+                    <span className="min-w-16 flex-1 truncate text-xs text-muted-foreground">{sampleOutputString}</span>
                 </TooltipTrigger>
 
                 <TooltipContent className="max-h-96 max-w-96 overflow-y-scroll break-all whitespace-pre-wrap">
@@ -75,6 +113,8 @@ const DataPill = ({
     sampleOutput,
     workflowNodeName,
 }: DataPillProps) => {
+    const nameRef = useRef<HTMLSpanElement>(null);
+
     const {pillTarget} = useWorkflowNodeDetailsPanelStore(
         useShallow((state) => ({
             pillTarget: state.pillTarget,
@@ -149,25 +189,29 @@ const DataPill = ({
     if (root) {
         return (
             <div className="flex w-full items-center gap-2">
-                <div
-                    className={twMerge(
-                        'inline-flex cursor-pointer items-center space-x-2 rounded-full border bg-surface-neutral-secondary px-2 py-0.5 text-sm hover:bg-surface-main dark:hover:bg-surface-neutral-tertiary',
-                        !pillTarget && 'cursor-not-allowed'
-                    )}
-                    draggable
-                    onClick={() => handleDataPillClick({workflowNodeName})}
-                    onDragEnd={handleDragEnd}
-                    onDragStart={(event) => handleDragStart(event, {workflowNodeName})}
-                    onKeyDown={handleActivationKeyDown}
-                    role="button"
-                    tabIndex={0}
-                >
-                    <span className="pointer-events-none mr-2" title={property?.type}>
-                        {TYPE_ICONS[property?.type as keyof typeof TYPE_ICONS]}
-                    </span>
+                <DataPillTooltip name={workflowNodeName} nameRef={nameRef}>
+                    <div
+                        className={twMerge(
+                            'inline-flex min-w-0 cursor-pointer items-center space-x-2 rounded-full border bg-surface-neutral-secondary px-2 py-0.5 text-sm hover:bg-surface-main dark:hover:bg-surface-neutral-tertiary',
+                            !pillTarget && 'cursor-not-allowed'
+                        )}
+                        draggable
+                        onClick={() => handleDataPillClick({workflowNodeName})}
+                        onDragEnd={handleDragEnd}
+                        onDragStart={(event) => handleDragStart(event, {workflowNodeName})}
+                        onKeyDown={handleActivationKeyDown}
+                        role="button"
+                        tabIndex={0}
+                    >
+                        <span className="pointer-events-none mr-2 shrink-0" title={property?.type}>
+                            {TYPE_ICONS[property?.type as keyof typeof TYPE_ICONS]}
+                        </span>
 
-                    <span className="pointer-events-none">{workflowNodeName}</span>
-                </div>
+                        <span className="pointer-events-none truncate" ref={nameRef}>
+                            {workflowNodeName}
+                        </span>
+                    </div>
+                </DataPillTooltip>
 
                 {sampleOutput !== undefined && typeof sampleOutput !== 'object' && (
                     <DataPillSampleValue sampleOutput={sampleOutput} />
@@ -179,63 +223,57 @@ const DataPill = ({
     return (
         <li
             className={twMerge(
-                'mr-auto',
+                'mr-auto min-w-0',
                 subProperties?.length &&
                     'flex flex-col space-y-2 border-0 bg-transparent p-0 hover:cursor-default hover:bg-transparent'
             )}
         >
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <div
-                        className={twMerge(
-                            'mr-auto inline-flex cursor-pointer items-center rounded-full border bg-surface-neutral-secondary px-2 py-0.5 text-sm hover:bg-surface-main dark:hover:bg-surface-neutral-tertiary',
-                            !pillTarget && 'cursor-not-allowed'
-                        )}
-                        data-name={property?.name || workflowNodeName}
-                        draggable
-                        onClick={() =>
-                            handleDataPillClick({
-                                parentPropertyName: parentProperty?.name,
-                                pathSegments,
-                                propertyName: property?.name || '[index]',
-                                workflowNodeName,
-                            })
-                        }
-                        onDragEnd={handleDragEnd}
-                        onDragStart={(event) =>
-                            handleDragStart(event, {
-                                parentPropertyName: parentProperty?.name,
-                                pathSegments,
-                                propertyName: property?.name || '[index]',
-                                workflowNodeName,
-                            })
-                        }
-                        onKeyDown={handleActivationKeyDown}
-                        role="button"
-                        tabIndex={0}
-                    >
-                        {property?.name && (
-                            <span className="pointer-events-none mr-2" title={property?.type}>
-                                {TYPE_ICONS[property?.type as keyof typeof TYPE_ICONS]}
-                            </span>
-                        )}
+            <DataPillTooltip description={property?.description} name={property?.name || '[index]'} nameRef={nameRef}>
+                <div
+                    className={twMerge(
+                        'mr-auto inline-flex max-w-full cursor-pointer items-center rounded-full border bg-surface-neutral-secondary px-2 py-0.5 text-sm hover:bg-surface-main dark:hover:bg-surface-neutral-tertiary',
+                        !pillTarget && 'cursor-not-allowed'
+                    )}
+                    data-name={property?.name || workflowNodeName}
+                    draggable
+                    onClick={() =>
+                        handleDataPillClick({
+                            parentPropertyName: parentProperty?.name,
+                            pathSegments,
+                            propertyName: property?.name || '[index]',
+                            workflowNodeName,
+                        })
+                    }
+                    onDragEnd={handleDragEnd}
+                    onDragStart={(event) =>
+                        handleDragStart(event, {
+                            parentPropertyName: parentProperty?.name,
+                            pathSegments,
+                            propertyName: property?.name || '[index]',
+                            workflowNodeName,
+                        })
+                    }
+                    onKeyDown={handleActivationKeyDown}
+                    role="button"
+                    tabIndex={0}
+                >
+                    {property?.name && (
+                        <span className="pointer-events-none mr-2 shrink-0" title={property?.type}>
+                            {TYPE_ICONS[property?.type as keyof typeof TYPE_ICONS]}
+                        </span>
+                    )}
 
-                        {!property?.name && (
-                            <span className="pointer-events-none mr-2" title={property?.type}>
-                                {TYPE_ICONS[property?.type as keyof typeof TYPE_ICONS]}
-                            </span>
-                        )}
+                    {!property?.name && (
+                        <span className="pointer-events-none mr-2 shrink-0" title={property?.type}>
+                            {TYPE_ICONS[property?.type as keyof typeof TYPE_ICONS]}
+                        </span>
+                    )}
 
-                        <span className="pointer-events-none">{property?.name || '[index]'}</span>
-                    </div>
-                </TooltipTrigger>
-
-                {property?.description && (
-                    <TooltipContent className="max-w-72 break-normal whitespace-normal" side="right" sideOffset={8}>
-                        <span className="block">{property.description}</span>
-                    </TooltipContent>
-                )}
-            </Tooltip>
+                    <span className="pointer-events-none truncate" ref={nameRef}>
+                        {property?.name || '[index]'}
+                    </span>
+                </div>
+            </DataPillTooltip>
 
             {!!subProperties?.length && (
                 <ul className="mt-2 flex flex-col space-y-2 border-l border-l-border/50 pl-4">

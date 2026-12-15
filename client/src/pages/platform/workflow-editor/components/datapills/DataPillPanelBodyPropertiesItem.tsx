@@ -171,7 +171,7 @@ const DataPillPanelBodyPropertiesItem = ({
                                         />
 
                                         {value !== undefined && typeof value !== 'object' && (
-                                            <div className="flex-1 truncate overflow-hidden text-xs text-muted-foreground">
+                                            <div className="min-w-16 flex-1 truncate overflow-hidden text-xs text-muted-foreground">
                                                 {String(value)}
                                             </div>
                                         )}
