@@ -141,14 +141,26 @@ it('opens the workflows tab when a collapsed row is clicked', () => {
     expect(hoisted.navigate).not.toHaveBeenCalled();
 });
 
-it('does not offer to expand a project without workflows or deployments', () => {
+it('opens the workflows tab of an empty project', () => {
     renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []});
 
-    expect(screen.queryByRole('button', {name: 'Toggle project'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('Orders_container'));
 
-    expect(onTabChange).not.toHaveBeenCalled();
+    expect(onTabChange).toHaveBeenCalledWith('workflows');
+});
+
+it('offers the agents and data syncs tabs of an empty project so the first one can be created', async () => {
+    renderProjectListItem('workflows', {developmentDeploymentCount: 0, projectWorkflowIds: []});
+
+    await userEvent.click(screen.getByRole('tab', {name: /^Agents \(0\)/}));
+
+    expect(onTabChange).toHaveBeenCalledWith('agents');
+
+    await userEvent.click(screen.getByRole('tab', {name: /^Data Syncs \(0\)/}));
+
+    expect(onTabChange).toHaveBeenCalledWith('dataSyncs');
 });
 
 it('offers to expand a project without workflows that still has deployments', () => {

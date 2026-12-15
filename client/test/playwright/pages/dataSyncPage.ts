@@ -41,7 +41,10 @@ export class DataSyncPage {
 
         await dataSyncsTab.click();
 
-        await this.page.getByRole('button', {name: 'New Data Sync'}).click();
+        await this.page
+            .getByRole('button', {name: /^(New|Create) Data Sync$/})
+            .first()
+            .click();
 
         const dialog = this.page.getByRole('dialog');
 
