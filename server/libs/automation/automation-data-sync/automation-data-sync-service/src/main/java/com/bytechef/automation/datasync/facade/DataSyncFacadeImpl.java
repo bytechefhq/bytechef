@@ -17,6 +17,7 @@
 package com.bytechef.automation.datasync.facade;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
@@ -44,6 +45,7 @@ import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.dto.DataSyncDeploymentDTO;
+import com.bytechef.automation.datasync.dto.DataSyncFieldDTO;
 import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.service.DataSyncElementService;
@@ -54,10 +56,13 @@ import com.bytechef.automation.datasync.util.DataSyncExportUtils.ExportedElement
 import com.bytechef.automation.datasync.util.DataSyncWorkflowUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.Option;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
@@ -101,12 +106,16 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
 
     private static final Logger log = LoggerFactory.getLogger(DataSyncFacadeImpl.class);
 
+    private static final String DESTINATION_FIELD_PROPERTY_NAME = "mappings[0].destinationField";
     private static final int MAX_NAME_LENGTH = 64;
+    private static final String SOURCE_FIELD_PROPERTY_NAME = "mappings[0].sourceField";
 
+    private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final DataSyncElementService dataSyncElementService;
     private final DataSyncService dataSyncService;
+    private final Evaluator evaluator;
     private final JobService jobService;
     private final PrincipalJobService principalJobService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
@@ -124,10 +133,11 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
 
     @SuppressFBWarnings("EI2")
     public DataSyncFacadeImpl(
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade,
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
-        DataSyncElementService dataSyncElementService, DataSyncService dataSyncService, JobService jobService,
-        PrincipalJobService principalJobService, ProjectDeploymentFacade projectDeploymentFacade,
-        ProjectDeploymentService projectDeploymentService,
+        DataSyncElementService dataSyncElementService, DataSyncService dataSyncService, Evaluator evaluator,
+        JobService jobService, PrincipalJobService principalJobService,
+        ProjectDeploymentFacade projectDeploymentFacade, ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
@@ -137,10 +147,12 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkspaceConnectionService workspaceConnectionService) {
 
+        this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
         this.dataSyncElementService = dataSyncElementService;
         this.dataSyncService = dataSyncService;
+        this.evaluator = evaluator;
         this.jobService = jobService;
         this.principalJobService = principalJobService;
         this.projectDeploymentFacade = projectDeploymentFacade;
@@ -504,6 +516,44 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'DataSync', 'DATA_SYNC_VIEW')")
+    public List<DataSyncFieldDTO> getDataSyncElementFields(long id, Kind kind) {
+        if (kind == Kind.PROCESSOR) {
+            throw new IllegalArgumentException("Only the source and the destination of a Data Sync have fields");
+        }
+
+        DataSync dataSync = dataSyncService.getDataSync(id);
+
+        DataSyncElement element = getSideElement(
+            "Data Sync '" + dataSync.getTitle() + "'", dataSyncElementService.getByDataSyncId(id), kind);
+
+        Project project = projectService.getProject(dataSyncService.getProjectId(dataSync));
+
+        ProjectWorkflow draftProjectWorkflow = draftProjectWorkflow(dataSync, project);
+
+        String workflowId = draftProjectWorkflow.getWorkflowId();
+
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        WorkflowTask workflowTask = workflow.getTask(DataSyncWorkflowUtils.TASK_NODE_NAME);
+
+        String nodeName = DataSyncWorkflowUtils.nodeName(kind);
+        Long connectionId = element.getConnectionId();
+
+        List<Option> options = clusterElementDefinitionFacade.executeOptions(
+            DataSyncElement.PROCESSOR_COMPONENT_NAME, DataSyncElement.PROCESSOR_COMPONENT_VERSION,
+            DataSyncElement.PROCESSOR_OPERATION_NAME,
+            kind == Kind.SOURCE ? SOURCE_FIELD_PROPERTY_NAME : DESTINATION_FIELD_PROPERTY_NAME, Map.of(),
+            workflowTask.getExtensions(), List.of(), "", null,
+            connectionId == null ? Map.of() : Map.of(nodeName, connectionId),
+            Map.of(nodeName, evaluator.evaluate(element.getParameters(), Map.of())), workflowId);
+
+        return options.stream()
+            .map(option -> new DataSyncFieldDTO(String.valueOf(option.getValue()), option.getLabel()))
+            .toList();
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#projectId, 'Project', 'DATA_SYNC_PUBLISH')")
     @Transactional
     public void prepareProjectPublish(long projectId) {
@@ -781,17 +831,8 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
 
         List<DataSyncElement> elements = dataSyncElementService.getByDataSyncId(dataSync.getId());
 
-        DataSyncElement source = elements.stream()
-            .filter(element -> element.getKind() == Kind.SOURCE)
-            .findFirst()
-            .orElseThrow(() -> new ConfigurationException(
-                dataSyncLabel + " has no source.", DataSyncErrorType.SOURCE_MISSING));
-
-        DataSyncElement destination = elements.stream()
-            .filter(element -> element.getKind() == Kind.DESTINATION)
-            .findFirst()
-            .orElseThrow(() -> new ConfigurationException(
-                dataSyncLabel + " has no destination.", DataSyncErrorType.DESTINATION_MISSING));
+        DataSyncElement source = getSideElement(dataSyncLabel, elements, Kind.SOURCE);
+        DataSyncElement destination = getSideElement(dataSyncLabel, elements, Kind.DESTINATION);
 
         for (DataSyncElement element : List.of(source, destination)) {
             ComponentDefinition componentDefinition = componentDefinitionService
@@ -818,6 +859,17 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
                     DataSyncErrorType.SCHEDULE_EXPRESSION_MISSING);
             }
         }
+    }
+
+    private static DataSyncElement getSideElement(String dataSyncLabel, List<DataSyncElement> elements, Kind kind) {
+        boolean source = kind == Kind.SOURCE;
+
+        return elements.stream()
+            .filter(element -> element.getKind() == kind)
+            .findFirst()
+            .orElseThrow(() -> new ConfigurationException(
+                dataSyncLabel + (source ? " has no source." : " has no destination."),
+                source ? DataSyncErrorType.SOURCE_MISSING : DataSyncErrorType.DESTINATION_MISSING));
     }
 
     private DataSyncDeploymentDTO toDeploymentDTO(

@@ -35,6 +35,16 @@ describe('aiHubResources', () => {
     it.each([
         ['createApiCollection', [['apiCollections']]],
         ['createKnowledgeBase', [['knowledgeBases'], ['knowledgeBase']]],
+        ...[
+            'createDataSync',
+            'deleteDataSync',
+            'runDataSyncDeployment',
+            'setDataSyncElement',
+            'setDataSyncMapping',
+            'setDataSyncTrigger',
+            'updateDataSync',
+            'updateDataSyncElement',
+        ].map((toolName): [string, string[][]] => [toolName, [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']]]),
         ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']]],
         ['rollbackProjectDeployment', [['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']]],
         [

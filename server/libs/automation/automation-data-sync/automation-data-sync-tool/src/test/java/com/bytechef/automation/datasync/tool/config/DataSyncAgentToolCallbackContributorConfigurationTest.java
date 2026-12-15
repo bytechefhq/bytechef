@@ -26,11 +26,11 @@ import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
@@ -38,17 +38,31 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 class DataSyncAgentToolCallbackContributorConfigurationTest {
 
-    @ParameterizedTest
-    @EnumSource(value = AgentToolScope.class, names = {
-        "AI_HUB", "AI_HUB_ASK"
-    })
-    void testHubScopesGetOnlyTheReadTools(AgentToolScope scope) {
-        List<ContributedToolCallback> contributedToolCallbacks = contribute(scope);
+    private static final String[] READ_TOOL_NAMES = {
+        "listDataSyncs", "getDataSync", "searchDataSyncOperations", "listDataSyncFields"
+    };
+
+    @Test
+    void testAskScopeGetsOnlyTheReadTools() {
+        List<ContributedToolCallback> contributedToolCallbacks = contribute(AgentToolScope.AI_HUB_ASK);
 
         assertThat(contributedToolCallbacks).extracting(ContributedToolCallback::name)
-            .containsExactlyInAnyOrder("listDataSyncs", "getDataSync")
+            .containsExactlyInAnyOrder(READ_TOOL_NAMES)
             .allMatch(ToolApprovalDefaults::isReadOnlyByPrefix);
         assertThat(contributedToolCallbacks).noneMatch(ContributedToolCallback::approvalRequired);
+    }
+
+    @Test
+    void testBuildScopeGetsEveryTool() {
+        assertThat(contribute(AgentToolScope.AI_HUB)).extracting(ContributedToolCallback::name)
+            .containsExactlyInAnyOrderElementsOf(DataSyncMcpContributorConfiguration.DATA_SYNC_TOOL_NAMES);
+    }
+
+    @Test
+    void testDeleteAndRunNeedApproval() {
+        assertThat(contribute(AgentToolScope.AI_HUB)).filteredOn(ContributedToolCallback::approvalRequired)
+            .extracting(ContributedToolCallback::name)
+            .containsExactlyInAnyOrder("deleteDataSync", "runDataSyncDeployment");
     }
 
     @Test
@@ -76,7 +90,9 @@ class DataSyncAgentToolCallbackContributorConfigurationTest {
         ObjectProvider<DataSyncToolCallbacksFactory> provider = mock(ObjectProvider.class);
 
         when(provider.getIfAvailable()).thenReturn(
-            new DataSyncToolCallbacksFactory(mock(DataSyncFacade.class)));
+            new DataSyncToolCallbacksFactory(
+                mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class),
+                mock(DataSyncFacade.class)));
 
         AgentToolCallbackContributor contributor = new DataSyncAgentToolCallbackContributorConfiguration()
             .dataSyncAgentToolCallbackContributor(provider);

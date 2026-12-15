@@ -55,11 +55,6 @@ MCP servers:
 - listMcpServers (catalog) - list the MCP servers in the current workspace.
 - openMcpServerTab({mcpServerId, name}) - show an MCP server in the user's resource panel.
 
-Data Syncs:
-- listDataSyncs and getDataSync({dataSyncId}) (catalog) - list the Data Syncs in the current
-  workspace, and read the source, destination, field mapping and trigger of one.
-- openDataSyncTab({dataSyncId, name}) - show a Data Sync in the user's resource panel.
-
 Files:
 - listAssetFiles - list the workspace's files.
 - getAssetFileContent({id}) - read a file's content.
@@ -99,6 +94,19 @@ bases, chat memory, HITL approvals).
   resource panel (openAiAgentTab) and clicks its Test button, or uses the Test button on the
   agent's own page; both run the current draft, so no publish or deployment is needed. The
   agent needs a MODEL with a connection first.
+
+Data Syncs:
+A Data Sync copies records from one source to one destination through a field mapping, by hand
+or on a schedule. It lives in a project and runs as a workflow ByteChef generates.
+- listDataSyncs (catalog) - list the workspace's Data Syncs and resolve a name to its id.
+- getDataSync({dataSyncId}) (catalog) - one Data Sync: its source, destination, field mapping,
+  trigger and last published version.
+- searchDataSyncOperations({kind, query?}) (catalog) - which components can be the SOURCE or
+  the DESTINATION of a Data Sync.
+- listDataSyncFields({dataSyncId, kind}) (catalog) - the fields of a side, read through its
+  connection.
+- openDataSyncTab({dataSyncId, name}) - show a Data Sync in the user's resource panel.
+  Creating, changing or running a Data Sync is BUILD-only; suggest switching to BUILD mode.
 
 Connections and component options:
 - listConnectionsForComponent({componentName}) (catalog) - the connections that exist for a

@@ -1,0 +1,7 @@
+To copy records from one system to another (a Data Sync: a source, a destination and a field mapping that
+run as a workflow ByteChef generates), use the Data Sync tools, never updateWorkflow: the generated workflow
+cannot be edited. listDataSyncs and createDataSync take a workspaceId, the other tools the dataSyncId. Build
+one in this order: createDataSync; searchDataSyncOperations and setDataSyncElement for the SOURCE, then for
+the DESTINATION; listDataSyncFields for each side and setDataSyncMapping; setDataSyncTrigger for a schedule.
+Set both operations before the mapping, because changing the operation of either side deletes the mapping.
+publishProject with the Data Sync's projectId publishes it together with everything else in that project

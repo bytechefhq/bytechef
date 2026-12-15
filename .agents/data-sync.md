@@ -77,9 +77,45 @@ deployment.
 permission): `createDataSync` (takes `projectId`), `updateDataSync`, `deleteDataSync`,
 `deleteProjectDataSyncs`, `getDataSync`, `getDataSyncs`, `updateDataSyncTrigger`, `setDataSyncElement`,
 `updateDataSyncElement`, `prepareProjectPublish`, `isProjectPublishable`, `getDataSyncVersions`,
-`getDataSyncDeployments`, `runDataSyncDeployment`, `copyProjectDataSyncs`, `exportDataSync`,
+`getDataSyncDeployments`, `getDataSyncElementFields`, `runDataSyncDeployment`, `copyProjectDataSyncs`, `exportDataSync`,
 `importDataSync`, `updateDataSyncFromExport`. There is no `publishDataSync` and no tag methods: a sync is published only
 with its project and carries no tags of its own; deployment tags are the project deployment's own.
+
+`getDataSyncElementFields(id, kind)` lists the fields of the source or the destination (`DATA_SYNC_VIEW`;
+`PROCESSOR` is refused, a missing side reads as `SOURCE_MISSING` / `DESTINATION_MISSING`). It asks the field
+mapper's own `sourceField` / `destinationField` option lookup through `ClusterElementDefinitionFacade.executeOptions`,
+passing the generated draft's `dataStream_1` extensions so that the lookup finds the sibling source and
+destination. The wizard's Mapping step ends in the same lookup, but this one needs no processor row and uses the
+connection saved on the element. It is not `@Transactional`, because it can call the external system.
+
+## AI tools
+
+`automation-data-sync-tool` wraps the facade for AI Hub and the management MCP server; the facade's
+`@PreAuthorize` checks are the only permission checks.
+
+- Read: `listDataSyncs`, `getDataSync`, `searchDataSyncOperations`, `listDataSyncFields`.
+- Write: `createDataSync`, `updateDataSync`, `deleteDataSync`, `setDataSyncElement`, `updateDataSyncElement`,
+  `setDataSyncMapping`, `setDataSyncTrigger`, `runDataSyncDeployment`.
+
+`DataSyncAgentToolCallbackContributorConfiguration` contributes the read tools to `AI_HUB_ASK` and all of them to
+`AI_HUB`, none pinned: both prompts name them as catalog tools. `deleteDataSync` (also gated by its prefix) and
+`runDataSyncDeployment` (no gated prefix, so listed explicitly) need approval there, and the management MCP server
+gives the same two the `destructiveHint`. `DataSyncMcpContributorConfiguration` serves all of them over MCP and adds
+`workspaceId` and `environment` to `listDataSyncs` and `createDataSync` only; its instructions
+(`instructions_data_sync_mcp.txt`) appear only when every tool is served. Publishing and deploying use the project tools.
+
+- `setDataSyncElement` takes `SOURCE` or `DESTINATION`, checks that the operation exists for that side, and returns
+  `mappingDeleted`; its description warns that a changed operation deletes the mapping. The mapping has its own tool,
+  which accepts only source and destination field pairs, the part the wizard keeps.
+- `listDataSyncFields` returns an empty list when a side cannot describe its fields. A JDBC destination lists only the
+  columns of its `columns` parameter, not those of the table. JDBC components register no source
+  (`JdbcItemReader` is not among their cluster elements), so a database can only be a destination.
+- A connector failure is reported without its message, which can hold connection details.
+- The factory is created only where a `DataSyncFacade` bean exists and both contributors read it through an
+  `ObjectProvider`, so an app without the Data Sync modules, such as the distributed configuration-app, starts without
+  the tools.
+- `createProjectDeployment` creates no `project_deployment_workflow` row for the sync, so `runDataSyncDeployment` fails
+  with `DEPLOYMENT_DISABLED` until the sync is given its connections and switched on on the Deployments page.
 
 ## Publish
 

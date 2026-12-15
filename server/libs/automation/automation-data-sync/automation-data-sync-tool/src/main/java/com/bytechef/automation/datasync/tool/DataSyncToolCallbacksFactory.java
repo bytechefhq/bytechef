@@ -17,7 +17,10 @@
 package com.bytechef.automation.datasync.tool;
 
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.ai.tool.ToolCallback;
 
@@ -26,14 +29,44 @@ import org.springframework.ai.tool.ToolCallback;
  */
 public class DataSyncToolCallbacksFactory {
 
+    private final ClusterElementDefinitionService clusterElementDefinitionService;
+    private final ComponentDefinitionService componentDefinitionService;
     private final DataSyncFacade dataSyncFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public DataSyncToolCallbacksFactory(DataSyncFacade dataSyncFacade) {
+    public DataSyncToolCallbacksFactory(
+        ClusterElementDefinitionService clusterElementDefinitionService,
+        ComponentDefinitionService componentDefinitionService, DataSyncFacade dataSyncFacade) {
+
+        this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.componentDefinitionService = componentDefinitionService;
         this.dataSyncFacade = dataSyncFacade;
     }
 
     public List<ToolCallback> readToolCallbacks() {
-        return List.of(new ListDataSyncsToolCallback(dataSyncFacade), new GetDataSyncToolCallback(dataSyncFacade));
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        toolCallbacks.add(new ListDataSyncsToolCallback(dataSyncFacade));
+        toolCallbacks.add(new GetDataSyncToolCallback(dataSyncFacade));
+        toolCallbacks.add(
+            new SearchDataSyncOperationsToolCallback(clusterElementDefinitionService, componentDefinitionService));
+        toolCallbacks.add(new ListDataSyncFieldsToolCallback(dataSyncFacade));
+
+        return toolCallbacks;
+    }
+
+    public List<ToolCallback> writeToolCallbacks() {
+        List<ToolCallback> toolCallbacks = new ArrayList<>(readToolCallbacks());
+
+        toolCallbacks.add(new CreateDataSyncToolCallback(dataSyncFacade));
+        toolCallbacks.add(new UpdateDataSyncToolCallback(dataSyncFacade));
+        toolCallbacks.add(new DeleteDataSyncToolCallback(dataSyncFacade));
+        toolCallbacks.add(new SetDataSyncElementToolCallback(clusterElementDefinitionService, dataSyncFacade));
+        toolCallbacks.add(new UpdateDataSyncElementToolCallback(dataSyncFacade));
+        toolCallbacks.add(new SetDataSyncMappingToolCallback(dataSyncFacade));
+        toolCallbacks.add(new SetDataSyncTriggerToolCallback(dataSyncFacade));
+        toolCallbacks.add(new RunDataSyncDeploymentToolCallback(dataSyncFacade));
+
+        return toolCallbacks;
     }
 }

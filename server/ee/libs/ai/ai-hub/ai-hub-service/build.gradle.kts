@@ -87,6 +87,7 @@ dependencies {
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:automation:automation-connection:automation-connection-tool"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-tool"))
+    testImplementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-api"))
     testImplementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-tool"))
     testImplementation(project(":server:libs:automation:automation-data-table:automation-data-table-tool"))
     testImplementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-tool"))

@@ -20,6 +20,7 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +30,8 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class DataSyncAgentToolCallbackContributorConfiguration {
+
+    private static final Set<String> APPROVAL_REQUIRED_TOOL_NAMES = Set.of("deleteDataSync", "runDataSyncDeployment");
 
     @Bean
     public AgentToolCallbackContributor dataSyncAgentToolCallbackContributor(
@@ -43,8 +46,10 @@ public class DataSyncAgentToolCallbackContributorConfiguration {
             }
 
             return switch (scope) {
-                case AI_HUB, AI_HUB_ASK -> ContributedToolCallback.of(
-                    dataSyncToolCallbacksFactory.readToolCallbacks());
+                case AI_HUB -> ContributedToolCallback.of(
+                    dataSyncToolCallbacksFactory.writeToolCallbacks(), Set.of(), APPROVAL_REQUIRED_TOOL_NAMES);
+                case AI_HUB_ASK -> ContributedToolCallback.of(
+                    dataSyncToolCallbacksFactory.readToolCallbacks(), Set.of(), Set.of());
                 default -> List.of();
             };
         };

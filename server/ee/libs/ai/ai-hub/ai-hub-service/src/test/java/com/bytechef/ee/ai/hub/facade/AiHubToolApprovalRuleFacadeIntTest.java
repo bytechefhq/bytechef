@@ -142,10 +142,12 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     public void testGetDefaultToolNamesListsOnlyTheRegisteredGatedTools() {
         assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).containsExactly(
             "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement", "deleteAiAgentEvalItem",
-            "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "deleteProject",
+            "deleteDataSync", "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument",
+            "deleteProject",
             "deleteProjectDeployment",
             "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "rollbackProjectDeployment",
-            "startAiAgentEvalRun", "toggleProjectDeployment", "updateApiConnector", "updateApiConnectorEndpoints",
+            "runDataSyncDeployment", "startAiAgentEvalRun", "toggleProjectDeployment", "updateApiConnector",
+            "updateApiConnectorEndpoints",
             "updateProjectDeployment");
     }
 
