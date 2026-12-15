@@ -103,12 +103,14 @@ public class ToolSearchAdvisorConfiguration {
     @Bean
     ToolSearchCatalogWarmup toolSearchCatalogWarmup(
         ObjectProvider<ToolSearchCatalogFeeder> toolSearchCatalogFeederProvider,
-        ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider) {
+        ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+        ApplicationProperties applicationProperties) {
 
         return new ToolSearchCatalogWarmup(
             toolSearchCatalogFeederProvider.getIfAvailable(),
             globalToolCatalogProvider.orderedStream()
-                .toList());
+                .toList(),
+            isComponentToolsEnabled(applicationProperties));
     }
 
     @Bean
@@ -119,7 +121,11 @@ public class ToolSearchAdvisorConfiguration {
         ObjectProvider<ConnectionDefinitionService> connectionDefinitionServiceProvider,
         @Qualifier("workspaceAgentConnectionLister") //
         ObjectProvider<AgentConnectionLister> workspaceAgentConnectionListerProvider,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers, ApplicationProperties applicationProperties) {
+
+        if (!isComponentToolsEnabled(applicationProperties)) {
+            return null;
+        }
 
         ClusterElementDefinitionService clusterElementDefinitionService =
             clusterElementDefinitionServiceProvider.getIfAvailable();
@@ -356,6 +362,14 @@ public class ToolSearchAdvisorConfiguration {
                                 .toolExecutionExceptionProcessor(new DefaultToolExecutionExceptionProcessor(false))
                                 .build())))),
             AiHubSpringAIAgent::isTurnEnding);
+    }
+
+    static boolean isComponentToolsEnabled(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Ai.Hub hub = applicationProperties.getAi()
+            .getHub();
+
+        return hub.getComponentTools()
+            .isEnabled();
     }
 
     private static @Nullable AiHubGlobalToolCatalog findCatalog(

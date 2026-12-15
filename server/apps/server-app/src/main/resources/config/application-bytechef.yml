@@ -41,6 +41,9 @@ bytechef:
       base-url: https://api.firecrawl.dev/v2
       enabled: false
     hub:
+      component-tools:
+        # Whether AI Hub chats can run component actions as tools
+        enabled: false
       # Whether the AI Hub is enabled
       enabled: true
     knowledge-base:
