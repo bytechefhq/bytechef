@@ -10,7 +10,6 @@ package com.bytechef.ee.ai.hub.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.agui.core.exception.AGUIException;
-import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
@@ -27,7 +26,6 @@ import org.springframework.core.io.ByteArrayResource;
 class AiHubGlobalToolCatalogTest {
 
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
-        new ApplicationProperties(), new ByteArrayResource(new byte[0]), new ByteArrayResource(new byte[0]),
         new ByteArrayResource(new byte[0]), new ByteArrayResource(new byte[0]));
 
     @Test

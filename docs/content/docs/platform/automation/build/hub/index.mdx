@@ -101,10 +101,10 @@ settings).
 
 Both agents always have a small set of core tools, such as finding projects and workflows, checking a workflow and asking
 you a question. The rest sit in a searchable catalog: the assistant looks up the tool it needs, then calls it. The
-catalog holds the less common workspace tools, such as deployments and workflow runs.
-
-The assistant does not run component actions, such as sending a Slack message, directly from a chat. Ask it to build a
-workflow that does.
+catalog holds the less common workspace tools, such as deployments and workflow runs, and the **component tools**, which
+run an action of a component (for example sending a Slack message) with your own connection in the current workspace and
+environment. Ask mode only gets component tools that read. In Build mode, a component tool that changes something waits
+for your approval before it runs.
 
 ### What tool search needs
 
@@ -117,7 +117,8 @@ Tool search uses the same embedding setup as the Copilot documentation search:
   server settings, the same as chat.
 
 See [Documentation embeddings](/platform/automation/build/ai-copilot#documentation-embeddings) for the server settings.
-When any of these is missing, the assistant gets all of its workspace tools directly instead of searching for them.
+When any of these is missing, the assistant gets all of its workspace tools directly instead of searching for them, but
+component tools are not available.
 
 {/* @coming-soon Connectors, custom MCP servers and specialist subagents come with later AI Hub phases.
 ## Managing connectors and MCP servers

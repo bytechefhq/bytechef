@@ -64,7 +64,6 @@ import com.bytechef.automation.knowledgebase.tool.knowledgebase.KnowledgeBaseToo
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
 import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentToolCallbackContributorConfiguration;
-import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
@@ -226,10 +225,7 @@ public final class AiHubAgentFixtures {
             availableProvider(mock(WorkspaceMcpServerFacade.class)));
 
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
-        new ApplicationProperties(), new ClassPathResource("prompt_ai_hub_ask.txt"),
-        new ClassPathResource("prompt_ai_hub_build.txt"),
-        new ClassPathResource("prompt_ai_hub_component_tools_ask.txt"),
-        new ClassPathResource("prompt_ai_hub_component_tools_build.txt"));
+        new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
     private boolean toolSearchAvailable;
 
     public AiHubAgentFixtures(Set<String> catalogToolNames) {

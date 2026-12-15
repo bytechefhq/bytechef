@@ -27,7 +27,6 @@ import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
-import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
@@ -358,7 +357,6 @@ public class AiHubConfigurationContextIntTest {
                 AiHubChatGraphQlController.class, AiHubChatArtifactGraphQlController.class,
                 AiHubToolApprovalGraphQlController.class, AiHubToolApprovalRuleGraphQlController.class,
                 OpenResourceTabToolCallbacksFactory.class, WebhookResumeRegistry.class, WorkflowChatGuard.class)
-            .withBean(ApplicationProperties.class)
             .withBean(ChatModel.class, () -> aiHubAgentFixtures.chatModel)
             .withBean(ReadProjectTools.class, () -> aiHubAgentFixtures.readProjectTools)
             .withBean(ReadProjectWorkflowTools.class, () -> aiHubAgentFixtures.readProjectWorkflowTools)
