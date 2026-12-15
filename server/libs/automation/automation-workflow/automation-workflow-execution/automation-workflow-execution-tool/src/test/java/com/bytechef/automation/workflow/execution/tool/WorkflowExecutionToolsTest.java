@@ -49,8 +49,11 @@ import com.bytechef.error.ExecutionError;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
+import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -179,6 +182,44 @@ class WorkflowExecutionToolsTest {
             .id()).isEqualTo(7L);
         assertThat(result.get(0)
             .status()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void testListWorkflowExecutionsHidesTheTriggerExecutionIdOfARunThatNeverStarted() {
+        Project project = new Project();
+        project.setWorkspaceId(42L);
+
+        TriggerExecution triggerExecution = new TriggerExecution();
+
+        triggerExecution.setId(7L);
+        triggerExecution.setError(new ExecutionError("Invalid credentials", List.of()));
+        triggerExecution.setRetryDelay("1s");
+        triggerExecution.setWorkflowTrigger(new WorkflowTrigger(Map.of("name", "trigger", "type", "manual/v1/manual")));
+
+        TriggerExecutionDTO triggerExecutionDTO = new TriggerExecutionDTO(
+            triggerExecution, "Trigger", null, Map.of(), null);
+
+        WorkflowExecutionDTO workflowExecutionDTO = new WorkflowExecutionDTO(
+            7L, project, null, null, null, null, triggerExecutionDTO);
+
+        when(
+            facade.getWorkflowExecutions(
+                eq(false), isNull(), eq(Job.Status.FAILED), isNull(), isNull(), isNull(), isNull(), isNull(),
+                isNull(), eq(42L), anyInt()))
+                    .thenReturn(new PageImpl<>(List.of(workflowExecutionDTO)));
+
+        ToolContext toolContext = new ToolContext(Map.of(WorkflowExecutionToolContextKeys.WORKSPACE_ID, 42L));
+
+        List<WorkflowExecutionSummary> result = workflowExecutionTools.listWorkflowExecutions(
+            "FAILED", null, toolContext);
+
+        assertThat(result).hasSize(1);
+
+        WorkflowExecutionSummary workflowExecutionSummary = result.getFirst();
+
+        assertThat(workflowExecutionSummary.id()).isNull();
+        assertThat(workflowExecutionSummary.status()).isNull();
+        assertThat(workflowExecutionSummary.triggerError()).isEqualTo("Invalid credentials");
     }
 
     @Test
