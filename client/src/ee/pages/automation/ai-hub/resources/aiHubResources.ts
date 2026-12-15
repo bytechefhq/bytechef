@@ -131,7 +131,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         ],
         openToolName: 'openProjectDeploymentTab',
         pluralLabel: 'Deployments',
-        queryKeys: [ProjectDeploymentKeys.projectDeployments],
+        queryKeys: [ProjectDeploymentKeys.projectDeployments, ['aiAgentDeployments'], ['dataSyncDeployments']],
     },
     workflowExecution: {
         artifactTypes: ['WORKFLOW_EXECUTION'],

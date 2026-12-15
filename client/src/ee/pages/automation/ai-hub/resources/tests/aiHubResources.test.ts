@@ -46,7 +46,7 @@ describe('aiHubResources', () => {
         ['createApiCollection', [['apiCollections']]],
         ['createKnowledgeBase', [['knowledgeBases'], ['knowledgeBase']]],
         ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']]],
-        ['rollbackProjectDeployment', [['projectDeployments']]],
+        ['rollbackProjectDeployment', [['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']]],
         [
             'updateA2aServer',
             [['a2aServers'], ['a2aProjects'], ['a2aProjectsByServerId'], ['a2aProjectWorkflowsByA2aProjectId']],
