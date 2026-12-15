@@ -19,6 +19,7 @@ package com.bytechef.ai.tool.advisor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,6 +32,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.FieldSource;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -48,6 +51,7 @@ import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 
 /**
  * @author Ivica Cardic
@@ -158,6 +162,53 @@ class ToolCallBudgetTest {
         assertThatThrownBy(
             () -> manager.executeToolCalls(
                 new Prompt(instructions, chatOptions), toolCallResponse("searchTools", "{\"query\":\"next\"}")))
+                    .isInstanceOf(ToolCallLimitExceededException.class);
+    }
+
+    @ParameterizedTest
+    @FieldSource("com.bytechef.ai.tool.advisor.ToolCallBudget#AI_AGENT_ELEMENT_TOOL_NAMES")
+    void testTheLimitedManagerLetsAnAgentBuilderChangeMoreElementsThanTheToolCallBudget(String toolName) {
+        ToolCallingManager manager = ToolCallBudget.limit(ToolCallingManager.builder())
+            .build();
+
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name(toolName)
+                .description("Change an element")
+                .inputSchema("{}")
+                .build());
+        when(toolCallback.getToolMetadata()).thenReturn(ToolMetadata.builder()
+            .build());
+        when(toolCallback.call(anyString(), any())).thenReturn("{\"created\":true}");
+
+        ToolCallingChatOptions chatOptions = ToolCallingChatOptions.builder()
+            .toolCallbacks(List.of(toolCallback))
+            .build();
+
+        List<Message> instructions = new ArrayList<>();
+
+        instructions.add(new UserMessage("Build an agent"));
+
+        for (int index = 0; index < ToolCallBudget.MAX_CALLS_PER_TOOL; index++) {
+            addRound(instructions, toolName, "{\"position\":" + index + "}", "call-" + index);
+        }
+
+        ToolExecutionResult toolExecutionResult = manager.executeToolCalls(
+            new Prompt(instructions, chatOptions), toolCallResponse(toolName, "{\"position\":99}"));
+
+        assertThat(toolExecutionResult.conversationHistory()).isNotEmpty();
+
+        for (int index =
+            ToolCallBudget.MAX_CALLS_PER_TOOL; index < ToolCallBudget.MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL; index++) {
+
+            addRound(instructions, toolName, "{\"position\":" + index + "}", "call-" + index);
+        }
+
+        assertThatThrownBy(
+            () -> manager.executeToolCalls(
+                new Prompt(instructions, chatOptions), toolCallResponse(toolName, "{\"position\":99}")))
                     .isInstanceOf(ToolCallLimitExceededException.class);
     }
 

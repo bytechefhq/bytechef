@@ -18,6 +18,7 @@ package com.bytechef.automation.ai.agent.tool.aiagent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.List;
@@ -53,6 +54,13 @@ class AiAgentToolCallbacksFactoryTest {
             "listAiAgents", "getAiAgent", "searchAiAgentTools", "searchAiAgentReferences", "createAiAgent",
             "updateAiAgent", "addAiAgentChannel",
             "deleteAiAgentChannel", "addAiAgentElement", "updateAiAgentElement", "deleteAiAgentElement");
+    }
+
+    @Test
+    void testTheElementToolsMayBeCalledMoreOftenThanOtherTools() {
+        assertThat(toolNames(factory.writeToolCallbacks())).containsAll(ToolCallBudget.AI_AGENT_ELEMENT_TOOL_NAMES);
+        assertThat(ToolCallBudget.AI_AGENT_ELEMENT_TOOL_NAMES).containsExactlyInAnyOrder(
+            "addAiAgentElement", "updateAiAgentElement", "deleteAiAgentElement");
     }
 
     private static List<String> toolNames(List<ToolCallback> toolCallbacks) {
