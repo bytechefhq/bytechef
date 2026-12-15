@@ -26,7 +26,7 @@ export interface AiHubResourceI {
     idArgument: string;
     label: string;
     mutatingToolNames: string[];
-    openToolName?: string;
+    openToolName: string;
     pluralLabel: string;
     queryKeys: QueryKey[];
 }
@@ -67,6 +67,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         idArgument: 'dataSyncId',
         label: 'Data Sync',
         mutatingToolNames: ['deleteProject', 'publishProject'],
+        openToolName: 'openDataSyncTab',
         pluralLabel: 'Data Syncs',
         queryKeys: [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']],
     },
@@ -111,6 +112,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         idArgument: 'mcpServerId',
         label: 'MCP Server',
         mutatingToolNames: [],
+        openToolName: 'openMcpServerTab',
         pluralLabel: 'MCP Servers',
         queryKeys: [['workspaceMcpServers'], ['mcpProjects'], ['mcpProjectsByServerId']],
     },

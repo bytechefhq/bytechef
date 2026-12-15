@@ -29,17 +29,7 @@ describe('aiHubResources', () => {
         expect(toArtifactType(tab)).toBe(artifactTypes[0]);
         expect(artifactTypes.map(findResourceKindByArtifactType)).toEqual(artifactTypes.map(() => kind));
         expect(REFERENCED_RESOURCE_KIND_LABELS[kind]).toBe(label);
-
-        if (openToolName) {
-            expect(findResourceKindByOpenToolName(openToolName)).toBe(kind);
-        }
-    });
-
-    it('lets the chat open every kind but data syncs and MCP servers', () => {
-        expect(AI_HUB_RESOURCE_KINDS.filter((kind) => !AI_HUB_RESOURCES[kind].openToolName)).toEqual([
-            'dataSync',
-            'mcpServer',
-        ]);
+        expect(findResourceKindByOpenToolName(openToolName)).toBe(kind);
     });
 
     it.each([

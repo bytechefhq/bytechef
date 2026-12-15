@@ -149,8 +149,10 @@ describe('AiHubToolCallRenderer', () => {
                 'openWorkflowTab',
                 'openA2aServerTab',
                 'openApiCollectionTab',
+                'openDataSyncTab',
                 'openFileTab',
                 'openKnowledgeBaseTab',
+                'openMcpServerTab',
                 'openProjectDeploymentTab',
                 'openWorkflowExecutionTab',
             ]);
@@ -239,8 +241,10 @@ describe('AiHubToolCallRenderer code resources', () => {
     it.each([
         ['openA2aServerTab', 'a2aServerId', 'a2aServer', 'A2A Server'],
         ['openApiCollectionTab', 'apiCollectionId', 'apiCollection', 'API Collection'],
+        ['openDataSyncTab', 'dataSyncId', 'dataSync', 'Data Sync'],
         ['openFileTab', 'assetFileId', 'file', 'File'],
         ['openKnowledgeBaseTab', 'knowledgeBaseId', 'knowledgeBase', 'Knowledge Base'],
+        ['openMcpServerTab', 'mcpServerId', 'mcpServer', 'MCP Server'],
         ['openProjectDeploymentTab', 'projectDeploymentId', 'projectDeployment', 'Deployment'],
         ['openWorkflowExecutionTab', 'workflowExecutionId', 'workflowExecution', 'Execution'],
     ])('renders %s as a link that opens its tab', (toolName, idArgument, kind, label) => {

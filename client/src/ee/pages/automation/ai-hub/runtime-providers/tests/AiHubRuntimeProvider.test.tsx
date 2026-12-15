@@ -478,8 +478,10 @@ describe('buildAiHubSubscriber', () => {
         it.each([
             ['openA2aServerTab', 'a2aServerId', 'a2aServer'],
             ['openApiCollectionTab', 'apiCollectionId', 'apiCollection'],
+            ['openDataSyncTab', 'dataSyncId', 'dataSync'],
             ['openFileTab', 'assetFileId', 'file'],
             ['openKnowledgeBaseTab', 'knowledgeBaseId', 'knowledgeBase'],
+            ['openMcpServerTab', 'mcpServerId', 'mcpServer'],
             ['openProjectDeploymentTab', 'projectDeploymentId', 'projectDeployment'],
             ['openWorkflowExecutionTab', 'workflowExecutionId', 'workflowExecution'],
         ])('opens a tab when the %s tool result arrives', (toolName, idArgument, kind) => {
