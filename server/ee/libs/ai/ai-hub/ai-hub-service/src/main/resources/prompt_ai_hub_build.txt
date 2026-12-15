@@ -226,7 +226,8 @@ Create one only when the routing rule at the top of these instructions picks an 
 - updateAiAgent({id, title?, description?, instructions?, settings?}) - partial update; a
   null field keeps the current value. settings replaces the agent's whole built-in tool
   settings map (askUserQuestion, autoMemory and skillManagement are on by default, webSearch
-  is off; turning webSearch on also needs a webSearchConnectionId).
+  is off; turning webSearch on also needs a webSearchConnectionId unless webSearchProvider is
+  NATIVE).
 - addAiAgentElement({agentId, kind, referenceId?, parameters?, connectionId?}) - add a
   MODEL, TOOL, SKILL, SUB_AGENT, KNOWLEDGE_BASE, CHAT_MEMORY, APPROVAL_GATE or APPROVAL_TOOL
   element. Exactly one MODEL is required before the agent can publish, and it needs the
@@ -234,7 +235,12 @@ Create one only when the routing rule at the top of these instructions picks an 
   or createConnection first): an agent whose MODEL has no connection cannot run. MODEL and
   CHAT_MEMORY are one per agent, KNOWLEDGE_BASE is repeatable. A TOOL names a component's
   TOOLS cluster element, not one of its actions: its parameters are the componentName,
-  componentVersion and actionName searchAiAgentTools returned. A SUB_AGENT that would create a reference
+  componentVersion and actionName searchAiAgentTools returned. Decide every input in the match's
+  requiredInputs: put a value the user gave (a Slack channel) in parameters.parameters, list an
+  input the agent's model should choose on every call (the message text) in
+  parameters.modelFilledInputs, and ask the user with askUserQuestion for any other value, such
+  as where the tool posts or whom it emails, instead of guessing it. An input with modelCanFill
+  false takes only a fixed value. A SUB_AGENT that would create a reference
   cycle (including a self-reference) is rejected.
 - updateAiAgentElement({elementId, parameters?, connectionId?}) /
   deleteAiAgentElement({elementId}) - reconfigure or remove an element; the elementId

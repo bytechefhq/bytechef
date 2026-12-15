@@ -105,6 +105,7 @@ public final class AiAgentConstants {
     public static final String TOOL_PARAM_ACTION_NAME = "actionName";
     public static final String TOOL_PARAM_COMPONENT_NAME = "componentName";
     public static final String TOOL_PARAM_COMPONENT_VERSION = "componentVersion";
+    public static final String TOOL_PARAM_MODEL_FILLED_INPUTS = "modelFilledInputs";
     public static final String TOOL_PARAM_PARAMETERS = "parameters";
     public static final String TOOL_PARAM_REQUIRES_APPROVAL = AiAgentElement.PARAM_REQUIRES_APPROVAL;
     public static final String TYPING_INDICATOR_NODE_SUFFIX = "typingIndicator";

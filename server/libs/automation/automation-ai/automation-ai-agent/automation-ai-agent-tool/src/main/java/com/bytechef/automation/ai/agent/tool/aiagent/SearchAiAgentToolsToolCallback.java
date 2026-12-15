@@ -17,8 +17,12 @@
 package com.bytechef.automation.ai.agent.tool.aiagent;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.ai.agent.util.AiAgentToolInputUtils;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.Option;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -51,8 +55,10 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
         element, not one of its actions, and only components that declare one can be added. query is a few
         words describing what the agent should be able to do (e.g. "current date", "send slack message");
         omit it to list the first tools. Returns a JSON array of matches, best first, each with
-        componentName, componentVersion, actionName, title and description. Pass componentName,
-        componentVersion and actionName unchanged as the TOOL element's parameters in addAiAgentElement.""";
+        componentName, componentVersion, actionName, title, description and requiredInputs. Pass
+        componentName, componentVersion and actionName unchanged as the TOOL element's parameters in
+        addAiAgentElement. requiredInputs lists the inputs that need a decision before the tool can be added,
+        each with name, type, description and options when it has a fixed set of values.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -143,17 +149,44 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
     }
 
     private static AiAgentToolOption toToolOption(ClusterElementDefinition toolDefinition) {
+        List<AiAgentToolInput> requiredInputs = AiAgentToolInputUtils.getInputsToDecide(toolDefinition.getProperties())
+            .stream()
+            .map(SearchAiAgentToolsToolCallback::toToolInput)
+            .toList();
+
         return new AiAgentToolOption(
             toolDefinition.getComponentName(), toolDefinition.getComponentVersion(), toolDefinition.getName(),
-            toolDefinition.getTitle(), toolDefinition.getDescription());
+            toolDefinition.getTitle(), toolDefinition.getDescription(), requiredInputs);
+    }
+
+    private static AiAgentToolInput toToolInput(Property property) {
+        List<Object> optionValues = AiAgentToolInputUtils.getOptions(property)
+            .stream()
+            .map(Option::getValue)
+            .toList();
+
+        return new AiAgentToolInput(
+            property.getName(), String.valueOf(property.getType()), AiAgentToolInputUtils.getDescription(property),
+            optionValues.isEmpty() ? null : optionValues);
     }
 
     private record ScoredToolDefinition(ClusterElementDefinition toolDefinition, int score) {
     }
 
+    @SuppressFBWarnings({
+        "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
+    })
     public record AiAgentToolOption(
         String componentName, int componentVersion, String actionName, @Nullable String title,
-        @Nullable String description) {
+        @Nullable String description, List<AiAgentToolInput> requiredInputs) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @SuppressFBWarnings({
+        "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
+    })
+    public record AiAgentToolInput(
+        String name, String type, @Nullable String description, @Nullable List<Object> options) {
     }
 
     public record SearchAiAgentToolsInput(@Nullable String query) {

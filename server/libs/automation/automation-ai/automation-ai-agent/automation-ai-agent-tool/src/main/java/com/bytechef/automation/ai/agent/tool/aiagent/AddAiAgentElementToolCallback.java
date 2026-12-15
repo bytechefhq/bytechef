@@ -53,10 +53,15 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
               the agent cannot run.
             - TOOL: a tool the agent's LLM can call. Find it with searchAiAgentTools first, then pass
               parameters {"componentName", "componentVersion", "actionName"} exactly as it returned them,
-              plus an optional "parameters" object of fixed tool inputs and an optional boolean
-              "requiresApproval". Fix only the inputs the user gave; the agent's LLM fills every required
-              input left without a value each time it calls the tool. referenceId is not used; connectionId is the tool component's connection
-              when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
+              plus an optional "parameters" object of fixed tool inputs, an optional "modelFilledInputs" list
+              of input names and an optional boolean "requiresApproval". Decide every input in the tool's
+              requiredInputs from searchAiAgentTools: put a fixed value in "parameters" when the user gave one
+              or when it must stay the same on every call, such as the channel or recipient the tool sends to;
+              list its name in "modelFilledInputs" when the agent's LLM should choose it on every call, such
+              as the message text; ask the user for any other value instead of guessing it. Decide each input
+              one way, never both, and use only the tool's own input names. An undecided required input is
+              rejected. referenceId is not used; connectionId is the tool component's
+              connection when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
               also has an APPROVAL_GATE element; approval requests go out over the agent's own channels.
             - SKILL: referenceId is the skill's id, found by name with searchAiAgentReferences. Multiple
               SKILL elements are aggregated into one skills tool (gated by settings.builtInTools.skills).

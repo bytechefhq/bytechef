@@ -20,9 +20,12 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    CHAT_MEMORY are one per agent; KNOWLEDGE_BASE is repeatable, so an agent can retrieve from several,
    each carrying its own topK and similarityThreshold. For every capability the user asks for (the
    current date, arithmetic, posting to Slack, sending email...), find the tool with `searchAiAgentTools`
-   and add it as a TOOL with the componentName, componentVersion and actionName it returned. Set only the
-   tool inputs the user fixed, such as a Slack channel; the agent's model fills every required input left
-   without a value each time it calls the tool. A tool is
+   and add it as a TOOL with the componentName, componentVersion and actionName it returned. Decide each
+   input in the tool's requiredInputs: put the value the user gave, such as a Slack channel, in
+   parameters.parameters; list an input the agent's model should choose on every call, such as the message
+   text, in parameters.modelFilledInputs; and ask the user for any other value, such as where the tool posts
+   or whom it emails, instead of guessing it or leaving it to the model. An input with modelCanFill false
+   takes only a fixed value. A tool is
    the component's TOOLS cluster element, not one of its actions: a component that declares no tool
    offers none. Never tell the user the model can do something natively instead of adding the tool they
    asked for; models do not know the current date. A SKILL or KNOWLEDGE_BASE element references an existing
@@ -35,7 +38,7 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    Approvals are delivered over the agent's OWN channels; there is no separate approval-channel element
    to add, and an agent whose only channels are schedule or workflowCall has nowhere visible to ask.
 6. Configure built-in tool switches with `updateAiAgent`'s `settings` if the defaults do not fit (e.g.
-   turning on webSearch, which also needs a webSearchConnectionId).
+   turning on webSearch, which also needs a webSearchConnectionId unless webSearchProvider is NATIVE).
 7. Tell the user to try the agent in the test-chat panel before publishing.
 8. An agent is published by publishing its project: tell the user to use Publish Project, which
    publishes every workflow and agent in that project. Before they do, call `getAiAgent` and check the

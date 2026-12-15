@@ -85,6 +85,7 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_NA
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PARAM_ACTION_NAME;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PARAM_COMPONENT_NAME;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PARAM_MODEL_FILLED_INPUTS;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PARAM_PARAMETERS;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PARAM_REQUIRES_APPROVAL;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TYPING_INDICATOR_NODE_SUFFIX;
@@ -849,7 +850,7 @@ public final class AiAgentWorkflowUtils {
         element.put("name", nodeName);
         element.put("type", type);
         element.put(
-            "parameters", AiAgentToolParameterUtils.addModelSuppliedInputs(Map.of(), resolvedTool.properties()));
+            "parameters", AiAgentToolInputUtils.addModelFilledInputs(Map.of(), resolvedTool.properties(), null));
 
         if (resolvedTool.connection()) {
             element.put(WorkflowExtConstants.CONNECTIONS, buildClusterElementConnections(type, nodeName));
@@ -895,8 +896,9 @@ public final class AiAgentWorkflowUtils {
 
         ResolvedTool resolvedTool = toolResolver.resolve(componentName, componentVersion, actionName);
 
-        Map<String, Object> toolParameters = AiAgentToolParameterUtils.addModelSuppliedInputs(
-            MapUtils.getMap(parameters, TOOL_PARAM_PARAMETERS, Map.of()), resolvedTool.properties());
+        Map<String, Object> toolParameters = AiAgentToolInputUtils.addModelFilledInputs(
+            MapUtils.getMap(parameters, TOOL_PARAM_PARAMETERS, Map.of()), resolvedTool.properties(),
+            MapUtils.getList(parameters, TOOL_PARAM_MODEL_FILLED_INPUTS, String.class));
 
         String nodeName = getNodeName(element);
 

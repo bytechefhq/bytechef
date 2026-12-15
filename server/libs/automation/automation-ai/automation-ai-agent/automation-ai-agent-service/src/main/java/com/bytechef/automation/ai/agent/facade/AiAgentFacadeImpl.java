@@ -41,6 +41,7 @@ import com.bytechef.automation.ai.agent.service.AiAgentElementService;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.ai.agent.service.AiAgentVersionService;
 import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils;
+import com.bytechef.automation.ai.agent.util.AiAgentToolInputUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
@@ -68,6 +69,7 @@ import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
@@ -1431,7 +1433,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         }
 
         if (AiAgentElement.KIND_TOOL.equals(kind)) {
-            validateTool(parameters, connectionId);
+            validateTool(parameters, connectionId, true);
         }
 
         validateConnectionComponent(kind, parameters, connectionId);
@@ -1476,7 +1478,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         Map<String, ?> effectiveParameters = parameters == null ? element.getParameters() : parameters;
 
         if (AiAgentElement.KIND_TOOL.equals(element.getKind()) && (parameters != null || connectionId != null)) {
-            validateTool(effectiveParameters, connectionId);
+            validateTool(effectiveParameters, connectionId, parameters != null);
         }
 
         if (parameters != null || connectionId != null) {
@@ -2369,7 +2371,9 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             || AiAgentElement.KIND_APPROVAL_GATE.equals(kind) || AiAgentElement.KIND_APPROVAL_TOOL.equals(kind);
     }
 
-    private void validateTool(@Nullable Map<String, ?> parameters, @Nullable Long connectionId) {
+    private void validateTool(
+        @Nullable Map<String, ?> parameters, @Nullable Long connectionId, boolean validateInputs) {
+
         String componentName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME);
         Integer componentVersion = MapUtils.getInteger(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION);
         String actionName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_ACTION_NAME);
@@ -2389,8 +2393,11 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         List<ClusterElementDefinition> clusterElementDefinitions = componentDefinition.getClusterElements();
 
-        List<String> toolNames = clusterElementDefinitions.stream()
+        List<ClusterElementDefinition> toolDefinitions = clusterElementDefinitions.stream()
             .filter(clusterElementDefinition -> BaseToolFunction.TOOLS.equals(clusterElementDefinition.getType()))
+            .toList();
+
+        List<String> toolNames = toolDefinitions.stream()
             .map(ClusterElementDefinition::getName)
             .toList();
 
@@ -2408,6 +2415,124 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
                     actionName, componentName),
                 AiAgentErrorType.TOOL_CONNECTION_NOT_NEEDED);
         }
+
+        if (validateInputs) {
+            ClusterElementDefinition toolDefinition = toolDefinitions.get(toolNames.indexOf(actionName));
+
+            validateToolInputs(componentName, actionName, toolDefinition.getProperties(), parameters);
+        }
+    }
+
+    private static void validateToolInputs(
+        String componentName, String actionName, List<? extends Property> properties, Map<String, ?> parameters) {
+
+        Map<String, ?> fixedInputs = MapUtils.getMap(parameters, AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of());
+
+        List<String> inputNames = properties.stream()
+            .map(Property::getName)
+            .toList();
+
+        Set<String> fixedInputNames = fixedInputs.keySet();
+
+        List<String> unknownFixedInputNames = fixedInputNames.stream()
+            .filter(inputName -> !inputNames.contains(inputName))
+            .toList();
+
+        if (!unknownFixedInputNames.isEmpty()) {
+            throw new ConfigurationException(
+                "The '%s' tool of component '%s' has no input named %s. Its inputs are: %s".formatted(
+                    actionName, componentName, String.join(", ", unknownFixedInputNames),
+                    String.join(", ", inputNames)),
+                AiAgentErrorType.UNKNOWN_TOOL_INPUT);
+        }
+
+        List<String> modelFilledInputs = getModelFilledInputs(parameters);
+
+        if (modelFilledInputs != null) {
+            List<String> modelFillableInputNames = AiAgentToolInputUtils.getModelFillableInputNames(properties);
+
+            List<String> unknownInputNames = modelFilledInputs.stream()
+                .filter(inputName -> !modelFillableInputNames.contains(inputName))
+                .toList();
+
+            if (!unknownInputNames.isEmpty()) {
+                throw new ConfigurationException(
+                    "The '%s' tool of component '%s' has no input the model can fill named %s. %s".formatted(
+                        actionName, componentName, String.join(", ", unknownInputNames),
+                        modelFillableInputNames.isEmpty()
+                            ? "The model can fill none of its inputs."
+                            : "The inputs the model can fill are: " + String.join(", ", modelFillableInputNames)),
+                    AiAgentErrorType.UNKNOWN_TOOL_INPUT);
+            }
+
+            List<String> fixedAndModelFilledInputNames = AiAgentToolInputUtils.getFixedAndModelFilledInputNames(
+                fixedInputs, modelFilledInputs);
+
+            if (!fixedAndModelFilledInputNames.isEmpty()) {
+                throw new ConfigurationException(
+                    ("The '%s' tool of component '%s' has both a fixed value and a model decision for %s. Keep " +
+                        "only one: the fixed value in parameters.parameters when it must stay the same on every " +
+                        "call, or the name in parameters.modelFilledInputs when the agent's model should choose it " +
+                        "on every call.").formatted(
+                            actionName, componentName, String.join(", ", fixedAndModelFilledInputNames)),
+                    AiAgentErrorType.TOOL_INPUT_DECIDED_TWICE);
+            }
+        }
+
+        List<String> undecidedInputNames = AiAgentToolInputUtils.getUndecidedInputNames(
+            fixedInputs, modelFilledInputs, properties);
+
+        if (undecidedInputNames.isEmpty()) {
+            return;
+        }
+
+        String undecidedInputs = properties.stream()
+            .filter(property -> undecidedInputNames.contains(property.getName()))
+            .map(AiAgentFacadeImpl::describeInput)
+            .collect(Collectors.joining("; "));
+
+        String misplacedInputs = undecidedInputNames.stream()
+            .filter(parameters::containsKey)
+            .collect(Collectors.joining(", "));
+
+        String misplacedInputsHint = misplacedInputs.isEmpty()
+            ? ""
+            : " Ignored because they are next to componentName instead of inside parameters.parameters: %s.".formatted(
+                misplacedInputs);
+
+        throw new ConfigurationException(
+            ("The '%s' tool of component '%s' needs a value or a decision for these required inputs: %s. For each, " +
+                "set a fixed value in parameters.parameters when the user gave one or when it must stay the same " +
+                "on every call, such as where the tool posts or sends; list it in parameters.modelFilledInputs when " +
+                "the agent's model should choose it on every call, such as the message text; otherwise ask the " +
+                "user.%s").formatted(actionName, componentName, undecidedInputs, misplacedInputsHint),
+            AiAgentErrorType.TOOL_INPUT_NOT_DECIDED);
+    }
+
+    private static String describeInput(Property property) {
+        String description = AiAgentToolInputUtils.getDescription(property);
+
+        return description == null ? property.getName() : property.getName() + " (" + description + ")";
+    }
+
+    private static @Nullable List<String> getModelFilledInputs(Map<String, ?> parameters) {
+        Object modelFilledInputs = parameters.get(AiAgentConstants.TOOL_PARAM_MODEL_FILLED_INPUTS);
+
+        if (modelFilledInputs == null) {
+            return null;
+        }
+
+        if (!(modelFilledInputs instanceof List<?> inputNames) ||
+            !inputNames.stream()
+                .allMatch(String.class::isInstance)) {
+
+            throw new IllegalArgumentException(
+                "parameters.modelFilledInputs must be a list of the tool's input names");
+        }
+
+        return inputNames.stream()
+            .map(String.class::cast)
+            .toList();
     }
 
     private void validateSubAgentReference(AiAgent agent, @Nullable Long referenceId) {

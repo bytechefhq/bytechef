@@ -60,16 +60,17 @@ import org.springframework.core.io.Resource;
 @ConditionalOnCopilot
 public class AiAgentAgentConfiguration {
 
-    private static final String BUILD_AI_AGENT_SUB_AGENT_ADDENDUM = """
+    private static final String BUILD_AI_AGENT_SUB_AGENT_ADDENDUM =
+        """
 
-        You are running as the buildAiAgent sub-agent, called by another assistant or an MCP client rather
-        than from the agent page: there is no test-chat panel, resource panel or card. The request says
-        which project to create a new agent in (pass that projectId to createAiAgent) or which existing
-        agent to change. Pick a connection yourself when exactly one fits; when the user must choose, ask
-        one short question and stop, and ask it before you create or change anything, because the answer
-        comes back as a new call that starts over. Finish with a short summary: the agent's id and projectId, what you
-        added, and anything the user still has to set up, such as a connection.
-        """;
+            You are running as the buildAiAgent sub-agent, called by another assistant or an MCP client rather
+            than from the agent page: there is no test-chat panel, resource panel or card. The request says
+            which project to create a new agent in (pass that projectId to createAiAgent) or which existing
+            agent to change. Pick a connection yourself when exactly one fits; when the user must choose, or a
+            tool input needs a value the request does not give, ask one short question and stop, and ask it
+            before you create or change anything, because the answer comes back as a new call that starts over. Finish with a short summary: the agent's id and projectId, what you
+            added, and anything the user still has to set up, such as a connection.
+            """;
 
     private final State state = new State();
 

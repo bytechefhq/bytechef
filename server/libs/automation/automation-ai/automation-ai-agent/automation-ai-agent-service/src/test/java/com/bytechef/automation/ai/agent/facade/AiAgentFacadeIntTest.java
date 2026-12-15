@@ -95,6 +95,10 @@ class AiAgentFacadeIntTest {
 
     private static final String SLACK_CHANNEL_TYPE = "slack";
 
+    private static final Map<String, Object> MULTIPLICATION_TOOL = Map.of(
+        "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "modelFilledInputs",
+        List.of("firstNumber", "secondNumber"));
+
     @Autowired
     private AiAgentFacade agentFacade;
 
@@ -341,11 +345,142 @@ class AiAgentFacadeIntTest {
             agent.getId(), AiAgentElement.KIND_TOOL, null,
             Map.of(
                 "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
-                Map.of("firstNumber", 2)),
+                Map.of("firstNumber", 2), "modelFilledInputs", List.of("secondNumber")),
             null);
 
         assertThat(draftDefinition(agent))
             .contains("\"firstNumber\":2,\"secondNumber\":\"=fromAi('secondNumber', 'NUMBER', {");
+    }
+
+    @Test
+    void testAddToolWithAnUndecidedRequiredInputThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "parameters", Map.of("firstNumber", 2)),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' needs a value or a decision for these " +
+                            "required inputs: secondNumber (SecondNumber). For each, set a fixed value in " +
+                            "parameters.parameters when the user gave one or when it must stay the same on every " +
+                            "call, such as where the tool posts or sends; list it in parameters.modelFilledInputs " +
+                            "when the agent's model should choose it on every call, such as the message text; " +
+                            "otherwise ask the user.")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.TOOL_INPUT_NOT_DECIDED.getErrorKey()));
+        assertThat(agentElementRepository.findAllByAgentIdOrderByPositionAsc(agent.getId()))
+            .extracting(AiAgentElement::getKind)
+            .doesNotContain(AiAgentElement.KIND_TOOL);
+    }
+
+    @Test
+    void testAddToolWithInputsNextToTheComponentNameNamesThem() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "firstNumber", 2, "modelFilledInputs", List.of("secondNumber")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageEndingWith(
+                        "otherwise ask the user. Ignored because they are next to componentName instead of inside " +
+                            "parameters.parameters: firstNumber.");
+    }
+
+    @Test
+    void testAddToolListingAnInputTheToolDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "modelFilledInputs", List.of("firstNumber", "secondNumber", "thirdNumber")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' has no input the model can fill named " +
+                            "thirdNumber. The inputs the model can fill are: firstNumber, secondNumber")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testAddToolWithAFixedValueForAnInputTheToolDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "parameters", Map.of("firstNumber", 2, "secondNumber", 3, "precision", 2)),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' has no input named precision. Its " +
+                            "inputs are: firstNumber, secondNumber")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testAddToolWithAnInputBothFixedAndFilledByTheModelThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "parameters", Map.of("firstNumber", 2), "modelFilledInputs",
+                    List.of("firstNumber", "secondNumber")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' has both a fixed value and a model " +
+                            "decision for firstNumber. Keep only one: the fixed value in parameters.parameters " +
+                            "when it must stay the same on every call, or the name in " +
+                            "parameters.modelFilledInputs when the agent's model should choose it on every call.")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.TOOL_INPUT_DECIDED_TWICE.getErrorKey()));
+    }
+
+    @Test
+    void testUpdateToolWithoutDecidingItsInputsThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null, MULTIPLICATION_TOOL, null);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(
+            () -> agentFacade.updateAgentElement(
+                toolId,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                    "requiresApproval", true),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageStartingWith(
+                        "The 'multiplication' tool of component 'mathHelper' needs a value or a decision for these " +
+                            "required inputs: firstNumber (FirstNumber); secondNumber (SecondNumber).");
     }
 
     @Test
@@ -355,7 +490,7 @@ class AiAgentFacadeIntTest {
 
         agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
-            Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), null);
+            MULTIPLICATION_TOOL, null);
         agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
             Map.of("componentName", "slack", "componentVersion", 1, "actionName", "sendMessage"), null);
@@ -415,7 +550,7 @@ class AiAgentFacadeIntTest {
         assertThatThrownBy(
             () -> agentFacade.addAgentElement(
                 agent.getId(), AiAgentElement.KIND_TOOL, null,
-                Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), 42L))
+                MULTIPLICATION_TOOL, 42L))
                     .isInstanceOf(ConfigurationException.class)
                     .hasMessage(
                         "The 'multiplication' tool of component 'mathHelper' needs no connection; leave connectionId " +
@@ -431,7 +566,7 @@ class AiAgentFacadeIntTest {
 
         AiAgentElement tool = agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
-            Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), null);
+            MULTIPLICATION_TOOL, null);
 
         long toolId = tool.getId();
 
@@ -518,7 +653,7 @@ class AiAgentFacadeIntTest {
 
         AiAgentElement tool = agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
-            Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), null);
+            MULTIPLICATION_TOOL, null);
 
         long toolId = tool.getId();
 
