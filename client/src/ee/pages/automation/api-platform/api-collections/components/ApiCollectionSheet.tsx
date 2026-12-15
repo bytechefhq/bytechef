@@ -3,7 +3,7 @@ import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import ListItemDetailsSheet from '@/shared/components/list-item-details-sheet/ListItemDetailsSheet';
 import {Link2Icon} from 'lucide-react';
 
-import ApiCollectionEndpointList from './ApiCollectionEndpointList';
+import ApiCollectionEndpoints from './ApiCollectionEndpoints';
 import useApiCollectionSheet from './hooks/useApiCollectionSheet';
 
 interface ApiCollectionSheetProps {
@@ -24,15 +24,7 @@ const ApiCollectionSheet = ({apiCollection, onOpenChange, open}: ApiCollectionSh
             open={open}
             title={apiCollection.name}
         >
-            <ApiCollectionEndpointList
-                apiCollectionEndpoints={apiCollection.endpoints}
-                apiCollectionId={apiCollection.id!}
-                collectionVersion={apiCollection.collectionVersion!}
-                contextPath={apiCollection.contextPath}
-                projectDeploymentId={apiCollection.projectDeploymentId!}
-                projectId={apiCollection.projectId}
-                projectVersion={apiCollection.projectVersion}
-            />
+            <ApiCollectionEndpoints apiCollection={apiCollection} />
         </ListItemDetailsSheet>
     );
 };

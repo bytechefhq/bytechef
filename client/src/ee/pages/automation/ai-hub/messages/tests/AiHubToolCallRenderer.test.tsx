@@ -110,6 +110,12 @@ describe('AiHubToolCallRenderer', () => {
                 'openCodeWorkflowTab',
                 'openCustomComponentTab',
                 'openWorkflowTab',
+                'openA2aServerTab',
+                'openApiCollectionTab',
+                'openFileTab',
+                'openKnowledgeBaseTab',
+                'openProjectDeploymentTab',
+                'openWorkflowExecutionTab',
             ]);
         });
 
@@ -191,6 +197,30 @@ describe('AiHubToolCallRenderer', () => {
 describe('AiHubToolCallRenderer code resources', () => {
     beforeEach(() => {
         aiHubTabsStore.setState({openTabs: []});
+    });
+
+    it.each([
+        ['openA2aServerTab', 'a2aServerId', 'a2aServer', 'A2A Server'],
+        ['openApiCollectionTab', 'apiCollectionId', 'apiCollection', 'API Collection'],
+        ['openFileTab', 'assetFileId', 'file', 'File'],
+        ['openKnowledgeBaseTab', 'knowledgeBaseId', 'knowledgeBase', 'Knowledge Base'],
+        ['openProjectDeploymentTab', 'projectDeploymentId', 'projectDeployment', 'Deployment'],
+        ['openWorkflowExecutionTab', 'workflowExecutionId', 'workflowExecution', 'Execution'],
+    ])('renders %s as a link that opens its tab', (toolName, idArgument, kind, label) => {
+        render(
+            <AiHubToolCallRenderer
+                args={{[idArgument]: 9, name: 'Orders'}}
+                result={{opened: true}}
+                toolCallId={`call-${toolName}`}
+                toolName={toolName}
+            />
+        );
+
+        expect(screen.getByText(label)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button'));
+
+        expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({kind, name: 'Orders', resourceId: '9'});
     });
 
     it('renders openCustomComponentTab as a link that opens the custom component tab', () => {

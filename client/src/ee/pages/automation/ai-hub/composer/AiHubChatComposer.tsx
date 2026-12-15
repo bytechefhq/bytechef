@@ -11,11 +11,17 @@ import {
     useAiHubComposerStore,
 } from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import {
+    AI_HUB_RESOURCES,
+    AI_HUB_RESOURCE_LABELS,
+    isResourceTab,
+} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
+import {
     isChatRunning,
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {
+    AiHubResourceTabKindType,
     AiHubTabKindType,
     isTabInContext,
     useAiHubTabsStore,
@@ -32,6 +38,7 @@ interface AiHubChatComposerPropsI {
 }
 
 const KIND_LABELS: Record<AiHubTabKindType, string> = {
+    ...AI_HUB_RESOURCE_LABELS,
     aiAgent: 'AI Agent',
     codeWorkflow: 'Code Workflow',
     customComponent: 'Custom Component',
@@ -39,7 +46,7 @@ const KIND_LABELS: Record<AiHubTabKindType, string> = {
     workflow: 'Workflow',
 };
 
-const KIND_BADGE_CLASSES: Record<AiHubTabKindType, string> = {
+const KIND_BADGE_CLASSES: Record<Exclude<AiHubTabKindType, AiHubResourceTabKindType>, string> = {
     aiAgent: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
     codeWorkflow: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
     customComponent: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
@@ -156,7 +163,9 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                             <Badge
                                 className={twMerge(
                                     'flex max-w-80 min-w-0 items-center gap-1 border-transparent px-2 py-0.5 text-xs font-normal',
-                                    KIND_BADGE_CLASSES[tab.kind]
+                                    isResourceTab(tab)
+                                        ? AI_HUB_RESOURCES[tab.kind].badgeClassName
+                                        : KIND_BADGE_CLASSES[tab.kind]
                                 )}
                                 key={tab.id}
                                 styleType="outline-outline"

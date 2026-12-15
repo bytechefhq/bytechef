@@ -1083,8 +1083,28 @@ describe('useSwitchChat', () => {
             }
         );
 
-        it('skips non-workflow artifacts', async () => {
-            mockGetChatArtifacts.mockResolvedValue([buildArtifact({action: 'CREATED', type: 'FILE'})]);
+        it.each([
+            ['A2A_SERVER', 'openA2aServerTab', 'a2aServerId'],
+            ['API_COLLECTION', 'openApiCollectionTab', 'apiCollectionId'],
+            ['BINARY_FILE', 'openFileTab', 'assetFileId'],
+            ['FILE', 'openFileTab', 'assetFileId'],
+            ['KNOWLEDGE_BASE', 'openKnowledgeBaseTab', 'knowledgeBaseId'],
+            ['PROJECT_DEPLOYMENT', 'openProjectDeploymentTab', 'projectDeploymentId'],
+            ['WORKFLOW_EXECUTION', 'openWorkflowExecutionTab', 'workflowExecutionId'],
+        ])('rebuilds the card of a %s artifact', async (type, toolName, idArgument) => {
+            mockGetChatArtifacts.mockResolvedValue([
+                buildArtifact({action: 'CREATED', artifactId: '9', artifactName: 'Orders', type}),
+            ]);
+
+            await switchTo(buildChat());
+
+            expect(aiHubStore.getState().messages[0]!.content).toEqual([
+                expect.objectContaining({args: {[idArgument]: '9', name: 'Orders'}, toolName}),
+            ]);
+        });
+
+        it('skips artifacts that the chat has no open tool for', async () => {
+            mockGetChatArtifacts.mockResolvedValue([buildArtifact({action: 'REFERENCED', type: 'MCP_SERVER'})]);
 
             await switchTo(buildChat());
 

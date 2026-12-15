@@ -24,8 +24,42 @@ vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
     useGetProjectWorkflowsQuery: vi.fn(),
 }));
 
+const resourceQueries = vi.hoisted(() => ({
+    useA2aServersQuery: vi.fn(),
+    useGetApiCollectionsQuery: vi.fn(),
+    useGetAssetFilesQuery: vi.fn(),
+    useGetWorkspaceProjectDeploymentsQuery: vi.fn(),
+    useGetWorkspaceProjectWorkflowExecutionsQuery: vi.fn(),
+    useKnowledgeBasesQuery: vi.fn(),
+    useWorkspaceMcpServersQuery: vi.fn(),
+}));
+
 vi.mock('@/shared/middleware/graphql', () => ({
+    useA2aServersQuery: resourceQueries.useA2aServersQuery,
     useAiAgentsQuery: vi.fn(),
+    useGetAssetFilesQuery: resourceQueries.useGetAssetFilesQuery,
+    useKnowledgeBasesQuery: resourceQueries.useKnowledgeBasesQuery,
+    useWorkspaceMcpServersQuery: resourceQueries.useWorkspaceMcpServersQuery,
+}));
+
+vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
+    ApiCollectionKeys: {apiCollections: ['apiCollections']},
+    useGetApiCollectionsQuery: resourceQueries.useGetApiCollectionsQuery,
+}));
+
+vi.mock('@/shared/queries/automation/projectDeployments.queries', () => ({
+    ProjectDeploymentKeys: {projectDeployments: ['projectDeployments']},
+    useGetWorkspaceProjectDeploymentsQuery: resourceQueries.useGetWorkspaceProjectDeploymentsQuery,
+}));
+
+vi.mock('@/shared/queries/automation/workflowExecutions.queries', () => ({
+    WorkflowExecutionKeys: {workflowExecutions: ['automation_workflowExecutions']},
+    useGetWorkspaceProjectWorkflowExecutionsQuery: resourceQueries.useGetWorkspaceProjectWorkflowExecutionsQuery,
+}));
+
+vi.mock('@/shared/stores/useEnvironmentStore', () => ({
+    useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) =>
+        selector({currentEnvironmentId: 2}),
 }));
 
 vi.mock('use-debounce', () => ({
@@ -61,6 +95,40 @@ const WORKFLOWS_BY_PROJECT: Record<number, Array<{id: string; label: string; pro
 };
 
 const setupMocks = () => {
+    resourceQueries.useA2aServersQuery.mockReturnValue(
+        mockQuerySuccess({
+            a2aServers: [
+                {environmentId: '2', id: '1', name: 'Orders A2A'},
+                {environmentId: '0', id: '9', name: 'Development A2A'},
+            ],
+        })
+    );
+    resourceQueries.useGetApiCollectionsQuery.mockReturnValue(mockQuerySuccess([{id: 2, name: 'Orders API'}]));
+    resourceQueries.useGetAssetFilesQuery.mockReturnValue(
+        mockQuerySuccess({assetFiles: [{id: '3', name: 'report.md'}]})
+    );
+    resourceQueries.useGetWorkspaceProjectDeploymentsQuery.mockReturnValue(
+        mockQuerySuccess([{id: 4, name: 'Orders Deployment'}])
+    );
+    resourceQueries.useGetWorkspaceProjectWorkflowExecutionsQuery.mockReturnValue(
+        mockQuerySuccess({
+            content: [
+                {id: 5, job: {label: 'Sync Orders'}, workflow: {label: 'Sync Orders'}},
+                {id: 6, workflow: {label: 'Failed Trigger'}},
+            ],
+        })
+    );
+    resourceQueries.useKnowledgeBasesQuery.mockReturnValue(
+        mockQuerySuccess({knowledgeBases: [{id: '7', name: 'Handbook'}]})
+    );
+    resourceQueries.useWorkspaceMcpServersQuery.mockReturnValue(
+        mockQuerySuccess({
+            workspaceMcpServers: [
+                {environmentId: '2', id: '8', name: 'Orders MCP'},
+                {environmentId: '0', id: '9', name: 'Development MCP'},
+            ],
+        })
+    );
     mockUseAiAgentsQuery.mockReturnValue(mockQuerySuccess({aiAgents: AI_AGENTS}) as never);
     mockUseGetWorkspaceProjectsQuery.mockReturnValue(mockQuerySuccess(PROJECTS) as never);
     mockUseGetProjectWorkflowsQuery.mockImplementation(
@@ -100,7 +168,7 @@ describe('ResourcePickerMenu', () => {
         setupMocks();
     });
 
-    it('shows the Workflows and AI Agents entries in the root menu', async () => {
+    it('shows an entry for every kind that can be opened in the root menu', async () => {
         await renderMenu();
         await openMenu();
 
@@ -110,8 +178,73 @@ describe('ResourcePickerMenu', () => {
 
         expect(screen.getByText('AI Agents')).toBeInTheDocument();
 
-        expect(screen.queryByText('Files')).not.toBeInTheDocument();
+        for (const label of [
+            'A2A Servers',
+            'API Collections',
+            'Deployments',
+            'Executions',
+            'Files',
+            'Knowledge Bases',
+            'MCP Servers',
+        ]) {
+            expect(screen.getByText(label)).toBeInTheDocument();
+        }
+
         expect(screen.queryByText('Data Tables')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['A2A Servers', 'Orders A2A', {id: '1', kind: 'a2aServer', name: 'Orders A2A'}],
+        ['API Collections', 'Orders API', {id: '2', kind: 'apiCollection', name: 'Orders API'}],
+        ['Files', 'report.md', {id: '3', kind: 'file', name: 'report.md'}],
+        ['Deployments', 'Orders Deployment', {id: '4', kind: 'projectDeployment', name: 'Orders Deployment'}],
+        ['Executions', 'Sync Orders #5', {id: '5', kind: 'workflowExecution', name: 'Sync Orders #5'}],
+        ['Knowledge Bases', 'Handbook', {id: '7', kind: 'knowledgeBase', name: 'Handbook'}],
+        ['MCP Servers', 'Orders MCP', {id: '8', kind: 'mcpServer', name: 'Orders MCP'}],
+    ])('picks a resource from %s', async (sectionLabel, resourceName, selection) => {
+        const {onSelect} = await renderMenu();
+
+        await openMenu();
+        await userEvent.click(await screen.findByText(sectionLabel));
+        await userEvent.click(await screen.findByText(resourceName));
+
+        expect(onSelect).toHaveBeenCalledWith(selection);
+    });
+
+    it('leaves out servers of other environments and executions that never became a job', async () => {
+        await renderMenu();
+        await openMenu();
+        await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'e');
+
+        expect(await screen.findByText('Orders MCP')).toBeInTheDocument();
+        expect(screen.queryByText('Development MCP')).not.toBeInTheDocument();
+        expect(screen.queryByText('Development A2A')).not.toBeInTheDocument();
+        expect(screen.queryByText('Failed Trigger #6')).not.toBeInTheDocument();
+    });
+
+    it('fetches a resource section only once it is opened', async () => {
+        await renderMenu();
+        await openMenu();
+
+        expect(resourceQueries.useGetApiCollectionsQuery).toHaveBeenLastCalledWith({environmentId: 2, id: 1}, false);
+
+        await userEvent.click(await screen.findByText('API Collections'));
+
+        expect(resourceQueries.useGetApiCollectionsQuery).toHaveBeenLastCalledWith({environmentId: 2, id: 1}, true);
+        expect(resourceQueries.useGetAssetFilesQuery).toHaveBeenLastCalledWith(
+            {environment: 2, workspaceId: '1'},
+            {enabled: false}
+        );
+    });
+
+    it('says when a resource section failed to load', async () => {
+        resourceQueries.useGetApiCollectionsQuery.mockReturnValue({data: undefined, isError: true, isLoading: false});
+
+        await renderMenu();
+        await openMenu();
+        await userEvent.click(await screen.findByText('API Collections'));
+
+        expect(await screen.findByText('Failed to load API Collections.')).toBeInTheDocument();
     });
 
     it('does not fetch projects while the picker is closed', async () => {

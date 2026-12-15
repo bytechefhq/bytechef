@@ -4,6 +4,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {ResizableHandle, ResizablePanel, ResizablePanelGroup} from '@/components/ui/resizable';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {useWorkflowExecutionDetailQueries} from '@/shared/components/workflow-executions/providers/workflowExecutionDetailQueriesProvider';
+import {WorkflowExecutionKindType} from '@/shared/queries/automation/workflowExecutions.queries';
 import {PanelRightIcon} from 'lucide-react';
 import {useState} from 'react';
 
@@ -14,9 +15,14 @@ import useWorkflowExecutionDetail from './hooks/useWorkflowExecutionDetail';
 interface WorkflowExecutionDetailProps {
     enabled?: boolean;
     workflowExecutionId: number;
+    workflowExecutionKind?: WorkflowExecutionKindType;
 }
 
-const WorkflowExecutionDetail = ({enabled = true, workflowExecutionId}: WorkflowExecutionDetailProps) => {
+const WorkflowExecutionDetail = ({
+    enabled = true,
+    workflowExecutionId,
+    workflowExecutionKind,
+}: WorkflowExecutionDetailProps) => {
     const [workflowPanelVisible, setWorkflowPanelVisible] = useState(false);
 
     const {useGetComponentDefinitionsQuery} = useWorkflowExecutionDetailQueries();
@@ -46,7 +52,7 @@ const WorkflowExecutionDetail = ({enabled = true, workflowExecutionId}: Workflow
         workflowExecutionError,
         workflowExecutionLoading,
         workflowExecutionRefetchError,
-    } = useWorkflowExecutionDetail(workflowExecutionId, enabled);
+    } = useWorkflowExecutionDetail(workflowExecutionId, enabled, workflowExecutionKind);
 
     if (workflowExecutionLoading) {
         return (

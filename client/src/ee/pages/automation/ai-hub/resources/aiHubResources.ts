@@ -1,0 +1,164 @@
+import {
+    type AiHubResourceTabI,
+    type AiHubResourceTabKindType,
+    type AiHubTabType,
+} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
+import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
+import {type QueryClient, type QueryKey} from '@tanstack/react-query';
+import {
+    DatabaseIcon,
+    FileTextIcon,
+    HistoryIcon,
+    Link2Icon,
+    type LucideIcon,
+    NetworkIcon,
+    RocketIcon,
+    ServerIcon,
+} from 'lucide-react';
+
+export interface AiHubResourceI {
+    artifactTypes: string[];
+    badgeClassName: string;
+    icon: LucideIcon;
+    idArgument: string;
+    label: string;
+    mutatingToolNames: string[];
+    openToolName?: string;
+    pluralLabel: string;
+    queryKeys: QueryKey[];
+}
+
+export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> = {
+    a2aServer: {
+        artifactTypes: ['A2A_SERVER'],
+        badgeClassName: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+        icon: NetworkIcon,
+        idArgument: 'a2aServerId',
+        label: 'A2A Server',
+        mutatingToolNames: [
+            'createA2aProject',
+            'deleteA2aProject',
+            'updateA2aProject',
+            'updateA2aServer',
+            'updateA2aSkill',
+        ],
+        openToolName: 'openA2aServerTab',
+        pluralLabel: 'A2A Servers',
+        queryKeys: [['a2aServers'], ['a2aProjects'], ['a2aProjectsByServerId'], ['a2aProjectWorkflowsByA2aProjectId']],
+    },
+    apiCollection: {
+        artifactTypes: ['API_COLLECTION'],
+        badgeClassName: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
+        icon: Link2Icon,
+        idArgument: 'apiCollectionId',
+        label: 'API Collection',
+        mutatingToolNames: ['createApiCollection'],
+        openToolName: 'openApiCollectionTab',
+        pluralLabel: 'API Collections',
+        queryKeys: [ApiCollectionKeys.apiCollections],
+    },
+    file: {
+        artifactTypes: ['FILE', 'BINARY_FILE'],
+        badgeClassName: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+        icon: FileTextIcon,
+        idArgument: 'assetFileId',
+        label: 'File',
+        mutatingToolNames: [
+            'cloneAssetFile',
+            'createAssetFile',
+            'createAssetFileFromUrl',
+            'createBinaryAssetFile',
+            'updateAssetFileContent',
+        ],
+        openToolName: 'openFileTab',
+        pluralLabel: 'Files',
+        queryKeys: [['GetAssetFiles'], ['GetAssetFile'], ['GetAssetFileTextContent'], ['GetAssetFileVersions']],
+    },
+    knowledgeBase: {
+        artifactTypes: ['KNOWLEDGE_BASE'],
+        badgeClassName: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
+        icon: DatabaseIcon,
+        idArgument: 'knowledgeBaseId',
+        label: 'Knowledge Base',
+        mutatingToolNames: [
+            'addKnowledgeBaseDocument',
+            'cloneKnowledgeBase',
+            'createKnowledgeBase',
+            'deleteKnowledgeBase',
+            'deleteKnowledgeBaseDocument',
+        ],
+        openToolName: 'openKnowledgeBaseTab',
+        pluralLabel: 'Knowledge Bases',
+        queryKeys: [['knowledgeBases'], ['knowledgeBase']],
+    },
+    mcpServer: {
+        artifactTypes: ['MCP_SERVER'],
+        badgeClassName: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+        icon: ServerIcon,
+        idArgument: 'mcpServerId',
+        label: 'MCP Server',
+        mutatingToolNames: [],
+        pluralLabel: 'MCP Servers',
+        queryKeys: [['workspaceMcpServers'], ['mcpProjects'], ['mcpProjectsByServerId']],
+    },
+    projectDeployment: {
+        artifactTypes: ['PROJECT_DEPLOYMENT'],
+        badgeClassName: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
+        icon: RocketIcon,
+        idArgument: 'projectDeploymentId',
+        label: 'Deployment',
+        mutatingToolNames: [
+            'createProjectDeployment',
+            'deleteProject',
+            'deleteProjectDeployment',
+            'promoteWorkflow',
+            'rollbackProjectDeployment',
+            'toggleProjectDeployment',
+            'updateProjectDeployment',
+        ],
+        openToolName: 'openProjectDeploymentTab',
+        pluralLabel: 'Deployments',
+        queryKeys: [ProjectDeploymentKeys.projectDeployments],
+    },
+    workflowExecution: {
+        artifactTypes: ['WORKFLOW_EXECUTION'],
+        badgeClassName: 'bg-lime-100 text-lime-700 dark:bg-lime-950 dark:text-lime-300',
+        icon: HistoryIcon,
+        idArgument: 'workflowExecutionId',
+        label: 'Execution',
+        mutatingToolNames: [],
+        openToolName: 'openWorkflowExecutionTab',
+        pluralLabel: 'Executions',
+        queryKeys: [WorkflowExecutionKeys.workflowExecutions],
+    },
+};
+
+export const AI_HUB_RESOURCE_KINDS = Object.keys(AI_HUB_RESOURCES) as AiHubResourceTabKindType[];
+
+export const AI_HUB_RESOURCE_LABELS = Object.fromEntries(
+    AI_HUB_RESOURCE_KINDS.map((kind) => [kind, AI_HUB_RESOURCES[kind].label])
+) as Record<AiHubResourceTabKindType, string>;
+
+export const isResourceTab = (tab: AiHubTabType): tab is AiHubResourceTabI => tab.kind in AI_HUB_RESOURCES;
+
+export const findResourceKindByArtifactType = (artifactType: string): AiHubResourceTabKindType | undefined =>
+    AI_HUB_RESOURCE_KINDS.find((kind) => AI_HUB_RESOURCES[kind].artifactTypes.includes(artifactType));
+
+export const findResourceKindByOpenToolName = (toolName: string): AiHubResourceTabKindType | undefined =>
+    AI_HUB_RESOURCE_KINDS.find((kind) => AI_HUB_RESOURCES[kind].openToolName === toolName);
+
+export function invalidateAiHubResourceQueries(queryClient: QueryClient, toolName: string): void {
+    for (const kind of AI_HUB_RESOURCE_KINDS) {
+        const {mutatingToolNames, queryKeys} = AI_HUB_RESOURCES[kind];
+
+        if (!mutatingToolNames.includes(toolName)) {
+            continue;
+        }
+
+        for (const queryKey of queryKeys) {
+            void queryClient.invalidateQueries({queryKey});
+        }
+    }
+}

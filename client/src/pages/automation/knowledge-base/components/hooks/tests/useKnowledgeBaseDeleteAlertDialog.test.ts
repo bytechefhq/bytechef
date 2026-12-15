@@ -100,6 +100,25 @@ describe('useKnowledgeBaseDeleteAlertDialog', () => {
     });
 
     describe('on success', () => {
+        it('calls onDeleted instead of leaving for the list page', () => {
+            const onDeleted = vi.fn();
+
+            const {result} = renderHook(() =>
+                useKnowledgeBaseDeleteAlertDialog({
+                    knowledgeBaseId: 'kb-1',
+                    onClose: mockOnClose,
+                    onDeleted,
+                })
+            );
+
+            act(() => {
+                result.current.handleDeleteClick();
+            });
+
+            expect(onDeleted).toHaveBeenCalledTimes(1);
+            expect(hoisted.navigate).not.toHaveBeenCalled();
+        });
+
         it('invalidates queries after delete', () => {
             const {result} = renderHook(() =>
                 useKnowledgeBaseDeleteAlertDialog({

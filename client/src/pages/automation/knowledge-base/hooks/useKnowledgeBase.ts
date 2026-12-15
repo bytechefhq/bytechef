@@ -9,10 +9,10 @@ interface UseKnowledgeBaseResultI {
     knowledgeBaseId: string;
 }
 
-export default function useKnowledgeBase(): UseKnowledgeBaseResultI {
-    const {id} = useParams<{id: string}>();
+export default function useKnowledgeBase(id?: string): UseKnowledgeBaseResultI {
+    const {id: routeId} = useParams<{id: string}>();
 
-    const knowledgeBaseId = id ?? '';
+    const knowledgeBaseId = id ?? routeId ?? '';
 
     const {data, error, isLoading} = useKnowledgeBaseQuery(
         {id: knowledgeBaseId},

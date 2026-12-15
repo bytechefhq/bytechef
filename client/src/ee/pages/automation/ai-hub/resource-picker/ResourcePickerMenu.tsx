@@ -1,6 +1,11 @@
 import {Command, CommandGroup, CommandInput, CommandItem, CommandList} from '@/components/ui/command';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import {AI_HUB_RESOURCES, AI_HUB_RESOURCE_KINDS} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
+import useAiHubResourcePickerItems, {
+    AiHubResourcePickerSectionI,
+} from '@/ee/pages/automation/ai-hub/resources/useAiHubResourcePickerItems';
+import {AiHubResourceTabKindType} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useAiAgentsQuery} from '@/shared/middleware/graphql';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
@@ -22,7 +27,14 @@ export interface WorkflowResourcePickerSelectionI {
     projectWorkflowId: number;
 }
 
-export type ResourcePickerSelectionType = AiAgentResourcePickerSelectionI | WorkflowResourcePickerSelectionI;
+export interface ResourceResourcePickerSelectionI {
+    id: string;
+    kind: AiHubResourceTabKindType;
+    name: string;
+}
+
+export type ResourcePickerSelectionType =
+    AiAgentResourcePickerSelectionI | ResourceResourcePickerSelectionI | WorkflowResourcePickerSelectionI;
 
 export interface ResourcePickerMenuPropsI {
     workspaceId: number;
@@ -35,11 +47,68 @@ export interface ResourcePickerMenuPropsI {
 const SECTION_INITIAL_CAP = 20;
 const SECTION_EXPAND_INCREMENT = 50;
 
-type MenuPathType = [] | ['aiAgents'] | ['workflows'] | ['workflows', string];
+type MenuPathType = [] | ['aiAgents'] | ['workflows'] | ['workflows', string] | [AiHubResourceTabKindType];
 
 const EmptyMessage = ({children}: {children: ReactNode}) => (
     <div className="py-6 text-center text-sm text-muted-foreground">{children}</div>
 );
+
+interface ResourcePickerResourceSectionProps {
+    kind: AiHubResourceTabKindType;
+    onSelect: (resource: ResourceResourcePickerSelectionI) => void;
+    onShowMore: () => void;
+    search: string;
+    section: AiHubResourcePickerSectionI;
+    showCount: number;
+}
+
+const ResourcePickerResourceSection = ({
+    kind,
+    onSelect,
+    onShowMore,
+    search,
+    section,
+    showCount,
+}: ResourcePickerResourceSectionProps) => {
+    const {icon: ResourceIcon, pluralLabel} = AI_HUB_RESOURCES[kind];
+
+    const items = section.items.filter((item) => item.name.toLowerCase().includes(search));
+
+    let emptyMessage = `No ${pluralLabel}.`;
+
+    if (section.isLoading) {
+        emptyMessage = 'Loading…';
+    } else if (section.isError) {
+        emptyMessage = `Failed to load ${pluralLabel}.`;
+    }
+
+    return (
+        <CommandGroup heading={pluralLabel}>
+            {items.length === 0 && <EmptyMessage>{emptyMessage}</EmptyMessage>}
+
+            {items.slice(0, showCount).map((item) => (
+                <CommandItem
+                    className="cursor-pointer"
+                    key={`${kind}-${item.id}`}
+                    onSelect={() => onSelect({id: item.id, kind, name: item.name})}
+                    value={`${kind}-${item.id}-${item.name}`}
+                >
+                    <ResourceIcon className="mr-2 size-3.5" />
+
+                    <span className="truncate">{item.name}</span>
+                </CommandItem>
+            ))}
+
+            {items.length > showCount && (
+                <CommandItem className="cursor-pointer" onSelect={onShowMore} value={`${kind}-show-more`}>
+                    <span className="text-xs text-muted-foreground">
+                        {`Show ${Math.min(SECTION_EXPAND_INCREMENT, items.length - showCount)} more…`}
+                    </span>
+                </CommandItem>
+            )}
+        </CommandGroup>
+    );
+};
 
 const ResourcePickerMenu = ({
     onOpenChange,
@@ -53,6 +122,7 @@ const ResourcePickerMenu = ({
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [menuPath, setMenuPath] = useState<MenuPathType>([]);
     const [aiAgentsShowCount, setAiAgentsShowCount] = useState(SECTION_INITIAL_CAP);
+    const [resourceShowCounts, setResourceShowCounts] = useState<Partial<Record<AiHubResourceTabKindType, number>>>({});
     const [workflowsShowCount, setWorkflowsShowCount] = useState(SECTION_INITIAL_CAP);
 
     const open = controlledOpen ?? uncontrolledOpen;
@@ -72,6 +142,11 @@ const ResourcePickerMenu = ({
         Number(selectedProjectId ?? 0),
         open && selectedProjectId != null
     );
+
+    const isResourceKindShown = (kind: AiHubResourceTabKindType) =>
+        menuPath[0] === kind || (menuPath.length === 0 && debouncedSearch !== '');
+
+    const resourceSections = useAiHubResourcePickerItems(workspaceId, (kind) => open && isResourceKindShown(kind));
 
     const handleSearchChange = useDebouncedCallback((value: string) => {
         setDebouncedSearch(value);
@@ -138,6 +213,7 @@ const ResourcePickerMenu = ({
         setSearch('');
         setDebouncedSearch('');
         setAiAgentsShowCount(SECTION_INITIAL_CAP);
+        setResourceShowCounts({});
         setWorkflowsShowCount(SECTION_INITIAL_CAP);
     };
 
@@ -161,6 +237,12 @@ const ResourcePickerMenu = ({
 
     const handleSelectAiAgent = (aiAgentId: string, title: string) => {
         onSelect({id: aiAgentId, kind: 'aiAgent', name: title});
+
+        handleOpenChange(false);
+    };
+
+    const handleSelectResource = (resource: ResourceResourcePickerSelectionI) => {
+        onSelect(resource);
 
         handleOpenChange(false);
     };
@@ -211,6 +293,25 @@ const ResourcePickerMenu = ({
 
                                     <ChevronRightIcon className="size-3.5 text-muted-foreground" />
                                 </CommandItem>
+
+                                {AI_HUB_RESOURCE_KINDS.map((kind) => {
+                                    const {icon: ResourceIcon, pluralLabel} = AI_HUB_RESOURCES[kind];
+
+                                    return (
+                                        <CommandItem
+                                            className="cursor-pointer"
+                                            key={`root-${kind}`}
+                                            onSelect={() => navigateTo([kind])}
+                                            value={`root-${kind}`}
+                                        >
+                                            <ResourceIcon className="mr-2 size-3.5" />
+
+                                            <span className="flex-1">{pluralLabel}</span>
+
+                                            <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                                        </CommandItem>
+                                    );
+                                })}
                             </CommandGroup>
                         ) : (
                             <>
@@ -292,6 +393,25 @@ const ResourcePickerMenu = ({
                                         ))}
                                     </CommandGroup>
                                 )}
+
+                                {AI_HUB_RESOURCE_KINDS.filter(isResourceKindShown).map((kind) => (
+                                    <ResourcePickerResourceSection
+                                        key={kind}
+                                        kind={kind}
+                                        onSelect={handleSelectResource}
+                                        onShowMore={() =>
+                                            setResourceShowCounts((showCounts) => ({
+                                                ...showCounts,
+                                                [kind]:
+                                                    (showCounts[kind] ?? SECTION_INITIAL_CAP) +
+                                                    SECTION_EXPAND_INCREMENT,
+                                            }))
+                                        }
+                                        search={lowerSearch}
+                                        section={resourceSections[kind]}
+                                        showCount={resourceShowCounts[kind] ?? SECTION_INITIAL_CAP}
+                                    />
+                                ))}
 
                                 {selectedProjectId != null && (
                                     <CommandGroup

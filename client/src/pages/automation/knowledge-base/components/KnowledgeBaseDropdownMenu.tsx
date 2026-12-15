@@ -14,9 +14,10 @@ import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
 
 interface KnowledgeBaseDropdownMenuProps {
     knowledgeBase: KnowledgeBase;
+    onDeleted?: () => void;
 }
 
-const KnowledgeBaseDropdownMenu = ({knowledgeBase}: KnowledgeBaseDropdownMenuProps) => {
+const KnowledgeBaseDropdownMenu = ({knowledgeBase, onDeleted}: KnowledgeBaseDropdownMenuProps) => {
     const {
         handleCloseDeleteDialog,
         handleCloseEditDialog,
@@ -61,6 +62,7 @@ const KnowledgeBaseDropdownMenu = ({knowledgeBase}: KnowledgeBaseDropdownMenuPro
             <KnowledgeBaseDeleteAlertDialog
                 knowledgeBaseId={knowledgeBase.id}
                 onClose={handleCloseDeleteDialog}
+                onDeleted={onDeleted}
                 open={showDeleteDialog}
             />
         </>

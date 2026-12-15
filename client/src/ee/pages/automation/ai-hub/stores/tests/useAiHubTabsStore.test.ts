@@ -212,6 +212,36 @@ describe('useAiHubTabsStore', () => {
         expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).not.toBe(true);
     });
 
+    it('opens a resource tab per kind and id, and renames it when opened again', () => {
+        const {openResourceTab} = aiHubTabsStore.getState();
+
+        const fileTabId = openResourceTab({kind: 'file', name: 'report.md', resourceId: '9'});
+        const deploymentTabId = openResourceTab({kind: 'projectDeployment', name: 'Orders', resourceId: '9'});
+        const reopenedFileTabId = openResourceTab({kind: 'file', name: 'renamed.md', resourceId: '9'});
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(deploymentTabId).not.toBe(fileTabId);
+        expect(reopenedFileTabId).toBe(fileTabId);
+        expect(openTabs).toHaveLength(2);
+        expect(openTabs[0]).toMatchObject({kind: 'file', name: 'renamed.md', resourceId: '9'});
+        expect(getTabResourceId(openTabs[0]!)).toBe('9');
+        expect(activeTabId).toBe(fileTabId);
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it('opens a resource tab outside the context, then adds it when it is picked', () => {
+        const {openResourceTab} = aiHubTabsStore.getState();
+
+        openResourceTab({kind: 'knowledgeBase', name: 'Handbook', resourceId: '7'}, {addToContext: false});
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+
+        openResourceTab({kind: 'knowledgeBase', name: 'Handbook', resourceId: '7'});
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(false);
+    });
+
     it('opens a custom component tab and dedups it by customComponentId', () => {
         let firstTabId = '';
         let secondTabId = '';
