@@ -42,6 +42,12 @@ vi.mock('@/pages/automation/project/components/project-header/components/Project
     ),
 }));
 
+vi.mock('@/shared/components/copilot/CopilotButton', () => ({
+    default: ({parameters, source}: {parameters: {dataSyncId: string}; source: string}) => (
+        <button>{`Copilot ${source} ${parameters.dataSyncId}`}</button>
+    ),
+}));
+
 const mockSettingsMenu = vi.fn();
 
 vi.mock('@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu', () => ({
@@ -240,6 +246,12 @@ describe('DataSyncDetailHeader', () => {
 
         await waitFor(() => expect(savePendingDataSyncChangesMock).toHaveBeenCalledWith(expect.anything(), '10'));
         await waitFor(() => expect(toastErrorMock).toHaveBeenCalledTimes(errorCount));
+    });
+
+    it('opens the Data Sync Copilot on the open Data Sync', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        expect(screen.getByRole('button', {name: 'Copilot DATA_SYNC 10'})).toBeInTheDocument();
     });
 
     it('shows no indicator while nothing is being saved', () => {

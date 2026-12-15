@@ -31,6 +31,10 @@ describe('getCopilotSuggestions', () => {
         expect(prompts(Source.AI_AGENT)).toContain('Explain what this agent does and which tools it uses.');
     });
 
+    it('offers Data Sync suggestions on the Data Sync page', () => {
+        expect(prompts(Source.DATA_SYNC)).toContain('Is this Data Sync ready to run, and what is still missing?');
+    });
+
     it('offers evaluation suggestions in the evals of an agent', () => {
         expect(prompts(Source.AI_AGENT_EVAL)).toContain('Which judges should this agent have?');
     });

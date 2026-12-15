@@ -1,8 +1,11 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import useProjectsLeftSidebarStore from '@/pages/automation/project/stores/useProjectsLeftSidebarStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {ProjectStatus} from '@/shared/middleware/automation/configuration';
 import {NodeDataType} from '@/shared/types';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
@@ -79,9 +82,13 @@ vi.mock('@/shared/middleware/graphql', () => ({
     }),
 }));
 
+const queryClient = new QueryClient();
+
 const Wrapper = ({children}: {children: ReactNode}) => (
     <MemoryRouter>
-        <TooltipProvider>{children}</TooltipProvider>
+        <QueryClientProvider client={queryClient}>
+            <TooltipProvider>{children}</TooltipProvider>
+        </QueryClientProvider>
     </MemoryRouter>
 );
 
@@ -138,6 +145,24 @@ describe('ProjectDataSync', () => {
         expect(screen.getByText('V3')).toBeInTheDocument();
 
         expect(screen.getAllByText('DRAFT')).toHaveLength(1);
+    });
+
+    it('reloads the data sync after every Copilot answer, until the page is left', () => {
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        const {unmount} = renderProjectDataSync();
+
+        useCopilotPostTurnRegistry.getState().runFor(Source.DATA_SYNC);
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['dataSync']});
+
+        invalidateQueriesSpy.mockClear();
+
+        unmount();
+
+        useCopilotPostTurnRegistry.getState().runFor(Source.DATA_SYNC);
+
+        expect(invalidateQueriesSpy).not.toHaveBeenCalled();
     });
 
     it('puts the sidebar toggle and the project breadcrumb before the data sync switcher', () => {
