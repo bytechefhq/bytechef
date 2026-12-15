@@ -30,6 +30,8 @@ import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ConfigurationException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @author Ivica Cardic
@@ -62,11 +64,29 @@ class ListDataSyncFieldsToolCallbackTest {
             .thenThrow(
                 new ConfigurationException(
                     new IllegalStateException("password=secret"), DataSyncErrorType.SOURCE_MISSING))
-            .thenThrow(new ProviderException(401, "token=secret"));
+            .thenThrow(new ProviderException(500, "token=secret"));
 
         for (int attempt = 0; attempt < 2; attempt++) {
             assertThat(toolCallback.call("{\"dataSyncId\": 42, \"kind\": \"SOURCE\"}"))
                 .contains("The SOURCE fields could not be read", "ask the user for the field names")
+                .doesNotContain("secret");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "401, reconnect", "403, reconnect", "404, does not exist", "429, try again later", "503, try again later"
+    })
+    void testCallGivesTheAdviceThatFitsTheFailure(int statusCode, String advice) {
+        when(dataSyncFacade.getDataSyncElementFields(DATA_SYNC_ID, Kind.SOURCE))
+            .thenThrow(new ProviderException(statusCode, "token=secret"))
+            .thenThrow(
+                new ConfigurationException(
+                    new ProviderException(statusCode, "token=secret"), DataSyncErrorType.SOURCE_MISSING));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThat(toolCallback.call("{\"dataSyncId\": 42, \"kind\": \"SOURCE\"}"))
+                .contains("The SOURCE fields could not be read", advice)
                 .doesNotContain("secret");
         }
     }

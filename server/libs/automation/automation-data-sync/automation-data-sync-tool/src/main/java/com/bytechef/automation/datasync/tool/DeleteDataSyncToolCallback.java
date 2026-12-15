@@ -34,7 +34,8 @@ class DeleteDataSyncToolCallback extends AbstractDataSyncToolCallback<DeleteData
     private static final String DESCRIPTION = """
         Delete a Data Sync with its source, destination, mapping and generated workflow in every version. This
         cannot be undone, so name the Data Sync and get the user's explicit confirmation first. It is refused
-        while the Data Sync is enabled in a deployment. The project stays.""";
+        while the Data Sync is switched on in a deployment. Switching off the deployment is not enough: ask the
+        user to switch off the Data Sync itself on the Data Syncs tab of that deployment. The project stays.""";
 
     private static final String INPUT_SCHEMA = """
         {

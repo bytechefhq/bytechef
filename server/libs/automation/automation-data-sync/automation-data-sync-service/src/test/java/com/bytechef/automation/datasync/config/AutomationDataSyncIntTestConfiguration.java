@@ -42,6 +42,7 @@ import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConve
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionImpl;
 import com.bytechef.evaluator.Evaluator;
@@ -59,6 +60,8 @@ import com.bytechef.platform.configuration.service.EnvironmentServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServiceImpl;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.scheduler.QuartzTriggerScheduler;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -66,6 +69,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.mockito.Mockito;
+import org.quartz.Scheduler;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.cache.CacheManager;
@@ -184,6 +188,12 @@ public class AutomationDataSyncIntTestConfiguration {
     @Bean
     PrincipalJobService principalJobService() {
         return Mockito.mock(PrincipalJobService.class);
+    }
+
+    @Bean
+    TriggerScheduler triggerScheduler() {
+        return new QuartzTriggerScheduler(
+            new ApplicationProperties.Coordinator.Trigger.Polling(), Mockito.mock(Scheduler.class));
     }
 
     @Bean

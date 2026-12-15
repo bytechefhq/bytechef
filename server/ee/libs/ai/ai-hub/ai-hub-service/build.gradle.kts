@@ -114,6 +114,7 @@ dependencies {
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     testImplementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-api"))
+    testImplementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-api"))
 
     testRuntimeOnly("org.postgresql:postgresql")
 }

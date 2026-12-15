@@ -18,12 +18,14 @@ package com.bytechef.automation.datasync.tool;
 
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.DATA_SYNC_ID;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +37,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 class SetDataSyncTriggerToolCallbackTest {
 
     private final DataSyncFacade dataSyncFacade = mock(DataSyncFacade.class);
-    private final SetDataSyncTriggerToolCallback toolCallback = new SetDataSyncTriggerToolCallback(dataSyncFacade);
+    private final TriggerScheduler triggerScheduler = mock(TriggerScheduler.class);
+    private final SetDataSyncTriggerToolCallback toolCallback = new SetDataSyncTriggerToolCallback(
+        dataSyncFacade, triggerScheduler);
 
     @Test
     void testCallSchedulesInUtcByDefault() {
@@ -65,9 +69,9 @@ class SetDataSyncTriggerToolCallbackTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "0 9 * * *", "0 9 * * 1-5", "61 9 ? * *", "0 9 31 2 ?"
+        "0 9 * * *", "0 9 * * 1-5", "61 9 ? * *"
     })
-    void testCallRefusesAScheduleTheSchedulerRejects(String expression) {
+    void testCallRefusesAnExpressionThatIsNotQuartzSyntax(String expression) {
         assertThat(toolCallback.call(schedule(expression))).contains("error", expression);
 
         verifyNoInteractions(dataSyncFacade);
@@ -91,13 +95,27 @@ class SetDataSyncTriggerToolCallbackTest {
             toolCallback.call(
                 "{\"dataSyncId\": 42, \"triggerType\": \"SCHEDULE\", \"expression\": \"0 0 9 * * ?\"}"))
                     .contains("five fields");
-        assertThat(
-            toolCallback.call(
-                "{\"dataSyncId\": 42, \"triggerType\": \"SCHEDULE\", \"expression\": \"0 9 * * ?\", " +
-                    "\"timezone\": \"Zagreb\"}"))
-                        .contains("Unknown timezone 'Zagreb'");
 
         verifyNoInteractions(dataSyncFacade);
+    }
+
+    @Test
+    void testCallRefusesWhatTheConfiguredSchedulerRefuses() {
+        doThrow(new IllegalArgumentException("'L' is not supported by this scheduler"))
+            .when(triggerScheduler)
+            .validateScheduleTrigger("0 0 9 L * ?", "UTC");
+
+        assertThat(toolCallback.call(schedule("0 9 L * ?"))).contains("error", "'L' is not supported");
+
+        verifyNoInteractions(dataSyncFacade);
+    }
+
+    @Test
+    void testCallAcceptsTheSecondMondayOfAMonth() {
+        toolCallback.call(schedule("0 9 ? * MON#2"));
+
+        verify(dataSyncFacade).updateDataSyncTrigger(
+            DATA_SYNC_ID, TriggerType.SCHEDULE, Map.of("expression", "0 9 ? * MON#2", "timezone", "UTC"));
     }
 
     private static String schedule(String expression) {

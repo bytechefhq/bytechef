@@ -42,6 +42,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @author Ivica Cardic
@@ -79,6 +81,32 @@ class SetDataSyncElementToolCallbackTest {
 
         assertThat(toolCallback.call(input("SOURCE", "csvFile", "reader")))
             .contains("error", "1 mapped field", "deleteMapping", "updateDataSyncElement");
+
+        verify(dataSyncFacade, never()).setDataSyncElement(
+            anyLong(), any(), anyString(), anyInt(), anyString(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "SOURCE, postgresql, 2, reader", "SOURCE, postgresql, 1, query", "DESTINATION, jsonFile, 1, writer",
+        "DESTINATION, csvFile, 2, writer", "DESTINATION, csvFile, 1, appender"
+    })
+    void testCallRefusesEveryKindOfOperationChangeOnBothSides(
+        String kind, String componentName, int componentVersion, String operationName) {
+
+        ClusterElementDefinition operation = operation(componentName, operationName, null, null);
+
+        when(operation.getComponentVersion()).thenReturn(componentVersion);
+        when(clusterElementDefinitionService.getRootClusterElementDefinitions("dataStream", 1, kind))
+            .thenReturn(List.of(operation));
+        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
+
+        String input = input(kind, componentName, operationName);
+
+        assertThat(
+            toolCallback.call(
+                input.replace("\"componentVersion\": 1", "\"componentVersion\": " + componentVersion)))
+                    .contains("error", "1 mapped field", "deleteMapping");
 
         verify(dataSyncFacade, never()).setDataSyncElement(
             anyLong(), any(), anyString(), anyInt(), anyString(), any(), any());

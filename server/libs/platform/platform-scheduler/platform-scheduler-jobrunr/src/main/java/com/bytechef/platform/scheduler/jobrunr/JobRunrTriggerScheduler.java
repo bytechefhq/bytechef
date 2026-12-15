@@ -31,6 +31,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import org.jobrunr.scheduling.RecurringJobBuilder;
+import org.jobrunr.scheduling.cron.CronExpression;
+import org.jobrunr.scheduling.cron.InvalidCronExpressionException;
 
 /**
  * {@link TriggerScheduler} on JobRunr OSS. Schedule and polling triggers are recurring jobs, one-time tasks and dynamic
@@ -112,6 +114,22 @@ public class JobRunrTriggerScheduler implements TriggerScheduler {
                 .withZoneId(QuartzCronExpressionConverter.getZoneId(pattern, ZoneId.of(zoneId)))
                 .withJobLambda(
                     (JobRunrSchedulerJobs jobs) -> jobs.executeScheduleTrigger(workflowExecutionIdString, outputJson)));
+    }
+
+    @Override
+    public void validateScheduleTrigger(String pattern, String zoneId) {
+        TriggerScheduler.super.validateScheduleTrigger(pattern, zoneId);
+
+        String cron = QuartzCronExpressionConverter.convert(pattern);
+        Instant now = Instant.now();
+
+        try {
+            CronExpression cronExpression = new CronExpression(cron);
+
+            cronExpression.next(now, now, ZoneId.of(zoneId));
+        } catch (InvalidCronExpressionException exception) {
+            throw new IllegalArgumentException(exception.getMessage(), exception);
+        }
     }
 
     /**

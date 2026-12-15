@@ -142,6 +142,81 @@ describe('useDataSyncMapping', () => {
         expect(result.current.mappings).toEqual([]);
     });
 
+    it('keeps the default value of a mapping when another row changes', async () => {
+        getOptionsMock.mockResolvedValue([]);
+        updateElementMock.mockClear();
+
+        const processorWithDefault = {
+            ...processor,
+            parameters: {mappings: [{defaultValue: 'US', destinationField: 'country', sourceField: 'country'}]},
+        };
+
+        const {result} = renderHook(
+            () =>
+                useDataSyncMapping({
+                    dataSync: {
+                        draftWorkflowId: 'wf',
+                        elements: [source, destination, processorWithDefault],
+                        id: '10',
+                    } as never,
+                }),
+            {wrapper}
+        );
+
+        act(() => result.current.handleAddMapping());
+        act(() => result.current.handleMappingChange(1, {destinationField: 'name', sourceField: 'name'}));
+
+        await waitFor(
+            () => {
+                expect(updateElementMock).toHaveBeenCalledWith({
+                    input: {
+                        connectionId: null,
+                        id: '3',
+                        parameters: {
+                            mappings: [
+                                {defaultValue: 'US', destinationField: 'country', sourceField: 'country'},
+                                {destinationField: 'name', sourceField: 'name'},
+                            ],
+                        },
+                    },
+                });
+            },
+            {interval: 20, timeout: 3000}
+        );
+    });
+
+    it('keeps the default value of a pair that auto-map finds again', async () => {
+        getOptionsMock.mockResolvedValue([{value: 'country'}, {value: 'name'}]);
+
+        const processorWithDefault = {
+            ...processor,
+            parameters: {mappings: [{defaultValue: 'US', destinationField: 'country', sourceField: 'country'}]},
+        };
+
+        const {result} = renderHook(
+            () =>
+                useDataSyncMapping({
+                    dataSync: {
+                        draftWorkflowId: 'wf',
+                        elements: [source, destination, processorWithDefault],
+                        id: '10',
+                    } as never,
+                }),
+            {wrapper}
+        );
+
+        await waitFor(() => expect(result.current.sourceOptions).toHaveLength(2));
+
+        await act(async () => {
+            await result.current.handleAutoMap();
+        });
+
+        expect(result.current.mappings).toEqual([
+            {defaultValue: 'US', destinationField: 'country', sourceField: 'country'},
+            {destinationField: 'name', sourceField: 'name'},
+        ]);
+    });
+
     it('auto-maps fields present on both sides and saves them', async () => {
         getOptionsMock.mockImplementation(({propertyName}: {propertyName: string}) =>
             Promise.resolve(

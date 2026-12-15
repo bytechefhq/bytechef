@@ -82,10 +82,42 @@ class ListDataSyncFieldsToolCallback
             log.warn("Reading the {} fields of Data Sync {} failed", kind, dataSyncId, exception);
 
             throw new IllegalArgumentException(
-                "The " + kind + " fields could not be read. Check its connection and parameters with getDataSync, " +
-                    "or ask the user for the field names.",
-                exception);
+                "The " + kind + " fields could not be read. " + toAdvice(exception), exception);
         }
+    }
+
+    private static String toAdvice(Throwable throwable) {
+        if (ProviderException.isRetryable(throwable)) {
+            return "The connected system is busy or limits requests: change nothing and try again later.";
+        }
+
+        Integer statusCode = fetchStatusCode(throwable);
+
+        if (statusCode != null && (statusCode == 401 || statusCode == 403)) {
+            return "The connected system refused the connection: ask the user to reconnect it or to check its access " +
+                "rights.";
+        }
+
+        if (statusCode != null && statusCode == 404) {
+            return "Something its parameters point to, such as a table, does not exist: check them with getDataSync " +
+                "and ask the user for the right value.";
+        }
+
+        return "Check its connection and parameters with getDataSync, or ask the user for the field names.";
+    }
+
+    private static @Nullable Integer fetchStatusCode(Throwable throwable) {
+        Throwable current = throwable;
+
+        while (current != null) {
+            if (current instanceof ProviderException providerException && providerException.getStatusCode() != null) {
+                return providerException.getStatusCode();
+            }
+
+            current = current.getCause();
+        }
+
+        return null;
     }
 
     record ListDataSyncFieldsInput(@Nullable Long dataSyncId, @Nullable Kind kind) {

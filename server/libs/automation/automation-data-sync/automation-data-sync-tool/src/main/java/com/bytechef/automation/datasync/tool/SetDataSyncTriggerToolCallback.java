@@ -21,10 +21,8 @@ import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireTex
 
 import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
-import com.bytechef.automation.datasync.util.DataSyncCronExpressionUtils;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.time.DateTimeException;
-import java.time.ZoneId;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,7 +43,8 @@ class SetDataSyncTriggerToolCallback
         cron expression: minute hour day-of-month month day-of-week. Exactly one of the two day fields must be ?,
         and days of the week must be names, never numbers: "0 9 ? * MON-FRI" for weekdays at 9:00, "0 2 * * ?" for
         every day at 2:00. timezone is an optional IANA timezone (default UTC); ask the user for it when a time of
-        day matters. The change takes effect after the project is published and deployed.""";
+        day matters. The change takes effect after the project is published and deployed: an existing deployment
+        keeps the old schedule until the user picks the new version with Change Project Version in its menu.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -64,12 +63,14 @@ class SetDataSyncTriggerToolCallback
     private static final String DEFAULT_TIMEZONE = "UTC";
 
     private final DataSyncFacade dataSyncFacade;
+    private final TriggerScheduler triggerScheduler;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    SetDataSyncTriggerToolCallback(DataSyncFacade dataSyncFacade) {
+    SetDataSyncTriggerToolCallback(DataSyncFacade dataSyncFacade, TriggerScheduler triggerScheduler) {
         super(TOOL_NAME, DESCRIPTION, INPUT_SCHEMA, SetDataSyncTriggerInput.class);
 
         this.dataSyncFacade = dataSyncFacade;
+        this.triggerScheduler = triggerScheduler;
     }
 
     @Override
@@ -86,7 +87,7 @@ class SetDataSyncTriggerToolCallback
             "dataSyncId", dataSyncId, "triggerType", triggerType, "triggerParameters", triggerParameters);
     }
 
-    private static Map<String, String> toScheduleParameters(SetDataSyncTriggerInput input) {
+    private Map<String, String> toScheduleParameters(SetDataSyncTriggerInput input) {
         String expression = StringUtils.normalizeSpace(requireText(input.expression(), "expression"));
 
         DataSyncCronExpressionUtils.validate(expression);
@@ -103,11 +104,7 @@ class SetDataSyncTriggerToolCallback
 
         String timezone = StringUtils.defaultIfBlank(input.timezone(), DEFAULT_TIMEZONE);
 
-        try {
-            ZoneId.of(timezone);
-        } catch (DateTimeException exception) {
-            throw new IllegalArgumentException("Unknown timezone '" + timezone + "'", exception);
-        }
+        triggerScheduler.validateScheduleTrigger("0 " + expression, timezone);
 
         return Map.of("expression", expression, "timezone", timezone);
     }
