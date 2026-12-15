@@ -1431,14 +1431,43 @@ public class ApplicationProperties {
 
         public static class Hub {
 
+            /**
+             * Component tools of the AI Hub chats
+             */
+            private ComponentTools componentTools = new ComponentTools();
+
             private boolean enabled;
+
+            public ComponentTools getComponentTools() {
+                return componentTools;
+            }
 
             public boolean isEnabled() {
                 return enabled;
             }
 
+            public void setComponentTools(ComponentTools componentTools) {
+                this.componentTools = componentTools;
+            }
+
             public void setEnabled(boolean enabled) {
                 this.enabled = enabled;
+            }
+
+            public static class ComponentTools {
+
+                /**
+                 * Whether AI Hub chats can run component actions as tools
+                 */
+                private boolean enabled;
+
+                public boolean isEnabled() {
+                    return enabled;
+                }
+
+                public void setEnabled(boolean enabled) {
+                    this.enabled = enabled;
+                }
             }
         }
 

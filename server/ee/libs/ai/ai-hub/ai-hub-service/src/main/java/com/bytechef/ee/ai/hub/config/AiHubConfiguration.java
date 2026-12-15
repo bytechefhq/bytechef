@@ -23,6 +23,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory.BuiltInSessionStore;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.advisor.AiHubGatedToolFilterAdvisor;
 import com.bytechef.ee.ai.hub.advisor.RunStopAdvisor;
 import com.bytechef.ee.ai.hub.agent.AiHubAgentType;
@@ -86,17 +87,26 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnAiHub
 public class AiHubConfiguration {
 
+    private final ApplicationProperties applicationProperties;
     private final Resource promptAiHubAskResource;
     private final Resource promptAiHubBuildResource;
+    private final Resource promptAiHubComponentToolsAskResource;
+    private final Resource promptAiHubComponentToolsBuildResource;
     private final State state = new State();
 
     @SuppressFBWarnings("EI")
     public AiHubConfiguration(
+        ApplicationProperties applicationProperties,
         @Value("classpath:prompt_ai_hub_ask.txt") Resource promptAiHubAskResource,
-        @Value("classpath:prompt_ai_hub_build.txt") Resource promptAiHubBuildResource) {
+        @Value("classpath:prompt_ai_hub_build.txt") Resource promptAiHubBuildResource,
+        @Value("classpath:prompt_ai_hub_component_tools_ask.txt") Resource promptAiHubComponentToolsAskResource,
+        @Value("classpath:prompt_ai_hub_component_tools_build.txt") Resource promptAiHubComponentToolsBuildResource) {
 
+        this.applicationProperties = applicationProperties;
         this.promptAiHubAskResource = promptAiHubAskResource;
         this.promptAiHubBuildResource = promptAiHubBuildResource;
+        this.promptAiHubComponentToolsAskResource = promptAiHubComponentToolsAskResource;
+        this.promptAiHubComponentToolsBuildResource = promptAiHubComponentToolsBuildResource;
     }
 
     @Bean(defaultCandidate = false)
@@ -353,7 +363,7 @@ public class AiHubConfiguration {
         AiHubSpringAIAgent.Builder builder = AiHubSpringAIAgent.builder()
             .agentId(aiHubAgentType.key())
             .chatModel(chatModel)
-            .systemMessage(readSystemPrompt(systemPromptResource))
+            .systemMessage(buildSystemPrompt(mode, systemPromptResource))
             .toolCallbacks(toolCallbacks)
             .state(state)
             .mode(mode)
@@ -373,6 +383,19 @@ public class AiHubConfiguration {
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
 
         return builder.build();
+    }
+
+    String buildSystemPrompt(Mode mode, Resource systemPromptResource) {
+        String systemPrompt = readSystemPrompt(systemPromptResource);
+
+        if (!ToolSearchAdvisorConfiguration.isComponentToolsEnabled(applicationProperties)) {
+            return systemPrompt;
+        }
+
+        Resource componentToolsResource = mode == Mode.BUILD
+            ? promptAiHubComponentToolsBuildResource : promptAiHubComponentToolsAskResource;
+
+        return systemPrompt + System.lineSeparator() + readSystemPrompt(componentToolsResource);
     }
 
     private static String readSystemPrompt(Resource systemPromptResource) {
