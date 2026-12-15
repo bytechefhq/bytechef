@@ -26,6 +26,9 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnEEVersion
 public class ComponentRuleAgentToolCallbackContributorConfiguration {
 
+    private static final Set<String> APPROVAL_REQUIRED_TOOL_NAMES = Set.of(
+        "createComponentRule", "updateComponentRule");
+
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
         "createComponentRule", "describeComponentToolParameters", "listComponentRules",
         "proposeComponentRuleCondition", "searchComponentTools", "updateComponentRule");
@@ -43,7 +46,7 @@ public class ComponentRuleAgentToolCallbackContributorConfiguration {
 
             return switch (scope) {
                 case AI_HUB -> ContributedToolCallback.of(componentRuleToolCallbacksFactory.writeToolCallbacks(),
-                    PINNED_TOOL_NAMES, Set.of());
+                    PINNED_TOOL_NAMES, APPROVAL_REQUIRED_TOOL_NAMES);
                 case AI_HUB_ASK -> ContributedToolCallback.of(componentRuleToolCallbacksFactory.readToolCallbacks(),
                     PINNED_TOOL_NAMES, Set.of());
                 default -> List.of();

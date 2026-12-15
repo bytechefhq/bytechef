@@ -7,16 +7,24 @@
 
 package com.bytechef.ee.platform.component.rule.tool.componentrule;
 
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepository;
 import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleToolIntTestConfiguration;
+import com.bytechef.platform.configuration.domain.Property;
+import com.bytechef.platform.configuration.domain.Property.Scope;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -50,6 +59,9 @@ abstract class AbstractComponentRuleToolIntTest {
     @Autowired
     private JdbcClient jdbcClient;
 
+    @Autowired
+    private PropertyService propertyService;
+
     @BeforeEach
     void beforeEachComponentRuleToolIntTest() {
         componentRuleRepository.deleteAll();
@@ -70,6 +82,8 @@ abstract class AbstractComponentRuleToolIntTest {
 
     @AfterEach
     void afterEachComponentRuleToolIntTest() {
+        reset(propertyService);
+
         componentRuleRepository.deleteAll();
 
         for (long workspaceId : List.of(WORKSPACE_ID, OTHER_WORKSPACE_ID)) {
@@ -89,6 +103,23 @@ abstract class AbstractComponentRuleToolIntTest {
         componentRule.setEnabled(true);
 
         return componentRuleRepository.save(componentRule);
+    }
+
+    protected void enableObserveMode(long workspaceId) {
+        Property property = new Property();
+
+        property.setValue(Map.of("approvalExpiresInHours", 1440, "observeMode", true));
+
+        when(propertyService.fetchProperty(ComponentRuleSettings.PROPERTY_KEY, Scope.WORKSPACE, workspaceId))
+            .thenReturn(Optional.of(property));
+    }
+
+    protected boolean observeMode(String result) {
+        JsonNode node = jsonMapper.readTree(result);
+
+        JsonNode observeModeNode = node.get("observeMode");
+
+        return observeModeNode.asBoolean();
     }
 
     protected static ToolContext toolContext(long workspaceId) {

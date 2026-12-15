@@ -24,6 +24,7 @@ import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
@@ -261,6 +262,7 @@ class ComponentRuleToolCallbacksFactoryTest {
         componentRule.setEnabled(true);
 
         when(componentRuleFacade.getComponentRules(null, null)).thenReturn(List.of(componentRule));
+        when(componentRuleFacade.getSettings(null)).thenReturn(ComponentRuleSettings.DEFAULT);
 
         String result = callTool(factory.readToolCallbacks(), "listComponentRules", "{}");
 

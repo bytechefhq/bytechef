@@ -94,6 +94,22 @@ class CreateComponentRuleToolCallbackIntTest extends AbstractComponentRuleToolIn
     }
 
     @Test
+    void testCallReportsThatObserveModeIsOn() {
+        CreateComponentRuleToolCallback toolCallback = new CreateComponentRuleToolCallback(componentRuleFacade);
+
+        String input =
+            """
+                {"componentName": "slack", "toolName": "sendMessage", "phase": "BEFORE", "ruleAction": "BLOCK",
+                 "condition": "true"}""";
+
+        assertThat(observeMode(toolCallback.call(input, toolContext(WORKSPACE_ID)))).isFalse();
+
+        enableObserveMode(WORKSPACE_ID);
+
+        assertThat(observeMode(toolCallback.call(input, toolContext(WORKSPACE_ID)))).isTrue();
+    }
+
+    @Test
     void testCallRejectsABlockRuleInTheAfterPhase() {
         assertRejectedWithoutWriting(
             """

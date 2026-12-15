@@ -11,6 +11,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.exception.ConfigurationException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -40,7 +41,8 @@ public class UpdateComponentRuleToolCallback implements ToolCallback {
         A chat can only change rules of its own level: the organization's Agent Rules page changes rules that apply
         to every workspace, every other place changes the rules of the current workspace. A rule cannot move to
         another component or level; create a new rule instead. Changing ruleAction away from REQUIRE_APPROVAL
-        removes the rule's approval channels.""";
+        removes the rule's approval channels. Returns the rule's id, appliesTo and observeMode; when observeMode is
+        true, tell the admin that a BLOCK or REQUIRE_APPROVAL rule only records the call for now.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -122,10 +124,14 @@ public class UpdateComponentRuleToolCallback implements ToolCallback {
 
             applyInput(input, componentRule);
 
+            ComponentRuleSettings componentRuleSettings = componentRuleFacade.getSettings(
+                componentRuleScope.workspaceId());
+
             ComponentRule savedComponentRule = componentRuleFacade.saveComponentRule(componentRule);
 
             return jsonMapper.writeValueAsString(
-                new UpdateComponentRuleOutput(savedComponentRule.getId(), componentRuleScope.appliesTo()));
+                new UpdateComponentRuleOutput(
+                    savedComponentRule.getId(), componentRuleScope.appliesTo(), componentRuleSettings.observeMode()));
         } catch (JacksonException exception) {
             return toolError("Invalid tool input: " + exception.getMessage());
         } catch (IllegalArgumentException | ConfigurationException exception) {
@@ -204,6 +210,7 @@ public class UpdateComponentRuleToolCallback implements ToolCallback {
         }
     }
 
-    public record UpdateComponentRuleOutput(@Nullable Long componentRuleId, String appliesTo) {
+    public record UpdateComponentRuleOutput(
+        @Nullable Long componentRuleId, String appliesTo, boolean observeMode) {
     }
 }
