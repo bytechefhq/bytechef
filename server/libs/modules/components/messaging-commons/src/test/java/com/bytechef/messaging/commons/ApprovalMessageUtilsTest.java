@@ -67,4 +67,43 @@ class ApprovalMessageUtilsTest {
         assertThat(ApprovalMessageUtils.shortenTitle("word ".repeat(100))).hasSizeLessThanOrEqualTo(150)
             .endsWith("word...");
     }
+
+    @Test
+    void testTextAsksForTheDecisionWithLinks() {
+        assertThat(ApprovalMessageUtils.buildText("Report", "Send it", "2026-12-31", FORM_URL, false, 1_000)).isEqualTo(
+            "Report\nSend it\nExpires: 2026-12-31\n\nApprove: " + FORM_URL + "?approved=true\nDiscard: " + FORM_URL +
+                "?approved=false");
+    }
+
+    @Test
+    void testTextOfARequestWithInputsLinksTheForm() {
+        assertThat(ApprovalMessageUtils.buildText(null, null, null, FORM_URL, true, 1_000))
+            .isEqualTo("You have a new approval request.\n\nReview and respond: " + FORM_URL);
+    }
+
+    @Test
+    void testTextWithoutAFormUrlSaysThatTheLinkIsUnavailable() {
+        assertThat(ApprovalMessageUtils.buildText("Report", " ", null, " ", false, 1_000)).isEqualTo(
+            "Report\n\nThe approval form link is unavailable because no public URL is configured.");
+    }
+
+    @Test
+    void testLongTextIsShortenedAndKeepsTheLinks() {
+        String text = ApprovalMessageUtils.buildText(
+            "title ".repeat(100), "word ".repeat(1_000), "2026-12-31", FORM_URL, false, 1_000);
+
+        assertThat(text).hasSizeBetween(900, 1_000)
+            .contains("This request is shortened. Read all of it before you decide: " + FORM_URL)
+            .contains("Expires: 2026-12-31")
+            .endsWith("Discard: " + FORM_URL + "?approved=false");
+    }
+
+    @Test
+    void testTextKeepsTheLinksWhenTheyAloneFillTheMessage() {
+        String formUrl = FORM_URL + "a".repeat(600);
+
+        assertThat(ApprovalMessageUtils.buildText("Report", "word ".repeat(1_000), null, formUrl, false, 1_000))
+            .contains("This request is shortened.")
+            .endsWith("Discard: " + formUrl + "?approved=false");
+    }
 }

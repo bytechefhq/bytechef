@@ -35,6 +35,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.mattermost.util.MattermostUtils;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -59,6 +60,8 @@ public class MattermostApprovalChannel {
                     .required(true))
             .object(() -> MattermostApprovalChannel::perform);
 
+    private static final int MAX_DESCRIPTION_LENGTH = 14_000;
+
     @SuppressWarnings("PMD.UnusedFormalParameter")
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
@@ -77,7 +80,7 @@ public class MattermostApprovalChannel {
 
             body = Http.Body.of(
                 CHANNEL_ID, inputParameters.getRequiredString(CHANNEL_ID),
-                MESSAGE, buildSummaryText(inputParameters),
+                MESSAGE, buildSummaryText(inputParameters, formUrl),
                 "props", Map.of(
                     "attachments", List.of(
                         Map.of(
@@ -109,21 +112,23 @@ public class MattermostApprovalChannel {
                 "context", Map.of("resumeId", resumeId, "approved", approved)));
     }
 
-    private static String buildSummaryText(Parameters inputParameters) {
+    private static String buildSummaryText(Parameters inputParameters, String formUrl) {
         StringBuilder builder = new StringBuilder();
 
         String formTitle = inputParameters.getString(FORM_TITLE);
 
         if (formTitle != null && !formTitle.isBlank()) {
             builder.append("**")
-                .append(escapeMarkdown(formTitle.trim()))
+                .append(escapeMarkdown(ApprovalMessageUtils.shortenTitle(formTitle.trim())))
                 .append("**\n");
         }
 
         String formDescription = inputParameters.getString(FORM_DESCRIPTION);
 
         if (formDescription != null && !formDescription.isBlank()) {
-            builder.append(escapeMarkdown(formDescription.trim()))
+            builder.append(
+                ApprovalMessageUtils.shortenDescription(
+                    escapeMarkdown(formDescription.trim()), MAX_DESCRIPTION_LENGTH, formUrl))
                 .append("\n");
         }
 
@@ -145,7 +150,7 @@ public class MattermostApprovalChannel {
     private static String buildMessageText(Parameters inputParameters, String formUrl) {
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
-        StringBuilder builder = new StringBuilder(buildSummaryText(inputParameters));
+        StringBuilder builder = new StringBuilder(buildSummaryText(inputParameters, formUrl));
 
         if (formUrl == null || formUrl.isBlank()) {
             builder.append("\nThe approval form link is unavailable because no public URL is configured.");

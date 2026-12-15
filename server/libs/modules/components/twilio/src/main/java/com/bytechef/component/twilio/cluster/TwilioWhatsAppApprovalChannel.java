@@ -38,6 +38,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -66,6 +67,8 @@ public class TwilioWhatsAppApprovalChannel {
                     .required(true))
             .object(() -> TwilioWhatsAppApprovalChannel::perform);
 
+    private static final int MAX_TEXT_LENGTH = 1_600;
+
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
 
@@ -91,48 +94,8 @@ public class TwilioWhatsAppApprovalChannel {
     private static String buildMessageText(Parameters inputParameters, String formUrl) {
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
-        StringBuilder builder = new StringBuilder();
-
-        String formTitle = inputParameters.getString(FORM_TITLE);
-
-        if (formTitle != null && !formTitle.isBlank()) {
-            builder.append(formTitle.trim())
-                .append("\n");
-        }
-
-        String formDescription = inputParameters.getString(FORM_DESCRIPTION);
-
-        if (formDescription != null && !formDescription.isBlank()) {
-            builder.append(formDescription.trim())
-                .append("\n");
-        }
-
-        if (builder.isEmpty()) {
-            builder.append("You have a new approval request.\n");
-        }
-
-        String expiresAt = inputParameters.getString(EXPIRES_AT);
-
-        if (expiresAt != null && !expiresAt.isBlank()) {
-            builder.append("Expires: ")
-                .append(expiresAt)
-                .append("\n");
-        }
-
-        if (formUrl == null || formUrl.isBlank()) {
-            builder.append("\nThe approval form link is unavailable because no public URL is configured.");
-        } else if (inputs.isEmpty()) {
-            builder.append("\nApprove: ")
-                .append(formUrl)
-                .append("?approved=true")
-                .append("\nDiscard: ")
-                .append(formUrl)
-                .append("?approved=false");
-        } else {
-            builder.append("\nReview and respond: ")
-                .append(formUrl);
-        }
-
-        return builder.toString();
+        return ApprovalMessageUtils.buildText(
+            inputParameters.getString(FORM_TITLE), inputParameters.getString(FORM_DESCRIPTION),
+            inputParameters.getString(EXPIRES_AT), formUrl, !inputs.isEmpty(), MAX_TEXT_LENGTH);
     }
 }
