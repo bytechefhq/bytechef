@@ -55,6 +55,8 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -539,6 +541,48 @@ class ProjectDeploymentPromotionContributorIntTest {
             .singleElement()
             .satisfies(
                 projectDeploymentWorkflow -> assertThat(projectDeploymentWorkflow.getConnections()).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testRePromotionDropsATargetConnectionOfAnotherComponent(boolean sameNameConnectionExists) {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+
+        bindConnection(sourceProjectDeploymentId, developmentConnectionId, "source_1", "dataStream_1");
+
+        EnvironmentPromotionResult firstResult = promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(firstResult.unresolvedConnectionIds()).isEmpty();
+
+        long githubConnectionId =
+            fixture.createConnection("github", 1, Environment.DEVELOPMENT, "github-account");
+
+        fixture.createConnection("github", 1, Environment.STAGING, "other-github");
+
+        List<Long> expectedConnectionIds = sameNameConnectionExists
+            ? List.of(fixture.createConnection("github", 1, Environment.STAGING, "github-account")) : List.of();
+
+        bindConnection(sourceProjectDeploymentId, githubConnectionId, "source_1", "dataStream_1");
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.connections())
+            .singleElement()
+            .extracting(PromotionConnectionMapping::suggestedTargetConnectionId)
+            .isEqualTo(sameNameConnectionExists ? expectedConnectionIds.getFirst() : null);
+
+        EnvironmentPromotionResult secondResult = promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(secondResult.targetId()).isEqualTo(firstResult.targetId());
+        assertThat(secondResult.unresolvedConnectionIds())
+            .isEqualTo(sameNameConnectionExists ? List.of() : List.of(githubConnectionId));
+        assertThat(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(secondResult.targetId()))
+            .singleElement()
+            .satisfies(
+                projectDeploymentWorkflow -> assertThat(connectionIds(projectDeploymentWorkflow))
+                    .isEqualTo(expectedConnectionIds));
     }
 
     private void addExtraWorkflowToTarget(long targetProjectDeploymentId) {
