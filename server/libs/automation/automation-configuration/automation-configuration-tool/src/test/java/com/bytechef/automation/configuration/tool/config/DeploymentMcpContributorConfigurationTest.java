@@ -198,10 +198,12 @@ class DeploymentMcpContributorConfigurationTest {
             .environment(environment)
             .projectId(5L)
             .projectVersion(3)
+            .projectDeploymentWorkflows(List.of())
             .build();
 
         when(projectDeploymentFacade.getWorkspaceProjectDeployments(42L, null, null, null, false)).thenReturn(
             List.of(projectDeploymentDTO));
+        when(projectDeploymentFacade.getProjectDeployment(7L)).thenReturn(projectDeploymentDTO);
 
         return projectDeploymentFacade;
     }
