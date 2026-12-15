@@ -1420,7 +1420,7 @@
     "workflowNodeDescription": null
   }, {
     "name": "askUserQuestionTool",
-    "description": "Ask the user clarifying questions to gather preferences, clarify instructions, or get decisions. Requires the Chat Stream action; with the non-streaming Chat action the agent proceeds without asking.",
+    "description": "Ask the user clarifying questions to gather preferences, clarify instructions, or get decisions. Requires the Chat Stream action and a run started from a chat; with the non-streaming Chat action, or in a run started by another trigger, the agent proceeds without asking.",
     "element": { },
     "help": null,
     "outputDefinition": null,
