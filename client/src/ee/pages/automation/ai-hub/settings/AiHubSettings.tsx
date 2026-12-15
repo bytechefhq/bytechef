@@ -93,11 +93,11 @@ const AiHubSettings = ({tab}: AiHubSettingsProps) => {
                         <AiHubMemories />
                     </TabsContent>
 
-                    <TabsContent className="px-4 pb-6 3xl:mx-auto 3xl:w-4/5" value="tools">
+                    <TabsContent className="flex flex-col px-4 pb-6 3xl:mx-auto 3xl:w-4/5" value="tools">
                         <Tools />
                     </TabsContent>
 
-                    <TabsContent className="px-4 pb-6 3xl:mx-auto 3xl:w-4/5" value="tool-approvals">
+                    <TabsContent className="flex flex-col px-4 pb-6 3xl:mx-auto 3xl:w-4/5" value="tool-approvals">
                         <ToolApprovals />
                     </TabsContent>
                 </ComponentsTabToolbarProvider>

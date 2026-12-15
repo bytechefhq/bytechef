@@ -93,7 +93,11 @@ const ToolApprovals = () => {
     return (
         <>
             <PageLoader errors={[rulesError, defaultToolNamesError]} loading={rulesLoading || defaultToolNamesLoading}>
-                <Tabs onValueChange={(value) => setActiveTab(value as ToolApprovalsTabType)} value={activeTab}>
+                <Tabs
+                    className="flex-1"
+                    onValueChange={(value) => setActiveTab(value as ToolApprovalsTabType)}
+                    value={activeTab}
+                >
                     <div className="flex min-h-9 items-center justify-between gap-4">
                         <TabsList variant="line">
                             <TabsTrigger value="built-in">Built-in</TabsTrigger>
@@ -115,7 +119,7 @@ const ToolApprovals = () => {
                         />
                     </TabsContent>
 
-                    <TabsContent className="mt-4" value="rules">
+                    <TabsContent className="mt-4 flex flex-col" value="rules">
                         {otherRules.length > 0 ? (
                             <ToolApprovalRules
                                 canManage={tenantAdmin}
