@@ -26,6 +26,7 @@ vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
 
 const resourceQueries = vi.hoisted(() => ({
     useA2aServersQuery: vi.fn(),
+    useDataSyncsQuery: vi.fn(),
     useGetApiCollectionsQuery: vi.fn(),
     useGetAssetFilesQuery: vi.fn(),
     useGetWorkspaceProjectDeploymentsQuery: vi.fn(),
@@ -37,6 +38,7 @@ const resourceQueries = vi.hoisted(() => ({
 vi.mock('@/shared/middleware/graphql', () => ({
     useA2aServersQuery: resourceQueries.useA2aServersQuery,
     useAiAgentsQuery: vi.fn(),
+    useDataSyncsQuery: resourceQueries.useDataSyncsQuery,
     useGetAssetFilesQuery: resourceQueries.useGetAssetFilesQuery,
     useKnowledgeBasesQuery: resourceQueries.useKnowledgeBasesQuery,
     useWorkspaceMcpServersQuery: resourceQueries.useWorkspaceMcpServersQuery,
@@ -102,6 +104,9 @@ const setupMocks = () => {
                 {environmentId: '0', id: '9', name: 'Development A2A'},
             ],
         })
+    );
+    resourceQueries.useDataSyncsQuery.mockReturnValue(
+        mockQuerySuccess({dataSyncs: [{id: '10', title: 'Contacts Sync'}, null]})
     );
     resourceQueries.useGetApiCollectionsQuery.mockReturnValue(mockQuerySuccess([{id: 2, name: 'Orders API'}]));
     resourceQueries.useGetAssetFilesQuery.mockReturnValue(
@@ -181,6 +186,7 @@ describe('ResourcePickerMenu', () => {
         for (const label of [
             'A2A Servers',
             'API Collections',
+            'Data Syncs',
             'Deployments',
             'Executions',
             'Files',
@@ -196,6 +202,7 @@ describe('ResourcePickerMenu', () => {
     it.each([
         ['A2A Servers', 'Orders A2A', {id: '1', kind: 'a2aServer', name: 'Orders A2A'}],
         ['API Collections', 'Orders API', {id: '2', kind: 'apiCollection', name: 'Orders API'}],
+        ['Data Syncs', 'Contacts Sync', {id: '10', kind: 'dataSync', name: 'Contacts Sync'}],
         ['Files', 'report.md', {id: '3', kind: 'file', name: 'report.md'}],
         ['Deployments', 'Orders Deployment', {id: '4', kind: 'projectDeployment', name: 'Orders Deployment'}],
         ['Executions', 'Sync Orders #5', {id: '5', kind: 'workflowExecution', name: 'Sync Orders #5'}],

@@ -1,10 +1,12 @@
 import DataSyncWizard from '@/pages/automation/data-syncs/components/wizard/DataSyncWizard';
+import {TOTAL_STEPS} from '@/pages/automation/data-syncs/utils/dataSyncWizardSteps';
 import {useClusterElementContext} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
 import {DataSyncElementKind} from '@/shared/middleware/graphql';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
+    navigate: vi.fn(),
     propertiesRenders: [] as Array<{clusterElementName: string; propertyNames: string}>,
 }));
 
@@ -21,7 +23,7 @@ const PROPERTIES_BY_OPERATION: Record<string, Array<{name: string; type: string}
 };
 
 vi.mock('react-router-dom', () => ({
-    useNavigate: () => vi.fn(),
+    useNavigate: () => hoisted.navigate,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => {
@@ -135,6 +137,14 @@ const dataSync = {
     id: '10',
 } as never;
 
+const finishWizard = async () => {
+    for (let step = 0; step < TOTAL_STEPS - 1; step++) {
+        await userEvent.click(screen.getByText('Next'));
+    }
+
+    await userEvent.click(screen.getByText('Finish'));
+};
+
 beforeEach(() => {
     hoisted.propertiesRenders.length = 0;
 });
@@ -157,5 +167,25 @@ describe('DataSyncWizard', () => {
         );
 
         expect(mismatched).toEqual([]);
+    });
+
+    it('goes to the data sync list on finish, unless the caller handles it', async () => {
+        const {unmount} = render(<DataSyncWizard dataSync={dataSync} />);
+
+        await finishWizard();
+
+        expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects?dataSyncs=all');
+
+        unmount();
+        hoisted.navigate.mockClear();
+
+        const onFinish = vi.fn();
+
+        render(<DataSyncWizard dataSync={dataSync} onFinish={onFinish} />);
+
+        await finishWizard();
+
+        expect(onFinish).toHaveBeenCalledTimes(1);
+        expect(hoisted.navigate).not.toHaveBeenCalled();
     });
 });

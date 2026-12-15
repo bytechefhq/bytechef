@@ -1103,13 +1103,16 @@ describe('useSwitchChat', () => {
             ]);
         });
 
-        it('skips artifacts that the chat has no open tool for', async () => {
-            mockGetChatArtifacts.mockResolvedValue([buildArtifact({action: 'REFERENCED', type: 'MCP_SERVER'})]);
+        it.each(['DATA_SYNC', 'MCP_SERVER'])(
+            'skips a %s artifact, which the chat has no open tool for',
+            async (type) => {
+                mockGetChatArtifacts.mockResolvedValue([buildArtifact({action: 'REFERENCED', type})]);
 
-            await switchTo(buildChat());
+                await switchTo(buildChat());
 
-            expect(aiHubStore.getState().messages).toEqual([]);
-        });
+                expect(aiHubStore.getState().messages).toEqual([]);
+            }
+        );
 
         it('rebuilds one card per workflow even when it was recorded twice', async () => {
             mockGetChatArtifacts.mockResolvedValue([

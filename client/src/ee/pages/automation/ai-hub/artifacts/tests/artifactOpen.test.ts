@@ -168,6 +168,7 @@ describe('artifactOpen', () => {
         ['A2A_SERVER', 'a2aServer'],
         ['API_COLLECTION', 'apiCollection'],
         ['BINARY_FILE', 'file'],
+        ['DATA_SYNC', 'dataSync'],
         ['FILE', 'file'],
         ['KNOWLEDGE_BASE', 'knowledgeBase'],
         ['MCP_SERVER', 'mcpServer'],
