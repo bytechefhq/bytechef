@@ -166,10 +166,11 @@ const AgentApprovalSettings = ({agentId, channels, elements}: AgentApprovalSetti
                 <p className="text-sm text-muted-foreground">
                     {deliveryChannelLabels.length > 0
                         ? `Approvals are delivered to the agent's channels: ${deliveryChannelLabels.join(', ')}.`
-                        : 'This agent has no channel that can carry an approval, so approvals fall back to the chat channel (invisible when a workflow calls the agent).'}
+                        : 'This agent has no channel that can carry an approval.'}
 
-                    {hasScheduleChannel &&
-                        ' A run started by the schedule has no conversation to ask in, so each approval is also listed under Approval Tasks, where an administrator decides it.'}
+                    {hasScheduleChannel
+                        ? ' A run started by the schedule has no conversation to ask in, so each approval is also listed under Approval Tasks, where an administrator decides it.'
+                        : ' If no channel can ask, for example because a workflow without a chat calls the agent, the approval is listed under Approval Tasks, where an administrator decides it.'}
                 </p>
             )}
         </>
