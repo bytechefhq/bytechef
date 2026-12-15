@@ -28,7 +28,20 @@ settings, other users a note to ask an administrator.
 
 `loadAutomationIndexRedirect` in `client/src/routes.tsx` sends `/automation` to `ai-hub` when the edition is EE and
 `ai.hub.enabled`, otherwise to `projects`. The nav entry is filtered the same way in
-`client/src/shared/navigation/automationNavigation.ts`. The AI Hub settings page, with its Tool Approvals section, lives at `ai/hub`.
+`client/src/shared/navigation/automationNavigation.ts`. The AI Hub settings page, with its Tool Approvals and
+Memories sections, lives at `ai/hub`.
+
+## Long-term memory
+
+Both agents get the Auto Memory tools (`MemoryView`, `MemoryCreate`, ...) per request from
+`AiHubMemoryToolCallbackProvider`, over the same `AiAutoMemoryService` store that deployed agents use. The owner is the
+signed-in user (`AiAutoMemoryPrincipalType.USER`) in the chat's workspace and environment, built only from the
+server-verified state keys; without all three the agent gets neither the tools nor `prompt_ai_hub_memory.txt`. The
+tools are offered in Ask mode too, since they change only the user's own memories, and they do not go through the
+approval gate.
+
+`AiHubMemories` on the Hub settings page lists the user's memories. The Agents settings page then lists only those of
+project deployments (`useOwnedAiAutoMemories`).
 
 ## Chats and artifacts
 
@@ -255,7 +268,6 @@ Not on this line; each is a later phase with its own design, to be ported from `
 - Tool approval gate extras (COMPONENT rules, owner flags): `2026-09-02-ai-hub-tool-approval-gate-design.md`.
 - Shared sessions, presence, `ai_hub_chat_turn`: `2026-09-02-ai-hub-shared-sessions-presence-design.md`.
 - Chat tool attach: `2026-05-14-ai-hub-autonomous-tool-attach-design.md`.
-- Auto-memory: `2026-06-02-ai-hub-auto-memory-resource-fork-design.md`.
 - Task templates and agents: `2026-08-12-ai-hub-task-templates-and-agents-design.md`.
 - Embedded automation hub: `2026-08-17-embedded-automation-hub-design.md`.
 - Files, data tables, knowledge bases, skills, custom components, code workflows, MCP servers, connectors: phase
