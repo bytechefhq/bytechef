@@ -73,6 +73,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
+import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
@@ -209,6 +210,8 @@ public final class AiHubAgentFixtures {
     public final VectorStore copilotPgVectorStore = mock(VectorStore.class);
     public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
         mock(WebSearchToolCallbackProvider.class);
+    public final AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider =
+        new AiHubMemoryToolCallbackProvider(null, "");
     public final WorkflowExecutionTools workflowExecutionTools = new WorkflowExecutionTools(
         mock(ProjectWorkflowExecutionFacade.class), mock(ScopedProjectGuard.class));
     public final AiHubSessionMemory aiHubSessionMemory = new AiHubSessionMemory(
@@ -300,7 +303,7 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubAskSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, askToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, toolSearchAdvisorProvider());
     }
 
     public AiHubSpringAIAgent buildAgent() throws AGUIException {
@@ -313,7 +316,7 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubBuildSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, toolSearchAdvisorProvider());
     }
 
     public AiHubModeToolCallbacks askToolCallbacks() {
