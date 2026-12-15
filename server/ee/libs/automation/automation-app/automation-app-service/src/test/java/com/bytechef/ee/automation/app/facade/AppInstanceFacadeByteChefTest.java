@@ -26,6 +26,7 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
@@ -181,9 +182,10 @@ class AppInstanceFacadeByteChefTest {
 
         assertThat(createdAppInstance.getSecretKeyHash()).isNull();
         assertThat(createdAppInstance.getSecretKeyHint()).isNull();
+        AppInstanceDTO appInstanceDTO = result.appInstance();
+
         assertThat(result.secretKey()).isNull();
-        assertThat(result.appInstance()
-            .secretKeyHint()).isNull();
+        assertThat(appInstanceDTO.secretKeyHint()).isNull();
     }
 
     @Test
@@ -267,8 +269,9 @@ class AppInstanceFacadeByteChefTest {
 
         verify(appInstanceService).create(appInstanceCaptor.capture());
 
-        assertThat(appInstanceCaptor.getValue()
-            .getUserAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
+        AppInstance createdAppInstance = appInstanceCaptor.getValue();
+
+        assertThat(createdAppInstance.getUserAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
     }
 
     @Test
