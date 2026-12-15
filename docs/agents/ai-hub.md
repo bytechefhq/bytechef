@@ -42,14 +42,22 @@ a workflow (a no-op outside an AI Hub conversation), and `OpenWorkflowTabToolCal
 Each artifact row has a type (what it is, `WORKFLOW` here) and an action (`CREATED`, `UPDATED` or `REFERENCED`).
 A chat holds one row per type and id: a later record updates it, and an agent write turns a `REFERENCED` row into
 the agent's action. Any row can be removed from the card; that removes only the list entry, never the resource.
-The client records a `WORKFLOW` reference through `useRecordReferencedArtifacts` when a tab opens from the picker.
+The client records a reference through `useRecordReferencedArtifacts` when a turn is sent with a tab in its context.
+A `FILE` and a `BINARY_FILE` with the same id are one row.
+
+Workflow executions, project deployments, API collections, A2A servers, MCP servers, knowledge bases and files share
+one path. `OpenResourceTabToolCallbacksFactory` creates their open-tab tools (each checks access through the facade of
+its domain), and `AI_HUB_RESOURCES` in the client holds one entry per kind: icon, label, artifact types, open tool, the
+tools that change it and the queries to refresh. A new kind is an entry there, a viewer in `RESOURCE_VIEWERS`, a query
+in `useAiHubResourcePickerItems` and a tool in the factory. MCP servers have no open tool, because the hub has no tool
+that lists them; they open from the resource picker only.
 
 ## Tool sets and the three doors
 
 `AiHubConfiguration` builds two `AiHubSpringAIAgent` beans, `ai_hub_ask` and `ai_hub_build`, with explicit tool
 lists (never a sweep of every `ToolCallback` bean). ASK is read only: `ReadProjectTools`,
 `ReadProjectWorkflowTools`, `WorkflowExecutionTools`, deployment reads, read pickers, `openWorkflowTab`,
-`openWorkflowChatTab`. BUILD adds
+`openWorkflowChatTab` and the resource open-tab tools. BUILD adds
 `ProjectTools`, `ProjectWorkflowLifecycleTools`, deployment writes, write pickers, the workflow chat tools
 `listChatWorkflows` and `createWorkflowChat`, and `buildWorkflow` / `importWorkflow`.
 Both modes also get, per turn, the Brave and Firecrawl tools of the web search providers enabled for the verified
