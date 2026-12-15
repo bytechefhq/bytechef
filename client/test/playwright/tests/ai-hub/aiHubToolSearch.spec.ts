@@ -57,7 +57,7 @@ test.describe('AI Hub tool search with a scripted model', () => {
     };
 
     test.beforeEach(async ({authenticatedPage: page}) => {
-        test.setTimeout(180000);
+        test.setTimeout(360000);
 
         await expect(page).not.toHaveURL(/login/);
 

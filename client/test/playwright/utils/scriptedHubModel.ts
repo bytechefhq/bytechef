@@ -11,6 +11,10 @@ const AI_PROVIDERS_PATH = '/api/platform/internal/ai-providers';
 
 const OLLAMA_PROVIDER_NAME = 'Ollama';
 
+const PROVIDER_LOCK_PORT = 11940;
+
+const PROVIDER_LOCK_RETRY_MILLIS = 250;
+
 const SCRIPTED_MODEL_NAME = 'scripted-model:latest';
 
 export const TOOL_SEARCH_TOOL_NAME = 'toolSearchTool';
@@ -169,7 +173,47 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     };
 }
 
+async function acquireProviderLock(): Promise<() => Promise<void>> {
+    for (;;) {
+        const lockServer = createServer();
+
+        const acquired = await new Promise<boolean>((resolve, reject) => {
+            lockServer.once('error', (error: NodeJS.ErrnoException) =>
+                error.code === 'EADDRINUSE' ? resolve(false) : reject(error)
+            );
+
+            lockServer.listen(PROVIDER_LOCK_PORT, '127.0.0.1', () => resolve(true));
+        });
+
+        if (acquired) {
+            return () => new Promise<void>((resolve) => lockServer.close(() => resolve()));
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, PROVIDER_LOCK_RETRY_MILLIS));
+    }
+}
+
 export async function pointOllamaAt(page: Page, url: string, environmentId: number): Promise<() => Promise<void>> {
+    const releaseProviderLock = await acquireProviderLock();
+
+    try {
+        const restoreProvider = await saveOllamaUrl(page, url, environmentId);
+
+        return async () => {
+            try {
+                await restoreProvider();
+            } finally {
+                await releaseProviderLock();
+            }
+        };
+    } catch (error) {
+        await releaseProviderLock();
+
+        throw error;
+    }
+}
+
+async function saveOllamaUrl(page: Page, url: string, environmentId: number): Promise<() => Promise<void>> {
     const options = {headers: {'X-XSRF-TOKEN': await readXsrfToken(page)}, params: {environment: environmentId}};
 
     const providersResponse = await page.request.get(AI_PROVIDERS_PATH, options);

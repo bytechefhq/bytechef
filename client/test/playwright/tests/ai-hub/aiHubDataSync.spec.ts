@@ -41,7 +41,7 @@ test.describe('Data Sync from the AI Hub with a scripted model', () => {
     let cleanups: Array<() => Promise<void>> = [];
 
     test.beforeEach(async ({authenticatedPage: page, dataSyncs}) => {
-        test.setTimeout(240000);
+        test.setTimeout(420000);
 
         await expect(page).not.toHaveURL(/login/);
 
