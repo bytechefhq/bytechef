@@ -29,6 +29,7 @@ import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.TriggerDefinition;
 import com.bytechef.definition.BaseProperty;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnector;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.platform.component.definition.ActionDefinitionWrapper;
@@ -39,9 +40,17 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.Nulls;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 import tools.jackson.databind.JacksonModule;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.module.SimpleModule;
 
@@ -52,6 +61,7 @@ import tools.jackson.databind.module.SimpleModule;
 @ConditionalOnEEVersion
 public class ComponentDefinitionReader {
 
+    private static final String CLASSPATH_ICON_PREFIX = "path:";
     private static final Function<ActionDefinition, ActionDefinition.PerformFunction> PERFORM_FUNCTION_FUNCTION =
         actionDefinition -> (inputParameters, connectionParameters, context) -> OpenApiClientUtils.execute(
             inputParameters, actionDefinition.getProperties(),
@@ -67,6 +77,7 @@ public class ComponentDefinitionReader {
         this.apiConnectorFileStorage = apiConnectorFileStorage;
         this.objectMapper = objectMapper.rebuild()
             .changeDefaultNullHandling(setterInfo -> JsonSetter.Value.forValueNulls(Nulls.SKIP))
+            .enable(MapperFeature.ALLOW_FINAL_FIELDS_AS_MUTATORS)
             .addMixIn(Property.class, PropertyMixIn.class)
             .addMixIn(BaseProperty.BaseValueProperty.class, PropertyMixIn.class)
             .addModules(
@@ -84,6 +95,9 @@ public class ComponentDefinitionReader {
             apiConnectorFileStorage.readApiConnectorDefinition(apiConnector.getDefinition()),
             ComponentDsl.ModifiableComponentDefinition.class);
 
+        applyPresentation(componentDefinition, apiConnector);
+        applyBaseUri(componentDefinition, apiConnector);
+
         return new ComponentDefinitionWrapper(
             componentDefinition,
             componentDefinition.getActions()
@@ -91,6 +105,62 @@ public class ComponentDefinitionReader {
                 .map(actionDefinition -> (ActionDefinition) new ActionDefinitionWrapper(
                     actionDefinition, PERFORM_FUNCTION_FUNCTION.apply(actionDefinition)))
                 .toList());
+    }
+
+    private void
+        applyBaseUri(ComponentDsl.ModifiableComponentDefinition componentDefinition, ApiConnector apiConnector) {
+        FileEntry specificationFileEntry = apiConnector.getSpecification();
+        Optional<ConnectionDefinition> connectionDefinitionOptional = componentDefinition.getConnection();
+
+        if (specificationFileEntry == null || connectionDefinitionOptional.isEmpty()) {
+            return;
+        }
+
+        String baseUri = readServerUrl(apiConnectorFileStorage.readApiConnectorSpecification(specificationFileEntry));
+
+        if (baseUri != null) {
+            ModifiableConnectionDefinition connectionDefinition =
+                (ModifiableConnectionDefinition) connectionDefinitionOptional.get();
+
+            connectionDefinition.baseUri((connectionParameters, context) -> baseUri);
+        }
+    }
+
+    private static String readServerUrl(String specification) {
+        Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(specification);
+
+        if (!(document instanceof Map<?, ?> documentMap) ||
+            !(documentMap.get("servers") instanceof List<?> servers) || servers.isEmpty() ||
+            !(servers.getFirst() instanceof Map<?, ?> server) || !(server.get("url") instanceof String url)) {
+
+            return null;
+        }
+
+        if (StringUtils.startsWithAny(url, "http://", "https://")) {
+            return StringUtils.removeEnd(url, "/");
+        }
+
+        return null;
+    }
+
+    private static void applyPresentation(
+        ComponentDsl.ModifiableComponentDefinition componentDefinition, ApiConnector apiConnector) {
+
+        String description = apiConnector.getDescription();
+        String icon = apiConnector.getIcon();
+        String title = apiConnector.getTitle();
+
+        if (StringUtils.isNotBlank(description)) {
+            componentDefinition.description(description);
+        }
+
+        if (StringUtils.isNotBlank(icon) && !StringUtils.startsWith(icon, CLASSPATH_ICON_PREFIX)) {
+            componentDefinition.icon(icon);
+        }
+
+        if (StringUtils.isNotBlank(title)) {
+            componentDefinition.title(title);
+        }
     }
 
     private <T> JacksonModule createModule(Class<T> abstractType, Class<? extends T> concreteType) {
