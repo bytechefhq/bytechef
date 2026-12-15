@@ -113,6 +113,35 @@ class ToolCallBudgetTest {
     }
 
     @Test
+    void testIdenticalCallsInOneReplyCountOnce() {
+        ToolCallingManager delegate = mock(ToolCallingManager.class);
+        ToolExecutionResult toolExecutionResult = ToolExecutionResult.builder()
+            .conversationHistory(List.of())
+            .build();
+
+        when(delegate.executeToolCalls(any(), any())).thenReturn(toolExecutionResult);
+
+        ToolCallingManager guard = ToolCallBudget.guard(delegate);
+
+        List<Message> instructions = new ArrayList<>();
+
+        instructions.add(new UserMessage("Do it"));
+
+        ChatResponse chatResponse = repeatedToolCallResponse("listProjects", "{}", 3);
+
+        ToolExecutionResult firstResult = guard.executeToolCalls(new Prompt(instructions), chatResponse);
+
+        Generation generation = chatResponse.getResult();
+
+        instructions.add(generation.getOutput());
+
+        ToolExecutionResult secondResult = guard.executeToolCalls(new Prompt(instructions), chatResponse);
+
+        assertThat(firstResult).isSameAs(toolExecutionResult);
+        assertThat(secondResult).isSameAs(toolExecutionResult);
+    }
+
+    @Test
     void testCallsWithOtherArgumentsOrFromEarlierTurnsDoNotCount() {
         ToolCallingManager delegate = mock(ToolCallingManager.class);
         ToolExecutionResult toolExecutionResult = ToolExecutionResult.builder()
@@ -284,6 +313,21 @@ class ToolCallBudgetTest {
         AssistantMessage assistantMessage = AssistantMessage.builder()
             .content("")
             .toolCalls(List.of(new AssistantMessage.ToolCall("next-call", "function", toolName, arguments)))
+            .build();
+
+        return new ChatResponse(List.of(new Generation(assistantMessage)));
+    }
+
+    private static ChatResponse repeatedToolCallResponse(String toolName, String arguments, int count) {
+        List<AssistantMessage.ToolCall> toolCalls = new ArrayList<>();
+
+        for (int index = 0; index < count; index++) {
+            toolCalls.add(new AssistantMessage.ToolCall("call-" + index, "function", toolName, arguments));
+        }
+
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+            .content("")
+            .toolCalls(toolCalls)
             .build();
 
         return new ChatResponse(List.of(new Generation(assistantMessage)));
