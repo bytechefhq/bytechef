@@ -28,6 +28,7 @@ import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.cr
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createConnectionParameters;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createExtensions;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParameters;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParametersWithoutResponse;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManager;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.findLastToolResponseMessage;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.mockJson;
@@ -804,6 +805,34 @@ class AiAgentChatActionTest {
                 .hasMessageContaining(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertThat(prompts).isEmpty();
+    }
+
+    @Test
+    void testAnAgentWithoutAResponseFormatReturnsTheText() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> callNumber == 1
+                ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID) : textResponse(FINAL_ANSWER));
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParametersWithoutResponse(), createConnectionParameters(), createExtensions(false),
+            createActionContext(suspendReference));
+
+        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+            createInputParametersWithoutResponse(), createConnectionParameters(), createExtensions(false),
+            toPersistedContinueParameters(suspendReference.get()),
+            MockParametersFactory.create(Map.of("approved", true)), createActionContext(new AtomicReference<>()));
+
+        assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+
+        Object performResult = getPerformFunction(chatActionDefinition).apply(
+            createInputParametersWithoutResponse(), createConnectionParameters(), createExtensions(false),
+            createActionContext(new AtomicReference<>()));
+
+        assertThat(performResult).isEqualTo(FINAL_ANSWER);
     }
 
     @Test

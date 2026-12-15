@@ -164,6 +164,10 @@ final class AiAgentResumeTestSupport {
                 "response", response));
     }
 
+    static Parameters createInputParametersWithoutResponse() {
+        return MockParametersFactory.create(Map.of("format", Format.SIMPLE.name(), "userPrompt", USER_PROMPT));
+    }
+
     static Parameters createExtensions(boolean withChatMemory) {
         return createExtensions(withChatMemory, false);
     }

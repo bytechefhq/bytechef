@@ -135,7 +135,7 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
             ChatClient.CallResponseSpec call = chatClientRequestSpec.call();
 
             ModelUtils.ChatActionResult chatActionResult = ModelUtils.getChatActionResult(
-                call, inputParameters, context);
+                call, inputParameters, isResponseFormatRequired(inputParameters), context);
 
             return toOutput(chatActionResult, toolExecutionEvents, context);
         }

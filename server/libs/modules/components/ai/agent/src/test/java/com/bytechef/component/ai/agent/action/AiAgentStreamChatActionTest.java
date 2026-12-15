@@ -28,8 +28,10 @@ import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.cr
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createConnectionParameters;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createExtensions;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParameters;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParametersWithoutResponse;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManager;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.findLastToolResponseMessage;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.mockJson;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.textResponse;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.toPersistedContinueParameters;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.toolCallResponse;
@@ -65,6 +67,7 @@ import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
@@ -596,6 +599,37 @@ class AiAgentStreamChatActionTest {
         private static final String SUBFLOW_TOOL_NAME = "callWorkflow";
 
         @Test
+        void testAStreamedReplyWithoutAResponseFormatIsTheTextOutput() throws Exception {
+            ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
+                new CopyOnWriteArrayList<>(), callNumber -> finalAnswer());
+
+            SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
+                createInputParametersWithoutResponse(), createConnectionParameters(), createExtensions(false),
+                createActionContext(new AtomicReference<>()));
+
+            StreamResult performResult = driveHandlerToCompletion(performHandler);
+
+            assertThat(performResult.output()).isEqualTo(FINAL_ANSWER);
+        }
+
+        @Test
+        void testAStreamedReplyWithAJsonResponseFormatIsParsed() throws Exception {
+            ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
+                new CopyOnWriteArrayList<>(), callNumber -> textResponse("{\"answer\":\"approved\"}"));
+
+            ActionContextAware actionContext = createActionContext(new AtomicReference<>());
+
+            mockJson(actionContext);
+
+            SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
+                createInputParameters("JSON"), createConnectionParameters(), createExtensions(false), actionContext);
+
+            StreamResult performResult = driveHandlerToCompletion(performHandler);
+
+            assertThat(performResult.output()).isEqualTo(Map.of("answer", "approved"));
+        }
+
+        @Test
         void testPerformStreamSuspendsAndResumeContinuesFromPersistedState() throws Exception {
             List<Prompt> prompts = new CopyOnWriteArrayList<>();
 
@@ -1105,6 +1139,7 @@ class AiAgentStreamChatActionTest {
 
             List<Object> events = new CopyOnWriteArrayList<>();
             AtomicReference<Throwable> errorReference = new AtomicReference<>();
+            AtomicReference<Object> outputReference = new AtomicReference<>();
             CountDownLatch latch = new CountDownLatch(1);
             List<Runnable> timeoutListeners = new CopyOnWriteArrayList<>();
 
@@ -1113,6 +1148,11 @@ class AiAgentStreamChatActionTest {
                 @Override
                 public void send(Object data) {
                     events.add(data);
+                }
+
+                @Override
+                public void setOutput(Object output) {
+                    outputReference.set(output);
                 }
 
                 @Override
@@ -1140,7 +1180,7 @@ class AiAgentStreamChatActionTest {
             assertThat(completed).as("SSE handler did not complete within 10 seconds")
                 .isTrue();
 
-            return new StreamResult(events, errorReference.get() != null);
+            return new StreamResult(events, errorReference.get() != null, outputReference.get());
         }
 
         @SuppressWarnings("unchecked")
@@ -1156,7 +1196,7 @@ class AiAgentStreamChatActionTest {
             return toolCallResponse(SUSPENDING_TOOL_NAME, toolCallId);
         }
 
-        private record StreamResult(List<Object> events, boolean failed) {
+        private record StreamResult(List<Object> events, boolean failed, @Nullable Object output) {
         }
     }
 }

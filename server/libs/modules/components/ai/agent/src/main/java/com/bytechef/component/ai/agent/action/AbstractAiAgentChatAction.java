@@ -492,7 +492,8 @@ public abstract class AbstractAiAgentChatAction {
 
         chatClientRequestSpec.toolContext(new AiAgentToolContext(context).toMap());
 
-        return ModelUtils.getChatActionResult(chatClientRequestSpec.call(), inputParameters, context);
+        return ModelUtils.getChatActionResult(
+            chatClientRequestSpec.call(), inputParameters, isResponseFormatRequired(inputParameters), context);
     }
 
     protected ChatClient.@Nullable ChatClientRequestSpec buildResumedRequestSpec(
@@ -967,10 +968,7 @@ public abstract class AbstractAiAgentChatAction {
     private static ChatClient.ChatClientRequestSpec createPrompt(
         ChatClient chatClient, Parameters inputParameters, ActionContext context) {
 
-        ResponseFormat responseFormat = inputParameters.getFromPath(
-            RESPONSE + "." + RESPONSE_FORMAT, ResponseFormat.class, ResponseFormat.TEXT);
-
-        if (responseFormat == ResponseFormat.TEXT) {
+        if (!isResponseFormatRequired(inputParameters)) {
             return chatClient.prompt();
         }
 
@@ -980,13 +978,17 @@ public abstract class AbstractAiAgentChatAction {
         return chatClient.prompt(converter.getFormat());
     }
 
-    protected static void applyStructuredOutputValidation(
-        ChatClient.ChatClientRequestSpec chatClientRequestSpec, Parameters inputParameters, ActionContext context) {
-
+    protected static boolean isResponseFormatRequired(Parameters inputParameters) {
         ResponseFormat responseFormat = inputParameters.getFromPath(
             RESPONSE + "." + RESPONSE_FORMAT, ResponseFormat.class, ResponseFormat.TEXT);
 
-        if (responseFormat == ResponseFormat.TEXT) {
+        return responseFormat != ResponseFormat.TEXT;
+    }
+
+    protected static void applyStructuredOutputValidation(
+        ChatClient.ChatClientRequestSpec chatClientRequestSpec, Parameters inputParameters, ActionContext context) {
+
+        if (!isResponseFormatRequired(inputParameters)) {
             return;
         }
 

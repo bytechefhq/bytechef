@@ -177,7 +177,9 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
         return createSseHandler(
             contentFlux, sseTransport,
             () -> toOutput(
-                ModelUtils.toChatResponse(turnTextSeparator.getTurnText(), inputParameters, true, context),
+                ModelUtils.toChatResponse(
+                    turnTextSeparator.getTurnText(), inputParameters, isResponseFormatRequired(inputParameters),
+                    context),
                 guardrailMetadataReference.get()),
             context);
     }
