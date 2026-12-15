@@ -24,6 +24,8 @@ import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
@@ -39,7 +41,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +58,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class ProjectDeploymentPromoter {
 
+    private static final String DATA_TABLE_NAME_PARAM = "table";
     private static final String DATA_TABLE_TYPE_PREFIX = "dataTable/";
+    private static final String KNOWLEDGE_BASE_ID_PARAM = "knowledgeBaseId";
+    private static final String KNOWLEDGE_BASE_NAME_PARAM = "knowledgeBase";
+    private static final String KNOWLEDGE_BASE_TYPE_PREFIX = "knowledgeBase/";
     private static final Logger log = LoggerFactory.getLogger(ProjectDeploymentPromoter.class);
 
     private final ComponentConnectionFacade componentConnectionFacade;
@@ -122,19 +130,49 @@ public class ProjectDeploymentPromoter {
     public List<String> collectDataTableNames(ProjectDeployment source) {
         Set<String> dataTableNames = new LinkedHashSet<>();
 
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(source)) {
-            Workflow workflow = workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
+        visitNodes(source, DATA_TABLE_TYPE_PREFIX, parameters -> {
+            String dataTableName = toLiteral(parameters.get(DATA_TABLE_NAME_PARAM));
 
-            for (WorkflowTask workflowTask : workflow.getTasks(true)) {
-                addDataTableName(dataTableNames, workflowTask.getType(), workflowTask.getParameters());
+            if (dataTableName != null) {
+                dataTableNames.add(dataTableName);
             }
-
-            for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
-                addDataTableName(dataTableNames, workflowTrigger.getType(), workflowTrigger.getParameters());
-            }
-        }
+        });
 
         return List.copyOf(dataTableNames);
+    }
+
+    public List<Long> collectKnowledgeBaseIds(ProjectDeployment source) {
+        Set<Long> knowledgeBaseIds = new LinkedHashSet<>();
+
+        visitNodes(source, KNOWLEDGE_BASE_TYPE_PREFIX, parameters -> {
+            if (parameters.get(KNOWLEDGE_BASE_NAME_PARAM) instanceof String name && !name.isBlank()) {
+                return;
+            }
+
+            Object knowledgeBaseId = parameters.get(KNOWLEDGE_BASE_ID_PARAM);
+
+            if (knowledgeBaseId instanceof Number number) {
+                knowledgeBaseIds.add(number.longValue());
+            } else if (knowledgeBaseId instanceof String string && NumberUtils.isDigits(string)) {
+                knowledgeBaseIds.add(Long.valueOf(string));
+            }
+        });
+
+        return List.copyOf(knowledgeBaseIds);
+    }
+
+    public List<String> collectKnowledgeBaseNames(ProjectDeployment source) {
+        Set<String> knowledgeBaseNames = new LinkedHashSet<>();
+
+        visitNodes(source, KNOWLEDGE_BASE_TYPE_PREFIX, parameters -> {
+            String knowledgeBaseName = toLiteral(parameters.get(KNOWLEDGE_BASE_NAME_PARAM));
+
+            if (knowledgeBaseName != null) {
+                knowledgeBaseNames.add(knowledgeBaseName);
+            }
+        });
+
+        return List.copyOf(knowledgeBaseNames);
     }
 
     public ExistingTargetConnectionMap existingTargetConnectionMap(ProjectDeployment source, ProjectDeployment target) {
@@ -536,18 +574,56 @@ public class ProjectDeploymentPromoter {
         return workflowIdMapping;
     }
 
-    private static void addDataTableName(
-        Set<String> dataTableNames, @Nullable String type, Map<String, ?> parameters) {
+    private void visitNodes(
+        ProjectDeployment source, String typePrefix, Consumer<Map<String, ?>> parametersConsumer) {
 
-        if (type == null || !type.startsWith(DATA_TABLE_TYPE_PREFIX)) {
-            return;
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(source)) {
+            Workflow workflow = workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
+
+            for (WorkflowTask workflowTask : workflow.getTasks(true)) {
+                visitNode(workflowTask.getType(), workflowTask.getParameters(), typePrefix, parametersConsumer);
+                visitClusterElements(workflowTask.getExtensions(), typePrefix, parametersConsumer);
+            }
+
+            for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
+                visitNode(workflowTrigger.getType(), workflowTrigger.getParameters(), typePrefix, parametersConsumer);
+            }
+        }
+    }
+
+    private static void visitClusterElements(
+        Map<String, ?> extensions, String typePrefix, Consumer<Map<String, ?>> parametersConsumer) {
+
+        ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
+
+        for (Object value : clusterElementMap.values()) {
+            List<?> items = value instanceof List<?> list ? list : List.of(value);
+
+            for (Object item : items) {
+                if (item instanceof ClusterElement clusterElement) {
+                    visitNode(clusterElement.getType(), clusterElement.getParameters(), typePrefix, parametersConsumer);
+                    visitClusterElements(clusterElement.getExtensions(), typePrefix, parametersConsumer);
+                }
+            }
+        }
+    }
+
+    private static void visitNode(
+        @Nullable String type, Map<String, ?> parameters, String typePrefix,
+        Consumer<Map<String, ?>> parametersConsumer) {
+
+        if (type != null && type.startsWith(typePrefix)) {
+            parametersConsumer.accept(parameters);
+        }
+    }
+
+    @Nullable
+    private static String toLiteral(@Nullable Object value) {
+        if (value instanceof String string && !string.isBlank() && !string.contains("${") && !string.startsWith("=")) {
+            return string;
         }
 
-        if (parameters.get("table") instanceof String tableName && !tableName.isBlank()
-            && !tableName.contains("${")) {
-
-            dataTableNames.add(tableName);
-        }
+        return null;
     }
 
     private List<ProjectDeploymentWorkflow> getProjectDeploymentWorkflows(ProjectDeployment projectDeployment) {

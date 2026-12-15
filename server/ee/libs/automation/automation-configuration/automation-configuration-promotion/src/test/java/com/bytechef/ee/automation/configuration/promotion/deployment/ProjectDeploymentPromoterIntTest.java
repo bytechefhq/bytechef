@@ -328,6 +328,38 @@ class ProjectDeploymentPromoterIntTest {
     }
 
     @Test
+    void testCollectDataTableNamesReadsTheToolsOfAnAgent() {
+        ProjectDeployment source = createAgentProjectDeployment(
+            "\"tools\": [" +
+                dataTableTask("dataTable_1", "dataTable/v1/findRecords", "orders") + ", " +
+                dataTableTask("dataTable_2", "dataTable/v1/getRecord", "=fromAi('table', 'STRING')") + ", " +
+                "{\"name\": \"aiAgentUtils_1\", \"type\": \"aiAgentUtils/v1/approvalGate\", \"parameters\": {}, " +
+                "\"clusterElements\": {\"tools\": [" +
+                dataTableTask("dataTable_3", "dataTable/v1/createRecords", "invoices") + "]}}]");
+
+        assertThat(projectDeploymentPromoter.collectDataTableNames(source))
+            .containsExactlyInAnyOrder("orders", "invoices");
+    }
+
+    @Test
+    void testCollectKnowledgeBasesReadsStepsAndAgents() {
+        ProjectDeployment source = createAgentProjectDeployment(
+            "\"rag\": [{\"name\": \"questionAnswerRag_1\", \"type\": \"questionAnswerRag/v1/rag\", " +
+                "\"parameters\": {}, \"clusterElements\": {\"vectorStore\": {\"name\": \"knowledgeBase_1\", " +
+                "\"type\": \"knowledgeBase/v1/vectorStore\", \"parameters\": {\"knowledgeBaseId\": 7}}}}], " +
+                "\"tools\": [" +
+                "{\"name\": \"knowledgeBase_2\", \"type\": \"knowledgeBase/v1/search\", \"parameters\": " +
+                "{\"knowledgeBaseId\": \"8\"}}, " +
+                "{\"name\": \"knowledgeBase_3\", \"type\": \"knowledgeBase/v1/search\", \"parameters\": " +
+                "{\"knowledgeBaseId\": \"=fromAi('knowledgeBaseId', 'INTEGER')\"}}, " +
+                "{\"name\": \"knowledgeBase_4\", \"type\": \"knowledgeBase/v1/search\", \"parameters\": " +
+                "{\"knowledgeBaseId\": 9, \"knowledgeBase\": \"Handbook\"}}]");
+
+        assertThat(projectDeploymentPromoter.collectKnowledgeBaseIds(source)).containsExactlyInAnyOrder(7L, 8L);
+        assertThat(projectDeploymentPromoter.collectKnowledgeBaseNames(source)).containsExactly("Handbook");
+    }
+
+    @Test
     void testCollectSourceBindingsIncludesWorkflowLabel() {
         fixture.addWorkflow(projectId, NOTIFY_WORKFLOW_LABEL);
         fixture.publish(projectId, "v1");
@@ -915,6 +947,22 @@ class ProjectDeploymentPromoterIntTest {
         fixture.addWorkflow(projectId, NOTIFY_WORKFLOW_LABEL);
         fixture.publish(projectId, "v1");
         fixture.publish(projectId, "v2");
+    }
+
+    private ProjectDeployment createAgentProjectDeployment(String clusterElements) {
+        fixture.addAgentWorkflow(
+            projectId,
+            workflowDefinition(
+                "Support Agent", "[]",
+                "[{\"name\": \"aiAgent_1\", \"type\": \"aiAgent/v1/chat\", \"parameters\": {}, " +
+                    "\"clusterElements\": {" + clusterElements + "}}]"));
+        fixture.publish(projectId, "v1");
+
+        return fixture.createProjectDeployment(
+            projectId, 1, Environment.DEVELOPMENT, "source",
+            List.of(
+                projectDeploymentWorkflow(
+                    fixture.workflowId(projectId, 1, "Support Agent"), false, Map.of(), List.of())));
     }
 
     private static String dataTableTask(String name, String type, String table) {

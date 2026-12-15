@@ -22,6 +22,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -178,6 +179,14 @@ public class ProjectDeploymentPromotionIntTestFixture {
                 "workspace CASCADE");
 
         projectDeploymentOwnershipStub.clear();
+    }
+
+    public ProjectWorkflow addAgentWorkflow(long projectId, String definition) {
+        Project project = projectService.getProject(projectId);
+
+        return projectWorkflowService.addWorkflow(
+            projectId, project.getLastProjectVersion(), createStandaloneWorkflow(definition),
+            ProjectWorkflowType.AI_AGENT);
     }
 
     public ProjectWorkflow addWorkflow(long projectId, String label) {
