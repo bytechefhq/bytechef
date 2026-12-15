@@ -39,7 +39,7 @@ class ListComponentRulesToolCallbackIntTest extends AbstractComponentRuleToolInt
 
         String result = toolCallback.call("{}", toolContext(WORKSPACE_ID));
 
-        assertThat(ids(jsonMapper.readTree(result)))
+        assertThat(ids(componentRules(jsonMapper.readTree(result))))
             .containsExactlyInAnyOrder(ownWorkspaceComponentRule.getId(), tenantWideComponentRule.getId());
     }
 
@@ -51,7 +51,7 @@ class ListComponentRulesToolCallbackIntTest extends AbstractComponentRuleToolInt
 
         String result = toolCallback.call("{}");
 
-        assertThat(ids(jsonMapper.readTree(result))).containsExactly(tenantWideComponentRule.getId());
+        assertThat(ids(componentRules(jsonMapper.readTree(result)))).containsExactly(tenantWideComponentRule.getId());
     }
 
     @Test
@@ -62,7 +62,7 @@ class ListComponentRulesToolCallbackIntTest extends AbstractComponentRuleToolInt
 
         String result = toolCallback.call("{}", organizationToolContext(WORKSPACE_ID));
 
-        assertThat(ids(jsonMapper.readTree(result))).containsExactly(tenantWideComponentRule.getId());
+        assertThat(ids(componentRules(jsonMapper.readTree(result)))).containsExactly(tenantWideComponentRule.getId());
     }
 
     @Test
@@ -71,7 +71,7 @@ class ListComponentRulesToolCallbackIntTest extends AbstractComponentRuleToolInt
 
         JsonNode node = jsonMapper.readTree(toolCallback.call("{}", toolContext(WORKSPACE_ID)));
 
-        JsonNode summaryNode = node.get(0);
+        JsonNode summaryNode = componentRules(node).get(0);
 
         assertThat(summaryNode.get("workspaceId")
             .asLong()).isEqualTo(WORKSPACE_ID);
@@ -83,10 +83,25 @@ class ListComponentRulesToolCallbackIntTest extends AbstractComponentRuleToolInt
 
         JsonNode node = jsonMapper.readTree(toolCallback.call("{}", toolContext(WORKSPACE_ID)));
 
-        JsonNode summaryNode = node.get(0);
+        JsonNode summaryNode = componentRules(node).get(0);
 
         assertThat(summaryNode.get("workspaceId")
             .isNull()).isTrue();
+    }
+
+    @Test
+    void testCallReturnsTheObserveModeOfTheWorkspace() throws Exception {
+        assertThat(observeMode(toolCallback.call("{}", toolContext(WORKSPACE_ID)))).isFalse();
+
+        enableObserveMode(WORKSPACE_ID);
+
+        assertThat(observeMode(toolCallback.call("{}", toolContext(WORKSPACE_ID)))).isTrue();
+        assertThat(observeMode(toolCallback.call("{}", toolContext(OTHER_WORKSPACE_ID)))).isFalse();
+        assertThat(observeMode(toolCallback.call("{}", organizationToolContext(WORKSPACE_ID)))).isFalse();
+    }
+
+    private static JsonNode componentRules(JsonNode node) {
+        return node.get("componentRules");
     }
 
     private static List<Long> ids(JsonNode arrayNode) {

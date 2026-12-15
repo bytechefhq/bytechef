@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.component.rule.tool.componentrule;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -29,13 +30,16 @@ public class ListComponentRulesToolCallback implements ToolCallback {
 
     static final String TOOL_NAME = "listComponentRules";
 
-    private static final String DESCRIPTION = """
-        List the component rules that govern the current chat's workspace: that workspace's own rules plus the
-        rules that apply to every workspace. A chat opened from the organization's Agent Rules page lists only the
-        rules that apply to every workspace. Optionally narrow to one component with componentName.
-        Returns each rule's id, component, tool (null means every tool of that component), phase, enforcement
-        action, condition, enabled and strict flags, the components of its approval channels and workspaceId
-        (null means the rule applies to every workspace). Read-only.""";
+    private static final String DESCRIPTION =
+        """
+            List the component rules that govern the current chat's workspace: that workspace's own rules plus the
+            rules that apply to every workspace. A chat opened from the organization's Agent Rules page lists only the
+            rules that apply to every workspace. Optionally narrow to one component with componentName.
+            Returns observeMode and componentRules. While observeMode is true, a BLOCK or REQUIRE_APPROVAL rule only
+            records the call in the audit log and the call still runs, so never say such a rule is enforced.
+            componentRules holds each rule's id, component, tool (null means every tool of that component), phase, enforcement
+            action, condition, enabled and strict flags, the components of its approval channels and workspaceId
+            (null means the rule applies to every workspace). Read-only.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -86,9 +90,14 @@ public class ListComponentRulesToolCallback implements ToolCallback {
                 .filter(componentRule -> componentRule.appliesToWorkspace(workspaceId))
                 .toList();
 
-            return jsonMapper.writeValueAsString(scopedComponentRules.stream()
+            List<ComponentRuleSummary> componentRuleSummaries = scopedComponentRules.stream()
                 .map(ListComponentRulesToolCallback::toSummary)
-                .toList());
+                .toList();
+
+            ComponentRuleSettings componentRuleSettings = componentRuleFacade.getSettings(workspaceId);
+
+            return jsonMapper.writeValueAsString(
+                new ListComponentRulesOutput(componentRuleSettings.observeMode(), componentRuleSummaries));
         } catch (JacksonException exception) {
             return ToolErrors.toolError(jsonMapper, "Invalid tool input: " + exception.getMessage());
         } catch (RuntimeException exception) {
@@ -113,6 +122,13 @@ public class ListComponentRulesToolCallback implements ToolCallback {
     }
 
     public record ListComponentRulesInput(@Nullable String componentName) {
+    }
+
+    public record ListComponentRulesOutput(boolean observeMode, List<ComponentRuleSummary> componentRules) {
+
+        public ListComponentRulesOutput {
+            componentRules = List.copyOf(componentRules);
+        }
     }
 
     public record ComponentRuleSummary(

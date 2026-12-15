@@ -11,6 +11,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.exception.ConfigurationException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -31,13 +32,15 @@ public class CreateComponentRuleToolCallback implements ToolCallback {
 
     static final String TOOL_NAME = "createComponentRule";
 
-    private static final String DESCRIPTION = """
-        Create a component rule. Call proposeComponentRuleCondition first and confirm the condition with the admin
-        before calling this — this tool writes to the database. An AFTER-phase rule must use TAG; BLOCK and
-        REQUIRE_APPROVAL are rejected, because the tool has already run by then. Returns the new rule's id
-        and appliesTo. Where the chat was opened decides what the rule governs, and no input changes it: the
-        organization's Agent Rules page creates rules for EVERY_WORKSPACE, every other place creates rules for
-        THIS_WORKSPACE only.""";
+    private static final String DESCRIPTION =
+        """
+            Create a component rule. Call proposeComponentRuleCondition first and confirm the condition with the admin
+            before calling this — this tool writes to the database. An AFTER-phase rule must use TAG; BLOCK and
+            REQUIRE_APPROVAL are rejected, because the tool has already run by then. Returns the new rule's id,
+            appliesTo and observeMode; when observeMode is true, tell the admin that a BLOCK or REQUIRE_APPROVAL rule only
+            records the call for now and that Rule Settings on the Agent Rules page turn that off. Where the chat was opened decides what the rule governs, and no input changes it: the
+            organization's Agent Rules page creates rules for EVERY_WORKSPACE, every other place creates rules for
+            THIS_WORKSPACE only.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -112,10 +115,14 @@ public class CreateComponentRuleToolCallback implements ToolCallback {
             componentRule.setDescription(input.description());
             componentRule.setStrict(Boolean.TRUE.equals(input.strict()));
 
+            ComponentRuleSettings componentRuleSettings = componentRuleFacade.getSettings(
+                componentRuleScope.workspaceId());
+
             ComponentRule savedComponentRule = componentRuleFacade.saveComponentRule(componentRule);
 
             return jsonMapper.writeValueAsString(
-                new CreateComponentRuleOutput(savedComponentRule.getId(), componentRuleScope.appliesTo()));
+                new CreateComponentRuleOutput(
+                    savedComponentRule.getId(), componentRuleScope.appliesTo(), componentRuleSettings.observeMode()));
         } catch (JacksonException exception) {
             return toolError("Invalid tool input: " + exception.getMessage());
         } catch (IllegalArgumentException | ConfigurationException exception) {
@@ -134,6 +141,7 @@ public class CreateComponentRuleToolCallback implements ToolCallback {
         @Nullable String description, @Nullable Boolean strict) {
     }
 
-    public record CreateComponentRuleOutput(@Nullable Long componentRuleId, String appliesTo) {
+    public record CreateComponentRuleOutput(
+        @Nullable Long componentRuleId, String appliesTo, boolean observeMode) {
     }
 }

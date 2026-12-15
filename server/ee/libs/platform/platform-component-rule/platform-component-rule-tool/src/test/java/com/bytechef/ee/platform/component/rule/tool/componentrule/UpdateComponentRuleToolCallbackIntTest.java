@@ -56,6 +56,19 @@ class UpdateComponentRuleToolCallbackIntTest extends AbstractComponentRuleToolIn
     }
 
     @Test
+    void testCallReportsThatObserveModeIsOn() throws Exception {
+        ComponentRule componentRule = saveComponentRule(WORKSPACE_ID);
+
+        enableObserveMode(WORKSPACE_ID);
+
+        JsonNode node = update(componentRule, "\"ruleAction\": \"BLOCK\"", toolContext(WORKSPACE_ID));
+
+        JsonNode observeModeNode = node.get("observeMode");
+
+        assertThat(observeModeNode.asBoolean()).isTrue();
+    }
+
+    @Test
     void testCallDisablesARuleAndWidensItToAllTools() throws Exception {
         ComponentRule componentRule = saveComponentRule(WORKSPACE_ID);
 
