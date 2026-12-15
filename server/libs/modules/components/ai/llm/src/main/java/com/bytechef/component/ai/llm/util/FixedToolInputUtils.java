@@ -44,8 +44,10 @@ public final class FixedToolInputUtils {
 
     private static final int MAX_VALUE_LENGTH = 200;
     private static final String NOT_SHOWN = "(set, not shown)";
-    private static final Pattern URL_QUERY_PATTERN = Pattern.compile("(?i)(https?://[^?\\s]*)\\?\\S*");
-    private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile("(?i)(https?://)[^/?#\\s]*@");
+    private static final Pattern URL_QUERY_PATTERN = Pattern.compile(
+        "(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*+://[^?\\s]*)\\?\\S*");
+    private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile(
+        "(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*+://)[^/?#\\s]*@");
 
     private FixedToolInputUtils() {
     }
