@@ -120,7 +120,7 @@ const ComponentConfigDialog = ({
     const resolvedDescription =
         description ??
         target?.description ??
-        'Select a connection and set the parameters that stay the same every time.';
+        'Set the connection, if one is needed, and the parameters that stay the same every time.';
     const resolvedSubmitLabel = submitLabel ?? 'Save';
     const submitInProgressLabel = `${resolvedSubmitLabel.replace(/e?$/, '')}ing…`;
 
