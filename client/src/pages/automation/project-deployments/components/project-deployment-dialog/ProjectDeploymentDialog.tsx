@@ -42,11 +42,8 @@ import {
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {ProjectDeploymentTagKeys} from '@/shared/queries/automation/projectDeploymentTags.queries';
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
-import {
-    useGetProjectVersionWorkflowsQuery,
-    useGetProjectWorkflowsQuery,
-} from '@/shared/queries/automation/projectWorkflows.queries';
-import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
+import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
+import {ProjectKeys, useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {synchronizeGroupedConnections} from '@/shared/util/synchronizeGroupedConnections';
 import {useQueryClient} from '@tanstack/react-query';
@@ -279,9 +276,13 @@ const ProjectDeploymentDialog = ({
         return projectVersionWorkflows.filter((workflow) => filterWorkflowUuids.includes(workflow.workflowUuid!));
     }, [projectVersionWorkflows, filterWorkflowUuids]);
 
-    const {data: latestProjectWorkflows} = useGetProjectWorkflowsQuery(
+    const {data: project} = useGetProjectQuery(getValues().projectId!, undefined, isOpen && !!getValues().projectId);
+
+    const {data: latestProjectWorkflows} = useGetProjectVersionWorkflowsQuery(
         getValues().projectId!,
-        isOpen && !!getValues().projectId
+        project?.lastProjectVersion ?? 0,
+        false,
+        isOpen && !!project?.lastProjectVersion
     );
 
     const workflowTestConfigurationConnections = useWorkflowTestConfigurationConnections(

@@ -9,7 +9,9 @@ import {UseFormSetValue} from 'react-hook-form';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import ProjectDeploymentDialog from './ProjectDeploymentDialog';
+import ProjectDeploymentDialog from '../ProjectDeploymentDialog';
+
+const {DRAFT_PROJECT_VERSION} = vi.hoisted(() => ({DRAFT_PROJECT_VERSION: 2}));
 
 const hoisted = vi.hoisted(() => ({
     connections: [] as {id: number}[],
@@ -31,8 +33,19 @@ const hoisted = vi.hoisted(() => ({
 }));
 
 vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
-    useGetProjectVersionWorkflowsQuery: () => ({data: hoisted.workflows, isPending: false}),
-    useGetProjectWorkflowsQuery: () => ({data: hoisted.workflows}),
+    useGetProjectVersionWorkflowsQuery: (_projectId: number, projectVersion: number) => ({
+        data:
+            projectVersion === DRAFT_PROJECT_VERSION
+                ? hoisted.workflows.map(({workflowUuid}) => ({id: 'draft-workflow', workflowUuid}))
+                : hoisted.workflows,
+        isPending: false,
+    }),
+    useGetProjectWorkflowsQuery: () => ({data: []}),
+}));
+
+vi.mock('@/shared/queries/automation/projects.queries', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/queries/automation/projects.queries')>()),
+    useGetProjectQuery: () => ({data: {id: 5, lastProjectVersion: DRAFT_PROJECT_VERSION, name: 'Gmail'}}),
 }));
 
 vi.mock('@/shared/queries/automation/connections.queries', () => ({
@@ -40,7 +53,15 @@ vi.mock('@/shared/queries/automation/connections.queries', () => ({
 }));
 
 vi.mock('@/shared/hooks/useWorkflowTestConfigurationConnections', () => ({
-    default: () => ({findConnectionId: hoisted.findTestConnectionId, isFetched: true}),
+    default: (latestWorkflows?: Workflow[]) => ({
+        findConnectionId: (workflowUuid: string, workflowNodeName: string, workflowConnectionKey: string) =>
+            latestWorkflows?.some(
+                (workflow) => workflow.id === 'draft-workflow' && workflow.workflowUuid === workflowUuid
+            )
+                ? hoisted.findTestConnectionId(workflowUuid, workflowNodeName, workflowConnectionKey)
+                : undefined,
+        isFetched: !!latestWorkflows,
+    }),
 }));
 
 vi.mock('@/shared/mutations/automation/projectDeployments.mutations', () => ({
@@ -72,7 +93,7 @@ vi.mock('@/pages/platform/workflow-editor/providers/workflowEditorProvider', () 
     WorkflowMockProvider: ({children}: {children: ReactNode}) => children,
 }));
 
-vi.mock('./ProjectDeploymentDialogBasicStep', () => ({
+vi.mock('../ProjectDeploymentDialogBasicStep', () => ({
     default: ({
         onDeploymentSelect,
         projectDeployments,
@@ -90,7 +111,7 @@ vi.mock('./ProjectDeploymentDialogBasicStep', () => ({
     ),
 }));
 
-vi.mock('./ProjectDeploymentDialogWorkflowsStep', () => ({
+vi.mock('../ProjectDeploymentDialogWorkflowsStep', () => ({
     default: ({setValue}: {setValue: UseFormSetValue<ProjectDeployment>}) => (
         <button onClick={() => setValue('projectDeploymentWorkflows.0.enabled', true)} type="button">
             Enable webhook1
@@ -295,6 +316,19 @@ describe('ProjectDeploymentDialog', () => {
                 ],
                 enabled: true,
             }),
+        ]);
+    });
+
+    it('prefills the connections of an agent, which the project workflow list leaves out', async () => {
+        hoisted.connections = [{id: 42}];
+        hoisted.findTestConnectionId.mockReturnValue(42);
+        hoisted.workflows = [{...gmailWorkflow, label: 'Support agent', workflowUuid: 'agent-uuid'}];
+
+        const submittedDeployment = await renderNewDeploymentAndSave();
+
+        expect(hoisted.findTestConnectionId).toHaveBeenCalledWith('agent-uuid', 'googleMail_1', 'googleMail');
+        expect(submittedDeployment.projectDeploymentWorkflows?.[0].connections).toEqual([
+            {connectionId: 42, workflowConnectionKey: 'googleMail', workflowNodeName: 'googleMail_1'},
         ]);
     });
 
