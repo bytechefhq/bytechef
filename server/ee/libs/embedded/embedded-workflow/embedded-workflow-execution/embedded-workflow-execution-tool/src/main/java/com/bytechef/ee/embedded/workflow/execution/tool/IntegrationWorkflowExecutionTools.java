@@ -75,7 +75,8 @@ public class IntegrationWorkflowExecutionTools {
     @Tool(
         description = "Get the full detail of a single embedded integration workflow execution by id: job status, " +
             "dates, job-level error, the integration, integration instance and connected user it ran for, the " +
-            "trigger execution, and every task execution with its input, output, and error. Tasks nested in loops " +
+            "trigger execution, and every task execution with its dates, input, output, and error. Tasks nested in loops "
+            +
             "(iterations), branches and other flow tasks (children), and subflows (subflow) are included, so the " +
             "deepest failed task is visible. A task with dataUnavailable set to true has input and output that " +
             "could not be loaded, not empty ones. Use this to diagnose why a specific embedded run behaved the " +
@@ -195,7 +196,8 @@ public class IntegrationWorkflowExecutionTools {
 
         return new IntegrationWorkflowTaskExecutionInfo(
             taskExecution.title() == null ? taskExecution.type() : taskExecution.title(), taskExecution.type(),
-            status == null ? null : status.name(), dataUnavailable ? null : taskExecutionWithData.input(),
+            status == null ? null : status.name(), taskExecution.startDate(), taskExecution.endDate(),
+            taskExecution.executionTime(), dataUnavailable ? null : taskExecutionWithData.input(),
             dataUnavailable ? null : taskExecutionWithData.output(), errorMessage(taskExecution.error()), children,
             iterationInfos, toSubflowExecutionInfo(workflowExecutionId, taskExecution.childJob()), dataUnavailable);
     }
