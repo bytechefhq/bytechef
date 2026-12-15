@@ -128,6 +128,15 @@ class FixedToolInputUtilsTest {
     }
 
     @Test
+    void testTheCredentialsOfADatabaseUrlAreNotShown() {
+        setProperties(string("uri"));
+
+        String fixedInputs = getFixedInputs(Map.of("uri", "mongodb+srv://user:pass@db.example.com/shop?token=value-1"));
+
+        assertThat(fixedInputs).isEqualTo("uri: mongodb+srv://db.example.com/shop?(not shown)");
+    }
+
+    @Test
     void testInputsThatShareANameAreListedOnce() {
         setProperties(string("body").controlType(ControlType.TEXT_AREA),
             string("body").controlType(ControlType.RICH_TEXT));
