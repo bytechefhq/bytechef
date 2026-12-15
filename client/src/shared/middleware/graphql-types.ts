@@ -521,6 +521,13 @@ export enum AiHubChatStatus {
   Deleted = 'DELETED'
 }
 
+export type AiHubDisabledTool = {
+  __typename?: 'AiHubDisabledTool';
+  componentName: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  toolName?: Maybe<Scalars['String']['output']>;
+};
+
 export type AiHubToolApproval = {
   __typename?: 'AiHubToolApproval';
   arguments: Scalars['String']['output'];
@@ -3106,6 +3113,7 @@ export type Mutation = {
    * must be non-null; an all-null patch is rejected with BAD_REQUEST.
    */
   updateAiHubChat: AiHubChat;
+  updateAiHubToolEnabled: Scalars['Boolean']['output'];
   updateAiSkill: AiSkill;
   updateAiSkillContent: AiSkill;
   updateAiSkillTags: AiSkill;
@@ -4318,6 +4326,14 @@ export type MutationUpdateAiHubChatArgs = {
 };
 
 
+export type MutationUpdateAiHubToolEnabledArgs = {
+  componentName: Scalars['String']['input'];
+  enabled: Scalars['Boolean']['input'];
+  toolName?: InputMaybe<Scalars['String']['input']>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationUpdateAiSkillArgs = {
   description?: InputMaybe<Scalars['String']['input']>;
   id: Scalars['ID']['input'];
@@ -5175,6 +5191,7 @@ export type Query = {
    * lifecycle status (default {@code ACTIVE}).
    */
   aiHubChats: Array<AiHubChat>;
+  aiHubDisabledTools: Array<AiHubDisabledTool>;
   aiHubToolApprovalDefaultToolNames: Array<Scalars['String']['output']>;
   aiHubToolApprovalRules: Array<AiHubToolApprovalRule>;
   aiHubToolApprovals: Array<AiHubToolApproval>;
@@ -5567,6 +5584,11 @@ export type QueryAiHubChatMessagesArgs = {
 export type QueryAiHubChatsArgs = {
   environment: Scalars['Int']['input'];
   status?: InputMaybe<AiHubChatStatus>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAiHubDisabledToolsArgs = {
   workspaceId: Scalars['ID']['input'];
 };
 

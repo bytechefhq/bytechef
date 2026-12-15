@@ -1,0 +1,7 @@
+query aiHubDisabledTools($workspaceId: ID!) {
+    aiHubDisabledTools(workspaceId: $workspaceId) {
+        id
+        componentName
+        toolName
+    }
+}

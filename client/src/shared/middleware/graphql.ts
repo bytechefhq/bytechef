@@ -346,6 +346,23 @@ export type UpdateAiHubChatMutationVariables = Exact<{
 
 export type UpdateAiHubChatMutation = { updateAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
 
+export type AiHubDisabledToolsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type AiHubDisabledToolsQuery = { aiHubDisabledTools: Array<{ id: string, componentName: string, toolName: string | null }> };
+
+export type UpdateAiHubToolEnabledMutationVariables = Exact<{
+  workspaceId: string | number;
+  componentName: string;
+  toolName?: string | null | undefined;
+  enabled: boolean;
+}>;
+
+
+export type UpdateAiHubToolEnabledMutation = { updateAiHubToolEnabled: boolean };
+
 export type AiHubToolApprovalDefaultToolNamesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -5061,6 +5078,56 @@ export const useUpdateAiHubChatMutation = <
       {
     mutationKey: ['updateAiHubChat'],
     mutationFn: (variables?: UpdateAiHubChatMutationVariables) => fetcher<UpdateAiHubChatMutation, UpdateAiHubChatMutationVariables>(UpdateAiHubChatDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const AiHubDisabledToolsDocument = new TypedDocumentString(`
+    query aiHubDisabledTools($workspaceId: ID!) {
+  aiHubDisabledTools(workspaceId: $workspaceId) {
+    id
+    componentName
+    toolName
+  }
+}
+    `);
+
+export const useAiHubDisabledToolsQuery = <
+      TData = AiHubDisabledToolsQuery,
+      TError = unknown
+    >(
+      variables: AiHubDisabledToolsQueryVariables,
+      options?: Omit<UseQueryOptions<AiHubDisabledToolsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiHubDisabledToolsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiHubDisabledToolsQuery, TError, TData>(
+      {
+    queryKey: ['aiHubDisabledTools', variables],
+    queryFn: fetcher<AiHubDisabledToolsQuery, AiHubDisabledToolsQueryVariables>(AiHubDisabledToolsDocument, variables),
+    ...options
+  }
+    )};
+
+export const UpdateAiHubToolEnabledDocument = new TypedDocumentString(`
+    mutation updateAiHubToolEnabled($workspaceId: ID!, $componentName: String!, $toolName: String, $enabled: Boolean!) {
+  updateAiHubToolEnabled(
+    workspaceId: $workspaceId
+    componentName: $componentName
+    toolName: $toolName
+    enabled: $enabled
+  )
+}
+    `);
+
+export const useUpdateAiHubToolEnabledMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAiHubToolEnabledMutation, TError, UpdateAiHubToolEnabledMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAiHubToolEnabledMutation, TError, UpdateAiHubToolEnabledMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAiHubToolEnabled'],
+    mutationFn: (variables?: UpdateAiHubToolEnabledMutationVariables) => fetcher<UpdateAiHubToolEnabledMutation, UpdateAiHubToolEnabledMutationVariables>(UpdateAiHubToolEnabledDocument, variables)(),
     ...options
   }
     )};
