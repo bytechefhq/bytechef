@@ -118,6 +118,15 @@ const getRows = () => within(screen.getByRole('list', {name: 'Agent rules'})).ge
 const getSwitchNames = () => screen.getAllByRole('switch').map((element) => element.getAttribute('aria-label'));
 
 beforeEach(() => {
+    vi.stubGlobal(
+        'ResizeObserver',
+        class {
+            disconnect() {}
+            observe() {}
+            unobserve() {}
+        }
+    );
+
     hoisted.observeMode = false;
     hoisted.saveSettingsSucceeds = true;
     hoisted.useComponentRulesQuery.mockReturnValue({

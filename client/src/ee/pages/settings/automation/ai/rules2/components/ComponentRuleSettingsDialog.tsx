@@ -9,10 +9,11 @@ import {
     DialogMain,
     DialogTrigger,
 } from '@/components/Dialog';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import ComponentRuleSettingsSection from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleSettingsSection';
 import useComponentRuleSettingsForm from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleSettingsForm';
-import {SlidersHorizontalIcon} from 'lucide-react';
-import {useState} from 'react';
+import {SettingsIcon} from 'lucide-react';
+import {type FocusEvent, useState} from 'react';
 
 interface ComponentRuleSettingsDialogProps {
     workspaceId: string | null;
@@ -52,11 +53,23 @@ const ComponentRuleSettingsDialogForm = ({onClose, workspaceId}: ComponentRuleSe
 const ComponentRuleSettingsDialog = ({workspaceId}: ComponentRuleSettingsDialogProps) => {
     const [open, setOpen] = useState(false);
 
+    const handleTriggerFocus = (event: FocusEvent<HTMLButtonElement>) => {
+        if (!event.currentTarget.matches(':focus-visible')) {
+            event.preventDefault();
+        }
+    };
+
     return (
         <Dialog onOpenChange={setOpen} open={open}>
-            <DialogTrigger asChild>
-                <Button icon={<SlidersHorizontalIcon />} label="Rule Settings" size="sm" variant="outline" />
-            </DialogTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild onFocus={handleTriggerFocus}>
+                    <DialogTrigger asChild>
+                        <Button aria-label="Rule Settings" icon={<SettingsIcon />} size="iconSm" variant="ghost" />
+                    </DialogTrigger>
+                </TooltipTrigger>
+
+                <TooltipContent>Rule Settings</TooltipContent>
+            </Tooltip>
 
             <DialogContent size="md">
                 <ComponentRuleSettingsDialogForm onClose={() => setOpen(false)} workspaceId={workspaceId} />
