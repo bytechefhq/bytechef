@@ -46,8 +46,10 @@ import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import kotlin.Deprecated;
 
 /**
  * @author Ivica Cardic
@@ -122,8 +124,14 @@ public class AnthropicConstants {
      * options list refreshes automatically on SDK upgrades.
      */
     private static Map<String, String> toChatModelMap() {
+        Set<String> deprecatedModelNames = Arrays.stream(Model.Known.class.getFields())
+            .filter(field -> field.isAnnotationPresent(Deprecated.class))
+            .map(Field::getName)
+            .collect(Collectors.toSet());
+
         return Arrays.stream(Model.class.getFields())
             .filter(field -> Modifier.isStatic(field.getModifiers()) && field.getType() == Model.class)
+            .filter(field -> !deprecatedModelNames.contains(field.getName()))
             .map(AnthropicConstants::resolveChatModelValue)
             .collect(Collectors.toMap(Function.identity(), Function.identity(), (a, b) -> a));
     }
