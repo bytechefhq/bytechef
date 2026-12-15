@@ -38,6 +38,7 @@ import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalButtonPayload;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.discord.util.DiscordUtils;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -68,6 +69,8 @@ public class DiscordApprovalChannel {
                     .required(true))
             .object(() -> DiscordApprovalChannel::perform);
 
+    private static final int MAX_DESCRIPTION_LENGTH = 1_300;
+
     @SuppressWarnings("PMD.UnusedFormalParameter")
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
@@ -76,7 +79,7 @@ public class DiscordApprovalChannel {
 
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
-        String content = buildSummaryText(inputParameters);
+        String content = buildSummaryText(inputParameters, formUrl);
 
         Http.Body body;
 
@@ -134,7 +137,7 @@ public class DiscordApprovalChannel {
         return shortResumeId == null || shortResumeId.isBlank() ? null : shortResumeId;
     }
 
-    private static String buildSummaryText(Parameters inputParameters) {
+    private static String buildSummaryText(Parameters inputParameters, String formUrl) {
         StringBuilder builder = new StringBuilder();
 
         String formTitle = inputParameters.getString(FORM_TITLE);
@@ -152,7 +155,9 @@ public class DiscordApprovalChannel {
                 builder.append("\n");
             }
 
-            builder.append(escapeMarkdown(formDescription.trim()));
+            builder.append(
+                ApprovalMessageUtils.shortenDescription(
+                    escapeMarkdown(formDescription.trim()), MAX_DESCRIPTION_LENGTH, formUrl));
         }
 
         if (builder.isEmpty()) {

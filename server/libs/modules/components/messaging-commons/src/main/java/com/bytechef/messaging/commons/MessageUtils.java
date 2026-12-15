@@ -66,7 +66,7 @@ public class MessageUtils {
         return parts;
     }
 
-    private static int getPartEnd(String text, int maxLength) {
+    static int getPartEnd(String text, int maxLength) {
         int minLength = maxLength / 2;
 
         for (String separator : List.of("\n\n", "\n", " ")) {
