@@ -7,20 +7,13 @@
 
 package com.bytechef.ee.embedded.workflow.execution.tool.agent;
 
-import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.SystemMessage;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
-import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
-import com.bytechef.ai.tool.context.ScopedToolContextKeys;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * @version ee
@@ -28,8 +21,6 @@ import org.slf4j.LoggerFactory;
  * @author Ivica Cardic
  */
 public class EmbeddedWorkflowExecutionSpringAIAgent extends CopilotSpringAIAgent {
-
-    private static final Logger log = LoggerFactory.getLogger(EmbeddedWorkflowExecutionSpringAIAgent.class);
 
     private static final String ADDITIONAL_RULES =
         """
@@ -70,33 +61,5 @@ public class EmbeddedWorkflowExecutionSpringAIAgent extends CopilotSpringAIAgent
         }
 
         return buildSystemMessage(state, contexts, executionLine, ADDITIONAL_RULES);
-    }
-
-    @Override
-    protected Map<String, Object> toolContext(RunAgentInput input) {
-        State state = input.state();
-
-        Map<String, Object> toolContext = new HashMap<>(CopilotToolContextUtils.toToolContext(state));
-
-        Object parametersObject = state.get("parameters");
-
-        if (parametersObject instanceof Map<?, ?> parameters) {
-            putLong(toolContext, ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY,
-                parameters.get("environmentId"));
-        }
-
-        return toolContext;
-    }
-
-    private static void putLong(Map<String, Object> target, String key, @Nullable Object value) {
-        if (value instanceof Number number) {
-            target.put(key, number.longValue());
-        } else if (value instanceof String string && !string.isBlank()) {
-            try {
-                target.put(key, Long.parseLong(string));
-            } catch (NumberFormatException numberFormatException) {
-                log.debug("Ignoring malformed long value '{}' for key '{}'", string, key);
-            }
-        }
     }
 }
