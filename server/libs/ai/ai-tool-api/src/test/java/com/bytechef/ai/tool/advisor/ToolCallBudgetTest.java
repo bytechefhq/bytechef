@@ -131,9 +131,9 @@ class ToolCallBudgetTest {
 
         ToolExecutionResult firstResult = guard.executeToolCalls(new Prompt(instructions), chatResponse);
 
-        Generation generation = chatResponse.getResult();
-
-        instructions.add(generation.getOutput());
+        for (Generation generation : chatResponse.getResults()) {
+            instructions.add(generation.getOutput());
+        }
 
         ToolExecutionResult secondResult = guard.executeToolCalls(new Prompt(instructions), chatResponse);
 
