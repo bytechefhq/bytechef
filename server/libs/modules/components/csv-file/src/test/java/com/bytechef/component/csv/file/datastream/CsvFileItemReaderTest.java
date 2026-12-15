@@ -20,6 +20,7 @@ import static com.bytechef.component.csv.file.constant.CsvFileConstants.DELIMITE
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.ENCLOSING_CHARACTER;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.FILE_ENTRY;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.HEADER_ROW;
+import static com.bytechef.component.csv.file.constant.CsvFileConstants.READ_AS_STRING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -29,12 +30,17 @@ import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.datastream.ExecutionContext;
 import com.bytechef.component.definition.datastream.FieldDefinition;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Ivica Cardic
@@ -201,6 +207,86 @@ class CsvFileItemReaderTest {
             .name()).isEqualTo("name");
         assertThat(fields.get(2)
             .name()).isEqualTo("status");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "id,name\n1,John\n2,Jane", "id,name\n1,John\n2,Jane\n", "id,name\n1,John\n2,Jane\n\n",
+        "id,name\r\n1,John\r\n2,Jane\r\n\r\n"
+    })
+    void testReadReturnsEveryRowWithHeaderRow(String csvContent) throws Exception {
+        setupMocks(csvContent, true, ",", "\"");
+
+        assertThat(readAll()).containsExactly(Map.of("id", "1", "name", "John"), Map.of("id", "2", "name", "Jane"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "1,John\n2,Jane", "1,John\n2,Jane\n", "1,John\n2,Jane\n\n"
+    })
+    void testReadReturnsEveryRowWithoutHeaderRow(String csvContent) throws Exception {
+        setupMocks(csvContent, false, ",", "\"");
+
+        assertThat(readAll()).containsExactly(
+            Map.of("column_1", "1", "column_2", "John"), Map.of("column_1", "2", "column_2", "Jane"));
+    }
+
+    @Test
+    void testReadReturnsTheOnlyRow() throws Exception {
+        setupMocks("id,name\n1,John", true, ",", "\"");
+
+        assertThat(readAll()).containsExactly(Map.of("id", "1", "name", "John"));
+    }
+
+    @Test
+    void testReadReturnsNothingForAFileWithoutRows() throws Exception {
+        setupMocks("id,name\n", true, ",", "\"");
+
+        assertThat(readAll()).isEmpty();
+    }
+
+    @Test
+    void testReadReturnsNothingForAnEmptyFileWithoutHeaderRow() throws Exception {
+        setupMocks("", false, ",", "\"");
+
+        assertThat(readAll()).isEmpty();
+    }
+
+    @Test
+    void testReadReturnsNullAgainAfterTheLastRow() throws Exception {
+        setupMocks("id,name\n1,John\n2,Jane", true, ",", "\"");
+
+        csvFileItemReader.open(inputParameters, connectionParameters, context, mock(ExecutionContext.class));
+
+        csvFileItemReader.read();
+        csvFileItemReader.read();
+
+        assertThat(csvFileItemReader.read()).isNull();
+        assertThat(csvFileItemReader.read()).isNull();
+
+        csvFileItemReader.close();
+    }
+
+    private List<Map<String, Object>> readAll() throws Exception {
+        when(inputParameters.getBoolean(READ_AS_STRING, false)).thenReturn(true);
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+
+        csvFileItemReader.open(inputParameters, connectionParameters, context, mock(ExecutionContext.class));
+
+        try {
+            Map<String, Object> row = csvFileItemReader.read();
+
+            while (row != null) {
+                rows.add(row);
+
+                row = csvFileItemReader.read();
+            }
+        } finally {
+            csvFileItemReader.close();
+        }
+
+        return rows;
     }
 
     private void setupMocks(String csvContent, boolean headerRow, String delimiter, String enclosingChar) {
