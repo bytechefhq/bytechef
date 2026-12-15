@@ -1,7 +1,11 @@
 import Badge from '@/components/Badge/Badge';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 
-import {EnvironmentPromotionPreviewConnectionType} from './hooks/useEnvironmentPromotionDialog';
+import {
+    EnvironmentPromotionPreviewConnectionType,
+    KEEP_EXISTING_CONNECTIONS_VALUE,
+    hasSeveralExistingTargetConnections,
+} from './hooks/useEnvironmentPromotionDialog';
 
 export const UNRESOLVED_CONNECTION_VALUE = 'UNRESOLVED';
 
@@ -56,6 +60,12 @@ const EnvironmentPromotionConnectionRow = ({
                 <SelectContent>
                     {connection.suggestedTargetConnectionId == null && (
                         <SelectItem value={UNRESOLVED_CONNECTION_VALUE}>Unresolved</SelectItem>
+                    )}
+
+                    {hasSeveralExistingTargetConnections(connection) && (
+                        <SelectItem value={KEEP_EXISTING_CONNECTIONS_VALUE}>
+                            {`Keep current connections (${connection.existingTargetConnectionIds.length})`}
+                        </SelectItem>
                     )}
 
                     {connection.targetCandidates.map((targetCandidate) => (

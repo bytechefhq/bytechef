@@ -22,6 +22,8 @@ export type EnvironmentPromotionPreviewType = EnvironmentPromotionPreviewQuery['
 
 export type EnvironmentPromotionChangeType = EnvironmentPromotionPreviewType['changes'][number];
 
+export const KEEP_EXISTING_CONNECTIONS_VALUE = 'KEEP_EXISTING';
+
 export const PROMOTION_PREVIEW_STALE_MESSAGE = 'The target changed since the preview. Review the changes again.';
 
 const ENVIRONMENT_PROMOTION_ERROR_ENTITY_CLASS = 'EnvironmentPromotionErrorType';
@@ -32,6 +34,9 @@ export const isPromotionPreviewStaleError = (error: unknown): boolean =>
     error instanceof GraphQLResponseError &&
     error.extensions?.entityClass === ENVIRONMENT_PROMOTION_ERROR_ENTITY_CLASS &&
     error.extensions?.errorKey === PROMOTION_PREVIEW_STALE_ERROR_KEY;
+
+export const hasSeveralExistingTargetConnections = (connection: EnvironmentPromotionPreviewConnectionType): boolean =>
+    connection.existingTargetConnectionIds.length > 1;
 
 export const countDestructiveChanges = (preview: EnvironmentPromotionPreviewType | undefined): number => {
     if (!preview) {
@@ -176,7 +181,9 @@ export function useEnvironmentPromotionDialog({
     const suggestedMappings = useMemo(
         () =>
             (preview?.connections ?? []).reduce<Record<string, string | undefined>>((nextMappings, connection) => {
-                nextMappings[connection.sourceConnectionId] = connection.suggestedTargetConnectionId ?? undefined;
+                nextMappings[connection.sourceConnectionId] = hasSeveralExistingTargetConnections(connection)
+                    ? KEEP_EXISTING_CONNECTIONS_VALUE
+                    : (connection.suggestedTargetConnectionId ?? undefined);
 
                 return nextMappings;
             }, {}),

@@ -14,6 +14,8 @@ import EnvironmentPromotionDialogFooter from './EnvironmentPromotionDialogFooter
 import EnvironmentPromotionTargetStep from './EnvironmentPromotionTargetStep';
 import {useEnvironmentPromotionDialog} from './hooks/useEnvironmentPromotionDialog';
 
+const WARNING_TOAST_DURATION = 15000;
+
 const RESOURCE_TYPES_WITHOUT_ENABLED_STATE = new Set<PromotionResourceType>([
     PromotionResourceType.DataTable,
     PromotionResourceType.KnowledgeBase,
@@ -208,7 +210,11 @@ const EnvironmentPromotionDialog = ({
 
         const targetId = result.targetId;
 
-        toast.success(`Promoted to ${targetLabel}`, {
+        const hasWarnings = result.warnings.length > 0;
+
+        const showToast = hasWarnings ? toast.warning : toast.success;
+
+        showToast(hasWarnings ? `Promoted to ${targetLabel} with warnings` : `Promoted to ${targetLabel}`, {
             action: {
                 label: `View in ${targetLabel}`,
                 onClick: () => {
@@ -220,7 +226,8 @@ const EnvironmentPromotionDialog = ({
                     });
                 },
             },
-            description: descriptionLines.join(' '),
+            description: [descriptionLines.join(' '), ...result.warnings].join('\n'),
+            duration: hasWarnings ? WARNING_TOAST_DURATION : undefined,
         });
 
         onPromoted?.({created: result.created, targetEnvironmentId, targetId: result.targetId});
