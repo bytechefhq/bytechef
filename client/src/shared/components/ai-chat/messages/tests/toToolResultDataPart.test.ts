@@ -278,4 +278,25 @@ describe('toToolResultDataPart', () => {
             )
         ).toBeUndefined();
     });
+
+    it('maps a reportProblem result and leaves out the link and the next step', () => {
+        const report = {
+            additionalContext: 'Edition: CE',
+            description: 'Request: add a step',
+            expectedResult: 'Column B',
+            kind: 'problem-report',
+            operatingSystem: 'Linux amd64',
+            stepsToReproduce: '1. Create a workflow',
+            title: 'Wrong column',
+            version: '1.2.3',
+        };
+
+        expect(
+            toToolResultDataPart('reportProblem', JSON.stringify({...report, issueUrl: null, nextStep: 'Review it'}))
+        ).toEqual({data: report, ok: true, type: 'data-problem-report'});
+    });
+
+    it('rejects a malformed reportProblem result', () => {
+        expect(toToolResultDataPart('reportProblem', JSON.stringify({kind: 'problem-report'}))?.ok).toBe(false);
+    });
 });

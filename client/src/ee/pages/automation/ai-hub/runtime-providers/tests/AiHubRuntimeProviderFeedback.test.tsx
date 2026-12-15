@@ -80,11 +80,16 @@ describe('AiHubRuntimeProvider message feedback', () => {
         );
     });
 
-    it('gives the runtime no feedback adapter when analytics is off', () => {
+    it('sends no rating to analytics when analytics is off', () => {
         setAnalyticsEnabled(false);
 
         renderProvider();
 
-        expect(feedbackAdapter()).toBeUndefined();
+        feedbackAdapter()!.submit({
+            message: {content: [], id: 'assistant-1'} as unknown as ThreadMessage,
+            type: 'negative',
+        });
+
+        expect(posthog.capture).not.toHaveBeenCalled();
     });
 });

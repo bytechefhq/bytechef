@@ -66,6 +66,17 @@ interface AskUserQuestionResultI {
     }>;
 }
 
+interface ProblemReportResultI {
+    additionalContext: string;
+    description: string;
+    expectedResult: string;
+    kind: 'problem-report';
+    operatingSystem: string;
+    stepsToReproduce: string;
+    title: string;
+    version: string;
+}
+
 export function toToolResultDataPart(toolCallName: string, eventContent: string): ToolResultDataPartType | undefined {
     if (toolCallName === 'createConnection') {
         const parsed = parseJson<CreateConnectionResultI>(eventContent, 'createConnection result');
@@ -137,6 +148,33 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
             },
             ok: true,
             type: 'data-select-property-option',
+        };
+    }
+
+    if (toolCallName === 'reportProblem') {
+        const parsed = parseJson<ProblemReportResultI>(eventContent, 'reportProblem result');
+
+        if (!parsed || parsed.kind !== 'problem-report' || typeof parsed.title !== 'string') {
+            const errorMessage = !parsed
+                ? 'reportProblem returned an unparseable payload'
+                : 'reportProblem returned a malformed payload (missing kind or title)';
+
+            return {errorMessage, ok: false, toolName: 'reportProblem'};
+        }
+
+        return {
+            data: {
+                additionalContext: parsed.additionalContext,
+                description: parsed.description,
+                expectedResult: parsed.expectedResult,
+                kind: parsed.kind,
+                operatingSystem: parsed.operatingSystem,
+                stepsToReproduce: parsed.stepsToReproduce,
+                title: parsed.title,
+                version: parsed.version,
+            },
+            ok: true,
+            type: 'data-problem-report',
         };
     }
 

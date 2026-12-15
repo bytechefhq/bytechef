@@ -395,6 +395,38 @@ describe('useSwitchChat', () => {
         expect(content.find((part) => part.type === 'tool-call')?.result).toBe(expected);
     });
 
+    it('restores the problem report card after the user has written again', async () => {
+        const problemReport = {
+            additionalContext: 'Edition: EE',
+            description: 'The wrong column was used',
+            expectedResult: 'Column B',
+            kind: 'problem-report',
+            operatingSystem: 'Linux amd64',
+            stepsToReproduce: '1. Create an empty workflow',
+            title: 'Wrong column',
+            version: '1.0.0',
+        };
+
+        mockGetChatMessages.mockResolvedValue([
+            buildMessage({content: 'report it', role: 'user'}),
+            buildMessage({
+                content: 'Please review it.',
+                role: 'assistant',
+                toolEventsJson: JSON.stringify([
+                    {arguments: '{}', id: 'call-1', kind: 'call', name: 'reportProblem'},
+                    {id: 'call-1', kind: 'result', name: 'reportProblem', response: JSON.stringify(problemReport)},
+                ]),
+            }),
+            buildMessage({content: 'thanks', id: 'event-thanks', role: 'user'}),
+        ]);
+
+        await switchTo(buildChat());
+
+        const content = aiHubStore.getState().messages[1].content as unknown as Array<{data?: unknown; type: string}>;
+
+        expect(content.find((part) => part.type === 'data-problem-report')?.data).toEqual(problemReport);
+    });
+
     it('stitches a settled approval status onto its restored approval card', async () => {
         mockGetChatMessages.mockResolvedValue([
             buildMessage({
