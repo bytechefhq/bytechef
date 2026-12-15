@@ -10,6 +10,7 @@ import {
     useGetProjectWorkflowExecutionQuery,
     useGetWorkflowExecutionTaskExecutionChildrenInfiniteQuery,
     useGetWorkflowExecutionTaskExecutionQuery,
+    useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery,
     useGetWorkspaceProjectWorkflowExecutionsQuery,
 } from '../workflowExecutions.queries';
 
@@ -67,6 +68,34 @@ describe('getWorkflowExecutionsRefetchInterval', () => {
             false
         );
         expect(getWorkflowExecutionsRefetchInterval(undefined)).toBe(false);
+    });
+});
+
+describe('useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery', () => {
+    it('fetches the following pages until the last one', async () => {
+        getWorkflowExecutionsPageMock.mockReset();
+        getWorkflowExecutionsPageMock.mockImplementation(({pageNumber}: {pageNumber: number}) =>
+            Promise.resolve({content: [{id: pageNumber}], number: pageNumber, totalPages: 2})
+        );
+
+        const {result} = renderHook(
+            () => useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery({environmentId: 2, id: 1}, true),
+            {wrapper}
+        );
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+
+        void result.current.fetchNextPage();
+
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+
+        expect(result.current.hasNextPage).toBe(false);
+        expect(getWorkflowExecutionsPageMock).toHaveBeenLastCalledWith({
+            embedded: false,
+            environmentId: 2,
+            id: 1,
+            pageNumber: 1,
+        });
     });
 });
 

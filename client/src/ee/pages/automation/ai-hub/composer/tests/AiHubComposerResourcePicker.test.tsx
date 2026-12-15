@@ -1,6 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {aiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import {type ResourcePickerSelectionType} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import {AI_HUB_RESOURCE_KINDS} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {act, render, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -89,6 +90,18 @@ describe('AiHubComposer ResourcePickerMenu wiring', () => {
             projectWorkflowId: 42,
             workflowId: 'wf-3',
         });
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it.each(AI_HUB_RESOURCE_KINDS)('opens a picked %s in its own tab', (kind) => {
+        renderComposer();
+
+        select({id: '9', kind, name: 'Orders'});
+
+        const {openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({kind, name: 'Orders', resourceId: '9'});
         expect(rightPanelOpen).toBe(true);
     });
 

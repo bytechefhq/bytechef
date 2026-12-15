@@ -31,7 +31,7 @@ const resourceQueries = vi.hoisted(() => ({
     useGetApiCollectionsQuery: vi.fn(),
     useGetAssetFilesQuery: vi.fn(),
     useGetWorkspaceProjectDeploymentsQuery: vi.fn(),
-    useGetWorkspaceProjectWorkflowExecutionsQuery: vi.fn(),
+    useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery: vi.fn(),
     useKnowledgeBasesQuery: vi.fn(),
     useWorkspaceMcpServersQuery: vi.fn(),
 }));
@@ -57,7 +57,8 @@ vi.mock('@/shared/queries/automation/projectDeployments.queries', () => ({
 
 vi.mock('@/shared/queries/automation/workflowExecutions.queries', () => ({
     WorkflowExecutionKeys: {workflowExecutions: ['automation_workflowExecutions']},
-    useGetWorkspaceProjectWorkflowExecutionsQuery: resourceQueries.useGetWorkspaceProjectWorkflowExecutionsQuery,
+    useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery:
+        resourceQueries.useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery,
 }));
 
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
@@ -116,11 +117,15 @@ const setupMocks = () => {
     resourceQueries.useGetWorkspaceProjectDeploymentsQuery.mockReturnValue(
         mockQuerySuccess([{id: 4, name: 'Orders Deployment'}])
     );
-    resourceQueries.useGetWorkspaceProjectWorkflowExecutionsQuery.mockReturnValue(
+    resourceQueries.useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery.mockReturnValue(
         mockQuerySuccess({
-            content: [
-                {id: 5, job: {label: 'Sync Orders'}, workflow: {label: 'Sync Orders'}},
-                {id: 6, workflow: {label: 'Failed Trigger'}},
+            pages: [
+                {
+                    content: [
+                        {id: 5, job: {label: 'Sync Orders'}, workflow: {label: 'Sync Orders'}},
+                        {id: 6, workflow: {label: 'Failed Trigger'}},
+                    ],
+                },
             ],
         })
     );
@@ -267,6 +272,69 @@ describe('ResourcePickerMenu', () => {
             {environment: 2, workspaceId: '1'},
             {enabled: false}
         );
+    });
+
+    describe('executions on later pages', () => {
+        const mockExecutionPages = (pages: object[], options: object) =>
+            resourceQueries.useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery.mockReturnValue({
+                ...mockQuerySuccess({pages}),
+                isFetchingNextPage: false,
+                ...options,
+            });
+
+        const latestPage = {content: [{id: 5, job: {label: 'Sync Orders'}}]};
+
+        it('loads older executions while searching and lists each of them once', async () => {
+            const olderPage = {
+                content: [
+                    {id: 5, job: {label: 'Sync Orders'}},
+                    {id: 1, job: {label: 'Import Leads'}},
+                ],
+            };
+
+            const fetchNextPage = vi.fn(() =>
+                mockExecutionPages([latestPage, olderPage], {fetchNextPage, hasNextPage: false})
+            );
+
+            mockExecutionPages([latestPage], {fetchNextPage, hasNextPage: true});
+
+            const {onSelect} = await renderMenu();
+
+            await openMenu();
+            await userEvent.click(await screen.findByText('Executions'));
+            await userEvent.type(screen.getByPlaceholderText('Search resources…'), '#1');
+
+            expect(await screen.findByText('No matching Executions so far.')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByText('Load older Executions…'));
+
+            expect(fetchNextPage).toHaveBeenCalledTimes(1);
+            expect(await screen.findByText('Import Leads #1')).toBeInTheDocument();
+            expect(screen.queryByText('Load older Executions…')).not.toBeInTheDocument();
+
+            await userEvent.clear(screen.getByPlaceholderText('Search resources…'));
+
+            expect(await screen.findAllByText('Sync Orders #5')).toHaveLength(1);
+
+            await userEvent.click(screen.getByText('Import Leads #1'));
+
+            expect(onSelect).toHaveBeenCalledWith({id: '1', kind: 'workflowExecution', name: 'Import Leads #1'});
+        });
+
+        it('does not request another page while one is loading', async () => {
+            const fetchNextPage = vi.fn();
+
+            mockExecutionPages([latestPage], {fetchNextPage, hasNextPage: true, isFetchingNextPage: true});
+
+            await renderMenu();
+            await openMenu();
+            await userEvent.click(await screen.findByText('Executions'));
+
+            expect((await screen.findByText('Loading…')).closest('[cmdk-item]')).toHaveAttribute(
+                'aria-disabled',
+                'true'
+            );
+        });
     });
 
     it('says when a resource section failed to load', async () => {
