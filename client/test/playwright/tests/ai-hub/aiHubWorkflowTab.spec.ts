@@ -10,6 +10,7 @@ import {
     openWorkflowTabResult,
     prepareAiHub,
     readHubWorkflow,
+    updateTaskThroughApi,
 } from '../../utils/aiHubUtils';
 import {type TestWorkflowI, createWorkflow} from '../../utils/projectUtils';
 
@@ -65,6 +66,71 @@ test.describe('AI Hub workflow tab', () => {
             await expect(page.getByText('2 tasks executed')).toBeVisible({timeout: 60000});
 
             await expect(page.getByText('DONE', {exact: true})).toBeVisible();
+        });
+    });
+
+    test('an open node shows the properties the assistant renamed and removed', async ({
+        authenticatedPage: page,
+        workflow,
+    }) => {
+        const hubWorkflow = await toHubWorkflow(page, workflow);
+
+        const updateVariableTurn = async (value: Record<string, string>) => {
+            const definition = await updateTaskThroughApi(page, {
+                task: {
+                    metadata: {
+                        ui: {
+                            dynamicPropertyTypes: Object.fromEntries(
+                                Object.keys(value).map((propertyName) => [`value.${propertyName}`, 'STRING'])
+                            ),
+                        },
+                    },
+                    name: 'var_1',
+                    parameters: {type: 'OBJECT', value},
+                },
+                workflowId: hubWorkflow.workflowId,
+            });
+
+            return completedTurn(
+                toolCall(
+                    'updateWorkflow',
+                    {definition, workflowId: hubWorkflow.workflowId},
+                    JSON.stringify({projectId: Number(hubWorkflow.projectId), workflowId: hubWorkflow.workflowId})
+                ),
+                textMessage('The variable is updated.')
+            );
+        };
+
+        const aiHubPage = await openWorkflowTabs(page, [hubWorkflow]);
+
+        await new WorkflowPage(page).waitForCanvasReady();
+
+        const panel = page.getByLabel('var_1 component configuration panel');
+
+        await test.step('Open the node', async () => {
+            await page.getByLabel('var_1 node', {exact: true}).click();
+
+            await expect(panel.getByText(/^Boolean/)).toBeVisible();
+        });
+
+        await test.step('The assistant replaces the properties with a renamed one', async () => {
+            await stubAgUiRun(page, AI_HUB_CHAT_URL, [await updateVariableTurn({Summary: 'example value'})]);
+
+            await aiHubPage.sendAndWaitForTurnEnd('Keep one property and name it Summary');
+
+            await expect(panel.getByText(/^Summary/)).toBeVisible();
+
+            await expect(panel.getByText('example value', {exact: true})).toBeVisible();
+
+            await expect(panel.getByText(/^Boolean/)).toHaveCount(0);
+        });
+
+        await test.step('The assistant removes the last property', async () => {
+            await stubAgUiRun(page, AI_HUB_CHAT_URL, [await updateVariableTurn({})]);
+
+            await aiHubPage.sendAndWaitForTurnEnd('Remove Summary');
+
+            await expect(panel.getByText(/^Summary/)).toHaveCount(0);
         });
     });
 
