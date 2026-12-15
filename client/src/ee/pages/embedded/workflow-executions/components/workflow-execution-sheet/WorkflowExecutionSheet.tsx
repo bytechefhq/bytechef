@@ -58,7 +58,7 @@ const WorkflowExecutionSheet = () => {
                             {copilotEnabled && (
                                 <CopilotIconButton
                                     ariaLabel="Open Copilot panel"
-                                    disabled={workflowExecutionLoading || copilotPanelOpen}
+                                    disabled={workflowExecutionLoading || !workflowExecution || copilotPanelOpen}
                                     onClick={handleCopilotClick}
                                 />
                             )}
