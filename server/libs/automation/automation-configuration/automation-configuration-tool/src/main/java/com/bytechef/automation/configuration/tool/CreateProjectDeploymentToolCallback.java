@@ -70,7 +70,7 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
                     "projectId": {"type": "integer", "description": "Numeric project id"},
                     "projectVersion": {"type": "integer", "description": "A PUBLISHED project version (not the current DRAFT)"},
                     "environment": {"type": "string", "description": "Target environment: DEVELOPMENT, STAGING, or PRODUCTION"},
-                    "name": {"type": "string", "description": "Optional human-readable deployment name"},
+                    "name": {"type": "string", "description": "Optional deployment name, by default the name of the project"},
                     "description": {"type": "string", "description": "Optional description"}
                 },
                 "required": ["projectId", "projectVersion", "environment"]

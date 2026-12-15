@@ -515,6 +515,27 @@ public class ProjectDeploymentFacadeIntTest {
                         "region", "Region", "string", true, false))));
     }
 
+    @Test
+    public void testCreateProjectDeploymentWithoutNameTakesProjectName() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        projectDeploymentFacadeHelper.addTestWorkflow(
+            projectDTO, "{\"label\": \"Contacts\", \"triggers\": [], \"tasks\": []}");
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(
+            ProjectDeploymentDTO.builder()
+                .projectId(projectDTO.id())
+                .environment(Environment.DEVELOPMENT)
+                .projectVersion(1)
+                .build());
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+        assertThat(projectDeploymentDTO.name()).isEqualTo(projectDTO.name());
+    }
+
     @Disabled
     @Test
     public void testCreateProjectDeploymentJob() {

@@ -75,7 +75,7 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                     "projectVersion": {"type": "integer", "description": "A PUBLISHED project version (not the current DRAFT)"},
                     "targetEnvironment": {"type": "string", "description": "Target environment: DEVELOPMENT, STAGING, or PRODUCTION"},
                     "enable": {"type": "boolean", "description": "Optional. When true, the deployment is toggled on after creation. Default: false."},
-                    "name": {"type": "string", "description": "Optional human-readable deployment name"},
+                    "name": {"type": "string", "description": "Optional deployment name, by default the name of the project"},
                     "description": {"type": "string", "description": "Optional description"}
                 },
                 "required": ["projectId", "projectVersion", "targetEnvironment"]
