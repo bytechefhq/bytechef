@@ -16,6 +16,9 @@
 
 package com.bytechef.automation.configuration.tool;
 
+import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.WORKSPACE_ID;
+import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.stubProjectWorkspace;
+import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.toolContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
@@ -91,6 +95,58 @@ class CreateProjectDeploymentToolCallbackTest {
                 "{\"workflow\":\"Daily report\",\"enabled\":true,\"missing\":[]}," +
                 "{\"workflow\":\"Support agent\",\"enabled\":false," +
                 "\"missing\":[\"slack connection of slack_1\"]}]}");
+    }
+
+    @Test
+    void testRefusesAProjectOfAnotherWorkspace() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+        ProjectFacade projectFacade = mock(ProjectFacade.class);
+
+        stubProjectWorkspace(projectFacade, 42L, WORKSPACE_ID + 1);
+
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade, projectFacade);
+
+        String result = callback.call(
+            "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}", toolContext());
+
+        assertThat(result).isEqualTo("{\"error\":\"Project 42 not found in the current workspace\"}");
+
+        verify(facade, never()).deployProject(anyLong(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testRefusesAProjectTheUserCannotSee() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+        ProjectFacade projectFacade = mock(ProjectFacade.class);
+
+        when(projectFacade.getProject(42L)).thenThrow(new AccessDeniedException("Access Denied"));
+
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade, projectFacade);
+
+        String result = callback.call(
+            "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}", toolContext());
+
+        assertThat(result).isEqualTo("{\"error\":\"Project 42 not found in the current workspace\"}");
+
+        verify(facade, never()).deployProject(anyLong(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testDeploysAProjectOfTheCurrentWorkspace() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+        ProjectFacade projectFacade = mock(ProjectFacade.class);
+
+        stubProjectWorkspace(projectFacade, 42L, WORKSPACE_ID);
+
+        when(facade.deployProject(42L, 3, Environment.STAGING, null, null))
+            .thenReturn(new DeployedProject(99L, List.of()));
+
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade, projectFacade);
+
+        String result = callback.call(
+            "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}", toolContext());
+
+        assertThat(result).contains("\"projectDeploymentId\":99");
     }
 
     @Test

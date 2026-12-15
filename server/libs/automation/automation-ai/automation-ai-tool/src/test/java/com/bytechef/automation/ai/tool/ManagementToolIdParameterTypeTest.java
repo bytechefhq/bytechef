@@ -165,7 +165,9 @@ class ManagementToolIdParameterTypeTest {
             Arguments.of(new ListProjectDeploymentsToolCallback(projectDeploymentFacade), List.of("projectId")),
             Arguments.of(new CreateProjectDeploymentToolCallback(projectDeploymentFacade, mock(ProjectFacade.class)),
                 List.of("projectId")),
-            Arguments.of(new PromoteWorkflowToolCallback(projectDeploymentFacade), List.of("projectId")),
+            Arguments.of(
+                new PromoteWorkflowToolCallback(projectDeploymentFacade, mock(ProjectFacade.class)),
+                List.of("projectId")),
             Arguments.of(
                 new DeleteProjectDeploymentToolCallback(projectDeploymentFacade), List.of("projectDeploymentId")),
             Arguments.of(

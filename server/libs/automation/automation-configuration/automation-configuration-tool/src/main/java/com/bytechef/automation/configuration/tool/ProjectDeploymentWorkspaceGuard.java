@@ -17,12 +17,15 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * @author Ivica Cardic
@@ -32,13 +35,22 @@ final class ProjectDeploymentWorkspaceGuard {
     private ProjectDeploymentWorkspaceGuard() {
     }
 
+    static @Nullable String findProjectWorkspaceError(
+        ProjectFacade projectFacade, @Nullable ToolContext toolContext, long projectId) {
+
+        Long workspaceId = getWorkspaceId(toolContext);
+
+        if (workspaceId == null || isProjectInWorkspace(projectFacade, projectId, workspaceId)) {
+            return null;
+        }
+
+        return "Project " + projectId + " not found in the current workspace";
+    }
+
     static @Nullable String findWorkspaceError(
         ProjectDeploymentFacade projectDeploymentFacade, @Nullable ToolContext toolContext, long projectDeploymentId) {
 
-        AutomationToolInvocationContext invocationContext =
-            AutomationToolInvocationContext.fromToolContext(toolContext);
-
-        Long workspaceId = invocationContext == null ? null : invocationContext.workspaceId();
+        Long workspaceId = getWorkspaceId(toolContext);
 
         if (workspaceId == null) {
             return "Workspace context unavailable - open this chat from the AI Hub of a workspace.";
@@ -55,5 +67,22 @@ final class ProjectDeploymentWorkspaceGuard {
         }
 
         return null;
+    }
+
+    private static @Nullable Long getWorkspaceId(@Nullable ToolContext toolContext) {
+        AutomationToolInvocationContext invocationContext =
+            AutomationToolInvocationContext.fromToolContext(toolContext);
+
+        return invocationContext == null ? null : invocationContext.workspaceId();
+    }
+
+    private static boolean isProjectInWorkspace(ProjectFacade projectFacade, long projectId, long workspaceId) {
+        try {
+            ProjectDTO projectDTO = projectFacade.getProject(projectId);
+
+            return Objects.equals(projectDTO.workspaceId(), workspaceId);
+        } catch (AccessDeniedException exception) {
+            return false;
+        }
     }
 }

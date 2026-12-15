@@ -144,6 +144,13 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
                 return toolError(apiKeyBindingError);
             }
 
+            String workspaceError = ProjectDeploymentWorkspaceGuard.findProjectWorkspaceError(
+                projectFacade, toolContext, projectId);
+
+            if (workspaceError != null) {
+                return toolError(workspaceError);
+            }
+
             DeployedProject deployedProject = projectDeploymentFacade.deployProject(
                 projectId, input.projectVersion(), environment, input.name(), input.description());
 

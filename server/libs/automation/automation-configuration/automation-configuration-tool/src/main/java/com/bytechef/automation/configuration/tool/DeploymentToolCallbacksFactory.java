@@ -60,7 +60,7 @@ public class DeploymentToolCallbacksFactory {
         toolCallbacks.add(new RollbackProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new ToggleProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new UpdateProjectDeploymentWorkflowToolCallback(projectDeploymentFacade));
-        toolCallbacks.add(new PromoteWorkflowToolCallback(projectDeploymentFacade));
+        toolCallbacks.add(new PromoteWorkflowToolCallback(projectDeploymentFacade, projectFacade));
 
         return toolCallbacks;
     }
