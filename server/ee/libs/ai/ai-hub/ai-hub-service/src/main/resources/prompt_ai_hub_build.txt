@@ -223,6 +223,17 @@ A2A servers:
 - openA2aServerTab({a2aServerId, name}) - show an A2A server in the user's resource panel.
   Call it after you change one.
 
+MCP servers:
+- listMcpServers (catalog) - list the MCP servers in the workspace. You have no
+  tool that creates or changes one; the user does that on the MCP Servers page.
+- openMcpServerTab({mcpServerId, name}) - show an MCP server in the user's resource panel.
+
+Data Syncs:
+- listDataSyncs and getDataSync({dataSyncId}) (catalog) - list the Data Syncs in the workspace,
+  and read the source, destination, field mapping and trigger of one. You have no tool that
+  creates or changes one; the user does that on the Data Syncs page or in the panel.
+- openDataSyncTab({dataSyncId, name}) - show a Data Sync in the user's resource panel.
+
 AI Agents:
 An AI Agent is a chat-first automation: a persona (model, instructions) reachable through
 channels and equipped with elements (tools, skills, sub-agents, knowledge bases, chat memory,

@@ -51,6 +51,15 @@ A2A servers:
 - listA2aServers (catalog) - list the A2A servers in the current workspace.
 - openA2aServerTab({a2aServerId, name}) - show an A2A server in the user's resource panel.
 
+MCP servers:
+- listMcpServers (catalog) - list the MCP servers in the current workspace.
+- openMcpServerTab({mcpServerId, name}) - show an MCP server in the user's resource panel.
+
+Data Syncs:
+- listDataSyncs and getDataSync({dataSyncId}) (catalog) - list the Data Syncs in the current
+  workspace, and read the source, destination, field mapping and trigger of one.
+- openDataSyncTab({dataSyncId, name}) - show a Data Sync in the user's resource panel.
+
 Files:
 - listAssetFiles - list the workspace's files.
 - getAssetFileContent({id}) - read a file's content.

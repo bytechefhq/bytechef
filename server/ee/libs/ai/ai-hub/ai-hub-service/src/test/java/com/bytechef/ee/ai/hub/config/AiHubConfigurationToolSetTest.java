@@ -47,8 +47,10 @@ class AiHubConfigurationToolSetTest {
             "explainCodeWorkflow", "explainCustomComponent", "getAiAgent", "getAssetFileContent", "getWorkflow",
             "listAiAgents", "listApiCollections", "listApiConnectors", "listAssetFiles", "listComponentRules",
             "listDataTables", "listKnowledgeBases", "listProjects", "listWorkflows", "openA2aServerTab",
-            "openAiAgentTab", "openApiCollectionTab", "openCodeWorkflowTab", "openCustomComponentTab", "openFileTab",
-            "openKnowledgeBaseTab", "openProjectDeploymentTab", "openWorkflowChatTab", "openWorkflowExecutionTab",
+            "openAiAgentTab", "openApiCollectionTab", "openCodeWorkflowTab", "openCustomComponentTab",
+            "openDataSyncTab", "openFileTab",
+            "openKnowledgeBaseTab", "openMcpServerTab", "openProjectDeploymentTab", "openWorkflowChatTab",
+            "openWorkflowExecutionTab",
             "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "searchAiAgentReferences", "searchAiAgentTools",
             "searchComponentTools", "searchProjects", "searchWorkflows");
@@ -64,7 +66,8 @@ class AiHubConfigurationToolSetTest {
             "getTrigger", "getClusterElement", "searchDocs", "listProjectDeployments", "listConnectionsForComponent",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
-            "getAiAgentEvalTranscript", "listAiAgentEvalRuns");
+            "getAiAgentEvalTranscript", "getDataSync", "listAiAgentEvalRuns", "listDataSyncs",
+            "listMcpProjectWorkflows", "listMcpServers");
     }
 
     @Test
@@ -142,7 +145,8 @@ class AiHubConfigurationToolSetTest {
             "listAssetFiles",
             "listComponentRules", "listConnectionsForComponent", "listDataTables", "listKnowledgeBases", "listProjects",
             "listWorkflows", "openA2aServerTab", "openAiAgentTab", "openApiCollectionTab", "openCodeWorkflowTab",
-            "openCustomComponentTab", "openFileTab", "openKnowledgeBaseTab", "openProjectDeploymentTab",
+            "openCustomComponentTab", "openDataSyncTab", "openFileTab", "openKnowledgeBaseTab", "openMcpServerTab",
+            "openProjectDeploymentTab",
             "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase",
             "saveWorkflowTestConnection",
@@ -167,7 +171,8 @@ class AiHubConfigurationToolSetTest {
             "listChatWorkflows", "createWorkflowChat", "deleteAiAgentChannel", "deleteAiAgentElement",
             "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "dropDataTable",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
-            "getAiAgentEvalTranscript", "listAiAgentEvalRuns",
+            "getAiAgentEvalTranscript", "getDataSync", "listAiAgentEvalRuns", "listDataSyncs",
+            "listMcpProjectWorkflows", "listMcpServers",
             "createAiAgentEvalTest", "createAiAgentEvalScenarios", "createAiAgentEvalJudge",
             "deleteAiAgentEvalItem", "startAiAgentEvalRun");
     }

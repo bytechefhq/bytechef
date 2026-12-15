@@ -18,7 +18,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -33,6 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Ivica Cardic
  */
 public class OpenResourceTabToolCallback implements ToolCallback {
+
+    private static final Logger log = LoggerFactory.getLogger(OpenResourceTabToolCallback.class);
 
     private static final String INPUT_SCHEMA = """
         {\
@@ -96,6 +101,10 @@ public class OpenResourceTabToolCallback implements ToolCallback {
                 return toolError("Workspace context unavailable - open this chat from a workspace.");
             }
 
+            if (!NumberUtils.isDigits(id)) {
+                return toolError(idName + " must be a number, not '" + id + "'");
+            }
+
             if (!isVisible(id, workspaceId, invocationContext.resolveEnvironmentOrDefault())) {
                 return toolError(resourceTab.label() + " " + id + " was not found. Check the id.");
             }
@@ -116,8 +125,10 @@ public class OpenResourceTabToolCallback implements ToolCallback {
 
         try {
             return resourceLookup.exists(Long.parseLong(id), workspaceId, environmentId);
-        } catch (AccessDeniedException | AssetFileNotFoundException | IllegalArgumentException
-            | NoSuchElementException | NotFoundException exception) {
+        } catch (AccessDeniedException | AssetFileNotFoundException | NoSuchElementException
+            | NotFoundException exception) {
+
+            log.warn("{}: {} {} is not available", resourceTab.toolName(), resourceTab.label(), id, exception);
 
             return false;
         }
