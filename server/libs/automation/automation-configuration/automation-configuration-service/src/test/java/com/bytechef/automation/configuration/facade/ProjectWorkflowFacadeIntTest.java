@@ -630,6 +630,41 @@ class ProjectWorkflowFacadeIntTest {
         assertThat(projectWorkflowService.fetchWorkflowProjectWorkflow(workflowId)).isEmpty();
     }
 
+    @Test
+    public void testUpdateWorkflowRejectsTheWorkflowOfAPublishedVersion() {
+        Project project = saveProject("Test Project");
+
+        ProjectWorkflow publishedProjectWorkflow = projectWorkflowFacade.addWorkflow(
+            project.getId(), "{\"label\":\"User workflow\",\"tasks\":[]}");
+
+        String publishedWorkflowId = publishedProjectWorkflow.getWorkflowId();
+
+        Workflow publishedWorkflow = workflowService.getWorkflow(publishedWorkflowId);
+
+        projectFacade.publishProject(project.getId(), "first", false);
+
+        assertThatThrownBy(
+            () -> projectWorkflowFacade.updateWorkflow(
+                publishedWorkflowId, "{\"label\":\"Changed workflow\",\"tasks\":[]}",
+                publishedWorkflow.getVersion()))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("belongs to the published project version v=1");
+
+        assertThat(workflowService.getWorkflow(publishedWorkflowId)
+            .getLabel()).isEqualTo("User workflow");
+
+        String draftWorkflowId = projectWorkflowService
+            .fetchLastProjectWorkflowId(project.getId(), publishedProjectWorkflow.getUuidAsString())
+            .orElseThrow();
+
+        Workflow draftWorkflow = workflowService.getWorkflow(draftWorkflowId);
+
+        ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.updateWorkflow(
+            draftWorkflowId, "{\"label\":\"Changed workflow\",\"tasks\":[]}", draftWorkflow.getVersion());
+
+        assertThat(projectWorkflowDTO.getLabel()).isEqualTo("Changed workflow");
+    }
+
     private Project saveProject(String name) {
         Project project = new Project();
 

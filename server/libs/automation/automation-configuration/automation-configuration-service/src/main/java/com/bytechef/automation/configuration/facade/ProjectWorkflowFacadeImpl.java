@@ -31,6 +31,7 @@ import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
+import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -335,6 +336,28 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
             .filter(Objects::nonNull)
             .filter(workflowTemplateDTO -> matchesQueryAndCategory(workflowTemplateDTO, query, category))
             .toList();
+    }
+
+    private void validateDraftWorkflow(String workflowId) {
+        Optional<ProjectWorkflow> projectWorkflowOptional = projectWorkflowService.fetchWorkflowProjectWorkflow(
+            workflowId);
+
+        if (projectWorkflowOptional.isEmpty()) {
+            return;
+        }
+
+        ProjectWorkflow projectWorkflow = projectWorkflowOptional.get();
+
+        Project project = projectService.getProject(projectWorkflow.getProjectId());
+
+        int lastProjectVersion = project.getLastProjectVersion();
+
+        if (projectWorkflow.getProjectVersion() != lastProjectVersion) {
+            throw new ConfigurationException(
+                "Workflow id=%s belongs to the published project version v=%s and cannot be changed; change the workflow of the draft version v=%s instead"
+                    .formatted(workflowId, projectWorkflow.getProjectVersion(), lastProjectVersion),
+                ProjectWorkflowErrorType.PUBLISHED_WORKFLOW_READ_ONLY);
+        }
     }
 
     private void validateNotAiAgentWorkflow(String workflowId) {
@@ -663,6 +686,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     @Override
     public ProjectWorkflowDTO updateWorkflow(String workflowId, String definition, int version) {
         validateNotAiAgentWorkflow(workflowId);
+        validateDraftWorkflow(workflowId);
 
         Workflow currentWorkflow = workflowService.getWorkflow(workflowId);
 
