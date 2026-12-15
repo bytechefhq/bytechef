@@ -12,9 +12,10 @@ import {useNavigate} from 'react-router-dom';
 
 interface DataSyncWizardProps {
     dataSync: DataSync;
+    onFinish?: () => void;
 }
 
-export default function DataSyncWizard({dataSync}: DataSyncWizardProps) {
+export default function DataSyncWizard({dataSync, onFinish}: DataSyncWizardProps) {
     const [currentStep, setCurrentStep] = useState(0);
 
     const navigate = useNavigate();
@@ -40,6 +41,16 @@ export default function DataSyncWizard({dataSync}: DataSyncWizardProps) {
     const handleGoToStep = useCallback((step: number) => setCurrentStep(step), []);
     const handleNext = useCallback(() => setCurrentStep((step) => Math.min(step + 1, TOTAL_STEPS - 1)), []);
     const handlePrevious = useCallback(() => setCurrentStep((step) => Math.max(step - 1, 0)), []);
+
+    const handleFinish = () => {
+        if (onFinish) {
+            onFinish();
+
+            return;
+        }
+
+        void navigate('/automation/projects?dataSyncs=all');
+    };
 
     function renderCurrentStep() {
         switch (currentStep) {
@@ -85,7 +96,7 @@ export default function DataSyncWizard({dataSync}: DataSyncWizardProps) {
 
             <DataStreamWizardFooter
                 currentStep={currentStep}
-                onFinish={() => navigate('/automation/projects?dataSyncs=all')}
+                onFinish={handleFinish}
                 onNext={handleNext}
                 onPrevious={handlePrevious}
                 totalSteps={TOTAL_STEPS}

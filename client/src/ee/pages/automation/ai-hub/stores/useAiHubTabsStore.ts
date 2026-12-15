@@ -38,7 +38,14 @@ export interface AiHubDataTableTabI {
 }
 
 export type AiHubResourceTabKindType =
-    'a2aServer' | 'apiCollection' | 'file' | 'knowledgeBase' | 'mcpServer' | 'projectDeployment' | 'workflowExecution';
+    | 'a2aServer'
+    | 'apiCollection'
+    | 'dataSync'
+    | 'file'
+    | 'knowledgeBase'
+    | 'mcpServer'
+    | 'projectDeployment'
+    | 'workflowExecution';
 
 export interface AiHubResourceTabI {
     excludedFromContext?: boolean;

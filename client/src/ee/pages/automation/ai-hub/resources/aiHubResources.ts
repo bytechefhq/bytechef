@@ -8,6 +8,7 @@ import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployme
 import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
 import {type QueryClient, type QueryKey} from '@tanstack/react-query';
 import {
+    ArrowLeftRightIcon,
     DatabaseIcon,
     FileTextIcon,
     HistoryIcon,
@@ -58,6 +59,16 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         openToolName: 'openApiCollectionTab',
         pluralLabel: 'API Collections',
         queryKeys: [ApiCollectionKeys.apiCollections],
+    },
+    dataSync: {
+        artifactTypes: ['DATA_SYNC'],
+        badgeClassName: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950 dark:text-fuchsia-300',
+        icon: ArrowLeftRightIcon,
+        idArgument: 'dataSyncId',
+        label: 'Data Sync',
+        mutatingToolNames: ['deleteProject', 'publishProject'],
+        pluralLabel: 'Data Syncs',
+        queryKeys: [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']],
     },
     file: {
         artifactTypes: ['FILE', 'BINARY_FILE'],

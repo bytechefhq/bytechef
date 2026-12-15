@@ -4,6 +4,7 @@ import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCol
 import {WorkflowExecutionFromJSON} from '@/shared/middleware/automation/workflow/execution';
 import {
     useA2aServersQuery,
+    useDataSyncsQuery,
     useGetAssetFilesQuery,
     useKnowledgeBasesQuery,
     useWorkspaceMcpServersQuery,
@@ -54,6 +55,7 @@ export default function useAiHubResourcePickerItems(
         {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('apiCollection')
     );
+    const dataSyncsQuery = useDataSyncsQuery({workspaceId: String(workspaceId)}, {enabled: isKindEnabled('dataSync')});
     const filesQuery = useGetAssetFilesQuery(
         {environment: currentEnvironmentId, workspaceId: String(workspaceId)},
         {enabled: isKindEnabled('file')}
@@ -94,6 +96,12 @@ export default function useAiHubResourcePickerItems(
             toItems(a2aServersQuery.data?.a2aServers?.filter((server) => isCurrentEnvironment(server)))
         ),
         apiCollection: toSection(apiCollectionsQuery, toItems(apiCollectionsQuery.data)),
+        dataSync: toSection(
+            dataSyncsQuery,
+            toItems(
+                dataSyncsQuery.data?.dataSyncs?.map((dataSync) => dataSync && {id: dataSync.id, name: dataSync.title})
+            )
+        ),
         file: toSection(filesQuery, toItems(filesQuery.data?.assetFiles)),
         knowledgeBase: toSection(knowledgeBasesQuery, toItems(knowledgeBasesQuery.data?.knowledgeBases)),
         mcpServer: toSection(

@@ -1,6 +1,7 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {ResponseError} from '@/shared/middleware/automation/workflow/execution';
 import {fireEvent, render, screen} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type AiHubResourceTabKindType, aiHubTabsStore} from '../../stores/useAiHubTabsStore';
@@ -8,6 +9,8 @@ import AiHubResourceViewer from '../AiHubResourceViewer';
 
 const hoisted = vi.hoisted(() => ({
     useA2aServersQuery: vi.fn(),
+    useDataSyncQuery: vi.fn(),
+    useDataSyncsQuery: vi.fn(),
     useGetApiCollectionsQuery: vi.fn(),
     useGetAssetFileQuery: vi.fn(),
     useGetAssetFilesQuery: vi.fn(),
@@ -21,6 +24,8 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useA2aServersQuery: hoisted.useA2aServersQuery,
+    useDataSyncQuery: hoisted.useDataSyncQuery,
+    useDataSyncsQuery: hoisted.useDataSyncsQuery,
     useGetAssetFileQuery: hoisted.useGetAssetFileQuery,
     useGetAssetFilesQuery: hoisted.useGetAssetFilesQuery,
     useKnowledgeBaseQuery: hoisted.useKnowledgeBaseQuery,
@@ -67,6 +72,12 @@ vi.mock('@/ee/pages/automation/api-platform/api-collections/components/ApiCollec
 vi.mock('@/pages/automation/asset-files/components/AssetFileDetail', () => ({
     default: ({actions, file}: {actions?: unknown; file: {name: string}}) => (
         <div>{`content of ${file.name}${actions ? ' with actions' : ''}`}</div>
+    ),
+}));
+
+vi.mock('@/pages/automation/data-syncs/components/wizard/DataSyncWizard', () => ({
+    default: ({dataSync, onFinish}: {dataSync: {title: string}; onFinish: () => void}) => (
+        <button onClick={onFinish}>{`finish ${dataSync.title}`}</button>
     ),
 }));
 
@@ -121,7 +132,11 @@ const renderViewer = (kind: AiHubResourceTabKindType) => {
 
     aiHubTabsStore.setState({activeTabId: tab.id, openTabs: [tab]});
 
-    render(<AiHubResourceViewer tab={tab} />);
+    render(
+        <MemoryRouter>
+            <AiHubResourceViewer tab={tab} />
+        </MemoryRouter>
+    );
 };
 
 const loaded = (data: unknown) => ({data, error: null, isLoading: false});
@@ -164,6 +179,15 @@ const LISTED_KINDS = [
 ];
 
 const BY_ID_KINDS = [
+    {
+        foundData: {dataSync: {id: '9', projectId: '4', title: 'Orders'}},
+        kind: 'dataSync' as const,
+        listQuery: hoisted.useDataSyncsQuery,
+        listedData: {dataSyncs: [{id: '9'}]},
+        missingData: {dataSyncs: []},
+        noun: 'data sync',
+        query: hoisted.useDataSyncQuery,
+    },
     {
         foundData: {assetFile: {id: '9', name: 'Orders'}},
         kind: 'file' as const,
@@ -278,6 +302,23 @@ describe('AiHubResourceViewer', () => {
         renderViewer('file');
 
         expect(screen.getByText('content of report.md')).toBeInTheDocument();
+    });
+
+    it('edits a data sync in the panel, links to its page and closes the tab on finish', () => {
+        hoisted.useDataSyncQuery.mockReturnValue(loaded({dataSync: {id: '9', projectId: '4', title: 'Contacts Sync'}}));
+        hoisted.useDataSyncsQuery.mockReturnValue(loaded(undefined));
+
+        renderViewer('dataSync');
+
+        expect(screen.getByText('Contacts Sync')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Open in full view'})).toHaveAttribute(
+            'href',
+            '/automation/projects/4/data-syncs/9'
+        );
+
+        fireEvent.click(screen.getByRole('button', {name: 'finish Contacts Sync'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
     });
 
     it('closes the tab when its knowledge base is deleted in the panel', () => {

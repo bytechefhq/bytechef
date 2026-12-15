@@ -35,13 +35,17 @@ describe('aiHubResources', () => {
         }
     });
 
-    it('lets the chat open every kind but MCP servers', () => {
-        expect(AI_HUB_RESOURCE_KINDS.filter((kind) => !AI_HUB_RESOURCES[kind].openToolName)).toEqual(['mcpServer']);
+    it('lets the chat open every kind but data syncs and MCP servers', () => {
+        expect(AI_HUB_RESOURCE_KINDS.filter((kind) => !AI_HUB_RESOURCES[kind].openToolName)).toEqual([
+            'dataSync',
+            'mcpServer',
+        ]);
     });
 
     it.each([
         ['createApiCollection', [['apiCollections']]],
         ['createKnowledgeBase', [['knowledgeBases'], ['knowledgeBase']]],
+        ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']]],
         ['rollbackProjectDeployment', [['projectDeployments']]],
         [
             'updateA2aServer',
