@@ -29,18 +29,23 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
+import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.exception.ExecutionException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ToggleProjectDeploymentToolCallbackTest {
 
     private final JsonMapper jsonMapper = new JsonMapper();
@@ -162,6 +167,31 @@ class ToggleProjectDeploymentToolCallbackTest {
         String result = callback.call("{\"projectDeploymentId\":\"7\",\"enabled\":true}", toolContext());
 
         assertThat(result).contains("Project deployment 7 could not be enabled: ", "Bad credentials");
+    }
+
+    @Test
+    void testReportsWhyATriggerCouldNotBeEnabled() throws Exception {
+        ProjectDeploymentFacade facade = workspaceFacade(7L);
+
+        ProjectDeploymentDTO projectDeployment = projectDeployment(true);
+
+        when(facade.getProjectDeployment(7L)).thenReturn(projectDeployment);
+
+        doThrow(
+            new ExecutionException(
+                new IllegalStateException("CronExpression '0 0 0 9 ? * MON-FRI' is invalid."),
+                Map.of("token", "value-1"),
+                ProjectDeploymentErrorType.PROJECT_NOT_PUBLISHED))
+                    .when(facade)
+                    .enableProjectDeployment(7L, true);
+
+        ToggleProjectDeploymentToolCallback callback = new ToggleProjectDeploymentToolCallback(facade);
+
+        String result = callback.call("{\"projectDeploymentId\":\"7\",\"enabled\":true}", toolContext());
+
+        assertThat(result).contains(
+            "Project deployment 7 could not be enabled: ", "CronExpression '0 0 0 9 ? * MON-FRI' is invalid.")
+            .doesNotContain("IllegalStateException", "value-1");
     }
 
     @Test

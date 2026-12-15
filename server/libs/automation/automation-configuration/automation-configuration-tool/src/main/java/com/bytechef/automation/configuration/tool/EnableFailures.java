@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.exception.ExecutionException;
 
 /**
  * @author Ivica Cardic
@@ -29,11 +30,19 @@ final class EnableFailures {
 
     /**
      * Says why a deployment could not be enabled. A trigger that registers a webhook fails with the answer of the
-     * provider, which is what the user needs to see.
+     * provider, and one that is scheduled with the answer of the scheduler, which is what the user needs to see.
      */
     static String getReason(RuntimeException exception) {
         if (exception instanceof ProviderException && exception.getMessage() != null) {
             return exception.getMessage();
+        }
+
+        if (exception instanceof ExecutionException && exception.getCause() != null) {
+            Throwable cause = exception.getCause();
+
+            if (cause.getMessage() != null) {
+                return cause.getMessage();
+            }
         }
 
         return ToolErrors.toUserFacingDetail(exception);
