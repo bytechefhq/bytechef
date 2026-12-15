@@ -2,8 +2,8 @@ import '@testing-library/jest-dom';
 import {render, screen, userEvent, waitFor} from '@/shared/util/test-utils';
 import {describe, expect, it, vi} from 'vitest';
 
-import ComboBox from './ComboBox';
-import {comboBoxItemsMock} from './ComboBox.mock';
+import ComboBox from '../ComboBox';
+import {comboBoxItemsMock} from '../ComboBox.mock';
 
 const DuplicateNameLabel = ({tag}: {tag: string}) => (
     <span>
@@ -93,6 +93,24 @@ describe('ComboBox', async () => {
         await waitFor(() => {
             expect(screen.queryAllByRole('option')).toHaveLength(0);
         });
+    });
+
+    it('should find items that arrive after the search was typed', async () => {
+        const {rerender} = render(<ComboBox items={[]} name="Test" />);
+
+        await userEvent.click(screen.getByRole('combobox'));
+        await userEvent.type(screen.getByPlaceholderText('Search...'), 'beta');
+
+        expect(screen.getByText('No item found.')).toBeInTheDocument();
+
+        rerender(<ComboBox items={duplicateNameItems} name="Test" />);
+
+        await waitFor(() => {
+            expect(screen.getAllByRole('option')).toHaveLength(1);
+        });
+
+        expect(screen.getByRole('option')).toHaveTextContent('Same Name beta');
+        expect(screen.queryByText('No item found.')).not.toBeInTheDocument();
     });
 
     it('should report the search and leave the filtering to the caller when onSearchChange is set', async () => {
