@@ -88,6 +88,23 @@ class CreateConnectionToolCallbackTest {
     }
 
     @Test
+    void testEachCallIdentifiesItsOwnCard() throws Exception {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getTitle()).thenReturn("Slack");
+        when(componentDefinitionService.fetchComponentDefinition(eq("slack"), any()))
+            .thenReturn(Optional.of(componentDefinition));
+
+        JsonNode firstNode = jsonMapper.readTree(callback.call("{\"componentName\":\"slack\"}"));
+        JsonNode secondNode = jsonMapper.readTree(callback.call("{\"componentName\":\"slack\"}"));
+
+        JsonNode firstCardIdNode = firstNode.path("cardId");
+
+        assertThat(firstCardIdNode.asText()).isNotBlank();
+        assertThat(secondNode.path("cardId")).isNotEqualTo(firstCardIdNode);
+    }
+
+    @Test
     void testCallAmbiguousComponentReturnsErrorWithSuggestions() throws Exception {
         ComponentDefinition googleMail = mock(ComponentDefinition.class);
         ComponentDefinition googleDrive = mock(ComponentDefinition.class);
