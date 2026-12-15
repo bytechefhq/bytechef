@@ -105,6 +105,10 @@ public class OpenResourceTabToolCallback implements ToolCallback {
                 return toolError(idName + " must be a number, not '" + id + "'");
             }
 
+            if (resourceTab.developmentOnly() && !DevelopmentTabUtils.isDevelopment(invocationContext)) {
+                return toolError(DevelopmentTabUtils.getDevelopmentOnlyMessage(resourceTab.label() + "s"));
+            }
+
             if (!isVisible(id, workspaceId, invocationContext.resolveEnvironmentOrDefault())) {
                 return toolError(resourceTab.label() + " " + id + " was not found. Check the id.");
             }
@@ -168,6 +172,13 @@ public class OpenResourceTabToolCallback implements ToolCallback {
 
     public record ResourceTab(
         String toolName, String idName, String label, String description, AiHubChatArtifactType artifactType,
-        ResourceLookup resourceLookup) {
+        ResourceLookup resourceLookup, boolean developmentOnly) {
+
+        public ResourceTab(
+            String toolName, String idName, String label, String description, AiHubChatArtifactType artifactType,
+            ResourceLookup resourceLookup) {
+
+            this(toolName, idName, label, description, artifactType, resourceLookup, false);
+        }
     }
 }

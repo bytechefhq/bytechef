@@ -25,8 +25,10 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.exception.AssetFileNotFoundException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
@@ -67,6 +69,9 @@ final class OpenResourceTabToolCallbackTest {
     private static final ToolContext TOOL_CONTEXT = new ToolContext(
         new AgentToolInvocationContext(WORKSPACE_ID, 42L, ENVIRONMENT_ID, "thread-9", null).toToolContext());
 
+    private static final ToolContext DEVELOPMENT_TOOL_CONTEXT = new ToolContext(
+        new AgentToolInvocationContext(WORKSPACE_ID, 42L, 0L, "thread-9", null).toToolContext());
+
     private final A2aServerFacade a2aServerFacade = mock(A2aServerFacade.class);
     private final ApiCollectionFacade apiCollectionFacade = mock(ApiCollectionFacade.class);
     private final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
@@ -74,6 +79,7 @@ final class OpenResourceTabToolCallbackTest {
     private final DataSyncFacade dataSyncFacade = mock(DataSyncFacade.class);
     private final JsonMapper jsonMapper = new JsonMapper();
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
+    private final ProjectFacade projectFacade = mock(ProjectFacade.class);
     private final ProjectWorkflowExecutionFacade projectWorkflowExecutionFacade =
         mock(ProjectWorkflowExecutionFacade.class);
     private final WorkspaceKnowledgeBaseFacade workspaceKnowledgeBaseFacade = mock(WorkspaceKnowledgeBaseFacade.class);
@@ -86,6 +92,7 @@ final class OpenResourceTabToolCallbackTest {
             provider(AssetFileFacade.class, assetFileFacade),
             provider(DataSyncFacade.class, dataSyncFacade),
             provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
+            provider(ProjectFacade.class, projectFacade),
             provider(ProjectWorkflowExecutionFacade.class, projectWorkflowExecutionFacade),
             provider(WorkspaceKnowledgeBaseFacade.class, workspaceKnowledgeBaseFacade),
             provider(WorkspaceMcpServerFacade.class, workspaceMcpServerFacade));
@@ -175,6 +182,46 @@ final class OpenResourceTabToolCallbackTest {
     }
 
     @Test
+    void testCallOpensAProjectInDevelopment() {
+        mockWorkspaceProject(12L);
+
+        ToolCallback toolCallback = toolCallback("openProjectTab", artifactRecorder);
+
+        JsonNode resultJsonNode = jsonMapper.readTree(
+            toolCallback.call("{\"projectId\":\"12\",\"name\":\"Orders\"}", DEVELOPMENT_TOOL_CONTEXT));
+
+        assertThat(resultJsonNode.get("opened")
+            .asBoolean()).isTrue();
+        assertThat(resultJsonNode.get("projectId")
+            .asString()).isEqualTo("12");
+
+        verify(artifactRecorder).recordReference("thread-9", 42L, "PROJECT", "12", "Orders");
+    }
+
+    @Test
+    void testCallRefusesAProjectTheWorkspaceDoesNotList() {
+        mockWorkspaceProject(12L);
+
+        ToolCallback toolCallback = toolCallback("openProjectTab", artifactRecorder);
+
+        JsonNode resultJsonNode = jsonMapper.readTree(
+            toolCallback.call("{\"projectId\":\"13\",\"name\":\"Hidden\"}", DEVELOPMENT_TOOL_CONTEXT));
+
+        assertThat(resultJsonNode.get("error")
+            .asString()).contains("13 was not found");
+
+        verifyNoInteractions(artifactRecorder);
+    }
+
+    @Test
+    void testCallPointsToTheDeploymentForAProjectOutsideDevelopment() {
+        assertErrorWithoutRecord(
+            "openProjectTab", "{\"projectId\":\"12\",\"name\":\"Orders\"}", "openProjectDeploymentTab");
+
+        verifyNoInteractions(projectFacade);
+    }
+
+    @Test
     void testCallDoesNotReportAnInternalFailureAsNotFound() {
         when(projectDeploymentFacade.getProjectDeployment(15L)).thenThrow(new IllegalArgumentException("broken"));
 
@@ -230,8 +277,8 @@ final class OpenResourceTabToolCallbackTest {
             provider(A2aServerFacade.class, null), provider(ApiCollectionFacade.class, null),
             provider(AssetFileFacade.class, null), provider(DataSyncFacade.class, null),
             provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
-            provider(ProjectWorkflowExecutionFacade.class, null), provider(WorkspaceKnowledgeBaseFacade.class, null),
-            provider(WorkspaceMcpServerFacade.class, null));
+            provider(ProjectFacade.class, null), provider(ProjectWorkflowExecutionFacade.class, null),
+            provider(WorkspaceKnowledgeBaseFacade.class, null), provider(WorkspaceMcpServerFacade.class, null));
 
         assertThat(onlyDeploymentsFactory.getToolCallbacks(null))
             .extracting(OpenResourceTabToolCallbackTest::toolName)
@@ -261,6 +308,14 @@ final class OpenResourceTabToolCallbackTest {
         ToolCallback toolCallback = toolCallback(toolName, artifactRecorder);
 
         return jsonMapper.readTree(toolCallback.call(toolInput, TOOL_CONTEXT));
+    }
+
+    private void mockWorkspaceProject(long projectId) {
+        ProjectDTO projectDTO = mock(ProjectDTO.class);
+
+        when(projectDTO.id()).thenReturn(projectId);
+        when(projectFacade.getWorkspaceProjects(null, null, false, null, null, null, WORKSPACE_ID))
+            .thenReturn(List.of(projectDTO));
     }
 
     private static Project project(long workspaceId) {

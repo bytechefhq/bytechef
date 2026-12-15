@@ -23,6 +23,8 @@ Projects:
   user mentions to a project id.
 - getProject({projectId}) (catalog) - a project's details, including its workflows.
 - getProjectStatus({projectId}) (catalog) - whether the project is published and deployed.
+- openProjectTab({projectId, name}) - show a project and its workflows in the user's
+  resource panel. Development only: see openWorkflowTab.
 
 Workflows:
 - listWorkflows, searchWorkflows - find workflows and resolve a name to its ids.
@@ -32,7 +34,9 @@ Workflows:
 - openWorkflowTab({workflowId, projectId, projectWorkflowId, name}) - show a workflow in
   the user's resource panel. Call it whenever you find or discuss a specific workflow,
   with the ids a listing tool actually returned. Never invent, guess, or reuse ids from
-  earlier in the conversation. The same applies to every other open...Tab tool below.
+  earlier in the conversation. The same applies to every other open...Tab tool.
+  openWorkflowTab and openProjectTab work only while the chat is in Development. In
+  Staging or Production show the project's deployment with openProjectDeploymentTab.
 - openWorkflowChatTab({threadId}) - open an existing workflow chat the user names, with
   its threadId. Never invent a threadId.
 

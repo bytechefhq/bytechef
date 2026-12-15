@@ -49,9 +49,8 @@ class AiHubConfigurationToolSetTest {
             "listDataTables", "listKnowledgeBases", "listProjects", "listWorkflows", "openA2aServerTab",
             "openAiAgentTab", "openApiCollectionTab", "openCodeWorkflowTab", "openCustomComponentTab",
             "openDataSyncTab", "openFileTab",
-            "openKnowledgeBaseTab", "openMcpServerTab", "openProjectDeploymentTab", "openWorkflowChatTab",
-            "openWorkflowExecutionTab",
-            "openWorkflowTab", "proposeComponentRuleCondition",
+            "openKnowledgeBaseTab", "openMcpServerTab", "openProjectDeploymentTab", "openProjectTab",
+            "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "searchAiAgentReferences", "searchAiAgentTools",
             "searchComponentTools", "searchProjects", "searchWorkflows");
     }
@@ -149,7 +148,7 @@ class AiHubConfigurationToolSetTest {
             "listComponentRules", "listConnectionsForComponent", "listDataTables", "listKnowledgeBases", "listProjects",
             "listWorkflows", "openA2aServerTab", "openAiAgentTab", "openApiCollectionTab", "openCodeWorkflowTab",
             "openCustomComponentTab", "openDataSyncTab", "openFileTab", "openKnowledgeBaseTab", "openMcpServerTab",
-            "openProjectDeploymentTab",
+            "openProjectDeploymentTab", "openProjectTab",
             "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase",
             "saveWorkflowTestConnection",

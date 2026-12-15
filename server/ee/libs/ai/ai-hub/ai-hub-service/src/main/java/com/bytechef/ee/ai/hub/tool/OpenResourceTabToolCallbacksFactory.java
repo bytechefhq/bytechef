@@ -14,6 +14,7 @@ import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
@@ -51,12 +52,14 @@ public final class OpenResourceTabToolCallbacksFactory {
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
         ObjectProvider<DataSyncFacade> dataSyncFacadeProvider,
         ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
+        ObjectProvider<ProjectFacade> projectFacadeProvider,
         ObjectProvider<ProjectWorkflowExecutionFacade> projectWorkflowExecutionFacadeProvider,
         ObjectProvider<WorkspaceKnowledgeBaseFacade> workspaceKnowledgeBaseFacadeProvider,
         ObjectProvider<WorkspaceMcpServerFacade> workspaceMcpServerFacadeProvider) {
 
         this.resourceTabs = Stream
             .of(
+                resourceTab(projectFacadeProvider, OpenResourceTabToolCallbacksFactory::projectResourceTab),
                 resourceTab(
                     projectWorkflowExecutionFacadeProvider,
                     OpenResourceTabToolCallbacksFactory::workflowExecutionResourceTab),
@@ -177,6 +180,21 @@ public final class OpenResourceTabToolCallbacksFactory {
 
                 return isInWorkspace(projectDeployment.project(), workspaceId);
             });
+    }
+
+    private static ResourceTab projectResourceTab(ProjectFacade projectFacade) {
+        return new ResourceTab(
+            "openProjectTab", "projectId", "Project",
+            """
+                Open a project in the AI Hub resource panel so the user can see its version and its workflows, and open
+                any of them. Works only in the Development environment. Use the id returned from createProject or
+                listProjects - never invent ids.""",
+            AiHubChatArtifactType.PROJECT,
+            (id, workspaceId, environmentId) -> projectFacade
+                .getWorkspaceProjects(null, null, false, null, null, null, workspaceId)
+                .stream()
+                .anyMatch(project -> Objects.equals(project.id(), id)),
+            true);
     }
 
     private static ResourceTab workflowExecutionResourceTab(

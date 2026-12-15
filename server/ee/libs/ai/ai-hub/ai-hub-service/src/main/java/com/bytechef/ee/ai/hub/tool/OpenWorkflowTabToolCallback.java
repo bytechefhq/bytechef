@@ -34,6 +34,7 @@ public class OpenWorkflowTabToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         Open a workflow in the AI Hub resource panel so the user can see it.
+        Works only in the Development environment.
         Call this after creating a workflow or when referring to an existing workflow.
         Use the workflowId, projectId, and projectWorkflowId returned from createWorkflow or
         listWorkflows - never invent workflow IDs, project IDs, or projectWorkflowIds.""";
@@ -78,6 +79,10 @@ public class OpenWorkflowTabToolCallback implements ToolCallback {
 
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
+        if (!DevelopmentTabUtils.isDevelopment(AgentToolInvocationContext.fromToolContext(toolContext))) {
+            return toolError(DevelopmentTabUtils.getDevelopmentOnlyMessage("Workflows"));
+        }
+
         try {
             OpenWorkflowTabInput input = jsonMapper.readValue(toolInput, OpenWorkflowTabInput.class);
 

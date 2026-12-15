@@ -223,7 +223,8 @@ public final class AiHubAgentFixtures {
         new OpenResourceTabToolCallbacksFactory(
             availableProvider(mock(A2aServerFacade.class)), availableProvider(mock(ApiCollectionFacade.class)),
             availableProvider(mock(AssetFileFacade.class)), availableProvider(mock(DataSyncFacade.class)),
-            availableProvider(projectDeploymentFacade), availableProvider(mock(ProjectWorkflowExecutionFacade.class)),
+            availableProvider(projectDeploymentFacade), availableProvider(projectFacade),
+            availableProvider(mock(ProjectWorkflowExecutionFacade.class)),
             availableProvider(mock(WorkspaceKnowledgeBaseFacade.class)),
             availableProvider(mock(WorkspaceMcpServerFacade.class)));
 
