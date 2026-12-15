@@ -22,11 +22,9 @@ import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.platform.component.jdbc.constant.JdbcConstants.COLUMNS;
 import static com.bytechef.platform.component.jdbc.constant.JdbcConstants.NAME;
-import static com.bytechef.platform.component.jdbc.constant.JdbcConstants.ROWS;
 import static com.bytechef.platform.component.jdbc.constant.JdbcConstants.SCHEMA;
 import static com.bytechef.platform.component.jdbc.constant.JdbcConstants.TABLE;
 import static com.bytechef.platform.component.jdbc.constant.JdbcConstants.TYPE;
-import static com.bytechef.platform.component.jdbc.constant.JdbcConstants.VALUES;
 
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ClusterElementContext;
@@ -40,8 +38,12 @@ import com.bytechef.component.definition.datastream.ItemWriter;
 import com.bytechef.platform.component.jdbc.DataSourceFactory;
 import com.bytechef.platform.component.jdbc.operation.InsertJdbcOperation;
 import com.bytechef.platform.component.util.SqlUtils;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
@@ -146,6 +148,42 @@ public class JdbcItemWriter implements ItemWriter {
 
     @Override
     public void write(List<? extends Map<String, Object>> items) throws Exception {
-        insertJdbcOperation.execute(MapUtils.concat(inputParameters, Map.of(VALUES, Map.of(ROWS, items))), dataSource);
+        List<Map<String, Object>> rows = new ArrayList<>();
+
+        for (Map<String, Object> item : items) {
+            rows.add(new HashMap<>(item));
+        }
+
+        List<String> columnNames = getWrittenColumnNames(rows);
+
+        insertJdbcOperation.insert(
+            inputParameters.getString(SCHEMA, "public"), inputParameters.getRequiredString(TABLE), columnNames, rows,
+            dataSource);
+    }
+
+    private List<String> getWrittenColumnNames(List<Map<String, Object>> rows) {
+        Set<String> fieldNames = new LinkedHashSet<>();
+
+        for (Map<String, Object> row : rows) {
+            fieldNames.addAll(row.keySet());
+        }
+
+        List<Map<String, Object>> columns = inputParameters.getList(COLUMNS, new TypeReference<>() {}, List.of());
+
+        if (columns.isEmpty()) {
+            return List.copyOf(fieldNames);
+        }
+
+        List<String> columnNames = columns.stream()
+            .map(column -> MapUtils.getRequiredString(column, NAME))
+            .filter(fieldNames::contains)
+            .toList();
+
+        if (columnNames.isEmpty()) {
+            throw new IllegalArgumentException(
+                "None of the destination columns is filled by the record fields " + String.join(", ", fieldNames));
+        }
+
+        return columnNames;
     }
 }

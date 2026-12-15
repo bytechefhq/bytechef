@@ -622,9 +622,11 @@ public class JdbcComponentHandlerImpl implements ComponentHandler {
                     "Invalid order direction: " + orderDirection, ComponentErrorType.INVALID_ORDER_DIRECTION);
             }
 
-            String quotedSchema = SqlUtils.quoteIdentifier(schema);
-            String quotedTable = SqlUtils.quoteIdentifier(table);
-            String quotedOrderBy = SqlUtils.quoteIdentifier(orderBy);
+            String quoteString = SqlUtils.getIdentifierQuoteString(dataSource);
+
+            String quotedSchema = SqlUtils.quoteIdentifier(schema, quoteString);
+            String quotedTable = SqlUtils.quoteIdentifier(table, quoteString);
+            String quotedOrderBy = SqlUtils.quoteIdentifier(orderBy, quoteString);
 
             List<Map<String, Object>> legacyAllRows = closureParameters.getList(
                 ALL_ROWS, new TypeReference<>() {}, List.of());

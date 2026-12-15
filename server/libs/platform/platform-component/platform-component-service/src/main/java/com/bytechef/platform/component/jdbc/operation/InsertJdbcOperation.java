@@ -33,7 +33,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
-import org.springframework.jdbc.core.namedparam.SqlParameterSourceUtils;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -42,10 +43,9 @@ import tools.jackson.core.type.TypeReference;
  */
 public class InsertJdbcOperation implements JdbcOperation<Map<String, Integer>> {
 
+    private static final String PARAMETER_PREFIX = "column";
+
     @Override
-    @SuppressFBWarnings(
-        value = "SQL_INJECTION_SPRING_JDBC",
-        justification = "Identifiers are quoted; values use named parameters via NamedParameterJdbcTemplate")
     public Map<String, Integer> execute(Map<String, ?> inputParameters, DataSource dataSource) {
         List<Map<String, ?>> columns = MapUtils.getList(inputParameters, COLUMNS, new TypeReference<>() {}, List.of());
         Map<Object, ?> valuesMap = MapUtils.getMap(inputParameters, VALUES);
@@ -59,12 +59,23 @@ public class InsertJdbcOperation implements JdbcOperation<Map<String, Integer>> 
             .map(columnMap -> (String) columnMap.get(NAME))
             .collect(Collectors.toList());
 
+        return Map.of(ROWS, insert(schema, table, columnNames, rows, dataSource));
+    }
+
+    @SuppressFBWarnings(
+        value = "SQL_INJECTION_SPRING_JDBC",
+        justification = "Identifiers are quoted; values use named parameters via NamedParameterJdbcTemplate")
+    public int insert(
+        String schema, String table, List<String> columnNames, List<Map<String, Object>> rows, DataSource dataSource) {
+
+        String quoteString = SqlUtils.getIdentifierQuoteString(dataSource);
+
         String quotedColumns = columnNames.stream()
-            .map(SqlUtils::quoteIdentifier)
+            .map(columnName -> SqlUtils.quoteIdentifier(columnName, quoteString))
             .collect(Collectors.joining(","));
 
-        String values = columnNames.stream()
-            .map(column -> ":" + column)
+        String values = IntStream.range(0, columnNames.size())
+            .mapToObj(index -> ":" + PARAMETER_PREFIX + index)
             .collect(Collectors.joining(","));
 
         SqlUtils.checkColumnTypes(schema, table, rows, dataSource);
@@ -72,11 +83,32 @@ public class InsertJdbcOperation implements JdbcOperation<Map<String, Integer>> 
         int[] rowsAffected = JdbcExecutor.batchUpdate(
             String.format(
                 "INSERT INTO %s.%s (%s) VALUES(%s)",
-                SqlUtils.quoteIdentifier(schema), SqlUtils.quoteIdentifier(table), quotedColumns, values),
-            SqlParameterSourceUtils.createBatch(rows.toArray()), dataSource);
+                SqlUtils.quoteIdentifier(schema, quoteString), SqlUtils.quoteIdentifier(table, quoteString),
+                quotedColumns,
+                values),
+            getParameterSources(columnNames, rows), dataSource);
 
         IntStream stream = Arrays.stream(rowsAffected);
 
-        return Map.of(ROWS, stream.sum());
+        return stream.sum();
+    }
+
+    private static SqlParameterSource[] getParameterSources(
+        List<String> columnNames, List<Map<String, Object>> rows) {
+
+        SqlParameterSource[] parameterSources = new SqlParameterSource[rows.size()];
+
+        for (int i = 0; i < parameterSources.length; i++) {
+            Map<String, Object> row = rows.get(i);
+            MapSqlParameterSource parameterSource = new MapSqlParameterSource();
+
+            for (int j = 0; j < columnNames.size(); j++) {
+                parameterSource.addValue(PARAMETER_PREFIX + j, row.get(columnNames.get(j)));
+            }
+
+            parameterSources[i] = parameterSource;
+        }
+
+        return parameterSources;
     }
 }

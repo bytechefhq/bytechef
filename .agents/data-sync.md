@@ -351,3 +351,17 @@ each element's connection into the draft's `WorkflowTestConfiguration` for the c
 removes it from every other one, keyed `(dataStream_1, <element node
 name>)`, the same two-part key the generator emits under `connections`. The client addresses options and
 the Test step with `draftWorkflowId` + those fixed names, never by discovery.
+
+## Database destinations
+
+`JdbcItemWriter` writes the declared columns that some record of the batch fills, or every field of the records when the
+destination declares no columns, which is what the mapping step promises when nothing is mapped. A declared column no
+record fills is left out of the `INSERT`, so its database default applies. Strings (every CSV value) are converted to
+the type of their column and nested values are stored as JSON. Identifiers are quoted with the quote string of the
+database, a backtick in MySQL. Batches are committed one by one: a run that fails keeps the rows of the batches before
+the failure. The error of a failed run is the one of the database, not its wrappers.
+
+## End-to-end tests
+
+`client/test/playwright/tests/data-syncs` covers the wizard, runs and deployments against tables of a Postgres schema
+made for each test. It needs `psql`; see the Data Sync fixture in `client/test/playwright/README.md`.

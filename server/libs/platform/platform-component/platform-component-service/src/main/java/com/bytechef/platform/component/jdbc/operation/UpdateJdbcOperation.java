@@ -54,10 +54,13 @@ public class UpdateJdbcOperation implements JdbcOperation<Map<String, Integer>> 
         String table = MapUtils.getRequiredString(inputParameters, TABLE);
         String condition = MapUtils.getRequiredString(inputParameters, CONDITION);
 
+        String quoteString = SqlUtils.getIdentifierQuoteString(dataSource);
+
         String set = String.join(
             ", ",
             columns.stream()
-                .map(column -> SqlUtils.quoteIdentifier((String) column.get(NAME)) + "=:" + column.get(NAME))
+                .map(column -> SqlUtils.quoteIdentifier((String) column.get(NAME), quoteString) + "=:" +
+                    column.get(NAME))
                 .toList());
 
         SqlUtils.checkColumnTypes(schema, table, rows, dataSource);
@@ -65,7 +68,8 @@ public class UpdateJdbcOperation implements JdbcOperation<Map<String, Integer>> 
         int[] rowsAffected = JdbcExecutor.batchUpdate(
             String.format(
                 "UPDATE %s.%s SET %s WHERE %s",
-                SqlUtils.quoteIdentifier(schema), SqlUtils.quoteIdentifier(table), set, condition),
+                SqlUtils.quoteIdentifier(schema, quoteString), SqlUtils.quoteIdentifier(table, quoteString), set,
+                condition),
             SqlParameterSourceUtils.createBatch(rows.toArray()), dataSource);
 
         IntStream stream = Arrays.stream(rowsAffected);
