@@ -25,6 +25,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
@@ -76,6 +77,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     private final AiHubAgents aiHubAgents;
     private final ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider;
     private final ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider;
+    private final AiHubDisabledToolPolicy aiHubDisabledToolPolicy;
     private final AiHubContinuationStarter aiHubContinuationStarter;
     private final SecurityContextRehydrator securityContextRehydrator;
     private final TransactionTemplate transactionTemplate;
@@ -87,12 +89,14 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         AiHubToolApprovalService aiHubToolApprovalService, AiHubChatService aiHubChatService, UserService userService,
         AiHubAgents aiHubAgents, ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
+        AiHubDisabledToolPolicy aiHubDisabledToolPolicy,
         AiHubContinuationStarter aiHubContinuationStarter,
         SecurityContextRehydrator securityContextRehydrator, PlatformTransactionManager transactionManager) {
 
         this(
             aiHubToolApprovalService, aiHubChatService, userService, aiHubAgents, globalToolCatalogProvider,
-            clusterElementToolCallbacksProvider, aiHubContinuationStarter, securityContextRehydrator,
+            clusterElementToolCallbacksProvider, aiHubDisabledToolPolicy, aiHubContinuationStarter,
+            securityContextRehydrator,
             transactionManager,
             Clock.systemUTC());
     }
@@ -102,6 +106,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         AiHubToolApprovalService aiHubToolApprovalService, AiHubChatService aiHubChatService, UserService userService,
         AiHubAgents aiHubAgents, ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
+        AiHubDisabledToolPolicy aiHubDisabledToolPolicy,
         AiHubContinuationStarter aiHubContinuationStarter,
         SecurityContextRehydrator securityContextRehydrator, PlatformTransactionManager transactionManager,
         Clock clock) {
@@ -112,6 +117,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         this.aiHubAgents = aiHubAgents;
         this.globalToolCatalogProvider = globalToolCatalogProvider;
         this.clusterElementToolCallbacksProvider = clusterElementToolCallbacksProvider;
+        this.aiHubDisabledToolPolicy = aiHubDisabledToolPolicy;
         this.aiHubContinuationStarter = aiHubContinuationStarter;
         this.securityContextRehydrator = securityContextRehydrator;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -341,7 +347,8 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         }
 
         return aiHubClusterElementToolCallbacks.findToolCallback(mode, aiHubToolApproval.getToolName())
-            .map(ToolCallback.class::cast);
+            .map(clusterElementToolCallback -> aiHubDisabledToolPolicy.wrap(
+                clusterElementToolCallback, clusterElementToolCallback));
     }
 
     private static boolean hasName(ToolCallback callback, String toolName) {

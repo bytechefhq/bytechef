@@ -17,7 +17,9 @@ import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.config.AiHubPgVectorConfiguration;
 import com.bytechef.ee.ai.hub.config.ToolSearchAdvisorConfiguration;
 import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
+import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -178,6 +180,32 @@ class ToolSearchCatalogFeederIntTest {
     }
 
     @Test
+    void testSearchLeavesOutHiddenToolsEvenWhenTheyAreNamed() {
+        createFeeder().populateGlobalTools(
+            ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID,
+            List.of(
+                toolCallback("wrike_createProject", "Create a project in Wrike"),
+                toolCallback("linear_createProject", "Create a project in Linear")));
+
+        CatalogToolIndex catalogToolIndex = new CatalogToolIndex(
+            pgVectorStore, Set.of(ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID));
+
+        CatalogToolIndex visibleToolIndex = catalogToolIndex.withoutTools(Set.of("wrike_createProject"));
+
+        for (String query : List.of("project", "wrike_createProject project")) {
+            List<String> toolNames = visibleToolIndex.search(
+                new ToolSearchRequest("conversation-1", query, 1, null))
+                .toolReferences()
+                .stream()
+                .map(ToolReference::toolName)
+                .toList();
+
+            assertThat(toolNames).as(query)
+                .containsExactly("linear_createProject");
+        }
+    }
+
+    @Test
     void testSearchingForAToolNameRanksThatToolFirst() {
         createFeeder().populateGlobalTools(
             ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID,
@@ -251,7 +279,8 @@ class ToolSearchCatalogFeederIntTest {
             new AiHubGlobalToolCatalog(
                 ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID,
                 List.of(toolCallback("listComponents", "List every component"))),
-            null, securityContextRehydrator(), environment -> true, passThroughApprovalGate());
+            null, securityContextRehydrator(), environment -> true, passThroughApprovalGate(),
+            new AiHubDisabledToolPolicy(mock(AiHubDisabledToolService.class)));
 
         assertThat(advisor).isInstanceOf(PinnedToolSearchToolCallingAdvisor.class);
 
@@ -299,7 +328,8 @@ class ToolSearchCatalogFeederIntTest {
             new AiHubGlobalToolCatalog(
                 ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID,
                 List.of(toolCallback("listComponents", "List every component"))),
-            null, securityContextRehydrator(), environment -> true, passThroughApprovalGate());
+            null, securityContextRehydrator(), environment -> true, passThroughApprovalGate(),
+            new AiHubDisabledToolPolicy(mock(AiHubDisabledToolService.class)));
 
         new ToolSearchSessionEvictor(() -> List.of(advisor))
             .onChatDeleted(new AiHubChatDeletedEvent(1L, "conversation-1"));
