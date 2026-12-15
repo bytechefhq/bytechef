@@ -9,15 +9,14 @@ import ProjectDeploymentsPanel from '@/pages/automation/project/components/Proje
 import loadProject from '@/pages/automation/project/loadProject';
 import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
 import ProjectAgentList from '@/pages/automation/projects/components/project-agent-list/ProjectAgentList';
-import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import ProjectWorkflowList from '@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowList';
 import {FIRST_RUN_JOURNEY, useNewProjectActions} from '@/pages/automation/projects/components/useNewProjectActions';
+import {useOpenProjects} from '@/pages/automation/projects/hooks/useOpenProjects';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
-import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -30,8 +29,8 @@ import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/ta
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {FilterXIcon, FolderIcon} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef} from 'react';
-import {useLocation, useSearchParams} from 'react-router-dom';
+import {useEffect, useMemo, useRef} from 'react';
+import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import CategoryGroupedRows from './components/CategoryGroupedRows';
@@ -50,39 +49,10 @@ import {
     sortProjects,
 } from './utils/projectStatus';
 
-interface OpenProjectI {
-    expandedProjectDeploymentId?: number;
-    tab: ProjectListItemTabType;
-}
-
-const getInitialOpenProjects = (
-    searchParams: URLSearchParams,
-    locationState: unknown,
-    retainedOpenProjects?: Map<number, OpenProjectI>
-) => {
-    const openProjects = new Map<number, OpenProjectI>(retainedOpenProjects);
-
-    const projectId = Number(searchParams.get('projectId'));
-
-    if (projectId && searchParams.get('tab') === 'deployments') {
-        openProjects.set(projectId, {
-            expandedProjectDeploymentId: (locationState as {projectDeploymentId?: number} | null)?.projectDeploymentId,
-            tab: 'deployments',
-        });
-    }
-
-    return openProjects;
-};
-
 const Projects2 = () => {
     const [searchParams] = useSearchParams();
 
-    const location = useLocation();
-
-    const [openProjects, setOpenProjects] = useRetainedListState<Map<number, OpenProjectI>>(
-        'automationProjects',
-        (retainedOpenProjects) => getInitialOpenProjects(searchParams, location.state, retainedOpenProjects)
-    );
+    const {handleTabChange, openProjects, setOpenProjects} = useOpenProjects();
 
     const scrollToProjectIdRef = useRef<number | undefined>(
         searchParams.get('tab') === 'deployments' ? Number(searchParams.get('projectId')) || undefined : undefined
@@ -205,23 +175,6 @@ const Projects2 = () => {
     const {agents} = useAgents();
 
     const agentSummariesByProjectId = useMemo(() => getProjectAgentSummaries(agents), [agents]);
-
-    const handleTabChange = useCallback(
-        (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
-            setOpenProjects((previousOpenProjects) => {
-                const nextOpenProjects = new Map(previousOpenProjects);
-
-                if (tab) {
-                    nextOpenProjects.set(projectId, {expandedProjectDeploymentId, tab});
-                } else {
-                    nextOpenProjects.delete(projectId);
-                }
-
-                return nextOpenProjects;
-            });
-        },
-        [setOpenProjects]
-    );
 
     const renderProjectRow = (project: Project) => {
         const openProject = openProjects.get(project.id!);

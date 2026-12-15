@@ -5,13 +5,12 @@ import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
-import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
+import {useOpenProjects} from '@/pages/automation/projects/hooks/useOpenProjects';
 import {ProjectGitConfigurationI} from '@/shared/edition/project-git/projectGitApi';
-import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {Project, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useLocation, useSearchParams} from 'react-router-dom';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import ProjectAgentCreationActions from '../project-agent-list/ProjectAgentCreationActions';
@@ -22,30 +21,6 @@ import ProjectWorkflowList from '../project-workflow-list/ProjectWorkflowList';
 
 // How long a newly created project stays marked in the list before the mark fades out.
 const ARRIVAL_HIGHLIGHT_MS = 1600;
-
-interface OpenProjectI {
-    expandedProjectDeploymentId?: number;
-    tab: ProjectListItemTabType;
-}
-
-const getInitialOpenProjects = (
-    searchParams: URLSearchParams,
-    locationState: unknown,
-    retainedOpenProjects?: Map<number, OpenProjectI>
-) => {
-    const openProjects = new Map<number, OpenProjectI>(retainedOpenProjects);
-
-    const projectId = Number(searchParams.get('projectId'));
-
-    if (projectId && searchParams.get('tab') === 'deployments') {
-        openProjects.set(projectId, {
-            expandedProjectDeploymentId: (locationState as {projectDeploymentId?: number} | null)?.projectDeploymentId,
-            tab: 'deployments',
-        });
-    }
-
-    return openProjects;
-};
 
 export type ProjectListTabType = 'agents' | 'dataSyncs' | 'workflows';
 
@@ -70,12 +45,7 @@ const ProjectList = ({
 }) => {
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const location = useLocation();
-
-    const [openProjects, setOpenProjects] = useRetainedListState<Map<number, OpenProjectI>>(
-        'automationProjects',
-        (retainedOpenProjects) => getInitialOpenProjects(searchParams, location.state, retainedOpenProjects)
-    );
+    const {handleTabChange, openProjects, setOpenProjects} = useOpenProjects();
 
     const [arrivedProjectId, setArrivedProjectId] = useState<number | undefined>();
 
@@ -106,23 +76,6 @@ const ProjectList = ({
 
         return summaries;
     }, [dataSyncs]);
-
-    const handleTabChange = useCallback(
-        (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
-            setOpenProjects((previousOpenProjects) => {
-                const newOpenProjects = new Map(previousOpenProjects);
-
-                if (tab) {
-                    newOpenProjects.set(projectId, {expandedProjectDeploymentId, tab});
-                } else {
-                    newOpenProjects.delete(projectId);
-                }
-
-                return newOpenProjects;
-            });
-        },
-        [setOpenProjects]
-    );
 
     useEffect(() => {
         if (defaultActiveTabRef.current === defaultActiveTab) {
