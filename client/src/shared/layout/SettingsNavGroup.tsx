@@ -6,6 +6,7 @@ import {ChevronRightIcon} from 'lucide-react';
 import {useState} from 'react';
 
 export interface SettingsNavGroupItemI {
+    badge?: string;
     href: string;
     title: string;
 }
@@ -38,6 +39,7 @@ const SettingsNavGroup = ({isCurrent, items, title}: SettingsNavGroupProps) => {
             <CollapsibleContent>
                 {items.map((item) => (
                     <LeftSidebarNavItem
+                        badge={item.badge}
                         className="pl-5"
                         item={{current: isCurrent(item.href), name: item.title}}
                         key={item.href}

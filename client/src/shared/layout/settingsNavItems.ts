@@ -35,6 +35,7 @@ const automationSectionNavItems: SettingsNavItemI[] = [
                 title: 'Memories',
             },
             {
+                badge: 'Beta',
                 href: `${AUTOMATION_SETTINGS_PATH}/ai/rules`,
                 title: 'Agent Rules',
             },
@@ -95,6 +96,7 @@ const organizationNavItems: SettingsNavItemI[] = [
                 title: 'Skills',
             },
             {
+                badge: 'Beta',
                 href: AGENT_RULES_SETTINGS_PATH,
                 title: 'Agent Rules',
             },

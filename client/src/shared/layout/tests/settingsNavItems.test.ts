@@ -32,7 +32,7 @@ describe('getSettingsNavItems', () => {
 
         expect(findAiGroup(section)?.items).toEqual([
             {href: '/automation/settings/ai/memories', title: 'Memories'},
-            {href: '/automation/settings/ai/rules', title: 'Agent Rules'},
+            {badge: 'Beta', href: '/automation/settings/ai/rules', title: 'Agent Rules'},
             {href: '/automation/settings/ai/hub', title: 'Hub'},
         ]);
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
@@ -41,6 +41,16 @@ describe('getSettingsNavItems', () => {
             'Skills',
             'Agent Rules',
         ]);
+    });
+
+    it('marks the Organization Agent Rules page as beta in both modes', () => {
+        [PlatformType.AUTOMATION, PlatformType.EMBEDDED].forEach((mode) => {
+            const {organization} = splitAtOrganization(getSettingsNavItems(mode));
+
+            const agentRulesNavItem = findAiGroup(organization)?.items?.find((item) => item.title === 'Agent Rules');
+
+            expect(agentRulesNavItem).toMatchObject({badge: 'Beta', href: '/settings/ai/rules'});
+        });
     });
 
     it('lists the Embedded Memories page in Embedded, and not the Automation one', () => {
