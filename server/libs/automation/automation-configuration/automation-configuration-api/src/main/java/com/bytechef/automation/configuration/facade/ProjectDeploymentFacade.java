@@ -20,7 +20,6 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
-import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -49,19 +48,22 @@ public interface ProjectDeploymentFacade {
 
     void deleteProjectDeployment(long id);
 
+    /**
+     * Deploys a published version of a project, with every workflow and agent in it. Their connections are the ones
+     * selected for the environment in the current draft, as long as they exist there and the user may use them. A
+     * workflow that misses a connection or a required input is added switched off. The deployment is created disabled.
+     *
+     * @param name the name of the deployment, the name of the project if null
+     */
+    DeployedProject deployProject(
+        long projectId, int projectVersion, Environment environment, @Nullable String name,
+        @Nullable String description);
+
     void enableProjectDeployment(long id, boolean enable);
 
     void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, boolean enable);
 
     void enableProjectDeploymentWorkflow(long projectId, String workflowId, boolean enable, Environment environment);
-
-    /**
-     * Returns one row per workflow of the project version, ready for a new deployment in the environment. The
-     * connections are the ones selected while building the workflow. A row is enabled only when nothing it requires is
-     * missing.
-     */
-    List<InitialProjectDeploymentWorkflow> getInitialProjectDeploymentWorkflows(
-        long projectId, int projectVersion, Environment environment);
 
     Set<Long> getOwnedProjectDeploymentIds(
         Collection<Long> projectDeploymentIds, ProjectDeploymentOwner projectDeploymentOwner);
@@ -100,11 +102,25 @@ public interface ProjectDeploymentFacade {
         String workflowExecutionId, String workflowId, String workflowLabel) {
     }
 
-    record InitialProjectDeploymentWorkflow(
-        ProjectDeploymentWorkflowDTO projectDeploymentWorkflow, String workflowLabel, List<String> missingSettings) {
+    record DeployedProject(long projectDeploymentId, List<DeployedWorkflow> workflows) {
 
-        public InitialProjectDeploymentWorkflow {
-            missingSettings = List.copyOf(missingSettings);
+        public DeployedProject {
+            workflows = List.copyOf(workflows);
+        }
+    }
+
+    record DeployedWorkflow(String workflow, boolean enabled, List<String> missing) {
+
+        public DeployedWorkflow {
+            missing = List.copyOf(missing);
+
+            if (enabled != missing.isEmpty()) {
+                throw new IllegalArgumentException("A workflow is enabled only when nothing is missing");
+            }
+        }
+
+        public static DeployedWorkflow of(String workflow, List<String> missing) {
+            return new DeployedWorkflow(workflow, missing.isEmpty(), missing);
         }
     }
 }
