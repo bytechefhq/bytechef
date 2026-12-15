@@ -55,7 +55,10 @@ const ToolApprovals = () => {
     const rules = useMemo(() => rulesData?.aiHubToolApprovalRules ?? [], [rulesData]);
 
     const builtInToolNames = useMemo(
-        () => [...(defaultToolNamesData?.aiHubToolApprovalDefaultToolNames ?? [])].sort(),
+        () =>
+            [...(defaultToolNamesData?.aiHubToolApprovalDefaultToolNames ?? [])].sort((left, right) =>
+                left.localeCompare(right)
+            ),
         [defaultToolNamesData]
     );
 
