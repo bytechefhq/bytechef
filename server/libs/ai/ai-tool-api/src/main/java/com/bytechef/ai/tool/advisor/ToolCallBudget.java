@@ -46,7 +46,10 @@ import tools.jackson.core.JacksonException;
  */
 public final class ToolCallBudget implements ToolCallingManager {
 
+    public static final List<String> AI_AGENT_ELEMENT_TOOL_NAMES = List.of(
+        "addAiAgentElement", "updateAiAgentElement", "deleteAiAgentElement");
     public static final int MAX_CALLS_PER_TOOL = 6;
+    public static final int MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL = 16;
     public static final int MAX_IDENTICAL_CALLS = 2;
     public static final int MAX_TOTAL_TOOL_CALLS = 25;
 
@@ -68,8 +71,14 @@ public final class ToolCallBudget implements ToolCallingManager {
     }
 
     public static DefaultToolCallingManager.Builder limit(DefaultToolCallingManager.Builder builder) {
-        return builder.maxCallsPerTool(MAX_CALLS_PER_TOOL)
+        builder.maxCallsPerTool(MAX_CALLS_PER_TOOL)
             .maxTotalToolCalls(MAX_TOTAL_TOOL_CALLS);
+
+        for (String toolName : AI_AGENT_ELEMENT_TOOL_NAMES) {
+            builder.maxCallsPerTool(toolName, MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL);
+        }
+
+        return builder;
     }
 
     public static ToolCallingManager toolCallingManager() {
