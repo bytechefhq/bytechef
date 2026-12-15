@@ -20,18 +20,25 @@ import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
+import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.exception.AssetFileNotFoundException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.datasync.domain.DataSync;
+import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
+import com.bytechef.automation.workflow.execution.exception.ProjectWorkflowExecutionErrorType;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
+import com.bytechef.platform.mcp.domain.McpServer;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,32 +71,42 @@ final class OpenResourceTabToolCallbackTest {
     private final ApiCollectionFacade apiCollectionFacade = mock(ApiCollectionFacade.class);
     private final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
     private final AssetFileFacade assetFileFacade = mock(AssetFileFacade.class);
+    private final DataSyncFacade dataSyncFacade = mock(DataSyncFacade.class);
     private final JsonMapper jsonMapper = new JsonMapper();
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     private final ProjectWorkflowExecutionFacade projectWorkflowExecutionFacade =
         mock(ProjectWorkflowExecutionFacade.class);
     private final WorkspaceKnowledgeBaseFacade workspaceKnowledgeBaseFacade = mock(WorkspaceKnowledgeBaseFacade.class);
+    private final WorkspaceMcpServerFacade workspaceMcpServerFacade = mock(WorkspaceMcpServerFacade.class);
 
     private final OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory =
         new OpenResourceTabToolCallbacksFactory(
             provider(A2aServerFacade.class, a2aServerFacade),
             provider(ApiCollectionFacade.class, apiCollectionFacade),
             provider(AssetFileFacade.class, assetFileFacade),
+            provider(DataSyncFacade.class, dataSyncFacade),
             provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
             provider(ProjectWorkflowExecutionFacade.class, projectWorkflowExecutionFacade),
-            provider(WorkspaceKnowledgeBaseFacade.class, workspaceKnowledgeBaseFacade));
+            provider(WorkspaceKnowledgeBaseFacade.class, workspaceKnowledgeBaseFacade),
+            provider(WorkspaceMcpServerFacade.class, workspaceMcpServerFacade));
 
     @BeforeEach
     void beforeEach() {
         A2aServer a2aServer = mock(A2aServer.class);
         ApiCollectionDTO apiCollection = apiCollection(WORKSPACE_ID);
         ApiCollectionDTO otherWorkspaceApiCollection = apiCollection(8L);
+        DataSync dataSync = mock(DataSync.class);
+        DataSyncDTO dataSyncDTO = mock(DataSyncDTO.class);
         KnowledgeBase knowledgeBase = mock(KnowledgeBase.class);
+        McpServer mcpServer = mock(McpServer.class);
         ProjectDeploymentDTO projectDeployment = projectDeployment(WORKSPACE_ID);
         ProjectDeploymentDTO otherWorkspaceProjectDeployment = projectDeployment(8L);
 
         when(a2aServer.getId()).thenReturn(12L);
+        when(dataSync.getId()).thenReturn(12L);
+        when(dataSyncDTO.dataSync()).thenReturn(dataSync);
         when(knowledgeBase.getId()).thenReturn(12L);
+        when(mcpServer.getId()).thenReturn(12L);
 
         when(a2aServerFacade.getWorkspaceA2aServers(WORKSPACE_ID)).thenReturn(List.of(a2aServer));
         when(apiCollectionFacade.getApiCollection(12L)).thenReturn(apiCollection);
@@ -99,6 +116,7 @@ final class OpenResourceTabToolCallbackTest {
         when(assetFileFacade.findByIdInWorkspace(13L, WORKSPACE_ID)).thenThrow(new AccessDeniedException("denied"));
         when(assetFileFacade.findByIdInWorkspace(14L, WORKSPACE_ID)).thenThrow(
             new AssetFileNotFoundException("missing"));
+        when(dataSyncFacade.getDataSyncs(WORKSPACE_ID)).thenReturn(List.of(dataSyncDTO));
         when(projectDeploymentFacade.getProjectDeployment(12L)).thenReturn(projectDeployment);
         when(projectDeploymentFacade.getProjectDeployment(13L)).thenReturn(otherWorkspaceProjectDeployment);
         when(projectDeploymentFacade.getProjectDeployment(14L)).thenThrow(new NoSuchElementException("missing"));
@@ -106,16 +124,22 @@ final class OpenResourceTabToolCallbackTest {
             .thenReturn(mock(WorkflowExecutionDTO.class));
         when(projectWorkflowExecutionFacade.getWorkspaceWorkflowExecution(WORKSPACE_ID, ENVIRONMENT_ID, 13L))
             .thenThrow(new AccessDeniedException("denied"));
+        when(projectWorkflowExecutionFacade.getWorkspaceWorkflowExecution(WORKSPACE_ID, ENVIRONMENT_ID, 14L))
+            .thenThrow(
+                new NotFoundException("missing", ProjectWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION));
         when(workspaceKnowledgeBaseFacade.getWorkspaceKnowledgeBases(WORKSPACE_ID, ENVIRONMENT_ID))
             .thenReturn(List.of(knowledgeBase));
+        when(workspaceMcpServerFacade.getWorkspaceMcpServers(WORKSPACE_ID)).thenReturn(List.of(mcpServer));
     }
 
     @ParameterizedTest
     @CsvSource({
         "openA2aServerTab, a2aServerId, A2A_SERVER",
         "openApiCollectionTab, apiCollectionId, API_COLLECTION",
+        "openDataSyncTab, dataSyncId, DATA_SYNC",
         "openFileTab, assetFileId, FILE",
         "openKnowledgeBaseTab, knowledgeBaseId, KNOWLEDGE_BASE",
+        "openMcpServerTab, mcpServerId, MCP_SERVER",
         "openProjectDeploymentTab, projectDeploymentId, PROJECT_DEPLOYMENT",
         "openWorkflowExecutionTab, workflowExecutionId, WORKFLOW_EXECUTION"
     })
@@ -139,12 +163,28 @@ final class OpenResourceTabToolCallbackTest {
         "openWorkflowExecutionTab, workflowExecutionId"
     })
     void testCallRefusesAHiddenMissingOrMalformedResource(String toolName, String idName) {
-        assertErrorWithoutRecord(toolName, "{\"%s\":\"13\",\"name\":\"Hidden\"}".formatted(idName));
-        assertErrorWithoutRecord(toolName, "{\"%s\":\"14\",\"name\":\"Missing\"}".formatted(idName));
-        assertErrorWithoutRecord(toolName, "{\"%s\":\"abc\",\"name\":\"Malformed\"}".formatted(idName));
-        assertErrorWithoutRecord(toolName, "{\"name\":\"No id\"}");
-        assertErrorWithoutRecord(toolName, "{\"%s\":\"12\"}".formatted(idName));
-        assertErrorWithoutRecord(toolName, "not-json");
+        assertErrorWithoutRecord(
+            toolName, "{\"%s\":\"13\",\"name\":\"Hidden\"}".formatted(idName), "13 was not found");
+        assertErrorWithoutRecord(
+            toolName, "{\"%s\":\"14\",\"name\":\"Missing\"}".formatted(idName), "14 was not found");
+        assertErrorWithoutRecord(
+            toolName, "{\"%s\":\"abc\",\"name\":\"Malformed\"}".formatted(idName), idName + " must be a number");
+        assertErrorWithoutRecord(toolName, "{\"name\":\"No id\"}", idName + " is required");
+        assertErrorWithoutRecord(toolName, "{\"%s\":\"12\"}".formatted(idName), "name is required");
+        assertErrorWithoutRecord(toolName, "not-json", "");
+    }
+
+    @Test
+    void testCallDoesNotReportAnInternalFailureAsNotFound() {
+        when(projectDeploymentFacade.getProjectDeployment(15L)).thenThrow(new IllegalArgumentException("broken"));
+
+        JsonNode resultJsonNode = call(
+            "openProjectDeploymentTab", "{\"projectDeploymentId\":\"15\",\"name\":\"Broken\"}");
+
+        assertThat(resultJsonNode.get("error")
+            .asString()).doesNotContain("was not found");
+
+        verifyNoInteractions(artifactRecorder);
     }
 
     @Test
@@ -188,8 +228,10 @@ final class OpenResourceTabToolCallbackTest {
     void testToolsAreOfferedOnlyForAvailableFacades() {
         OpenResourceTabToolCallbacksFactory onlyDeploymentsFactory = new OpenResourceTabToolCallbacksFactory(
             provider(A2aServerFacade.class, null), provider(ApiCollectionFacade.class, null),
-            provider(AssetFileFacade.class, null), provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
-            provider(ProjectWorkflowExecutionFacade.class, null), provider(WorkspaceKnowledgeBaseFacade.class, null));
+            provider(AssetFileFacade.class, null), provider(DataSyncFacade.class, null),
+            provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
+            provider(ProjectWorkflowExecutionFacade.class, null), provider(WorkspaceKnowledgeBaseFacade.class, null),
+            provider(WorkspaceMcpServerFacade.class, null));
 
         assertThat(onlyDeploymentsFactory.getToolCallbacks(null))
             .extracting(OpenResourceTabToolCallbackTest::toolName)
@@ -205,10 +247,11 @@ final class OpenResourceTabToolCallbackTest {
         return apiCollection;
     }
 
-    private void assertErrorWithoutRecord(String toolName, String toolInput) {
+    private void assertErrorWithoutRecord(String toolName, String toolInput, String expectedError) {
         JsonNode resultJsonNode = call(toolName, toolInput);
 
-        assertThat(resultJsonNode.has("error")).isTrue();
+        assertThat(resultJsonNode.get("error")
+            .asString()).contains(expectedError);
         assertThat(resultJsonNode.has("opened")).isFalse();
 
         verify(artifactRecorder, never()).recordReference(anyString(), any(), anyString(), anyString(), anyString());

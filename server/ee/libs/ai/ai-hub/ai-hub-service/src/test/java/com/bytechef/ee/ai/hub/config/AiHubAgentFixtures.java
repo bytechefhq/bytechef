@@ -25,6 +25,11 @@ import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import com.bytechef.automation.ai.agent.tool.config.AiAgentAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
+import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
+import com.bytechef.automation.ai.mcp.tool.config.McpServerAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.ai.tool.AutomationWorkspaceScopedToolCallbackFactory;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
@@ -50,6 +55,9 @@ import com.bytechef.automation.connection.tool.config.InteractivePickerAgentTool
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.tool.config.DataTableAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
+import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
+import com.bytechef.automation.datasync.tool.config.DataSyncAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.tool.config.KnowledgeBaseAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.knowledgebase.tool.knowledgebase.KnowledgeBaseToolCallbacksFactory;
@@ -155,6 +163,10 @@ public final class AiHubAgentFixtures {
             mock(ClusterElementDefinitionService.class), mock(Evaluator.class));
     public final AssetFileToolCallbacksFactory assetFileToolCallbacksFactory = new AssetFileToolCallbacksFactory(
         mock(AssetFileFacade.class), null);
+    public final DataSyncToolCallbacksFactory dataSyncToolCallbacksFactory = new DataSyncToolCallbacksFactory(
+        mock(DataSyncFacade.class));
+    public final McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
+        mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
     public final DataTableToolCallbacksFactory dataTableToolCallbacksFactory = new DataTableToolCallbacksFactory(
         mock(WorkspaceDataTableFacade.class));
     public final KnowledgeBaseToolCallbacksFactory knowledgeBaseToolCallbacksFactory =
@@ -205,9 +217,10 @@ public final class AiHubAgentFixtures {
     public final OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory =
         new OpenResourceTabToolCallbacksFactory(
             availableProvider(mock(A2aServerFacade.class)), availableProvider(mock(ApiCollectionFacade.class)),
-            availableProvider(mock(AssetFileFacade.class)), availableProvider(projectDeploymentFacade),
-            availableProvider(mock(ProjectWorkflowExecutionFacade.class)),
-            availableProvider(mock(WorkspaceKnowledgeBaseFacade.class)));
+            availableProvider(mock(AssetFileFacade.class)), availableProvider(mock(DataSyncFacade.class)),
+            availableProvider(projectDeploymentFacade), availableProvider(mock(ProjectWorkflowExecutionFacade.class)),
+            availableProvider(mock(WorkspaceKnowledgeBaseFacade.class)),
+            availableProvider(mock(WorkspaceMcpServerFacade.class)));
 
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
@@ -352,6 +365,10 @@ public final class AiHubAgentFixtures {
                 aiAgentToolCallbacksFactoryProvider()),
             new AssetFileAgentToolCallbackContributorConfiguration().assetFileAgentToolCallbackContributor(
                 availableProvider(assetFileToolCallbacksFactory)),
+            new DataSyncAgentToolCallbackContributorConfiguration().dataSyncAgentToolCallbackContributor(
+                availableProvider(dataSyncToolCallbacksFactory)),
+            new McpServerAgentToolCallbackContributorConfiguration().mcpServerAgentToolCallbackContributor(
+                availableProvider(mcpServerToolCallbacksFactory)),
             new DataTableAgentToolCallbackContributorConfiguration().dataTableAgentToolCallbackContributor(
                 availableProvider(dataTableToolCallbacksFactory), availableProvider(null)),
             new KnowledgeBaseAgentToolCallbackContributorConfiguration().knowledgeBaseAgentToolCallbackContributor(

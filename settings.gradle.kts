@@ -93,6 +93,7 @@ include("server:libs:automation:automation-ai:automation-ai-agent:automation-ai-
 include("server:libs:automation:automation-data-sync:automation-data-sync-api")
 include("server:libs:automation:automation-data-sync:automation-data-sync-graphql")
 include("server:libs:automation:automation-data-sync:automation-data-sync-service")
+include("server:libs:automation:automation-data-sync:automation-data-sync-tool")
 include("server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-api")
 include("server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-graphql")
 include("server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-service")

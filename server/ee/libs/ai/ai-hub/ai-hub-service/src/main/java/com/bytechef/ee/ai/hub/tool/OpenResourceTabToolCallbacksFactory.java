@@ -9,10 +9,13 @@ package com.bytechef.ee.ai.hub.tool;
 
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
+import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
@@ -46,9 +49,11 @@ public final class OpenResourceTabToolCallbacksFactory {
         ObjectProvider<A2aServerFacade> a2aServerFacadeProvider,
         ObjectProvider<ApiCollectionFacade> apiCollectionFacadeProvider,
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
+        ObjectProvider<DataSyncFacade> dataSyncFacadeProvider,
         ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
         ObjectProvider<ProjectWorkflowExecutionFacade> projectWorkflowExecutionFacadeProvider,
-        ObjectProvider<WorkspaceKnowledgeBaseFacade> workspaceKnowledgeBaseFacadeProvider) {
+        ObjectProvider<WorkspaceKnowledgeBaseFacade> workspaceKnowledgeBaseFacadeProvider,
+        ObjectProvider<WorkspaceMcpServerFacade> workspaceMcpServerFacadeProvider) {
 
         this.resourceTabs = Stream
             .of(
@@ -60,6 +65,9 @@ public final class OpenResourceTabToolCallbacksFactory {
                 resourceTab(
                     apiCollectionFacadeProvider, OpenResourceTabToolCallbacksFactory::apiCollectionResourceTab),
                 resourceTab(a2aServerFacadeProvider, OpenResourceTabToolCallbacksFactory::a2aServerResourceTab),
+                resourceTab(
+                    workspaceMcpServerFacadeProvider, OpenResourceTabToolCallbacksFactory::mcpServerResourceTab),
+                resourceTab(dataSyncFacadeProvider, OpenResourceTabToolCallbacksFactory::dataSyncResourceTab),
                 resourceTab(
                     workspaceKnowledgeBaseFacadeProvider,
                     OpenResourceTabToolCallbacksFactory::knowledgeBaseResourceTab),
@@ -98,13 +106,27 @@ public final class OpenResourceTabToolCallbacksFactory {
             "openApiCollectionTab", "apiCollectionId", "API collection",
             """
                 Open an API collection in the AI Hub resource panel so the user can see its endpoints. Use the id
-                returned from createApiCollection, listApiCollections or getApiCollection - never invent ids.""",
+                returned from createApiCollection or listApiCollections - never invent ids.""",
             AiHubChatArtifactType.API_COLLECTION,
             (id, workspaceId, environmentId) -> {
                 ApiCollectionDTO apiCollection = apiCollectionFacade.getApiCollection(id);
 
                 return isInWorkspace(apiCollection.project(), workspaceId);
             });
+    }
+
+    private static ResourceTab dataSyncResourceTab(DataSyncFacade dataSyncFacade) {
+        return new ResourceTab(
+            "openDataSyncTab", "dataSyncId", "Data sync",
+            """
+                Open a data sync in the AI Hub resource panel so the user can see and change its source, destination,
+                field mapping and trigger. Use the id returned from listDataSyncs or getDataSync - never invent
+                ids.""",
+            AiHubChatArtifactType.DATA_SYNC,
+            (id, workspaceId, environmentId) -> dataSyncFacade.getDataSyncs(workspaceId)
+                .stream()
+                .map(DataSyncDTO::dataSync)
+                .anyMatch(dataSync -> Objects.equals(dataSync.getId(), id)));
     }
 
     private static ResourceTab fileResourceTab(AssetFileFacade assetFileFacade) {
@@ -130,6 +152,18 @@ public final class OpenResourceTabToolCallbacksFactory {
                 .anyMatch(knowledgeBase -> Objects.equals(knowledgeBase.getId(), id)));
     }
 
+    private static ResourceTab mcpServerResourceTab(WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        return new ResourceTab(
+            "openMcpServerTab", "mcpServerId", "MCP server",
+            """
+                Open an MCP server in the AI Hub resource panel so the user can see its tools and connection details.
+                Use the id returned from listMcpServers - never invent ids.""",
+            AiHubChatArtifactType.MCP_SERVER,
+            (id, workspaceId, environmentId) -> workspaceMcpServerFacade.getWorkspaceMcpServers(workspaceId)
+                .stream()
+                .anyMatch(mcpServer -> Objects.equals(mcpServer.getId(), id)));
+    }
+
     private static ResourceTab projectDeploymentResourceTab(ProjectDeploymentFacade projectDeploymentFacade) {
         return new ResourceTab(
             "openProjectDeploymentTab", "projectDeploymentId", "Project deployment",
@@ -153,7 +187,8 @@ public final class OpenResourceTabToolCallbacksFactory {
             """
                 Open a workflow execution in the AI Hub resource panel so the user can see every task with its input,
                 output and error. Use the id returned from listWorkflowExecutions or getWorkflowExecution - never
-                invent ids.""",
+                invent ids. An entry without an id is a trigger that failed before a run started; there is nothing to
+                open for it.""",
             AiHubChatArtifactType.WORKFLOW_EXECUTION,
             (id, workspaceId, environmentId) -> projectWorkflowExecutionFacade.getWorkspaceWorkflowExecution(
                 workspaceId, environmentId, id) != null);
