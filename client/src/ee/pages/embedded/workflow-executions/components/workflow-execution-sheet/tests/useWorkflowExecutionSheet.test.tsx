@@ -73,8 +73,9 @@ describe('embedded useWorkflowExecutionSheet', () => {
             expect(state.conversationStack).toHaveLength(1);
             expect(state.messages).toEqual([]);
             expect(state.context).toEqual({
+                environmentId: 2,
                 mode: MODE.ASK,
-                parameters: {environmentId: 2, workflowExecutionId: 5, workflowId: 'workflow-9'},
+                parameters: {workflowExecutionId: 5, workflowId: 'workflow-9'},
                 source: Source.WORKFLOW_EXECUTION_EMBEDDED,
             });
         });
