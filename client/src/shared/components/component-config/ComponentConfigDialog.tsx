@@ -120,7 +120,7 @@ const ComponentConfigDialog = ({
     const resolvedDescription =
         description ??
         target?.description ??
-        'Configure a connection and default parameters. The agent can override per call.';
+        'Select a connection and set the parameters that stay the same every time.';
     const resolvedSubmitLabel = submitLabel ?? 'Save';
     const submitInProgressLabel = `${resolvedSubmitLabel.replace(/e?$/, '')}ing…`;
 
