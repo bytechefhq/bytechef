@@ -116,7 +116,7 @@ const PropertyScriptCodeEditorDialog = ({
                     </div>
 
                     <CopilotPanel
-                        className="h-full rounded-r-md border-l border-l-border/50"
+                        className="h-full rounded-r-md"
                         onClose={handleCopilotClose}
                         open={copilotPanelOpen}
                     />

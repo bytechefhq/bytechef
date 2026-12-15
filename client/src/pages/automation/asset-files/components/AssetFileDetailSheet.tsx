@@ -372,7 +372,7 @@ const AssetFileDetailSheet = () => {
 
                 {copilotEnabled && (
                     <CopilotPanel
-                        className="h-full shrink-0 rounded-r-md border-l border-l-border/50"
+                        className="h-full shrink-0 rounded-r-md"
                         onClose={handleCopilotClose}
                         open={copilotPanelOpen}
                     />
