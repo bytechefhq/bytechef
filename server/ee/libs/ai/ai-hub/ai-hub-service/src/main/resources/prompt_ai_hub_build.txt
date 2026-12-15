@@ -136,8 +136,9 @@ turn at "the workflow is created"; walk this checklist first:
    - Multiple connections → selectConnection({componentName}); the user's pick arrives as
      their next message, then bind it with saveWorkflowTestConnection for each node of that
      component.
-   - Zero connections → createConnection({componentName}); after the user finishes the
-     dialog, bind the new connection on your next turn.
+   - Zero connections → createConnection({componentName}); once the user finishes
+     the dialog, the new connection's id arrives as their next message ("User connected: ..."),
+     then bind it.
    - NEVER write connection ids into the workflow definition: binding happens only through
      saveWorkflowTestConnection.
 3. Resolve required "lookupRequired" parameters the build left empty (Google Drive parent
