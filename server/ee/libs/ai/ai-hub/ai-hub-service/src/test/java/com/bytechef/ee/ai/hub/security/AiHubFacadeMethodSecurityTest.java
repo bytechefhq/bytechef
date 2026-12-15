@@ -36,6 +36,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
+import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
@@ -57,6 +58,7 @@ import com.bytechef.platform.security.web.expression.PlatformUserSecurity;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -242,6 +244,31 @@ class AiHubFacadeMethodSecurityTest {
             .isInstanceOf(AccessDeniedException.class);
 
         verify(aiHubChatService, never()).createWorkflowChat(anyLong(), anyLong(), anyInt(), anyString(), any());
+    }
+
+    @Test
+    void testWorkflowChatApprovalNeedsTheOwnerAndTheWorkflowViewScope() {
+        when(aiHubChatService.getChat(CHAT_ID, WORKSPACE_ID))
+            .thenThrow(new NotFoundException("AiHubChat not found", AiHubChatErrorType.CHAT_NOT_FOUND));
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "WORKFLOW_VIEW")).thenReturn(true);
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(false);
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
+                .isInstanceOf(NotFoundException.class);
     }
 
     @Test

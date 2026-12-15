@@ -43,9 +43,11 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -154,6 +156,49 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         return aiHubChatService.createWorkflowChat(workspaceId, currentUserId(), environment, workflowExecutionId,
             title);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and hasPermission(#id, 'AiHubChat', 'WORKFLOW_VIEW') "
+        + "and isResourceOwner(#id, 'AiHubChat')")
+    public String decideWorkflowChatApproval(
+        long workspaceId, long id, String resumeId, boolean approved, Map<String, ?> formData) {
+
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+
+        if (!aiHubChatKind.isWebhookBridged()) {
+            throw new NotFoundException(
+                "This chat holds no such approval", AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_FOUND);
+        }
+
+        String threadId = aiHubChat.getThreadId();
+        String runId = UUID.randomUUID()
+            .toString();
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, runId)
+            .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
+
+        try {
+            LocalAgent agent = webhookBridgeAgent.decideApproval(aiHubChat, resumeId, approved, formData);
+
+            AgUiParameters agUiParameters = new AgUiParameters();
+
+            agUiParameters.setRunId(runId);
+            agUiParameters.setMessages(List.of());
+
+            prepareParameters(
+                agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, aiHubChat.getEnvironmentId());
+
+            aiHubChatStreamer.start(agent, agUiParameters, run);
+
+            return runId;
+        } catch (RuntimeException exception) {
+            run.complete();
+
+            throw exception;
+        }
     }
 
     @Override
