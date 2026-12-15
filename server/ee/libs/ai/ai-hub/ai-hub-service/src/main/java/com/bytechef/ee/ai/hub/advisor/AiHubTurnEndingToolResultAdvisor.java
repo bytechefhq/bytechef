@@ -118,8 +118,6 @@ public class AiHubTurnEndingToolResultAdvisor implements CallAdvisor, StreamAdvi
                 .message(ToolResponseMessage.builder()
                     .responses(toolResponses)
                     .build())
-                .metadata(DISPLAY_ONLY_METADATA_KEY, true)
-                .archived(true)
                 .build());
         } catch (RuntimeException exception) {
             log.warn("Failed to store the turn-ending tool result for session {}", sessionId, exception);

@@ -48,6 +48,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -162,23 +163,52 @@ class AiHubTurnEndingToolResultHistoryTest {
     }
 
     @Test
-    void testKeptResultStaysOutOfTheNextTurnsPrompt() {
-        chatModel.reply(toolCallResponse("Pick a Slack connection:", "call-select", "selectConnection"));
+    void testNextTurnsPromptHoldsTheCardAndTheToolThatRanBesideIt() {
+        chatModel.reply(
+            toolCallResponse(
+                "I create the agent and need a connection:",
+                new ToolCall("call-agent", "function", "createAiAgent", "{\"name\":\"Scout\"}"),
+                new ToolCall("call-select", "function", "selectConnection", "{}")));
 
-        runTurn("Bind a Slack connection", tool("selectConnection", SELECT_CONNECTION_RESULT));
+        runTurn(
+            "Build a Slack agent", FIRST_USER_MESSAGE_ID, tool("createAiAgent", "{\"id\":7}"),
+            tool("selectConnection", SELECT_CONNECTION_RESULT));
 
-        chatModel.reply(new ChatResponse(List.of(new Generation(new AssistantMessage("Bound.")))));
+        chatModel.reply(textResponse("Bound."));
 
-        runTurn("User picked: Slack Engineering (ID: 1051)", tool("selectConnection", SELECT_CONNECTION_RESULT));
+        runTurn("User picked: Slack Engineering (ID: 1051)", SECOND_USER_MESSAGE_ID);
 
         List<Message> secondPrompt = chatModel.prompts.getLast()
             .getInstructions();
 
-        assertThat(secondPrompt).noneMatch(ToolResponseMessage.class::isInstance);
-        assertThat(secondPrompt).noneMatch(message -> message instanceof AssistantMessage assistantMessage
-            && assistantMessage.hasToolCalls());
-        assertThat(secondPrompt).extracting(Message::getText)
-            .containsExactly("Bind a Slack connection", "User picked: Slack Engineering (ID: 1051)");
+        assertThat(secondPrompt).extracting(Message::getMessageType)
+            .containsExactly(MessageType.USER, MessageType.ASSISTANT, MessageType.TOOL, MessageType.USER);
+        assertThat(((AssistantMessage) secondPrompt.get(1)).getToolCalls()).extracting(ToolCall::id)
+            .containsExactly("call-agent", "call-select");
+        assertThat(((ToolResponseMessage) secondPrompt.get(2)).getResponses()).containsExactlyInAnyOrder(
+            new ToolResponseMessage.ToolResponse("call-agent", "createAiAgent", "{\"id\":7}"),
+            new ToolResponseMessage.ToolResponse("call-select", "selectConnection", SELECT_CONNECTION_RESULT));
+    }
+
+    @Test
+    void testNextTurnsPromptHoldsTheApprovalRequestBeforeItsOutcome() {
+        chatModel.reply(toolCallResponse("", "call-delete", "deleteWorkflow"));
+
+        runTurn("Delete the workflow", FIRST_USER_MESSAGE_ID, tool("deleteWorkflow", APPROVAL_REQUEST_RESULT));
+
+        chatModel.reply(textResponse("It is deleted."));
+
+        runTurn("[tool-approval #3 approved]", SECOND_USER_MESSAGE_ID);
+
+        List<Message> secondPrompt = chatModel.prompts.getLast()
+            .getInstructions();
+
+        assertThat(secondPrompt).extracting(Message::getMessageType)
+            .containsExactly(MessageType.USER, MessageType.ASSISTANT, MessageType.TOOL, MessageType.USER);
+        assertThat(((ToolResponseMessage) secondPrompt.get(2)).getResponses()).containsExactly(
+            new ToolResponseMessage.ToolResponse("call-delete", "deleteWorkflow", APPROVAL_REQUEST_RESULT));
+        assertThat(secondPrompt.getLast()
+            .getText()).isEqualTo("[tool-approval #3 approved]");
     }
 
     @Test
@@ -614,7 +644,7 @@ class AiHubTurnEndingToolResultHistoryTest {
             .toString(), toolCallback);
     }
 
-    private void runTurn(String userText, String userMessageId, ToolCallback toolCallback) {
+    private void runTurn(String userText, String userMessageId, ToolCallback... toolCallbacks) {
         ToolCallingAdvisor toolCallingAdvisor = ToolCallingAdvisor.builder()
             .toolCallingManager(new TurnEndingToolCallingManager(
                 ToolCallingManager.builder()
@@ -630,7 +660,7 @@ class AiHubTurnEndingToolResultHistoryTest {
             .build()
             .prompt()
             .user(userText)
-            .toolCallbacks(toolCallback)
+            .toolCallbacks(toolCallbacks)
             .advisors(
                 aiHubSessionMemory.createSessionMemoryAdvisor(),
                 aiHubSessionMemory.createTurnEndingToolResultAdvisor(this::recordApprovalToolCall),
@@ -651,9 +681,13 @@ class AiHubTurnEndingToolResultHistoryTest {
     }
 
     private static ChatResponse toolCallResponse(String text, String toolCallId, String toolName, String arguments) {
+        return toolCallResponse(text, new ToolCall(toolCallId, "function", toolName, arguments));
+    }
+
+    private static ChatResponse toolCallResponse(String text, ToolCall... toolCalls) {
         AssistantMessage assistantMessage = AssistantMessage.builder()
             .content(text)
-            .toolCalls(List.of(new ToolCall(toolCallId, "function", toolName, arguments)))
+            .toolCalls(List.of(toolCalls))
             .build();
 
         return new ChatResponse(List.of(new Generation(assistantMessage)));

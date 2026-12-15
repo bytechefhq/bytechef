@@ -219,9 +219,11 @@ history, so a truncation or a Stop that dropped the call adds nothing. On a new 
 user's message. The thread shows it as a status line. The notice is best effort: a failure is logged and the turn
 goes ahead.
 
-Display only: the same advisor stores the result of a turn-ending call (the approval request) as an archived TOOL
-event tagged `aiHubDisplayOnly`. The thread shows it after a reload, and readers of archived events must skip it
-(`AiHubTurnEndingToolResultAdvisor.isDisplayOnly`).
+Turn-ending results: the same advisor stores the results of the step that ended the turn (the card's own call and
+every tool that ran beside it) as an active TOOL event, so the thread shows the card after a reload and the next
+prompt holds each call with its result. The outcome of an approval follows as a user message. Chats from before this
+rule hold such results as archived events tagged `aiHubDisplayOnly`: the thread still shows them, the prompt does
+not, and readers of archived events must skip them (`AiHubTurnEndingToolResultAdvisor.isDisplayOnly`).
 
 ## Edit and reload
 
