@@ -166,6 +166,9 @@ class IntegrationWorkflowFacadeIntTest {
     private IntegrationRepository integrationRepository;
 
     @Autowired
+    private IntegrationFacade integrationFacade;
+
+    @Autowired
     private IntegrationService integrationService;
 
     @Autowired
@@ -346,6 +349,43 @@ class IntegrationWorkflowFacadeIntTest {
                     .hasMessageContaining("Reserved node names: vars");
 
         assertThat(getStoredDefinition(workflow.getId())).isEqualTo(ORIGINAL_DEFINITION);
+    }
+
+    @Test
+    void testUpdateWorkflowRejectsTheWorkflowOfAPublishedVersion() {
+        Workflow workflow = addOriginalWorkflow();
+
+        String publishedWorkflowId = workflow.getId();
+
+        IntegrationWorkflow publishedIntegrationWorkflow = integrationWorkflowRepository
+            .findByWorkflowId(publishedWorkflowId)
+            .orElseThrow();
+
+        long integrationId = publishedIntegrationWorkflow.getIntegrationId();
+
+        integrationFacade.publishIntegration(integrationId, "first");
+
+        assertThatThrownBy(
+            () -> integrationWorkflowFacade.updateWorkflow(
+                publishedWorkflowId, UPDATED_DEFINITION, workflow.getVersion()))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("belongs to the published integration version v=1");
+
+        assertThat(getStoredDefinition(publishedWorkflowId)).isEqualTo(ORIGINAL_DEFINITION);
+
+        IntegrationWorkflow draftIntegrationWorkflow = integrationWorkflowRepository
+            .findAllByIntegrationId(integrationId)
+            .stream()
+            .filter(integrationWorkflow -> integrationWorkflow.getIntegrationVersion() == 2)
+            .findFirst()
+            .orElseThrow();
+
+        Workflow draftWorkflow = workflowCrudRepository.findById(draftIntegrationWorkflow.getWorkflowId())
+            .orElseThrow();
+
+        integrationWorkflowFacade.updateWorkflow(draftWorkflow.getId(), UPDATED_DEFINITION, draftWorkflow.getVersion());
+
+        assertThat(getStoredDefinition(draftWorkflow.getId())).isEqualTo(UPDATED_DEFINITION);
     }
 
     @Test
