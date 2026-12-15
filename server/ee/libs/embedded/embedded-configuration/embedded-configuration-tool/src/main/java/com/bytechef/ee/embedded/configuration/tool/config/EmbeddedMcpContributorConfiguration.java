@@ -7,10 +7,12 @@
 
 package com.bytechef.ee.embedded.configuration.tool.config;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationScopedToolCallback;
@@ -28,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.support.ToolCallbacks;
@@ -46,6 +49,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConditionalOnEEVersion
 class EmbeddedMcpContributorConfiguration {
+
+    static final String CODE_WORKFLOW_VIEWER_URI = "ui://bytechef/code-workflow-viewer";
+
+    static final String WORKFLOW_EDITOR_URI = "ui://bytechef/workflow-editor";
+
+    private static final String DEFINITION = "definition";
 
     static final Map<String, String> MCP_TOOL_NAMES = Map.of(
         "deleteWorkflow", "deleteIntegrationWorkflow",
@@ -114,6 +123,39 @@ class EmbeddedMcpContributorConfiguration {
                 }
 
                 return instructions;
+            }
+
+            @Override
+            public Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
+                return Map.of(
+                    "getEmbeddedAutomationCodeWorkflowSource",
+                    new McpAppUiDescriptor(
+                        CODE_WORKFLOW_VIEWER_URI, "ByteChef Code Workflow Viewer",
+                        "Read-only code workflow source rendered while code workflows are read via MCP tools",
+                        "getEmbeddedAutomationCodeWorkflowSource shows the source of an Embedded code workflow " +
+                            "automation (find its id by name with listEmbeddedAutomationCodeWorkflows)",
+                        EmbeddedMcpContributorConfiguration::shapeCodeWorkflow),
+                    "getEmbeddedAutomationWorkflow",
+                    new McpAppUiDescriptor(
+                        WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor",
+                        "Read-only workflow canvas rendered while workflows are built via MCP tools",
+                        "getEmbeddedAutomationWorkflow shows the canvas of an Embedded automation workflow (find its " +
+                            "id by name with listEmbeddedAutomationWorkflows)",
+                        EmbeddedMcpContributorConfiguration::shapeWorkflow),
+                    "getIntegrationCodeWorkflowSource",
+                    new McpAppUiDescriptor(
+                        CODE_WORKFLOW_VIEWER_URI, "ByteChef Code Workflow Viewer",
+                        "Read-only code workflow source rendered while code workflows are read via MCP tools",
+                        "getIntegrationCodeWorkflowSource shows the source of a code workflow integration (find its " +
+                            "id by name with listIntegrationCodeWorkflows)",
+                        EmbeddedMcpContributorConfiguration::shapeCodeWorkflow),
+                    "getIntegrationWorkflow",
+                    new McpAppUiDescriptor(
+                        WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor",
+                        "Read-only workflow canvas rendered while workflows are built via MCP tools",
+                        "getIntegrationWorkflow shows the canvas of an integration workflow (find its id by name " +
+                            "with listIntegrationWorkflows or searchIntegrationWorkflows)",
+                        EmbeddedMcpContributorConfiguration::shapeWorkflow));
             }
 
             @Override
@@ -257,6 +299,47 @@ class EmbeddedMcpContributorConfiguration {
         @Override
         public String call(String toolInput, @Nullable ToolContext toolContext) {
             return delegate.call(toolInput, toolContext);
+        }
+    }
+
+    private static @Nullable Map<String, Object> shapeCodeWorkflow(String resultText) {
+        return Map.of("source", toSource(resultText));
+    }
+
+    static @Nullable Map<String, Object> shapeWorkflow(String resultText) {
+        Map<String, ?> result = JsonUtils.readMap(resultText);
+
+        Map<String, ?> definition = toDefinition(result.get(DEFINITION));
+
+        if (definition == null) {
+            return null;
+        }
+
+        return Map.of(DEFINITION, definition);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static @Nullable Map<String, ?> toDefinition(@Nullable Object definition) {
+        if (definition instanceof String string && StringUtils.isNotBlank(string)) {
+            return JsonUtils.readMap(string);
+        }
+
+        if (definition instanceof Map<?, ?> map) {
+            return (Map<String, ?>) map;
+        }
+
+        return null;
+    }
+
+    private static String toSource(String resultText) {
+        if (!resultText.startsWith("\"")) {
+            return resultText;
+        }
+
+        try {
+            return JsonUtils.read(resultText, String.class);
+        } catch (RuntimeException exception) {
+            return resultText;
         }
     }
 }
