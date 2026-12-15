@@ -74,6 +74,8 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType SCHEDULE_EXPRESSION_INVALID = new AiAgentErrorType(127);
 
+    public static final AiAgentErrorType UNKNOWN_MODEL = new AiAgentErrorType(128);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

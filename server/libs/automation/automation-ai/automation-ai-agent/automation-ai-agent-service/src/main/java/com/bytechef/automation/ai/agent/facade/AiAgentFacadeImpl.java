@@ -61,6 +61,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
+import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
@@ -68,9 +69,11 @@ import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
@@ -110,6 +113,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -138,6 +142,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final String DEFAULT_TIMEZONE = "UTC";
     private static final String SCHEDULE_EXPRESSION_PARAMETER = "expression";
     private static final String SCHEDULE_TIMEZONE_PARAMETER = "timezone";
+
+    private static final Set<String> CUSTOM_MODEL_NAME_PROVIDERS = Set.of("liteLlm");
 
     private static final String EXPORT_VERSION = "exportVersion";
     private static final int EXPORT_VERSION_VALUE = 1;
@@ -1454,6 +1460,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             validateTool(parameters, connectionId, true);
         }
 
+        if (AiAgentElement.KIND_MODEL.equals(kind)) {
+            validateModel(parameters);
+        }
+
         validateConnectionComponent(kind, parameters, connectionId);
 
         AiAgentElement element = new AiAgentElement(agentId, kind);
@@ -1502,6 +1512,12 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             if (componentDefinition.getConnection() == null) {
                 element.setConnectionId(null);
             }
+        }
+
+        if (AiAgentElement.KIND_MODEL.equals(element.getKind()) &&
+            !isSameModel(element.getParameters(), effectiveParameters)) {
+
+            validateModel(effectiveParameters);
         }
 
         if (parameters != null || connectionId != null) {
@@ -2421,6 +2437,45 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static boolean isSingletonKind(String kind) {
         return AiAgentElement.KIND_MODEL.equals(kind) || AiAgentElement.KIND_CHAT_MEMORY.equals(kind)
             || AiAgentElement.KIND_APPROVAL_GATE.equals(kind) || AiAgentElement.KIND_APPROVAL_TOOL.equals(kind);
+    }
+
+    private static boolean isSameModel(Map<String, ?> parameters, Map<String, ?> otherParameters) {
+        return Stream.of(AiAgentConstants.MODEL_PARAM_PROVIDER, AiAgentConstants.MODEL_PARAM_MODEL)
+            .allMatch(name -> Objects.equals(parameters.get(name), otherParameters.get(name)));
+    }
+
+    private void validateModel(@Nullable Map<String, ?> parameters) {
+        String provider = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_PROVIDER);
+        String model = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_MODEL);
+
+        if (provider == null || model == null || CUSTOM_MODEL_NAME_PROVIDERS.contains(provider)) {
+            return;
+        }
+
+        List<String> modelNames = componentDefinitionService.fetchComponentDefinition(provider, null)
+            .map(AiAgentFacadeImpl::getModelNames)
+            .orElse(List.of());
+
+        if (!modelNames.isEmpty() && !modelNames.contains(model)) {
+            throw new ConfigurationException(
+                "The model provider '%s' has no model '%s'. Its models are: %s".formatted(
+                    provider, model, String.join(", ", modelNames)),
+                AiAgentErrorType.UNKNOWN_MODEL);
+        }
+    }
+
+    private static List<String> getModelNames(ComponentDefinition componentDefinition) {
+        List<ClusterElementDefinition> clusterElementDefinitions = componentDefinition.getClusterElements();
+
+        return clusterElementDefinitions.stream()
+            .filter(clusterElementDefinition -> ModelFunction.MODEL.equals(clusterElementDefinition.getType()))
+            .flatMap(clusterElementDefinition -> CollectionUtils.stream(clusterElementDefinition.getProperties()))
+            .filter(property -> AiAgentConstants.MODEL_PARAM_MODEL.equals(property.getName()))
+            .filter(StringProperty.class::isInstance)
+            .map(StringProperty.class::cast)
+            .flatMap(property -> CollectionUtils.stream(property.getOptions()))
+            .map(option -> String.valueOf(option.getValue()))
+            .toList();
     }
 
     private ComponentDefinition validateTool(
