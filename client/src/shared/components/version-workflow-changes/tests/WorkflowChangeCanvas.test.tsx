@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     buildWorkflowGraph: vi.fn(),
     fitView: vi.fn(),
     getElkLayoutElements: vi.fn(),
+    renderFlow: vi.fn(),
 }));
 
 vi.mock('@/pages/platform/workflow-editor/utils/buildWorkflowGraph', () => ({default: mocks.buildWorkflowGraph}));
@@ -19,7 +20,11 @@ vi.mock('@/pages/platform/workflow-editor/utils/elkLayoutUtils', () => ({
 vi.mock('@xyflow/react', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     Background: () => null,
-    ReactFlow: ({children}: {children: ReactNode}) => <div data-testid="flow">{children}</div>,
+    ReactFlow: ({children, ...flowProps}: {children: ReactNode}) => {
+        mocks.renderFlow(flowProps);
+
+        return <div data-testid="flow">{children}</div>;
+    },
     useReactFlow: () => ({fitView: mocks.fitView}),
 }));
 
@@ -40,6 +45,7 @@ describe('WorkflowChangeCanvas', () => {
         mocks.buildWorkflowGraph.mockReset();
         mocks.fitView.mockReset();
         mocks.getElkLayoutElements.mockReset();
+        mocks.renderFlow.mockReset();
     });
 
     afterEach(() => {
@@ -58,6 +64,23 @@ describe('WorkflowChangeCanvas', () => {
         renderCanvas();
 
         await waitFor(() => expect(mocks.fitView).toHaveBeenCalledWith({maxZoom: 1, minZoom: 0.1, padding: 0.15}));
+    });
+
+    it('keeps the size React Flow measured for a node', async () => {
+        const layoutNode = {data: {}, id: 'a', position: {x: 0, y: 0}, type: 'readonly'};
+
+        mocks.buildWorkflowGraph.mockReturnValue({edges: [], nodes: [layoutNode]});
+        mocks.getElkLayoutElements.mockResolvedValue({edges: [], nodes: [layoutNode]});
+
+        renderCanvas();
+
+        const lastFlowProps = () => mocks.renderFlow.mock.lastCall![0];
+
+        await waitFor(() => expect(lastFlowProps().nodes).toHaveLength(1));
+
+        act(() => lastFlowProps().onNodesChange([{dimensions: {height: 50, width: 200}, id: 'a', type: 'dimensions'}]));
+
+        expect(lastFlowProps().nodes[0].measured).toEqual({height: 50, width: 200});
     });
 
     it('does not refit an empty canvas', async () => {
