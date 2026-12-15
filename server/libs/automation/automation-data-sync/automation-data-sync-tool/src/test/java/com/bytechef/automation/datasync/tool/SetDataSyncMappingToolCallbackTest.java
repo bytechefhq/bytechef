@@ -32,7 +32,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
+import com.bytechef.automation.datasync.dto.DataSyncFieldDTO;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.component.exception.ProviderException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -71,6 +73,35 @@ class SetDataSyncMappingToolCallbackTest {
                 "mappings",
                 List.of(Map.of("sourceField", "id", "destinationField", "orderId", "defaultValue", "none"))),
             null);
+    }
+
+    @Test
+    void testCallWarnsAboutFieldsThatDoNotExist() {
+        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination()));
+        when(dataSyncFacade.getDataSyncElementFields(DATA_SYNC_ID, Kind.SOURCE))
+            .thenReturn(List.of(new DataSyncFieldDTO("email", null), new DataSyncFieldDTO("address", null)));
+        when(dataSyncFacade.getDataSyncElementFields(DATA_SYNC_ID, Kind.DESTINATION))
+            .thenReturn(List.of(new DataSyncFieldDTO("mail", null), new DataSyncFieldDTO("city", null)));
+
+        assertThat(
+            toolCallback.call(
+                input(
+                    "{\"sourceField\": \"Emial\", \"destinationField\": \"mail\"}, " +
+                        "{\"sourceField\": \"address.city\", \"destinationField\": \"town\"}")))
+                            .contains(
+                                "\"unknownSourceFields\":[\"Emial\"]", "\"unknownDestinationFields\":[\"town\"]");
+    }
+
+    @Test
+    void testCallDoesNotWarnWhenTheFieldsAreKnownOrCannotBeListed() {
+        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination()));
+        when(dataSyncFacade.getDataSyncElementFields(DATA_SYNC_ID, Kind.SOURCE))
+            .thenThrow(new ProviderException(503, "down"));
+        when(dataSyncFacade.getDataSyncElementFields(DATA_SYNC_ID, Kind.DESTINATION)).thenReturn(List.of());
+
+        assertThat(toolCallback.call(input("{\"sourceField\": \"id\", \"destinationField\": \"orderId\"}")))
+            .contains("orderId")
+            .doesNotContain("unknown", "error");
     }
 
     @Test

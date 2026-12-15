@@ -964,16 +964,19 @@ class DataSyncFacadeIntTest {
         dataSyncFacade.updateDataSyncTrigger(
             withoutCronId, TriggerType.SCHEDULE, Map.of("expression", "0 9 * * *", "timezone", "UTC"));
 
-        assertThatThrownBy(() -> dataSyncFacade.prepareProjectPublish(withoutCronProjectId))
-            .isInstanceOf(ConfigurationException.class)
-            .hasMessageContaining("Data Sync 'Orders to warehouse'")
-            .hasMessageContaining("0 9 * * *");
-        assertThat(dataSyncFacade.isProjectPublishable(withoutCronProjectId)).isFalse();
+        assertSchedulePublishRefused(withoutCronProjectId, "0 9 * * *");
 
         dataSyncFacade.updateDataSyncTrigger(
-            withoutCronId, TriggerType.SCHEDULE, Map.of("expression", "0 9 ? * 2-6", "timezone", "UTC"));
+            withoutCronId, TriggerType.SCHEDULE, Map.of("expression", "0 9 * * ?", "timezone", "Zagreb"));
 
-        assertThat(dataSyncFacade.isProjectPublishable(withoutCronProjectId)).isTrue();
+        assertSchedulePublishRefused(withoutCronProjectId, "Unknown timezone 'Zagreb'");
+
+        for (String expression : List.of("0 9 ? * 2-6", "0 9 ? * MON-FRI 2099", "0 9 L * ?")) {
+            dataSyncFacade.updateDataSyncTrigger(
+                withoutCronId, TriggerType.SCHEDULE, Map.of("expression", expression));
+
+            assertThat(dataSyncFacade.isProjectPublishable(withoutCronProjectId)).isTrue();
+        }
     }
 
     @Test
@@ -1759,6 +1762,17 @@ class DataSyncFacadeIntTest {
             .orElseThrow()
             .dataSync()
             .getId();
+    }
+
+    private void assertSchedulePublishRefused(long projectId, String reason) {
+        assertThatThrownBy(() -> dataSyncFacade.prepareProjectPublish(projectId))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(DataSyncErrorType.SCHEDULE_EXPRESSION_INVALID.getErrorKey()))
+            .hasMessageContaining("Data Sync 'Orders to warehouse'")
+            .hasMessageContaining(reason);
+        assertThat(dataSyncFacade.isProjectPublishable(projectId)).isFalse();
     }
 
     private void assertProjectPublishRefused(long projectId, DataSyncErrorType errorType, String message) {

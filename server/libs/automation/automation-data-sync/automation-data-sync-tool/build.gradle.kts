@@ -1,5 +1,6 @@
 dependencies {
     implementation("org.apache.commons:commons-lang3")
+    implementation("org.quartz-scheduler:quartz")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework.ai:spring-ai-model")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
@@ -16,6 +17,7 @@ dependencies {
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:core:exception:exception-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
+    implementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-api"))
 
     testImplementation(project(":server:libs:test:test-support"))
 }

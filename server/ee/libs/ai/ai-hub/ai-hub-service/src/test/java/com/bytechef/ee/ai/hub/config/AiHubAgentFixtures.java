@@ -110,6 +110,7 @@ import com.bytechef.platform.component.tool.config.ComponentAgentToolCallbackCon
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseFacade;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import com.bytechef.platform.workflow.tool.config.TaskDispatcherAgentToolCallbackContributorConfiguration;
 import java.util.ArrayList;
@@ -165,7 +166,7 @@ public final class AiHubAgentFixtures {
         mock(AssetFileFacade.class), null);
     public final DataSyncToolCallbacksFactory dataSyncToolCallbacksFactory = new DataSyncToolCallbacksFactory(
         mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class),
-        mock(DataSyncFacade.class));
+        mock(DataSyncFacade.class), mock(TriggerScheduler.class));
     public final McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
         mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
     public final DataTableToolCallbacksFactory dataTableToolCallbacksFactory = new DataTableToolCallbacksFactory(

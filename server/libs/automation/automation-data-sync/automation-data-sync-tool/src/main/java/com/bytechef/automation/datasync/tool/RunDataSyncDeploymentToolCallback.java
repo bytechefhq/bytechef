@@ -38,8 +38,9 @@ class RunDataSyncDeploymentToolCallback
         listProjectDeployments and the Data Sync's projectId. The deployment and the Data Sync inside it must both
         be enabled. createProjectDeployment leaves the Data Sync without connections and switched off: ask the user
         to open the Deployments page, choose Change Project Version in the deployment's menu, keep the version, and
-        in the Workflows step set the connections and switch the Data Sync on. The run continues in the background:
-        read its result later with getWorkflowExecution, passing the returned jobId as the execution id.""";
+        in the Workflows step switch the Data Sync on, then set its connections. The run continues in the
+        background: read its result later with getWorkflowExecution, passing the returned jobId as the execution
+        id.""";
 
     private static final String INPUT_SCHEMA = """
         {

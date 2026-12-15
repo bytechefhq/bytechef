@@ -28,6 +28,7 @@ import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -92,7 +93,7 @@ class DataSyncAgentToolCallbackContributorConfigurationTest {
         when(provider.getIfAvailable()).thenReturn(
             new DataSyncToolCallbacksFactory(
                 mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class),
-                mock(DataSyncFacade.class)));
+                mock(DataSyncFacade.class), mock(TriggerScheduler.class)));
 
         AgentToolCallbackContributor contributor = new DataSyncAgentToolCallbackContributorConfiguration()
             .dataSyncAgentToolCallbackContributor(provider);

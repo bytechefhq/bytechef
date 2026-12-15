@@ -24,15 +24,21 @@ import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireTex
 import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.automation.datasync.dto.DataSyncFieldDTO;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 
 /**
@@ -49,7 +55,8 @@ class SetDataSyncMappingToolCallback
         the field names listDataSyncFields returns, or the names the user gave when the fields cannot be detected;
         a dot addresses a nested field. Only mapped fields reach the destination. An empty mappings array passes
         every source record on unchanged. Changing the operation of the source or the destination later deletes
-        this mapping.""";
+        this mapping. When the result has unknownSourceFields or unknownDestinationFields, the mapping is saved but
+        that side does not list those names: correct a misspelled name, or confirm it with the user.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -71,6 +78,11 @@ class SetDataSyncMappingToolCallback
             },
             "required": ["dataSyncId", "mappings"]
         }""";
+
+    private static final String DESTINATION_FIELD = "destinationField";
+    private static final String SOURCE_FIELD = "sourceField";
+
+    private static final Logger log = LoggerFactory.getLogger(SetDataSyncMappingToolCallback.class);
 
     private final DataSyncFacade dataSyncFacade;
 
@@ -104,7 +116,53 @@ class SetDataSyncMappingToolCallback
             DataSyncElement.PROCESSOR_COMPONENT_VERSION, DataSyncElement.PROCESSOR_OPERATION_NAME,
             Map.of(MAPPINGS, mappings), null);
 
-        return Map.of("dataSyncId", dataSyncId, MAPPINGS, mappings);
+        Map<String, Object> result = new LinkedHashMap<>();
+
+        result.put("dataSyncId", dataSyncId);
+        result.put(MAPPINGS, mappings);
+
+        putUnknownFields(result, "unknownSourceFields", dataSyncId, Kind.SOURCE, SOURCE_FIELD, mappings);
+        putUnknownFields(result, "unknownDestinationFields", dataSyncId, Kind.DESTINATION, DESTINATION_FIELD, mappings);
+
+        return result;
+    }
+
+    private void putUnknownFields(
+        Map<String, Object> result, String resultKey, long dataSyncId, Kind kind, String fieldKey,
+        List<Map<String, String>> mappings) {
+
+        if (mappings.isEmpty()) {
+            return;
+        }
+
+        Set<String> knownFields = getKnownFields(dataSyncId, kind);
+
+        if (knownFields.isEmpty()) {
+            return;
+        }
+
+        List<String> unknownFields = mappings.stream()
+            .map(mapping -> mapping.get(fieldKey))
+            .filter(field -> !knownFields.contains(field) &&
+                !knownFields.contains(StringUtils.substringBefore(field, ".")))
+            .toList();
+
+        if (!unknownFields.isEmpty()) {
+            result.put(resultKey, unknownFields);
+        }
+    }
+
+    private Set<String> getKnownFields(long dataSyncId, Kind kind) {
+        try {
+            return dataSyncFacade.getDataSyncElementFields(dataSyncId, kind)
+                .stream()
+                .map(DataSyncFieldDTO::name)
+                .collect(Collectors.toSet());
+        } catch (RuntimeException exception) {
+            log.debug("The {} fields of Data Sync {} could not be checked", kind, dataSyncId, exception);
+
+            return Set.of();
+        }
     }
 
     private static List<Map<String, String>> toMappings(List<FieldMapping> fieldMappings) {
@@ -127,9 +185,9 @@ class SetDataSyncMappingToolCallback
 
             mappings.add(
                 defaultValue == null
-                    ? Map.of("sourceField", sourceField, "destinationField", destinationField)
+                    ? Map.of(SOURCE_FIELD, sourceField, DESTINATION_FIELD, destinationField)
                     : Map.of(
-                        "sourceField", sourceField, "destinationField", destinationField, "defaultValue",
+                        SOURCE_FIELD, sourceField, DESTINATION_FIELD, destinationField, "defaultValue",
                         defaultValue));
         }
 

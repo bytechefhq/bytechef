@@ -31,11 +31,13 @@ import com.bytechef.platform.scheduler.job.ScheduleTriggerJob;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.text.ParseException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.Map;
 import java.util.TimeZone;
+import org.quartz.CronExpression;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.JobBuilder;
 import org.quartz.JobDetail;
@@ -125,6 +127,23 @@ public class QuartzTriggerScheduler implements TriggerScheduler {
             .build();
 
         schedule(jobDetail, trigger);
+    }
+
+    @Override
+    public void validateScheduleTrigger(String pattern, String zoneId) {
+        TriggerScheduler.super.validateScheduleTrigger(pattern, zoneId);
+
+        CronExpression cronExpression;
+
+        try {
+            cronExpression = new CronExpression(pattern);
+        } catch (ParseException exception) {
+            throw new IllegalArgumentException(exception.getMessage(), exception);
+        }
+
+        if (cronExpression.getNextValidTimeAfter(new Date()) == null) {
+            throw new IllegalArgumentException("The cron expression never runs");
+        }
     }
 
     @Override

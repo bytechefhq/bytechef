@@ -24,6 +24,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 export interface FieldMappingI {
+    defaultValue?: string;
     destinationField: string;
     sourceField: string;
 }
@@ -37,6 +38,7 @@ function toFieldMappings(parameters: unknown): FieldMappingI[] {
     const {mappings} = (parameters ?? {}) as {mappings?: Partial<FieldMappingI>[]};
 
     return (mappings ?? []).map((mapping) => ({
+        ...(mapping.defaultValue == null ? {} : {defaultValue: mapping.defaultValue}),
         destinationField: mapping.destinationField ?? '',
         sourceField: mapping.sourceField ?? '',
     }));
@@ -127,7 +129,16 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
                 return;
             }
 
-            setMappings(matched);
+            setMappings((current) =>
+                matched.map(
+                    (match) =>
+                        current.find(
+                            (mapping) =>
+                                mapping.sourceField === match.sourceField &&
+                                mapping.destinationField === match.destinationField
+                        ) ?? match
+                )
+            );
         } catch {
             toast.error('Auto-map failed');
         } finally {

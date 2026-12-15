@@ -14,24 +14,23 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.datasync.util;
+package com.bytechef.automation.datasync.tool;
 
 import java.text.ParseException;
-import java.util.Date;
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.CronExpression;
 
 /**
  * @author Ivica Cardic
  */
-public final class DataSyncCronExpressionUtils {
+final class DataSyncCronExpressionUtils {
 
     private static final int FIELD_COUNT = 5;
 
     private DataSyncCronExpressionUtils() {
     }
 
-    public static void validate(String expression) {
+    static void validate(String expression) {
         String[] fields = StringUtils.split(expression);
 
         if (fields.length != FIELD_COUNT) {
@@ -40,20 +39,14 @@ public final class DataSyncCronExpressionUtils {
                     "day-of-week), for example \"0 9 ? * MON-FRI\"");
         }
 
-        CronExpression cronExpression;
-
         try {
-            cronExpression = new CronExpression("0 " + expression);
+            new CronExpression("0 " + expression);
         } catch (ParseException exception) {
             throw new IllegalArgumentException(
                 "The cron expression '" + expression + "' is not valid: " + exception.getMessage() +
                     " Exactly one of day-of-month and day-of-week must be ?, for example \"0 9 ? * MON-FRI\" or " +
                     "\"0 9 * * ?\"",
                 exception);
-        }
-
-        if (cronExpression.getNextValidTimeAfter(new Date()) == null) {
-            throw new IllegalArgumentException("The cron expression '" + expression + "' never runs");
         }
     }
 }

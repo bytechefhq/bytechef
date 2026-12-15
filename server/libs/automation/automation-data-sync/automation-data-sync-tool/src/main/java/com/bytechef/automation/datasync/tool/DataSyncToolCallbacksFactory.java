@@ -19,6 +19,7 @@ package com.bytechef.automation.datasync.tool;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,15 +33,18 @@ public class DataSyncToolCallbacksFactory {
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ComponentDefinitionService componentDefinitionService;
     private final DataSyncFacade dataSyncFacade;
+    private final TriggerScheduler triggerScheduler;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public DataSyncToolCallbacksFactory(
         ClusterElementDefinitionService clusterElementDefinitionService,
-        ComponentDefinitionService componentDefinitionService, DataSyncFacade dataSyncFacade) {
+        ComponentDefinitionService componentDefinitionService, DataSyncFacade dataSyncFacade,
+        TriggerScheduler triggerScheduler) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentDefinitionService = componentDefinitionService;
         this.dataSyncFacade = dataSyncFacade;
+        this.triggerScheduler = triggerScheduler;
     }
 
     public List<ToolCallback> readToolCallbacks() {
@@ -64,7 +68,7 @@ public class DataSyncToolCallbacksFactory {
         toolCallbacks.add(new SetDataSyncElementToolCallback(clusterElementDefinitionService, dataSyncFacade));
         toolCallbacks.add(new UpdateDataSyncElementToolCallback(dataSyncFacade));
         toolCallbacks.add(new SetDataSyncMappingToolCallback(dataSyncFacade));
-        toolCallbacks.add(new SetDataSyncTriggerToolCallback(dataSyncFacade));
+        toolCallbacks.add(new SetDataSyncTriggerToolCallback(dataSyncFacade, triggerScheduler));
         toolCallbacks.add(new RunDataSyncDeploymentToolCallback(dataSyncFacade));
 
         return toolCallbacks;

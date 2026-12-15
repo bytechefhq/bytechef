@@ -38,6 +38,7 @@ public final class DataSyncWorkflowUtils {
     public static final String TASK_NODE_NAME = "dataStream_1";
     public static final String METADATA_DATA_SYNC_ID = "dataSyncId";
 
+    public static final String DEFAULT_TIMEZONE = "UTC";
     public static final String TRIGGER_PARAMETER_EXPRESSION = "expression";
     public static final String TRIGGER_PARAMETER_TIMEZONE = "timezone";
 
@@ -45,7 +46,6 @@ public final class DataSyncWorkflowUtils {
 
     private static final String MANUAL_TRIGGER_TYPE = "manual/v1/trigger";
     private static final String DATA_STREAM_STREAM_TYPE = "dataStream/v1/stream";
-    private static final String DEFAULT_TIMEZONE = "UTC";
 
     private DataSyncWorkflowUtils() {
     }

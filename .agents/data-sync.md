@@ -109,19 +109,24 @@ because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves 
 - `setDataSyncElement` takes `SOURCE` or `DESTINATION`, checks that the operation exists for that side, and returns
   `mappingDeleted`. It refuses a changed operation while fields are mapped, unless `deleteMapping` is true. The mapping
   has its own tool, which accepts field pairs with an optional default value.
-- `setDataSyncTrigger` refuses a cron the scheduler rejects (`DataSyncCronExpressionUtils`, which publish uses too) and
-  numeric days of the week, because Quartz counts from 1 = Sunday. The wizard does write such numbers, so the facade
-  accepts them.
+- `setDataSyncTrigger` takes five-field Quartz expressions only (`DataSyncCronExpressionUtils`) and refuses numeric
+  days of the week, because Quartz counts from 1 = Sunday. Then, like publish, it asks the configured scheduler
+  (`TriggerScheduler.validateScheduleTrigger`), so `L` passes on Quartz and is refused on JobRunr. Publish has no rules
+  of its own: the wizard writes numeric days, and Quartz also runs a sixth field with the year. The AWS provider
+  checks only the timezone.
+- `setDataSyncMapping` saves first, then compares the mapped names with the fields each side lists and returns
+  `unknownSourceFields` / `unknownDestinationFields`. A side that cannot be read is not checked.
 - `listDataSyncFields` returns an empty list when a side cannot describe its fields. A JDBC destination lists only the
   columns of its `columns` parameter, not those of the table. JDBC components register no source
   (`JdbcItemReader` is not among their cluster elements), so a database can only be a destination.
-- A connector failure is reported without its message, which can hold connection details.
+- A connector failure is reported without its message, which can hold connection details. The advice follows the HTTP
+  status: wait (429, 503), reconnect (401, 403), check the parameters (404).
 - The factory is created only where a `DataSyncFacade` bean exists and both contributors read it through an
   `ObjectProvider`, so an app without the Data Sync modules, such as the distributed configuration-app, starts without
   the tools.
 - `createProjectDeployment` creates no `project_deployment_workflow` row for the sync, so `runDataSyncDeployment` fails
-  with `DEPLOYMENT_DISABLED` until the sync is given its connections and switched on through **Change Project
-  Version** on the Deployments page, and the deployment itself is enabled.
+  with `DEPLOYMENT_DISABLED` until the sync is switched on and given its connections through **Change Project
+  Version** on the Deployments page (the connections show only once it is on), and the deployment itself is enabled.
 
 ## Publish
 
@@ -132,7 +137,7 @@ without syncs is never subject to the `DATA_SYNC_PUBLISH` gate); otherwise it ca
 **for each sync**. Validation messages name the sync by title ("Data Sync 'Orders to warehouse' has no source.", "…
 has no destination.", "Element SOURCE of Data Sync '…' needs a connection.", "Element SOURCE of Data Sync '…' uses
 component x/v1, which is not available.", "Data Sync '…' is scheduled but has no cron expression.", "Data Sync '…'
-cannot be scheduled. …"). Required parameters and the mapping are not checked. The messages use the existing
+cannot be scheduled (cron expression '…'): …"). Required parameters and the mapping are not checked. The messages use the existing
 `DataSyncErrorType` codes, so the global fetch interceptor's toast names which sync blocked the publish regardless of
 which surface triggered it (project header, sync header, workflow editor, MCP `publishProject`).
 

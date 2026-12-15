@@ -20,6 +20,7 @@ import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
@@ -34,9 +35,10 @@ public class DataSyncToolCallbacksFactoryConfiguration {
     @ConditionalOnBean(DataSyncFacade.class)
     DataSyncToolCallbacksFactory dataSyncToolCallbacksFactory(
         ClusterElementDefinitionService clusterElementDefinitionService,
-        ComponentDefinitionService componentDefinitionService, DataSyncFacade dataSyncFacade) {
+        ComponentDefinitionService componentDefinitionService, DataSyncFacade dataSyncFacade,
+        TriggerScheduler triggerScheduler) {
 
         return new DataSyncToolCallbacksFactory(
-            clusterElementDefinitionService, componentDefinitionService, dataSyncFacade);
+            clusterElementDefinitionService, componentDefinitionService, dataSyncFacade, triggerScheduler);
     }
 }

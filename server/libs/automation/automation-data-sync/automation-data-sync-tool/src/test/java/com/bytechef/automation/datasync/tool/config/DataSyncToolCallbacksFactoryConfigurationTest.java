@@ -23,6 +23,7 @@ import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -35,7 +36,8 @@ class DataSyncToolCallbacksFactoryConfigurationTest {
     private final ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(DataSyncToolCallbacksFactoryConfiguration.class))
         .withBean(ClusterElementDefinitionService.class, () -> mock(ClusterElementDefinitionService.class))
-        .withBean(ComponentDefinitionService.class, () -> mock(ComponentDefinitionService.class));
+        .withBean(ComponentDefinitionService.class, () -> mock(ComponentDefinitionService.class))
+        .withBean(TriggerScheduler.class, () -> mock(TriggerScheduler.class));
 
     @Test
     void testStartsWithoutTheFactoryWhenTheDataSyncModulesAreAbsent() {

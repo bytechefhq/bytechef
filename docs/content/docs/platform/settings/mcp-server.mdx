@@ -268,6 +268,8 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 
 A Data Sync copies records from one source to one destination through a field mapping, by hand or on a schedule. ByteChef generates the workflow it runs as, and that workflow cannot be edited directly. `publishProject` publishes a Data Sync together with its project.
 
+A new deployment leaves the Data Sync switched off and without connections. On the **Deployments** page, choose **Change Project Version** and, in the **Workflows** step, switch the Data Sync on and then set its connections. To bring a later change to an existing deployment, pick the new version there. A second deployment would leave the old one running.
+
 | Tool | Description |
 |---|---|
 | `listDataSyncs` | List the Data Syncs of a workspace, with their ids |
@@ -276,11 +278,11 @@ A Data Sync copies records from one source to one destination through a field ma
 | `listDataSyncFields` | List the fields of the source or the destination, for the mapping; a database destination lists the columns set in its parameters |
 | `createDataSync` | Create an empty Data Sync in a workspace; pass a `projectId` to add it to an existing project, or leave it out to create a project named after it |
 | `updateDataSync` | Change a Data Sync's title or description |
-| `deleteDataSync` | Delete a Data Sync; refused while it is enabled in a deployment |
+| `deleteDataSync` | Delete a Data Sync; refused while it is switched on in a deployment. Turning off the deployment is not enough: switch off the Data Sync itself on the deployment's **Data Syncs** tab |
 | `setDataSyncElement` | Choose the operation of the source or the destination, with its parameters and connection. Changing the operation deletes the field mapping, so it is refused while there is one unless `deleteMapping` is `true` |
 | `updateDataSyncElement` | Change the parameters or the connection of the source or the destination and keep the mapping |
-| `setDataSyncMapping` | Replace the field mapping |
-| `setDataSyncTrigger` | Set whether the Data Sync runs by hand or on a schedule; takes effect after the project is published and deployed |
+| `setDataSyncMapping` | Replace the field mapping; the result lists mapped names that a side does not have |
+| `setDataSyncTrigger` | Set whether the Data Sync runs by hand or on a schedule; takes effect after the project is published and the deployment uses the new version |
 | `runDataSyncDeployment` | Run a deployed Data Sync once; both the deployment and the Data Sync in it must be enabled. `deleteDataSync` and this tool need approval in the AI Hub |
 
 ### Workflows

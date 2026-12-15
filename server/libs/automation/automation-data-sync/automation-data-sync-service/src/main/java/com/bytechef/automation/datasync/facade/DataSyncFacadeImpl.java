@@ -50,7 +50,6 @@ import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.service.DataSyncElementService;
 import com.bytechef.automation.datasync.service.DataSyncService;
-import com.bytechef.automation.datasync.util.DataSyncCronExpressionUtils;
 import com.bytechef.automation.datasync.util.DataSyncExportUtils;
 import com.bytechef.automation.datasync.util.DataSyncExportUtils.ExportedDataSync;
 import com.bytechef.automation.datasync.util.DataSyncExportUtils.ExportedElement;
@@ -75,6 +74,7 @@ import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -128,6 +128,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
     private final ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers;
+    private final TriggerScheduler triggerScheduler;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -143,7 +144,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService,
+        ProjectWorkflowService projectWorkflowService, TriggerScheduler triggerScheduler,
         ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers,
         List<WorkflowPreDeleteListener> workflowPreDeleteListeners, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
@@ -164,6 +165,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
+        this.triggerScheduler = triggerScheduler;
         this.workflowConnectionAccessResolvers = workflowConnectionAccessResolvers;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
         this.workflowService = workflowService;
@@ -862,11 +864,17 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
                     DataSyncErrorType.SCHEDULE_EXPRESSION_MISSING);
             }
 
+            String timezone = MapUtils.getString(
+                dataSync.getTriggerParameters(), DataSyncWorkflowUtils.TRIGGER_PARAMETER_TIMEZONE,
+                DataSyncWorkflowUtils.DEFAULT_TIMEZONE);
+
             try {
-                DataSyncCronExpressionUtils.validate(expression);
+                triggerScheduler.validateScheduleTrigger("0 " + expression, timezone);
             } catch (IllegalArgumentException exception) {
                 throw new ConfigurationException(
-                    dataSyncLabel + " cannot be scheduled. " + exception.getMessage(), exception,
+                    dataSyncLabel + " cannot be scheduled (cron expression '" + expression + "'): " +
+                        exception.getMessage(),
+                    exception,
                     DataSyncErrorType.SCHEDULE_EXPRESSION_INVALID);
             }
         }

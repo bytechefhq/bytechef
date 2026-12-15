@@ -6,5 +6,10 @@ value of a property that needs a lookup, such as an Airtable base or table id, a
 the stored file a CSV or JSON side needs; never guess either. Build one in this order: createDataSync;
 searchDataSyncOperations and setDataSyncElement for the SOURCE, then for the DESTINATION;
 listDataSyncFields for each side and setDataSyncMapping; setDataSyncTrigger for a schedule. Set both
-operations before the mapping, because changing the operation of either side deletes the mapping.
-publishProject with the Data Sync's projectId publishes it together with everything else in that project
+operations before the mapping: changing the operation of either side deletes the mapping, so it is refused
+unless deleteMapping is true, which needs the user's consent. publishProject with the Data Sync's projectId
+publishes it together with everything else in that project. A new deployment leaves the Data Sync switched off
+and without connections, so a schedule does not run yet: ask the user to open the Deployments page, choose
+Change Project Version, and in the Workflows step switch the Data Sync on, then set its connections. When the
+project is already deployed, do not create a second deployment, because the old one keeps running: ask the user
+to pick the new version with Change Project Version

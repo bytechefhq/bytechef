@@ -28,6 +28,7 @@ import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashSet;
 import java.util.List;
@@ -119,7 +120,8 @@ class DataSyncMcpContributorConfigurationTest {
 
         when(provider.getIfAvailable()).thenReturn(
             new DataSyncToolCallbacksFactory(
-                mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class), dataSyncFacade));
+                mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class), dataSyncFacade,
+                mock(TriggerScheduler.class)));
 
         return new DataSyncMcpContributorConfiguration().dataSyncMcpContributor(provider, workspaceFacade);
     }
