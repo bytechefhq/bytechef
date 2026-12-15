@@ -64,6 +64,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +73,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -343,6 +346,44 @@ public class AiHubTurnToolDispatchIntTest {
                 assertThat(approval.getToolCallId()).isEqualTo("call-create");
             });
         verify(aiHubAgentFixtures.projectFacade, never()).createProject(any());
+    }
+
+    @Test
+    public void testATurnContinuesAfterACallToAToolItWasNotGiven() {
+        activateDefaultProvider();
+
+        AssistantMessage toolCallMessage = AssistantMessage.builder()
+            .content("")
+            .toolCalls(List.of(new AssistantMessage.ToolCall("call-search", "function", "toolSearchTool",
+                "{\"query\":\"publish a project version\"}")))
+            .build();
+
+        AtomicBoolean toolCalled = new AtomicBoolean();
+
+        providerChatModel.streamOverride = Flux.defer(
+            () -> toolCalled.compareAndSet(false, true)
+                ? Flux.just(new ChatResponse(List.of(new Generation(toolCallMessage))))
+                : Flux.just(textChunk("Publishing needs your approval.")));
+
+        List<BaseEvent> events = runTurn("BUILD", null);
+
+        assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        assertThat(events).filteredOn(TextMessageContentEvent.class::isInstance)
+            .extracting(event -> ((TextMessageContentEvent) event).getDelta())
+            .containsExactly("Publishing needs your approval.");
+        assertThat(providerChatModel.prompts).hasSize(2);
+
+        Prompt followUpPrompt = providerChatModel.prompts.getLast();
+
+        assertThat(followUpPrompt.getInstructions()).filteredOn(ToolResponseMessage.class::isInstance)
+            .singleElement()
+            .extracting(message -> ((ToolResponseMessage) message).getResponses())
+            .asInstanceOf(InstanceOfAssertFactories.list(ToolResponseMessage.ToolResponse.class))
+            .singleElement()
+            .satisfies(toolResponse -> {
+                assertThat(toolResponse.id()).isEqualTo("call-search");
+                assertThat(toolResponse.responseData()).contains("No ToolCallback found for tool name: toolSearchTool");
+            });
     }
 
     private static ChatResponse textChunk(String text) {
