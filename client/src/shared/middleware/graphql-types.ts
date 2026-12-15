@@ -27,6 +27,7 @@ export type A2aProjectWorkflow = {
   __typename?: 'A2aProjectWorkflow';
   enabled: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
+  projectDeploymentWorkflowEnabled: Scalars['Boolean']['output'];
   skillDescription?: Maybe<Scalars['String']['output']>;
   skillName?: Maybe<Scalars['String']['output']>;
   workflowId?: Maybe<Scalars['String']['output']>;
