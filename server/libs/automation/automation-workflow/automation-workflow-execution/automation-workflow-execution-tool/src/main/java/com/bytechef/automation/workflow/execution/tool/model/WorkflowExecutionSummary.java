@@ -25,10 +25,13 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record WorkflowExecutionSummary(
-    @JsonProperty("id") @JsonPropertyDescription("The workflow execution id") long id,
+    @JsonProperty("id") @JsonPropertyDescription("The workflow execution id; null when the trigger failed " +
+        "before a run started") @Nullable Long id,
     @JsonProperty("workflowLabel") @JsonPropertyDescription("The workflow label") @Nullable String workflowLabel,
     @JsonProperty("projectName") @JsonPropertyDescription("The project name") @Nullable String projectName,
     @JsonProperty("status") @JsonPropertyDescription("The job status") @Nullable String status,
     @JsonProperty("startDate") @JsonPropertyDescription("When the run started") @Nullable Instant startDate,
-    @JsonProperty("endDate") @JsonPropertyDescription("When the run ended") @Nullable Instant endDate) {
+    @JsonProperty("endDate") @JsonPropertyDescription("When the run ended") @Nullable Instant endDate,
+    @JsonProperty("triggerError") @JsonPropertyDescription("Why the trigger failed, when no run was " +
+        "started") @Nullable String triggerError) {
 }

@@ -132,7 +132,8 @@ Custom components and code workflows:
 Executions:
 - listWorkflowExecutions({jobStatus?, workflowId?}) (catalog) - recent runs in the workspace, newest
   first. Use it to resolve "the latest failed execution" to an id: pass jobStatus FAILED,
-  and the workflowId when the user means one workflow.
+  and the workflowId when the user means one workflow. A row with a null id is a trigger that
+  failed before a run started: report its triggerError; there is no run to read or open.
 - getWorkflowExecution({workflowExecutionId}) (catalog) - one run in full: the job error, the
   trigger, and every task with its input, output and error.
 - openWorkflowExecutionTab({workflowExecutionId, name}) - show a run in the user's resource
