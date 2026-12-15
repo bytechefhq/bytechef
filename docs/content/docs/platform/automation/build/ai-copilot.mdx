@@ -97,17 +97,17 @@ While building, Copilot may pause to ask you something rather than guess. In the
 
 You answer inline in the chat, and Copilot continues with your choice.
 
----
-
 ### Reporting a wrong answer
 
-Every Copilot answer has thumbs up and thumbs down buttons. After a thumbs down, click **Report a problem**, or ask Copilot to report the problem in your own words. Copilot drafts a short bug report and shows it in an editable card. Nothing is sent at that point.
+When an answer is wrong, ask Copilot to report the problem. It may first ask what you expected. Copilot then drafts a short bug report and shows it in an editable card.
 
-The report describes the problem in general terms, with made-up values. ByteChef adds its version, edition, operating system and the AI model you selected, and removes values that look like keys, emails, URLs or ids. Review the text before you continue, because names that only you know are private cannot be recognized automatically.
+When [analytics](/platform/use-bytechef/self-hosted/configuration/environment-variables) is on, answers also have thumbs up and thumbs down buttons. After a thumbs down on the latest answer, **Report a problem** asks Copilot for the draft. The rating goes to analytics without the text of the answer.
 
-**Open GitHub issue** opens the ByteChef bug form with the report filled in. You submit it from your own GitHub account, and the issue is **public**.
+The report describes the problem in general terms, with made-up values. ByteChef adds its version, edition, the operating system of the server and the AI model you selected, and removes values that look like keys, emails, addresses or ids. It cannot recognize private names, such as a customer or a project, and it does not check what you type into the card, so read the text before you continue.
 
-AI Hub chats work the same way. An assistant connected to the [MCP server](/platform/settings/mcp-server) returns a link to the filled-in form instead of a card.
+**Open GitHub issue** opens the ByteChef bug form with the report filled in. Opening it passes the text to GitHub. You submit the form from your own GitHub account, and the issue is then **public**. A report that is too long for a link is copied instead, and you paste each part into the matching field.
+
+AI Hub chats work the same way, except chats with a workflow. An assistant connected to the [MCP server](/platform/settings/mcp-server) returns a link to the filled-in form instead of a card. Reporting is available only when the server's bug report address is a GitHub one, which is the default, and not to connected users of an embedded Copilot.
 
 ---
 

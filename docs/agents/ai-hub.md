@@ -65,10 +65,14 @@ check as `getWorkflow`. The prompts require it before calling a workflow ready.
 queries the Copilot's docs index (`copilotPgVectorStore`, `category == 'docs'`, top 4) in both modes, only when the agent asks for it, instead of a `QuestionAnswerAdvisor` that would add docs to every turn.
 It fails with a message when the verified environment has no default embedding model.
 `ReportProblemTools.reportProblem` (`platform-ai-tool`, offered by `ReportProblemToolCallbackProvider` when
-`docs.report-bug-url` is a GitHub URL) drafts a bug report in both modes. It sends nothing: `ProblemReportRedactor` strips
-keys, emails, URLs and ids, the chat shows the draft as an editable card, and the user files it as a public GitHub
-issue from their own account. Copilot runs get it through `CopilotSpringAIAgent.additionalToolCallbacks`, only when the
-run has a platform user, so connected users never do. The management MCP server returns a link instead of a card.
+`docs.report-bug-url` is a `https://github.com/<owner>/<repository>/issues` address) drafts a bug report in both modes.
+It sends nothing. `ProblemReportRedactor` removes values that look like keys, emails, addresses and ids, but it cannot
+recognize private names, and it does not see edits made in the card. The chat shows the draft as an editable card, and
+the user files it as a public GitHub issue from their own account. Copilot runs get it through
+`CopilotSpringAIAgent.additionalToolCallbacks`, only when the run has a platform user and the agent has tools of its
+own, so connected users never do. The management MCP server returns a link instead of a card. The thumbs are shown only
+with analytics on. A thumbs down on the last answer offers "Report a problem", except in a workflow chat, which no
+assistant answers.
 The Copilot's `debugWorkflowExecution` specialist is not given to the hub: it holds raw
 `ProjectWorkflowTools`, which the parity contract below forbids. A fix goes through `buildWorkflow`.
 A turn needs the workspace scope `AI_HUB_VIEW` for ASK and `AI_HUB_BUILD` for BUILD. The checks run in
