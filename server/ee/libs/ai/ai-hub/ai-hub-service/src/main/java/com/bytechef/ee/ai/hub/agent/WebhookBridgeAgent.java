@@ -23,9 +23,14 @@ import com.bytechef.commons.util.StringUtils;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody.ContentType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
@@ -43,6 +48,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongConsumer;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +71,21 @@ public class WebhookBridgeAgent extends LocalAgent {
 
     private static final Duration RESUME_REQUEST_TIMEOUT = Duration.ofSeconds(60);
 
+    private static final String APPROVAL_CLOSED_MESSAGE =
+        "This approval has expired or was already resolved, and can no longer be submitted.";
+
+    private static final String APPROVAL_NOT_SUBMITTED_MESSAGE =
+        "Failed to submit your decision. Please try again.";
+
+    private static final Duration APPROVAL_CONFIRMATION_WAIT = Duration.ofSeconds(15);
+
+    private static final String APPROVAL_NOT_SUBMITTED_EVENT_NAME = "approval-decision-not-submitted";
+
+    private static final Duration APPROVAL_RESPONSE_TIMEOUT = Duration.ofMinutes(30);
+
     private static final String CONVERSATION_ID_PREFIX = "workflow-chat:";
+
+    private static final int HTTP_GONE = 410;
 
     private final WebhookWorkflowExecutor webhookWorkflowExecutor;
     private final AiHubChatService aiHubChatService;
@@ -75,6 +97,7 @@ public class WebhookBridgeAgent extends LocalAgent {
     private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private final WorkflowChatHistory workflowChatHistory;
     private final WorkflowResumeClient workflowResumeClient;
+    private final Duration approvalConfirmationWait;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public WebhookBridgeAgent(
@@ -82,6 +105,18 @@ public class WebhookBridgeAgent extends LocalAgent {
         WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper,
         AiHubSessionMemory aiHubSessionMemory, WorkflowChatGuard workflowChatGuard,
         @Nullable JobFacade jobFacade, InFlightAiHubRunRegistry inFlightAiHubRunRegistry) throws AGUIException {
+
+        this(
+            webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper, aiHubSessionMemory,
+            workflowChatGuard, jobFacade, inFlightAiHubRunRegistry, APPROVAL_CONFIRMATION_WAIT);
+    }
+
+    WebhookBridgeAgent(
+        WebhookWorkflowExecutor webhookWorkflowExecutor, AiHubChatService aiHubChatService,
+        WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper,
+        AiHubSessionMemory aiHubSessionMemory, WorkflowChatGuard workflowChatGuard,
+        @Nullable JobFacade jobFacade, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
+        Duration approvalConfirmationWait) throws AGUIException {
 
         super("webhook-bridge-agent", null, null, "(unused, the webhook bridge bypasses the LLM)", List.of());
 
@@ -94,6 +129,50 @@ public class WebhookBridgeAgent extends LocalAgent {
         this.inFlightAiHubRunRegistry = inFlightAiHubRunRegistry;
         this.workflowChatHistory = new WorkflowChatHistory(aiHubSessionMemory, jsonMapper);
         this.workflowResumeClient = new WorkflowResumeClient(jsonMapper);
+        this.approvalConfirmationWait = approvalConfirmationWait;
+    }
+
+    /**
+     * Submits the decision on an approval this workflow chat holds and returns the agent that streams the rest of the
+     * run into the chat. Throws when the run refuses the decision, so the approval stays open in the chat.
+     */
+    public LocalAgent decideApproval(
+        AiHubChat aiHubChat, String resumeId, boolean approved, Map<String, ?> formData) {
+
+        String threadId = aiHubChat.getThreadId();
+
+        WorkflowChatHistory.ApprovalRequest approvalRequest = workflowChatHistory.fetchApprovalRequest(
+            threadId, resumeId)
+            .orElseThrow(
+                () -> new NotFoundException(
+                    "This chat holds no such approval", AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_FOUND));
+
+        if (approvalRequest.decided()) {
+            throw new ConflictException(APPROVAL_CLOSED_MESSAGE, AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
+        }
+
+        Map<String, Object> data = new HashMap<>(formData);
+
+        data.put("approved", approved);
+
+        CompletableFuture<HttpResponse<Stream<String>>> responseFuture = workflowResumeClient.resume(
+            approvalRequest.resumeUrl(), data, APPROVAL_RESPONSE_TIMEOUT);
+
+        ApprovalDecision unconfirmedDecision = null;
+
+        if (awaitAcceptedDecision(responseFuture)) {
+            workflowChatHistory.persistApprovalDecision(threadId, resumeId, approved);
+        } else {
+            unconfirmedDecision = new ApprovalDecision(resumeId, approved);
+        }
+
+        try {
+            return new ApprovalContinuationAgent(
+                aiHubChat, approvalRequest.jobId(), responseFuture, TenantContext.getCurrentTenantId(),
+                unconfirmedDecision);
+        } catch (AGUIException exception) {
+            throw new IllegalStateException("Could not stream the rest of the workflow run", exception);
+        }
     }
 
     @Override
@@ -230,7 +309,7 @@ public class WebhookBridgeAgent extends LocalAgent {
                 if (currentBridge != null && streamingPath) {
                     workflowChatHistory.persistTurn(
                         threadId, userMessage, userMessageId, currentBridge.getAccumulatedAssistantText(),
-                        currentBridge.getAskedQuestion());
+                        currentBridge);
                 }
             } finally {
                 finalizeRun(input, subscriber);
@@ -382,7 +461,7 @@ public class WebhookBridgeAgent extends LocalAgent {
 
             int statusCode = response.statusCode();
 
-            if (statusCode < 200 || statusCode >= 300) {
+            if (!isSuccessful(statusCode)) {
                 String errorBody = WorkflowResumeClient.collectBodyLines(response.body());
 
                 agUiStreamBridge.onError(
@@ -403,7 +482,7 @@ public class WebhookBridgeAgent extends LocalAgent {
 
                 workflowChatHistory.persistTurn(
                     aiHubChat.getThreadId(), userMessage, userMessageId, agUiStreamBridge.getAccumulatedAssistantText(),
-                    agUiStreamBridge.getAskedQuestion());
+                    agUiStreamBridge);
 
                 agUiStreamBridge.onComplete();
 
@@ -434,6 +513,58 @@ public class WebhookBridgeAgent extends LocalAgent {
         }
     }
 
+    private boolean awaitAcceptedDecision(CompletableFuture<HttpResponse<Stream<String>>> responseFuture) {
+        HttpResponse<Stream<String>> response;
+
+        try {
+            response = responseFuture.get(approvalConfirmationWait.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException timeoutException) {
+            log.debug("The decision is not confirmed yet; it is kept once the resumed run answers");
+
+            return false;
+        } catch (InterruptedException interruptedException) {
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+
+            throw decisionNotSubmitted(interruptedException);
+        } catch (ExecutionException executionException) {
+            throw decisionNotSubmitted(executionException);
+        }
+
+        int statusCode = response.statusCode();
+
+        if (isSuccessful(statusCode)) {
+            return true;
+        }
+
+        String body = WorkflowResumeClient.collectBodyLines(response.body());
+
+        throw new ConflictException(
+            toRefusalMessage(statusCode, body), AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
+    }
+
+    private static ConfigurationException decisionNotSubmitted(Exception exception) {
+        log.warn("Could not submit the approval decision of a workflow chat", exception);
+
+        return new ConfigurationException(
+            APPROVAL_NOT_SUBMITTED_MESSAGE, exception, AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_SUBMITTED);
+    }
+
+    private String toRefusalMessage(int statusCode, String body) {
+        if (parseResponseBody(body) instanceof Map<?, ?> problemDetail
+            && problemDetail.get("detail") instanceof String detail && !detail.isBlank()) {
+
+            return detail;
+        }
+
+        return statusCode == HTTP_GONE ? APPROVAL_CLOSED_MESSAGE : APPROVAL_NOT_SUBMITTED_MESSAGE;
+    }
+
+    private static boolean isSuccessful(int statusCode) {
+        return statusCode >= 200 && statusCode < 300;
+    }
+
     private @Nullable Object parseResponseBody(@Nullable String body) {
         if (body == null || body.isBlank()) {
             return null;
@@ -460,7 +591,7 @@ public class WebhookBridgeAgent extends LocalAgent {
             agUiStreamBridge.onEvent(outputMap);
 
             workflowChatHistory.persistTurn(
-                aiHubChat.getThreadId(), userMessageText, userMessageId, null, agUiStreamBridge.getAskedQuestion());
+                aiHubChat.getThreadId(), userMessageText, userMessageId, null, agUiStreamBridge);
 
             agUiStreamBridge.onComplete();
 
@@ -471,7 +602,7 @@ public class WebhookBridgeAgent extends LocalAgent {
 
         if (agUiStreamBridge.hasStarted()) {
             workflowChatHistory.persistTurn(
-                aiHubChat.getThreadId(), userMessageText, userMessageId, message, agUiStreamBridge.getAskedQuestion());
+                aiHubChat.getThreadId(), userMessageText, userMessageId, message, agUiStreamBridge);
 
             agUiStreamBridge.onComplete();
 
@@ -497,7 +628,7 @@ public class WebhookBridgeAgent extends LocalAgent {
         subscriber.onNewMessage(assistantMessage);
 
         workflowChatHistory.persistTurn(
-            aiHubChat.getThreadId(), userMessageText, userMessageId, message, agUiStreamBridge.getAskedQuestion());
+            aiHubChat.getThreadId(), userMessageText, userMessageId, message, agUiStreamBridge);
 
         agUiStreamBridge.onComplete();
     }
@@ -778,5 +909,122 @@ public class WebhookBridgeAgent extends LocalAgent {
                 "subscriber.onRunFinalized threw for thread {} (run {}); the stream may stay open", input.threadId(),
                 input.runId(), exception);
         }
+    }
+
+    private final class ApprovalContinuationAgent extends LocalAgent {
+
+        private final AiHubChat aiHubChat;
+        private final AtomicBoolean decisionNotSubmitted = new AtomicBoolean();
+        private final @Nullable Long jobId;
+        private final CompletableFuture<HttpResponse<Stream<String>>> responseFuture;
+        private final String tenantId;
+        private final @Nullable ApprovalDecision unconfirmedDecision;
+
+        private ApprovalContinuationAgent(
+            AiHubChat aiHubChat, @Nullable Long jobId,
+            CompletableFuture<HttpResponse<Stream<String>>> responseFuture, String tenantId,
+            @Nullable ApprovalDecision unconfirmedDecision) throws AGUIException {
+
+            super("workflow-approval-continuation-agent", null, null, "(unused, no LLM)", List.of());
+
+            this.aiHubChat = aiHubChat;
+            this.jobId = jobId;
+            this.responseFuture = responseFuture;
+            this.tenantId = tenantId;
+            this.unconfirmedDecision = unconfirmedDecision;
+        }
+
+        @Override
+        protected void run(RunAgentInput input, AgentSubscriber subscriber) {
+            TenantContext.runWithTenantId(tenantId, () -> streamRun(input, subscriber));
+        }
+
+        private void streamRun(RunAgentInput input, AgentSubscriber subscriber) {
+            emitRunStarted(input, subscriber);
+
+            WorkflowChatTurnStopper workflowChatTurnStopper = new WorkflowChatTurnStopper(
+                aiHubChat.getId(), tenantId, streamedJobStopAction());
+
+            Disposable stopSubscription = subscribeToStop(input.threadId(), workflowChatTurnStopper);
+
+            AgUiStreamBridge agUiStreamBridge = new AgUiStreamBridge(
+                subscriber, UUID.randomUUID()
+                    .toString(),
+                input.threadId(), input.runId(), webhookResumeRegistry, workflowChatTurnStopper::onJobId,
+                () -> {
+                    if (!decisionNotSubmitted.get()) {
+                        workflowChatTurnStopper.onStopRequested();
+                    }
+                },
+                () -> {
+                    try {
+                        stopSubscription.dispose();
+                    } finally {
+                        finalizeRun(input, subscriber);
+                    }
+                });
+
+            if (jobId != null) {
+                agUiStreamBridge.resumeJob(jobId);
+
+                workflowChatTurnStopper.onJobId(jobId);
+            }
+
+            try {
+                HttpResponse<Stream<String>> response = responseFuture.get();
+
+                int statusCode = response.statusCode();
+
+                if (!isSuccessful(statusCode)) {
+                    String body = WorkflowResumeClient.collectBodyLines(response.body());
+
+                    reportDecisionNotSubmitted(agUiStreamBridge, toRefusalMessage(statusCode, body));
+
+                    return;
+                }
+
+                if (unconfirmedDecision != null) {
+                    workflowChatHistory.persistApprovalDecision(
+                        input.threadId(), unconfirmedDecision.resumeId(), unconfirmedDecision.approved());
+                }
+
+                if (workflowResumeClient.stream(response.body(), agUiStreamBridge)) {
+                    workflowChatHistory.persistReply(input.threadId(), agUiStreamBridge);
+
+                    agUiStreamBridge.onComplete();
+                }
+            } catch (InterruptedException interruptedException) {
+                Thread currentThread = Thread.currentThread();
+
+                currentThread.interrupt();
+
+                agUiStreamBridge.onError(interruptedException);
+            } catch (ExecutionException executionException) {
+                log.warn(
+                    "Could not submit the approval decision of chat {}", aiHubChat.getId(), executionException);
+
+                reportDecisionNotSubmitted(agUiStreamBridge, APPROVAL_NOT_SUBMITTED_MESSAGE);
+            } catch (RuntimeException exception) {
+                log.warn("Streaming the resumed run failed for chat {}", aiHubChat.getId(), exception);
+
+                agUiStreamBridge.onError(exception);
+            }
+        }
+
+        private void reportDecisionNotSubmitted(AgUiStreamBridge agUiStreamBridge, String message) {
+            decisionNotSubmitted.set(true);
+
+            if (unconfirmedDecision != null) {
+                agUiStreamBridge.onEvent(
+                    Map.of(
+                        AiAgentSseEventType.EVENT_TYPE, APPROVAL_NOT_SUBMITTED_EVENT_NAME, "resumeId",
+                        unconfirmedDecision.resumeId()));
+            }
+
+            agUiStreamBridge.onError(new IllegalStateException(message));
+        }
+    }
+
+    private record ApprovalDecision(String resumeId, boolean approved) {
     }
 }

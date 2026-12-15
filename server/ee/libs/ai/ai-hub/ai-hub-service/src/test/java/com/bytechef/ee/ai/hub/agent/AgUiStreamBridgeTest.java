@@ -284,6 +284,19 @@ class AgUiStreamBridgeTest {
     }
 
     @Test
+    void testOnSuspendAfterAnApprovalRequestAddsNoWaitingMessage() {
+        agUiStreamBridge.onEvent(
+            Map.of("__eventType", "approval_request", "formTitle", "Send the report?", "resumeId", "resume-token"));
+        agUiStreamBridge.onSuspend();
+
+        verify(subscriber, never()).onTextMessageContentEvent(any());
+        verify(subscriber).onRunFinishedEvent(any());
+
+        assertThat(agUiStreamBridge.getApprovalRequests())
+            .containsExactly(Map.of("formTitle", "Send the report?", "resumeId", "resume-token"));
+    }
+
+    @Test
     void testOnCompleteWithoutAnyReplyAddsNoWaitingMessage() {
         agUiStreamBridge.onComplete();
 

@@ -7,12 +7,14 @@
 
 package com.bytechef.ee.ai.hub.agent;
 
+import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -130,6 +132,16 @@ class WorkflowResumeClient {
 
         if (RESUME_RESULT_EVENT.equals(eventName) && data instanceof Map<?, ?>) {
             agUiStreamBridge.onEvent(Map.of("event", RESUME_RESULT_EVENT, "result", data));
+
+            return true;
+        }
+
+        if (AiAgentSseEventType.APPROVAL_REQUEST.equals(eventName) && data instanceof Map<?, ?> approvalRequest) {
+            Map<Object, Object> event = new HashMap<>(approvalRequest);
+
+            event.put(AiAgentSseEventType.EVENT_TYPE, AiAgentSseEventType.APPROVAL_REQUEST);
+
+            agUiStreamBridge.onEvent(event);
 
             return true;
         }
