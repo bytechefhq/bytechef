@@ -36,6 +36,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -48,6 +50,8 @@ import tools.jackson.core.JacksonException;
 public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback {
 
     static final String TOOL_NAME = "updateProjectDeploymentWorkflow";
+
+    private static final Logger log = LoggerFactory.getLogger(UpdateProjectDeploymentWorkflowToolCallback.class);
 
     private static final String DESCRIPTION = """
         Set the connections and inputs of one workflow in a project deployment, and switch that workflow on or off
@@ -132,7 +136,11 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
                 return ToolErrors.toolError(workspaceError);
             }
 
-            updateWorkflow(projectDeploymentId, input);
+            String updateError = updateWorkflow(projectDeploymentId, input);
+
+            if (updateError != null) {
+                return ToolErrors.toolError(updateError);
+            }
 
             ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(
                 projectDeploymentId);
@@ -155,7 +163,7 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
         }
     }
 
-    private void updateWorkflow(long projectDeploymentId, UpdateProjectDeploymentWorkflowInput input) {
+    private @Nullable String updateWorkflow(long projectDeploymentId, UpdateProjectDeploymentWorkflowInput input) {
         ProjectDeploymentWorkflowSettingsDTO settings = getSettings(projectDeploymentId, input.workflowId());
         ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
 
@@ -176,7 +184,20 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
             checkRequiredInputs(settings, projectDeploymentWorkflow.getInputs());
         }
 
-        projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow);
+        try {
+            projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow);
+
+            return null;
+        } catch (AccessDeniedException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Unable to change workflow id={} of project deployment id={}", input.workflowId(), projectDeploymentId,
+                exception);
+
+            return "Workflow %s of project deployment %s could not be changed: %s".formatted(
+                input.workflowId(), projectDeploymentId, EnableFailures.getReason(exception));
+        }
     }
 
     private ProjectDeploymentWorkflowSettingsDTO getSettings(long projectDeploymentId, String workflowId) {

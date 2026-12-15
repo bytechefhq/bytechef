@@ -32,8 +32,11 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO.ConnectionSettings;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO.InputSettings;
+import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.exception.ProviderException;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -289,6 +292,35 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
         String result = getProjectDeploymentToolCallback.call("{\"projectDeploymentId\": 8}", toolContext());
 
         assertThat(result).contains("not found in the current workspace");
+    }
+
+    @Test
+    void testExplainsWhyTheTriggerCouldNotBeEnabled() {
+        doThrow(
+            new ExecutionException(
+                new ProviderException(401, "Bad credentials"), ProjectDeploymentErrorType.PROJECT_NOT_PUBLISHED))
+                    .when(projectDeploymentFacade)
+                    .saveProjectDeploymentWorkflow(any());
+
+        String result = call(
+            """
+                {"projectDeploymentId": 7, "workflowId": "workflow-1", "inputs": {"limit": 5}}""");
+
+        assertThat(result)
+            .contains("Workflow workflow-1 of project deployment 7 could not be changed: Bad credentials");
+    }
+
+    @Test
+    void testHidesTheMessageOfAnUnexpectedFailure() {
+        doThrow(new IllegalStateException("password=value-1")).when(projectDeploymentFacade)
+            .saveProjectDeploymentWorkflow(any());
+
+        String result = call(
+            """
+                {"projectDeploymentId": 7, "workflowId": "workflow-1", "inputs": {"limit": 5}}""");
+
+        assertThat(result).contains("could not be changed: IllegalStateException")
+            .doesNotContain("value-1");
     }
 
     private String call(String toolInput) {

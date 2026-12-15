@@ -16,31 +16,56 @@
 
 package com.bytechef.automation.configuration.tool;
 
-import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ExecutionException;
+import java.text.ParseException;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 /**
  * @author Ivica Cardic
  */
 final class EnableFailures {
 
+    private static final int MAX_PROVIDER_MESSAGE_LENGTH = 300;
+
     private EnableFailures() {
     }
 
     static String getReason(RuntimeException exception) {
-        if (exception instanceof ProviderException && exception.getMessage() != null) {
-            return exception.getMessage();
+        Throwable cause = exception.getCause();
+
+        if (exception instanceof ExecutionException && cause != null && !isUserFacing(exception)) {
+            return toReason(cause);
         }
 
-        if (exception instanceof ExecutionException && exception.getCause() != null) {
-            Throwable cause = exception.getCause();
+        return toReason(exception);
+    }
 
-            if (cause.getMessage() != null) {
-                return cause.getMessage();
-            }
+    private static boolean isUserFacing(Throwable throwable) {
+        String message = throwable.getMessage();
+        Throwable cause = throwable.getCause();
+
+        if (message == null || (cause != null && message.equals(cause.toString()))) {
+            return false;
         }
 
-        return ToolErrors.toUserFacingDetail(exception);
+        return throwable instanceof ProviderException || throwable instanceof AbstractException ||
+            throwable instanceof IllegalArgumentException || cause instanceof ParseException;
+    }
+
+    private static String toReason(Throwable throwable) {
+        if (isUserFacing(throwable)) {
+            return throwable instanceof ProviderException
+                ? StringUtils.abbreviate(throwable.getMessage(), MAX_PROVIDER_MESSAGE_LENGTH)
+                : throwable.getMessage();
+        }
+
+        Throwable rootCause = ExceptionUtils.getRootCause(throwable);
+
+        Class<? extends Throwable> rootCauseClass = rootCause.getClass();
+
+        return rootCauseClass.getSimpleName();
     }
 }

@@ -34,6 +34,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.text.ParseException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -179,7 +180,8 @@ class ToggleProjectDeploymentToolCallbackTest {
 
         doThrow(
             new ExecutionException(
-                new IllegalStateException("CronExpression '0 0 0 9 ? * MON-FRI' is invalid."),
+                new RuntimeException(
+                    "CronExpression '0 0 0 9 ? * MON-FRI' is invalid.", new ParseException("Unexpected token", 0)),
                 Map.of("token", "value-1"),
                 ProjectDeploymentErrorType.PROJECT_NOT_PUBLISHED))
                     .when(facade)
@@ -191,7 +193,7 @@ class ToggleProjectDeploymentToolCallbackTest {
 
         assertThat(result).contains(
             "Project deployment 7 could not be enabled: ", "CronExpression '0 0 0 9 ? * MON-FRI' is invalid.")
-            .doesNotContain("IllegalStateException", "value-1");
+            .doesNotContain("RuntimeException", "value-1");
     }
 
     @Test
