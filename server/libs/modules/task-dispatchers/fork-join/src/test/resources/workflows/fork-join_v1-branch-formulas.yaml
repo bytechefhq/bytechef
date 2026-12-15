@@ -1,0 +1,23 @@
+---
+label: "Fork/join branch formulas"
+tasks:
+- name: "fork-join_1"
+  type: "fork-join/v1"
+  parameters:
+    branches:
+    - - name: "var1"
+        type: "var/v1/set"
+        parameters:
+          value: 50
+      - name: "var1Exists"
+        type: "var/v1/set"
+        parameters:
+          value: "=exists(${var1})"
+    - - name: "var2"
+        type: "var/v1/set"
+        parameters:
+          value: 100
+      - name: "var2OrDefault"
+        type: "var/v1/set"
+        parameters:
+          value: "=getOrDefault(${var2}, 0)"
