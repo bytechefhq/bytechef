@@ -4,7 +4,7 @@ description: Prompts you can give the AI Copilot, the AI Hub and the management 
 ee: true
 ---
 
-These are the prompts ByteChef's own end-to-end tests send to the [AI Copilot](/platform/automation/build/ai-copilot),
+Most of these are the prompts ByteChef's own end-to-end tests send to the [AI Copilot](/platform/automation/build/ai-copilot),
 the [AI Hub](/platform/automation/build/hub) and the management MCP server, run against a real model. Each one shows
 something the assistants can do today, from workflows to [AI Agents](#building-ai-agents). Copy a prompt, adapt the
 names and channels to your workspace, and compare the result with what the example says it builds.
@@ -153,7 +153,7 @@ and channels such as Slack or a schedule.
 | **AI Hub**, Build mode, new agent | `Create a new project "Support" with this AI agent. <instruction>` |
 | **AI Hub**, Build mode, existing agent | `In the project "Support", update the AI agent "Support Triage". <instruction>` |
 | **AI Copilot**, Build mode, opened with **Ask Copilot** on the agent page | `Set up this agent. <instruction>` for a new agent, or just `<instruction>` to change it - the open agent is the one it changes |
-| **Management MCP**, `buildAiAgent` tool | `instruction` set to `<instruction>`, plus `projectId` for a new agent or `aiAgentId` to change one |
+| **Management MCP**, `buildAiAgent` tool | `instruction` set to `<instruction>`, plus `projectId` for a new agent or `aiAgentId` to change one, and the `workspaceId` and `environment` |
 
 An agent needs a model with a connection before it can run, so the assistant asks you to pick a connection to the
 model's provider, or to create one. When the agent is ready, try it in the agent page's **Test** panel, then publish
@@ -246,6 +246,54 @@ search to summarize news about our competitors.
 ```
 
 Turns on web search with the model provider's own search, which needs no extra connection.
+
+### A Telegram bot
+
+```text
+An AI agent called "Concierge" that uses an OpenAI model, answers the people who message our Telegram bot, can tell the
+current date and can do arithmetic.
+```
+
+Adds a Telegram channel bound to your Telegram connection, so the agent replies in the chat it was messaged from, plus
+a current-date tool and the math tools.
+
+### Rocket.Chat posts behind human approval
+
+```text
+An AI agent called "Release Announcer" that uses an Anthropic Claude model and posts release announcements to the
+#general Rocket.Chat channel, but a human must approve every post before it is sent.
+```
+
+Adds the Rocket.Chat **Send Channel Message** tool bound to your Rocket.Chat connection, with the channel set to
+`#general`, marks it as needing approval and adds the approval gate. The model writes each message; every post waits
+for an **Approve**.
+
+### A fact checker that searches with Brave
+
+```text
+An AI agent called "Fact Checker" that uses an Anthropic Claude model, searches the web with Brave Search and answers
+each claim with True, False or Unclear and the source it relied on.
+```
+
+Adds the Brave Search tool bound to your Brave connection. The model writes each search query.
+
+### Calling the management MCP
+
+An MCP client sends the same text as `buildAiAgent`'s `instruction`. A workspace API key already fixes the workspace
+and the environment; with any other sign-in, name both:
+
+```json
+{
+  "instruction": "An AI agent called \"Ops Helper\" that uses an Anthropic Claude model, remembers the conversation, can tell the current date and can do arithmetic.",
+  "projectId": 1052,
+  "workspaceId": 1049,
+  "environment": "DEVELOPMENT"
+}
+```
+
+The reply summarizes what was built and gives the agent's id. To change the agent later, send `aiAgentId` instead of
+`projectId`. If the instruction leaves out a value the agent needs, such as the channel a tool posts to, the reply
+asks for it instead of building; send the instruction again with the answer.
 
 ### Changing an existing agent
 

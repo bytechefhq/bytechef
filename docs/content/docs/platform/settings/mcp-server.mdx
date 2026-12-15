@@ -396,4 +396,4 @@ Some capabilities are exposed as a single delegate tool that takes a natural-lan
 | `authorSkill` | Lists, explains, creates or updates skills |
 | `debugWorkflowExecution` | Inspects or diagnoses a past workflow run and fixes the underlying workflow |
 | `configureMcpServer` | Writes the tool name, tool description and per-input `fromAi(...)` mapping of every workflow already attached to an MCP server; it never creates the server, attaches workflows or enables it |
-| `buildAiAgent` | Builds or changes an AI Agent from a natural-language instruction. Give it a `projectId` to create a new agent or an `aiAgentId` to change one, never both. It looks up tools, skills, knowledge bases and connections itself |
+| `buildAiAgent` | Builds or changes an AI Agent from a natural-language instruction. Give it a `projectId` to create a new agent or an `aiAgentId` to change one, never both, plus the `workspaceId` and the `environment`. It looks up tools, skills, knowledge bases and connections itself. See the [sample prompts](/platform/automation/build/ai-agents#sample-prompts) |
