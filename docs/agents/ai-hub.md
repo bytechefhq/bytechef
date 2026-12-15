@@ -45,12 +45,12 @@ the agent's action. Any row can be removed from the card; that removes only the 
 The client records a reference through `useRecordReferencedArtifacts` when a turn is sent with a tab in its context.
 A `FILE` and a `BINARY_FILE` with the same id are one row.
 
-Workflow executions, project deployments, API collections, A2A servers, MCP servers, knowledge bases and files share
-one path. `OpenResourceTabToolCallbacksFactory` creates their open-tab tools (each checks access through the facade of
+Workflow executions, project deployments, API collections, A2A servers, MCP servers, data syncs, knowledge bases and files
+share one path. `OpenResourceTabToolCallbacksFactory` creates their open-tab tools (each checks access through the facade of
 its domain), and `AI_HUB_RESOURCES` in the client holds one entry per kind: icon, label, artifact types, open tool, the
 tools that change it and the queries to refresh. A new kind is an entry there, a viewer in `RESOURCE_VIEWERS`, a query
-in `useAiHubResourcePickerItems` and a tool in the factory. MCP servers have no open tool, because the hub has no tool
-that lists them; they open from the resource picker only.
+in `useAiHubResourcePickerItems` and a tool in the factory. MCP servers and data syncs have no open tool, because the hub
+has no tool that lists them; they open from the resource picker only.
 
 ## Tool sets and the three doors
 
