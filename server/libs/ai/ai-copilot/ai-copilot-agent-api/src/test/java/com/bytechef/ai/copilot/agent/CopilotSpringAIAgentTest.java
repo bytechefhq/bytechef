@@ -72,6 +72,7 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.task.TaskExecutor;
 
 /**
@@ -622,7 +623,7 @@ class CopilotSpringAIAgentTest {
 
             when(reportProblemToolCallbacks.getToolCallbacks()).thenReturn(List.of(reportProblemToolCallback));
 
-            CopilotSpringAIAgent copilotSpringAIAgent = newConverterAgent(null);
+            CopilotSpringAIAgent copilotSpringAIAgent = newAgentWithATool();
 
             copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
 
@@ -638,13 +639,67 @@ class CopilotSpringAIAgentTest {
         void testOffersNoReportToolWithoutAPlatformUser() throws AGUIException {
             ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
 
-            CopilotSpringAIAgent copilotSpringAIAgent = newConverterAgent(null);
+            CopilotSpringAIAgent copilotSpringAIAgent = newAgentWithATool();
 
             copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
 
             assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(new State()))).isEmpty();
 
             verifyNoInteractions(reportProblemToolCallbacks);
+        }
+
+        @Test
+        void testOffersNoReportToolToAnAgentWithoutTools() throws AGUIException {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newConverterAgent(null);
+
+            copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
+
+            State state = new State();
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L);
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state))).isEmpty();
+
+            verifyNoInteractions(reportProblemToolCallbacks);
+        }
+
+        @Test
+        void testSpringGivesTheReportToolToTheAgent() {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+            ToolCallback reportProblemToolCallback = mock(ToolCallback.class);
+
+            when(reportProblemToolCallbacks.getToolCallbacks()).thenReturn(List.of(reportProblemToolCallback));
+
+            State state = new State();
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L);
+
+            try (AnnotationConfigApplicationContext applicationContext = new AnnotationConfigApplicationContext()) {
+                applicationContext.registerBean(ReportProblemToolCallbacks.class, () -> reportProblemToolCallbacks);
+                applicationContext.registerBean(CopilotSpringAIAgent.class, () -> newAgentWithATool());
+                applicationContext.refresh();
+
+                CopilotSpringAIAgent copilotSpringAIAgent = applicationContext.getBean(CopilotSpringAIAgent.class);
+
+                assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state)))
+                    .containsExactly(reportProblemToolCallback);
+            }
+        }
+
+        private static CopilotSpringAIAgent newAgentWithATool() {
+            try {
+                return ConverterSpringAIAgent.builder()
+                    .agentId("test")
+                    .chatModel(mock(ChatModel.class))
+                    .systemMessage("system")
+                    .state(new State())
+                    .toolCallbacks(List.of(mock(ToolCallback.class)))
+                    .build();
+            } catch (AGUIException exception) {
+                throw new IllegalStateException(exception);
+            }
         }
     }
 

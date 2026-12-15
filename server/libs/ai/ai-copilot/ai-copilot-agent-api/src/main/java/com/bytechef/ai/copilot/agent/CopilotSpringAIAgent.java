@@ -159,8 +159,12 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
     protected List<ToolCallback> additionalToolCallbacks(RunAgentInput input) {
         List<ToolCallback> toolCallbacks = new ArrayList<>(super.additionalToolCallbacks(input));
 
-        if (reportProblemToolCallbacks != null && isPlatformUserRun(input)) {
-            toolCallbacks.addAll(reportProblemToolCallbacks.getToolCallbacks());
+        if (reportProblemToolCallbacks != null && hasTools()) {
+            if (isPlatformUserRun(input)) {
+                toolCallbacks.addAll(reportProblemToolCallbacks.getToolCallbacks());
+            } else {
+                log.debug("{}: the run has no platform user, so reportProblem is not offered", getClass());
+            }
         }
 
         Integer environmentId = webSearchToolCallbackProvider == null ? null : getEnvironmentId(input);

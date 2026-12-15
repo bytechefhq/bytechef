@@ -17,12 +17,15 @@
 package com.bytechef.platform.ai.tool;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.platform.ai.llm.Provider;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -35,21 +38,26 @@ import org.springframework.ai.tool.annotation.ToolParam;
  */
 public class ReportProblemTools {
 
+    private static final String DEFAULT_TITLE = "Wrong result";
     private static final String KIND = "problem-report";
     private static final int MAX_FIELD_LENGTH = 1000;
-    private static final int MAX_LINK_LENGTH = 7500;
+    private static final int MAX_ENCODED_LINK_LENGTH = 6500;
     private static final int MAX_TITLE_LENGTH = 120;
     private static final String NEXT_STEP_CARD =
-        "The user now sees this report as an editable card and opens the GitHub issue from it. Nothing has been " +
-            "sent. Tell them in one sentence to review it and do not repeat the report.";
+        "The user now sees this report as an editable card and opens the GitHub form from it. Nothing has been " +
+            "sent. Ask them in one sentence to check it for names, ids and private data, and do not repeat the " +
+            "report.";
     private static final String NEXT_STEP_LINK =
-        "Nothing has been sent. Show the user the full report, tell them that the issue will be public, and give " +
-            "them issueUrl, which opens a GitHub form filled in with the report that they submit themselves. Never " +
-            "submit it for them.";
+        "Nothing has been sent. Show the user the full report and ask them to check it for names, ids and private " +
+            "data before they open issueUrl. Tell them that opening it passes the text to GitHub, and that the " +
+            "issue becomes public once they submit the form themselves. Never open or submit it for them.";
     private static final String NEXT_STEP_LINK_WITHOUT_REPORT =
         "Nothing has been sent. The report is too long for a link, so issueUrl opens a GitHub form with only the " +
-            "title and the version. Show the user the full report to paste into the form and tell them that the " +
-            "issue will be public. Never submit it for them.";
+            "title, the version and the operating system. Show the user the full report, ask them to check it for " +
+            "names, ids and private data, and to paste each part into the matching field. Tell them that the issue " +
+            "becomes public once they submit the form themselves. Never open or submit it for them.";
+    private static final Set<Provider> PROVIDERS_WITH_CUSTOM_MODEL_NAMES = EnumSet.of(
+        Provider.AZURE_OPEN_AI, Provider.OLLAMA);
 
     private final String edition;
     private final boolean linkReturned;
@@ -72,16 +80,24 @@ public class ReportProblemTools {
             "It sends nothing. Write every field in general terms, in English, with made-up values such as " +
             "'a Slack channel' or 'Project A'. NEVER include the user's original words, chat history, workflow " +
             "inputs or outputs, file contents, connection details, keys, URLs, emails, ids, or the names of " +
-            "people, companies, customers, projects, workflows or custom components.")
+            "people, companies, customers, projects, workflows or custom components. Names of built-in tools and " +
+            "components are fine. Text over the stated lengths is cut off.")
     public ProblemReport reportProblem(
         @ToolParam(description = "Short summary of the problem, at most 120 characters") String title,
-        @ToolParam(description = "What was asked for, reworded in general terms") String request,
-        @ToolParam(description = "What happened instead, in general terms") String actualResult,
-        @ToolParam(description = "What the correct result would have been, in general terms") String expectedResult,
         @ToolParam(
-            description = "The fewest steps that reproduce the problem from an empty project, with made-up values") //
+            description = "What was asked for, reworded in general terms, at most 1000 characters") String request,
+        @ToolParam(
+            description = "What happened instead, in general terms, at most 1000 characters") String actualResult,
+        @ToolParam(
+            description = "What the correct result would have been, in general terms, at most 1000 characters") String expectedResult,
+        @ToolParam(
+            description = "The fewest steps that reproduce the problem from an empty project, with made-up values, " +
+                "at most 1000 characters in total") //
         List<String> stepsToReproduce,
-        @ToolParam(required = false, description = "Names of the ByteChef tools that were involved") //
+        @ToolParam(
+            required = false,
+            description = "Names of the built-in ByteChef tools that were involved. Leave out tools of custom " +
+                "components, of API connectors and of the user's own workflows") //
         @Nullable List<String> toolNames,
         @ToolParam(
             required = false,
@@ -93,11 +109,15 @@ public class ReportProblemTools {
         @Nullable String errorType,
         ToolContext toolContext) {
 
+        List<String> shortenedFields = new ArrayList<>();
+
         String redactedTitle = StringUtils.abbreviate(
-            StringUtils.normalizeSpace(ProblemReportRedactor.redact(title)), MAX_TITLE_LENGTH);
-        String description = "Request: " + toField(request) + "\n\nResult: " + toField(actualResult);
-        String steps = toField(toNumberedSteps(stepsToReproduce));
-        String expected = toField(expectedResult);
+            StringUtils.defaultIfBlank(StringUtils.normalizeSpace(ProblemReportRedactor.redact(title)), DEFAULT_TITLE),
+            MAX_TITLE_LENGTH);
+        String description = "Request: " + toField(request, "request", shortenedFields) + "\n\nResult: " +
+            toField(actualResult, "actualResult", shortenedFields);
+        String steps = toField(toNumberedSteps(stepsToReproduce), "stepsToReproduce", shortenedFields);
+        String expected = toField(expectedResult, "expectedResult", shortenedFields);
         String additionalContext = toAdditionalContext(
             toolNames, componentNames, errorType, AgentToolInvocationContext.fromToolContext(toolContext));
         String reportedVersion = StringUtils.defaultIfBlank(version, "unknown");
@@ -123,10 +143,17 @@ public class ReportProblemTools {
             issueUrl = toIssueUrl(parameters);
             nextStep = NEXT_STEP_LINK;
 
-            if (issueUrl.length() > MAX_LINK_LENGTH) {
+            String encodedIssueUrl = URLEncoder.encode(issueUrl, StandardCharsets.UTF_8);
+
+            if (encodedIssueUrl.length() > MAX_ENCODED_LINK_LENGTH) {
                 issueUrl = shortIssueUrl;
                 nextStep = NEXT_STEP_LINK_WITHOUT_REPORT;
             }
+        }
+
+        if (!shortenedFields.isEmpty()) {
+            nextStep += " These fields were too long and their end was cut off, so tell the user to complete them: " +
+                String.join(", ", shortenedFields) + ".";
         }
 
         return new ProblemReport(
@@ -144,8 +171,8 @@ public class ReportProblemTools {
 
         if (agentToolInvocationContext != null && agentToolInvocationContext.llmModel() != null) {
             lines.add(
-                "AI model: " + agentToolInvocationContext.llmProvider() + " / "
-                    + agentToolInvocationContext.llmModel());
+                "AI model: " +
+                    toModelName(agentToolInvocationContext.llmProvider(), agentToolInvocationContext.llmModel()));
         }
 
         if (toolNames != null && !toolNames.isEmpty()) {
@@ -167,11 +194,35 @@ public class ReportProblemTools {
         return StringUtils.abbreviate(ProblemReportRedactor.redact(text), MAX_FIELD_LENGTH);
     }
 
+    private static String toField(@Nullable String text, String name, List<String> shortenedFields) {
+        String redactedText = ProblemReportRedactor.redact(text);
+
+        if (redactedText.length() > MAX_FIELD_LENGTH) {
+            shortenedFields.add(name);
+        }
+
+        return StringUtils.abbreviate(redactedText, MAX_FIELD_LENGTH);
+    }
+
     private String toIssueUrl(Map<String, String> parameters) {
         return parameters.entrySet()
             .stream()
             .map(entry -> entry.getKey() + "=" + URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8))
             .collect(Collectors.joining("&", reportBugUrl + "/new?template=bug-report.yaml&", ""));
+    }
+
+    private static String toModelName(@Nullable String llmProvider, String llmModel) {
+        Provider provider = Provider.fetchByNameOrKey(llmProvider);
+
+        if (provider == null) {
+            return "custom model";
+        }
+
+        if (PROVIDERS_WITH_CUSTOM_MODEL_NAMES.contains(provider) || llmModel.contains(":")) {
+            return provider.getLabel() + " / custom model";
+        }
+
+        return provider.getLabel() + " / " + llmModel;
     }
 
     private static String toNumberedSteps(@Nullable List<String> stepsToReproduce) {

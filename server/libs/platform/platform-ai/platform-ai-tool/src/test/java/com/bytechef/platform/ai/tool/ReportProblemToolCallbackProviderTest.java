@@ -28,11 +28,22 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.tool.config.ReportProblemAgentToolCallbackContributorConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
@@ -50,49 +61,134 @@ class ReportProblemToolCallbackProviderTest {
     void testChatReportCarriesNoLink() {
         ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(REPORT_BUG_URL);
 
-        Map<String, ?> problemReport = call(
-            reportProblemToolCallbackProvider.getToolCallbacks(), "Mail jane@acme.com about the wrong column");
+        Map<String, ?> problemReport = call(reportProblemToolCallbackProvider.getToolCallbacks(), createArguments());
 
+        assertThat(problemReport).containsOnlyKeys(
+            "kind", "title", "description", "stepsToReproduce", "expectedResult", "additionalContext", "version",
+            "operatingSystem", "issueUrl", "nextStep");
         assertThat(problemReport.get("kind")).isEqualTo("problem-report");
         assertThat(problemReport.get("issueUrl")).isNull();
         assertThat(problemReport.get("version")).isEqualTo("1.2.3");
         assertThat(problemReport.get("stepsToReproduce")).isEqualTo("1. Create a workflow\n2. Run it");
-        assertThat(String.valueOf(problemReport.get("description")))
-            .contains("[email removed]")
-            .doesNotContain("jane");
-        assertThat(String.valueOf(problemReport.get("additionalContext")))
-            .contains("Edition: CE", "AI model: OPENAI / gpt-test", "Tools: updateWorkflow");
+        assertThat(problemReport.get("additionalContext"))
+            .isEqualTo("Edition: CE\nAI model: Open AI / gpt-test\nTools: updateWorkflow");
     }
 
     @Test
-    void testMcpReportCarriesAFilledInLink() {
+    void testReportCarriesNoPrivateDataFromAnyField() {
+        ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(REPORT_BUG_URL);
+
+        Map<String, Object> arguments = Map.of(
+            "title", "Wrong a1@acme.com", "request", "Use a2@acme.com", "actualResult", "Got a3@acme.com",
+            "expectedResult", "Want a4@acme.com", "stepsToReproduce", List.of("Open a5@acme.com"),
+            "toolNames", List.of("a6@acme.com"), "componentNames", List.of("a7@acme.com"), "errorType",
+            "a8@acme.com");
+
+        for (List<ToolCallback> toolCallbacks : List.of(
+            reportProblemToolCallbackProvider.getToolCallbacks(),
+            reportProblemToolCallbackProvider.getLinkToolCallbacks())) {
+
+            Map<String, ?> problemReport = call(toolCallbacks, arguments);
+
+            assertThat(String.valueOf(problemReport)).contains("[email removed]")
+                .doesNotContain("acme");
+        }
+    }
+
+    @Test
+    void testMcpReportCarriesAFilledInLink() throws IOException {
         ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(REPORT_BUG_URL + "/");
 
         Map<String, ?> problemReport = call(
-            reportProblemToolCallbackProvider.getLinkToolCallbacks(), "Mail jane@acme.com about the wrong column");
+            reportProblemToolCallbackProvider.getLinkToolCallbacks(), createArguments());
 
-        assertThat(String.valueOf(problemReport.get("issueUrl")))
-            .startsWith(REPORT_BUG_URL + "/new?template=bug-report.yaml&title=")
-            .contains("&version=1.2.3", "&steps=1.+Create+a+workflow%0A2.+Run+it", "&expected=", "&context=")
-            .doesNotContain("jane");
+        String issueUrl = String.valueOf(problemReport.get("issueUrl"));
+
+        assertThat(issueUrl).startsWith(REPORT_BUG_URL + "/new?");
+
+        Map<String, String> parameters = toParameters(issueUrl);
+
+        assertThat(parameters).containsExactlyInAnyOrderEntriesOf(
+            Map.of(
+                "template", "bug-report.yaml", "title", "[bug]: Wrong column", "version", "1.2.3", "os",
+                String.valueOf(problemReport.get("operatingSystem")), "description",
+                "Request: Insert a row\n\nResult: Column A was used", "steps", "1. Create a workflow\n2. Run it",
+                "expected", "Column B", "context",
+                "Edition: CE\nAI model: Open AI / gpt-test\nTools: updateWorkflow"));
+
+        String issueForm = Files.readString(findIssueForm());
+
+        for (String name : parameters.keySet()) {
+            if (!name.equals("template") && !name.equals("title")) {
+                assertThat(issueForm).contains("id: " + name + "\n");
+            }
+        }
     }
 
     @Test
-    void testMcpReportTooLongForALinkKeepsOnlyTheTitleAndVersion() {
+    void testMcpReportTooLongForALinkKeepsOnlyTheTitleVersionAndOperatingSystem() {
         ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(REPORT_BUG_URL);
 
-        Map<String, ?> problemReport = call(
-            reportProblemToolCallbackProvider.getLinkToolCallbacks(), "\u6f22".repeat(1000));
+        Map<String, Object> arguments = createArguments();
 
-        assertThat(String.valueOf(problemReport.get("issueUrl")))
-            .contains("&version=1.2.3")
-            .doesNotContain("&description=");
+        arguments.put("request", "\u6f22".repeat(1000));
+
+        Map<String, ?> problemReport = call(reportProblemToolCallbackProvider.getLinkToolCallbacks(), arguments);
+
+        assertThat(toParameters(String.valueOf(problemReport.get("issueUrl"))))
+            .containsOnlyKeys("template", "title", "version", "os");
+        assertThat(String.valueOf(problemReport.get("description"))).contains("\u6f22".repeat(1000));
         assertThat(String.valueOf(problemReport.get("nextStep"))).contains("paste");
     }
 
     @Test
+    void testTellsWhichFieldsWereCutOff() {
+        ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(REPORT_BUG_URL);
+
+        Map<String, Object> arguments = createArguments();
+
+        arguments.put("title", " ");
+        arguments.put("stepsToReproduce", List.of("x ".repeat(600)));
+
+        Map<String, ?> problemReport = call(reportProblemToolCallbackProvider.getToolCallbacks(), arguments);
+
+        assertThat(problemReport.get("title")).isEqualTo("Wrong result");
+        assertThat(String.valueOf(problemReport.get("stepsToReproduce"))).hasSize(1000);
+        assertThat(String.valueOf(problemReport.get("nextStep"))).endsWith("complete them: stepsToReproduce.");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "ai.provider.anthropic, claude-haiku-4-5-20251001, Anthropic / claude-haiku-4-5-20251001",
+        "ollama, acme-support, Ollama / custom model", "azureOpenAi, acme-gpt, Azure Open AI / custom model",
+        "openAi, ft:gpt-4o:acme::1, Open AI / custom model", "acmeGateway, acme-gpt, custom model"
+    })
+    void testReportNamesNoModelThatTheCustomerNamed(String llmProvider, String llmModel, String expectedModel) {
+        ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(REPORT_BUG_URL);
+
+        Map<String, ?> problemReport = call(
+            reportProblemToolCallbackProvider.getToolCallbacks(), createArguments(),
+            createToolContext(llmProvider, llmModel));
+
+        assertThat(String.valueOf(problemReport.get("additionalContext")))
+            .contains("AI model: " + expectedModel + "\n");
+    }
+
+    @Test
+    void testMcpReportNeedsNoAgentContext() {
+        ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(REPORT_BUG_URL);
+
+        Map<String, ?> problemReport = call(
+            reportProblemToolCallbackProvider.getLinkToolCallbacks(), createArguments(),
+            new ToolContext(Map.of("exchange", "mcp")));
+
+        assertThat(problemReport.get("additionalContext")).isEqualTo("Edition: CE\nTools: updateWorkflow");
+    }
+
+    @Test
     void testOffersNothingWithoutAGitHubIssuesUrl() {
-        for (String reportBugUrl : List.of("", "https://support.example.com")) {
+        for (String reportBugUrl : List.of(
+            "", "https://support.example.com", "https://github.com/acme", "https://github.com/acme/app/issues/new")) {
             ReportProblemToolCallbackProvider reportProblemToolCallbackProvider = createProvider(reportBugUrl);
 
             assertThat(reportProblemToolCallbackProvider.getToolCallbacks()).isEmpty();
@@ -122,29 +218,73 @@ class ReportProblemToolCallbackProviderTest {
                 });
         }
 
-        assertThat(agentToolCallbackContributor.getToolCallbacks(AgentToolScope.WORKFLOW_BUILDER)).isEmpty();
+        Set<AgentToolScope> otherScopes = EnumSet.complementOf(
+            EnumSet.of(AgentToolScope.AI_HUB, AgentToolScope.AI_HUB_ASK));
+
+        for (AgentToolScope scope : otherScopes) {
+            assertThat(agentToolCallbackContributor.getToolCallbacks(scope)).isEmpty();
+        }
     }
 
-    private static Map<String, ?> call(List<ToolCallback> toolCallbacks, String request) {
+    private static Map<String, ?> call(List<ToolCallback> toolCallbacks, Map<String, Object> arguments) {
+        return call(toolCallbacks, arguments, createToolContext("openAi", "gpt-test"));
+    }
+
+    private static Map<String, ?> call(
+        List<ToolCallback> toolCallbacks, Map<String, Object> arguments, ToolContext toolContext) {
+
         assertThat(toolCallbacks).hasSize(1);
 
         ToolCallback toolCallback = toolCallbacks.getFirst();
 
-        String result = toolCallback.call(
-            JsonUtils.write(
-                Map.of(
-                    "title", "Wrong column", "request", request, "actualResult", "Column A was used",
-                    "expectedResult", "Column B", "stepsToReproduce", List.of("Create a workflow", "Run it"),
-                    "toolNames", List.of("updateWorkflow"))),
-            new ToolContext(
-                AgentToolInvocationContext.builder()
-                    .userId(1L)
-                    .llmProvider("OPENAI")
-                    .llmModel("gpt-test")
-                    .build()
-                    .toToolContext()));
+        return JsonUtils.readMap(toolCallback.call(JsonUtils.write(arguments), toolContext));
+    }
 
-        return JsonUtils.readMap(result);
+    private static Map<String, Object> createArguments() {
+        return new HashMap<>(
+            Map.of(
+                "title", "Wrong column", "request", "Insert a row", "actualResult", "Column A was used",
+                "expectedResult", "Column B", "stepsToReproduce", List.of("Create a workflow", "Run it"),
+                "toolNames", List.of("updateWorkflow")));
+    }
+
+    private static ToolContext createToolContext(String llmProvider, String llmModel) {
+        AgentToolInvocationContext agentToolInvocationContext = AgentToolInvocationContext.builder()
+            .userId(1L)
+            .llmProvider(llmProvider)
+            .llmModel(llmModel)
+            .build();
+
+        return new ToolContext(agentToolInvocationContext.toToolContext());
+    }
+
+    private static Path findIssueForm() {
+        Path directory = Path.of("")
+            .toAbsolutePath();
+
+        while (directory != null) {
+            Path issueForm = directory.resolve(".github/ISSUE_TEMPLATE/bug-report.yaml");
+
+            if (Files.exists(issueForm)) {
+                return issueForm;
+            }
+
+            directory = directory.getParent();
+        }
+
+        throw new IllegalStateException("The GitHub issue form was not found");
+    }
+
+    private static Map<String, String> toParameters(String issueUrl) {
+        Map<String, String> parameters = new HashMap<>();
+
+        for (String parameter : StringUtils.split(StringUtils.substringAfter(issueUrl, "?"), '&')) {
+            parameters.put(
+                StringUtils.substringBefore(parameter, "="),
+                URLDecoder.decode(StringUtils.substringAfter(parameter, "="), StandardCharsets.UTF_8));
+        }
+
+        return parameters;
     }
 
     @SuppressWarnings("unchecked")
