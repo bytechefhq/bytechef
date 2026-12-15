@@ -43,6 +43,7 @@ import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -59,6 +60,7 @@ import org.springframework.beans.factory.ObjectProvider;
  * @author Ivica Cardic
  */
 @ExtendWith(MockitoExtension.class)
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ScriptToolsTest {
 
     private static final long FOREIGN_PROJECT_ID = 9L;
