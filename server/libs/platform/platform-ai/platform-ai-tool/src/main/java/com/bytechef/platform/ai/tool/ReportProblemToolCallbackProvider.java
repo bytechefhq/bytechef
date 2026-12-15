@@ -20,8 +20,12 @@ import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.config.ApplicationProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,11 +39,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class ReportProblemToolCallbackProvider implements ReportProblemToolCallbacks {
 
-    private static final String GITHUB_URL_PREFIX = "https://github.com/";
+    private static final Pattern GITHUB_ISSUES_URL_PATTERN = Pattern.compile(
+        "https://github\\.com/[\\w.-]+/[\\w.-]+/issues/?");
+
+    private static final Logger log = LoggerFactory.getLogger(ReportProblemToolCallbackProvider.class);
 
     private final ApplicationProperties applicationProperties;
     private final ObjectProvider<BuildProperties> buildPropertiesProvider;
-    private final String reportBugUrl;
+    private final @Nullable String reportBugUrl;
 
     @SuppressFBWarnings("EI")
     public ReportProblemToolCallbackProvider(
@@ -48,7 +55,7 @@ public class ReportProblemToolCallbackProvider implements ReportProblemToolCallb
 
         this.applicationProperties = applicationProperties;
         this.buildPropertiesProvider = buildPropertiesProvider;
-        this.reportBugUrl = StringUtils.removeEnd(reportBugUrl, "/");
+        this.reportBugUrl = toGitHubIssuesUrl(reportBugUrl);
     }
 
     @Override
@@ -61,7 +68,7 @@ public class ReportProblemToolCallbackProvider implements ReportProblemToolCallb
     }
 
     private List<ToolCallback> createToolCallbacks(boolean linkReturned) {
-        if (!reportBugUrl.startsWith(GITHUB_URL_PREFIX)) {
+        if (reportBugUrl == null) {
             return List.of();
         }
 
@@ -75,5 +82,21 @@ public class ReportProblemToolCallbackProvider implements ReportProblemToolCallb
         BuildProperties buildProperties = buildPropertiesProvider.getIfAvailable();
 
         return buildProperties == null ? null : buildProperties.get("image.version");
+    }
+
+    private static @Nullable String toGitHubIssuesUrl(String reportBugUrl) {
+        Matcher matcher = GITHUB_ISSUES_URL_PATTERN.matcher(reportBugUrl);
+
+        if (matcher.matches()) {
+            return StringUtils.removeEnd(reportBugUrl, "/");
+        }
+
+        if (StringUtils.isNotBlank(reportBugUrl)) {
+            log.warn(
+                "docs.report-bug-url is not a https://github.com/<owner>/<repository>/issues address, so the " +
+                    "reportProblem tool is not offered");
+        }
+
+        return null;
     }
 }

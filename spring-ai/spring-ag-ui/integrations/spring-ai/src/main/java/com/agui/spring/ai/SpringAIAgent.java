@@ -314,6 +314,10 @@ public class SpringAIAgent extends LocalAgent {
         return Collections.emptyList();
     }
 
+    protected boolean hasTools() {
+        return !toolCallbacks.isEmpty() || !tools.isEmpty();
+    }
+
     protected Map<String, Object> advisorParams(RunAgentInput input) {
         return Collections.emptyMap();
     }
