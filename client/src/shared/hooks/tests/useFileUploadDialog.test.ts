@@ -97,7 +97,7 @@ describe('useFileUploadDialog', () => {
 
         expect(hoisted.uploadSelectedFile).toHaveBeenCalledTimes(2);
         expect(hoisted.uploadSelectedFile).toHaveBeenCalledWith(
-            expect.objectContaining({fieldName: 'file', index: 1, url: '/api/upload'})
+            expect.objectContaining({fieldName: 'file', url: '/api/upload'})
         );
         expect(hoisted.invalidateQueries).toHaveBeenCalledWith({queryKey: ['items']});
         expect(result.current.uploading).toBe(true);
@@ -139,5 +139,47 @@ describe('useFileUploadDialog', () => {
         expect(result.current.open).toBe(false);
         expect(result.current.selectedFiles).toEqual([]);
         expect(onReset).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a reopened dialog and its selection when an earlier upload finishes', async () => {
+        let resolveUpload: () => void = () => undefined;
+
+        hoisted.uploadSelectedFile.mockReturnValue(
+            new Promise<void>((resolve) => {
+                resolveUpload = resolve;
+            })
+        );
+
+        const {result} = renderHook(() => useFileUploadDialog(defaultProps));
+
+        act(() => {
+            result.current.handleOpenChange(true);
+            result.current.addFiles([new File(['a'], 'a.js')]);
+        });
+
+        act(() => {
+            result.current.handleSubmit();
+        });
+
+        act(() => {
+            result.current.handleOpenChange(false);
+        });
+
+        act(() => {
+            result.current.handleOpenChange(true);
+            result.current.addFiles([new File(['b'], 'b.js')]);
+        });
+
+        await act(async () => {
+            resolveUpload();
+        });
+
+        act(() => {
+            vi.advanceTimersByTime(500);
+        });
+
+        expect(hoisted.invalidateQueries).toHaveBeenCalledWith({queryKey: ['items']});
+        expect(result.current.open).toBe(true);
+        expect(result.current.selectedFiles.map((selectedFile) => selectedFile.file.name)).toEqual(['b.js']);
     });
 });

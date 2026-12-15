@@ -54,7 +54,6 @@ describe('uploadSelectedFile', () => {
         await uploadSelectedFile({
             fieldName: 'componentFile',
             file,
-            index: 1,
             setSelectedFiles: fileState.setSelectedFiles,
             url: '/api/upload',
         });
@@ -84,7 +83,6 @@ describe('uploadSelectedFile', () => {
         const uploadPromise = uploadSelectedFile({
             fieldName: 'file',
             file,
-            index: 0,
             setSelectedFiles: fileState.setSelectedFiles,
             url: '/api/upload',
         });
@@ -107,7 +105,6 @@ describe('uploadSelectedFile', () => {
         await uploadSelectedFile({
             fieldName: 'file',
             file,
-            index: 0,
             setSelectedFiles: fileState.setSelectedFiles,
             url: '/api/upload',
         });
@@ -124,11 +121,52 @@ describe('uploadSelectedFile', () => {
         await uploadSelectedFile({
             fieldName: 'file',
             file,
-            index: 0,
             setSelectedFiles: fileState.setSelectedFiles,
             url: '/api/upload',
         });
 
         expect(fileState.getFiles()[0]).toEqual({file, status: 'error', statusMessage: 'Upload failed'});
+    });
+
+    it('ignores the result when the file was removed while the request was in flight', async () => {
+        const file = new File(['content'], 'component.js');
+        const fileState = createFileState([{file, status: 'pending'}]);
+
+        fetchMock.mockImplementation(async () => {
+            fileState.setSelectedFiles([]);
+
+            return {ok: true};
+        });
+
+        await uploadSelectedFile({
+            fieldName: 'file',
+            file,
+            setSelectedFiles: fileState.setSelectedFiles,
+            url: '/api/upload',
+        });
+
+        expect(fileState.getFiles()).toEqual([]);
+    });
+
+    it('leaves a file selected in its place while the request was in flight unchanged', async () => {
+        const file = new File(['content'], 'component.js');
+        const replacementFile = new File(['other'], 'other.js');
+        const fileState = createFileState([{file, status: 'pending'}]);
+
+        fetchMock.mockImplementation(async () => {
+            fileState.setSelectedFiles([{file: replacementFile, status: 'pending'}]);
+
+            return {ok: true};
+        });
+
+        await uploadSelectedFile({
+            fieldName: 'file',
+            file,
+            setSelectedFiles: fileState.setSelectedFiles,
+            url: '/api/upload',
+        });
+
+        expect(fileState.getFiles()[0].file).toBe(replacementFile);
+        expect(fileState.getFiles()[0].status).toBe('pending');
     });
 });

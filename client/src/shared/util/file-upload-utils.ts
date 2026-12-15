@@ -12,7 +12,6 @@ export interface UploadFileI {
 interface UploadSelectedFileProps<T extends UploadFileI> {
     fieldName: string;
     file: File;
-    index: number;
     setSelectedFiles: Dispatch<SetStateAction<T[]>>;
     url: string;
 }
@@ -33,22 +32,17 @@ export function formatFileSize(bytes: number) {
 export async function uploadSelectedFile<T extends UploadFileI>({
     fieldName,
     file,
-    index,
     setSelectedFiles,
     url,
 }: UploadSelectedFileProps<T>) {
     const updateSelectedFile = (status: UploadFileStatusType, statusMessage?: string) => {
-        setSelectedFiles((previousFiles) => {
-            const updatedFiles = [...previousFiles];
-
-            updatedFiles[index] = {
-                ...updatedFiles[index],
-                status,
-                ...(statusMessage === undefined ? {} : {statusMessage}),
-            };
-
-            return updatedFiles;
-        });
+        setSelectedFiles((previousFiles) =>
+            previousFiles.map((previousFile) =>
+                previousFile.file === file
+                    ? {...previousFile, status, ...(statusMessage === undefined ? {} : {statusMessage})}
+                    : previousFile
+            )
+        );
     };
 
     updateSelectedFile('uploading');

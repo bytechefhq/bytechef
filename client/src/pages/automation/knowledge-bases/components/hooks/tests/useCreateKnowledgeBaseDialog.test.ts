@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react';
 import {ChangeEvent} from 'react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useCreateKnowledgeBaseDialog from '../useCreateKnowledgeBaseDialog';
 
@@ -8,6 +8,8 @@ const hoisted = vi.hoisted(() => {
     return {
         invalidateQueries: vi.fn(),
         mutate: vi.fn(),
+        mutationOptions: {} as {onSuccess?: (data: {createKnowledgeBase: {id: string}}) => void},
+        uploadSelectedFile: vi.fn(),
     };
 });
 
@@ -18,11 +20,24 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useCreateKnowledgeBaseMutation: vi.fn(() => ({
-        isPending: false,
-        mutate: hoisted.mutate,
-    })),
+    useCreateKnowledgeBaseMutation: vi.fn((options) => {
+        hoisted.mutationOptions = options;
+
+        return {
+            isPending: false,
+            mutate: hoisted.mutate,
+        };
+    }),
 }));
+
+vi.mock('@/shared/util/file-upload-utils', async () => {
+    const actual = await vi.importActual<Record<string, unknown>>('@/shared/util/file-upload-utils');
+
+    return {
+        ...actual,
+        uploadSelectedFile: hoisted.uploadSelectedFile,
+    };
+});
 
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
     useEnvironmentStore: vi.fn(() => 0),
@@ -307,6 +322,86 @@ describe('useCreateKnowledgeBaseDialog', () => {
 
             expect(result.current.open).toBe(false);
             expect(result.current.name).toBe('');
+        });
+    });
+
+    describe('file upload', () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('closes and resets the dialog after the upload finishes', async () => {
+            hoisted.uploadSelectedFile.mockResolvedValue(undefined);
+
+            const {result} = renderHook(() => useCreateKnowledgeBaseDialog({workspaceId: 'ws-1'}));
+
+            act(() => {
+                result.current.handleOpenChange(true);
+                result.current.setName('First KB');
+                result.current.handleFileChange({
+                    target: {files: [new File(['content'], 'test.pdf')]},
+                } as unknown as ChangeEvent<HTMLInputElement>);
+            });
+
+            await act(async () => {
+                hoisted.mutationOptions.onSuccess?.({createKnowledgeBase: {id: '1'}});
+            });
+
+            act(() => {
+                vi.advanceTimersByTime(500);
+            });
+
+            expect(result.current.open).toBe(false);
+            expect(result.current.name).toBe('');
+            expect(result.current.selectedFiles).toEqual([]);
+        });
+
+        it('keeps a reopened dialog and its form when an earlier upload finishes', async () => {
+            let resolveUpload: () => void = () => undefined;
+
+            hoisted.uploadSelectedFile.mockReturnValue(
+                new Promise<void>((resolve) => {
+                    resolveUpload = resolve;
+                })
+            );
+
+            const {result} = renderHook(() => useCreateKnowledgeBaseDialog({workspaceId: 'ws-1'}));
+
+            act(() => {
+                result.current.handleOpenChange(true);
+                result.current.handleFileChange({
+                    target: {files: [new File(['content'], 'test.pdf')]},
+                } as unknown as ChangeEvent<HTMLInputElement>);
+            });
+
+            act(() => {
+                hoisted.mutationOptions.onSuccess?.({createKnowledgeBase: {id: '1'}});
+            });
+
+            act(() => {
+                result.current.handleOpenChange(false);
+            });
+
+            act(() => {
+                result.current.handleOpenChange(true);
+                result.current.setName('Second KB');
+            });
+
+            await act(async () => {
+                resolveUpload();
+            });
+
+            act(() => {
+                vi.advanceTimersByTime(500);
+            });
+
+            expect(hoisted.invalidateQueries).toHaveBeenCalledWith({queryKey: ['knowledgeBases']});
+            expect(result.current.open).toBe(true);
+            expect(result.current.name).toBe('Second KB');
         });
     });
 
