@@ -46,6 +46,15 @@ const LeftSidebarNav = ({body, className, loading = false, loadingRows = 4, titl
     </div>
 );
 
+const LeftSidebarNavBadge = ({className, label}: {className?: string; label: string}) => (
+    <Badge
+        className={twMerge('px-1.5 py-0 text-[10px] leading-4', className)}
+        label={label}
+        styleType="primary-outline"
+        weight="semibold"
+    />
+);
+
 interface LeftSidebarNavItemProps {
     badge?: string;
     className?: string;
@@ -98,15 +107,8 @@ const LeftSidebarNavItem = ({
 
         <span className={cn('truncate', current && 'font-semibold')}>{name}</span>
 
-        {badge && (
-            <Badge
-                className="ml-auto px-1.5 py-0 text-[10px] leading-4"
-                label={badge}
-                styleType="primary-outline"
-                weight="semibold"
-            />
-        )}
+        {badge && <LeftSidebarNavBadge className="ml-auto" label={badge} />}
     </Link>
 );
 
-export {LeftSidebarNav, LeftSidebarNavItem};
+export {LeftSidebarNav, LeftSidebarNavBadge, LeftSidebarNavItem};

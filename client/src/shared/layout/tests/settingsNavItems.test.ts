@@ -43,6 +43,12 @@ describe('getSettingsNavItems', () => {
         ]);
     });
 
+    it('marks the AI group of the Automation current workspace as beta', () => {
+        const {section} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
+
+        expect(findAiGroup(section)).toMatchObject({badge: 'Beta', title: 'AI'});
+    });
+
     it('marks the Organization Agent Rules page as beta in both modes', () => {
         [PlatformType.AUTOMATION, PlatformType.EMBEDDED].forEach((mode) => {
             const {organization} = splitAtOrganization(getSettingsNavItems(mode));
