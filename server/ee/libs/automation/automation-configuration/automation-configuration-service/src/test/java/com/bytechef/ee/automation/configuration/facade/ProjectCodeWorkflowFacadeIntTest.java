@@ -68,6 +68,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
@@ -135,7 +136,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @MockitoBean(types = {
     CacheManager.class, CategoryService.class, CodeWorkflowContainerFacade.class, CodeWorkflowContainerService.class,
     CodeWorkflowFileStorage.class,
-    ComponentConnectionFacade.class, ComponentDefinitionHelper.class, ConnectionFacade.class,
+    ComponentConnectionFacade.class, ComponentDefinitionHelper.class, ComponentDefinitionService.class,
+    ConnectionFacade.class,
     ConnectionLifecycleFacade.class, ConnectionService.class, EnvironmentService.class, Evaluator.class,
     JobFacade.class, JobService.class, PreBuiltTemplateService.class, PrincipalJobFacade.class,
     PrincipalJobService.class, ProjectCodeWorkflowService.class, ProjectDeploymentService.class,
