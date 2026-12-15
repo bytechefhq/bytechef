@@ -79,6 +79,8 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.user.domain.User;
@@ -166,6 +168,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final AiAgentElementService agentElementService;
     private final AiAgentVersionService agentVersionService;
     private final ComponentDefinitionService componentDefinitionService;
+    private final ConnectionService connectionService;
     private final EnvironmentService environmentService;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
@@ -188,8 +191,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgentService agentService, AgentChannelResolver agentChannelResolver,
         AiAgentChannelService agentChannelService,
         AiAgentElementService agentElementService, AiAgentVersionService agentVersionService,
-        ComponentDefinitionService componentDefinitionService, EnvironmentService environmentService,
-        ProjectOwnershipService projectOwnershipService,
+        ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
+        EnvironmentService environmentService, ProjectOwnershipService projectOwnershipService,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
@@ -208,6 +211,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.agentElementService = agentElementService;
         this.agentVersionService = agentVersionService;
         this.componentDefinitionService = componentDefinitionService;
+        this.connectionService = connectionService;
         this.environmentService = environmentService;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
@@ -1430,6 +1434,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             validateTool(parameters, connectionId);
         }
 
+        validateConnectionComponent(kind, parameters, connectionId);
+
         AiAgentElement element = new AiAgentElement(agentId, kind);
 
         element.setReferenceId(referenceId);
@@ -1467,8 +1473,16 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         validateConnectionInAgentWorkspace(agent, connectionId);
 
+        Map<String, ?> effectiveParameters = parameters == null ? element.getParameters() : parameters;
+
         if (AiAgentElement.KIND_TOOL.equals(element.getKind()) && (parameters != null || connectionId != null)) {
-            validateTool(parameters == null ? element.getParameters() : parameters, connectionId);
+            validateTool(effectiveParameters, connectionId);
+        }
+
+        if (parameters != null || connectionId != null) {
+            validateConnectionComponent(
+                element.getKind(), effectiveParameters,
+                connectionId == null ? element.getConnectionId() : connectionId);
         }
 
         if (parameters != null) {
@@ -2086,6 +2100,41 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             throw new ConfigurationException(
                 "Knowledge base " + knowledgeBaseId + " does not belong to the workspace of agent " + agent.getId(),
                 AiAgentErrorType.REFERENCE_NOT_IN_WORKSPACE);
+        }
+    }
+
+    private void validateConnectionComponent(
+        String kind, @Nullable Map<String, ?> parameters, @Nullable Long connectionId) {
+
+        if (connectionId == null) {
+            return;
+        }
+
+        String componentName;
+
+        if (AiAgentElement.KIND_TOOL.equals(kind)) {
+            componentName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME);
+        } else if (AiAgentElement.KIND_MODEL.equals(kind)) {
+            componentName = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_PROVIDER);
+        } else {
+            return;
+        }
+
+        if (componentName == null) {
+            return;
+        }
+
+        Connection connection = connectionService.getConnection(connectionId);
+
+        String connectionComponentName = connection.getComponentName();
+
+        if (!componentName.equals(connectionComponentName)) {
+            throw new ConfigurationException(
+                ("Connection %d is a '%s' connection, but this %s element needs a '%s' connection. Use a connection " +
+                    "to '%s'; find one with listConnections (listConnectionsForComponent in the Copilot) or create " +
+                    "it first.").formatted(
+                        connectionId, connectionComponentName, kind, componentName, componentName),
+                AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH);
         }
     }
 
