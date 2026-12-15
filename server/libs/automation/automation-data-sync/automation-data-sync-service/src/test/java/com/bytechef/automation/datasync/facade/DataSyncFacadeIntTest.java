@@ -2006,7 +2006,8 @@ class DataSyncFacadeIntTest {
                 exception -> assertThat(exception.getErrorKey())
                     .isEqualTo(DataSyncErrorType.SCHEDULE_EXPRESSION_INVALID.getErrorKey()))
             .hasMessageContaining("Data Sync 'Orders to warehouse'")
-            .hasMessageContaining(reason);
+            .hasMessageContaining(reason)
+            .hasNoCause();
         assertThat(dataSyncFacade.isProjectPublishable(projectId)).isFalse();
     }
 
