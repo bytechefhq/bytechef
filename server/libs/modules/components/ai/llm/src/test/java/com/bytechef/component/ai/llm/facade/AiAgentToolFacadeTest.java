@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.llm.facade;
 
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -34,8 +36,10 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -123,6 +127,29 @@ class AiAgentToolFacadeTest {
 
         assertEquals("mailTheCustomer", toolDefinition.name());
         assertEquals("Emails the customer", toolDefinition.description());
+    }
+
+    @Test
+    void testToolDescriptionNamesTheInputsThatAreAlreadySet() {
+        ClusterElement clusterElement = createClusterElement(Map.of("to", "support@example.com"));
+
+        ClusterElementDefinition clusterElementDefinition =
+            clusterElementDefinitionService.getClusterElementDefinition("googleMail", 1, "sendEmail");
+
+        List<Property> properties = List.of(Property.toProperty(string("to")), Property.toProperty(string("subject")));
+
+        doReturn(properties).when(clusterElementDefinition)
+            .getProperties();
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, mock(ComponentConnection.class), mock(ActionContext.class));
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertEquals(
+            CLUSTER_ELEMENT_DESCRIPTION + "\n\nThese inputs are already set and cannot be changed:\n" +
+                "to: support@example.com",
+            toolDefinition.description());
     }
 
     @Test

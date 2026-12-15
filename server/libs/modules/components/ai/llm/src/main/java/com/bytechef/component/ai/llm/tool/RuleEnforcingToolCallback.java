@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -137,12 +138,15 @@ public class RuleEnforcingToolCallback implements ToolCallback {
                 return DEFERRED_RESULT;
             }
 
-            String formDescription = requireApproval.description() + "\n\nThe AI agent wants to call the tool '" +
-                toolCall.toolCallName() + "' with these arguments:\n\n" + toolInput + REVIEWER_NOTE;
+            Supplier<String> formDescriptionSupplier = () -> requireApproval.description() + "\n\n" +
+                ToolApprovalRequestUtils.describeToolCall(
+                    toolCall.toolCallName(), toolInput, clusterElement, clusterElementDefinitionService)
+                +
+                REVIEWER_NOTE;
 
             return ToolApprovalRequestUtils.raise(
                 new ToolApprovalRequestUtils.Request(
-                    toolCall.toolCallName(), toolInput, requireApproval.title(), formDescription,
+                    toolCall.toolCallName(), toolInput, requireApproval.title(), formDescriptionSupplier,
                     requireApproval.expiresAt(), INBOX_APPROVAL_CHANNEL, requireApproval.approvalChannels(),
                     toContinueParameters(requireApproval, toolCall), clusterElementDefinitionService,
                     actionContext));
