@@ -3,12 +3,14 @@
 `server/ee/libs/platform/platform-component-rule/` (`-api`, `-service`, `-graphql`). The rules are managed at two levels,
 and each page creates and edits only the rules and settings of its own level:
 
-- **Organization**: **Settings → AI → Agent Rules** (`/settings/ai/rules`) lists the rules that apply to every workspace
+- **Organization**: **Settings → AI → Agents → Agent Rules** (`/settings/ai/rules`) lists the rules that apply to every workspace
   (`workspaceId` null) and holds the default settings.
-- **Workspace**: **Current Workspace → AI → Agent Rules** (`/automation/settings/ai/rules`) lists the current
-  workspace's rules, plus the organization's rules as read-only rows, and holds the workspace's settings.
+- **Workspace**: the **Agent Rules** tab of **Current Workspace → AI → Agents**
+  (`/automation/settings/ai/agents/rules`) lists the current workspace's rules, plus the organization's
+  rules as read-only rows, and holds the workspace's settings.
 
-Both are the `AgentRules` page with a different `level`. They are admin-only and EE-only; there is no read-only
+Both render `AgentRulesPanel` with a different `level`: the `AgentRules` page for the organization, the `Agents` page
+(`client/src/pages/settings/automation/agents/`) for the workspace. They are admin-only and EE-only; there is no read-only
 workspace-member view. With `ff-7980` on they show `ai/rules2/ComponentRules2`, otherwise `ai/rules/ComponentRulesTab`,
 both under `client/src/ee/pages/settings/automation/`; a null `workspaceId` prop means the organization level. The
 `componentRules` query returns every rule of the tenant for a null `workspaceId`, so `useScopedComponentRules` filters
@@ -321,7 +323,7 @@ collects them from those scopes.
 
 Both Agent Rules pages offer Copilot when `ai.copilot.enabled` is on:
 
-- **New Rule → Create With AI** opens a full-page Build conversation (`AgentRuleComposer`, `ai/rules/new` under each
+- **New Rule → Create With AI** opens a full-page Build conversation (`AgentRuleComposer`, `/new` under each
   page) and returns to the list when the turn that created a rule ends. The same conversation can change existing rules.
   The list page itself has no Copilot button, like every other list page.
 - **Generate with AI** in the rule dialog opens a panel inside the dialog, in Ask mode, scoped to the chosen component
