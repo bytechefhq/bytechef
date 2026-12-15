@@ -1092,14 +1092,8 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         List<IntegrationInstanceConfigurationWorkflowConnection> connections =
             sourceWorkflow == null ? List.of() : getCarriedConnections(sourceWorkflow.getConnections(), workflow);
 
-        Set<String> providedConnectionNodeNames = connections.stream()
-            .map(IntegrationInstanceConfigurationWorkflowConnection::getWorkflowNodeName)
-            .collect(Collectors.toSet());
-
-        boolean requiredConnectionsProvided = getRequiredComponentConnections(workflow, integration)
-            .stream()
-            .allMatch(componentConnection -> providedConnectionNodeNames.contains(
-                componentConnection.workflowNodeName()));
+        boolean requiredConnectionsProvided = hasAllRequiredConnections(
+            getRequiredComponentConnections(workflow, integration), connections);
 
         boolean internalOnlyInputsProvided =
             InternalOnlyInputUtils.findMissingRequiredInternalOnlyInput(workflow, inputs) == null;
@@ -1790,16 +1784,21 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         List<ComponentConnection> requiredComponentConnections,
         List<IntegrationInstanceConfigurationWorkflowConnection> connections) {
 
-        List<String> workflowNodeNames = requiredComponentConnections.stream()
-            .map(ComponentConnection::workflowNodeName)
+        List<ComponentConnection> missingConnections = getMissingConnections(requiredComponentConnections, connections);
+
+        return missingConnections.isEmpty();
+    }
+
+    private static List<ComponentConnection> getMissingConnections(
+        List<ComponentConnection> requiredComponentConnections,
+        List<IntegrationInstanceConfigurationWorkflowConnection> connections) {
+
+        return requiredComponentConnections.stream()
+            .filter(componentConnection -> connections.stream()
+                .noneMatch(connection -> Objects.equals(
+                    connection.getWorkflowNodeName(), componentConnection.workflowNodeName()) &&
+                    Objects.equals(connection.getWorkflowConnectionKey(), componentConnection.key())))
             .toList();
-
-        long requiredConnectionCount = connections.stream()
-            .filter(connection -> workflowNodeNames.contains(connection.getWorkflowNodeName()))
-            .count();
-
-        return requiredComponentConnections.isEmpty() ||
-            requiredComponentConnections.size() == requiredConnectionCount;
     }
 
     private IntegrationInstanceConfigurationWorkflow doEnableIntegrationInstanceConfigurationWorkflow(
@@ -1975,15 +1974,10 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
 
             Workflow workflow = workflowService.getWorkflow(targetWorkflow.getWorkflowId());
 
-            Set<String> providedConnectionNodeNames = targetWorkflow.getConnections()
-                .stream()
-                .map(IntegrationInstanceConfigurationWorkflowConnection::getWorkflowNodeName)
-                .collect(Collectors.toSet());
+            List<ComponentConnection> missingConnections = getMissingConnections(
+                getRequiredComponentConnections(workflow, integration), targetWorkflow.getConnections());
 
-            List<String> newRequiredConnections = getRequiredComponentConnections(workflow, integration)
-                .stream()
-                .filter(componentConnection -> !providedConnectionNodeNames.contains(
-                    componentConnection.workflowNodeName()))
+            List<String> newRequiredConnections = missingConnections.stream()
                 .map(ComponentConnection::componentName)
                 .distinct()
                 .sorted()

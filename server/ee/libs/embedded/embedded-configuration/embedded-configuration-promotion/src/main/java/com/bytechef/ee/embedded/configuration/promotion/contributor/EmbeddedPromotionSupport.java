@@ -76,6 +76,13 @@ final class EmbeddedPromotionSupport {
                 workflowLabel(workflow), missingInternalOnlyInputName, environmentName);
     }
 
+    static String createdDisabledWarning(
+        Workflow workflow, @Nullable String missingInternalOnlyInputName, String environmentName) {
+
+        return "Workflow \"%s\" was added disabled because its internal-only input \"%s\" has no value in %s."
+            .formatted(workflowLabel(workflow), missingInternalOnlyInputName, environmentName);
+    }
+
     static boolean isCreatedDisabled(
         boolean newToTarget, boolean enabled, @Nullable String missingInternalOnlyInputName) {
 
@@ -108,16 +115,17 @@ final class EmbeddedPromotionSupport {
     }
 
     static List<String> unresolvedConnectionWarnings(
-        List<PromotionConnectionMapping> connectionMappings, String environmentName) {
+        List<PromotionConnectionMapping> connectionMappings, String consequence, String environmentName) {
 
         List<String> warnings = new ArrayList<>();
 
         for (PromotionConnectionMapping connectionMapping : connectionMappings) {
-            if (connectionMapping.suggestedTargetConnectionId() == null) {
+            List<Long> existingTargetConnectionIds = connectionMapping.existingTargetConnectionIds();
+
+            if (connectionMapping.suggestedTargetConnectionId() == null && existingTargetConnectionIds.isEmpty()) {
                 warnings.add(
-                    ("Connection \"%s\" has no counterpart in %s; the workflows that use it stay without a " +
-                        "connection until one is chosen.").formatted(
-                            connectionMapping.sourceConnectionName(), environmentName));
+                    "Connection \"%s\" has no counterpart in %s; the workflows that %s until one is chosen.".formatted(
+                        connectionMapping.sourceConnectionName(), environmentName, consequence));
             }
         }
 

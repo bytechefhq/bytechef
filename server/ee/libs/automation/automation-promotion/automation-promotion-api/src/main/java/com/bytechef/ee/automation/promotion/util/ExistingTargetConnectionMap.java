@@ -47,9 +47,13 @@ public final class ExistingTargetConnectionMap {
     }
 
     @Nullable
-    public Long findFirstTargetConnectionId(long sourceConnectionId) {
+    public Long findTargetConnectionId(long sourceConnectionId, @Nullable Long suggestedTargetConnectionId) {
         List<Long> targetConnectionIds = getTargetConnectionIds(sourceConnectionId);
 
-        return targetConnectionIds.isEmpty() ? null : targetConnectionIds.getFirst();
+        if (targetConnectionIds.isEmpty()) {
+            return suggestedTargetConnectionId;
+        }
+
+        return targetConnectionIds.size() == 1 ? targetConnectionIds.getFirst() : null;
     }
 }

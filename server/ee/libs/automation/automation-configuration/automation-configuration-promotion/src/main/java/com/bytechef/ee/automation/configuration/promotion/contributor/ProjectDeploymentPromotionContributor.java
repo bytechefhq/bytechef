@@ -123,6 +123,12 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
             warnings.add("The promoted deployment is created disabled; enable it after reviewing its connections.");
         }
 
+        Map<Long, Long> suggestedMappings = workspaceConnectionEnvironmentMapper.suggest(
+            project.getWorkspaceId(), PromotionConnectionScope.sourceConnectionIds(sourceBindings), targetEnvironment);
+
+        warnings.addAll(
+            projectDeploymentPromoter.predictMissingConnectionWarnings(
+                source, existingTarget.orElse(null), existingTargetConnectionMap, suggestedMappings));
         warnings.addAll(
             dataTableWarnings(source, project.getWorkspaceId(), targetEnvironment));
 
@@ -170,11 +176,14 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
             expectedDestructiveChangesHash, PromotionChangeHashes.destructiveChangesHash(changes));
 
         boolean created = existingTarget.isEmpty();
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingTarget
+            .map(target -> projectDeploymentPromoter.existingTargetConnectionMap(source, target))
+            .orElseGet(ExistingTargetConnectionMap::new);
         ProjectDeployment target =
             existingTarget.orElseGet(() -> createTarget(source, projectId, targetEnvironment));
 
-        SyncResult syncResult =
-            projectDeploymentPromoter.sync(source, target, requestedMappings, suggestedMappings, created);
+        SyncResult syncResult = projectDeploymentPromoter.sync(
+            source, target, requestedMappings, existingTargetConnectionMap, suggestedMappings, created);
 
         long targetId = Objects.requireNonNull(target.getId(), "id");
 

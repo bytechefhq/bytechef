@@ -19,6 +19,9 @@ package com.bytechef.automation.ai.a2a.facade;
 import com.bytechef.automation.ai.a2a.audit.A2aAuditEvents;
 import com.bytechef.automation.ai.a2a.domain.A2aProjectWorkflow;
 import com.bytechef.automation.ai.a2a.service.A2aProjectWorkflowService;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -36,10 +39,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class A2aProjectWorkflowFacadeImpl implements A2aProjectWorkflowFacade {
 
     private final A2aProjectWorkflowService a2aProjectWorkflowService;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
 
     @SuppressFBWarnings("EI")
-    public A2aProjectWorkflowFacadeImpl(A2aProjectWorkflowService a2aProjectWorkflowService) {
+    public A2aProjectWorkflowFacadeImpl(
+        A2aProjectWorkflowService a2aProjectWorkflowService, ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectDeploymentWorkflowService projectDeploymentWorkflowService) {
+
         this.a2aProjectWorkflowService = a2aProjectWorkflowService;
+        this.projectDeploymentFacade = projectDeploymentFacade;
+        this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
     }
 
     @Override
@@ -57,7 +67,23 @@ public class A2aProjectWorkflowFacadeImpl implements A2aProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#a2aProjectWorkflowId, 'A2aProjectWorkflow', 'A2A_EDIT')")
     public A2aProjectWorkflow updateA2aProjectWorkflowEnabled(long a2aProjectWorkflowId, boolean enabled) {
-        return a2aProjectWorkflowService.updateEnabled(a2aProjectWorkflowId, enabled);
+        A2aProjectWorkflow a2aProjectWorkflow = a2aProjectWorkflowService.updateEnabled(a2aProjectWorkflowId, enabled);
+
+        if (enabled) {
+            enableProjectDeploymentWorkflow(a2aProjectWorkflow.getProjectDeploymentWorkflowId());
+        }
+
+        return a2aProjectWorkflow;
+    }
+
+    private void enableProjectDeploymentWorkflow(long projectDeploymentWorkflowId) {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow =
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentWorkflowId);
+
+        if (!projectDeploymentWorkflow.isEnabled()) {
+            projectDeploymentFacade.enableProjectDeploymentWorkflow(
+                projectDeploymentWorkflow.getProjectDeploymentId(), projectDeploymentWorkflow.getWorkflowId(), true);
+        }
     }
 
     @Override

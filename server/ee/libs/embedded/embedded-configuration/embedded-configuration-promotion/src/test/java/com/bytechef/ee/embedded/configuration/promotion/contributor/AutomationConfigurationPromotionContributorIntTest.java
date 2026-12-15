@@ -62,6 +62,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -207,6 +209,8 @@ class AutomationConfigurationPromotionContributorIntTest {
         deleteTestData();
 
         doCallRealMethod().when(componentConnectionFacade)
+            .getComponentConnections(any(Workflow.class));
+        doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
@@ -298,6 +302,13 @@ class AutomationConfigurationPromotionContributorIntTest {
 
         createConnection("Slack Other", Environment.PRODUCTION);
 
+        EnvironmentPromotionPreview environmentPromotionPreview = automationConfigurationPromotionContributor
+            .preview(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION);
+
+        assertThat(environmentPromotionPreview.warnings()).contains(
+            "Connection \"Slack Dev\" has no counterpart in Production; the workflows that use it stay without a " +
+                "connection until one is chosen.");
+
         EnvironmentPromotionResult environmentPromotionResult = automationConfigurationPromotionContributor
             .promote(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
 
@@ -309,6 +320,44 @@ class AutomationConfigurationPromotionContributorIntTest {
         AutomationProjectConfigurationWorkflow syncOrdersRow = workflowRow(target, fixture.syncOrdersUuid());
 
         assertThat(syncOrdersRow.getProvidedConnections()).isEmpty();
+        assertThat(syncOrdersRow.isEnabled()).isTrue();
+        assertThat(environmentPromotionResult.warnings()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "slack, true", "github, false"
+    })
+    void testPromoteUpdateKeepsATargetConnectionMissingInTheSourceOnlyWhileTheWorkflowUsesItsComponent(
+        String usedComponentName, boolean kept) {
+
+        Fixture fixture = createFixture();
+
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenReturn(List.of(new ComponentConnection(usedComponentName, 1, "slack_1", usedComponentName, true)));
+
+        automationProjectConfigurationService.updateWorkflowProvidedValues(
+            fixture.sourceId(), fixture.syncOrdersUuid(), Map.of(), Map.of());
+
+        AutomationProjectConfiguration existingTarget = createOlderTarget(fixture);
+        Connection targetConnection = createConnection("Slack Prod", Environment.PRODUCTION);
+
+        long targetId = Objects.requireNonNull(existingTarget.getId());
+        long targetConnectionId = Objects.requireNonNull(targetConnection.getId());
+
+        automationProjectConfigurationService.updateWorkflowProvidedValues(
+            targetId, fixture.syncOrdersUuid(), Map.of("slack", targetConnectionId), Map.of());
+
+        automationConfigurationPromotionContributor.promote(
+            fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
+
+        AutomationProjectConfiguration target = automationProjectConfigurationService.getConfiguration(targetId);
+
+        AutomationProjectConfigurationWorkflow syncOrdersRow = workflowRow(target, fixture.syncOrdersUuid());
+
+        assertThat(syncOrdersRow.getProvidedConnections())
+            .isEqualTo(kept ? Map.of("slack", targetConnectionId) : Map.of());
+        assertThat(syncOrdersRow.isEnabled()).isTrue();
     }
 
     @Test
@@ -648,6 +697,10 @@ class AutomationConfigurationPromotionContributorIntTest {
 
         assertThat(provisionRow.isEnabled()).isFalse();
         assertThat(provisionRow.getProvidedInputs()).isEmpty();
+        assertThat(environmentPromotionResult.warnings()).containsExactly(
+            "Workflow \"Provision Account\" was added disabled because its internal-only input \"accountId\" has no " +
+                "value in Production.");
+
         AutomationProjectConfigurationWorkflow syncOrdersRow = workflowRow(target, fixture.syncOrdersUuid());
 
         assertThat(syncOrdersRow.isEnabled()).isTrue();

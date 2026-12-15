@@ -121,12 +121,13 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
         List<SourceBinding> sourceBindings = projectDeploymentPromoter.collectSourceBindings(sourceProjectDeployment);
 
         ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+        ProjectDeployment targetProjectDeployment = null;
         List<String> warnings = new ArrayList<>();
 
         if (existingApiCollection.isPresent()) {
             ApiCollection targetApiCollection = existingApiCollection.get();
 
-            ProjectDeployment targetProjectDeployment = getProjectDeployment(targetApiCollection);
+            targetProjectDeployment = getProjectDeployment(targetApiCollection);
 
             existingTargetConnectionMap = projectDeploymentPromoter.existingTargetConnectionMap(
                 sourceProjectDeployment, targetProjectDeployment);
@@ -135,6 +136,13 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
         } else {
             warnings.add("The promoted collection is created disabled; enable it after reviewing its connections.");
         }
+
+        Map<Long, Long> suggestedMappings = workspaceConnectionEnvironmentMapper.suggest(
+            project.getWorkspaceId(), PromotionConnectionScope.sourceConnectionIds(sourceBindings), targetEnvironment);
+
+        warnings.addAll(
+            projectDeploymentPromoter.predictMissingConnectionWarnings(
+                sourceProjectDeployment, targetProjectDeployment, existingTargetConnectionMap, suggestedMappings));
 
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, source.environment(), targetEnvironment,
@@ -183,12 +191,16 @@ public class ApiCollectionPromotionContributor implements EnvironmentPromotionCo
             expectedDestructiveChangesHash, PromotionChangeHashes.destructiveChangesHash(changes));
 
         boolean created = existingApiCollection.isEmpty();
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingApiCollection
+            .map(apiCollection -> projectDeploymentPromoter.existingTargetConnectionMap(
+                sourceProjectDeployment, getProjectDeployment(apiCollection)))
+            .orElseGet(ExistingTargetConnectionMap::new);
         ApiCollection targetApiCollection = existingApiCollection.orElseGet(
             () -> createTargetApiCollection(source, workspaceId, targetEnvironment));
 
         SyncResult syncResult = projectDeploymentPromoter.sync(
-            sourceProjectDeployment, getProjectDeployment(targetApiCollection), requestedMappings, suggestedMappings,
-            created);
+            sourceProjectDeployment, getProjectDeployment(targetApiCollection), requestedMappings,
+            existingTargetConnectionMap, suggestedMappings, created);
 
         if (!created) {
             targetApiCollection.setContextPath(source.contextPath());

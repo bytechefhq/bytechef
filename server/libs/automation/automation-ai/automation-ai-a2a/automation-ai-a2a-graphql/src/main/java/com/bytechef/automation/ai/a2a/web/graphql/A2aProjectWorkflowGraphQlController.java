@@ -70,6 +70,13 @@ public class A2aProjectWorkflowGraphQlController {
         return a2aProjectWorkflowFacade.updateA2aProjectWorkflowSkill(id, input.skillName(), input.skillDescription());
     }
 
+    @SchemaMapping(typeName = "A2aProjectWorkflow", field = "projectDeploymentWorkflowEnabled")
+    public boolean projectDeploymentWorkflowEnabled(A2aProjectWorkflow a2aProjectWorkflow) {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = getProjectDeploymentWorkflow(a2aProjectWorkflow);
+
+        return projectDeploymentWorkflow != null && projectDeploymentWorkflow.isEnabled();
+    }
+
     @SchemaMapping(typeName = "A2aProjectWorkflow", field = "workflowId")
     public @Nullable String workflowId(A2aProjectWorkflow a2aProjectWorkflow) {
         ProjectDeploymentWorkflow projectDeploymentWorkflow = getProjectDeploymentWorkflow(a2aProjectWorkflow);

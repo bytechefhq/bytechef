@@ -38,10 +38,12 @@ import com.bytechef.automation.ai.mcp.repository.McpProjectWorkflowRepository;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.repository.CategoryRepository;
@@ -53,6 +55,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,6 +112,9 @@ class McpProjectWorkflowFacadeIntTest {
     private ProjectRepository projectRepository;
 
     @Autowired
+    private ProjectWorkflowRepository projectWorkflowRepository;
+
+    @Autowired
     private WorkflowService workflowService;
 
     @Autowired
@@ -147,6 +153,8 @@ class McpProjectWorkflowFacadeIntTest {
 
         workflowId = workflow.getId();
 
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, workflowId, UUID.randomUUID()));
+
         ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
 
         projectDeploymentWorkflow.setProjectDeploymentId(projectDeployment.getId());
@@ -174,6 +182,7 @@ class McpProjectWorkflowFacadeIntTest {
         mcpProjectRepository.deleteAll();
         projectDeploymentWorkflowRepository.deleteAll();
         projectDeploymentRepository.deleteAll();
+        projectWorkflowRepository.deleteAll();
         projectRepository.deleteAll();
         workspaceRepository.deleteAll();
         mcpServerRepository.deleteAll();
@@ -345,6 +354,35 @@ class McpProjectWorkflowFacadeIntTest {
             .containsEntry("unit", "F");
     }
 
+    @Test
+    void testEnablingAnMcpProjectWorkflowEnablesItsDisabledDeploymentWorkflow() {
+        long mcpProjectWorkflowId = Validate.notNull(mcpProjectWorkflow.getId(), "id");
+
+        when(permissionEvaluator.hasPermission(
+            any(), eq(mcpProjectWorkflowId), eq("McpProjectWorkflow"), eq("MCP_EDIT")))
+                .thenReturn(true);
+
+        assertThat(isProjectDeploymentWorkflowEnabled()).isFalse();
+
+        mcpProjectWorkflowFacade.updateMcpProjectWorkflowEnabled(mcpProjectWorkflowId, false);
+
+        assertThat(isProjectDeploymentWorkflowEnabled()).isFalse();
+
+        McpProjectWorkflow enabledMcpProjectWorkflow = mcpProjectWorkflowFacade.updateMcpProjectWorkflowEnabled(
+            mcpProjectWorkflowId, true);
+
+        assertThat(enabledMcpProjectWorkflow.isEnabled()).isTrue();
+        assertThat(isProjectDeploymentWorkflowEnabled()).isTrue();
+    }
+
+    private boolean isProjectDeploymentWorkflowEnabled() {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository
+            .findById(mcpProjectWorkflow.getProjectDeploymentWorkflowId())
+            .orElseThrow();
+
+        return projectDeploymentWorkflow.isEnabled();
+    }
+
     private void updateWorkflowCallTrigger(boolean disabled) {
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -419,6 +457,7 @@ class McpProjectWorkflowFacadeIntTest {
             mcpProjectRepository.deleteAll();
             projectDeploymentWorkflowRepository.deleteAll();
             projectDeploymentRepository.deleteAll();
+            projectWorkflowRepository.deleteAll();
             projectRepository.deleteAll();
             workspaceRepository.deleteAll();
             categoryRepository.deleteAll();

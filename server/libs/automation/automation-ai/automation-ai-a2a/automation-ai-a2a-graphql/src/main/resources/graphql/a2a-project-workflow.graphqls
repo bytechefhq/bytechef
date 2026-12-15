@@ -10,6 +10,7 @@ extend type Mutation {
 type A2aProjectWorkflow {
     id: ID!
     enabled: Boolean!
+    projectDeploymentWorkflowEnabled: Boolean!
     workflowId: String
     workflowLabel: String
     skillName: String

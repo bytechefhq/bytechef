@@ -88,7 +88,7 @@ class PromotionPreviewsTest {
     }
 
     @Test
-    void testExistingTargetConnectionsOutrankTheSuggestionAndAreAllReported() {
+    void testSeveralExistingTargetConnectionsAreReportedWithoutASuggestion() {
         ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
 
         existingTargetConnectionMap.add(11L, 91L);
@@ -106,9 +106,29 @@ class PromotionPreviewsTest {
         assertThat(connectionMappings)
             .singleElement()
             .satisfies(connectionMapping -> {
-                assertThat(connectionMapping.suggestedTargetConnectionId()).isEqualTo(91L);
+                assertThat(connectionMapping.suggestedTargetConnectionId()).isNull();
                 assertThat(connectionMapping.existingTargetConnectionIds()).containsExactly(91L, 93L);
             });
+    }
+
+    @Test
+    void testASingleExistingTargetConnectionOutranksTheSuggestion() {
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+
+        existingTargetConnectionMap.add(11L, 91L);
+
+        when(connectionService.getConnections(List.of(11L)))
+            .thenReturn(List.of(connection(11L, "Sheets", "googleSheets", 1)));
+
+        List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
+            List.of(new SourceBinding("uuid-1", "Orders", "googleSheets_1", "connectionId", 11L)),
+            existingTargetConnectionMap, connectionService,
+            connection -> List.of(new PromotionConnectionCandidate(92L, "Sheets")));
+
+        assertThat(connectionMappings)
+            .singleElement()
+            .extracting(PromotionConnectionMapping::suggestedTargetConnectionId)
+            .isEqualTo(91L);
     }
 
     @Test

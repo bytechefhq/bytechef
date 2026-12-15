@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -137,22 +138,88 @@ public class ProjectDeploymentPromoter {
     }
 
     public ExistingTargetConnectionMap existingTargetConnectionMap(ProjectDeployment source, ProjectDeployment target) {
-        ExistingBindings existingBindings = existingBindings(source, target);
+        Map<NodeBindingKey, Long> sourceConnectionIdsByNode = connectionIdsByNode(source);
+        Map<NodeBindingKey, Long> existingNodeBindings = existingNodeBindings(
+            sourceConnectionIdsByNode, connectionIdsByNode(target));
 
-        return existingBindings.targetConnections();
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+
+        for (Map.Entry<NodeBindingKey, Long> entry : sourceConnectionIdsByNode.entrySet()) {
+            Long targetConnectionId = existingNodeBindings.get(entry.getKey());
+
+            if (targetConnectionId != null) {
+                existingTargetConnectionMap.add(entry.getValue(), targetConnectionId);
+            }
+        }
+
+        return existingTargetConnectionMap;
     }
 
     public static String missingConnectionWarning(
         String workflowLabel, List<ComponentConnection> missingConnections, boolean newToTarget) {
 
-        List<String> componentNames = missingConnections.stream()
-            .map(ComponentConnection::componentName)
-            .distinct()
-            .sorted()
-            .toList();
-
         return "Workflow %s needs a connection for %s in the target and was %s".formatted(
-            workflowLabel, String.join(", ", componentNames), newToTarget ? "added disabled" : "disabled");
+            workflowLabel, componentNames(missingConnections), newToTarget ? "added disabled" : "disabled");
+    }
+
+    public static String predictedMissingConnectionWarning(
+        String workflowLabel, List<ComponentConnection> missingConnections, boolean newToTarget) {
+
+        return "Workflow %s will be %s unless it gets a connection for %s".formatted(
+            workflowLabel, newToTarget ? "added disabled" : "disabled", componentNames(missingConnections));
+    }
+
+    public List<String> predictMissingConnectionWarnings(
+        ProjectDeployment source, @Nullable ProjectDeployment target,
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings) {
+
+        Map<String, ProjectWorkflow> sourceProjectWorkflowsByWorkflowId =
+            projectWorkflowsByWorkflowId(getProjectId(source), source.getProjectVersion());
+        Map<String, ProjectDeploymentWorkflow> targetProjectDeploymentWorkflowsByUuid =
+            target == null ? Map.of() : projectDeploymentWorkflowsByUuid(target);
+        ConnectionResolver connectionResolver = new ConnectionResolver(
+            Map.of(), target == null ? Map.of() : existingNodeBindings(source, target), existingTargetConnectionMap,
+            suggestedMappings);
+
+        List<String> warnings = new ArrayList<>();
+
+        for (ProjectDeploymentWorkflow sourceProjectDeploymentWorkflow : getProjectDeploymentWorkflows(source)) {
+            ProjectWorkflow sourceProjectWorkflow =
+                sourceProjectWorkflowsByWorkflowId.get(sourceProjectDeploymentWorkflow.getWorkflowId());
+
+            if (sourceProjectWorkflow == null) {
+                continue;
+            }
+
+            String workflowUuid = sourceProjectWorkflow.getUuidAsString();
+
+            ProjectDeploymentWorkflow targetProjectDeploymentWorkflow =
+                targetProjectDeploymentWorkflowsByUuid.get(workflowUuid);
+
+            Workflow workflow = workflowService.getWorkflow(sourceProjectWorkflow.getWorkflowId());
+
+            boolean enabled = targetProjectDeploymentWorkflow == null
+                ? sourceProjectDeploymentWorkflow.isEnabled() && !requiresInputs(workflow)
+                : targetProjectDeploymentWorkflow.isEnabled();
+
+            if (!enabled) {
+                continue;
+            }
+
+            List<ComponentConnection> missingConnections = missingConnections(
+                workflow,
+                promotedConnections(
+                    workflow, workflowUuid, sourceProjectDeploymentWorkflow, targetProjectDeploymentWorkflow,
+                    connectionResolver, new LinkedHashSet<>()));
+
+            if (!missingConnections.isEmpty()) {
+                warnings.add(
+                    predictedMissingConnectionWarning(
+                        workflow.getLabel(), missingConnections, targetProjectDeploymentWorkflow == null));
+            }
+        }
+
+        return warnings;
     }
 
     public List<PromotionChange> predictWorkflowChanges(
@@ -165,26 +232,20 @@ public class ProjectDeploymentPromoter {
 
     public SyncResult sync(
         ProjectDeployment source, ProjectDeployment target, Map<Long, Long> requestedMappings,
-        Map<Long, Long> suggestedMappings, boolean targetIsNew) {
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings,
+        boolean targetIsNew) {
 
         long sourceProjectId = getProjectId(source);
-        long targetProjectId = getProjectId(target);
         int sourceProjectVersion = source.getProjectVersion();
 
         Map<String, ProjectWorkflow> sourceProjectWorkflowsByWorkflowId =
             projectWorkflowsByWorkflowId(sourceProjectId, sourceProjectVersion);
-        Map<String, String> targetUuidsByWorkflowId = uuidsByWorkflowId(targetProjectId, target.getProjectVersion());
+        Map<String, ProjectDeploymentWorkflow> targetProjectDeploymentWorkflowsByUuid =
+            targetIsNew ? Map.of() : projectDeploymentWorkflowsByUuid(target);
+        ConnectionResolver connectionResolver = new ConnectionResolver(
+            requestedMappings, targetIsNew ? Map.of() : existingNodeBindings(source, target),
+            existingTargetConnectionMap, suggestedMappings);
 
-        Map<String, ProjectDeploymentWorkflow> targetProjectDeploymentWorkflowsByUuid = new HashMap<>();
-
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(target)) {
-            String workflowUuid = targetUuidsByWorkflowId.get(projectDeploymentWorkflow.getWorkflowId());
-
-            targetProjectDeploymentWorkflowsByUuid.put(workflowUuid, projectDeploymentWorkflow);
-        }
-
-        ExistingBindings existingBindings = targetIsNew
-            ? new ExistingBindings(Map.of(), new ExistingTargetConnectionMap()) : existingBindings(source, target);
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
         List<String> warnings = new ArrayList<>();
         List<ProjectDeploymentWorkflow> syncedProjectDeploymentWorkflows = new ArrayList<>();
@@ -210,8 +271,8 @@ public class ProjectDeploymentPromoter {
             syncedProjectDeploymentWorkflows.add(
                 syncProjectDeploymentWorkflow(
                     target, sourceProjectDeploymentWorkflow, sourceProjectWorkflow,
-                    targetProjectDeploymentWorkflowsByUuid.get(sourceProjectWorkflow.getUuidAsString()), targetIsNew,
-                    requestedMappings, existingBindings, suggestedMappings, unresolvedConnectionIds, warnings));
+                    targetProjectDeploymentWorkflowsByUuid.get(sourceProjectWorkflow.getUuidAsString()),
+                    connectionResolver, unresolvedConnectionIds, warnings));
         }
 
         target.setProjectVersion(sourceProjectVersion);
@@ -226,8 +287,7 @@ public class ProjectDeploymentPromoter {
     private ProjectDeploymentWorkflow syncProjectDeploymentWorkflow(
         ProjectDeployment target, ProjectDeploymentWorkflow sourceProjectDeploymentWorkflow,
         ProjectWorkflow sourceProjectWorkflow, @Nullable ProjectDeploymentWorkflow targetProjectDeploymentWorkflow,
-        boolean targetIsNew, Map<Long, Long> requestedMappings, ExistingBindings existingBindings,
-        Map<Long, Long> suggestedMappings, Set<Long> unresolvedConnectionIds, List<String> warnings) {
+        ConnectionResolver connectionResolver, Set<Long> unresolvedConnectionIds, List<String> warnings) {
 
         ProjectDeploymentWorkflow syncedProjectDeploymentWorkflow = new ProjectDeploymentWorkflow();
 
@@ -235,15 +295,12 @@ public class ProjectDeploymentPromoter {
         syncedProjectDeploymentWorkflow.setWorkflowId(sourceProjectWorkflow.getWorkflowId());
 
         Workflow workflow = workflowService.getWorkflow(sourceProjectWorkflow.getWorkflowId());
-        boolean newToTarget = targetIsNew || targetProjectDeploymentWorkflow == null;
 
-        if (!targetIsNew && targetProjectDeploymentWorkflow != null) {
+        if (targetProjectDeploymentWorkflow != null) {
             syncedProjectDeploymentWorkflow.setEnabled(targetProjectDeploymentWorkflow.isEnabled());
             syncedProjectDeploymentWorkflow.setInputs(targetProjectDeploymentWorkflow.getInputs());
         } else {
-            boolean requiresInputs = workflow.getInputs()
-                .stream()
-                .anyMatch(Workflow.Input::required);
+            boolean requiresInputs = requiresInputs(workflow);
 
             syncedProjectDeploymentWorkflow.setEnabled(sourceProjectDeploymentWorkflow.isEnabled() && !requiresInputs);
             syncedProjectDeploymentWorkflow.setInputs(Map.of());
@@ -255,14 +312,38 @@ public class ProjectDeploymentPromoter {
             }
         }
 
+        List<ProjectDeploymentWorkflowConnection> connections = promotedConnections(
+            workflow, sourceProjectWorkflow.getUuidAsString(), sourceProjectDeploymentWorkflow,
+            targetProjectDeploymentWorkflow, connectionResolver, unresolvedConnectionIds);
+
+        syncedProjectDeploymentWorkflow.setConnections(connections);
+
+        if (syncedProjectDeploymentWorkflow.isEnabled()) {
+            List<ComponentConnection> missingConnections = missingConnections(workflow, connections);
+
+            if (!missingConnections.isEmpty()) {
+                syncedProjectDeploymentWorkflow.setEnabled(false);
+
+                warnings.add(
+                    missingConnectionWarning(
+                        workflow.getLabel(), missingConnections, targetProjectDeploymentWorkflow == null));
+            }
+        }
+
+        return syncedProjectDeploymentWorkflow;
+    }
+
+    private List<ProjectDeploymentWorkflowConnection> promotedConnections(
+        Workflow workflow, String workflowUuid, ProjectDeploymentWorkflow sourceProjectDeploymentWorkflow,
+        @Nullable ProjectDeploymentWorkflow targetProjectDeploymentWorkflow, ConnectionResolver connectionResolver,
+        Set<Long> unresolvedConnectionIds) {
+
+        List<ProjectDeploymentWorkflowConnection> sourceConnections = sourceProjectDeploymentWorkflow.getConnections();
         List<ProjectDeploymentWorkflowConnection> connections = new ArrayList<>();
 
-        String workflowUuid = sourceProjectWorkflow.getUuidAsString();
-
-        for (ProjectDeploymentWorkflowConnection sourceConnection : sourceProjectDeploymentWorkflow.getConnections()) {
-            Long targetConnectionId = resolveConnectionId(
-                sourceConnection.getConnectionId(), nodeBindingKey(workflowUuid, sourceConnection), requestedMappings,
-                existingBindings, suggestedMappings);
+        for (ProjectDeploymentWorkflowConnection sourceConnection : sourceConnections) {
+            Long targetConnectionId = connectionResolver.resolve(
+                sourceConnection.getConnectionId(), nodeBindingKey(workflowUuid, sourceConnection));
 
             if (targetConnectionId == null) {
                 unresolvedConnectionIds.add(sourceConnection.getConnectionId());
@@ -274,20 +355,64 @@ public class ProjectDeploymentPromoter {
             }
         }
 
-        syncedProjectDeploymentWorkflow.setConnections(connections);
-
-        if (syncedProjectDeploymentWorkflow.isEnabled()) {
-            List<ComponentConnection> missingConnections = missingConnections(workflow, connections);
-
-            if (!missingConnections.isEmpty()) {
-                syncedProjectDeploymentWorkflow.setEnabled(false);
-
-                warnings.add(
-                    missingConnectionWarning(workflow.getLabel(), missingConnections, newToTarget));
-            }
+        if (targetProjectDeploymentWorkflow != null) {
+            connections.addAll(
+                targetOnlyConnections(workflow, sourceConnections, targetProjectDeploymentWorkflow.getConnections()));
         }
 
-        return syncedProjectDeploymentWorkflow;
+        return connections;
+    }
+
+    private List<ProjectDeploymentWorkflowConnection> targetOnlyConnections(
+        Workflow workflow, List<ProjectDeploymentWorkflowConnection> sourceConnections,
+        List<ProjectDeploymentWorkflowConnection> targetConnections) {
+
+        List<ProjectDeploymentWorkflowConnection> candidateConnections = targetConnections.stream()
+            .filter(targetConnection -> sourceConnections.stream()
+                .noneMatch(sourceConnection -> isSameConnectionSlot(sourceConnection, targetConnection)))
+            .toList();
+
+        if (candidateConnections.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> connectionIds = candidateConnections.stream()
+            .map(ProjectDeploymentWorkflowConnection::getConnectionId)
+            .distinct()
+            .toList();
+
+        Map<Long, String> componentNamesByConnectionId = new HashMap<>();
+
+        for (Connection connection : connectionService.getConnections(connectionIds)) {
+            componentNamesByConnectionId.put(connection.getId(), connection.getComponentName());
+        }
+
+        List<ComponentConnection> componentConnections = componentConnectionFacade.getComponentConnections(workflow);
+
+        return candidateConnections.stream()
+            .filter(candidateConnection -> {
+                String componentName = componentNamesByConnectionId.get(candidateConnection.getConnectionId());
+
+                return componentConnections.stream()
+                    .anyMatch(componentConnection -> isSameConnectionSlot(candidateConnection, componentConnection) &&
+                        Objects.equals(componentConnection.componentName(), componentName));
+            })
+            .toList();
+    }
+
+    private static String componentNames(List<ComponentConnection> componentConnections) {
+        return componentConnections.stream()
+            .map(ComponentConnection::componentName)
+            .distinct()
+            .sorted()
+            .collect(Collectors.joining(", "));
+    }
+
+    private static boolean requiresInputs(Workflow workflow) {
+        List<Workflow.Input> inputs = workflow.getInputs();
+
+        return inputs.stream()
+            .anyMatch(Workflow.Input::required);
     }
 
     private List<ComponentConnection> missingConnections(
@@ -309,22 +434,15 @@ public class ProjectDeploymentPromoter {
             Objects.equals(connection.getWorkflowConnectionKey(), componentConnection.key());
     }
 
-    private ExistingBindings existingBindings(ProjectDeployment source, ProjectDeployment target) {
-        Map<NodeBindingKey, Long> sourceConnectionIdsByNode = connectionIdsByNode(source);
-        Map<NodeBindingKey, Long> existingNodeBindings = existingNodeBindings(
-            sourceConnectionIdsByNode, connectionIdsByNode(target));
+    private static boolean isSameConnectionSlot(
+        ProjectDeploymentWorkflowConnection connection, ProjectDeploymentWorkflowConnection otherConnection) {
 
-        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+        return Objects.equals(connection.getWorkflowNodeName(), otherConnection.getWorkflowNodeName()) &&
+            Objects.equals(connection.getWorkflowConnectionKey(), otherConnection.getWorkflowConnectionKey());
+    }
 
-        for (Map.Entry<NodeBindingKey, Long> entry : sourceConnectionIdsByNode.entrySet()) {
-            Long targetConnectionId = existingNodeBindings.get(entry.getKey());
-
-            if (targetConnectionId != null) {
-                existingTargetConnectionMap.add(entry.getValue(), targetConnectionId);
-            }
-        }
-
-        return new ExistingBindings(existingNodeBindings, existingTargetConnectionMap);
+    private Map<NodeBindingKey, Long> existingNodeBindings(ProjectDeployment source, ProjectDeployment target) {
+        return existingNodeBindings(connectionIdsByNode(source), connectionIdsByNode(target));
     }
 
     private Map<NodeBindingKey, Long> existingNodeBindings(
@@ -387,31 +505,6 @@ public class ProjectDeploymentPromoter {
             Objects.equals(sourceConnection.getComponentName(), targetConnection.getComponentName());
     }
 
-    @Nullable
-    private static Long resolveConnectionId(
-        long sourceConnectionId, NodeBindingKey nodeBindingKey, Map<Long, Long> requestedMappings,
-        ExistingBindings existingBindings, Map<Long, Long> suggestedMappings) {
-
-        Map<NodeBindingKey, Long> existingNodeBindings = existingBindings.targetConnectionIdsByNode();
-        ExistingTargetConnectionMap existingTargetConnectionMap = existingBindings.targetConnections();
-
-        Long targetConnectionId = requestedMappings.get(sourceConnectionId);
-
-        if (targetConnectionId == null) {
-            targetConnectionId = existingNodeBindings.get(nodeBindingKey);
-        }
-
-        if (targetConnectionId == null) {
-            targetConnectionId = existingTargetConnectionMap.findFirstTargetConnectionId(sourceConnectionId);
-        }
-
-        if (targetConnectionId == null) {
-            targetConnectionId = suggestedMappings.get(sourceConnectionId);
-        }
-
-        return targetConnectionId;
-    }
-
     private Map<Long, Long> workflowIdMapping(
         ProjectDeployment source, ProjectDeployment target,
         List<ProjectDeploymentWorkflow> sourceProjectDeploymentWorkflows) {
@@ -462,6 +555,21 @@ public class ProjectDeploymentPromoter {
             Objects.requireNonNull(projectDeployment.getId(), "id"));
     }
 
+    private Map<String, ProjectDeploymentWorkflow> projectDeploymentWorkflowsByUuid(
+        ProjectDeployment projectDeployment) {
+
+        Map<String, String> uuidsByWorkflowId = uuidsByWorkflowId(
+            getProjectId(projectDeployment), projectDeployment.getProjectVersion());
+        Map<String, ProjectDeploymentWorkflow> projectDeploymentWorkflowsByUuid = new HashMap<>();
+
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(projectDeployment)) {
+            projectDeploymentWorkflowsByUuid.put(
+                uuidsByWorkflowId.get(projectDeploymentWorkflow.getWorkflowId()), projectDeploymentWorkflow);
+        }
+
+        return projectDeploymentWorkflowsByUuid;
+    }
+
     private Map<String, String> uuidsByWorkflowId(long projectId, int projectVersion) {
         Map<String, String> uuidsByWorkflowId = new HashMap<>();
 
@@ -507,8 +615,25 @@ public class ProjectDeploymentPromoter {
         }
     }
 
-    private record ExistingBindings(
-        Map<NodeBindingKey, Long> targetConnectionIdsByNode, ExistingTargetConnectionMap targetConnections) {
+    private record ConnectionResolver(
+        Map<Long, Long> requestedMappings, Map<NodeBindingKey, Long> existingNodeBindings,
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings) {
+
+        @Nullable
+        private Long resolve(long sourceConnectionId, NodeBindingKey nodeBindingKey) {
+            Long targetConnectionId = requestedMappings.get(sourceConnectionId);
+
+            if (targetConnectionId == null) {
+                targetConnectionId = existingNodeBindings.get(nodeBindingKey);
+            }
+
+            if (targetConnectionId == null) {
+                targetConnectionId = existingTargetConnectionMap.findTargetConnectionId(
+                    sourceConnectionId, suggestedMappings.get(sourceConnectionId));
+            }
+
+            return targetConnectionId;
+        }
     }
 
     private record NodeBindingKey(@Nullable String workflowUuid, String nodeName, String key) {
