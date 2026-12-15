@@ -73,7 +73,8 @@ class SubflowOutcomeReader {
         return switch (recordedStatus) {
             case COMPLETED -> buildCompletedOutcome(childJob);
             case FAILED -> new SubflowOutcome.Failed(
-                "Sub-workflow '%s' failed: %s".formatted(describeSubflow(childJob), getErrorMessage(childJob)));
+                "Sub-workflow '%s' failed: %s".formatted(describeSubflow(childJob),
+                    getErrorMessage(childJob, taskExecutionService)));
             default -> new SubflowOutcome.Failed(
                 "Sub-workflow '%s' was %s before it finished".formatted(
                     describeSubflow(childJob), recordedStatus == Job.Status.CANCELLED ? "cancelled" : "stopped"));
@@ -99,7 +100,7 @@ class SubflowOutcomeReader {
         }
     }
 
-    private String getErrorMessage(Job childJob) {
+    static String getErrorMessage(Job childJob, TaskExecutionService taskExecutionService) {
         List<TaskExecution> taskExecutions;
 
         try {
