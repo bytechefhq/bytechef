@@ -75,6 +75,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -2055,12 +2056,53 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testScheduleChannelRefusesAnExpressionTheSchedulerCannotRun() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertScheduleRefused(
+            () -> agentFacade.addAgentChannel(
+                agent.getId(), "schedule", Map.of("expression", "* * * * *", "prompt", "Summarize"), null),
+            "Agent 'Support Bot' cannot be scheduled (cron expression '* * * * *')");
+
+        assertThat(draftDefinition(agent)).doesNotContain("\"name\":\"schedule_1\"");
+
+        AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
+            agent.getId(), "schedule", Map.of("expression", "* * * * ?", "prompt", "Summarize"), null);
+
+        assertScheduleRefused(
+            () -> agentFacade.updateAgentChannel(
+                scheduleChannel.getId(), Map.of("expression", "0 9 * * 1-5", "prompt", "Summarize"), null),
+            "cron expression '0 9 * * 1-5'");
+        assertScheduleRefused(
+            () -> agentFacade.updateAgentChannel(
+                scheduleChannel.getId(),
+                Map.of("expression", "0 9 * * ?", "prompt", "Summarize", "timezone", "Zagreb"), null),
+            "Unknown timezone 'Zagreb'");
+
+        AiAgentChannel reloaded = agentChannelRepository.findById(scheduleChannel.getId())
+            .orElseThrow();
+
+        assertThat(reloaded.getParameters()
+            .get("expression")).isEqualTo("* * * * ?");
+    }
+
+    private static void assertScheduleRefused(ThrowingCallable throwingCallable, String message) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining(message)
+            .hasNoCause()
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID.getErrorKey()));
+    }
+
+    @Test
     void testDeleteScheduleChannelRegeneratesDefinitionWithoutIt() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
 
         AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 0 * * * *", "prompt", "Summarize"), null);
+            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), null);
 
         assertThat(draftDefinition(agent)).contains("\"name\":\"schedule_1\"");
 
@@ -2169,17 +2211,17 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 0 * * * *", "prompt", "Summarize"), 42L);
+            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), 42L);
 
         agentFacade.updateAgentChannel(
-            scheduleChannel.getId(), Map.of("expression", "0 30 * * * *", "prompt", "Summarize"), null);
+            scheduleChannel.getId(), Map.of("expression", "30 * * * ?", "prompt", "Summarize"), null);
 
         AiAgentChannel reloaded = agentChannelRepository.findById(scheduleChannel.getId())
             .orElseThrow();
 
         assertThat(reloaded.getConnectionId()).isEqualTo(42L);
         assertThat(reloaded.getParameters()
-            .get("expression")).isEqualTo("0 30 * * * *");
+            .get("expression")).isEqualTo("30 * * * ?");
     }
 
     @Test
@@ -2188,7 +2230,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
-            agent.getId(), "schedule", Map.of("expression", "0 0 * * * *", "prompt", "Summarize"), 42L);
+            agent.getId(), "schedule", Map.of("expression", "0 * * * ?", "prompt", "Summarize"), 42L);
 
         agentFacade.updateAgentChannel(scheduleChannel.getId(), null, 99L);
 
@@ -2197,7 +2239,7 @@ class AiAgentFacadeIntTest {
 
         assertThat(reloaded.getConnectionId()).isEqualTo(99L);
         assertThat(reloaded.getParameters()
-            .get("expression")).isEqualTo("0 0 * * * *");
+            .get("expression")).isEqualTo("0 * * * ?");
     }
 
     @Test
@@ -2298,6 +2340,30 @@ class AiAgentFacadeIntTest {
             .hasMessageStartingWith("Agent 'Support Bot' has a 'twilio' channel without parameter")
             .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                 .isEqualTo(AiAgentErrorType.CHANNEL_PARAMETER_MISSING.getErrorKey()));
+    }
+
+    @Test
+    void testPublishAgentWithStoredInvalidScheduleIsRefused() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+
+        AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
+            agent.getId(), "schedule", Map.of("expression", "0 9 * * ?", "prompt", "Summarize"), null);
+
+        AiAgentChannel storedChannel = agentChannelRepository.findById(scheduleChannel.getId())
+            .orElseThrow();
+
+        storedChannel.setParameters(Map.of("expression", "0 9 * * *", "prompt", "Summarize"));
+
+        agentChannelRepository.save(storedChannel);
+
+        assertScheduleRefused(
+            () -> publishProject(agent, "First release"),
+            "Agent 'Support Bot' cannot be scheduled (cron expression '0 9 * * *')");
+        assertThat(agentFacade.isProjectPublishable(agentService.getProjectId(agent))).isFalse();
     }
 
     @Test

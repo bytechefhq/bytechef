@@ -86,6 +86,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -133,6 +134,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final String MANUAL_TRIGGER_NAME = "manual";
 
     private static final String DEFAULT_NAME = "agent";
+
+    private static final String DEFAULT_TIMEZONE = "UTC";
+    private static final String SCHEDULE_EXPRESSION_PARAMETER = "expression";
+    private static final String SCHEDULE_TIMEZONE_PARAMETER = "timezone";
 
     private static final String EXPORT_VERSION = "exportVersion";
     private static final int EXPORT_VERSION_VALUE = 1;
@@ -186,6 +191,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final TriggerDefinitionService triggerDefinitionService;
+    private final TriggerScheduler triggerScheduler;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -206,7 +212,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
-        TriggerDefinitionService triggerDefinitionService, WorkflowService workflowService,
+        TriggerDefinitionService triggerDefinitionService, TriggerScheduler triggerScheduler,
+        WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkspaceConnectionService workspaceConnectionService,
         ObjectProvider<WorkspaceKnowledgeBaseService> workspaceKnowledgeBaseServiceProvider,
@@ -229,6 +236,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.triggerDefinitionService = triggerDefinitionService;
+        this.triggerScheduler = triggerScheduler;
         this.workflowService = workflowService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
@@ -1321,6 +1329,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         validateChannelType(channelType);
         validateConnectionInAgentWorkspace(agent, connectionId);
+        validateSchedule(agent, channelType, parameters);
 
         List<AiAgentChannel> existingChannels = agentChannelService.getByAgentId(agentId);
 
@@ -1363,6 +1372,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgent agent = agentService.getAgent(channel.getAgentId());
 
         validateConnectionInAgentWorkspace(agent, connectionId);
+        validateSchedule(agent, channel.getChannelType(), parameters);
 
         if (parameters != null) {
             channel.setParameters(parameters);
@@ -1868,6 +1878,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             }
 
             validateRequiredChannelParameters(agent, channel, resolvedAgentChannel);
+            validateSchedule(agent, channel.getChannelType(), channel.getParameters());
         }
 
         for (AiAgentElement element : elements) {
@@ -1954,6 +1965,29 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             .orElseThrow();
 
         return MapUtils.getString(modelElement.getParameters(), "provider", "");
+    }
+
+    private void validateSchedule(AiAgent agent, String channelType, @Nullable Map<String, ?> parameters) {
+        if (parameters == null || !AiAgentChannelType.SCHEDULE.equals(channelType)) {
+            return;
+        }
+
+        String expression = MapUtils.getString(parameters, SCHEDULE_EXPRESSION_PARAMETER, "");
+
+        if (expression.isBlank()) {
+            return;
+        }
+
+        String timezone = MapUtils.getString(parameters, SCHEDULE_TIMEZONE_PARAMETER, DEFAULT_TIMEZONE);
+
+        try {
+            triggerScheduler.validateScheduleTrigger("0 " + expression, timezone);
+        } catch (IllegalArgumentException exception) {
+            throw new ConfigurationException(
+                "Agent '" + getAgentLabel(agent) + "' cannot be scheduled (cron expression '" + expression + "'): " +
+                    exception.getMessage(),
+                AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID);
+        }
     }
 
     private static void validateRequiredChannelParameters(
