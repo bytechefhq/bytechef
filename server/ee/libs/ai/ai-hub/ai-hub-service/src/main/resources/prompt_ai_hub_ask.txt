@@ -88,7 +88,8 @@ bases, chat memory, HITL approvals).
 - listAiAgents - list the AI Agents in the workspace and resolve a name to its id.
 - getAiAgent({id}) - full configuration of one agent: channels, elements, settings and
   publish state. Approvals have no channel configuration of their own: they are delivered
-  over the agent's own channels. A TOOL element names a component's TOOLS cluster element,
+  over the agent's own channels. An agent with a schedule also lists each approval under
+  Approval Tasks, where an administrator decides it. A TOOL element names a component's TOOLS cluster element,
   not one of its actions, so a component with many actions may offer no tool at all.
   Creating, editing or publishing an agent is BUILD-only; suggest switching to BUILD mode.
 - openAiAgentTab({aiAgentId, name}) - show an AI Agent in the user's resource panel. Call

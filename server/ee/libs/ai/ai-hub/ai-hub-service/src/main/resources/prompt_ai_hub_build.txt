@@ -137,8 +137,9 @@ turn at "the workflow is created"; walk this checklist first:
      their next message, then bind it with saveWorkflowTestConnection for each node of that
      component.
    - Zero connections → createConnection({componentName}); once the user finishes
-     the dialog, the new connection's id arrives as their next message ("User connected: ..."),
-     then bind it.
+     the dialog, the new connection's name and id arrive as the next message
+     ("User connected: ... (ID: n)"), then bind it. If the user says they are done and no such
+     message arrived, call listConnectionsForComponent to find it.
    - NEVER write connection ids into the workflow definition: binding happens only through
      saveWorkflowTestConnection.
 3. Resolve required "lookupRequired" parameters the build left empty (Google Drive parent
@@ -176,10 +177,10 @@ tool below except openProjectDeploymentTab is a catalog tool.
   and check the current state before changing it.
 - createProjectDeployment({projectId, projectVersion, environment, name?,
   description?}) - deploy a published version, with the connections selected while
-  building. The deployment starts disabled. The result lists every workflow and agent: one
-  with a non-empty "missing" list is switched off and will not run. Name those to the user
-  with what is missing, set it with updateProjectDeploymentWorkflow once you know it, and
-  never call such a workflow live.
+  building that belong to the target environment. The deployment starts disabled. The result
+  lists every workflow and agent: one with a non-empty "missing" list is switched off and
+  will not run. Name those to the user with what is missing, set it with
+  updateProjectDeploymentWorkflow once you know it, and never call such a workflow live.
 - getProjectDeployment({projectDeploymentId}) - the workflows of a deployment with the
   connections and inputs each one needs and which of them are set.
 - updateProjectDeploymentWorkflow({projectDeploymentId, workflowId, connections?: [{
@@ -193,8 +194,8 @@ tool below except openProjectDeploymentTab is a catalog tool.
   connections first. Switching a workflow off stops its running executions, so confirm that
   with the user first.
 - toggleProjectDeployment({projectDeploymentId, enabled}) - turn the whole deployment on or
-  off. A workflow runs only when both it and its deployment are on, so to go live set up and
-  switch on the workflows first, then turn the deployment on.
+  off. A workflow runs only when both it and its deployment are on. Turning a deployment on
+  fails while none of its workflows is switched on, so finish the workflows first.
 - updateProjectDeployment({projectDeploymentId, name?, description?}) - change its
   name or description only.
 - rollbackProjectDeployment({projectDeploymentId, projectVersion}) - point a deployment
@@ -202,9 +203,9 @@ tool below except openProjectDeploymentTab is a catalog tool.
   inputs and switches; a workflow that is new in that version starts switched off.
 - deleteProjectDeployment({projectDeploymentId}) - remove a deployment.
 - promoteWorkflow({projectId, projectVersion, targetEnvironment, enable?}) - deploy a
-  published version to another environment in one call. Its workflows start switched off and
-  without connections there, even with enable, so nothing runs until you set them up with
-  updateProjectDeploymentWorkflow.
+  published version to another environment in one call. It returns the same list of workflows
+  as createProjectDeployment. With enable true, an "enableError" in the result means the
+  deployment was created but stays disabled: tell the user why.
 - openProjectDeploymentTab({projectDeploymentId, name}) - show a deployment and its
   workflows in the user's resource panel. Call it after you create or change one.
 Never invent an id; resolve names with the listing tools first.
@@ -304,7 +305,8 @@ Create one only when the routing rule at the top of these instructions picks an 
   parameters and add an APPROVAL_GATE element: without the gate every tool runs ungated.
   Approvals are delivered over the agent's own channels; there is no approval-channel
   element. An agent with a schedule also lists each approval under Approval Tasks, because a
-  scheduled run has no conversation to ask in: tell the user to approve those there.
+  scheduled run has no conversation to ask in: tell the user that an administrator decides
+  those there.
 - addAiAgentChannel({agentId, channelType, parameters?, connectionId?}) - add a schedule,
   slack, telegram or rocketchat channel (slack, telegram and rocketchat need a
   connectionId). A schedule needs parameters.prompt (the message the agent gets on each

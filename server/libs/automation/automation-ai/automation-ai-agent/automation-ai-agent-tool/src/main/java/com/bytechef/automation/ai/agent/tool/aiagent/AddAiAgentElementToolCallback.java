@@ -48,8 +48,9 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
             Add a building-block element to an AI Agent. kind is one of:
             - MODEL: the LLM the agent runs on. Singleton, required before the agent can be published.
               parameters is {"provider": the model component's name such as "anthropic", "model": the model
-              id, "parameters": optional model settings such as maxTokens}. An id the provider does not
-              list is rejected, and the error names the ids it has: pick one of those.
+              id, "parameters": optional model settings such as maxTokens}. When the provider publishes a
+              list of its models, an id outside it is rejected and the error names the ids it has: pick one
+              of those.
               connectionId is required: the id of a connection to the provider's component (find one with
               listConnections, or listConnectionsForComponent in the Copilot, or create it first); without it
               the agent cannot run.
@@ -64,7 +65,8 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
               use only the tool's own input names. An undecided required input is rejected; one that is not in
               requiredInputs uses its default or is filled by the LLM. referenceId is not used; connectionId
               is the tool component's connection when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
-              also has an APPROVAL_GATE element; approval requests go out over the agent's own channels.
+              also has an APPROVAL_GATE element; approval requests go out over the agent's own channels, and for an
+              agent with a schedule also to Approval Tasks, where an administrator decides them.
             - SKILL: referenceId is the skill's id, found by name with searchAiAgentReferences. Multiple
               SKILL elements are aggregated into one skills tool (gated by settings.builtInTools.skills).
             - SUB_AGENT: referenceId is another AiAgent's id from listAiAgents, callable as a tool from this

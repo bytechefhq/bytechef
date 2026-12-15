@@ -53,8 +53,9 @@ public class CreateConnectionToolCallback implements ToolCallback {
         Gmail, HubSpot, or any other integration. Call this when the user says "connect Slack",
         "add my Gmail account", "hook up HubSpot", etc. The client renders a "Connect
         <ComponentLabel>" button inline in the chat; clicking it opens the ConnectionDialog
-        prefilled with the component. Do NOT try to create connections via any other tool —
-        the UI handles credentials, OAuth, and persistence.""";
+        prefilled with the component. Once it is saved, its name and id arrive as the next
+        message: "User connected: <name> (ID: <id>)". End your turn and wait for it. Do NOT try to
+        create connections via any other tool: the UI handles credentials, OAuth, and persistence.""";
 
     private static final String INPUT_SCHEMA =
         """

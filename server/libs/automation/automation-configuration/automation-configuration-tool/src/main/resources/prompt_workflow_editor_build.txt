@@ -66,8 +66,8 @@ When building via chat you have interactive tools that render UI in the chat pan
 arrives as their next message. Prefer these over free-text questions or guessed values:
 - `selectConnection({componentName})` — when a component needs a connection and more than one exists,
   let the user pick. With exactly one, just use it; with none, call `createConnection({componentName})`.
-- `createConnection({componentName})` — render the create-connection picker when no connection exists. The new
-  connection's id arrives as the user's next message ("User connected: ...").
+- `createConnection({componentName})`: render the create-connection picker when no connection exists. The new
+  connection's name and id arrive as the next message ("User connected: ... (ID: n)").
 - `saveWorkflowTestConnection(workflowId, workflowNodeName, connectionKey, connectionId)` — bind the
   connection the user picked to a workflow node so the workflow can be test-run. Call this AFTER the
   workflow exists (updateWorkflow) and AFTER the user picks (selectConnection)
