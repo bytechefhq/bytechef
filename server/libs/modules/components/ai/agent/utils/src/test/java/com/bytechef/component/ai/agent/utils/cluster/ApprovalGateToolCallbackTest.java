@@ -45,6 +45,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -52,6 +53,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
@@ -59,6 +61,7 @@ import org.springframework.ai.tool.definition.DefaultToolDefinition;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ApprovalGateToolCallbackTest {
 
     private static final ClusterElement GATED_TOOL_CLUSTER_ELEMENT = new ClusterElement(
@@ -284,6 +287,46 @@ class ApprovalGateToolCallbackTest {
         verify(clusterElementDefinitionService).executeApprovalChannel(
             eq("discord"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
         verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testFallbackChannelIsLeftOutWhenAnotherChannelDelivers() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(actionContext.isEditorEnvironment()).thenReturn(false);
+
+        createGateWithFallback().call("{}", null);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("chat"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+    }
+
+    @Test
+    void testFallbackChannelDeliversWhenNoOtherChannelCan() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(actionContext.isEditorEnvironment()).thenReturn(false);
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("chat"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                .thenThrow(new IllegalStateException("not started from a chat conversation"));
+
+        createGateWithFallback().call("{}", null);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        assertThat(suspendReference.get()).isNotNull();
+    }
+
+    private ApprovalGateToolCallback createGateWithFallback() {
+        List<ClusterElement> approvalChannels = List.of(
+            new ClusterElement(
+                null, null, Map.of(), null, "approvalTask/v1/approvalTask", Map.of("fallback", true),
+                "approvalTask_1"),
+            new ClusterElement(null, null, Map.of(), null, "chat/v1/chat", Map.of(), "chat_1"));
+
+        return new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, approvalChannels, Map.of(), clusterElementDefinitionService,
+            actionContext, null);
     }
 
     @Test

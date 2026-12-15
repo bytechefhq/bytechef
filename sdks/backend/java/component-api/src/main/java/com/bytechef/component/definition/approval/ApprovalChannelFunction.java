@@ -31,6 +31,8 @@ public interface ApprovalChannelFunction {
 
     String EXPIRES_AT = "expiresAt";
 
+    String FALLBACK = "fallback";
+
     /**
      * Key under which the calling approval action publishes the form description.
      */

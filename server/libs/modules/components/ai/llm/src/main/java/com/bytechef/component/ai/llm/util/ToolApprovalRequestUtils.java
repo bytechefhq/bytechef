@@ -36,6 +36,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,10 +165,18 @@ public final class ToolApprovalRequestUtils {
             return;
         }
 
-        int deliveredCount = 0;
+        int deliveredCount = requiredApprovalChannel == null ? 0 : 1;
         Exception lastException = null;
 
-        for (ApprovalChannel approvalChannel : approvalChannels) {
+        List<ApprovalChannel> orderedApprovalChannels = approvalChannels.stream()
+            .sorted(Comparator.comparing(ApprovalChannel::fallback))
+            .toList();
+
+        for (ApprovalChannel approvalChannel : orderedApprovalChannels) {
+            if (approvalChannel.fallback() && deliveredCount > 0) {
+                continue;
+            }
+
             try {
                 executeApprovalChannel(request, approvalChannel, serverOwnedParameters, formUrl);
 
@@ -181,7 +190,7 @@ public final class ToolApprovalRequestUtils {
             }
         }
 
-        if (requiredApprovalChannel == null && deliveredCount == 0) {
+        if (deliveredCount == 0) {
             throw new IllegalStateException(
                 "None of the " + approvalChannels.size() + " configured approval channels could " +
                     "deliver the approval request for tool '" + request.toolName() + "'.",

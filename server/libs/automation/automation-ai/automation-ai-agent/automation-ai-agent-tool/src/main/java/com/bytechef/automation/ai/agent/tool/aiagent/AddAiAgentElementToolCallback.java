@@ -66,7 +66,8 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
               requiredInputs uses its default or is filled by the LLM. referenceId is not used; connectionId
               is the tool component's connection when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
               also has an APPROVAL_GATE element; approval requests go out over the agent's own channels, and for an
-              agent with a schedule also to Approval Tasks, where an administrator decides them.
+              agent with a schedule also to Approval Tasks, where an administrator decides them. Any other agent
+              lists one there only when none of its channels can ask.
             - SKILL: referenceId is the skill's id, found by name with searchAiAgentReferences. Multiple
               SKILL elements are aggregated into one skills tool (gated by settings.builtInTools.skills).
             - SUB_AGENT: referenceId is another AiAgent's id from listAiAgents, callable as a tool from this
