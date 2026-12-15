@@ -333,6 +333,132 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testToolInputsLeftEmptyAreSuppliedByTheModel() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                Map.of("firstNumber", 2)),
+            null);
+
+        assertThat(draftDefinition(agent))
+            .contains("\"firstNumber\":2,\"secondNumber\":\"=fromAi('secondNumber', 'NUMBER', {");
+    }
+
+    @Test
+    void testToolOfAComponentWithoutAConnectionAsksForNoConnection() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), null);
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of("componentName", "slack", "componentVersion", 1, "actionName", "sendMessage"), null);
+
+        String definition = draftDefinition(agent);
+
+        assertThat(definition).doesNotContain("\"mathHelper_1\":{\"componentName\"");
+        assertThat(definition).contains("\"slack_1\":{\"componentName\":\"slack\"");
+    }
+
+    @Test
+    void testAddToolThatTheComponentDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "division"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Component 'mathHelper' has no tool 'division'. Its tools are: multiplication")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL.getErrorKey()));
+    }
+
+    @Test
+    void testAddToolOfAComponentWithoutToolsThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "schedule", "componentVersion", 1, "actionName", "cron"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Component 'schedule' has no tool 'cron'. It has no tools.");
+    }
+
+    @Test
+    void testAddToolOfAnUnknownComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "nope", "componentVersion", 1, "actionName", "chat"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("There is no component 'nope' version 1.");
+    }
+
+    @Test
+    void testAddToolWithAConnectionItsComponentDoesNotNeedThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), 42L))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' needs no connection; leave connectionId " +
+                            "out.")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.TOOL_CONNECTION_NOT_NEEDED.getErrorKey()));
+    }
+
+    @Test
+    void testUpdateConnectionOfAToolWhoseComponentDoesNotNeedOneThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), null);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(() -> agentFacade.updateAgentElement(toolId, null, 42L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageStartingWith("The 'multiplication' tool of component 'mathHelper' needs no connection");
+    }
+
+    @Test
+    void testUpdateToolToOneTheComponentDoesNotHaveThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication"), null);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(
+            () -> agentFacade.updateAgentElement(
+                toolId, Map.of("componentName", "mathHelper", "componentVersion", 1, "actionName", "division"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageStartingWith("Component 'mathHelper' has no tool 'division'.");
+    }
+
+    @Test
     void testAddModelElementWithConnectionIdSyncsWorkflowTestConfigurationConnection() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
@@ -1316,7 +1442,7 @@ class AiAgentFacadeIntTest {
 
         Workflow publishedWorkflow = workflowService.getWorkflow(publishedWorkflowIds.get(0));
 
-        assertThat(publishedWorkflow.getDefinition()).contains("\"aiAgentUtils/v1/approvalGateTool\"");
+        assertThat(publishedWorkflow.getDefinition()).contains("\"aiAgentUtils/v1/approvalGate\"");
         assertThat(publishedWorkflow.getDefinition()).contains("\"chat/v1/chat\"");
     }
 

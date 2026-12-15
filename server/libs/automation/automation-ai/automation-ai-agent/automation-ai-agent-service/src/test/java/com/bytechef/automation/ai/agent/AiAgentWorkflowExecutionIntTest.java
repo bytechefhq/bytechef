@@ -31,6 +31,7 @@ import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.test.TestAgentChannels;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
@@ -166,7 +167,8 @@ class AiAgentWorkflowExecutionIntTest {
 
     private static Map<String, Object> generateFixtureDefinition() {
         String definition = AiAgentWorkflowUtils.generate(
-            createAgent(), fixtureChannels(), List.of(), NO_SUB_AGENTS, null, TestAgentChannels.resolver());
+            createAgent(), fixtureChannels(), List.of(), NO_SUB_AGENTS, null, TestAgentChannels.resolver(),
+            (componentName, componentVersion, clusterElementName) -> ResolvedTool.UNRESOLVED);
 
         return JsonUtils.read(definition, new TypeReference<>() {});
     }

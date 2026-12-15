@@ -60,6 +60,10 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType REFERENCE_NOT_IN_WORKSPACE = new AiAgentErrorType(120);
 
+    public static final AiAgentErrorType UNKNOWN_TOOL = new AiAgentErrorType(121);
+
+    public static final AiAgentErrorType TOOL_CONNECTION_NOT_NEEDED = new AiAgentErrorType(122);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

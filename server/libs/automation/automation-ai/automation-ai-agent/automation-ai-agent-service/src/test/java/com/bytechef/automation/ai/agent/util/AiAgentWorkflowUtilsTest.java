@@ -16,6 +16,8 @@
 
 package com.bytechef.automation.ai.agent.util;
 
+import static com.bytechef.component.definition.ComponentDsl.integer;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
@@ -27,9 +29,12 @@ import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.test.TestAgentChannels;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ToolResolver;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
 import java.util.ArrayList;
@@ -39,7 +44,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
-import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.test.context.ContextConfiguration;
@@ -650,19 +654,19 @@ class AiAgentWorkflowUtilsTest {
 
         Map<String, Object> subAgentParameters = parameters(subAgentEntry);
 
-        assertThat(subAgentParameters.get("message")).asInstanceOf(InstanceOfAssertFactories.STRING)
-            .startsWith("=fromAi(")
-            .contains("'message'");
+        assertThat(subAgentParameters.get("message")).isEqualTo(
+            "=fromAi('message', 'STRING', {'description': 'The message to send to the sub-agent.', 'required': true})");
     }
 
     @Test
-    void testClusterElementsSubAgentEntryPinsConversationIdToParentEnvelope() {
+    void testClusterElementsSubAgentEntryKeepsItsOwnConversationWithinTheParentConversation() {
         Map<String, Object> subAgentEntry =
             toolByType(generateFullElementsClusterElements(), "workflow/v1/callAiAgent");
 
         Map<String, Object> subAgentParameters = parameters(subAgentEntry);
 
-        assertThat(subAgentParameters.get("conversationId")).isEqualTo("${branch_in.conversationId}");
+        assertThat(subAgentParameters.get("conversationId"))
+            .isEqualTo("${branch_in.conversationId}:" + SUB_AGENT_SLUGIFIED_TOOL_NAME);
     }
 
     @Test
@@ -792,11 +796,11 @@ class AiAgentWorkflowUtilsTest {
         assertThat(tools).extracting(tool -> tool.get("type"))
             .containsExactlyElementsOf(
                 Stream.concat(
-                    Stream.of("jira/v1/createIssue", "aiAgentUtils/v1/approvalGateTool"),
+                    Stream.of("jira/v1/createIssue", "aiAgentUtils/v1/approvalGate"),
                     DEFAULT_BUILT_IN_TOOL_TYPES.stream())
                     .toList());
 
-        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGateTool");
+        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGate");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> gateClusterElements = (Map<String, Object>) gate.get("clusterElements");
@@ -811,7 +815,7 @@ class AiAgentWorkflowUtilsTest {
 
     @Test
     void testHitlApprovalChannelsEntriesAndTypes() {
-        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGateTool");
+        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGate");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> gateClusterElements = (Map<String, Object>) gate.get("clusterElements");
@@ -830,7 +834,7 @@ class AiAgentWorkflowUtilsTest {
 
     @Test
     void testHitlGateExpiryParameter() {
-        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGateTool");
+        Map<String, Object> gate = toolByType(generateHitlClusterElements(), "aiAgentUtils/v1/approvalGate");
 
         Map<String, Object> gateParameters = parameters(gate);
 
@@ -1010,11 +1014,11 @@ class AiAgentWorkflowUtilsTest {
         assertThat(tools).extracting(tool -> tool.get("type"))
             .containsExactlyElementsOf(
                 Stream.concat(
-                    Stream.of("aiAgentUtils/v1/approvalGateTool"),
+                    Stream.of("aiAgentUtils/v1/approvalGate"),
                     Stream.concat(DEFAULT_BUILT_IN_TOOL_TYPES.stream(), Stream.of("approval/v1/requestApproval")))
                     .toList());
 
-        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGateTool");
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> gateClusterElements = (Map<String, Object>) gate.get("clusterElements");
@@ -1070,7 +1074,7 @@ class AiAgentWorkflowUtilsTest {
         List<Map<String, Object>> tools = tools(generateClusterElements(elements));
 
         assertThat(tools).extracting(tool -> tool.get("type"))
-            .doesNotContain("aiAgentUtils/v1/approvalGateTool")
+            .doesNotContain("aiAgentUtils/v1/approvalGate")
             .contains("stripe/v1/createRefund");
     }
 
@@ -1169,7 +1173,7 @@ class AiAgentWorkflowUtilsTest {
                 "aiAgentUtils_5", "aiAgentUtils_6", "aiAgentUtils_7", "aiAgentUtils_8", "aiAgentUtils_9",
                 "brave_webSearch", "approval_1");
 
-        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGateTool");
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
 
         assertThat(gate.get("name")).isEqualTo("aiAgentUtils_1");
 
@@ -1305,6 +1309,68 @@ class AiAgentWorkflowUtilsTest {
 
         assertThat(webSearchTool.get("parameters")).isEqualTo(Map.of());
         assertClusterElementConnectionsBlock(webSearchTool, "brave");
+    }
+
+    @Test
+    void testRequiredInputsOfEveryToolAreSuppliedByTheModel() {
+        AiAgent agent = createAgent();
+
+        agent.setSettings(Map.of("builtInTools", Map.of("webSearch", true)));
+
+        Map<String, List<Property>> toolProperties = Map.of(
+            "slack/sendMessage",
+            List.of(
+                Property.toProperty(string("channel").required(true)),
+                Property.toProperty(string("text").required(true))),
+            "stripe/createRefund",
+            List.of(
+                Property.toProperty(integer("amount").required(true)),
+                Property.toProperty(string("charge").required(true))),
+            "brave/webSearch", List.of(Property.toProperty(string("q").required(true))));
+
+        Map<String, Object> definition = JsonUtils.read(
+            generate(
+                agent, twoChannelFixtureChannels(), maximalFixtureElements(), FULL_ELEMENTS_SUB_AGENT_RESOLVER, null,
+                CHANNEL_RESOLVER,
+                (componentName, componentVersion, clusterElementName) -> new ResolvedTool(
+                    toolProperties.get(componentName + "/" + clusterElementName), true)),
+            new TypeReference<>() {});
+
+        Map<String, Object> clusterElements = nestedClusterElements(tasks(definition).get(1));
+
+        assertThat(toolByType(clusterElements, "slack/v1/sendMessage").get("parameters")).isEqualTo(
+            Map.of("channel", "#general", "text",
+                "=fromAi('text', 'STRING', {'description': 'Text', 'required': true})"));
+        assertThat(toolByType(clusterElements, "brave/v1/webSearch").get("parameters")).isEqualTo(
+            Map.of("q", "=fromAi('q', 'STRING', {'description': 'Q', 'required': true})"));
+
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
+
+        assertThat(toolByType(nestedClusterElements(gate), "stripe/v1/createRefund").get("parameters")).isEqualTo(
+            Map.of("amount", 100, "charge",
+                "=fromAi('charge', 'STRING', {'description': 'Charge', 'required': true})"));
+    }
+
+    @Test
+    void testToolOfAComponentWithoutAConnectionDeclaresNoConnection() {
+        AiAgent agent = createAgent();
+
+        Map<String, Object> definition = JsonUtils.read(
+            generate(
+                agent, twoChannelFixtureChannels(), maximalFixtureElements(), FULL_ELEMENTS_SUB_AGENT_RESOLVER, null,
+                CHANNEL_RESOLVER,
+                (componentName, componentVersion, clusterElementName) -> new ResolvedTool(
+                    List.of(), !componentName.equals("slack"))),
+            new TypeReference<>() {});
+
+        Map<String, Object> clusterElements = nestedClusterElements(tasks(definition).get(1));
+
+        assertThat(toolByType(clusterElements, "slack/v1/sendMessage")).doesNotContainKey("connections");
+
+        Map<String, Object> gate = toolByType(clusterElements, "aiAgentUtils/v1/approvalGate");
+
+        assertClusterElementConnectionsBlock(
+            toolByType(nestedClusterElements(gate), "stripe/v1/createRefund"), "stripe");
     }
 
     @Test
@@ -1747,6 +1813,11 @@ class AiAgentWorkflowUtilsTest {
         return (List<Map<String, Object>>) clusterElements.get("tools");
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> nestedClusterElements(Map<String, Object> node) {
+        return (Map<String, Object>) node.get("clusterElements");
+    }
+
     private static Map<String, Object> toolByType(Map<String, Object> clusterElements, String type) {
         return tools(clusterElements).stream()
             .filter(tool -> type.equals(tool.get("type")))
@@ -1945,10 +2016,20 @@ class AiAgentWorkflowUtilsTest {
         Function<Long, SubAgentRef> subAgentResolver, Long creatorUserId,
         Function<String, ResolvedAgentChannel> channelResolver) {
 
+        return generate(
+            agent, channels, elements, subAgentResolver, creatorUserId, channelResolver,
+            (componentName, componentVersion, clusterElementName) -> ResolvedTool.UNRESOLVED);
+    }
+
+    private static String generate(
+        AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
+        Function<Long, SubAgentRef> subAgentResolver, Long creatorUserId,
+        Function<String, ResolvedAgentChannel> channelResolver, ToolResolver toolResolver) {
+
         assignNodeNames(channels, elements);
 
         return AiAgentWorkflowUtils.generate(
-            agent, channels, elements, subAgentResolver, creatorUserId, channelResolver);
+            agent, channels, elements, subAgentResolver, creatorUserId, channelResolver, toolResolver);
     }
 
     private static List<AiAgentWorkflowUtils.ConnectionRef> buildConnectionRefs(

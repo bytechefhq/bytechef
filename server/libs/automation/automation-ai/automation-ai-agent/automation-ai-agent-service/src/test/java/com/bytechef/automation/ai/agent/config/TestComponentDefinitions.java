@@ -25,13 +25,17 @@ import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.connection;
 import static com.bytechef.component.definition.ComponentDsl.integer;
+import static com.bytechef.component.definition.ComponentDsl.number;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
+import static com.bytechef.component.definition.ComponentDsl.tool;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.platform.component.domain.AgentChannelDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -55,7 +59,8 @@ public final class TestComponentDefinitions {
 
         for (ModifiableComponentDefinition modifiableComponentDefinition : List.of(
             chatComponentDefinition(), workflowComponentDefinition(), slackComponentDefinition(),
-            telegramComponentDefinition(), twilioComponentDefinition(), scheduleComponentDefinition())) {
+            telegramComponentDefinition(), twilioComponentDefinition(), scheduleComponentDefinition(),
+            mathHelperComponentDefinition(), gmailComponentDefinition())) {
 
             componentDefinitions.put(
                 modifiableComponentDefinition.getName(), new ComponentDefinition(modifiableComponentDefinition));
@@ -75,6 +80,8 @@ public final class TestComponentDefinitions {
             .thenAnswer(invocation -> Optional.ofNullable(agentChannelDefinitions.get(invocation.getArgument(0))));
         Mockito.when(componentDefinitionService.getAgentChannelDefinitions())
             .thenReturn(List.copyOf(agentChannelDefinitions.values()));
+        Mockito.when(componentDefinitionService.fetchComponentDefinition(Mockito.anyString(), Mockito.any()))
+            .thenAnswer(invocation -> Optional.ofNullable(componentDefinitions.get(invocation.getArgument(0))));
         Mockito.when(componentDefinitionService.getComponentDefinition(Mockito.anyString(), Mockito.any()))
             .thenAnswer(invocation -> {
                 String name = invocation.getArgument(0);
@@ -142,14 +149,29 @@ public final class TestComponentDefinitions {
                 agentReply().conversationId("channel")
                     .message("text"));
 
+        ModifiableActionDefinition sendMessageActionDefinition = action("sendMessage")
+            .properties(string("channel"), string("text"));
+
         return component("slack")
             .title("Slack")
             .connection(connection())
             .triggers(triggerDefinition)
-            .actions(actionDefinition)
+            .actions(actionDefinition, sendMessageActionDefinition)
+            .clusterElements(tool(actionDefinition), tool(sendMessageActionDefinition))
             .agentChannels(
                 agentChannel("slack", triggerDefinition, actionDefinition).title("Slack")
                     .approvalChannel("slack"));
+    }
+
+    private static ModifiableComponentDefinition gmailComponentDefinition() {
+        ModifiableActionDefinition actionDefinition = action("sendEmail")
+            .properties(string("to"), string("subject"), string("body"));
+
+        return component("gmail")
+            .title("Gmail")
+            .connection(connection())
+            .actions(actionDefinition)
+            .clusterElements(tool(actionDefinition));
     }
 
     private static ModifiableComponentDefinition telegramComponentDefinition() {
@@ -193,6 +215,24 @@ public final class TestComponentDefinitions {
             .actions(actionDefinition)
             .agentChannels(
                 agentChannel("twilio", triggerDefinition, actionDefinition).title("Twilio"));
+    }
+
+    private static ModifiableComponentDefinition mathHelperComponentDefinition() {
+        ModifiableActionDefinition actionDefinition = action("multiplication")
+            .properties(number("firstNumber").required(true), number("secondNumber").required(true))
+            .perform(TestComponentDefinitions::perform);
+
+        return component("mathHelper")
+            .title("Math Helper")
+            .actions(actionDefinition)
+            .clusterElements(tool(actionDefinition));
+    }
+
+    @SuppressWarnings("PMD.UnusedFormalParameter")
+    private static Object perform(
+        Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
+
+        return inputParameters.toMap();
     }
 
     private static ModifiableComponentDefinition scheduleComponentDefinition() {
