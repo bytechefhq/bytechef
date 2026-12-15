@@ -94,6 +94,21 @@ import {importPropertyFormulaModesWorkflowTest} from '../fixtures';
 // Requires: page and project (use with loginTest() and projectTest via mergeTests)
 ```
 
+### Data Sync Fixture
+
+Creates a Postgres schema and a PostgreSQL connection to it, and removes both with every deployment made through
+`deploy`. The specs need the `psql` client and skip themselves when it cannot reach the database. It defaults to the
+Postgres of `server/docker-compose.dev.infra.yml`; `PLAYWRIGHT_DB_HOST`, `PLAYWRIGHT_DB_PORT`, `PLAYWRIGHT_DB_USER`,
+`PLAYWRIGHT_DB_PASSWORD` and `PLAYWRIGHT_DB_NAME` override that. The server must reach it at the same host and port:
+
+```typescript
+import {dataSyncTest} from '../fixtures';
+
+// dataSyncTest provides: dataSyncs fixture (connection, create, deploy, schema, workspaceId)
+// Requires: page and project (use with loginTest() and projectTest via mergeTests)
+// Request authenticatedPage before dataSyncs, so that loginTest() signs in first
+```
+
 ## Usage Pattern
 
 The key pattern is to use `mergeTests` at the top of your test file to combine independent fixtures:

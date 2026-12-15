@@ -2,6 +2,8 @@ export {aiHubChatsTest} from './aiHubChats';
 export type {AiHubChatsFixturesType} from './aiHubChats';
 export {loginTest} from './authenticated';
 export type {LoginFixturesType} from './authenticated';
+export {dataSyncTest} from './dataSync';
+export type {DataSyncFixturesType, DataSyncHelperI} from './dataSync';
 export {projectTest} from './project';
 export type {ProjectFixturesType} from './project';
 export {workflowTest} from './workflow';
