@@ -1,0 +1,100 @@
+import {randomUUID} from 'node:crypto';
+import {type IncomingMessage, type ServerResponse, createServer} from 'node:http';
+import {type AddressInfo} from 'node:net';
+
+export const SCRIPTED_MODEL_NAME = 'scripted';
+
+const CHAT_PATH = '/api/chat';
+
+interface ChatMessageI {
+    content?: string;
+    role: string;
+}
+
+interface ChatRequestI {
+    messages: ChatMessageI[];
+    stream?: boolean;
+    tools?: Array<{function: {name: string}}>;
+}
+
+export interface ScriptedToolCallI {
+    arguments: Record<string, unknown>;
+    name: string;
+}
+
+export interface ScriptedModelI {
+    baseUrl: string;
+    close: () => Promise<void>;
+    countToolRequests: (path: string) => number;
+}
+
+function buildReply({messages, tools}: ChatRequestI, toolCall: ScriptedToolCallI) {
+    const lastMessage = messages.at(-1);
+
+    if (lastMessage?.role === 'tool') {
+        return {content: `The tool answered: ${lastMessage.content ?? ''}`, role: 'assistant'};
+    }
+
+    const toolOffered = (tools ?? []).some((tool) => tool.function.name === toolCall.name);
+
+    if (!toolOffered) {
+        return {content: `The tool ${toolCall.name} is not offered.`, role: 'assistant'};
+    }
+
+    return {content: '', role: 'assistant', tool_calls: [{function: toolCall, id: `call_${randomUUID()}`}]};
+}
+
+export async function startScriptedModel(toolCall: ScriptedToolCallI): Promise<ScriptedModelI> {
+    const toolRequestPaths: string[] = [];
+
+    const server = createServer((incomingMessage: IncomingMessage, serverResponse: ServerResponse) => {
+        const bodyChunks: Buffer[] = [];
+
+        incomingMessage.on('data', (bodyChunk: Buffer) => bodyChunks.push(bodyChunk));
+
+        incomingMessage.on('end', () => {
+            const path = incomingMessage.url ?? '';
+
+            if (path !== CHAT_PATH) {
+                toolRequestPaths.push(path);
+
+                serverResponse.writeHead(200, {'Content-Type': 'application/json'});
+                serverResponse.end('{"status":"ordered"}');
+
+                return;
+            }
+
+            const chatRequest = JSON.parse(Buffer.concat(bodyChunks).toString('utf8')) as ChatRequestI;
+
+            serverResponse.writeHead(200, {
+                'Content-Type': chatRequest.stream ? 'application/x-ndjson' : 'application/json',
+            });
+            serverResponse.end(
+                `${JSON.stringify({
+                    created_at: new Date().toISOString(),
+                    done: true,
+                    done_reason: 'stop',
+                    eval_count: 1,
+                    message: buildReply(chatRequest, toolCall),
+                    model: SCRIPTED_MODEL_NAME,
+                    prompt_eval_count: 1,
+                })}\n`
+            );
+        });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    const {port} = server.address() as AddressInfo;
+
+    return {
+        baseUrl: `http://127.0.0.1:${port}`,
+        close: () =>
+            new Promise<void>((resolve) => {
+                server.close(() => resolve());
+
+                server.closeAllConnections();
+            }),
+        countToolRequests: (path) => toolRequestPaths.filter((toolRequestPath) => toolRequestPath === path).length,
+    };
+}

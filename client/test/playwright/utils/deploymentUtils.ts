@@ -7,7 +7,7 @@ import getRandomString from './getRandomString';
 export type WorkflowDefinitionType = Record<string, unknown> & {label: string};
 
 export type ConnectionComponentNameType =
-    'discord' | 'email' | 'mattermost' | 'openAi' | 'slack' | 'telegram' | 'whatsApp';
+    'discord' | 'email' | 'mattermost' | 'ollama' | 'openAi' | 'slack' | 'telegram' | 'whatsApp';
 
 interface ConnectionTemplateI {
     authorizationType?: string;
@@ -25,6 +25,10 @@ const CONNECTION_TEMPLATES: Record<ConnectionComponentNameType, ConnectionTempla
     mattermost: {
         authorizationType: 'BEARER_TOKEN',
         parameters: () => ({domain: '127.0.0.1:1', token: 'playwright-fake-mattermost-token'}),
+    },
+    ollama: {
+        authorizationType: 'BEARER_TOKEN',
+        parameters: () => ({url: 'http://localhost:11434'}),
     },
     openAi: {
         authorizationType: 'BEARER_TOKEN',
