@@ -18,7 +18,7 @@ import {readGraphQlOperationName, stubGraphQlOperation} from '../../utils/copilo
 
 export const test = mergeTests(loginTest(), aiHubChatsTest);
 
-const TOOL_APPROVALS_SETTINGS_PATH = '/automation/settings/ai/hub';
+const TOOL_APPROVALS_SETTINGS_PATH = '/automation/settings/ai/hub/tool-approvals';
 
 const DELETE_PROJECT_APPROVAL: ToolApprovalRequestI = {
     approvalId: 201,
@@ -98,7 +98,7 @@ test.describe('AI Hub tool approvals', () => {
 
         await expect(page.getByText('deleteProject', {exact: true})).toBeVisible();
 
-        await expect(page.getByRole('button', {name: 'Approve'})).toBeEnabled();
+        await expect(page.getByRole('button', {exact: true, name: 'Allow'})).toBeEnabled();
 
         await expect(aiHubPage.composerInput).toHaveAttribute('placeholder', PENDING_APPROVAL_PLACEHOLDER);
 
@@ -126,7 +126,7 @@ test.describe('AI Hub tool approvals', () => {
 
         await page.getByLabel('Comment (optional)').fill('Go ahead');
 
-        await page.getByRole('button', {name: 'Approve'}).click();
+        await page.getByRole('button', {exact: true, name: 'Allow'}).click();
 
         await expect(page.getByText('Approved - the tool ran.')).toBeVisible();
 
@@ -162,7 +162,7 @@ test.describe('AI Hub tool approvals', () => {
 
         await aiHubPage.sendAndWaitForTurnEnd('Delete the Demo project');
 
-        await page.getByRole('button', {name: 'Reject'}).click();
+        await page.getByRole('button', {exact: true, name: 'Deny'}).click();
 
         await expect(page.getByText('Rejected.')).toBeVisible();
 
@@ -173,7 +173,7 @@ test.describe('AI Hub tool approvals', () => {
         expect(attachRequests).toHaveLength(1);
     });
 
-    test('double-clicking Approve resolves the approval once', async ({authenticatedPage: page}) => {
+    test('double-clicking Allow resolves the approval once', async ({authenticatedPage: page}) => {
         await prepareAiHub(page);
 
         await stubAgUiRun(page, AI_HUB_CHAT_URL, [deleteProjectApprovalTurn()]);
@@ -186,7 +186,7 @@ test.describe('AI Hub tool approvals', () => {
 
         await aiHubPage.sendAndWaitForTurnEnd('Delete the Demo project');
 
-        await page.getByRole('button', {name: 'Approve'}).dblclick();
+        await page.getByRole('button', {exact: true, name: 'Allow'}).dblclick();
 
         await expect(page.getByText('Approved - the tool ran.')).toBeVisible();
 
@@ -207,7 +207,7 @@ test.describe('AI Hub tool approvals', () => {
 
         await aiHubPage.sendAndWaitForTurnEnd('Delete the Demo project');
 
-        await expect(page.getByRole('button', {name: 'Approve'})).toBeVisible();
+        await expect(page.getByRole('button', {exact: true, name: 'Allow'})).toBeVisible();
 
         await test.step('Send a message instead of deciding', async () => {
             await aiHubPage.sendAndWaitForTurnEnd('Actually, keep it');
@@ -218,7 +218,7 @@ test.describe('AI Hub tool approvals', () => {
         });
 
         await test.step('Assert the approval can no longer be decided', async () => {
-            await expect(page.getByRole('button', {name: 'Approve'})).toHaveCount(0);
+            await expect(page.getByRole('button', {exact: true, name: 'Allow'})).toHaveCount(0);
 
             await expect(aiHubPage.composerInput).toHaveAttribute('placeholder', SEND_A_MESSAGE_PLACEHOLDER);
         });
@@ -292,7 +292,7 @@ test.describe('AI Hub tool approvals', () => {
 
             await expect(page.getByText('Expired.')).toBeVisible();
 
-            await expect(page.getByRole('button', {name: 'Approve'})).toHaveCount(0);
+            await expect(page.getByRole('button', {exact: true, name: 'Allow'})).toHaveCount(0);
 
             await expect(aiHubPage.composerInput).toHaveAttribute('placeholder', SEND_A_MESSAGE_PLACEHOLDER);
 
@@ -343,12 +343,12 @@ test.describe('AI Hub tool approvals', () => {
                 ((await rulesRequest).postDataJSON() as {variables: {workspaceId: string}}).variables.workspaceId
             );
 
-            await expect(page.getByText('Workspace rules')).toBeVisible();
+            await expect(page.getByRole('tab', {name: 'Built-in'})).toBeVisible();
 
             return workspaceId;
         };
 
-        test('an admin exempts deleteProject and requires publishProject, then removes both rules', async ({
+        test('an admin exempts deleteProject and requires createProject, then removes both rules', async ({
             authenticatedPage: page,
         }) => {
             await prepareAiHub(page);
@@ -358,20 +358,26 @@ test.describe('AI Hub tool approvals', () => {
             const existingRules = await readRules(page, workspaceId);
 
             test.skip(
-                existingRules.some((rule) => ['deleteProject', 'publishProject'].includes(rule.toolName)),
-                'The workspace already holds a deleteProject or publishProject rule; this test leaves existing rules alone'
+                existingRules.some((rule) => ['createProject', 'deleteProject'].includes(rule.toolName)),
+                'The workspace already holds a createProject or deleteProject rule; this test leaves existing rules alone'
             );
 
-            const deleteProjectRow = page
-                .getByRole('row')
-                .filter({has: page.getByText('deleteProject', {exact: true})});
-            const workspaceRulesCard = page.locator('[data-slot="card"]').filter({hasText: 'Workspace rules'});
+            const deleteProjectSwitch = page.getByRole('switch', {
+                exact: true,
+                name: 'Require approval for deleteProject',
+            });
+            const deleteCreateProjectRuleButton = page.getByRole('button', {
+                exact: true,
+                name: 'Delete the rule for createProject',
+            });
 
             try {
                 await test.step('Exempt the built-in deleteProject gate', async () => {
-                    await deleteProjectRow.getByRole('switch', {name: 'Exempt'}).click();
+                    await expect(deleteProjectSwitch).toBeChecked();
 
-                    await expect(deleteProjectRow.getByRole('switch', {name: 'Exempt'})).toBeChecked();
+                    await deleteProjectSwitch.click();
+
+                    await expect(deleteProjectSwitch).not.toBeChecked();
 
                     await expect
                         .poll(async () =>
@@ -380,47 +386,51 @@ test.describe('AI Hub tool approvals', () => {
                         .toContainEqual(['deleteProject', 'EXEMPT']);
                 });
 
-                await test.step('Require approval for publishProject', async () => {
+                await test.step('Require approval for createProject', async () => {
+                    await page.getByRole('tab', {name: 'Rules'}).click();
+
                     await page.getByRole('button', {name: 'Add rule'}).click();
 
                     const addRuleDialog = page.getByRole('dialog', {name: 'Add rule'});
 
-                    await addRuleDialog.getByLabel('Tool name').fill('publishProject');
+                    await addRuleDialog.getByRole('combobox', {name: 'Component'}).click();
 
-                    await addRuleDialog.getByRole('combobox', {name: 'Mode'}).click();
+                    await page.getByRole('option', {name: 'Other tool'}).click();
 
-                    await page.getByRole('option', {name: 'Require approval'}).click();
+                    await addRuleDialog.getByLabel('Tool name').fill('createProject');
 
                     await addRuleDialog.getByRole('button', {name: 'Save'}).click();
 
-                    const publishProjectRow = workspaceRulesCard
-                        .getByRole('row')
-                        .filter({has: page.getByText('publishProject', {exact: true})});
+                    await expect(
+                        page.getByRole('row').filter({has: page.getByText('createProject', {exact: true})})
+                    ).toContainText('Required');
 
-                    await expect(publishProjectRow).toContainText('Require');
+                    expect(
+                        (await readRules(page, workspaceId)).map((rule) => [rule.toolName, rule.mode])
+                    ).toContainEqual(['createProject', 'REQUIRE']);
                 });
 
                 await test.step('Remove both rules', async () => {
-                    await workspaceRulesCard
-                        .getByRole('row')
-                        .filter({has: page.getByText('publishProject', {exact: true})})
-                        .getByRole('button', {name: 'Delete'})
-                        .click();
+                    await deleteCreateProjectRuleButton.click();
 
-                    await deleteProjectRow.getByRole('switch', {name: 'Exempt'}).click();
+                    await expect(deleteCreateProjectRuleButton).toHaveCount(0);
 
-                    await expect(deleteProjectRow.getByRole('switch', {name: 'Exempt'})).not.toBeChecked();
+                    await page.getByRole('tab', {name: 'Built-in'}).click();
+
+                    await deleteProjectSwitch.click();
+
+                    await expect(deleteProjectSwitch).toBeChecked();
 
                     await expect
                         .poll(async () =>
                             (await readRules(page, workspaceId)).filter((rule) =>
-                                ['deleteProject', 'publishProject'].includes(rule.toolName)
+                                ['createProject', 'deleteProject'].includes(rule.toolName)
                             )
                         )
                         .toEqual([]);
                 });
             } finally {
-                await deleteRulesOfTools(page, workspaceId, ['deleteProject', 'publishProject']);
+                await deleteRulesOfTools(page, workspaceId, ['createProject', 'deleteProject']);
             }
         });
 
@@ -443,19 +453,21 @@ test.describe('AI Hub tool approvals', () => {
 
             await openToolApprovalsSettings(page);
 
-            await expect(page.getByText('Built-in').first()).toBeVisible();
+            const approvalSwitches = page.getByRole('switch', {name: /^Require approval for /});
+
+            await expect(approvalSwitches.first()).toBeVisible();
+
+            for (const approvalSwitch of await approvalSwitches.all()) {
+                await expect(approvalSwitch).toBeDisabled();
+            }
+
+            await page.getByRole('tab', {name: 'Rules'}).click();
+
+            await expect(page.getByRole('tab', {name: 'Rules'})).toHaveAttribute('aria-selected', 'true');
 
             await expect(page.getByRole('button', {name: 'Add rule'})).toHaveCount(0);
 
-            await expect(page.getByRole('button', {exact: true, name: 'Delete'})).toHaveCount(0);
-
-            const exemptSwitches = page.getByRole('switch', {name: 'Exempt'});
-
-            await expect(exemptSwitches.first()).toBeVisible();
-
-            for (const exemptSwitch of await exemptSwitches.all()) {
-                await expect(exemptSwitch).toBeDisabled();
-            }
+            await expect(page.getByRole('button', {name: /^Delete the rule for /})).toHaveCount(0);
         });
     });
 });

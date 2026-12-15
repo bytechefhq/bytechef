@@ -52,7 +52,10 @@ test.describe('AI Hub modes and roles', () => {
 
         await recordToasts(page);
 
-        const refusal = rejectedRun(403, {error: 'Workspace is not accessible to the current user'});
+        const refusal = rejectedRun(403, {
+            detail: 'Workspace is not accessible to the current user',
+            errorCode: 'ACCESS_DENIED',
+        });
 
         const hubRun = await stubAgUiRun(page, AI_HUB_CHAT_URL, [refusal, refusal]);
 
@@ -65,7 +68,7 @@ test.describe('AI Hub modes and roles', () => {
         await hubRun.waitForRequest(0);
 
         await test.step('Assert the refusal is shown in the hub', async () => {
-            await expect(aiHubPage.runErrors).toHaveText(/You don't have permission to do this in this workspace\./);
+            await expect(aiHubPage.runErrors).toHaveText(/You don't have permission to do this\./);
 
             expect(hubRun.requests).toHaveLength(1);
         });

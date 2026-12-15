@@ -15,7 +15,7 @@ test.describe('AI Hub', () => {
     });
 
     test('loads the AI Hub page with its chats sidebar', async ({authenticatedPage: page}) => {
-        await expect(page.locator('header').getByText('AI Hub', {exact: true})).toBeVisible();
+        await expect(page.locator('header').getByText(/^AI Hub/)).toBeVisible();
 
         await expect(page.getByRole('link', {name: 'New Chat'})).toBeVisible();
 
