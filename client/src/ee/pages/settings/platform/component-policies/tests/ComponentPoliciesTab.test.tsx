@@ -1,9 +1,9 @@
 import {render, screen} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 
-import ComponentPoliciesTab from './ComponentPoliciesTab';
+import ComponentPoliciesTab from '../ComponentPoliciesTab';
 
-vi.mock('./components/ComponentVisibilityTab', () => ({
+vi.mock('../components/ComponentVisibilityTab', () => ({
     default: () => <div>Component visibility tab</div>,
 }));
 
