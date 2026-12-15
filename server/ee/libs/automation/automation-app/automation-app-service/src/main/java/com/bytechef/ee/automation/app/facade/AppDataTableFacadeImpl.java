@@ -19,7 +19,6 @@ import com.bytechef.ee.automation.app.util.AppBindingKeys;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
-import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -81,17 +80,8 @@ public class AppDataTableFacadeImpl implements AppDataTableFacade {
         long dataTableId = binding.dataTableId();
 
         DataTableService dataTableService = getDataTableService(dataTableId);
-        DataTableInfo dataTableInfo = getDataTableInfo(appInstance, dataTableService, dataTableId);
-
-        AppDataTableBindingRules.checkNoLinkColumns(dataTableInfo);
-
-        List<DataTableLinkColumn> linksToDataTable =
-            dataTableService.getLinksTo(dataTableId, appInstance.getEnvironmentId());
-
-        if (!linksToDataTable.isEmpty()) {
-            throw AppDataTableBindingRules.newInvalidException(
-                "Data table '%s' is the target of a link column and cannot be bound".formatted(dataTableInfo.name()));
-        }
+        DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
+            appInstance, dataTableService, dataTableId);
 
         AppDataTableBindingDTO normalizedBinding = AppDataTableBindingRules.normalize(dataTableInfo, binding);
 
@@ -170,30 +160,13 @@ public class AppDataTableFacadeImpl implements AppDataTableFacade {
         }
     }
 
-    private static DataTableInfo getDataTableInfo(
-        AppInstance appInstance, DataTableService dataTableService, long dataTableId) {
-
-        Optional<DataTableInfo> dataTableInfo =
-            dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId());
-
-        return dataTableInfo
-            .filter(info -> Objects.equals(info.workspaceId(), appInstance.getWorkspaceId()))
-            .orElseThrow(() -> newNotFoundException(dataTableId));
-    }
-
     private DataTableService getDataTableService(long dataTableId) {
         DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
 
         if (dataTableService == null) {
-            throw newNotFoundException(dataTableId);
+            throw AppDataTableBindingRules.newNotFoundException(dataTableId);
         }
 
         return dataTableService;
-    }
-
-    private static ConfigurationException newNotFoundException(long dataTableId) {
-        return new ConfigurationException(
-            "Data table %s was not found in the workspace and environment of the app instance".formatted(dataTableId),
-            AppErrorType.APP_DATA_TABLE_NOT_FOUND);
     }
 }

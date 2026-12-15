@@ -74,8 +74,9 @@ Touched outside the module:
   scheduler that no rollback undoes; `platform-connection-api`/`-service`: `ConnectionUsageChecker` SPI and
   `ConnectionFacadeImpl` wiring.
 - `platform-external-invocation-api` (`server/libs/platform/platform-external-invocation`):
-  `ExternalInvocationSource.APP_ACTION|APP_TOOL|APP_PROXY|APP_WORKFLOW|APP_API`, `ExternalInvocationKind.HTTP_PROXY`,
-  `ExternalInvocationEvent.appId`, `appInstanceId` and `userId` (written through `ExternalInvocationRecorder`).
+  `ExternalInvocationSource.APP_ACTION|APP_TOOL|APP_PROXY|APP_WORKFLOW|APP_API|APP_DATA_TABLE`,
+  `ExternalInvocationKind.HTTP_PROXY`, `ExternalInvocationEvent.appId`, `appInstanceId` and `userId` (written
+  through `ExternalInvocationRecorder`).
   `platform-external-invocation-log-*` (EE): `app_id` column (`20261114000001_external_invocation_log_added_app_id.xml`),
   `app_instance_id` and `user_id` columns (`20261116000001_external_invocation_log_added_app_instance_id_and_user_id.xml`),
   an `appId` filter on `externalInvocationLogs`. Reads go through `ExternalInvocationLogFacade`:

@@ -13,10 +13,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppKeyAccess;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.domain.AppWorkflowRun;
 import com.bytechef.ee.automation.app.dto.AppWorkflowDTO;
@@ -127,7 +124,8 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         String workflowKey, Map<String, Object> input, @Nullable Integer waitSeconds) {
 
         AppPrincipal principal = AppPrincipal.getCurrent();
-        AppInstance appInstance = getEnabledAppInstance(principal);
+        AppInstance appInstance =
+            AppInstanceAccessChecks.getEnabledAppInstance(principal, appInstanceService, appService);
 
         AppWorkflow binding = appWorkflowService.fetchBinding(appInstance.getId(), workflowKey)
             .orElseThrow(() -> new ConfigurationException(
@@ -140,7 +138,7 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
 
         Duration wait = resolveWait(waitSeconds);
 
-        boolean byteChef = isByteChef(appInstance);
+        boolean byteChef = AppInstanceAccessChecks.isByteChef(appInstance);
         Map<String, Object> callInput = new HashMap<>(input);
 
         if (byteChef) {
@@ -190,13 +188,20 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
     @Override
     public AppWorkflowRunDTO getWorkflowRun(String runId) {
         AppPrincipal principal = AppPrincipal.getCurrent();
-        AppInstance appInstance = getEnabledAppInstance(principal);
+        AppInstance appInstance =
+            AppInstanceAccessChecks.getEnabledAppInstance(principal, appInstanceService, appService);
 
-        boolean byteChef = isByteChef(appInstance);
+        boolean byteChef = AppInstanceAccessChecks.isByteChef(appInstance);
 
-        Optional<AppWorkflowRun> fetchedRun = byteChef
-            ? appWorkflowService.fetchRun(appInstance.getId(), runId, requireUser(principal).id())
-            : appWorkflowService.fetchRun(appInstance.getId(), runId);
+        Optional<AppWorkflowRun> fetchedRun;
+
+        if (byteChef) {
+            AppUser user = AppInstanceAccessChecks.requireUser(principal);
+
+            fetchedRun = appWorkflowService.fetchRun(appInstance.getId(), runId, user.id());
+        } else {
+            fetchedRun = appWorkflowService.fetchRun(appInstance.getId(), runId);
+        }
 
         AppWorkflowRun appWorkflowRun = fetchedRun.orElseThrow(() -> runNotFound(runId));
         Job job = jobService.fetchJob(appWorkflowRun.getJobId())
@@ -209,7 +214,8 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
 
     @Override
     public List<AppWorkflowDTO> getWorkflows() {
-        AppInstance appInstance = getEnabledAppInstance(AppPrincipal.getCurrent());
+        AppInstance appInstance = AppInstanceAccessChecks.getEnabledAppInstance(
+            AppPrincipal.getCurrent(), appInstanceService, appService);
 
         return appWorkflowService.getBindings(appInstance.getId())
             .stream()
@@ -268,23 +274,8 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         }
     }
 
-    private AppInstance getEnabledAppInstance(AppPrincipal principal) {
-        AppInstance appInstance = appInstanceService.getAppInstance(principal.appInstanceId());
-        App app = appService.getApp(appInstance.getAppId());
-
-        if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance.getStatus())) {
-            throw new ConfigurationException("App is disabled", AppErrorType.APP_DISABLED);
-        }
-
-        if (isByteChef(appInstance)) {
-            requireUser(principal);
-        }
-
-        return appInstance;
-    }
-
     private Map<String, Object> getCaller(AppPrincipal principal) {
-        AppUser appUser = requireUser(principal);
+        AppUser appUser = AppInstanceAccessChecks.requireUser(principal);
 
         User user = userService.fetchUser(appUser.id())
             .orElseThrow(() -> new AccessDeniedException("The signed-in user no longer exists"));
@@ -351,20 +342,6 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
             .jobId(jobId)
             .operationName(workflowKey)
             .durationMs(duration.toMillis());
-    }
-
-    private static boolean isByteChef(AppInstance appInstance) {
-        return appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF;
-    }
-
-    private static AppUser requireUser(AppPrincipal principal) {
-        AppUser user = principal.user();
-
-        if (user == null) {
-            throw new AccessDeniedException("The app is run by ByteChef and needs a signed-in user");
-        }
-
-        return user;
     }
 
     private static AppWorkflowRunDTO toViewerDTO(AppWorkflowRunDTO appWorkflowRunDTO) {
