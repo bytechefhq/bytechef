@@ -38,6 +38,9 @@ import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
@@ -47,6 +50,8 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.toolsearch.ToolSearchTool;
 import org.springframework.ai.tool.toolsearch.eviction.LruEvictionStrategy;
+import org.springframework.ai.util.JsonHelper;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.DefaultResourceLoader;
 import reactor.core.publisher.Flux;
 
@@ -58,6 +63,13 @@ import reactor.core.publisher.Flux;
 public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCallingAdvisor {
 
     private static final Logger log = LoggerFactory.getLogger(PinnedToolSearchToolCallingAdvisor.class);
+
+    private static final JsonHelper JSON_HELPER = new JsonHelper();
+
+    private static final ParameterizedTypeReference<List<String>> TOOL_NAMES_TYPE =
+        new ParameterizedTypeReference<>() {};
+
+    private static final String TOOL_SEARCH_TOOL_NAME = "toolSearchTool";
 
     private static final String PINNED_TOOL_CALLBACKS_KEY =
         PinnedToolSearchToolCallingAdvisor.class.getName() + ".pinnedToolCallbacks";
@@ -215,7 +227,9 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
 
         return withRunCatalogToolCallbacks(
             injectPinnedToolCallbacks(
-                withRunToolSearchCallback(super.doBeforeCall(chatClientRequest, callAdvisorChain))));
+                withRunToolSearchCallback(
+                    withoutFailedSearches(
+                        chatClientRequest, request -> super.doBeforeCall(request, callAdvisorChain)))));
     }
 
     @Override
@@ -229,7 +243,73 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
 
         return withRunCatalogToolCallbacks(
             injectPinnedToolCallbacks(
-                withRunToolSearchCallback(super.doBeforeStream(chatClientRequest, streamAdvisorChain))));
+                withRunToolSearchCallback(
+                    withoutFailedSearches(
+                        chatClientRequest, request -> super.doBeforeStream(request, streamAdvisorChain)))));
+    }
+
+    private static ChatClientRequest withoutFailedSearches(
+        ChatClientRequest chatClientRequest, UnaryOperator<ChatClientRequest> toolSelector) {
+
+        Prompt prompt = chatClientRequest.prompt();
+
+        List<Message> messages = prompt.getInstructions();
+
+        List<Message> readableMessages = messages.stream()
+            .map(PinnedToolSearchToolCallingAdvisor::withoutFailedSearches)
+            .toList();
+
+        if (readableMessages.equals(messages)) {
+            return toolSelector.apply(chatClientRequest);
+        }
+
+        ChatClientRequest selectedRequest = toolSelector.apply(withMessages(chatClientRequest, readableMessages));
+
+        return withMessages(selectedRequest, messages);
+    }
+
+    private static Message withoutFailedSearches(Message message) {
+        if (!(message instanceof ToolResponseMessage toolResponseMessage)) {
+            return message;
+        }
+
+        List<ToolResponse> toolResponses = toolResponseMessage.getResponses();
+
+        List<ToolResponse> readableToolResponses = toolResponses.stream()
+            .filter(toolResponse -> !isFailedSearch(toolResponse))
+            .toList();
+
+        if (readableToolResponses.size() == toolResponses.size()) {
+            return message;
+        }
+
+        return ToolResponseMessage.builder()
+            .responses(readableToolResponses)
+            .build();
+    }
+
+    private static boolean isFailedSearch(ToolResponse toolResponse) {
+        if (!TOOL_SEARCH_TOOL_NAME.equalsIgnoreCase(toolResponse.name())) {
+            return false;
+        }
+
+        try {
+            return JSON_HELPER.fromJson(toolResponse.responseData(), TOOL_NAMES_TYPE) == null;
+        } catch (RuntimeException exception) {
+            log.debug("The tool search failed: {}", toolResponse.responseData(), exception);
+
+            return true;
+        }
+    }
+
+    private static ChatClientRequest withMessages(ChatClientRequest chatClientRequest, List<Message> messages) {
+        Prompt prompt = chatClientRequest.prompt();
+
+        return chatClientRequest.mutate()
+            .prompt(prompt.mutate()
+                .messages(messages)
+                .build())
+            .build();
     }
 
     private ChatClientRequest markToolSearchUnavailable(

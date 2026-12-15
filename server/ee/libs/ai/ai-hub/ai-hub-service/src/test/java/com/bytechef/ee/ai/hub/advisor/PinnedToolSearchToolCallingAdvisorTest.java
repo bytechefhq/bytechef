@@ -138,6 +138,74 @@ class PinnedToolSearchToolCallingAdvisorTest {
     }
 
     @Test
+    void testAFailedSearchDoesNotEndTheTurnOnCallPath() {
+        when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
+
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor =
+            createAdvisor(List.of(toolCallback("listProjects"), toolCallback("searchProjects")));
+
+        ChatClientRequest request = createRequestWithFailedSearch();
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoop(request, null);
+        ChatClientRequest afterBeforeCall = pinnedToolSearchToolCallingAdvisor.doBeforeCall(afterInitialize, null);
+
+        assertFoundToolsAreOfferedAndTheFailureIsKept(afterInitialize, afterBeforeCall);
+    }
+
+    @Test
+    void testAFailedSearchDoesNotEndTheTurnOnStreamPath() {
+        when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
+
+        PinnedToolSearchToolCallingAdvisor pinnedToolSearchToolCallingAdvisor =
+            createAdvisor(List.of(toolCallback("listProjects"), toolCallback("searchProjects")));
+
+        ChatClientRequest request = createRequestWithFailedSearch();
+
+        ChatClientRequest afterInitialize = pinnedToolSearchToolCallingAdvisor.doInitializeLoopStream(request, null);
+        ChatClientRequest afterBeforeStream = pinnedToolSearchToolCallingAdvisor.doBeforeStream(afterInitialize, null);
+
+        assertFoundToolsAreOfferedAndTheFailureIsKept(afterInitialize, afterBeforeStream);
+    }
+
+    private static void assertFoundToolsAreOfferedAndTheFailureIsKept(
+        ChatClientRequest afterInitialize, ChatClientRequest afterBefore) {
+
+        assertThat(toolNames(afterBefore)).contains("toolSearchTool", "listProjects", "searchProjects");
+
+        Prompt initializedPrompt = afterInitialize.prompt();
+        Prompt prompt = afterBefore.prompt();
+
+        assertThat(prompt.getInstructions()).isEqualTo(initializedPrompt.getInstructions());
+    }
+
+    private static ChatClientRequest createRequestWithFailedSearch() {
+        ToolResponseMessage failedSearch = ToolResponseMessage.builder()
+            .responses(
+                List.of(
+                    new ToolResponse("call-1", "toolSearchTool", "The embedding provider is unavailable"),
+                    new ToolResponse("call-2", "toolSearchTool", "[\"listProjects\"]")))
+            .build();
+        ToolResponseMessage emptySearch = ToolResponseMessage.builder()
+            .responses(List.of(new ToolResponse("call-3", "toolSearchTool", "null")))
+            .build();
+        ToolResponseMessage search = ToolResponseMessage.builder()
+            .responses(List.of(new ToolResponse("call-4", "toolSearchTool", "[\"searchProjects\"]")))
+            .build();
+
+        Prompt prompt = new Prompt(
+            List.of(
+                new SystemMessage("base system"), new UserMessage("hi"), failedSearch, emptySearch, search),
+            ToolCallingChatOptions.builder()
+                .toolCallbacks(toolCallback("askUserQuestion"))
+                .build());
+
+        return ChatClientRequest.builder()
+            .prompt(prompt)
+            .context(ChatMemory.CONVERSATION_ID, "conv-1")
+            .build();
+    }
+
+    @Test
     void testADisabledToolFoundEarlierIsNotOfferedAndIsLeftOutOfTheSearch() {
         when(toolCallingManager.resolveToolDefinitions(any())).thenReturn(List.of());
 
