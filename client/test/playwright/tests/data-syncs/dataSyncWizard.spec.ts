@@ -32,8 +32,6 @@ test.describe('Data Sync wizard', () => {
 
         const dataSyncPage = new DataSyncPage(page);
 
-        await dataSyncs.create();
-
         const dataSyncId = await dataSyncPage.createInProject(`Contacts ${getRandomString()}`, project.name);
 
         await dataSyncPage.nextButton.click();
@@ -145,6 +143,39 @@ test.describe('Data Sync wizard', () => {
 
         await expect(page.getByText('Test failed')).toBeVisible({timeout: 60000});
         await expect(page.getByText(`relation "${dataSyncs.schema}.missing" does not exist`)).toBeVisible();
+    });
+
+    test('refuses a custom cron expression the scheduler cannot run', async ({
+        authenticatedPage: page,
+        dataSyncs,
+        project,
+    }) => {
+        const dataSync = await dataSyncs.create();
+
+        const dataSyncPage = new DataSyncPage(page);
+
+        await dataSyncPage.goto(project.id, dataSync.id);
+
+        await page.getByRole('radio', {name: /Schedule/}).click();
+        await page.getByRole('combobox', {name: 'Frequency'}).click();
+        await page.getByRole('option', {name: 'Custom cron'}).click();
+
+        const cronExpressionInput = page.getByRole('textbox', {name: 'Cron expression'});
+
+        await cronExpressionInput.fill('* * * * *');
+
+        await expect(page.getByText('must be ?, for example "* * * * ?"')).toBeVisible();
+        await expect(dataSyncPage.saveStatus).toBeVisible();
+
+        await cronExpressionInput.fill('* * * * ?');
+
+        await expect(dataSyncPage.saveStatus).toBeHidden();
+
+        await expect(async () => {
+            const storedDataSync = await getDataSync(page, dataSync.id);
+
+            expect(storedDataSync.triggerParameters?.expression).toBe('* * * * ?');
+        }).toPass({timeout: 10000});
     });
 
     test('switches between a manual and a scheduled trigger', async ({authenticatedPage: page, dataSyncs, project}) => {

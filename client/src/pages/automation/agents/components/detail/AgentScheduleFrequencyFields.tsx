@@ -2,6 +2,7 @@ import {Input} from '@/components/Input/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
 import {AgentScheduleCadenceErrorsI, AgentScheduleCadenceI} from '@/pages/automation/agents/utils/agentScheduleCron';
+import {getCronExpressionError} from '@/pages/automation/agents/utils/cronExpression';
 
 interface AgentScheduleFrequencyFieldsProps {
     cadence: AgentScheduleCadenceI;
@@ -136,6 +137,9 @@ const AgentScheduleFrequencyFields = ({cadence, errors, onChange}: AgentSchedule
         );
     }
 
+    const cronExpression = cadence.cronExpression?.trim();
+    const cronExpressionError = cronExpression ? getCronExpressionError(cronExpression) : errors?.cronExpression;
+
     return (
         <div className="space-y-1">
             <Label htmlFor="agent-schedule-cron-expression">Cron expression</Label>
@@ -148,7 +152,11 @@ const AgentScheduleFrequencyFields = ({cadence, errors, onChange}: AgentSchedule
                 value={cadence.cronExpression ?? ''}
             />
 
-            {fieldError(errors?.cronExpression)}
+            {fieldError(cronExpressionError) || (
+                <p className="text-xs text-muted-foreground">
+                    Minute, hour, day of the month, month, day of the week. Put ? in one of the two day fields.
+                </p>
+            )}
         </div>
     );
 };

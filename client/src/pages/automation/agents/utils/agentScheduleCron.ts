@@ -1,3 +1,5 @@
+import {getCronExpressionError} from '@/pages/automation/agents/utils/cronExpression';
+
 export const SCHEDULE_FREQUENCY_KINDS = [
     'EVERY_X_MINUTES',
     'HOURLY',
@@ -111,8 +113,16 @@ export const validateAgentScheduleCadence = (cadence: AgentScheduleCadenceI): Ag
         }
     }
 
-    if (cadence.frequencyKind === 'CUSTOM_CRON' && !cadence.cronExpression?.trim()) {
-        errors.cronExpression = 'A cron expression is required.';
+    if (cadence.frequencyKind === 'CUSTOM_CRON') {
+        const cronExpression = cadence.cronExpression?.trim();
+
+        const cronExpressionError = cronExpression
+            ? getCronExpressionError(cronExpression)
+            : 'A cron expression is required.';
+
+        if (cronExpressionError) {
+            errors.cronExpression = cronExpressionError;
+        }
     }
 
     return errors;
