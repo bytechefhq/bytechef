@@ -195,8 +195,8 @@ public class IntegrationWorkflowExecutionTools {
                 .toList();
 
         return new IntegrationWorkflowTaskExecutionInfo(
-            taskExecution.title() == null ? taskExecution.type() : taskExecution.title(), taskExecution.type(),
-            status == null ? null : status.name(), taskExecution.startDate(), taskExecution.endDate(),
+            taskExecution.label(), taskExecution.type(), status == null ? null : status.name(),
+            taskExecution.startDate(), taskExecution.endDate(),
             taskExecution.executionTime(), dataUnavailable ? null : taskExecutionWithData.input(),
             dataUnavailable ? null : taskExecutionWithData.output(), errorMessage(taskExecution.error()), children,
             iterationInfos, toSubflowExecutionInfo(workflowExecutionId, taskExecution.childJob()), dataUnavailable);
