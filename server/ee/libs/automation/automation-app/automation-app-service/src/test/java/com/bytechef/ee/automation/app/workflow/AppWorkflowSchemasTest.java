@@ -121,6 +121,19 @@ class AppWorkflowSchemasTest {
     }
 
     @Test
+    void testSchemaOfTheCurrentDialectIsAccepted() {
+        String schema = """
+            {"$schema": "https://json-schema.org/draft/2020-12/schema",
+             "type": "object", "additionalProperties": false,
+             "properties": {"$schema": {"type": "string"},
+                            "x": {"$schema": "https://json-schema.org/draft/2020-12/schema", "const": 1}}}
+            """;
+
+        assertThatCode(() -> AppWorkflowSchemas.checkClosedObjectSchema(AppWorkflowSchemas.parse(schema)))
+            .doesNotThrowAnyException();
+    }
+
+    @Test
     void testMissingSchemaIsNotClosed() {
         assertNotClosed(null, "#");
     }
@@ -165,6 +178,29 @@ class AppWorkflowSchemasTest {
 
     private static Stream<Arguments> openSchemas() {
         return Stream.of(
+            Arguments.of(
+                """
+                    {"$schema": "http://json-schema.org/draft-04/schema#", "type": "object",
+                     "additionalProperties": false, "properties": {"x": {"const": 1}}}
+                    """,
+                "#"),
+            Arguments.of(
+                """
+                    {"$schema": "http://json-schema.org/draft-04/schema#", "type": "object", "const": {"a": 1}}
+                    """,
+                "#"),
+            Arguments.of(
+                """
+                    {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object",
+                     "additionalProperties": false, "properties": {"x": {"type": "string"}}}
+                    """,
+                "#"),
+            Arguments.of(
+                """
+                    {"type": "object", "additionalProperties": false,
+                     "properties": {"x": {"$schema": "http://json-schema.org/draft-04/schema#", "const": 1}}}
+                    """,
+                "#/properties/x"),
             Arguments.of("{\"type\": \"string\"}", "#"),
             Arguments.of("{\"type\": \"array\", \"items\": {\"type\": \"string\"}}", "#"),
             Arguments.of("{\"type\": \"object\"}", "#"),
