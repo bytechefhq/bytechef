@@ -10,7 +10,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import Projects2 from '../Projects2';
 
 const hoisted = vi.hoisted(() => ({
-    agents: [] as {projectId: string}[],
+    agents: [] as {channels?: {channelType: string}[]; projectId: string}[],
     dataSyncs: [] as {id: string; projectId: string; triggerType?: string}[],
     projects: [] as unknown[],
     projectsIsLoading: false,
@@ -142,6 +142,9 @@ const renderPage = () =>
 
 const getRowNames = () => screen.queryAllByTestId('project-row').map((row) => row.textContent);
 
+const getScheduledFilterLink = (filterName: 'agents' | 'dataSyncs') =>
+    screen.getAllByRole('link', {name: 'Scheduled'})[filterName === 'agents' ? 0 : 1];
+
 beforeEach(() => {
     useRetainedListStateStore.setState({retainedListStates: {}});
 
@@ -271,6 +274,59 @@ describe('Projects2', () => {
     });
 });
 
+describe('Projects2 agents filter', () => {
+    beforeEach(() => {
+        hoisted.agents = [
+            {channels: [{channelType: 'chat'}], projectId: '2'},
+            {channels: [{channelType: 'chat'}, {channelType: 'schedule'}], projectId: '3'},
+        ];
+        hoisted.dataSyncs = [{id: '21', projectId: '1', triggerType: 'MANUAL'}];
+    });
+
+    it('lists only the projects with a matching agent and opens them on their agents', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Agents'}));
+
+        expect(getRowNames()).toEqual(['CRM import', 'Daily digest']);
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Projects with agents2');
+        expect(screen.getByText('CRM import')).toHaveAttribute('data-default-tab', 'agents');
+
+        await userEvent.click(getScheduledFilterLink('agents'));
+
+        expect(getRowNames()).toEqual(['Daily digest']);
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Projects with scheduled agents1');
+
+        await userEvent.click(getScheduledFilterLink('agents'));
+
+        expect(getRowNames()).toHaveLength(4);
+    });
+
+    it('replaces the data syncs filter, and the other way around', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Agents'}));
+        await userEvent.click(screen.getByRole('link', {name: 'All Data Syncs'}));
+
+        expect(getRowNames()).toEqual(['Billing sync']);
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Agents'}));
+
+        expect(getRowNames()).toEqual(['CRM import', 'Daily digest']);
+    });
+
+    it('does not offer to create a data sync when no project has an agent', async () => {
+        hoisted.agents = [];
+
+        renderPage();
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Agents'}));
+
+        expect(screen.getByText('No matching projects')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Create Data Sync'})).not.toBeInTheDocument();
+    });
+});
+
 describe('Projects2 data syncs filter', () => {
     beforeEach(() => {
         hoisted.dataSyncs = [
@@ -288,12 +344,12 @@ describe('Projects2 data syncs filter', () => {
         expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Projects with data syncs2');
         expect(screen.getByText('Billing sync')).toHaveAttribute('data-default-tab', 'dataSyncs');
 
-        await userEvent.click(screen.getByRole('link', {name: 'Scheduled'}));
+        await userEvent.click(getScheduledFilterLink('dataSyncs'));
 
         expect(getRowNames()).toEqual(['Daily digest']);
         expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Projects with scheduled data syncs1');
 
-        await userEvent.click(screen.getByRole('link', {name: 'Scheduled'}));
+        await userEvent.click(getScheduledFilterLink('dataSyncs'));
 
         expect(getRowNames()).toHaveLength(4);
         expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('All projects4');
