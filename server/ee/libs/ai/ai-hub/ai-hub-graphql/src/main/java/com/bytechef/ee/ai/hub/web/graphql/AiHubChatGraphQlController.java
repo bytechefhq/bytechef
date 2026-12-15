@@ -18,6 +18,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
@@ -91,6 +92,15 @@ public class AiHubChatGraphQlController {
     @MutationMapping
     public boolean cancelWorkflowChatTurn(@Argument long workspaceId, @Argument long id) {
         return aiHubChatFacade.cancelWorkflowChatTurn(workspaceId, id);
+    }
+
+    @MutationMapping
+    public String decideAiHubWorkflowChatApproval(
+        @Argument long workspaceId, @Argument long id, @Argument String resumeId, @Argument boolean approved,
+        @Argument @Nullable Map<String, Object> data) {
+
+        return aiHubChatFacade.decideWorkflowChatApproval(
+            workspaceId, id, resumeId, approved, data == null ? Map.of() : data);
     }
 
     @MutationMapping

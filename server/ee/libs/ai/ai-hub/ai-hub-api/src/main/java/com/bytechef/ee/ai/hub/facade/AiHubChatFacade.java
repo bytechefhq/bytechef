@@ -15,6 +15,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,9 @@ public interface AiHubChatFacade {
 
     AiHubChat createWorkflowChat(
         long workspaceId, int environment, String workflowExecutionId, @Nullable String title);
+
+    String decideWorkflowChatApproval(
+        long workspaceId, long id, String resumeId, boolean approved, Map<String, ?> formData);
 
     void deleteChat(long workspaceId, long id);
 

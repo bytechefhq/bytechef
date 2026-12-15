@@ -116,6 +116,15 @@ extend type Mutation {
     cancelWorkflowChatTurn(workspaceId: ID!, id: ID!): Boolean!
 
     """
+    Submits the decision on an approval a deployed workflow or agent asked for in a workflow chat. {@code data} holds
+    the comment or the form values sent along. Returns the AG-UI run id that streams the rest of the run into the chat.
+    Fails with CONFLICT when the approval is closed or refused, or while another turn is running in the chat.
+    """
+    decideAiHubWorkflowChatApproval(
+        workspaceId: ID!, id: ID!, resumeId: String!, approved: Boolean!, data: Map
+    ): String!
+
+    """
     Partial update of a chat by primary key. At least one of {@code title}, {@code lastPreview}, {@code status}
     must be non-null; an all-null patch is rejected with BAD_REQUEST.
     """
