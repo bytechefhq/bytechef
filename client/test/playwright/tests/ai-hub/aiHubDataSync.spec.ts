@@ -10,6 +10,7 @@ import {
     SCRIPTED_MODEL_SELECTION,
     SCRIPTED_PROVIDER_CATALOG,
     type ScriptedHubModelI,
+    TOOL_SEARCH_TOOL_NAME,
     pointOllamaAt,
     startScriptedHubModel,
 } from '../../utils/scriptedHubModel';
@@ -231,7 +232,7 @@ test.describe('Data Sync from the AI Hub with a scripted model', () => {
         await runApprovedTool('deleteDataSync', {dataSyncId});
 
         await expect(page.getByText('This data sync no longer exists. It may have been deleted.')).toBeVisible({
-            timeout: 30000,
+            timeout: 3000,
         });
 
         await aiHubPage.setBuildMode(false);
@@ -240,9 +241,21 @@ test.describe('Data Sync from the AI Hub with a scripted model', () => {
             expect.objectContaining({id: dataSyncId})
         );
 
-        const offeredToolNames = model.offeredToolNames();
+        const findAvailableTools = async (toolNames: string[]) => {
+            const offeredToolNames = model.offeredToolNames();
 
-        expect(offeredToolNames).toEqual(expect.arrayContaining(DATA_SYNC_READ_TOOL_NAMES));
-        expect(offeredToolNames.filter((toolName) => DATA_SYNC_WRITE_TOOL_NAMES.includes(toolName))).toEqual([]);
+            if (!offeredToolNames.includes(TOOL_SEARCH_TOOL_NAME)) {
+                return toolNames.filter((toolName) => offeredToolNames.includes(toolName));
+            }
+
+            const foundToolNames: string[] = await runTools(
+                toolCall(TOOL_SEARCH_TOOL_NAME, {maxResults: toolNames.length, query: toolNames.join(' ')})
+            );
+
+            return toolNames.filter((toolName) => foundToolNames.includes(toolName));
+        };
+
+        expect(await findAvailableTools(DATA_SYNC_READ_TOOL_NAMES)).toEqual(DATA_SYNC_READ_TOOL_NAMES);
+        expect(await findAvailableTools(DATA_SYNC_WRITE_TOOL_NAMES)).toEqual([]);
     });
 });

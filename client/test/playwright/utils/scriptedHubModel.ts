@@ -4,6 +4,7 @@ import {type AddressInfo} from 'node:net';
 
 import {readXsrfToken} from './aiHubUtils';
 import {type AiProviderCatalogType} from './copilotUtils';
+import {SCRIPTED_EMBEDDING_MODEL_NAME, answerEmbed} from './scriptedEmbeddings';
 import {type ScriptedToolCallI} from './scriptedModel';
 
 const AI_PROVIDERS_PATH = '/api/platform/internal/ai-providers';
@@ -11,6 +12,8 @@ const AI_PROVIDERS_PATH = '/api/platform/internal/ai-providers';
 const OLLAMA_PROVIDER_NAME = 'Ollama';
 
 const SCRIPTED_MODEL_NAME = 'scripted-model:latest';
+
+export const TOOL_SEARCH_TOOL_NAME = 'toolSearchTool';
 
 export const SCRIPTED_MODEL_SELECTION = {model: SCRIPTED_MODEL_NAME, provider: 'ai.provider.ollama'};
 
@@ -51,11 +54,14 @@ export interface ScriptedHubModelI {
     close: () => Promise<void>;
     lastMessage: () => string;
     offeredToolNames: () => string[];
+    setEmbeddingAvailable: (available: boolean) => void;
 }
 
 export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     const chatRequests: ChatRequestI[] = [];
     const pendingToolCalls: ScriptedToolCallI[] = [];
+
+    let embeddingAvailable = true;
 
     const answerChat = (chatRequest: ChatRequestI, serverResponse: ServerResponse) => {
         const agentRequest = (chatRequest.tools ?? []).length > 0;
@@ -107,6 +113,12 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
                 return;
             }
 
+            if (incomingMessage.url === '/api/embed' && embeddingAvailable) {
+                answerEmbed(JSON.parse(Buffer.concat(bodyChunks).toString('utf8')), serverResponse);
+
+                return;
+            }
+
             if (incomingMessage.url === '/api/tags') {
                 serverResponse.setHeader('Content-Type', 'application/json');
 
@@ -117,6 +129,11 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
                                 capabilities: ['completion', 'tools'],
                                 model: SCRIPTED_MODEL_NAME,
                                 name: SCRIPTED_MODEL_NAME,
+                            },
+                            {
+                                capabilities: ['embedding'],
+                                model: SCRIPTED_EMBEDDING_MODEL_NAME,
+                                name: SCRIPTED_EMBEDDING_MODEL_NAME,
                             },
                         ],
                     })
@@ -146,6 +163,9 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
             }),
         lastMessage: () => chatRequests.at(-1)?.messages.at(-1)?.content ?? '',
         offeredToolNames: () => (chatRequests.at(-1)?.tools ?? []).map((tool) => tool.function.name),
+        setEmbeddingAvailable: (available) => {
+            embeddingAvailable = available;
+        },
     };
 }
 

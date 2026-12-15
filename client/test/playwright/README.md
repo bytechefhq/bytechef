@@ -109,6 +109,25 @@ import {dataSyncTest} from '../fixtures';
 // Request authenticatedPage before dataSyncs, so that loginTest() signs in first
 ```
 
+### AI Hub Tool Search
+
+`tests/ai-hub/aiHubToolSearch.spec.ts` skips itself unless the server runs with tool search turned on. It needs no real
+embedding provider: `utils/scriptedEmbeddings.ts` answers like Ollama, with vectors made from the words of the text.
+Start it before the server, because the server embeds the documentation while it starts:
+
+```bash
+node test/playwright/utils/scriptedEmbeddings.ts 11939
+```
+
+Start the server with these variables, and with a pgvector database that holds no embeddings from another model:
+
+```bash
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_URL=jdbc:postgresql://localhost:5433/bytechef_e2e_vectorstore
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OLLAMA
+BYTECHEF_AI_PROVIDER_OLLAMA_URL=http://127.0.0.1:11939
+BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=scripted-embedding:latest
+```
+
 ## Usage Pattern
 
 The key pattern is to use `mergeTests` at the top of your test file to combine independent fixtures:
