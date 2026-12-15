@@ -18,8 +18,9 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AiHubDisabledToolService {
 
-    List<AiHubDisabledTool> getDisabledTools(long userId, long workspaceId);
+    List<AiHubDisabledTool> getDisabledTools(long userId, long workspaceId, @Nullable String threadId);
 
     void updateEnabled(
-        long userId, long workspaceId, String componentName, @Nullable String toolName, boolean enabled);
+        long userId, long workspaceId, @Nullable String threadId, String componentName, @Nullable String toolName,
+        boolean enabled);
 }

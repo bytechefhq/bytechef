@@ -44,16 +44,23 @@ class AiHubDisabledToolGraphQlControllerIntTest {
 
     @Test
     void testDisabledToolsNameTheirComponentAndTool() {
-        when(aiHubDisabledToolFacade.getDisabledTools(7L)).thenReturn(
+        when(aiHubDisabledToolFacade.getDisabledTools(7L, "thread-1")).thenReturn(
             List.of(
-                new AiHubDisabledTool(3L, 7L, "gmail", null), new AiHubDisabledTool(3L, 7L, "slack", "sendMessage")));
+                new AiHubDisabledTool(3L, 7L, null, "gmail", null),
+                new AiHubDisabledTool(3L, 7L, "thread-1", "slack", "sendMessage")));
 
         GraphQlTester.Response response = graphQlTester
-            .document("{ aiHubDisabledTools(workspaceId: \"7\") { componentName toolName } }")
+            .document(
+                "{ aiHubDisabledTools(workspaceId: \"7\", threadId: \"thread-1\") { componentName threadId toolName } }")
             .execute();
 
         response.path("aiHubDisabledTools[0].toolName")
             .valueIsNull();
+        response.path("aiHubDisabledTools[0].threadId")
+            .valueIsNull();
+        response.path("aiHubDisabledTools[1].threadId")
+            .entity(String.class)
+            .isEqualTo("thread-1");
         response.path("aiHubDisabledTools[1].componentName")
             .entity(String.class)
             .isEqualTo("slack");
@@ -66,14 +73,14 @@ class AiHubDisabledToolGraphQlControllerIntTest {
     void testUpdateEnabledPassesTheArguments() {
         graphQlTester
             .document(
-                "mutation { updateAiHubToolEnabled(workspaceId: \"7\", componentName: \"slack\", "
-                    + "toolName: \"sendMessage\", enabled: false) }")
+                "mutation { updateAiHubToolEnabled(workspaceId: \"7\", threadId: \"thread-1\", "
+                    + "componentName: \"slack\", toolName: \"sendMessage\", enabled: false) }")
             .execute()
             .path("updateAiHubToolEnabled")
             .entity(Boolean.class)
             .isEqualTo(true);
 
-        verify(aiHubDisabledToolFacade).updateEnabled(7L, "slack", "sendMessage", false);
+        verify(aiHubDisabledToolFacade).updateEnabled(7L, "thread-1", "slack", "sendMessage", false);
     }
 
     @Test
@@ -86,6 +93,6 @@ class AiHubDisabledToolGraphQlControllerIntTest {
             .entity(Boolean.class)
             .isEqualTo(true);
 
-        verify(aiHubDisabledToolFacade).updateEnabled(7L, "slack", null, true);
+        verify(aiHubDisabledToolFacade).updateEnabled(7L, null, "slack", null, true);
     }
 }

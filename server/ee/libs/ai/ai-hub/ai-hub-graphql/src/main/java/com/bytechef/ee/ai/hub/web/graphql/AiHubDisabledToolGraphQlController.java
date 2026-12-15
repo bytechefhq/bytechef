@@ -35,16 +35,18 @@ public class AiHubDisabledToolGraphQlController {
     }
 
     @QueryMapping
-    public List<AiHubDisabledTool> aiHubDisabledTools(@Argument long workspaceId) {
-        return aiHubDisabledToolFacade.getDisabledTools(workspaceId);
+    public List<AiHubDisabledTool> aiHubDisabledTools(
+        @Argument long workspaceId, @Argument @Nullable String threadId) {
+
+        return aiHubDisabledToolFacade.getDisabledTools(workspaceId, threadId);
     }
 
     @MutationMapping
     public boolean updateAiHubToolEnabled(
-        @Argument long workspaceId, @Argument String componentName, @Argument @Nullable String toolName,
-        @Argument boolean enabled) {
+        @Argument long workspaceId, @Argument @Nullable String threadId, @Argument String componentName,
+        @Argument @Nullable String toolName, @Argument boolean enabled) {
 
-        aiHubDisabledToolFacade.updateEnabled(workspaceId, componentName, toolName, enabled);
+        aiHubDisabledToolFacade.updateEnabled(workspaceId, threadId, componentName, toolName, enabled);
 
         return true;
     }

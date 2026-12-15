@@ -470,8 +470,8 @@ public class AiHubToolApprovalFacadeIntTest {
 
         useClusterElementTool(clusterElementTool);
 
-        when(aiHubDisabledToolService.getDisabledTools(CHAT_OWNER_ID, WORKSPACE_ID))
-            .thenReturn(List.of(new AiHubDisabledTool(CHAT_OWNER_ID, WORKSPACE_ID, "slack", null)));
+        when(aiHubDisabledToolService.getDisabledTools(eq(CHAT_OWNER_ID), eq(WORKSPACE_ID), anyString()))
+            .thenReturn(List.of(new AiHubDisabledTool(CHAT_OWNER_ID, WORKSPACE_ID, null, "slack", null)));
 
         AiHubToolApproval aiHubToolApproval = pendingApproval("slack_sendMessage", "BUILD");
 

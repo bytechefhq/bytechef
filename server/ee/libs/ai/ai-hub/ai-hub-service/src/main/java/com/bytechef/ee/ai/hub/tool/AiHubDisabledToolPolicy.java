@@ -81,14 +81,15 @@ public class AiHubDisabledToolPolicy {
             return List.of();
         }
 
+        String threadId = invocationContext.conversationId();
         String tenantId = invocationContext.tenantId();
 
         if (tenantId == null) {
-            return aiHubDisabledToolService.getDisabledTools(userId, workspaceId);
+            return aiHubDisabledToolService.getDisabledTools(userId, workspaceId, threadId);
         }
 
         return TenantContext.callWithTenantId(
-            tenantId, () -> aiHubDisabledToolService.getDisabledTools(userId, workspaceId));
+            tenantId, () -> aiHubDisabledToolService.getDisabledTools(userId, workspaceId, threadId));
     }
 
     private static boolean isDisabled(

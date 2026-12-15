@@ -14,17 +14,20 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubDisabledTool;
+import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
 import com.bytechef.ee.ai.hub.repository.AiHubDisabledToolRepository;
 import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubDisabledToolServiceImpl;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 
 /**
@@ -35,14 +38,18 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(
     classes = AiHubIntTestConfiguration.class,
     properties = {
+        "bytechef.ai.copilot.enabled=true", "bytechef.ai.hub.enabled=true", "bytechef.coordinator.enabled=true",
         "bytechef.edition=ee", "spring.liquibase.change-log=classpath:config/liquibase/ai-hub-testint.xml",
         "spring.liquibase.contexts=configuration"
     })
-@Import(PostgreSQLContainerConfiguration.class)
+@Import({
+    AiHubDisabledToolServiceImpl.class, PostgreSQLContainerConfiguration.class
+})
 public class AiHubDisabledToolPolicyIntTest {
 
     private static final long OTHER_USER_ID = 4L;
     private static final long OTHER_WORKSPACE_ID = 8L;
+    private static final String THREAD_ID = "thread-1";
     private static final long USER_ID = 3L;
     private static final long WORKSPACE_ID = 7L;
 
@@ -53,13 +60,16 @@ public class AiHubDisabledToolPolicyIntTest {
     @Autowired
     private AiHubDisabledToolRepository aiHubDisabledToolRepository;
 
-    private AiHubDisabledToolPolicy aiHubDisabledToolPolicy;
+    @Autowired
     private AiHubDisabledToolService aiHubDisabledToolService;
+
+    @Autowired
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    private AiHubDisabledToolPolicy aiHubDisabledToolPolicy;
 
     @BeforeEach
     public void beforeEach() {
-        aiHubDisabledToolService = new AiHubDisabledToolServiceImpl(aiHubDisabledToolRepository);
-
         aiHubDisabledToolPolicy = new AiHubDisabledToolPolicy(aiHubDisabledToolService);
     }
 
@@ -75,14 +85,14 @@ public class AiHubDisabledToolPolicyIntTest {
 
     @Test
     public void testADisabledToolLeavesTheOtherToolsOfItsComponentOn() {
-        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", "sendMessage", false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", "sendMessage", false);
 
         assertThat(disabledToolNames(USER_ID, WORKSPACE_ID)).containsExactly("slack_sendMessage");
     }
 
     @Test
     public void testADisabledComponentTurnsAllItsToolsOff() {
-        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", null, false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", null, false);
 
         assertThat(disabledToolNames(USER_ID, WORKSPACE_ID)).containsExactlyInAnyOrder(
             "slack_sendMessage", "slack_listChannels");
@@ -90,13 +100,13 @@ public class AiHubDisabledToolPolicyIntTest {
 
     @Test
     public void testTurningAComponentBackOnKeepsItsDisabledToolsOff() {
-        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", "sendMessage", false);
-        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", null, false);
-        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", null, true);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", "sendMessage", false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", null, false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", null, true);
 
         assertThat(disabledToolNames(USER_ID, WORKSPACE_ID)).containsExactly("slack_sendMessage");
 
-        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", "sendMessage", true);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", "sendMessage", true);
 
         assertThat(disabledToolNames(USER_ID, WORKSPACE_ID)).isEmpty();
     }
@@ -104,27 +114,73 @@ public class AiHubDisabledToolPolicyIntTest {
     @Test
     public void testTurningOffTwiceStoresOneRow() {
         for (int index = 0; index < 2; index++) {
-            aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", null, false);
-            aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", "sendMessage", false);
+            aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", null, false);
+            aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", "sendMessage", false);
         }
 
-        assertThat(aiHubDisabledToolService.getDisabledTools(USER_ID, WORKSPACE_ID))
+        assertThat(aiHubDisabledToolService.getDisabledTools(USER_ID, WORKSPACE_ID, null))
             .extracting(AiHubDisabledTool::getToolName)
             .containsExactlyInAnyOrder(null, "sendMessage");
     }
 
     @Test
     public void testSwitchesApplyOnlyToTheirUserAndWorkspace() {
-        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, "slack", null, false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", null, false);
 
         assertThat(disabledToolNames(OTHER_USER_ID, WORKSPACE_ID)).isEmpty();
         assertThat(disabledToolNames(USER_ID, OTHER_WORKSPACE_ID)).isEmpty();
     }
 
+    @Test
+    public void testAChatSwitchAppliesOnlyToThatChat() {
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, THREAD_ID, "slack", null, false);
+
+        assertThat(disabledToolNames(USER_ID, WORKSPACE_ID, THREAD_ID)).containsExactlyInAnyOrder(
+            "slack_sendMessage", "slack_listChannels");
+        assertThat(disabledToolNames(USER_ID, WORKSPACE_ID, "thread-2")).isEmpty();
+        assertThat(disabledToolNames(OTHER_USER_ID, WORKSPACE_ID, THREAD_ID)).isEmpty();
+        assertThat(aiHubDisabledToolService.getDisabledTools(USER_ID, WORKSPACE_ID, null)).isEmpty();
+    }
+
+    @Test
+    public void testAChatCannotTurnOnWhatIsOffInAllChats() {
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "gmail", null, false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, THREAD_ID, "gmail", null, true);
+
+        assertThat(disabledToolNames(USER_ID, WORKSPACE_ID, THREAD_ID)).containsExactly("gmail_sendMessage");
+    }
+
+    @Test
+    public void testTurningAComponentOnInAllChatsKeepsItOffInTheChat() {
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "gmail", null, false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, THREAD_ID, "gmail", null, false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "gmail", null, true);
+
+        assertThat(disabledToolNames(USER_ID, WORKSPACE_ID)).isEmpty();
+        assertThat(disabledToolNames(USER_ID, WORKSPACE_ID, THREAD_ID)).containsExactly("gmail_sendMessage");
+    }
+
+    @Test
+    public void testDeletingAChatDeletesItsSwitches() {
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, THREAD_ID, "slack", null, false);
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "gmail", null, false);
+
+        applicationEventPublisher.publishEvent(new AiHubChatDeletedEvent(1L, THREAD_ID));
+
+        assertThat(aiHubDisabledToolRepository.findAll())
+            .extracting(AiHubDisabledTool::getComponentName)
+            .containsExactly("gmail");
+    }
+
     private Set<String> disabledToolNames(long userId, long workspaceId) {
+        return disabledToolNames(userId, workspaceId, null);
+    }
+
+    private Set<String> disabledToolNames(long userId, long workspaceId, @Nullable String threadId) {
         AgentToolInvocationContext agentToolInvocationContext = AgentToolInvocationContext.builder()
             .userId(userId)
             .workspaceId(workspaceId)
+            .conversationId(threadId)
             .build();
 
         return aiHubDisabledToolPolicy.getDisabledToolNames(agentToolInvocationContext, TOOL_CALLBACKS);
