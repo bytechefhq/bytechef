@@ -24,7 +24,7 @@ const CallAiAgentDetailDialog = ({agentId, agentTitle, onOpenChange, open}: Call
 
     const handleOpenChange = (nextOpen: boolean) => {
         if (!nextOpen) {
-            queryClient.invalidateQueries({queryKey: WorkflowNodeOptionKeys.workflowNodeOptions});
+            void queryClient.invalidateQueries({queryKey: WorkflowNodeOptionKeys.workflowNodeOptions});
 
             invalidateAgentQueries(queryClient);
         }
