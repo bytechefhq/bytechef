@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.datasync.tool;
 
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.getWorkspaceId;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
 
 import com.bytechef.automation.datasync.domain.DataSync;
@@ -27,6 +28,7 @@ import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 
@@ -65,7 +67,16 @@ class GetDataSyncToolCallback extends AbstractDataSyncToolCallback<GetDataSyncTo
 
     @Override
     protected Object execute(GetDataSyncInput input, @Nullable ToolContext toolContext) {
-        DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(requireInput(input.dataSyncId(), "dataSyncId"));
+        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        Long workspaceId = getWorkspaceId(toolContext);
+
+        DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(dataSyncId);
+
+        DataSync dataSync = dataSyncDTO.dataSync();
+
+        if (!workspaceId.equals(dataSync.getWorkspaceId())) {
+            throw new NoSuchElementException("Data Sync " + dataSyncId + " was not found in this workspace");
+        }
 
         return toOutput(dataSyncDTO);
     }

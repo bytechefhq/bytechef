@@ -68,7 +68,7 @@ class AiHubConfigurationToolSetTest {
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
             "getAiAgentEvalTranscript", "getDataSync", "listAiAgentEvalRuns", "listDataSyncs",
-            "listMcpProjectWorkflows", "listMcpServers");
+            "listMcpServers");
     }
 
     @Test
@@ -174,7 +174,7 @@ class AiHubConfigurationToolSetTest {
             "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "dropDataTable",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
             "getAiAgentEvalTranscript", "getDataSync", "listAiAgentEvalRuns", "listDataSyncs",
-            "listMcpProjectWorkflows", "listMcpServers",
+            "listMcpServers",
             "createAiAgentEvalTest", "createAiAgentEvalScenarios", "createAiAgentEvalJudge",
             "deleteAiAgentEvalItem", "startAiAgentEvalRun");
     }
