@@ -20,6 +20,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
@@ -81,10 +82,12 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
             }""";
 
     private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final ProjectFacade projectFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public PromoteWorkflowToolCallback(ProjectDeploymentFacade projectDeploymentFacade) {
+    public PromoteWorkflowToolCallback(ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade) {
         this.projectDeploymentFacade = projectDeploymentFacade;
+        this.projectFacade = projectFacade;
     }
 
     @Override
@@ -146,6 +149,13 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                 return toolError(
                     "Environment " + targetEnvironment + " is not the environment " + apiKeyEnvironment +
                         " this API key belongs to.");
+            }
+
+            String workspaceError = ProjectDeploymentWorkspaceGuard.findProjectWorkspaceError(
+                projectFacade, toolContext, projectId);
+
+            if (workspaceError != null) {
+                return toolError(workspaceError);
             }
 
             DeployedProject deployedProject = projectDeploymentFacade.deployProject(
