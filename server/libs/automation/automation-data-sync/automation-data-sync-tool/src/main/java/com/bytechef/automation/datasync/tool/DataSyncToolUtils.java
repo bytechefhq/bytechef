@@ -17,10 +17,14 @@
 package com.bytechef.automation.datasync.tool;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -47,9 +51,7 @@ final class DataSyncToolUtils {
     }
 
     static long getWorkspaceId(@Nullable ToolContext toolContext) {
-        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(toolContext);
-
-        Long workspaceId = invocationContext == null ? null : invocationContext.workspaceId();
+        Long workspaceId = fetchWorkspaceId(toolContext);
 
         if (workspaceId == null) {
             throw new IllegalArgumentException(
@@ -57,6 +59,27 @@ final class DataSyncToolUtils {
         }
 
         return workspaceId;
+    }
+
+    static long requireDataSyncId(
+        @Nullable Long dataSyncId, DataSyncFacade dataSyncFacade, @Nullable ToolContext toolContext) {
+
+        long requiredDataSyncId = requireInput(dataSyncId, "dataSyncId");
+
+        Long workspaceId = fetchWorkspaceId(toolContext);
+
+        if (workspaceId != null) {
+            DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(requiredDataSyncId);
+
+            DataSync dataSync = dataSyncDTO.dataSync();
+
+            if (!Objects.equals(workspaceId, dataSync.getWorkspaceId())) {
+                throw new NoSuchElementException(
+                    "Data Sync " + requiredDataSyncId + " was not found in this workspace");
+            }
+        }
+
+        return requiredDataSyncId;
     }
 
     static <T> T requireInput(@Nullable T value, String name) {
@@ -84,5 +107,11 @@ final class DataSyncToolUtils {
         }
 
         return value;
+    }
+
+    private static @Nullable Long fetchWorkspaceId(@Nullable ToolContext toolContext) {
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(toolContext);
+
+        return invocationContext == null ? null : invocationContext.workspaceId();
     }
 }

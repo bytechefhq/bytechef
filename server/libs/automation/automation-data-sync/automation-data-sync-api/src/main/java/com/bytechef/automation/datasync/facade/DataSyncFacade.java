@@ -21,6 +21,7 @@ import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.dto.DataSyncDeploymentDTO;
+import com.bytechef.automation.datasync.dto.DataSyncElementChangeDTO;
 import com.bytechef.automation.datasync.dto.DataSyncFieldDTO;
 import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import java.util.List;
@@ -49,6 +50,10 @@ public interface DataSyncFacade {
     DataSyncElement setDataSyncElement(
         long id, Kind kind, String componentName, int componentVersion, String operationName,
         @Nullable Map<String, ?> parameters, @Nullable Long connectionId);
+
+    DataSyncElementChangeDTO setDataSyncElement(
+        long id, Kind kind, String componentName, int componentVersion, String operationName,
+        @Nullable Map<String, ?> parameters, @Nullable Long connectionId, boolean deleteMapping);
 
     void updateDataSyncElement(long elementId, @Nullable Map<String, ?> parameters, @Nullable Long connectionId);
 

@@ -18,6 +18,7 @@ package com.bytechef.automation.datasync.tool;
 
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.MAPPINGS;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.fetchElement;
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireText;
 
@@ -95,7 +96,7 @@ class SetDataSyncMappingToolCallback
 
     @Override
     protected Object execute(SetDataSyncMappingInput input, @Nullable ToolContext toolContext) {
-        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        long dataSyncId = requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext);
         List<FieldMapping> fieldMappings = requireInput(input.mappings(), MAPPINGS);
 
         List<Map<String, String>> mappings = toMappings(fieldMappings);

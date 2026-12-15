@@ -33,6 +33,7 @@ import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
 import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.automation.datasync.dto.DataSyncElementChangeDTO;
 import com.bytechef.automation.datasync.repository.DataSyncElementRepository;
 import com.bytechef.automation.datasync.repository.DataSyncRepository;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
@@ -169,6 +170,22 @@ class DataSyncFacadeAuditIntTest {
 
         assertThat(findSingleEventData(DataSyncAuditEvents.DATA_SYNC_ELEMENT_UPDATED))
             .containsEntry("dataSyncElementId", dataSyncElementId)
+            .doesNotContainKeys("parameters", "connectionId");
+    }
+
+    @Test
+    void testChangingADataSyncElementRecordsTheElement() {
+        long dataSyncId = createDataSync();
+
+        DataSyncElementChangeDTO dataSyncElementChangeDTO = dataSyncFacade.setDataSyncElement(
+            dataSyncId, Kind.SOURCE, "csvFile", 1, "read", Map.of("path", "/private/contacts.csv"), 77L, false);
+
+        DataSyncElement dataSyncElement = dataSyncElementChangeDTO.element();
+
+        assertThat(findSingleEventData(DataSyncAuditEvents.DATA_SYNC_ELEMENT_SET))
+            .containsEntry("dataSyncId", String.valueOf(dataSyncId))
+            .containsEntry("dataSyncElementId", String.valueOf(dataSyncElement.getId()))
+            .containsEntry("kind", "SOURCE")
             .doesNotContainKeys("parameters", "connectionId");
     }
 

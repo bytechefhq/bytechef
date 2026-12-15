@@ -18,16 +18,17 @@ package com.bytechef.automation.datasync.tool;
 
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.DATA_STREAM_COMPONENT_NAME;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.DATA_STREAM_COMPONENT_VERSION;
-import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.MAPPINGS;
-import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.fetchElement;
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireSideKind;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireText;
 
 import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
-import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.automation.datasync.dto.DataSyncElementChangeDTO;
+import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -86,7 +87,7 @@ class SetDataSyncElementToolCallback
 
     @Override
     protected Object execute(SetDataSyncElementInput input, @Nullable ToolContext toolContext) {
-        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        long dataSyncId = requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext);
         Kind kind = requireSideKind(input.kind());
         String componentName = requireText(input.componentName(), "componentName");
         int componentVersion = requireInput(input.componentVersion(), "componentVersion");
@@ -94,31 +95,28 @@ class SetDataSyncElementToolCallback
 
         checkOperation(kind, componentName, componentVersion, operationName);
 
-        DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(dataSyncId);
+        DataSyncElementChangeDTO dataSyncElementChangeDTO;
 
-        int mappedFieldCount = countMappedFields(dataSyncDTO);
+        try {
+            dataSyncElementChangeDTO = dataSyncFacade.setDataSyncElement(
+                dataSyncId, kind, componentName, componentVersion, operationName, input.parameters(),
+                input.connectionId(), Boolean.TRUE.equals(input.deleteMapping()));
+        } catch (ConfigurationException exception) {
+            if (exception.getErrorKey() != DataSyncErrorType.MAPPING_DELETION_NOT_ALLOWED.getErrorKey()) {
+                throw exception;
+            }
 
-        boolean mappingDeleted = mappedFieldCount > 0 && fetchElement(dataSyncDTO, kind)
-            .map(element -> !componentName.equals(element.getComponentName()) ||
-                componentVersion != element.getComponentVersion() ||
-                !operationName.equals(element.getOperationName()))
-            .orElse(true);
-
-        if (mappingDeleted && !Boolean.TRUE.equals(input.deleteMapping())) {
             throw new IllegalArgumentException(
-                ("Changing the %s operation deletes the field mapping of Data Sync %d (%d mapped field(s)). Ask the " +
-                    "user first, then call setDataSyncElement again with deleteMapping true. To change only the " +
-                    "parameters or the connection, use updateDataSyncElement.").formatted(
-                        kind, dataSyncId, mappedFieldCount));
+                exception.getMessage() + ". Ask the user first, then call setDataSyncElement again with " +
+                    "deleteMapping true. To change only the parameters or the connection, use updateDataSyncElement.",
+                exception);
         }
 
-        DataSyncElement element = dataSyncFacade.setDataSyncElement(
-            dataSyncId, kind, componentName, componentVersion, operationName, input.parameters(),
-            input.connectionId());
+        DataSyncElement element = dataSyncElementChangeDTO.element();
 
         return new SetDataSyncElementOutput(
             dataSyncId, kind, element.getComponentName(), element.getComponentVersion(), element.getOperationName(),
-            element.getConnectionId(), mappingDeleted);
+            element.getConnectionId(), dataSyncElementChangeDTO.mappingDeleted());
     }
 
     private void checkOperation(Kind kind, String componentName, int componentVersion, String operationName) {
@@ -135,14 +133,6 @@ class SetDataSyncElementToolCallback
                 "%s/v%d/%s is not a %s operation; find one with searchDataSyncOperations".formatted(
                     componentName, componentVersion, operationName, kind));
         }
-    }
-
-    private static int countMappedFields(DataSyncDTO dataSyncDTO) {
-        return fetchElement(dataSyncDTO, Kind.PROCESSOR)
-            .map(DataSyncElement::getParameters)
-            .map(parameters -> parameters.get(MAPPINGS))
-            .map(mappings -> mappings instanceof List<?> list ? list.size() : 0)
-            .orElse(0);
     }
 
     record SetDataSyncElementOutput(

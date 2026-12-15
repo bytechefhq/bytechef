@@ -29,6 +29,9 @@ import com.bytechef.platform.scheduler.job.OneTimeSchedulerJob;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -121,6 +124,27 @@ class QuartzTriggerSchedulerTest {
     void testValidateScheduleTriggerRefusesWhatQuartzCannotRun(String pattern) {
         Assertions.assertThrows(
             IllegalArgumentException.class, () -> quartzTriggerScheduler.validateScheduleTrigger(pattern, "UTC"));
+    }
+
+    @Test
+    void testValidateScheduleTriggerLooksForTheNextRunInTheGivenTimezone() {
+        String westernZoneId = "Etc/GMT+12";
+        String easternZoneId = "Etc/GMT-14";
+
+        ZonedDateTime nextWesternRun = ZonedDateTime.now(ZoneId.of(westernZoneId))
+            .plusHours(1);
+        ZonedDateTime lastEasternRun = ZonedDateTime.now(ZoneId.of(easternZoneId))
+            .minusHours(1);
+
+        Assertions.assertDoesNotThrow(
+            () -> quartzTriggerScheduler.validateScheduleTrigger(toSingleRunPattern(nextWesternRun), westernZoneId));
+        Assertions.assertThrows(
+            IllegalArgumentException.class,
+            () -> quartzTriggerScheduler.validateScheduleTrigger(toSingleRunPattern(lastEasternRun), easternZoneId));
+    }
+
+    private static String toSingleRunPattern(ZonedDateTime zonedDateTime) {
+        return zonedDateTime.format(DateTimeFormatter.ofPattern("0 m H d M '?' yyyy"));
     }
 
     @Test

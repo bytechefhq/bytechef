@@ -56,6 +56,9 @@ public interface DataSyncRepository extends ListCrudRepository<DataSync, Long> {
     List<ProjectWorkflowProject> findProjectIdsByProjectWorkflowUuids(
         @Param("uuids") Collection<UUID> projectWorkflowUuids);
 
+    @Query("SELECT * FROM data_sync WHERE id = :id FOR UPDATE")
+    Optional<DataSync> findByIdForUpdate(@Param("id") long id);
+
     List<DataSync> findByWorkspaceId(long workspaceId);
 
     record ProjectWorkflowProject(UUID projectWorkflowUuid, long projectId) {

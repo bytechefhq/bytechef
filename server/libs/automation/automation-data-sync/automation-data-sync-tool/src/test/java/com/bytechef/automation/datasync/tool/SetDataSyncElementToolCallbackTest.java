@@ -17,33 +17,24 @@
 package com.bytechef.automation.datasync.tool;
 
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.DATA_SYNC_ID;
-import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.dataSyncDTO;
-import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.destination;
-import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.mapping;
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.operation;
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.source;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
+import com.bytechef.automation.datasync.dto.DataSyncElementChangeDTO;
+import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @author Ivica Cardic
@@ -66,75 +57,52 @@ class SetDataSyncElementToolCallbackTest {
     }
 
     @Test
-    void testCallSetsTheSourceAndKeepsTheMappingOfTheSameOperation() {
-        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
+    void testCallSetsTheSourceWithoutPermissionToDeleteTheMapping() {
         when(dataSyncFacade.setDataSyncElement(
-            DATA_SYNC_ID, Kind.SOURCE, "postgresql", 1, "reader", Map.of("table", "orders"), 5L)).thenReturn(source());
+            DATA_SYNC_ID, Kind.SOURCE, "postgresql", 1, "reader", Map.of("table", "orders"), 5L, false))
+                .thenReturn(new DataSyncElementChangeDTO(source(), false));
 
         assertThat(toolCallback.call(input("SOURCE", "postgresql", "reader")))
             .contains("\"operationName\":\"reader\"", "\"connectionId\":5", "\"mappingDeleted\":false");
     }
 
     @Test
-    void testCallRefusesAnOperationChangeThatWouldDeleteTheMapping() {
-        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
+    void testCallExplainsHowToAllowADeletedMapping() {
+        when(dataSyncFacade.setDataSyncElement(
+            DATA_SYNC_ID, Kind.SOURCE, "csvFile", 1, "reader", Map.of("table", "orders"), 5L, false))
+                .thenThrow(
+                    new ConfigurationException(
+                        "Changing the SOURCE operation deletes the field mapping of Data Sync 42 (1 mapped field(s))",
+                        DataSyncErrorType.MAPPING_DELETION_NOT_ALLOWED));
 
         assertThat(toolCallback.call(input("SOURCE", "csvFile", "reader")))
             .contains("error", "1 mapped field", "deleteMapping", "updateDataSyncElement");
-
-        verify(dataSyncFacade, never()).setDataSyncElement(
-            anyLong(), any(), anyString(), anyInt(), anyString(), any(), any());
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "SOURCE, postgresql, 2, reader", "SOURCE, postgresql, 1, query", "DESTINATION, jsonFile, 1, writer",
-        "DESTINATION, csvFile, 2, writer", "DESTINATION, csvFile, 1, appender"
-    })
-    void testCallRefusesEveryKindOfOperationChangeOnBothSides(
-        String kind, String componentName, int componentVersion, String operationName) {
+    @Test
+    void testCallPassesOtherConfigurationErrorsOn() {
+        when(dataSyncFacade.setDataSyncElement(
+            DATA_SYNC_ID, Kind.SOURCE, "csvFile", 1, "reader", Map.of("table", "orders"), 5L, false))
+                .thenThrow(
+                    new ConfigurationException(
+                        "The connection belongs to another component",
+                        DataSyncErrorType.CONNECTION_COMPONENT_MISMATCH));
 
-        ClusterElementDefinition operation = operation(componentName, operationName, null, null);
-
-        when(operation.getComponentVersion()).thenReturn(componentVersion);
-        when(clusterElementDefinitionService.getRootClusterElementDefinitions("dataStream", 1, kind))
-            .thenReturn(List.of(operation));
-        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
-
-        String input = input(kind, componentName, operationName);
-
-        assertThat(
-            toolCallback.call(
-                input.replace("\"componentVersion\": 1", "\"componentVersion\": " + componentVersion)))
-                    .contains("error", "1 mapped field", "deleteMapping");
-
-        verify(dataSyncFacade, never()).setDataSyncElement(
-            anyLong(), any(), anyString(), anyInt(), anyString(), any(), any());
+        assertThat(toolCallback.call(input("SOURCE", "csvFile", "reader")))
+            .contains("error", "The connection belongs to another component")
+            .doesNotContain("deleteMapping");
     }
 
     @Test
     void testCallDeletesTheMappingWhenAllowed() {
-        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
         when(dataSyncFacade.setDataSyncElement(
-            DATA_SYNC_ID, Kind.SOURCE, "csvFile", 1, "reader", Map.of("table", "orders"), 5L)).thenReturn(source());
+            DATA_SYNC_ID, Kind.SOURCE, "csvFile", 1, "reader", Map.of("table", "orders"), 5L, true))
+                .thenReturn(new DataSyncElementChangeDTO(source(), true));
 
         String input = input("SOURCE", "csvFile", "reader");
 
         assertThat(toolCallback.call(input.replace("\"dataSyncId\"", "\"deleteMapping\": true, \"dataSyncId\"")))
             .contains("\"mappingDeleted\":true");
-    }
-
-    @Test
-    void testCallChangesTheOperationWithoutAskingWhenTheMappingIsEmpty() {
-        DataSyncElement emptyMapping = mapping();
-
-        emptyMapping.setParameters(Map.of("mappings", List.of()));
-
-        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), emptyMapping));
-        when(dataSyncFacade.setDataSyncElement(
-            DATA_SYNC_ID, Kind.SOURCE, "csvFile", 1, "reader", Map.of("table", "orders"), 5L)).thenReturn(source());
-
-        assertThat(toolCallback.call(input("SOURCE", "csvFile", "reader"))).contains("\"mappingDeleted\":false");
     }
 
     @Test

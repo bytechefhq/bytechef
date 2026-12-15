@@ -16,11 +16,19 @@
 
 package com.bytechef.automation.datasync.tool;
 
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireDataSyncId;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
 
+import com.bytechef.automation.datasync.domain.DataSync;
+import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.automation.datasync.dto.DataSyncDeploymentDTO;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 
@@ -63,13 +71,36 @@ class RunDataSyncDeploymentToolCallback
 
     @Override
     protected Object execute(RunDataSyncDeploymentInput input, @Nullable ToolContext toolContext) {
-        long dataSyncId = requireInput(input.dataSyncId(), "dataSyncId");
+        long dataSyncId = requireDataSyncId(input.dataSyncId(), dataSyncFacade, toolContext);
         long projectDeploymentId = requireInput(input.projectDeploymentId(), "projectDeploymentId");
+
+        ApiKeyBoundPrincipal.fetchCurrentEnvironment()
+            .ifPresent(environment -> checkEnvironment(dataSyncId, projectDeploymentId, environment));
 
         long jobId = dataSyncFacade.runDataSyncDeployment(dataSyncId, projectDeploymentId);
 
         return Map.of(
             "started", true, "dataSyncId", dataSyncId, "projectDeploymentId", projectDeploymentId, "jobId", jobId);
+    }
+
+    private void checkEnvironment(long dataSyncId, long projectDeploymentId, Environment apiKeyEnvironment) {
+        DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(dataSyncId);
+
+        DataSync dataSync = dataSyncDTO.dataSync();
+
+        long workspaceId = Objects.requireNonNull(dataSync.getWorkspaceId(), "workspaceId");
+
+        List<DataSyncDeploymentDTO> dataSyncDeploymentDTOs = dataSyncFacade.getDataSyncDeployments(workspaceId);
+
+        dataSyncDeploymentDTOs.stream()
+            .filter(dataSyncDeploymentDTO -> dataSyncDeploymentDTO.id() == projectDeploymentId &&
+                dataSyncDeploymentDTO.environmentId() != apiKeyEnvironment.ordinal())
+            .findFirst()
+            .ifPresent(dataSyncDeploymentDTO -> {
+                throw new IllegalArgumentException(
+                    "Environment " + Environment.values()[dataSyncDeploymentDTO.environmentId()] +
+                        " is not the environment " + apiKeyEnvironment + " this API key belongs to.");
+            });
     }
 
     record RunDataSyncDeploymentInput(@Nullable Long dataSyncId, @Nullable Long projectDeploymentId) {

@@ -54,6 +54,8 @@ public class DataSyncErrorType extends AbstractErrorType {
 
     public static final DataSyncErrorType SCHEDULE_EXPRESSION_INVALID = new DataSyncErrorType(114);
 
+    public static final DataSyncErrorType MAPPING_DELETION_NOT_ALLOWED = new DataSyncErrorType(115);
+
     private DataSyncErrorType(int errorKey) {
         super(DataSyncFacade.class, errorKey);
     }
