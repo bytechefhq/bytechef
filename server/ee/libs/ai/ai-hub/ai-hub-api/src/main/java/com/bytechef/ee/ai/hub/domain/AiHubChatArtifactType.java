@@ -26,5 +26,6 @@ public enum AiHubChatArtifactType {
     API_COLLECTION,
     MCP_SERVER,
     A2A_SERVER,
-    KNOWLEDGE_BASE
+    KNOWLEDGE_BASE,
+    DATA_SYNC
 }

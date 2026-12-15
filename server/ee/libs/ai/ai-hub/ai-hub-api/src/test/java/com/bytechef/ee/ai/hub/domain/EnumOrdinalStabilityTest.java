@@ -58,6 +58,7 @@ class EnumOrdinalStabilityTest {
         expected.put("MCP_SERVER", 10);
         expected.put("A2A_SERVER", 11);
         expected.put("KNOWLEDGE_BASE", 12);
+        expected.put("DATA_SYNC", 13);
 
         assertOrdinalsMatch(AiHubChatArtifactType.values(), expected);
     }
