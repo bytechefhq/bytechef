@@ -150,6 +150,24 @@ class AddAiAgentElementToolCallbackTest {
     }
 
     @Test
+    void testCallPointsAnUnknownToolToTheToolSearch() {
+        Map<String, Object> parameters = Map.of("actionName", "chat", "componentName", "ollama", "componentVersion", 1);
+
+        when(aiAgentFacade.addAgentElement(1L, AiAgentElement.KIND_TOOL, null, parameters, null))
+            .thenThrow(new ConfigurationException(
+                "Component 'ollama' has no tool 'chat'. It has no tools.", AiAgentErrorType.UNKNOWN_TOOL));
+
+        JsonNode result = jsonMapper.readTree(addAiAgentElementToolCallback.call(
+            "{\"agentId\": 1, \"kind\": \"TOOL\", " +
+                "\"parameters\": {\"componentName\": \"ollama\", \"componentVersion\": 1, \"actionName\": \"chat\"}}"));
+
+        assertThat(result.get("error")
+            .asString()).isEqualTo(
+                "Component 'ollama' has no tool 'chat'. It has no tools. Find the tool with searchAiAgentTools and " +
+                    "pass the componentName, componentVersion and actionName it returns.");
+    }
+
+    @Test
     void testCallReturnsTheMessageOfAConfigurationException() {
         Map<String, Object> parameters = Map.of("model", "claude-sonnet-4-5", "provider", "anthropic");
 
