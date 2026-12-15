@@ -53,6 +53,7 @@ interface AiProviderI {
 }
 
 export interface ScriptedHubModelI {
+    answerWith: (text: string) => void;
     baseUrl: string;
     callTools: (...toolCalls: ScriptedToolCallI[]) => void;
     close: () => Promise<void>;
@@ -64,6 +65,7 @@ export interface ScriptedHubModelI {
 
 export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     const chatRequests: ChatRequestI[] = [];
+    const pendingAnswers: string[] = [];
     const pendingToolCalls: ScriptedToolCallI[] = [];
 
     let embeddingAvailable = true;
@@ -76,6 +78,7 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
         }
 
         const toolCall = agentRequest ? pendingToolCalls.shift() : undefined;
+        const answerText = (agentRequest ? undefined : pendingAnswers.shift()) ?? 'Done.';
 
         const answer = {
             created_at: new Date().toISOString(),
@@ -86,7 +89,7 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
             load_duration: 1,
             message: toolCall
                 ? {content: '', role: 'assistant', tool_calls: [{function: toolCall}]}
-                : {content: 'Done.', role: 'assistant'},
+                : {content: answerText, role: 'assistant'},
             model: SCRIPTED_MODEL_NAME,
             prompt_eval_count: 1,
             prompt_eval_duration: 1,
@@ -158,6 +161,7 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     const {port} = server.address() as AddressInfo;
 
     return {
+        answerWith: (text) => pendingAnswers.push(text),
         baseUrl: `http://127.0.0.1:${port}`,
         callTools: (...toolCalls) => pendingToolCalls.push(...toolCalls),
         close: () =>
