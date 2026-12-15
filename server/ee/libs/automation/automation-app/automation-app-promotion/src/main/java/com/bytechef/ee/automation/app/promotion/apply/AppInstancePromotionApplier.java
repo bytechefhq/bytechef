@@ -508,6 +508,7 @@ public class AppInstancePromotionApplier {
         return switch (hostingTarget) {
             case VERCEL -> hasGitRef;
             case SELF_HOSTED -> hasGitRef || StringUtils.isNotBlank(appVersion.getGitCommitSha());
+            case BYTECHEF -> appVersion.getSourceFile() != null;
         };
     }
 

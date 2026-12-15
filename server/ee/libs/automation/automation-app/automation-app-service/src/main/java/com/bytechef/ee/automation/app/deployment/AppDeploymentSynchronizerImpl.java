@@ -107,6 +107,7 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         return switch (hostingTarget) {
             case VERCEL -> Optional.of(AppDeploymentProviderType.VERCEL);
             case SELF_HOSTED -> Optional.of(AppDeploymentProviderType.DEPLOY_HOOK);
+            case BYTECHEF -> Optional.of(AppDeploymentProviderType.BYTECHEF);
         };
     }
 
@@ -241,6 +242,7 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         return switch (providerType) {
             case VERCEL -> fetchProvider(AppHostingTarget.VERCEL);
             case DEPLOY_HOOK -> fetchProvider(AppHostingTarget.SELF_HOSTED);
+            case BYTECHEF -> fetchProvider(AppHostingTarget.BYTECHEF);
             case EXTERNAL -> Optional.empty();
         };
     }
