@@ -20,6 +20,7 @@ import {
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {ARTIFACT_OPEN_TOOL_NAMES} from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
 import {parseReferencedResourcesJson} from '@/ee/pages/automation/ai-hub/messages/referencedResources';
+import {AI_HUB_RESOURCES, findResourceKindByArtifactType} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
@@ -69,6 +70,11 @@ const ARTIFACT_OPEN_ID_ARGUMENTS: Record<string, string> = {
     openCodeWorkflowTab: 'projectId',
     openCustomComponentTab: 'customComponentId',
     openWorkflowTab: 'workflowId',
+    ...Object.fromEntries(
+        Object.values(AI_HUB_RESOURCES).flatMap(({idArgument, openToolName}) =>
+            openToolName ? [[openToolName, idArgument]] : []
+        )
+    ),
 };
 
 const PICK_PATTERN = /^User picked: (.+) \((ID|value): .*\)$/s;
@@ -432,6 +438,16 @@ function artifactToOpenToolCall(artifact: AiHubChatArtifactI): OpenToolCallI | n
 
     if (isCodeWorkflowArtifactType(artifact.type)) {
         return {args: {name: artifact.artifactName, projectId: artifact.artifactId}, toolName: 'openCodeWorkflowTab'};
+    }
+
+    const resourceKind = findResourceKindByArtifactType(artifact.type);
+
+    if (resourceKind) {
+        const {idArgument, openToolName} = AI_HUB_RESOURCES[resourceKind];
+
+        return openToolName
+            ? {args: {[idArgument]: artifact.artifactId, name: artifact.artifactName}, toolName: openToolName}
+            : null;
     }
 
     if (!isWorkflowArtifactType(artifact.type)) {

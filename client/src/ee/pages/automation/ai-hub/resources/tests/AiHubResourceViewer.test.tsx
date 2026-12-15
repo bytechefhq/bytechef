@@ -1,0 +1,323 @@
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {ResponseError} from '@/shared/middleware/automation/workflow/execution';
+import {fireEvent, render, screen} from '@testing-library/react';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {type AiHubResourceTabKindType, aiHubTabsStore} from '../../stores/useAiHubTabsStore';
+import AiHubResourceViewer from '../AiHubResourceViewer';
+
+const hoisted = vi.hoisted(() => ({
+    useA2aServersQuery: vi.fn(),
+    useGetApiCollectionsQuery: vi.fn(),
+    useGetAssetFileQuery: vi.fn(),
+    useGetAssetFilesQuery: vi.fn(),
+    useGetProjectWorkflowExecutionQuery: vi.fn(),
+    useGetWorkspaceProjectDeploymentsQuery: vi.fn(),
+    useKnowledgeBaseQuery: vi.fn(),
+    useKnowledgeBasesQuery: vi.fn(),
+    useWorkspaceMcpServersQuery: vi.fn(),
+}));
+
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useA2aServersQuery: hoisted.useA2aServersQuery,
+    useGetAssetFileQuery: hoisted.useGetAssetFileQuery,
+    useGetAssetFilesQuery: hoisted.useGetAssetFilesQuery,
+    useKnowledgeBaseQuery: hoisted.useKnowledgeBaseQuery,
+    useKnowledgeBasesQuery: hoisted.useKnowledgeBasesQuery,
+    useMcpProjectsByServerIdQuery: () => ({
+        data: {mcpProjectsByServerId: [{mcpProjectWorkflows: [{id: '1'}, null, {id: '2'}]}]},
+    }),
+    useWorkspaceMcpServersQuery: hoisted.useWorkspaceMcpServersQuery,
+}));
+
+vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
+    useGetApiCollectionsQuery: hoisted.useGetApiCollectionsQuery,
+}));
+
+vi.mock('@/shared/queries/automation/projectDeployments.queries', () => ({
+    useGetWorkspaceProjectDeploymentsQuery: hoisted.useGetWorkspaceProjectDeploymentsQuery,
+}));
+
+vi.mock('@/shared/queries/automation/workflowExecutions.queries', () => ({
+    useGetProjectWorkflowExecutionQuery: hoisted.useGetProjectWorkflowExecutionQuery,
+}));
+
+vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
+    useGetComponentDefinitionsQuery: () => ({data: []}),
+}));
+
+vi.mock('@/shared/queries/platform/taskDispatcherDefinitions.queries', () => ({
+    useGetTaskDispatcherDefinitionsQuery: () => ({data: []}),
+}));
+
+vi.mock(
+    '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet',
+    () => ({default: () => null})
+);
+
+vi.mock('@/pages/automation/a2a-servers/components/A2aServerTabs', () => ({
+    default: ({a2aServer}: {a2aServer: {name: string}}) => <div>{`a2a body ${a2aServer.name}`}</div>,
+}));
+
+vi.mock('@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionEndpoints', () => ({
+    default: ({apiCollection}: {apiCollection: {name: string}}) => <div>{`endpoints of ${apiCollection.name}`}</div>,
+}));
+
+vi.mock('@/pages/automation/asset-files/components/AssetFileDetail', () => ({
+    default: ({actions, file}: {actions?: unknown; file: {name: string}}) => (
+        <div>{`content of ${file.name}${actions ? ' with actions' : ''}`}</div>
+    ),
+}));
+
+vi.mock('@/pages/automation/knowledge-base/components/KnowledgeBaseContent', () => ({
+    default: ({knowledgeBase, onDeleted}: {knowledgeBase: {name: string}; onDeleted: () => void}) => (
+        <button onClick={onDeleted}>{`delete ${knowledgeBase.name}`}</button>
+    ),
+}));
+
+vi.mock('@/pages/automation/knowledge-bases/components/hooks/useKnowledgeBaseEmbeddingActive', () => ({
+    default: () => ({embeddingActive: true, isLoading: false}),
+}));
+
+vi.mock('@/shared/components/mcp-server/McpServerTabs', () => ({
+    default: ({mcpServer, workflowToolCount}: {mcpServer: {name: string}; workflowToolCount: number}) => (
+        <div>{`tools of ${mcpServer.name}: ${workflowToolCount}`}</div>
+    ),
+}));
+
+vi.mock('@/pages/automation/mcp-servers/components/McpProjectWorkflowDialog', () => ({default: () => null}));
+vi.mock('@/pages/automation/mcp-servers/components/mcp-component-dialog/McpComponentDialog', () => ({
+    default: () => null,
+}));
+vi.mock('@/pages/automation/mcp-servers/components/mcp-server-list/McpServerToolsContent', () => ({
+    default: () => null,
+}));
+vi.mock('@/pages/automation/mcp-servers/components/mcp-server-list/hooks/useMcpServerList', () => ({
+    default: () => ({createHandleRefresh: () => vi.fn(), sortedMcpServers: []}),
+}));
+vi.mock('@/shared/components/mcp-server/hooks/useMcpServerCatalogTab', () => ({
+    default: () => ({isMcpServerToolsTabEnabled: false}),
+}));
+
+vi.mock('@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentTabs', () => ({
+    default: ({projectDeployment}: {projectDeployment: {id: number}}) => (
+        <div>{`workflows of deployment ${projectDeployment.id}`}</div>
+    ),
+}));
+
+vi.mock('@/pages/automation/workflow-executions/components/workflow-execution-sheet/WorkflowExecutionDetail', () => ({
+    default: ({
+        workflowExecutionId,
+        workflowExecutionKind,
+    }: {
+        workflowExecutionId: number;
+        workflowExecutionKind: string;
+    }) => <div>{`execution ${workflowExecutionId} ${workflowExecutionKind}`}</div>,
+}));
+
+const renderViewer = (kind: AiHubResourceTabKindType) => {
+    const tab = {id: 'tab-1', kind, name: 'Orders', resourceId: '9'};
+
+    aiHubTabsStore.setState({activeTabId: tab.id, openTabs: [tab]});
+
+    render(<AiHubResourceViewer tab={tab} />);
+};
+
+const loaded = (data: unknown) => ({data, error: null, isLoading: false});
+const loading = {data: undefined, error: null, isLoading: true};
+const failed = {data: undefined, error: new Error('boom'), isLoading: false};
+
+const LISTED_KINDS = [
+    {
+        body: 'a2a body Orders',
+        emptyData: {a2aServers: [{id: '1', name: 'Other'}]},
+        foundData: {a2aServers: [{id: '9', name: 'Orders'}]},
+        kind: 'a2aServer' as const,
+        noun: 'A2A server',
+        query: hoisted.useA2aServersQuery,
+    },
+    {
+        body: 'endpoints of Orders',
+        emptyData: [{id: 1, name: 'Other'}],
+        foundData: [{id: 9, name: 'Orders'}],
+        kind: 'apiCollection' as const,
+        noun: 'API collection',
+        query: hoisted.useGetApiCollectionsQuery,
+    },
+    {
+        body: 'tools of Orders: 2',
+        emptyData: {workspaceMcpServers: [{id: '1', name: 'Other'}]},
+        foundData: {workspaceMcpServers: [{id: '9', name: 'Orders'}]},
+        kind: 'mcpServer' as const,
+        noun: 'MCP server',
+        query: hoisted.useWorkspaceMcpServersQuery,
+    },
+    {
+        body: 'workflows of deployment 9',
+        emptyData: [{id: 1, name: 'Other'}],
+        foundData: [{enabled: true, environmentId: 0, id: 9, name: 'Orders', projectVersion: 3}],
+        kind: 'projectDeployment' as const,
+        noun: 'project deployment',
+        query: hoisted.useGetWorkspaceProjectDeploymentsQuery,
+    },
+];
+
+const BY_ID_KINDS = [
+    {
+        foundData: {assetFile: {id: '9', name: 'Orders'}},
+        kind: 'file' as const,
+        listQuery: hoisted.useGetAssetFilesQuery,
+        listedData: {assetFiles: [{id: '9'}]},
+        missingData: {assetFiles: []},
+        noun: 'file',
+        query: hoisted.useGetAssetFileQuery,
+    },
+    {
+        foundData: {knowledgeBase: {documents: [], id: '9', name: 'Orders'}},
+        kind: 'knowledgeBase' as const,
+        listQuery: hoisted.useKnowledgeBasesQuery,
+        listedData: {knowledgeBases: [{id: '9'}]},
+        missingData: {knowledgeBases: []},
+        noun: 'knowledge base',
+        query: hoisted.useKnowledgeBaseQuery,
+    },
+];
+
+vi.mock('react-router-dom', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useParams: () => ({}),
+}));
+
+describe('AiHubResourceViewer', () => {
+    beforeEach(() => {
+        Object.values(hoisted).forEach((query) => query.mockReset());
+
+        useWorkspaceStore.setState({currentWorkspaceId: 3});
+    });
+
+    describe.each(LISTED_KINDS)('$kind', ({body, emptyData, foundData, kind, noun, query}) => {
+        it('shows the resource', () => {
+            query.mockReturnValue(loaded(foundData));
+
+            renderViewer(kind);
+
+            expect(screen.getByText(body)).toBeInTheDocument();
+        });
+
+        it('shows the loading, load error and no longer exists states', () => {
+            query.mockReturnValue(loading);
+
+            renderViewer(kind);
+
+            expect(screen.getByText(`Loading ${noun}...`)).toBeInTheDocument();
+
+            query.mockReturnValue(failed);
+
+            renderViewer(kind);
+
+            expect(screen.getByText(`Failed to load the ${noun}.`)).toBeInTheDocument();
+
+            query.mockReturnValue(loaded(emptyData));
+
+            renderViewer(kind);
+
+            expect(screen.getByText(`This ${noun} no longer exists. It may have been deleted.`)).toBeInTheDocument();
+        });
+    });
+
+    describe.each(BY_ID_KINDS)('$kind', ({foundData, kind, listQuery, listedData, missingData, noun, query}) => {
+        it('shows the loading, load error and no longer exists states', () => {
+            listQuery.mockReturnValue(loaded(undefined));
+            query.mockReturnValue(loading);
+
+            renderViewer(kind);
+
+            expect(screen.getByText(`Loading ${noun}...`)).toBeInTheDocument();
+
+            query.mockReturnValue(failed);
+            listQuery.mockReturnValue(loaded(listedData));
+
+            renderViewer(kind);
+
+            expect(screen.getByText(`Failed to load the ${noun}.`)).toBeInTheDocument();
+
+            listQuery.mockReturnValue(loaded(missingData));
+
+            renderViewer(kind);
+
+            expect(screen.getByText(`This ${noun} no longer exists. It may have been deleted.`)).toBeInTheDocument();
+        });
+
+        it('does not read the list while the resource itself loads fine', () => {
+            listQuery.mockReturnValue(loaded(undefined));
+            query.mockReturnValue(loaded(foundData));
+
+            renderViewer(kind);
+
+            expect(listQuery).toHaveBeenLastCalledWith(expect.anything(), {enabled: false});
+        });
+    });
+
+    it('names the deployment with its version and state', () => {
+        hoisted.useGetWorkspaceProjectDeploymentsQuery.mockReturnValue(
+            loaded([{enabled: false, environmentId: 0, id: 9, name: 'Orders', projectVersion: 3}])
+        );
+
+        renderViewer('projectDeployment');
+
+        expect(screen.getByText('Orders')).toBeInTheDocument();
+        expect(screen.getByText('V3')).toBeInTheDocument();
+        expect(screen.getByText('Disabled')).toBeInTheDocument();
+    });
+
+    it('shows a file without the Copilot and close buttons of the sheet', () => {
+        hoisted.useGetAssetFileQuery.mockReturnValue(loaded({assetFile: {id: '9', name: 'report.md'}}));
+        hoisted.useGetAssetFilesQuery.mockReturnValue(loaded(undefined));
+
+        renderViewer('file');
+
+        expect(screen.getByText('content of report.md')).toBeInTheDocument();
+    });
+
+    it('closes the tab when its knowledge base is deleted in the panel', () => {
+        hoisted.useKnowledgeBaseQuery.mockReturnValue(
+            loaded({knowledgeBase: {documents: [], id: '9', name: 'Handbook'}})
+        );
+        hoisted.useKnowledgeBasesQuery.mockReturnValue(loaded(undefined));
+
+        renderViewer('knowledgeBase');
+
+        fireEvent.click(screen.getByRole('button', {name: 'delete Handbook'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+    });
+
+    it('shows a job execution, and says so when it no longer exists', () => {
+        hoisted.useGetProjectWorkflowExecutionQuery.mockReturnValue(loaded({id: 9}));
+
+        renderViewer('workflowExecution');
+
+        expect(screen.getByText('execution 9 JOB')).toBeInTheDocument();
+
+        hoisted.useGetProjectWorkflowExecutionQuery.mockReturnValue({
+            error: new ResponseError(new Response(null, {status: 404})),
+        });
+
+        renderViewer('workflowExecution');
+
+        expect(
+            screen.getByText('This workflow execution no longer exists. It may have been deleted.')
+        ).toBeInTheDocument();
+    });
+
+    it('leaves a failed execution request to the detail, which offers a retry', () => {
+        hoisted.useGetProjectWorkflowExecutionQuery.mockReturnValue({
+            error: new ResponseError(new Response(null, {status: 500})),
+        });
+
+        renderViewer('workflowExecution');
+
+        expect(screen.getByText('execution 9 JOB')).toBeInTheDocument();
+    });
+});

@@ -11,6 +11,7 @@ import {
     TaskExecution,
     TriggerExecution,
 } from '@/shared/middleware/automation/workflow/execution';
+import {WorkflowExecutionKindType} from '@/shared/queries/automation/workflowExecutions.queries';
 import {TabValueType} from '@/shared/types';
 import {buildFocusPath} from '@/shared/util/buildFocusPath';
 import {useQueryClient} from '@tanstack/react-query';
@@ -25,7 +26,11 @@ export interface FocusedExecutionI {
     path: string[];
 }
 
-const useWorkflowExecutionDetail = (workflowExecutionId: number, enabled: boolean) => {
+const useWorkflowExecutionDetail = (
+    workflowExecutionId: number,
+    enabled: boolean,
+    requestedWorkflowExecutionKind?: WorkflowExecutionKindType
+) => {
     const [activeTab, setActiveTab] = useState<TabValueType>('output');
     const [appliedFocus, setAppliedFocus] = useState<{focusPath: FocusPathElement[]; jobId: number} | undefined>(
         undefined
@@ -35,7 +40,7 @@ const useWorkflowExecutionDetail = (workflowExecutionId: number, enabled: boolea
 
     const workflowRunningRef = useRef(false);
 
-    const workflowExecutionKind = useWorkflowExecutionSheetStore((state) => state.workflowExecutionKind);
+    const sheetWorkflowExecutionKind = useWorkflowExecutionSheetStore((state) => state.workflowExecutionKind);
 
     const queryClient = useQueryClient();
 
@@ -44,6 +49,8 @@ const useWorkflowExecutionDetail = (workflowExecutionId: number, enabled: boolea
         useGetWorkflowExecutionQuery,
         useGetWorkflowExecutionTaskExecutionQuery,
     } = useWorkflowExecutionDetailQueries();
+
+    const workflowExecutionKind = requestedWorkflowExecutionKind ?? sheetWorkflowExecutionKind;
 
     const subflowOpen = subflowStack.length > 0;
     const activeJobId = subflowStack.at(-1)?.jobId ?? workflowExecutionId;

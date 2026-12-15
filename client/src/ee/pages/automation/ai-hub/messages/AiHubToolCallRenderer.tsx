@@ -3,6 +3,7 @@ import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/
 import {openCodeWorkflowArtifactTab} from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
 import {isToolApprovalArtifact} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import AiHubToolApprovalCard from '@/ee/pages/automation/ai-hub/messages/AiHubToolApprovalCard';
+import {AI_HUB_RESOURCES, findResourceKindByOpenToolName} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ToolCallEntryI, useAiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {type ToolCallMessagePartProps, useAuiState} from '@assistant-ui/react';
@@ -72,12 +73,31 @@ const ARTIFACT_OPEN_META: Record<string, {icon: ComponentType<{className?: strin
     openCodeWorkflowTab: {icon: CodeIcon, kind: 'Code Workflow'},
     openCustomComponentTab: {icon: BlocksIcon, kind: 'Custom Component'},
     openWorkflowTab: {icon: WorkflowIcon, kind: 'Workflow'},
+    ...Object.fromEntries(
+        Object.values(AI_HUB_RESOURCES).flatMap(({icon, label, openToolName}) =>
+            openToolName ? [[openToolName, {icon, kind: label}]] : []
+        )
+    ),
 };
 
 export const ARTIFACT_OPEN_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(ARTIFACT_OPEN_META));
 
 const openArtifactTab = (toolName: string, args: Record<string, unknown> | undefined) => {
     const name = typeof args?.name === 'string' && args.name ? args.name : 'Untitled';
+
+    const resourceKind = findResourceKindByOpenToolName(toolName);
+
+    if (resourceKind) {
+        const resourceId = args?.[AI_HUB_RESOURCES[resourceKind].idArgument];
+
+        if (resourceId != null && resourceId !== '') {
+            aiHubTabsStore
+                .getState()
+                .openResourceTab({kind: resourceKind, name, resourceId: String(resourceId)}, {addToContext: false});
+        }
+
+        return;
+    }
 
     if (toolName === 'openAiAgentTab' && typeof args?.aiAgentId === 'string' && args.aiAgentId) {
         aiHubTabsStore.getState().openAiAgentTab({aiAgentId: args.aiAgentId, name}, {addToContext: false});

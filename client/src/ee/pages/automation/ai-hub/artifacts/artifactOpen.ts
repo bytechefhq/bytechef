@@ -1,5 +1,6 @@
 import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {toArtifactType} from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
+import {findResourceKindByArtifactType} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore, getTabResourceId} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ProjectApi} from '@/shared/middleware/automation/configuration';
 import {toast} from 'sonner';
@@ -72,8 +73,14 @@ export function parseArtifactMetadata(metadataJson: string | null | undefined): 
 export function closeArtifactTab(artifact: AiHubChatArtifactI): void {
     const tabsState = aiHubTabsStore.getState();
 
+    const resourceKind = findResourceKindByArtifactType(artifact.type);
+
     tabsState.openTabs
-        .filter((tab) => toArtifactType(tab) === artifact.type && getTabResourceId(tab) === artifact.artifactId)
+        .filter(
+            (tab) =>
+                (resourceKind ? tab.kind === resourceKind : toArtifactType(tab) === artifact.type) &&
+                getTabResourceId(tab) === artifact.artifactId
+        )
         .forEach((tab) => tabsState.closeTab(tab.id));
 }
 
@@ -122,6 +129,19 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
         return;
     }
 
+    const resourceKind = findResourceKindByArtifactType(artifact.type);
+
+    if (resourceKind) {
+        aiHubTabsStore
+            .getState()
+            .openResourceTab(
+                {kind: resourceKind, name: artifact.artifactName, resourceId: artifact.artifactId},
+                {addToContext: false}
+            );
+
+        return;
+    }
+
     if (!isWorkflowArtifactType(artifact.type)) {
         return;
     }
@@ -149,7 +169,8 @@ export function isArtifactClickable(artifact: AiHubChatArtifactI): boolean {
     if (
         isAiAgentArtifactType(artifact.type) ||
         isCodeWorkflowArtifactType(artifact.type) ||
-        isCustomComponentArtifactType(artifact.type)
+        isCustomComponentArtifactType(artifact.type) ||
+        findResourceKindByArtifactType(artifact.type) !== undefined
     ) {
         return true;
     }

@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useDataTablesQuery} from '@/shared/middleware/graphql';
 import {useDataTableRowsInfiniteQuery} from '@/shared/queries/automation/datatables.queries';
@@ -15,10 +16,6 @@ interface AiHubDataTableViewerProps {
 type DataTableViewerRowType = Record<string, unknown> & {id: string};
 
 const PAGE_SIZE = 100;
-
-const ViewerMessage = ({message}: {message: string}) => (
-    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">{message}</div>
-);
 
 export function formatDataTableCellValue(value: unknown): string {
     if (value == null) {
@@ -79,23 +76,23 @@ const AiHubDataTableViewer = ({dataTableId, environmentId}: AiHubDataTableViewer
     }, [pagesData]);
 
     if (tablesError || rowsError) {
-        return <ViewerMessage message="Failed to load the data table." />;
+        return <AiHubViewerMessage message="Failed to load the data table." />;
     }
 
     if (tablesLoading || workspaceId == null) {
-        return <ViewerMessage message="Loading data table..." />;
+        return <AiHubViewerMessage message="Loading data table..." />;
     }
 
     if (dataTable == null) {
-        return <ViewerMessage message="This data table no longer exists. It may have been deleted." />;
+        return <AiHubViewerMessage message="This data table no longer exists. It may have been deleted." />;
     }
 
     if (rowsLoading) {
-        return <ViewerMessage message="Loading rows..." />;
+        return <AiHubViewerMessage message="Loading rows..." />;
     }
 
     if (columns.length === 0) {
-        return <ViewerMessage message="This data table has no columns yet." />;
+        return <AiHubViewerMessage message="This data table has no columns yet." />;
     }
 
     return (

@@ -4,9 +4,10 @@ import {DatabaseIcon} from 'lucide-react';
 
 interface KnowledgeBaseInfoCardProps {
     knowledgeBase: KnowledgeBase & {documents: KnowledgeBaseDocument[]};
+    onDeleted?: () => void;
 }
 
-const KnowledgeBaseInfoCard = ({knowledgeBase}: KnowledgeBaseInfoCardProps) => {
+const KnowledgeBaseInfoCard = ({knowledgeBase, onDeleted}: KnowledgeBaseInfoCardProps) => {
     return (
         <div className="mb-4 rounded-lg border border-border/50 bg-surface-neutral-primary p-4">
             <div className="flex items-center justify-between">
@@ -16,7 +17,7 @@ const KnowledgeBaseInfoCard = ({knowledgeBase}: KnowledgeBaseInfoCardProps) => {
                     <h2 className="text-lg font-semibold">{knowledgeBase.name}</h2>
                 </div>
 
-                <KnowledgeBaseDropdownMenu knowledgeBase={knowledgeBase} />
+                <KnowledgeBaseDropdownMenu knowledgeBase={knowledgeBase} onDeleted={onDeleted} />
             </div>
 
             {knowledgeBase.description && (

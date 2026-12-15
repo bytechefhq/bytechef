@@ -1,4 +1,5 @@
 import {AI_HUB_CHAT_ARTIFACTS_QUERY_KEY} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {AI_HUB_RESOURCES} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {
     type AiHubTabType,
     type AiHubWorkflowTabI,
@@ -80,6 +81,8 @@ export function toArtifactType(tab: AiHubTabType): string {
             return DATA_TABLE_TYPE;
         case 'workflow':
             return WORKFLOW_TYPE;
+        default:
+            return AI_HUB_RESOURCES[tab.kind].artifactTypes[0];
     }
 }
 

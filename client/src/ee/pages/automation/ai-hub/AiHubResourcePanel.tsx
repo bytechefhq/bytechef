@@ -8,7 +8,10 @@ import WorkflowTabLabel from '@/ee/pages/automation/ai-hub/WorkflowTabLabel';
 import ResourcePickerMenu, {
     ResourcePickerSelectionType,
 } from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import AiHubResourceViewer from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewer';
+import {AI_HUB_RESOURCES, isResourceTab} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {
+    AiHubResourceTabKindType,
     AiHubTabType,
     aiHubTabsStore,
     getTabDraftKey,
@@ -23,14 +26,26 @@ import {ReactNode, useEffect, useRef, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
-const TAB_ICONS: Record<Exclude<AiHubTabType['kind'], 'workflow'>, ReactNode> = {
+const TAB_ICONS: Record<Exclude<AiHubTabType['kind'], AiHubResourceTabKindType | 'workflow'>, ReactNode> = {
     aiAgent: <BotIcon className="size-3.5 shrink-0" />,
     codeWorkflow: <CodeIcon className="size-3.5 shrink-0" />,
     customComponent: <BlocksIcon className="size-3.5 shrink-0" />,
     dataTable: <TableIcon className="size-3.5 shrink-0" />,
 };
 
-const isEditorTab = (tab: AiHubTabType) => tab.kind === 'codeWorkflow' || tab.kind === 'customComponent';
+const EDITOR_TAB_KINDS: AiHubTabType['kind'][] = ['codeWorkflow', 'customComponent', 'file'];
+
+const isEditorTab = (tab: AiHubTabType) => EDITOR_TAB_KINDS.includes(tab.kind);
+
+const AiHubResourcePanelTabIcon = ({tab}: {tab: Exclude<AiHubTabType, {kind: 'workflow'}>}) => {
+    if (isResourceTab(tab)) {
+        const ResourceIcon = AI_HUB_RESOURCES[tab.kind].icon;
+
+        return <ResourceIcon className="size-3.5 shrink-0" />;
+    }
+
+    return TAB_ICONS[tab.kind];
+};
 
 const AiHubResourcePanelTabContent = ({tab}: {tab: AiHubTabType}) => {
     switch (tab.kind) {
@@ -66,6 +81,8 @@ const AiHubResourcePanelTabContent = ({tab}: {tab: AiHubTabType}) => {
             );
         case 'workflow':
             return <AiHubWorkflowViewer projectId={tab.projectId} projectWorkflowId={tab.projectWorkflowId} />;
+        default:
+            return <AiHubResourceViewer key={tab.id} tab={tab} />;
     }
 };
 
@@ -74,18 +91,27 @@ const AiHubResourcePanel = () => {
 
     const activeTabRef = useRef<HTMLDivElement | null>(null);
 
-    const {activeTabId, closeTab, openAiAgentTab, openTabs, openWorkflowTab, setActiveTab, setRightPanelOpen} =
-        useAiHubTabsStore(
-            useShallow((state) => ({
-                activeTabId: state.activeTabId,
-                closeTab: state.closeTab,
-                openAiAgentTab: state.openAiAgentTab,
-                openTabs: state.openTabs,
-                openWorkflowTab: state.openWorkflowTab,
-                setActiveTab: state.setActiveTab,
-                setRightPanelOpen: state.setRightPanelOpen,
-            }))
-        );
+    const {
+        activeTabId,
+        closeTab,
+        openAiAgentTab,
+        openResourceTab,
+        openTabs,
+        openWorkflowTab,
+        setActiveTab,
+        setRightPanelOpen,
+    } = useAiHubTabsStore(
+        useShallow((state) => ({
+            activeTabId: state.activeTabId,
+            closeTab: state.closeTab,
+            openAiAgentTab: state.openAiAgentTab,
+            openResourceTab: state.openResourceTab,
+            openTabs: state.openTabs,
+            openWorkflowTab: state.openWorkflowTab,
+            setActiveTab: state.setActiveTab,
+            setRightPanelOpen: state.setRightPanelOpen,
+        }))
+    );
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
@@ -122,6 +148,12 @@ const AiHubResourcePanel = () => {
     const handleResourceSelect = (selection: ResourcePickerSelectionType) => {
         if (selection.kind === 'aiAgent') {
             openAiAgentTab({aiAgentId: selection.id, name: selection.name});
+
+            return;
+        }
+
+        if (selection.kind !== 'workflow') {
+            openResourceTab({kind: selection.kind, name: selection.name, resourceId: selection.id});
 
             return;
         }
@@ -168,7 +200,7 @@ const AiHubResourcePanel = () => {
                                             onClick={() => setActiveTab(tab.id)}
                                             type="button"
                                         >
-                                            {TAB_ICONS[tab.kind]}
+                                            <AiHubResourcePanelTabIcon tab={tab} />
 
                                             <span className="truncate">{tab.name}</span>
                                         </button>
@@ -244,7 +276,8 @@ const AiHubResourcePanel = () => {
 
                 {!activeTab && (
                     <div className="flex flex-1 items-center justify-center px-4 text-center text-sm text-muted-foreground">
-                        Workflows, AI Agents and data tables you or Basil open appear here.
+                        Workflows, AI Agents, data tables, deployments, executions, files and other resources you or
+                        Basil open appear here.
                     </div>
                 )}
             </div>

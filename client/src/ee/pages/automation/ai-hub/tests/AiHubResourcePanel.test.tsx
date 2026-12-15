@@ -1,6 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel';
 import {type ResourcePickerSelectionType} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import {AI_HUB_RESOURCE_KINDS} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {act, fireEvent, render, screen} from '@testing-library/react';
@@ -42,6 +43,12 @@ vi.mock('@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu', () =>
     },
 }));
 
+vi.mock('@/ee/pages/automation/ai-hub/resources/AiHubResourceViewer', () => ({
+    default: ({tab}: {tab: {kind: string; resourceId: string}}) => (
+        <div data-testid="resource-viewer">{`${tab.kind}:${tab.resourceId}`}</div>
+    ),
+}));
+
 vi.mock('@/ee/pages/settings/platform/custom-components/CustomComponentDetail', () => ({
     default: (props: {customComponentId?: string; onCustomComponentIdChange?: (customComponentId: string) => void}) => {
         hoisted.customComponentDetailProps.current = props;
@@ -65,6 +72,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', () => ({
+    ProjectKeys: {projects: ['projects']},
     useGetProjectQuery: () => ({data: undefined}),
 }));
 
@@ -106,6 +114,31 @@ describe('AiHubResourcePanel', () => {
         renderPanel();
 
         expect(screen.getByTestId('workflow-viewer')).toHaveTextContent('workflow:22');
+    });
+
+    it.each(AI_HUB_RESOURCE_KINDS)('opens a picked %s in its own tab', (kind) => {
+        renderPanel();
+
+        act(() => hoisted.pickerProps.current?.onSelect({id: '9', kind, name: 'Orders'}));
+
+        expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({kind, name: 'Orders', resourceId: '9'});
+        expect(screen.getByTestId('resource-viewer')).toHaveTextContent(`${kind}:9`);
+        expect(screen.getByRole('button', {name: 'Close Orders'})).toBeInTheDocument();
+    });
+
+    it('keeps an open file mounted while another tab is active so typed text is not lost', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-2',
+            openTabs: [
+                {id: 'tab-file', kind: 'file', name: 'report.md', resourceId: '3'},
+                workflowTab('2', 'Leads', 22),
+            ],
+        });
+
+        renderPanel();
+
+        expect(screen.getByTestId('resource-viewer')).toHaveTextContent('file:3');
+        expect(screen.getByTestId('workflow-viewer')).toBeInTheDocument();
     });
 
     it('renders the code workflow editor with its own header so its Save button shows', () => {
@@ -195,7 +228,9 @@ describe('AiHubResourcePanel', () => {
 
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
         expect(
-            screen.getByText('Workflows, AI Agents and data tables you or Basil open appear here.')
+            screen.getByText(
+                'Workflows, AI Agents, data tables, deployments, executions, files and other resources you or Basil open appear here.'
+            )
         ).toBeInTheDocument();
     });
 

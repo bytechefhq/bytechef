@@ -474,6 +474,48 @@ describe('buildAiHubSubscriber', () => {
         });
     });
 
+    describe('resource open-tab tools', () => {
+        it.each([
+            ['openA2aServerTab', 'a2aServerId', 'a2aServer'],
+            ['openApiCollectionTab', 'apiCollectionId', 'apiCollection'],
+            ['openFileTab', 'assetFileId', 'file'],
+            ['openKnowledgeBaseTab', 'knowledgeBaseId', 'knowledgeBase'],
+            ['openProjectDeploymentTab', 'projectDeploymentId', 'projectDeployment'],
+            ['openWorkflowExecutionTab', 'workflowExecutionId', 'workflowExecution'],
+        ])('opens a tab when the %s tool result arrives', (toolName, idArgument, kind) => {
+            deliverToolResult(
+                createSubscriber(),
+                `call-${toolName}`,
+                toolName,
+                JSON.stringify({[idArgument]: '9', name: 'Orders', opened: true})
+            );
+
+            const {activeTabId, openTabs} = aiHubTabsStore.getState();
+
+            expect(openTabs).toEqual([expect.objectContaining({kind, name: 'Orders', resourceId: '9'})]);
+            expect(activeTabId).toBe(openTabs[0]!.id);
+        });
+
+        it('opens no tab when the tool reports an error or leaves the id out', () => {
+            const subscriber = createSubscriber();
+
+            deliverToolResult(subscriber, 'call-error', 'openFileTab', JSON.stringify({error: 'Not found.'}));
+            deliverToolResult(subscriber, 'call-no-id', 'openFileTab', JSON.stringify({name: 'x', opened: true}));
+
+            expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        });
+
+        it('reports every successful tool call so the resource queries can refresh', () => {
+            const onResourceMutated = vi.fn();
+            const subscriber = createSubscriber({onResourceMutated});
+
+            deliverToolResult(subscriber, 'call-create', 'createAssetFile', '{"id":"3"}');
+            deliverToolResult(subscriber, 'call-failed', 'createKnowledgeBase', '{"error":"Denied"}');
+
+            expect(onResourceMutated.mock.calls).toEqual([['createAssetFile']]);
+        });
+    });
+
     describe('code resource open-tab tools', () => {
         it('opens a custom component tab when the openCustomComponentTab tool result arrives', () => {
             deliverToolResult(

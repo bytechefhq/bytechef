@@ -2,7 +2,7 @@ import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {handleArtifactQuickOpen, isArtifactClickable} from '../artifactOpen';
+import {closeArtifactTab, handleArtifactQuickOpen, isArtifactClickable} from '../artifactOpen';
 
 const hoisted = vi.hoisted(() => ({
     getProject: vi.fn(),
@@ -164,8 +164,33 @@ describe('artifactOpen', () => {
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
     });
 
-    it('does nothing for a non-workflow type', () => {
-        handleArtifactQuickOpen(buildArtifact({action: 'CREATED', type: 'FILE'}));
+    it.each([
+        ['A2A_SERVER', 'a2aServer'],
+        ['API_COLLECTION', 'apiCollection'],
+        ['BINARY_FILE', 'file'],
+        ['FILE', 'file'],
+        ['KNOWLEDGE_BASE', 'knowledgeBase'],
+        ['MCP_SERVER', 'mcpServer'],
+        ['PROJECT_DEPLOYMENT', 'projectDeployment'],
+        ['WORKFLOW_EXECUTION', 'workflowExecution'],
+    ])('opens and closes the tab of a %s artifact', (type, kind) => {
+        const artifact = buildArtifact({artifactId: '9', artifactName: 'Orders', metadataJson: null, type});
+
+        expect(isArtifactClickable(artifact)).toBe(true);
+
+        handleArtifactQuickOpen(artifact);
+
+        expect(aiHubTabsStore.getState().openTabs).toEqual([
+            expect.objectContaining({excludedFromContext: true, kind, name: 'Orders', resourceId: '9'}),
+        ]);
+
+        closeArtifactTab(artifact);
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+    });
+
+    it('does nothing for a type that has no tab', () => {
+        handleArtifactQuickOpen(buildArtifact({action: 'CREATED', type: 'PROJECT'}));
 
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
     });
@@ -178,7 +203,7 @@ describe('artifactOpen', () => {
         expect(isArtifactClickable(buildArtifact())).toBe(true);
         expect(isArtifactClickable(buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'}))).toBe(true);
         expect(isArtifactClickable(buildArtifact({metadataJson: null}))).toBe(false);
-        expect(isArtifactClickable(buildArtifact({action: 'CREATED', type: 'FILE'}))).toBe(false);
+        expect(isArtifactClickable(buildArtifact({action: 'CREATED', type: 'PROJECT'}))).toBe(false);
     });
 
     it('is clickable for a referenced AI_AGENT artifact', () => {

@@ -11,6 +11,11 @@ import {toToolApprovalConflictResolution} from '@/ee/pages/automation/ai-hub/cha
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import {AI_HUB_SUGGESTIONS} from '@/ee/pages/automation/ai-hub/messages/aiHubSuggestions';
+import {
+    AI_HUB_RESOURCES,
+    findResourceKindByOpenToolName,
+    invalidateAiHubResourceQueries,
+} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {attachToInFlightRun} from '@/ee/pages/automation/ai-hub/runtime-providers/inFlightRunClient';
 import {
     aiHubRunStateStore,
@@ -22,6 +27,7 @@ import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-prov
 import {generateMessageId} from '@/ee/pages/automation/ai-hub/stores/messageId';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {
+    type AiHubResourceTabKindType,
     type AiHubTabKindType,
     aiHubTabsStore,
     getTabResourceId,
@@ -118,6 +124,8 @@ type OpenCodeWorkflowTabResultType =
 type OpenCustomComponentTabResultType =
     {customComponentId: string; name: string; opened: true} | {error: string; opened: false};
 
+type OpenResourceTabResultType = {name: string; opened: true; resourceId: string} | {error: string; opened: false};
+
 type OpenWorkflowTabResultType =
     | {name: string; opened: true; projectId: string; projectWorkflowId: number; workflowId: string}
     | {error: string; opened: false};
@@ -168,6 +176,21 @@ const validateOpenAiAgentTabResult = (raw: unknown): OpenAiAgentTabResultType | 
 
     if (record.opened === true && typeof record.aiAgentId === 'string' && typeof record.name === 'string') {
         return {aiAgentId: record.aiAgentId, name: record.name, opened: true};
+    }
+
+    return {error: typeof record.error === 'string' ? record.error : 'tool reported opened:false', opened: false};
+};
+
+const validateOpenResourceTabResult = (raw: unknown, idArgument: string): OpenResourceTabResultType | null => {
+    if (typeof raw !== 'object' || raw === null) {
+        return null;
+    }
+
+    const record = raw as Record<string, unknown>;
+    const resourceId = record[idArgument];
+
+    if (record.opened === true && typeof resourceId === 'string' && typeof record.name === 'string') {
+        return {name: record.name, opened: true, resourceId};
     }
 
     return {error: typeof record.error === 'string' ? record.error : 'tool reported opened:false', opened: false};
@@ -403,6 +426,7 @@ interface BuildSubscriberDepsI {
     onTurnInFlight?: (threadId: string) => void;
     onAiAgentMutated?: () => void;
     onCodeResourceMutated?: () => void;
+    onResourceMutated?: (toolCallName: string) => void;
     onWorkflowMutated?: (toolResultContent: string) => void;
     runLifecycle?: {onSettle: () => void};
     turnAbortSignal?: AbortSignal;
@@ -537,6 +561,7 @@ export const buildAiHubSubscriber = ({
     onAiAgentMutated,
     onChatOpened,
     onCodeResourceMutated,
+    onResourceMutated,
     onRunStarted,
     onTurnInFlight,
     onWorkflowMutated,
@@ -676,6 +701,29 @@ export const buildAiHubSubscriber = ({
         aiHubTabsStore
             .getState()
             .openCustomComponentTab({customComponentId: parsed.customComponentId, name: parsed.name});
+    };
+
+    const openResourceTab = (kind: AiHubResourceTabKindType, toolCallName: string, toolResultContent: string) => {
+        const parsed = validateOpenResourceTabResult(
+            parseJson<unknown>(toolResultContent, `${toolCallName} result`),
+            AI_HUB_RESOURCES[kind].idArgument
+        );
+
+        if (parsed === null) {
+            console.warn(`[AiHub] ${toolCallName}: unparseable result`, toolResultContent);
+
+            recordToolFailure(toolCallName, 'unparseable result');
+
+            return;
+        }
+
+        if (!parsed.opened) {
+            recordToolFailure(toolCallName, parsed.error);
+
+            return;
+        }
+
+        aiHubTabsStore.getState().openResourceTab({kind, name: parsed.name, resourceId: parsed.resourceId});
     };
 
     const openChat = (toolCallName: string, toolResultContent: string) => {
@@ -888,7 +936,16 @@ export const buildAiHubSubscriber = ({
                 onCodeResourceMutated?.();
             }
 
-            if (toolCallName === 'openWorkflowTab') {
+            if (toolCallName !== undefined) {
+                onResourceMutated?.(toolCallName);
+            }
+
+            const openedResourceKind =
+                toolCallName === undefined ? undefined : findResourceKindByOpenToolName(toolCallName);
+
+            if (toolCallName !== undefined && openedResourceKind) {
+                openResourceTab(openedResourceKind, toolCallName, toolResultContent);
+            } else if (toolCallName === 'openWorkflowTab') {
                 openWorkflowTab(toolCallName, toolResultContent);
             } else if (toolCallName === 'openAiAgentTab') {
                 openAiAgentTab(toolCallName, toolResultContent);
@@ -1136,6 +1193,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
     const handleCodeResourceMutated = useCallback(() => invalidateAiHubCodeResourceQueries(queryClient), [queryClient]);
 
+    const handleResourceMutated = useCallback(
+        (toolCallName: string) => invalidateAiHubResourceQueries(queryClient, toolCallName),
+        [queryClient]
+    );
+
     const handleWorkflowMutated = useCallback(
         (toolResultContent: string) => invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
         [queryClient]
@@ -1203,6 +1265,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     getLastUserMessage: () => getLastUserMessageText(useAiHubStore.getState().messages),
                     onAiAgentMutated: handleAiAgentMutated,
                     onCodeResourceMutated: handleCodeResourceMutated,
+                    onResourceMutated: handleResourceMutated,
                     onWorkflowMutated: handleWorkflowMutated,
                     runLifecycle: {onSettle: () => aiHubRunStateStore.getState().setChatRunning(threadId, false)},
                 });
@@ -1257,6 +1320,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             appendToLastAssistantMessage,
             handleAiAgentMutated,
             handleCodeResourceMutated,
+            handleResourceMutated,
             handleWorkflowMutated,
             reloadEndedRunTranscript,
         ]
@@ -1459,6 +1523,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             onAiAgentMutated: handleAiAgentMutated,
             onChatOpened: handleChatOpened,
             onCodeResourceMutated: handleCodeResourceMutated,
+            onResourceMutated: handleResourceMutated,
             onRunStarted: () => useAiHubStore.getState().markPendingToolApprovalsSuperseded(),
             onTurnInFlight: handleTurnInFlight,
             onWorkflowMutated: handleWorkflowMutated,

@@ -20,6 +20,14 @@ const AiHubComposer = () => {
             return;
         }
 
+        if (selection.kind !== 'workflow') {
+            aiHubTabsStore
+                .getState()
+                .openResourceTab({kind: selection.kind, name: selection.name, resourceId: selection.id});
+
+            return;
+        }
+
         aiHubTabsStore.getState().openWorkflowTab({
             name: selection.name,
             projectId: selection.projectId,
