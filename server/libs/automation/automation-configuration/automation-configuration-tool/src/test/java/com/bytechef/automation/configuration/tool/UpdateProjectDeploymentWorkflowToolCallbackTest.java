@@ -25,6 +25,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
@@ -32,6 +33,7 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettin
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO.ConnectionSettings;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO.InputSettings;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -69,18 +71,17 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
         assertThat(result).doesNotContain("\"error\"")
             .contains("\"workflowId\":\"workflow-1\"");
 
-        ProjectDeploymentDTO projectDeploymentDTO = captureUpdate();
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = captureSave();
 
-        assertThat(projectDeploymentDTO.id()).isEqualTo(7L);
-        assertThat(projectDeploymentDTO.projectVersion()).isEqualTo(3);
-        assertThat(projectDeploymentDTO.version()).isEqualTo(5);
-        assertThat(projectDeploymentDTO.projectDeploymentWorkflows()).singleElement()
-            .satisfies(projectDeploymentWorkflowDTO -> {
-                assertThat(projectDeploymentWorkflowDTO.enabled()).isTrue();
-                assertThat(projectDeploymentWorkflowDTO.connections()).containsExactlyInAnyOrder(
-                    new ProjectDeploymentWorkflowConnection(11L, "source_1", "dataStream_1"),
-                    new ProjectDeploymentWorkflowConnection(12L, "destination_1", "dataStream_1"));
-            });
+        assertThat(projectDeploymentWorkflow.getId()).isNull();
+        assertThat(projectDeploymentWorkflow.getProjectDeploymentId()).isEqualTo(7L);
+        assertThat(projectDeploymentWorkflow.getWorkflowId()).isEqualTo("workflow-1");
+        assertThat(projectDeploymentWorkflow.isEnabled()).isTrue();
+        assertThat(projectDeploymentWorkflow.getConnections()).containsExactlyInAnyOrder(
+            new ProjectDeploymentWorkflowConnection(11L, "source_1", "dataStream_1"),
+            new ProjectDeploymentWorkflowConnection(12L, "destination_1", "dataStream_1"));
+
+        verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
     }
 
     @Test
@@ -94,7 +95,7 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
         assertThat(result).contains("error", "dataStream_1", "destination_1", "postgresql")
             .doesNotContain("source_1");
 
-        verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
@@ -109,7 +110,7 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
 
         assertThat(result).contains("error", "region");
 
-        verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
@@ -120,28 +121,15 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
                     {"workflowNodeName": "dataStream_1", "workflowConnectionKey": "source_1", "connectionId": 11}
                 ]}""");
 
-        ProjectDeploymentDTO projectDeploymentDTO = captureUpdate();
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = captureSave();
 
-        assertThat(projectDeploymentDTO.projectDeploymentWorkflows()).singleElement()
-            .satisfies(projectDeploymentWorkflowDTO -> {
-                assertThat(projectDeploymentWorkflowDTO.enabled()).isFalse();
-                assertThat(projectDeploymentWorkflowDTO.connections()).hasSize(1);
-            });
+        assertThat(projectDeploymentWorkflow.isEnabled()).isFalse();
+        assertThat(projectDeploymentWorkflow.getConnections()).hasSize(1);
     }
 
     @Test
-    void testKeepsWhatIsNotPassedAndTheOtherWorkflows() {
-        ProjectDeploymentWorkflowDTO otherWorkflowDTO = workflow(22L, "workflow-2", List.of(), Map.of(), true);
-
-        mockDeployment(
-            List.of(
-                workflow(
-                    21L, "workflow-1",
-                    List.of(
-                        new ProjectDeploymentWorkflowConnection(11L, "source_1", "dataStream_1"),
-                        new ProjectDeploymentWorkflowConnection(12L, "destination_1", "dataStream_1")),
-                    Map.of("region", "eu", "limit", 10), true),
-                otherWorkflowDTO));
+    void testKeepsWhatIsNotPassed() {
+        mockDeployment(List.of(configuredWorkflow()));
 
         call(
             """
@@ -149,21 +137,57 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
                     {"workflowNodeName": "dataStream_1", "workflowConnectionKey": "source_1", "connectionId": 13}
                 ]}""");
 
-        List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflowDTOs = captureUpdate().projectDeploymentWorkflows();
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = captureSave();
 
-        assertThat(projectDeploymentWorkflowDTOs).hasSize(2)
-            .contains(otherWorkflowDTO);
-        assertThat(projectDeploymentWorkflowDTOs)
-            .filteredOn(projectDeploymentWorkflowDTO -> "workflow-1".equals(projectDeploymentWorkflowDTO.workflowId()))
-            .singleElement()
-            .satisfies(projectDeploymentWorkflowDTO -> {
-                assertThat(projectDeploymentWorkflowDTO.id()).isEqualTo(21L);
-                assertThat(projectDeploymentWorkflowDTO.enabled()).isTrue();
-                assertThat(projectDeploymentWorkflowDTO.inputs()).isEqualTo(Map.of("region", "eu", "limit", 20));
-                assertThat(projectDeploymentWorkflowDTO.connections()).containsExactlyInAnyOrder(
-                    new ProjectDeploymentWorkflowConnection(13L, "source_1", "dataStream_1"),
-                    new ProjectDeploymentWorkflowConnection(12L, "destination_1", "dataStream_1"));
-            });
+        assertThat(projectDeploymentWorkflow.getId()).isEqualTo(21L);
+        assertThat(projectDeploymentWorkflow.getVersion()).isEqualTo(2);
+        assertThat(projectDeploymentWorkflow.isEnabled()).isTrue();
+        assertThat(projectDeploymentWorkflow.getInputs()).isEqualTo(Map.of("region", "eu", "limit", 20));
+        assertThat(projectDeploymentWorkflow.getConnections()).containsExactlyInAnyOrder(
+            new ProjectDeploymentWorkflowConnection(13L, "source_1", "dataStream_1"),
+            new ProjectDeploymentWorkflowConnection(12L, "destination_1", "dataStream_1"));
+    }
+
+    @Test
+    void testSwitchesAWorkflowOffAndKeepsItsConnectionsAndInputs() {
+        mockDeployment(List.of(configuredWorkflow()));
+
+        String result = call("{\"projectDeploymentId\": 7, \"workflowId\": \"workflow-1\", \"enabled\": false}");
+
+        assertThat(result).doesNotContain("\"error\"");
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = captureSave();
+
+        assertThat(projectDeploymentWorkflow.isEnabled()).isFalse();
+        assertThat(projectDeploymentWorkflow.getInputs()).isEqualTo(Map.of("region", "eu", "limit", 10));
+        assertThat(projectDeploymentWorkflow.getConnections()).hasSize(2);
+    }
+
+    @Test
+    void testRefusesAnInputTheWorkflowDoesNotHave() {
+        String result = call(
+            "{\"projectDeploymentId\": 7, \"workflowId\": \"workflow-1\", \"inputs\": {\"regoin\": \"eu\"}}");
+
+        assertThat(result).contains("error", "regoin", "getProjectDeployment");
+
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
+    }
+
+    @Test
+    void testRefusesToEnableAWorkflowWithABlankRequiredInput() {
+        when(projectDeploymentFacade.getProjectDeploymentWorkflowSettings(7L)).thenReturn(
+            List.of(
+                new ProjectDeploymentWorkflowSettingsDTO(
+                    "workflow-1", "Contacts", false, List.of(),
+                    List.of(new InputSettings("region", "Region", "string", true, false)))));
+
+        String result = call(
+            """
+                {"projectDeploymentId": 7, "workflowId": "workflow-1", "enabled": true, "inputs": {"region": " "}}""");
+
+        assertThat(result).contains("error", "region");
+
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
@@ -176,7 +200,7 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
 
         assertThat(result).contains("error", "slack_1", "getProjectDeployment");
 
-        verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
@@ -185,7 +209,7 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
 
         assertThat(result).contains("error", "workflow-9");
 
-        verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
@@ -194,7 +218,7 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
 
         assertThat(result).contains("error", "connections", "inputs", "enabled");
 
-        verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
@@ -203,14 +227,14 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
 
         assertThat(result).contains("8", "not found in the current workspace");
 
-        verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
     void testExplainsADeniedChange() {
         doThrow(new AccessDeniedException("Connection 11 cannot be used by workflow workflow-1 in environment 0"))
             .when(projectDeploymentFacade)
-            .updateProjectDeployment(any(ProjectDeploymentDTO.class));
+            .saveProjectDeploymentWorkflow(any());
 
         String result = call(
             """
@@ -223,15 +247,38 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
 
     @Test
     void testGetProjectDeploymentListsWhatEachWorkflowNeeds() {
+        when(projectDeploymentFacade.getProjectDeploymentWorkflowSettings(7L)).thenReturn(
+            List.of(
+                new ProjectDeploymentWorkflowSettingsDTO(
+                    "workflow-1", "Contacts", true,
+                    List.of(new ConnectionSettings("dataStream_1", "source_1", "mysql", 1, true, 11L)),
+                    List.of(new InputSettings("region", "Region", "string", false, true)))));
+
         GetProjectDeploymentToolCallback getProjectDeploymentToolCallback = new GetProjectDeploymentToolCallback(
             projectDeploymentFacade);
 
         String result = getProjectDeploymentToolCallback.call("{\"projectDeploymentId\": 7}", toolContext());
 
-        assertThat(result).contains(
-            "\"projectDeploymentId\":7", "\"environment\":\"STAGING\"", "\"workflowId\":\"workflow-1\"",
-            "\"workflowConnectionKey\":\"destination_1\"", "\"componentName\":\"postgresql\"",
-            "\"name\":\"region\"");
+        Map<String, Object> resultMap = JsonUtils.readMap(result, Object.class);
+
+        assertThat(resultMap).containsEntry("projectDeploymentId", 7)
+            .containsEntry("environment", "STAGING")
+            .containsEntry(
+                "workflows",
+                List.of(
+                    Map.of(
+                        "workflowId", "workflow-1", "label", "Contacts", "enabled", true,
+                        "connections",
+                        List.of(
+                            Map.of(
+                                "workflowNodeName", "dataStream_1", "workflowConnectionKey", "source_1",
+                                "componentName", "mysql", "componentVersion", 1, "required", true, "connectionId",
+                                11)),
+                        "inputs",
+                        List.of(
+                            Map.of(
+                                "name", "region", "label", "Region", "type", "string", "required", false, "valueSet",
+                                true)))));
     }
 
     @Test
@@ -248,10 +295,11 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
         return toolCallback.call(toolInput, toolContext());
     }
 
-    private ProjectDeploymentDTO captureUpdate() {
-        ArgumentCaptor<ProjectDeploymentDTO> argumentCaptor = ArgumentCaptor.forClass(ProjectDeploymentDTO.class);
+    private ProjectDeploymentWorkflow captureSave() {
+        ArgumentCaptor<ProjectDeploymentWorkflow> argumentCaptor = ArgumentCaptor.forClass(
+            ProjectDeploymentWorkflow.class);
 
-        verify(projectDeploymentFacade).updateProjectDeployment(argumentCaptor.capture());
+        verify(projectDeploymentFacade).saveProjectDeploymentWorkflow(argumentCaptor.capture());
 
         return argumentCaptor.getValue();
     }
@@ -273,15 +321,17 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
                     List.of(
                         new ConnectionSettings("dataStream_1", "source_1", "mysql", 1, true, null),
                         new ConnectionSettings("dataStream_1", "destination_1", "postgresql", 1, true, null)),
-                    List.of(new InputSettings("region", "Region", "string", false, false)))));
+                    List.of(
+                        new InputSettings("region", "Region", "string", false, false),
+                        new InputSettings("limit", "Limit", "integer", false, false)))));
     }
 
-    private static ProjectDeploymentWorkflowDTO workflow(
-        long id, String workflowId, List<ProjectDeploymentWorkflowConnection> connections, Map<String, ?> inputs,
-        boolean enabled) {
-
+    private static ProjectDeploymentWorkflowDTO configuredWorkflow() {
         return new ProjectDeploymentWorkflowDTO(
-            connections, null, null, inputs, enabled, id, null, null, null, null, null, 7L, null, 2, workflowId,
-            workflowId + "-uuid");
+            List.of(
+                new ProjectDeploymentWorkflowConnection(11L, "source_1", "dataStream_1"),
+                new ProjectDeploymentWorkflowConnection(12L, "destination_1", "dataStream_1")),
+            null, null, Map.of("region", "eu", "limit", 10), true, 21L, null, null, null, null, null, 7L, null, 2,
+            "workflow-1", "workflow-1-uuid");
     }
 }

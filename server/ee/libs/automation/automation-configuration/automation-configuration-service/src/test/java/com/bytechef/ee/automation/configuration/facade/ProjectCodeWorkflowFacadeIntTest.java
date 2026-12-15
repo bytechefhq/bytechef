@@ -903,11 +903,15 @@ class ProjectCodeWorkflowFacadeIntTest {
             .thenAnswer(invocation -> new Workflow(invocation.getArgument(0), "{\"tasks\":[]}", Workflow.Format.JSON));
         when(environmentService.getEnvironment(anyLong())).thenCallRealMethod();
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_PUSH")))
+            .thenReturn(true);
     }
 
     private void allowDeployIntoProject() {
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("WORKFLOW_EDIT"))).thenReturn(true);
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_PUSH")))
+            .thenReturn(true);
     }
 
     private void stubPublishedProjectCodeWorkflow(Map<String, String> publishedWorkflowNameIds) {

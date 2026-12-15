@@ -64,7 +64,9 @@ public class WorkspaceScopedFlatToolCallback implements ToolCallback {
 
         if (!delegatePropertyNames.contains(ENVIRONMENT_FIELD)) {
             description.append(
-                " Supply environment (DEVELOPMENT, STAGING, or PRODUCTION) to target another environment.");
+                " Supply environment (DEVELOPMENT, STAGING, or PRODUCTION) outside a Copilot chat, unless the API key "
+                    +
+                    "fixes it.");
         }
 
         return ToolDefinition.builder()

@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -46,6 +47,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         Promote a workflow to another environment. Internally creates a new project deployment in the target
         environment using the supplied published project version, and optionally enables it. Use this when the
         user says "promote my customer-support workflow to production" or "deploy v3 of my workflow to staging."
+        The workflows are switched off there and have no connections, so nothing runs until you set those and
+        switch the workflows on with updateProjectDeploymentWorkflow, even when enable is true.
         Pass projectId (numeric, from listWorkflows), projectVersion (a PUBLISHED version — not the current
         DRAFT), targetEnvironment (one of: %s), and optionally enable (default false) to toggle the deployment
         on in one step. Returns {projectDeploymentId, projectId, projectVersion, environment, enabled}.""".formatted(
@@ -123,6 +126,15 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                 return toolError(
                     "Unknown targetEnvironment '" + input.targetEnvironment() + "'. Supported: "
                         + SUPPORTED_ENVIRONMENTS);
+            }
+
+            Environment apiKeyEnvironment = ApiKeyBoundPrincipal.fetchCurrentEnvironment()
+                .orElse(null);
+
+            if (apiKeyEnvironment != null && targetEnvironment != apiKeyEnvironment) {
+                return toolError(
+                    "Environment " + targetEnvironment + " is not the environment " + apiKeyEnvironment +
+                        " this API key belongs to.");
             }
 
             ProjectDeploymentDTO dto = ProjectDeploymentDTO.builder()

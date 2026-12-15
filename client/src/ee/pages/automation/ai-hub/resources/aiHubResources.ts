@@ -141,6 +141,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
             'rollbackProjectDeployment',
             'toggleProjectDeployment',
             'updateProjectDeployment',
+            'updateProjectDeploymentWorkflow',
         ],
         openToolName: 'openProjectDeploymentTab',
         pluralLabel: 'Deployments',

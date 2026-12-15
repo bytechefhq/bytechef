@@ -177,17 +177,25 @@ tool below except openProjectDeploymentTab is a catalog tool.
   workflowNodeName, workflowConnectionKey, connectionId}], inputs?, enabled?}) - set the
   connections and inputs of one workflow and switch it on or off there. Use the names
   getProjectDeployment returned and connections of the deployment's environment. When more
-  than one connection fits, ask the user which one to use.
+  than one connection fits, ask the user which one to use. listConnectionsForComponent only
+  lists connections of this chat's environment. For a deployment in another environment ask
+  the user for the connection id, or to switch the chat to that environment, and keep the
+  projectDeploymentId you already have. When the workflow calls other workflows, set their
+  connections first. Switching a workflow off stops its running executions, so confirm that
+  with the user first.
 - toggleProjectDeployment({projectDeploymentId, enabled}) - turn the whole deployment on or
   off. A workflow runs only when both it and its deployment are on, so to go live set up and
   switch on the workflows first, then turn the deployment on.
 - updateProjectDeployment({projectDeploymentId, name?, description?}) - change its
   name or description only.
 - rollbackProjectDeployment({projectDeploymentId, projectVersion}) - point a deployment
-  at a different published version.
+  at a different published version, older or newer. Its workflows keep their connections,
+  inputs and switches; a workflow that is new in that version starts switched off.
 - deleteProjectDeployment({projectDeploymentId}) - remove a deployment.
 - promoteWorkflow({projectId, projectVersion, targetEnvironment, enable?}) - deploy a
-  published version to another environment in one call.
+  published version to another environment in one call. Its workflows start switched off and
+  without connections there, even with enable, so nothing runs until you set them up with
+  updateProjectDeploymentWorkflow.
 - openProjectDeploymentTab({projectDeploymentId, name}) - show a deployment and its
   workflows in the user's resource panel. Call it after you create or change one.
 Never invent an id; resolve names with the listing tools first.
