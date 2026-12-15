@@ -203,10 +203,20 @@ const useApiConnectorAiPage = (): UseApiConnectorAiPageI => {
 
         if (jobStatus.status === 'COMPLETED' && jobStatus.specification) {
             jobCompletedRef.current = true;
-            setSpecification(jobStatus.specification);
 
             const endpoints = parseEndpointsFromSpecification(jobStatus.specification);
 
+            if (endpoints.length === 0) {
+                setError(
+                    'No endpoints were found in this documentation. Use the page that describes the endpoints and try again.'
+                );
+                setIsProcessing(false);
+                setJobId(null);
+
+                return;
+            }
+
+            setSpecification(jobStatus.specification);
             setDiscoveredEndpoints(endpoints);
             selectAllEndpoints();
             setIsProcessing(false);

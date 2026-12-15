@@ -387,7 +387,27 @@ describe('useApiConnectorAiPage', () => {
 
             expect(hoisted.toastError).toHaveBeenCalledWith('Failed to parse specification', expect.any(Object));
             expect(useApiConnectorWizardStore.getState().discoveredEndpoints).toEqual([]);
-            expect(useApiConnectorWizardStore.getState().currentStep).toBe(1);
+            expect(useApiConnectorWizardStore.getState().currentStep).toBe(0);
+        });
+
+        it('stays on the first step and says so when the documentation has no endpoints', () => {
+            const {rerender} = renderHook(() => useApiConnectorAiPage());
+
+            setStoreState({isProcessing: true, jobId: 'job-1'});
+
+            setJobStatusResult({
+                data: {generationJobStatus: {specification: 'openapi: 3.0.0\npaths: {}\n', status: 'COMPLETED'}},
+                isError: false,
+            });
+
+            rerender();
+
+            expect(useApiConnectorWizardStore.getState()).toMatchObject({
+                currentStep: 0,
+                error: expect.stringContaining('No endpoints were found'),
+                isProcessing: false,
+                jobId: null,
+            });
         });
 
         it('ignores a completed job without a specification', () => {
