@@ -277,6 +277,51 @@ each claim with True, False or Unclear and the source it relied on.
 
 Adds the Brave Search tool bound to your Brave connection. The model writes each search query.
 
+### From prompt to a running agent
+
+In one AI Hub chat, Build mode, you can take an agent all the way to a deployment. Start with the agent:
+
+```text
+Create a new project "Expenses" with this AI agent. An AI agent called "Expense Adder" that uses an Anthropic Claude
+model and adds up the expenses people send it with an addition tool. A human must approve every calculation in the chat
+before it runs.
+```
+
+Then put it to work:
+
+```text
+Publish the project, deploy it to Development and turn the deployment on.
+```
+
+Publishes version 1, deploys it with the connections the agent already uses and turns the deployment on. If something
+is missing, such as a connection, the assistant names it and leaves that agent off. To talk to the agent, pick it in
+the AI Hub composer's model picker under **Workflow chats**, where it is listed as `Expenses - Expense Adder`.
+
+Later, change the agent and move the running deployment to the new version:
+
+```text
+Keep everything it has, and let it also run every weekday at 18:00 UTC with the prompt "Add up 120 and 80". Then
+publish the project again and move the deployment to the new version.
+```
+
+Adds the schedule, publishes version 2 and updates the same deployment to it. Agents and workflows that the new version
+adds are turned on with it, unless something they need is missing. A scheduled run has no chat to ask in, so its
+approvals wait under **Approval Tasks**, where an administrator decides them.
+
+An MCP client does the same with one tool for each step:
+
+| Step | Management MCP tool |
+| --- | --- |
+| Build or change the agent | `buildAiAgent` |
+| Publish the project | `publishProject` with the `projectId` |
+| Deploy it | `createProjectDeployment` with the `projectId`, `projectVersion` and `environment` |
+| Turn the deployment on | `toggleProjectDeployment` with the `projectDeploymentId` and `enabled` |
+| Move it to another version | `rollbackProjectDeployment` with the `projectDeploymentId` and `projectVersion`; it also moves forward |
+
+`createProjectDeployment` reports what is missing for every workflow and agent it leaves off, and
+`rollbackProjectDeployment` does the same for the ones the new version adds. A workflow that calls an agent of another
+project, for example, stays off until that project is deployed too.
+
 ### Calling the management MCP
 
 An MCP client sends the same text as `buildAiAgent`'s `instruction`. A workspace API key already fixes the workspace
@@ -324,7 +369,7 @@ The assistant asks instead of guessing, with a card you answer in the chat.
 - **Pick a trigger's table:** `... when a record is added to one of my existing data tables, log the record. Do not
   create a table; let me pick which existing data table triggers it.`
 - **Pick a connection inside an agent:** `... a chat agent that answers questions with an Anthropic Claude model
-  (claude-sonnet-4-5). Let me pick which Anthropic connection the model uses.`
+  (claude-sonnet-5-5). Let me pick which Anthropic connection the model uses.`
 - **Create a connection:** `Build a chat agent workflow that answers questions with a Mistral model
   (mistral-large-latest). Then help me connect Mistral.` Click **Connect Mistral** on the card, create the connection,
   then tell the assistant `I created the <name> connection. Bind it to the workflow.`
@@ -340,6 +385,50 @@ Debug the latest failed execution of this workflow. Explain what failed, then su
 In the AI Hub, name the workflow and project instead: `Debug the latest failed execution of the "Sync orders"
 workflow in the Orders project. ...`. The assistant reads the execution, explains which step failed and why, and
 proposes a fix without changing anything. Reply `Yes, apply the fix.` to have it applied.
+
+## Seeing what you have
+
+In the AI Hub, ask for a resource by name and it opens in a tab of the panel next to the chat. This works in Ask mode
+too, because opening changes nothing:
+
+- `Open the project "Orders".` then `Open its deployment in Development.`
+- `Show me the last run of the workflow "Sync orders".`
+- `Open the AI agent "Order Helper" of that project.`
+- `Open the MCP server "Team tools".` or `Open the A2A server "Partners".`
+- `Open the file "launch-notes.md".`
+
+In Build mode the assistant can create a knowledge base or an API collection and open it in one go:
+
+```text
+Create a knowledge base "Handbook" and open it.
+```
+
+```text
+Create an API collection "Greetings" with the context path "greetings" from version 1 of the project "Orders" in
+Development, and open it.
+```
+
+The collection starts without endpoints; add them on the collection itself. The AI Hub can't create an MCP server. Make
+one on the MCP Servers page or through the management MCP server, then ask the AI Hub to open it.
+
+### In an MCP client
+
+A client connected to the management MCP server takes the same kind of request. If it supports MCP Apps, the result opens
+as a view in the conversation:
+
+| Prompt | What opens |
+| --- | --- |
+| `Show me the workflow "Sync orders" of the project "Orders".` | The workflow on a read-only canvas |
+| `Show me its last run.` | The run's timeline, with the input, output and error of each step |
+| `Show me the AI agent "Order Helper".` | The agent's model, instructions, channels, tools and capabilities |
+| `Show me the API collection "Greetings".` | The collection's endpoints |
+| `Show me the rows of the data table "orders".` | The first 50 rows of the table |
+| `Show me the file "launch-notes.md".` | The content of the text file |
+| `Create a JavaScript code workflow called "cleanup" and show me its source.` | The new workflow's code |
+| `Create a JavaScript custom component called "acme" and show me its source.` | The new component's code |
+
+With an admin API key, name the workspace and the environment in the first request, for example `... in the workspace
+1049, Development environment.` A workspace API key already fixes both. The last two prompts need an administrator.
 
 ## Projects and deployments from the AI Hub
 
@@ -376,7 +465,7 @@ Send "Build finished" to the #general Slack channel.
 
 ## Talking to a deployed chat workflow
 
-Pick a deployed chat workflow from the AI Hub composer's model picker (**Workflows**) and chat with it. A workflow
+Pick a deployed chat workflow from the AI Hub composer's model picker (**Workflow chats**) and chat with it. A workflow
 with chat memory remembers across turns (`My name is Mira.` then `What is my name?`), and one with the Ask User
 Question tool asks you with a card mid-conversation (`Plan my trip.`).
 
