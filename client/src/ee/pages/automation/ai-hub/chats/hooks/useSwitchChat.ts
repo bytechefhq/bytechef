@@ -18,7 +18,10 @@ import {
     isToolApprovalRequestPart,
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
-import {ARTIFACT_OPEN_TOOL_NAMES} from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
+import {
+    ARTIFACT_OPEN_TOOL_NAMES,
+    isFailedArtifactOpen,
+} from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
 import {parseReferencedResourcesJson} from '@/ee/pages/automation/ai-hub/messages/referencedResources';
 import {AI_HUB_RESOURCES, findResourceKindByArtifactType} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
@@ -505,6 +508,10 @@ function linkRestoredArtifactCards(
             const key = artifactOpenKey(part.toolName, part.args);
 
             if (key === null) {
+                return part;
+            }
+
+            if (isFailedArtifactOpen({result: part.result, toolName: part.toolName})) {
                 return part;
             }
 

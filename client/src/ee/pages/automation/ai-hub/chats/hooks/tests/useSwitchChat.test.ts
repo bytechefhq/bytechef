@@ -1136,6 +1136,41 @@ describe('useSwitchChat', () => {
             ]);
         });
 
+        it('still adds the card of an artifact whose restored open call had failed', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Show the file',
+                    id: 'event-ask',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify([
+                        {
+                            arguments: JSON.stringify({assetFileId: '3', name: 'report.md'}),
+                            id: 'call-1',
+                            kind: 'call',
+                            name: 'openFileTab',
+                        },
+                        {id: 'call-1', kind: 'result', name: 'openFileTab', response: '{"error":"not found"}'},
+                    ]),
+                }),
+                buildMessage({content: 'Here it is.', id: 'event-shown', role: 'ASSISTANT'}),
+            ]);
+            mockGetChatArtifacts.mockResolvedValue([
+                buildArtifact({artifactId: '3', artifactName: 'report.md', metadataJson: null, type: 'FILE'}),
+            ]);
+
+            await switchTo(buildChat());
+
+            const openParts = aiHubStore
+                .getState()
+                .messages.flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+                .filter((part) => part.type === 'tool-call' && part.toolName === 'openFileTab');
+
+            expect(openParts).toEqual([
+                expect.objectContaining({result: {error: 'not found'}}),
+                expect.objectContaining({result: {opened: true}}),
+            ]);
+        });
+
         it('restores a persisted openAiAgentTab call where it was made instead of after the last reply', async () => {
             mockGetChatMessages.mockResolvedValue([
                 buildMessage({
