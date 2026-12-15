@@ -200,6 +200,10 @@ export default function useFetchInterceptor() {
                 // csrf-aware fetch wrapper below (refresh + replay, then escalate). Don't toast or
                 // log out here, otherwise the recovered request would still flash an error.
                 if (response.status === 403 && isCsrfProtectedUrl(response.url)) {
+                    if (handlesErrorInline(response.url)) {
+                        return response;
+                    }
+
                     readProblemDetail(response)
                         .then((problemDetail) => {
                             if (isAccessDeniedProblemDetail(problemDetail)) {
