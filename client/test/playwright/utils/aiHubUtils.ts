@@ -762,14 +762,13 @@ export async function readDefaultGatedToolNames(page: Page): Promise<string[]> {
 export interface ToolApprovalRuleI {
     id: string;
     mode: string;
-    toolKind: string;
     toolName: string;
 }
 
 export async function readToolApprovalRules(page: Page, workspaceId: number): Promise<ToolApprovalRuleI[]> {
     const data = await postGraphQl<{aiHubToolApprovalRules: ToolApprovalRuleI[]}>(
         page,
-        'query aiHubToolApprovalRules($workspaceId: ID!) { aiHubToolApprovalRules(workspaceId: $workspaceId) { id toolKind toolName mode } }',
+        'query aiHubToolApprovalRules($workspaceId: ID!) { aiHubToolApprovalRules(workspaceId: $workspaceId) { id toolName mode } }',
         {workspaceId: String(workspaceId)}
     );
 
@@ -782,10 +781,10 @@ export async function createToolApprovalRuleThroughApi(
 ): Promise<string> {
     const data = await postGraphQl<{createAiHubToolApprovalRule: {id: string}}>(
         page,
-        `mutation createAiHubToolApprovalRule($workspaceId: ID!, $toolKind: AiHubToolKind!, $toolName: String!, $mode: AiHubToolApprovalRuleMode!) {
-            createAiHubToolApprovalRule(workspaceId: $workspaceId, toolKind: $toolKind, toolName: $toolName, mode: $mode) { id }
+        `mutation createAiHubToolApprovalRule($workspaceId: ID!, $toolName: String!, $mode: AiHubToolApprovalRuleMode!) {
+            createAiHubToolApprovalRule(workspaceId: $workspaceId, toolName: $toolName, mode: $mode) { id }
         }`,
-        {mode, toolKind: 'CATALOG', toolName, workspaceId: String(workspaceId)}
+        {mode, toolName, workspaceId: String(workspaceId)}
     );
 
     return data.createAiHubToolApprovalRule.id;

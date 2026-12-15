@@ -306,7 +306,6 @@ test.describe('AI Hub tool approvals', () => {
         interface ToolApprovalRuleI {
             id: string;
             mode: string;
-            toolKind: string;
             toolName: string;
         }
 
@@ -314,7 +313,7 @@ test.describe('AI Hub tool approvals', () => {
             (
                 await postGraphQl<{aiHubToolApprovalRules: ToolApprovalRuleI[]}>(
                     page,
-                    'query aiHubToolApprovalRules($workspaceId: ID!) { aiHubToolApprovalRules(workspaceId: $workspaceId) { id toolKind toolName mode } }',
+                    'query aiHubToolApprovalRules($workspaceId: ID!) { aiHubToolApprovalRules(workspaceId: $workspaceId) { id toolName mode } }',
                     {workspaceId: String(workspaceId)}
                 )
             ).aiHubToolApprovalRules;
