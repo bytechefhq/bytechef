@@ -665,6 +665,26 @@ class ProjectWorkflowFacadeIntTest {
         assertThat(projectWorkflowDTO.getLabel()).isEqualTo("Changed workflow");
     }
 
+    @Test
+    public void testDuplicateAndDeleteAcceptTheWorkflowOfAPublishedVersion() {
+        Project project = saveProject("Test Project");
+
+        ProjectWorkflow publishedProjectWorkflow = projectWorkflowFacade.addWorkflow(
+            project.getId(), "{\"label\":\"User workflow\",\"tasks\":[]}");
+
+        String publishedWorkflowId = publishedProjectWorkflow.getWorkflowId();
+
+        projectFacade.publishProject(project.getId(), "first", false);
+
+        String duplicatedWorkflowId = projectWorkflowFacade.duplicateWorkflow(project.getId(), publishedWorkflowId);
+
+        assertThat(workflowService.fetchWorkflow(duplicatedWorkflowId)).isPresent();
+
+        projectWorkflowFacade.deleteWorkflow(publishedWorkflowId);
+
+        assertThat(workflowService.fetchWorkflow(publishedWorkflowId)).isEmpty();
+    }
+
     private Project saveProject(String name) {
         Project project = new Project();
 
