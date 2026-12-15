@@ -17,7 +17,7 @@ const BuiltInToolApprovalsCard = ({
     loading,
     onToggleExempt,
 }: BuiltInToolApprovalsCardProps) => (
-    <Card>
+    <Card className="shadow-none">
         <CardHeader>
             <CardTitle>Built-in</CardTitle>
 

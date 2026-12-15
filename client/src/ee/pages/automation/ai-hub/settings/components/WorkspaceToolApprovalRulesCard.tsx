@@ -22,7 +22,7 @@ const WorkspaceToolApprovalRulesCard = ({
     onDeleteRule,
     rules,
 }: WorkspaceToolApprovalRulesCardProps) => (
-    <Card>
+    <Card className="shadow-none">
         <CardHeader>
             <CardTitle>Workspace rules</CardTitle>
 
