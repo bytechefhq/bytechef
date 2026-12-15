@@ -58,7 +58,7 @@ const AiHubComposer = () => {
                 workspaceId={currentWorkspaceId ?? 0}
             />
 
-            <TooltipContent side="bottom">Add resources</TooltipContent>
+            <TooltipContent side="bottom">Add resources and choose tools</TooltipContent>
         </Tooltip>
     );
 };
