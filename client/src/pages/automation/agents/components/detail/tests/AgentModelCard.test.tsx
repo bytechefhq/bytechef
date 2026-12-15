@@ -310,6 +310,9 @@ describe('AgentModelCard', () => {
         await user.click(await screen.findByRole('button', {name: 'save-anthropic'}));
 
         expect(addAgentElementMutate).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText('openAi/gpt-4o')).not.toBeInTheDocument();
+        expect(screen.getByText('/')).toBeInTheDocument();
+        expect(invalidateAgentQueriesMock).toHaveBeenCalled();
 
         await openDialog(user);
         await user.click(await screen.findByRole('button', {name: 'save-openai-without-connection'}));
@@ -403,6 +406,20 @@ describe('AgentModelCard', () => {
 
         expect(screen.queryByRole('button', {name: 'close'})).not.toBeInTheDocument();
         expect(addAgentElementMutate).not.toHaveBeenCalled();
+    });
+
+    it('shows no model when the first one is rejected', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        addAgentElementMutate.mockImplementationOnce(rejectAdd('Unknown model'));
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-anthropic'}));
+
+        expect(toastErrorMock).toHaveBeenCalledWith('Unknown model');
+        expect(screen.getByText('/')).toBeInTheDocument();
     });
 
     it('reports a failed save and unlocks the model picker', async () => {
