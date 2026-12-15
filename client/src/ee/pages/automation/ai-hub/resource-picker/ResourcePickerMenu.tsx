@@ -178,7 +178,9 @@ const ResourcePickerMenu = ({
     const [resourceShowCounts, setResourceShowCounts] = useState<Partial<Record<PickerKindType, number>>>({});
     const [workflowsShowCount, setWorkflowsShowCount] = useState(SECTION_INITIAL_CAP);
 
-    const workflowsAvailable = useEnvironmentStore((state) => state.currentEnvironmentId === DEVELOPMENT_ENVIRONMENT);
+    const developmentEnvironment = useEnvironmentStore(
+        (state) => state.currentEnvironmentId === DEVELOPMENT_ENVIRONMENT
+    );
 
     const open = controlledOpen ?? uncontrolledOpen;
     const selectedProjectId = menuPath.length === 2 ? menuPath[1] : undefined;
@@ -187,13 +189,19 @@ const ResourcePickerMenu = ({
         data: projects,
         isError: projectsError,
         isLoading: projectsLoading,
-    } = useGetWorkspaceProjectsQuery({id: workspaceId}, open && workflowsAvailable && isWorkspaceIdKnown(workspaceId));
+    } = useGetWorkspaceProjectsQuery(
+        {id: workspaceId},
+        open && developmentEnvironment && isWorkspaceIdKnown(workspaceId)
+    );
 
     const {
         data: aiAgentsData,
         isError: aiAgentsError,
         isLoading: aiAgentsLoading,
-    } = useAiAgentsQuery({workspaceId: String(workspaceId)}, {enabled: open && isWorkspaceIdKnown(workspaceId)});
+    } = useAiAgentsQuery(
+        {workspaceId: String(workspaceId)},
+        {enabled: open && developmentEnvironment && isWorkspaceIdKnown(workspaceId)}
+    );
 
     const {data: projectWorkflows, isLoading: projectWorkflowsLoading} = useGetProjectWorkflowsQuery(
         Number(selectedProjectId ?? 0),
@@ -264,12 +272,13 @@ const ResourcePickerMenu = ({
     }, [lowerSearch, projectWorkflows, selectedProjectId]);
 
     const showsWorkflowProjects =
-        workflowsAvailable &&
+        developmentEnvironment &&
         ((menuPath.length === 1 && menuPath[0] === 'workflows') ||
             (isRootSearch && (projectsError || filteredWorkflowProjects.length > 0)));
 
     const showsAiAgents =
-        menuPath[0] === 'aiAgents' || (isRootSearch && (aiAgentsError || filteredAiAgents.length > 0));
+        developmentEnvironment &&
+        (menuPath[0] === 'aiAgents' || (isRootSearch && (aiAgentsError || filteredAiAgents.length > 0)));
 
     const shownKinds = availableKinds.filter(isResourceKindShown);
 
@@ -345,7 +354,7 @@ const ResourcePickerMenu = ({
                     <CommandList className="max-h-[min(36rem,calc(var(--radix-popover-content-available-height)-4.5rem))] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40">
                         {isRootMenu ? (
                             <CommandGroup>
-                                {workflowsAvailable && (
+                                {developmentEnvironment && (
                                     <CommandItem
                                         className="cursor-pointer"
                                         onSelect={() => navigateTo(['workflows'])}
@@ -359,13 +368,15 @@ const ResourcePickerMenu = ({
                                     </CommandItem>
                                 )}
 
-                                <CommandItem onSelect={() => navigateTo(['aiAgents'])} value="root-ai-agents">
-                                    <BotIcon className="mr-2 size-3.5" />
+                                {developmentEnvironment && (
+                                    <CommandItem onSelect={() => navigateTo(['aiAgents'])} value="root-ai-agents">
+                                        <BotIcon className="mr-2 size-3.5" />
 
-                                    <span className="flex-1">AI Agents</span>
+                                        <span className="flex-1">AI Agents</span>
 
-                                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-                                </CommandItem>
+                                        <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                                    </CommandItem>
+                                )}
 
                                 {availableKinds.map((kind) => {
                                     const {icon: ResourceIcon, pluralLabel} = PICKER_KINDS[kind];

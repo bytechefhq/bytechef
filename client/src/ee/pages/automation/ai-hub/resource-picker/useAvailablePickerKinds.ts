@@ -5,7 +5,7 @@ import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 
 const ADMIN_KINDS: PickerKindType[] = ['apiConnector', 'codeWorkflow', 'componentRule', 'customComponent'];
-const DEVELOPMENT_KINDS: PickerKindType[] = ['codeWorkflow', 'project'];
+const DEVELOPMENT_KINDS: PickerKindType[] = ['codeWorkflow', 'dataSync', 'project'];
 
 export default function useAvailablePickerKinds(): PickerKindType[] {
     const assetFileEnabled = useApplicationInfoStore((state) => state.assetFile.enabled);

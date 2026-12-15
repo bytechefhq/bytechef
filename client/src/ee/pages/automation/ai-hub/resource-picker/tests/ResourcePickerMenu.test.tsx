@@ -294,24 +294,31 @@ describe('ResourcePickerMenu', () => {
         expect(resourceQueries.useComponentRulesQuery).not.toHaveBeenCalledWith(expect.anything(), {enabled: true});
     });
 
-    it.each([1, 2])('offers deployments instead of projects and workflows in environment %s', async (environmentId) => {
-        environment.currentEnvironmentId = environmentId;
+    it.each([1, 2])(
+        'offers deployments instead of projects and what is built in them in environment %s',
+        async (environmentId) => {
+            environment.currentEnvironmentId = environmentId;
 
-        await renderMenu();
-        await openMenu();
+            await renderMenu();
+            await openMenu();
 
-        expect(await screen.findByText('Deployments')).toBeInTheDocument();
-        expect(screen.queryByText('Projects')).not.toBeInTheDocument();
-        expect(screen.queryByText('Workflows')).not.toBeInTheDocument();
-        expect(screen.queryByText('Code Workflows')).not.toBeInTheDocument();
+            expect(await screen.findByText('Deployments')).toBeInTheDocument();
+            expect(screen.queryByText('Projects')).not.toBeInTheDocument();
+            expect(screen.queryByText('Workflows')).not.toBeInTheDocument();
+            expect(screen.queryByText('AI Agents')).not.toBeInTheDocument();
+            expect(screen.queryByText('Code Workflows')).not.toBeInTheDocument();
+            expect(screen.queryByText('Data Syncs')).not.toBeInTheDocument();
 
-        await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'a');
+            await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'e');
 
-        expect(await screen.findByText('Sales Agent')).toBeInTheDocument();
-        expect(screen.queryByText('Alpha Project')).not.toBeInTheDocument();
-        expect(screen.queryByText('Workflows (pick a project)')).not.toBeInTheDocument();
-        expect(mockUseGetWorkspaceProjectsQuery).not.toHaveBeenCalledWith({id: 1}, true);
-    });
+            expect(await screen.findByText('Orders Deployment')).toBeInTheDocument();
+            expect(screen.queryByText('Sales Agent')).not.toBeInTheDocument();
+            expect(screen.queryByText('Contacts Sync')).not.toBeInTheDocument();
+            expect(screen.queryByText('Alpha Project')).not.toBeInTheDocument();
+            expect(screen.queryByText('Workflows (pick a project)')).not.toBeInTheDocument();
+            expect(mockUseGetWorkspaceProjectsQuery).not.toHaveBeenCalledWith({id: 1}, true);
+        }
+    );
 
     it.each([
         ['A2A Servers', 'Orders A2A', {id: '1', kind: 'a2aServer', name: 'Orders A2A'}],
