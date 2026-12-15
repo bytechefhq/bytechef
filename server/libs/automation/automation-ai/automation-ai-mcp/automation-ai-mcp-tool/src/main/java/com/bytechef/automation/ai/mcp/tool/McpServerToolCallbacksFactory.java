@@ -43,10 +43,13 @@ public class McpServerToolCallbacksFactory {
         this.workspaceMcpServerFacade = workspaceMcpServerFacade;
     }
 
-    public List<ToolCallback> readToolCallbacks() {
-        List<ToolCallback> toolCallbacks = new ArrayList<>();
+    public List<ToolCallback> listToolCallbacks() {
+        return List.of(new ListMcpServersToolCallback(workspaceMcpServerFacade));
+    }
 
-        toolCallbacks.add(new ListMcpServersToolCallback(workspaceMcpServerFacade));
+    public List<ToolCallback> readToolCallbacks() {
+        List<ToolCallback> toolCallbacks = new ArrayList<>(listToolCallbacks());
+
         toolCallbacks.add(new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade));
 
         return toolCallbacks;
