@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -63,6 +64,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -433,6 +436,67 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
 
         assertThat(syncOrdersWorkflow.getConnections()).containsExactly(
             new IntegrationInstanceConfigurationWorkflowConnection(requestedConnection.getId(), "slack", "node_1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testPromoteUpdateDropsTargetConnectionOfAnotherComponent(boolean sameNameConnectionExists) {
+        Fixture fixture = createFixture();
+
+        when(componentConnectionFacade.getComponentConnection(anyString(), eq("model_1"), eq("model_1")))
+            .thenReturn(new ComponentConnection("openAi", 1, "model_1", "model_1", true));
+
+        long sourceConnectionId = getId(createConnection("openAi", "OpenAI", Environment.DEVELOPMENT));
+
+        Map<String, IntegrationInstanceConfigurationWorkflow> sourceWorkflowsByWorkflowId = workflowsByWorkflowId(
+            fixture.sourceId());
+
+        IntegrationInstanceConfigurationWorkflow sourceWorkflow = sourceWorkflowsByWorkflowId.get(
+            fixture.syncOrdersV2WorkflowId());
+
+        sourceWorkflow.setConnections(
+            List.of(new IntegrationInstanceConfigurationWorkflowConnection(sourceConnectionId, "model_1", "model_1")));
+
+        integrationInstanceConfigurationWorkflowService.update(sourceWorkflow);
+
+        long previousConnectionId = getId(createConnection("anthropic", "Anthropic", Environment.PRODUCTION));
+
+        Long expectedConnectionId = sameNameConnectionExists
+            ? getId(createConnection("openAi", "OpenAI", Environment.PRODUCTION)) : null;
+
+        long targetId = createOlderTarget(fixture);
+
+        createConfigurationWorkflow(
+            targetId, fixture.syncOrdersV1WorkflowId(), true, Map.of(),
+            new IntegrationInstanceConfigurationWorkflowConnection(previousConnectionId, "model_1", "model_1"));
+
+        EnvironmentPromotionPreview environmentPromotionPreview = integrationInstanceConfigurationPromotionContributor
+            .preview(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION);
+
+        assertThat(environmentPromotionPreview.connections())
+            .singleElement()
+            .extracting(PromotionConnectionMapping::suggestedTargetConnectionId)
+            .isEqualTo(expectedConnectionId);
+
+        EnvironmentPromotionResult environmentPromotionResult = integrationInstanceConfigurationPromotionContributor
+            .promote(fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
+
+        Map<String, IntegrationInstanceConfigurationWorkflow> targetWorkflowsByWorkflowId = workflowsByWorkflowId(
+            targetId);
+
+        IntegrationInstanceConfigurationWorkflow targetWorkflow = targetWorkflowsByWorkflowId.get(
+            fixture.syncOrdersV2WorkflowId());
+
+        if (expectedConnectionId == null) {
+            assertThat(targetWorkflow.getConnections()).isEmpty();
+            assertThat(environmentPromotionResult.unresolvedConnectionIds()).containsExactly(sourceConnectionId);
+        } else {
+            assertThat(targetWorkflow.getConnections()).containsExactly(
+                new IntegrationInstanceConfigurationWorkflowConnection(expectedConnectionId, "model_1", "model_1"));
+            assertThat(environmentPromotionResult.unresolvedConnectionIds()).isEmpty();
+        }
     }
 
     @Test
@@ -1092,8 +1156,12 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
     }
 
     private Connection createConnection(String name, Environment environment) {
+        return createConnection("slack", name, environment);
+    }
+
+    private Connection createConnection(String componentName, String name, Environment environment) {
         return connectionService.create(
-            null, "slack", 1, environment.ordinal(), name, Map.of(), PlatformType.EMBEDDED);
+            null, componentName, 1, environment.ordinal(), name, Map.of(), PlatformType.EMBEDDED);
     }
 
     private String createWorkflow(String definition) {
@@ -1129,6 +1197,10 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
                 Collectors.toMap(
                     IntegrationInstanceConfigurationWorkflow::getWorkflowId,
                     configurationWorkflow -> configurationWorkflow));
+    }
+
+    private static long getId(Connection connection) {
+        return Objects.requireNonNull(connection.getId(), "id");
     }
 
     private record Fixture(
