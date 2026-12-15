@@ -19,7 +19,7 @@ package com.bytechef.component.ai.llm.facade;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
 
 import com.bytechef.commons.util.MapUtils;
-import com.bytechef.component.ai.llm.util.FixedToolInputUtils;
+import com.bytechef.component.ai.llm.util.ToolInputDescriptionUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
@@ -47,7 +47,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AiAgentToolFacade extends AbstractToolFacade {
 
-    private static final String FIXED_INPUTS_NOTE = "\n\nThese inputs are already set and cannot be changed:\n";
+    private static final String FIXED_INPUTS_NOTE = "\n\nThese inputs are already set and cannot be changed: ";
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
 
@@ -143,13 +143,14 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             toolDescription = clusterElementDefinition.getDescription();
         }
 
-        String fixedInputs = FixedToolInputUtils.describeFixedInputs(clusterElement, clusterElementDefinition);
+        List<String> fixedInputNames = ToolInputDescriptionUtils.getFixedInputNames(
+            clusterElement, clusterElementDefinition);
 
-        if (fixedInputs == null) {
+        if (fixedInputNames.isEmpty()) {
             return toolDescription;
         }
 
-        return StringUtils.defaultString(toolDescription) + FIXED_INPUTS_NOTE + fixedInputs;
+        return StringUtils.defaultString(toolDescription) + FIXED_INPUTS_NOTE + String.join(", ", fixedInputNames);
     }
 
     private Function<Map<String, Object>, Object> getFromAiToolCallbackFunction(

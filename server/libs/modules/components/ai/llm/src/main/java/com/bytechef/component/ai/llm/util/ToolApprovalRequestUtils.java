@@ -77,7 +77,7 @@ public final class ToolApprovalRequestUtils {
         String description =
             "The AI agent wants to call the tool '" + toolName + "' with these arguments:\n\n" + toolInput;
 
-        String fixedInputs = FixedToolInputUtils.describeFixedInputs(
+        String fixedInputs = ToolInputDescriptionUtils.describeFixedInputs(
             clusterElement,
             clusterElementDefinitionService.getClusterElementDefinition(
                 clusterElement.getComponentName(), clusterElement.getComponentVersion(),

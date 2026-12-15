@@ -41,7 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class FixedToolInputUtilsTest {
+class ToolInputDescriptionUtilsTest {
 
     private final ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
 
@@ -169,6 +169,16 @@ class FixedToolInputUtilsTest {
     }
 
     @Test
+    void testTheIdsOfACalledAgentAndWorkflowAreNotListed() {
+        setProperties(string("agentUuid"), string("workflowUuid"), string("channel"));
+
+        Map<String, ?> parameters = Map.of("agentUuid", "uuid-1", "channel", "C012345", "workflowUuid", "uuid-2");
+
+        assertThat(getFixedInputs(parameters)).isEqualTo("channel: C012345");
+        assertThat(getFixedInputNames(parameters)).containsExactly("channel");
+    }
+
+    @Test
     void testALongValueIsShortened() {
         setProperties(string("text"));
 
@@ -188,11 +198,17 @@ class FixedToolInputUtilsTest {
         assertThat(getFixedInputs(Map.of("server", "docs"))).isNull();
     }
 
-    private String getFixedInputs(Map<String, ?> parameters) {
-        ClusterElement clusterElement = new ClusterElement(
-            null, null, Map.of(), null, "slack/v1/sendMessage", parameters, "slack_1");
+    private static ClusterElement createClusterElement(Map<String, ?> parameters) {
+        return new ClusterElement(null, null, Map.of(), null, "slack/v1/sendMessage", parameters, "slack_1");
+    }
 
-        return FixedToolInputUtils.describeFixedInputs(clusterElement, clusterElementDefinition);
+    private List<String> getFixedInputNames(Map<String, ?> parameters) {
+        return ToolInputDescriptionUtils.getFixedInputNames(createClusterElement(parameters), clusterElementDefinition);
+    }
+
+    private String getFixedInputs(Map<String, ?> parameters) {
+        return ToolInputDescriptionUtils.describeFixedInputs(createClusterElement(parameters),
+            clusterElementDefinition);
     }
 
     private void setProperties(com.bytechef.component.definition.Property... componentProperties) {
