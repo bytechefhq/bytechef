@@ -91,9 +91,10 @@ class EmbeddedAutomationToolsIntTest extends AbstractEmbeddedConfigurationToolIn
         verify(automationProjectFacade).publishProject(projectId, null);
         assertThat(result)
             .isEqualTo(
-                "Embedded automation (ID: " + projectId + ") has been published as version " +
-                    project.getLastProjectVersion() + ".");
-        assertThat(project.getLastPublishedProjectVersion()).isNotNull();
+                "Embedded automation (ID: " + projectId + ") has been published as version 1.");
+        assertThat(project.getLastPublishedProjectVersion())
+            .extracting(ProjectVersion::getVersion)
+            .isEqualTo(1);
     }
 
     @Test

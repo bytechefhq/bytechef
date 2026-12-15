@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -53,6 +54,14 @@ public interface ProjectDeploymentFacade {
     void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, boolean enable);
 
     void enableProjectDeploymentWorkflow(long projectId, String workflowId, boolean enable, Environment environment);
+
+    /**
+     * Returns one row per workflow of the project version, ready for a new deployment in the environment. The
+     * connections are the ones selected while building the workflow. A row is enabled only when nothing it requires is
+     * missing.
+     */
+    List<InitialProjectDeploymentWorkflow> getInitialProjectDeploymentWorkflows(
+        long projectId, int projectVersion, Environment environment);
 
     Set<Long> getOwnedProjectDeploymentIds(
         Collection<Long> projectDeploymentIds, ProjectDeploymentOwner projectDeploymentOwner);
@@ -89,5 +98,13 @@ public interface ProjectDeploymentFacade {
     record ChatWorkflow(
         long projectDeploymentId, long projectId, String projectName, long projectWorkflowId,
         String workflowExecutionId, String workflowId, String workflowLabel) {
+    }
+
+    record InitialProjectDeploymentWorkflow(
+        ProjectDeploymentWorkflowDTO projectDeploymentWorkflow, String workflowLabel, List<String> missingSettings) {
+
+        public InitialProjectDeploymentWorkflow {
+            missingSettings = List.copyOf(missingSettings);
+        }
     }
 }

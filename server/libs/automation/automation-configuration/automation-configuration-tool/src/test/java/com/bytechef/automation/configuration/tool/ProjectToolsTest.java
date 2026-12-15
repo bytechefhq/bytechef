@@ -404,12 +404,12 @@ class ProjectToolsTest {
     }
 
     @Test
-    void testPublishProjectPublishesThroughTheFacade() {
+    void testPublishProjectReturnsThePublishedVersionAndNotTheNewDraft() {
         when(projectFacade.publishProject(7L, "v1", false)).thenReturn(2);
         when(projectFacade.getProject(7L)).thenReturn(projectDTO(7L, "Alpha"));
 
         assertThat(newTools().publishProject(7L, "v1", toolContext)
-            .publishedVersion()).isEqualTo(2);
+            .publishedVersion()).isEqualTo(1);
     }
 
     @Nested

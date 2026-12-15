@@ -55,11 +55,14 @@ import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.HostedChatTriggers;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver.ConnectionAccess;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -137,6 +140,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private final ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers;
     private final ComponentConnectionFacade componentConnectionFacade;
     private final WorkflowService workflowService;
+    private final WorkflowTestConfigurationService workflowTestConfigurationService;
 
     @SuppressFBWarnings("EI")
     public ProjectDeploymentFacadeImpl(
@@ -149,6 +153,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         TriggerDefinitionService triggerDefinitionService, TriggerExecutionService triggerExecutionService,
         TriggerLifecycleFacade triggerLifecycleFacade, ApplicationProperties applicationProperties,
         ComponentConnectionFacade componentConnectionFacade, WorkflowService workflowService,
+        WorkflowTestConfigurationService workflowTestConfigurationService,
         List<ProjectDeploymentDeleteEventListener> projectDeploymentDeleteEventListeners,
         ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers) {
 
@@ -172,6 +177,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         this.webhookUrl = applicationProperties.getWebhookUrl();
         this.componentConnectionFacade = componentConnectionFacade;
         this.workflowService = workflowService;
+        this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowConnectionAccessResolvers = workflowConnectionAccessResolvers;
     }
 
@@ -380,6 +386,30 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         long projectDeploymentId = projectDeploymentService.getProjectDeploymentId(projectId, environment);
 
         enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, enable);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'DEPLOYMENT_PUSH')")
+    @Transactional(readOnly = true)
+    public List<InitialProjectDeploymentWorkflow> getInitialProjectDeploymentWorkflows(
+        long projectId, int projectVersion, Environment environment) {
+
+        Project project = projectService.getProject(projectId);
+
+        Map<String, String> draftWorkflowIds = projectWorkflowService
+            .getProjectWorkflows(projectId, project.getLastProjectVersion())
+            .stream()
+            .collect(Collectors.toMap(ProjectWorkflow::getUuidAsString, ProjectWorkflow::getWorkflowId));
+
+        List<InitialProjectDeploymentWorkflow> initialProjectDeploymentWorkflows = new ArrayList<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(projectId, projectVersion)) {
+            initialProjectDeploymentWorkflows.add(
+                getInitialProjectDeploymentWorkflow(
+                    projectWorkflow, draftWorkflowIds.get(projectWorkflow.getUuidAsString()), environment));
+        }
+
+        return initialProjectDeploymentWorkflows;
     }
 
     @Override
@@ -1170,17 +1200,21 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     private void checkConnectionAccess(String workflowId, long connectionId, long environmentId) {
+        if (!hasConnectionAccess(workflowId, connectionId, environmentId)) {
+            throw new AccessDeniedException(
+                "Connection %d cannot be used by workflow %s in environment %d".formatted(
+                    connectionId, workflowId, environmentId));
+        }
+    }
+
+    private boolean hasConnectionAccess(String workflowId, long connectionId, long environmentId) {
         ConnectionAccess connectionAccess = workflowConnectionAccessResolvers.orderedStream()
             .map(resolver -> resolver.resolveConnectionAccess(workflowId, connectionId, environmentId))
             .filter(curConnectionAccess -> curConnectionAccess != ConnectionAccess.ABSTAIN)
             .findFirst()
             .orElse(ConnectionAccess.DENIED);
 
-        if (connectionAccess != ConnectionAccess.GRANTED) {
-            throw new AccessDeniedException(
-                "Connection %d cannot be used by workflow %s in environment %d".formatted(
-                    connectionId, workflowId, environmentId));
-        }
+        return connectionAccess == ConnectionAccess.GRANTED;
     }
 
     private static void validateWorkflowIds(
@@ -1500,6 +1534,86 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
     private List<Tag> filterTags(List<Tag> tags, ProjectDeployment projectDeployment) {
         return CollectionUtils.filter(tags, tag -> containsTag(projectDeployment, tag));
+    }
+
+    private InitialProjectDeploymentWorkflow getInitialProjectDeploymentWorkflow(
+        ProjectWorkflow projectWorkflow, @Nullable String draftWorkflowId, Environment environment) {
+
+        String workflowId = projectWorkflow.getWorkflowId();
+
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        List<WorkflowTestConfigurationConnection> draftConnections = getDraftConnections(draftWorkflowId, environment);
+        List<ProjectDeploymentWorkflowConnection> connections = new ArrayList<>();
+        List<String> missingSettings = new ArrayList<>();
+
+        for (ComponentConnection componentConnection : getActiveComponentConnections(workflow)) {
+            Optional<Long> connectionIdOptional = draftConnections.stream()
+                .filter(draftConnection -> Objects.equals(
+                    draftConnection.getWorkflowNodeName(), componentConnection.workflowNodeName()) &&
+                    Objects.equals(draftConnection.getWorkflowConnectionKey(), componentConnection.key()))
+                .map(WorkflowTestConfigurationConnection::getConnectionId)
+                .filter(connectionId -> isConnectionUsable(
+                    workflowId, connectionId, componentConnection.componentName(), environment))
+                .findFirst();
+
+            if (connectionIdOptional.isPresent()) {
+                connections.add(
+                    new ProjectDeploymentWorkflowConnection(
+                        connectionIdOptional.get(), componentConnection.key(),
+                        componentConnection.workflowNodeName()));
+            } else if (componentConnection.required()) {
+                missingSettings.add(
+                    "%s connection of %s".formatted(
+                        componentConnection.componentName(), componentConnection.workflowNodeName()));
+            }
+        }
+
+        for (Workflow.Input input : workflow.getInputs()) {
+            if (input.required()) {
+                missingSettings.add("input " + input.name());
+            }
+        }
+
+        return new InitialProjectDeploymentWorkflow(
+            new ProjectDeploymentWorkflowDTO(
+                connections, null, null, Map.of(), missingSettings.isEmpty(), null, null, null, null, null, null, null,
+                null, 0, workflowId, projectWorkflow.getUuidAsString()),
+            workflow.getLabel(), missingSettings);
+    }
+
+    private List<WorkflowTestConfigurationConnection> getDraftConnections(
+        @Nullable String draftWorkflowId, Environment environment) {
+
+        if (draftWorkflowId == null) {
+            return List.of();
+        }
+
+        return workflowTestConfigurationService
+            .fetchWorkflowTestConfiguration(draftWorkflowId, environment.ordinal())
+            .map(WorkflowTestConfiguration::getConnections)
+            .orElse(List.of());
+    }
+
+    private boolean isConnectionUsable(
+        String workflowId, long connectionId, String componentName, Environment environment) {
+
+        Optional<Connection> connectionOptional = connectionService.fetchConnection(connectionId);
+
+        if (connectionOptional.isEmpty()) {
+            return false;
+        }
+
+        Connection connection = connectionOptional.get();
+
+        if (!Objects.equals(connection.getComponentName(), componentName) ||
+            connection.getEnvironmentId() != environment.ordinal()) {
+
+            return false;
+        }
+
+        return SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN) ||
+            hasConnectionAccess(workflowId, connectionId, environment.ordinal());
     }
 
     private Long getConnectionId(

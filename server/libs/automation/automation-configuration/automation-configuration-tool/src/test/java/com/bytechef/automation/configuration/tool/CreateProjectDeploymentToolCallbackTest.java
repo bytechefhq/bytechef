@@ -18,6 +18,8 @@ package com.bytechef.automation.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,12 +28,14 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.InitialProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -69,6 +73,13 @@ class CreateProjectDeploymentToolCallbackTest {
 
         when(facade.createProjectDeployment(any(ProjectDeploymentDTO.class))).thenReturn(99L);
 
+        InitialProjectDeploymentWorkflow readyWorkflow = InitialProjectDeploymentWorkflows.ready("Daily report");
+        InitialProjectDeploymentWorkflow incompleteWorkflow = InitialProjectDeploymentWorkflows.incomplete(
+            "Support agent", "slack connection of slack_1");
+
+        when(facade.getInitialProjectDeploymentWorkflows(42L, 3, Environment.STAGING))
+            .thenReturn(List.of(readyWorkflow, incompleteWorkflow));
+
         CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
             facade, mock(ProjectFacade.class));
 
@@ -99,6 +110,27 @@ class CreateProjectDeploymentToolCallbackTest {
         assertThat(captured.environment()).isEqualTo(Environment.STAGING);
         assertThat(captured.name()).isEqualTo("My deploy");
         assertThat(captured.enabled()).isFalse();
+        assertThat(captured.projectDeploymentWorkflows())
+            .containsExactly(
+                readyWorkflow.projectDeploymentWorkflow(), incompleteWorkflow.projectDeploymentWorkflow());
+        assertThat(result)
+            .contains("{\"workflow\":\"Daily report\",\"enabled\":true,\"missing\":[]}")
+            .contains(
+                "{\"workflow\":\"Support agent\",\"enabled\":false," +
+                    "\"missing\":[\"slack connection of slack_1\"]}");
+    }
+
+    @Test
+    void testRejectsAVersionWithoutWorkflows() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
+            facade, mock(ProjectFacade.class));
+
+        String result = callback.call("{\"projectId\":1,\"projectVersion\":9,\"environment\":\"DEVELOPMENT\"}");
+
+        assertThat(result).contains("Project 1 has no workflows in version 9");
+        verify(facade, never()).createProjectDeployment(any(ProjectDeploymentDTO.class));
     }
 
     @Test
@@ -133,6 +165,8 @@ class CreateProjectDeploymentToolCallbackTest {
     void testSurfacesConfigurationExceptionAsToolError() throws Exception {
         ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
 
+        when(facade.getInitialProjectDeploymentWorkflows(anyLong(), anyInt(), any()))
+            .thenReturn(List.of(InitialProjectDeploymentWorkflows.ready("Daily report")));
         when(facade.createProjectDeployment(any(ProjectDeploymentDTO.class)))
             .thenThrow(new ConfigurationException("Project id=1 is not published", new ErrorType() {
 
@@ -177,6 +211,8 @@ class CreateProjectDeploymentToolCallbackTest {
             authenticate(Environment.STAGING, 10L);
 
             when(projectFacade.getProject(42L)).thenReturn(project(10L));
+            when(projectDeploymentFacade.getInitialProjectDeploymentWorkflows(42L, 3, Environment.STAGING))
+                .thenReturn(List.of(InitialProjectDeploymentWorkflows.ready("Daily report")));
             when(projectDeploymentFacade.createProjectDeployment(any(ProjectDeploymentDTO.class))).thenReturn(99L);
 
             String result = callback.call("{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}");

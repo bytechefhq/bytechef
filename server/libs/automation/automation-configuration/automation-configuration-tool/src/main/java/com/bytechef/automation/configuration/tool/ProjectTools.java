@@ -349,7 +349,9 @@ public class ProjectTools {
         scopedProjectGuard.checkProjectNotHidden(projectId, toolContext, ProjectErrorType.PUBLISH_PROJECT);
 
         try {
-            int publishedVersion = projectFacade.publishProject(projectId, description, false);
+            int draftVersion = projectFacade.publishProject(projectId, description, false);
+
+            int publishedVersion = draftVersion - 1;
 
             ProjectDTO updatedProjectDTO = projectFacade.getProject(projectId);
 
