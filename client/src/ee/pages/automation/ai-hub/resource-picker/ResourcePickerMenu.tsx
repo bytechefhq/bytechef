@@ -1,7 +1,8 @@
 import {Command, CommandGroup, CommandInput, CommandItem, CommandList} from '@/components/ui/command';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
-import {AI_HUB_RESOURCES, AI_HUB_RESOURCE_KINDS} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
+import {AI_HUB_RESOURCES} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
+import useAiHubAvailableResourceKinds from '@/ee/pages/automation/ai-hub/resources/useAiHubAvailableResourceKinds';
 import useAiHubResourcePickerItems, {
     AiHubResourcePickerSectionI,
 } from '@/ee/pages/automation/ai-hub/resources/useAiHubResourcePickerItems';
@@ -143,8 +144,11 @@ const ResourcePickerMenu = ({
         open && selectedProjectId != null
     );
 
+    const availableResourceKinds = useAiHubAvailableResourceKinds();
+
     const isResourceKindShown = (kind: AiHubResourceTabKindType) =>
-        menuPath[0] === kind || (menuPath.length === 0 && debouncedSearch !== '');
+        availableResourceKinds.includes(kind) &&
+        (menuPath[0] === kind || (menuPath.length === 0 && debouncedSearch !== ''));
 
     const resourceSections = useAiHubResourcePickerItems(workspaceId, (kind) => open && isResourceKindShown(kind));
 
@@ -294,7 +298,7 @@ const ResourcePickerMenu = ({
                                     <ChevronRightIcon className="size-3.5 text-muted-foreground" />
                                 </CommandItem>
 
-                                {AI_HUB_RESOURCE_KINDS.map((kind) => {
+                                {availableResourceKinds.map((kind) => {
                                     const {icon: ResourceIcon, pluralLabel} = AI_HUB_RESOURCES[kind];
 
                                     return (
@@ -394,7 +398,7 @@ const ResourcePickerMenu = ({
                                     </CommandGroup>
                                 )}
 
-                                {AI_HUB_RESOURCE_KINDS.filter(isResourceKindShown).map((kind) => (
+                                {availableResourceKinds.filter(isResourceKindShown).map((kind) => (
                                     <ResourcePickerResourceSection
                                         key={kind}
                                         kind={kind}

@@ -1,3 +1,4 @@
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -141,6 +142,12 @@ const setupMocks = () => {
     );
 };
 
+const setEnabledFeatures = ({assetFile, knowledgeBase}: {assetFile: boolean; knowledgeBase: boolean}) =>
+    applicationInfoStore.setState((state) => ({
+        ai: {...state.ai, knowledgeBase: {enabled: knowledgeBase}},
+        assetFile: {enabled: assetFile},
+    }));
+
 const renderMenu = async (extraProps?: Record<string, unknown>) => {
     const {default: ResourcePickerMenu} = await import('../ResourcePickerMenu');
     const onSelect = vi.fn();
@@ -171,6 +178,24 @@ describe('ResourcePickerMenu', () => {
         vi.clearAllMocks();
 
         setupMocks();
+        setEnabledFeatures({assetFile: true, knowledgeBase: true});
+    });
+
+    it('leaves out knowledge bases and files when they are turned off, in search too', async () => {
+        setEnabledFeatures({assetFile: false, knowledgeBase: false});
+
+        await renderMenu();
+        await openMenu();
+
+        expect(await screen.findByText('Deployments')).toBeInTheDocument();
+        expect(screen.queryByText('Files')).not.toBeInTheDocument();
+        expect(screen.queryByText('Knowledge Bases')).not.toBeInTheDocument();
+
+        await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'o');
+
+        expect(await screen.findByText('Orders Deployment')).toBeInTheDocument();
+        expect(resourceQueries.useGetAssetFilesQuery).not.toHaveBeenCalledWith(expect.anything(), {enabled: true});
+        expect(resourceQueries.useKnowledgeBasesQuery).not.toHaveBeenCalledWith(expect.anything(), {enabled: true});
     });
 
     it('shows an entry for every kind that can be opened in the root menu', async () => {
