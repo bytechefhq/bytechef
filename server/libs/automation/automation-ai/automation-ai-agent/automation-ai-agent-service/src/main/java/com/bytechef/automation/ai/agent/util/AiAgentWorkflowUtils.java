@@ -29,6 +29,8 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVA
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_GATE_NAME_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_GATE_NAME_VALUE;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_GATE_NODE_SUFFIX;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TASK_CHANNEL_ELEMENT_NAME;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TASK_COMPONENT;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TOOL_ELEMENT_NAME;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.APPROVAL_TOOL_NODE_SUFFIX;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.ASK_USER_QUESTION_TOOL_ELEMENT_NAME;
@@ -351,6 +353,14 @@ public final class AiAgentWorkflowUtils {
 
     private static Map<String, Object> buildApprovalDestinationParameters(ChannelNode channelNode) {
         Binding binding = channelNode.definition()
+        channels.stream()
+            .filter(channel -> AiAgentChannelType.SCHEDULE.equals(channel.getChannelType()))
+            .findFirst()
+            .ifPresent(channel -> deliveryChannels.add(
+                new ApprovalDeliveryChannel(
+                    channel.getId(), APPROVAL_TASK_COMPONENT + "_1", APPROVAL_TASK_COMPONENT,
+                    APPROVAL_TASK_CHANNEL_ELEMENT_NAME, false, Map.of())));
+
             .binding();
 
         Map<String, Object> parameters = new LinkedHashMap<>();

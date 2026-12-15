@@ -153,6 +153,10 @@
                 "componentVersion": 1
               }
             }
+          }, {
+            "name": "approvalTask_1_approvalTool",
+            "type": "approvalTask/v1/approvalTask",
+            "parameters": { }
           } ]
         }
       } ]
