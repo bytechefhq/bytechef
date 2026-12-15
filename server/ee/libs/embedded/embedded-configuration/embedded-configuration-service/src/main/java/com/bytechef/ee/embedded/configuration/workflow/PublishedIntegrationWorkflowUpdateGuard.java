@@ -13,6 +13,7 @@ import com.bytechef.ee.embedded.configuration.exception.IntegrationWorkflowError
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
  * @author Ivica Cardic
  */
 @Component
+@ConditionalOnEEVersion
 public final class PublishedIntegrationWorkflowUpdateGuard implements WorkflowUpdateGuard {
 
     private final IntegrationService integrationService;
