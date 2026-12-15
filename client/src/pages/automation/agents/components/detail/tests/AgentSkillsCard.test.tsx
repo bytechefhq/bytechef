@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import AgentSkillsCard from './AgentSkillsCard';
+import AgentSkillsCard from '../AgentSkillsCard';
 
 beforeAll(() => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
@@ -89,6 +89,17 @@ describe('AgentSkillsCard', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Add skill'}));
 
         expect(screen.getByText('No skills left to add')).toBeInTheDocument();
+    });
+
+    it('says that no skill exists yet instead of offering none', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        mockUseAiSkillsQuery.mockReturnValue({data: {aiSkills: []}} as any);
+
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[]} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add skill'}));
+
+        expect(screen.getByText('No skills created yet')).toBeInTheDocument();
     });
 
     it('shows the empty state when the agent has no skills attached', () => {

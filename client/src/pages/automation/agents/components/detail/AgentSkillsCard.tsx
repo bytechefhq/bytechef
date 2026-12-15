@@ -75,7 +75,11 @@ const AgentSkillsCard = ({agentId, elements}: AgentSkillsCardProps) => {
                                 <SelectTrigger id="agent-skill">
                                     <SelectValue
                                         placeholder={
-                                            availableSkills.length === 0 ? 'No skills left to add' : 'Choose a skill…'
+                                            skills.length === 0
+                                                ? 'No skills created yet'
+                                                : availableSkills.length === 0
+                                                  ? 'No skills left to add'
+                                                  : 'Choose a skill…'
                                         }
                                     />
                                 </SelectTrigger>
