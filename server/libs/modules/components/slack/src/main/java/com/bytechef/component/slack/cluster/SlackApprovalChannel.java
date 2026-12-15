@@ -71,13 +71,13 @@ public class SlackApprovalChannel {
 
         boolean inPlace = signingSecret != null && !signingSecret.isBlank();
 
-        String text;
+        String text = buildSummaryText(inputParameters, formUrl);
+
         List<Map<String, Object>> elements;
 
         if (inputs.isEmpty() && inPlace) {
             String resumeId = formUrl.substring(formUrl.lastIndexOf('/') + 1);
 
-            text = buildSummaryText(inputParameters, formUrl);
             elements = List.of(
                 Map.of(
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Approve"),
@@ -86,7 +86,6 @@ public class SlackApprovalChannel {
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Discard"),
                     "style", "danger", "action_id", "approval_discard", "value", resumeId));
         } else if (inputs.isEmpty()) {
-            text = buildSummaryText(inputParameters, formUrl);
             elements = List.of(
                 Map.of(
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Approve"),
@@ -95,7 +94,6 @@ public class SlackApprovalChannel {
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Discard"),
                     "style", "danger", "url", formUrl + "?approved=false"));
         } else {
-            text = buildSummaryText(inputParameters, formUrl);
             elements = List.of(
                 Map.of(
                     TYPE, "button", TEXT, Map.of(TYPE, "plain_text", TEXT, "Open Approval Form"),

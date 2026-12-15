@@ -1658,7 +1658,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                         connectionId, componentConnection.key(), componentConnection.workflowNodeName()));
             } else {
                 missing.add(
-                    ("%s (the selected one was deleted, belongs to another environment or is not available to you)")
+                    "%s (the selected one was deleted, belongs to another environment or is not available to you)"
                         .formatted(getConnectionLabel(componentConnection)));
             }
         }

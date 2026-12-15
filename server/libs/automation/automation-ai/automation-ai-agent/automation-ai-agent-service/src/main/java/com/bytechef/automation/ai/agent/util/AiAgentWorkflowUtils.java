@@ -483,10 +483,12 @@ public final class AiAgentWorkflowUtils {
 
         for (Map.Entry<String, ?> entry : channelParameters.entrySet()) {
             String name = entry.getKey();
-            boolean unsetDefault = parameters.containsKey(name) && isUnset(entry.getValue());
+            Object value = entry.getValue();
 
-            if (triggerPropertyNames.contains(name) && !unsetDefault) {
-                parameters.put(name, entry.getValue());
+            boolean keepDefault = parameters.containsKey(name) && isUnset(value);
+
+            if (triggerPropertyNames.contains(name) && !keepDefault) {
+                parameters.put(name, value);
             }
         }
 
