@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
@@ -45,6 +46,8 @@ public class WorkflowExecutionViewerMcpContributorConfiguration {
     static final String WORKFLOW_EXECUTION_VIEWER_URI = "ui://bytechef/workflow-execution-viewer";
 
     private static final String GET_WORKFLOW_EXECUTION_TOOL_NAME = "getWorkflowExecution";
+
+    private static final Set<String> TOOL_NAMES = Set.of(GET_WORKFLOW_EXECUTION_TOOL_NAME, "listWorkflowExecutions");
 
     @Bean
     McpServerToolCallbackContributor workflowExecutionViewerMcpContributor(
@@ -67,7 +70,7 @@ public class WorkflowExecutionViewerMcpContributorConfiguration {
                 for (ToolCallback toolCallback : ToolCallbacks.from(workflowExecutionTools)) {
                     ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
-                    if (GET_WORKFLOW_EXECUTION_TOOL_NAME.equals(toolDefinition.name())) {
+                    if (TOOL_NAMES.contains(toolDefinition.name())) {
                         toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
                     }
                 }
@@ -83,8 +86,9 @@ public class WorkflowExecutionViewerMcpContributorConfiguration {
                         WORKFLOW_EXECUTION_VIEWER_URI, "ByteChef Workflow Execution Viewer",
                         "Read-only workflow execution timeline rendered while executions are read via MCP tools",
                         "getWorkflowExecution shows a workflow run's status, timing and the input, output and error " +
-                            "of each task by its workflowExecutionId (it takes a workspaceId and an environment, and " +
-                            "no list tool finds the id, so ask the user for it; the ByteChef Executions page shows it)",
+                            "of each task by its workflowExecutionId (listWorkflowExecutions finds the id; both take a "
+                            +
+                            "workspaceId and an environment)",
                         WorkflowExecutionViewerMcpContributorConfiguration::shapeWorkflowExecution));
             }
         };
