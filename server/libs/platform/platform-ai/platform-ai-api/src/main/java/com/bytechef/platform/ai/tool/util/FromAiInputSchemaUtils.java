@@ -66,13 +66,23 @@ public class FromAiInputSchemaUtils {
                 addValueToObjectNode(parameterObjectNode, "default", coerceToType(defaultValue, fromAiResult.type()));
             }
 
+            ObjectNode valueObjectNode = parameterObjectNode;
+            String valueType = fromAiResult.type();
+
+            if ("array".equals(getJsonSchemaType(valueType))) {
+                valueObjectNode = parameterObjectNode.putObject("items");
+                valueType = fromAiResult.itemType();
+
+                valueObjectNode.put("type", getJsonSchemaType(valueType));
+            }
+
             List<Object> options = fromAiResult.options();
 
             if (options != null && !options.isEmpty()) {
-                ArrayNode enumArrayNode = parameterObjectNode.putArray("enum");
+                ArrayNode enumArrayNode = valueObjectNode.putArray("enum");
 
                 for (Object option : options) {
-                    addValueToArrayNode(enumArrayNode, coerceToType(option, fromAiResult.type()));
+                    addValueToArrayNode(enumArrayNode, coerceToType(option, valueType));
                 }
             }
 

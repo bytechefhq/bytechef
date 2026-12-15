@@ -16,7 +16,14 @@
 
 package com.bytechef.automation.ai.agent.tool.aiagent;
 
+import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.ai.agent.constant.AiAgentConstants;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
+import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
+import com.bytechef.automation.ai.agent.util.AiAgentToolInputUtils;
+import com.bytechef.commons.util.MapUtils;
+import com.bytechef.exception.AbstractException;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -47,6 +54,30 @@ final class AiAgentElementChecks {
         }
 
         return null;
+    }
+
+    static List<String> getModelFilledInputNames(AiAgentElement element) {
+        if (!AiAgentElement.KIND_TOOL.equals(element.getKind())) {
+            return List.of();
+        }
+
+        return AiAgentToolInputUtils.getModelFilledInputNames(
+            MapUtils.getMap(element.getParameters(), AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of()));
+    }
+
+    static String getErrorDetail(RuntimeException exception) {
+        String errorDetail = ToolErrors.toUserFacingDetail(exception);
+
+        return isUnknownTool(exception)
+            ? errorDetail + " Find the tool with searchAiAgentTools and pass the componentName, componentVersion and " +
+                "actionName it returns."
+            : errorDetail;
+    }
+
+    private static boolean isUnknownTool(RuntimeException exception) {
+        return exception instanceof AbstractException abstractException
+            && abstractException.getEntityClass() == AiAgentErrorType.UNKNOWN_TOOL.getErrorClass()
+            && abstractException.getErrorKey() == AiAgentErrorType.UNKNOWN_TOOL.getErrorKey();
     }
 
     private static boolean isModelReference(@Nullable Map<String, Object> parameters) {

@@ -32,11 +32,14 @@ import static com.bytechef.component.definition.ComponentDsl.tool;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.domain.AgentChannelDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -60,7 +63,8 @@ public final class TestComponentDefinitions {
         for (ModifiableComponentDefinition modifiableComponentDefinition : List.of(
             chatComponentDefinition(), workflowComponentDefinition(), slackComponentDefinition(),
             telegramComponentDefinition(), twilioComponentDefinition(), scheduleComponentDefinition(),
-            mathHelperComponentDefinition(), gmailComponentDefinition())) {
+            mathHelperComponentDefinition(), gmailComponentDefinition(), a2aComponentDefinition(),
+            weatherComponentDefinition())) {
 
             componentDefinitions.put(
                 modifiableComponentDefinition.getName(), new ComponentDefinition(modifiableComponentDefinition));
@@ -81,7 +85,13 @@ public final class TestComponentDefinitions {
         Mockito.when(componentDefinitionService.getAgentChannelDefinitions())
             .thenReturn(List.copyOf(agentChannelDefinitions.values()));
         Mockito.when(componentDefinitionService.fetchComponentDefinition(Mockito.anyString(), Mockito.any()))
-            .thenAnswer(invocation -> Optional.ofNullable(componentDefinitions.get(invocation.getArgument(0))));
+            .thenAnswer(invocation -> {
+                ComponentDefinition componentDefinition = componentDefinitions.get(invocation.getArgument(0));
+                Integer version = invocation.getArgument(1);
+
+                return Optional.ofNullable(componentDefinition)
+                    .filter(definition -> version == null || version.equals(definition.getVersion()));
+            });
         Mockito.when(componentDefinitionService.getComponentDefinition(Mockito.anyString(), Mockito.any()))
             .thenAnswer(invocation -> {
                 String name = invocation.getArgument(0);
@@ -170,6 +180,32 @@ public final class TestComponentDefinitions {
         return component("gmail")
             .title("Gmail")
             .connection(connection())
+            .actions(actionDefinition)
+            .clusterElements(tool(actionDefinition));
+    }
+
+    private static ModifiableComponentDefinition a2aComponentDefinition() {
+        return component("a2a")
+            .title("A2A")
+            .clusterElements(
+                ComponentDsl.<ToolCallbackProviderFunction>clusterElement("agentTool")
+                    .type(BaseToolFunction.TOOLS)
+                    .properties(string("agentUrl").required(true), string("note"))
+                    .object(() -> (inputParameters, connectionParameters, context) -> null));
+    }
+
+    private static ModifiableComponentDefinition weatherComponentDefinition() {
+        ModifiableActionDefinition actionDefinition = action("getForecast")
+            .properties(
+                string("city").required(true), string("unit").defaultValue("C")
+                    .required(true),
+                string("hour").displayCondition("hourly == true")
+                    .required(true),
+                string("station").expressionEnabled(false))
+            .perform(TestComponentDefinitions::perform);
+
+        return component("weather")
+            .title("Weather")
             .actions(actionDefinition)
             .clusterElements(tool(actionDefinition));
     }

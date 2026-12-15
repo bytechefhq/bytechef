@@ -21,6 +21,8 @@ import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.AbstractException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -43,7 +45,11 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
             value. To reconfigure a TOOL's requiresApproval flag, pass the full parameters object with the
             updated value; parameters is replaced wholesale, not merged. A TOOL's new parameters must decide
             every required input again, as in addAiAgentElement: a fixed value in parameters.parameters or the
-            input's name in parameters.modelFilledInputs, never both.""";
+            input's name in parameters.modelFilledInputs, never both. getAiAgent shows an input the agent's LLM
+            fills as a fromAi(...) expression in parameters.parameters; pass it back unchanged to keep it, or
+            replace it with a fixed value. Changing a TOOL to a component without a connection removes its
+            connection. Returns the inputs the agent's LLM will fill (inputsTheModelFills) for new TOOL
+            parameters.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -99,11 +105,25 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
 
             aiAgentFacade.updateAgentElement(input.elementId(), input.parameters(), input.connectionId());
 
-            return writeResult(Map.of("updated", true, "elementId", input.elementId()));
+            Map<String, Object> result = new LinkedHashMap<>();
+
+            result.put("updated", true);
+            result.put("elementId", input.elementId());
+
+            if (input.parameters() != null) {
+                List<String> modelFilledInputNames = AiAgentElementChecks.getModelFilledInputNames(
+                    aiAgentFacade.getAgentElement(input.elementId()));
+
+                if (!modelFilledInputNames.isEmpty()) {
+                    result.put("inputsTheModelFills", modelFilledInputNames);
+                }
+            }
+
+            return writeResult(result);
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | AbstractException exception) {
-            return toolError(ToolErrors.toUserFacingDetail(exception));
+            return toolError(AiAgentElementChecks.getErrorDetail(exception));
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(
                 jsonMapper, UpdateAiAgentElementToolCallback.class, TOOL_NAME, exception);

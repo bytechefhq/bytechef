@@ -128,7 +128,8 @@ public abstract class AbstractToolFacade {
                 resolvedFromAiResults.add(
                     new FromAiResult(
                         fromAiResult.name(), fromAiResult.type(), fromAiResult.description(),
-                        fromAiResult.defaultValue(), options, fromAiResult.required()));
+                        fromAiResult.defaultValue(), options, fromAiResult.required(),
+                        fromAiResult.itemType()));
             }
         }
 

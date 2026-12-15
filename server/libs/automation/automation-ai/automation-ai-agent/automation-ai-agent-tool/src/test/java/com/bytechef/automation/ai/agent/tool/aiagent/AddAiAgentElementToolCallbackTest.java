@@ -137,6 +137,22 @@ class AddAiAgentElementToolCallbackTest {
     }
 
     @Test
+    void testCallNamesTheToolInputsTheModelFills() {
+        AiAgentElement toolElement = element(AiAgentElement.KIND_TOOL);
+
+        toolElement.setParameters(
+            Map.of("parameters", Map.of("channel", "#general", "text", "=fromAi('text', 'STRING')")));
+
+        when(aiAgentFacade.addAgentElement(anyLong(), anyString(), any(), any(), any())).thenReturn(toolElement);
+
+        JsonNode result = jsonMapper.readTree(addAiAgentElementToolCallback.call(
+            "{\"agentId\": 1, \"kind\": \"TOOL\", " +
+                "\"parameters\": {\"componentName\": \"slack\", \"componentVersion\": 1, \"actionName\": \"send\"}}"));
+
+        assertThat(result.get("inputsTheModelFills")).isEqualTo(jsonMapper.readTree("[\"text\"]"));
+    }
+
+    @Test
     void testCallSurfacesTheMessageOfARejectedElement() {
         when(aiAgentFacade.addAgentElement(1L, AiAgentElement.KIND_CHAT_MEMORY, null, null, null))
             .thenThrow(new ConfigurationException(

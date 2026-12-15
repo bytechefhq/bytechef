@@ -100,9 +100,29 @@ class SearchAiAgentToolsToolCallbackTest {
                     """
                         [
                             {"name": "channel", "type": "STRING", "description": "The channel to post to",
-                             "options": ["#general", "#random"]},
-                            {"name": "text", "type": "STRING", "description": "Message"}
+                             "options": ["#general", "#random"], "modelCanFill": true},
+                            {"name": "text", "type": "STRING", "description": "Message", "modelCanFill": true}
                         ]"""));
+    }
+
+    @Test
+    void testCallMarksTheInputsThatTakeOnlyAFixedValue() {
+        ClusterElementDefinition agentToolDefinition = toolDefinition(
+            "a2a", "agentTool", "A2A Agent Tool", "Delegates a task.");
+
+        doReturn(List.of(Property.toProperty(string("agentUrl").required(true)))).when(agentToolDefinition)
+            .getProperties();
+        when(agentToolDefinition.isToolsProvider()).thenReturn(true);
+        when(clusterElementDefinitionService.getRootClusterElementDefinitions("aiAgent", 1, "tools"))
+            .thenReturn(List.of(agentToolDefinition));
+
+        JsonNode result = jsonMapper.readTree(searchAiAgentToolsToolCallback.call("{\"query\": \"a2a\"}"));
+
+        assertThat(result.get(0)
+            .get("requiredInputs")
+            .get(0)
+            .get("modelCanFill")
+            .asBoolean()).isFalse();
     }
 
     @Test

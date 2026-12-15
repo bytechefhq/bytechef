@@ -164,6 +164,14 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final Set<String> REFERENCE_ELEMENT_KINDS = Set.of(
         AiAgentElement.KIND_SKILL, AiAgentElement.KIND_SUB_AGENT, AiAgentElement.KIND_KNOWLEDGE_BASE);
 
+    private static final List<String> TOOL_OVERRIDE_INPUT_NAMES = List.of(
+        AiAgentConstants.TOOL_NAME_PARAM, AiAgentConstants.TOOL_DESCRIPTION_PARAM);
+
+    private static final List<String> TOOL_PARAMETER_NAMES = List.of(
+        AiAgentConstants.TOOL_PARAM_COMPONENT_NAME, AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION,
+        AiAgentConstants.TOOL_PARAM_ACTION_NAME, AiAgentConstants.TOOL_PARAM_PARAMETERS,
+        AiAgentConstants.TOOL_PARAM_MODEL_FILLED_INPUTS, AiAgentConstants.TOOL_PARAM_REQUIRES_APPROVAL);
+
     private final AiAgentService agentService;
     private final AgentChannelResolver agentChannelResolver;
     private final AiAgentChannelService agentChannelService;
@@ -1443,7 +1451,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         element.setReferenceId(referenceId);
 
         if (parameters != null) {
-            element.setParameters(parameters);
+            element.setParameters(fillUnsetToolInputs(kind, parameters));
         }
 
         element.setConnectionId(connectionId);
@@ -1478,7 +1486,12 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         Map<String, ?> effectiveParameters = parameters == null ? element.getParameters() : parameters;
 
         if (AiAgentElement.KIND_TOOL.equals(element.getKind()) && (parameters != null || connectionId != null)) {
-            validateTool(effectiveParameters, connectionId, parameters != null);
+            ComponentDefinition componentDefinition = validateTool(
+                effectiveParameters, connectionId, parameters != null);
+
+            if (componentDefinition.getConnection() == null) {
+                element.setConnectionId(null);
+            }
         }
 
         if (parameters != null || connectionId != null) {
@@ -1488,7 +1501,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         }
 
         if (parameters != null) {
-            element.setParameters(parameters);
+            element.setParameters(fillUnsetToolInputs(element.getKind(), parameters));
         }
 
         if (connectionId != null) {
@@ -1993,29 +2006,34 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     }
 
     private ResolvedTool resolveTool(String componentName, int componentVersion, String clusterElementName) {
+        Optional<ComponentDefinition> componentDefinitionOptional =
+            componentDefinitionService.fetchComponentDefinition(componentName, componentVersion);
 
-        ComponentDefinition componentDefinition;
-
-        try {
-            componentDefinition = componentDefinitionService.getComponentDefinition(componentName, componentVersion);
-        } catch (IllegalArgumentException exception) {
+        if (componentDefinitionOptional.isEmpty()) {
             log.warn(
                 "Component {} v{} is not available, the inputs of its tool {} are left as they are", componentName,
-                componentVersion, clusterElementName, exception);
+                componentVersion, clusterElementName);
 
             return ResolvedTool.UNRESOLVED;
         }
+
+        ComponentDefinition componentDefinition = componentDefinitionOptional.get();
 
         boolean connection = componentDefinition.getConnection() != null;
 
         for (ClusterElementDefinition clusterElementDefinition : componentDefinition.getClusterElements()) {
             if (clusterElementName.equals(clusterElementDefinition.getName())
-                && BaseToolFunction.TOOLS.equals(clusterElementDefinition.getType())
-                && !clusterElementDefinition.isToolsProvider()) {
+                && BaseToolFunction.TOOLS.equals(clusterElementDefinition.getType())) {
 
-                return new ResolvedTool(clusterElementDefinition.getProperties(), connection);
+                return new ResolvedTool(
+                    clusterElementDefinition.isToolsProvider() ? List.of() : clusterElementDefinition.getProperties(),
+                    connection);
             }
         }
+
+        log.warn(
+            "Component {} v{} has no tool {}, the inputs of the tool are left as they are", componentName,
+            componentVersion, clusterElementName);
 
         return new ResolvedTool(List.of(), connection);
     }
@@ -2371,7 +2389,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             || AiAgentElement.KIND_APPROVAL_GATE.equals(kind) || AiAgentElement.KIND_APPROVAL_TOOL.equals(kind);
     }
 
-    private void validateTool(
+    private ComponentDefinition validateTool(
         @Nullable Map<String, ?> parameters, @Nullable Long connectionId, boolean validateInputs) {
 
         String componentName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME);
@@ -2419,12 +2437,19 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         if (validateInputs) {
             ClusterElementDefinition toolDefinition = toolDefinitions.get(toolNames.indexOf(actionName));
 
-            validateToolInputs(componentName, actionName, toolDefinition.getProperties(), parameters);
+            validateToolInputs(componentName, toolDefinition, parameters);
         }
+
+        return componentDefinition;
     }
 
     private static void validateToolInputs(
-        String componentName, String actionName, List<? extends Property> properties, Map<String, ?> parameters) {
+        String componentName, ClusterElementDefinition toolDefinition, Map<String, ?> parameters) {
+
+        String actionName = toolDefinition.getName();
+        List<? extends Property> properties = toolDefinition.getProperties();
+
+        validateToolParameterNames(componentName, actionName, parameters);
 
         Map<String, ?> fixedInputs = MapUtils.getMap(parameters, AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of());
 
@@ -2436,6 +2461,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         List<String> unknownFixedInputNames = fixedInputNames.stream()
             .filter(inputName -> !inputNames.contains(inputName))
+            .filter(inputName -> toolDefinition.isToolsProvider() || !TOOL_OVERRIDE_INPUT_NAMES.contains(inputName))
             .toList();
 
         if (!unknownFixedInputNames.isEmpty()) {
@@ -2449,7 +2475,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         List<String> modelFilledInputs = getModelFilledInputs(parameters);
 
         if (modelFilledInputs != null) {
-            List<String> modelFillableInputNames = AiAgentToolInputUtils.getModelFillableInputNames(properties);
+            List<String> modelFillableInputNames = getModelFillableInputNames(toolDefinition);
 
             List<String> unknownInputNames = modelFilledInputs.stream()
                 .filter(inputName -> !modelFillableInputNames.contains(inputName))
@@ -2491,22 +2517,68 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             .map(AiAgentFacadeImpl::describeInput)
             .collect(Collectors.joining("; "));
 
-        String misplacedInputs = undecidedInputNames.stream()
-            .filter(parameters::containsKey)
+        List<String> modelFillableInputNames = getModelFillableInputNames(toolDefinition);
+
+        String fixedOnlyInputs = undecidedInputNames.stream()
+            .filter(inputName -> !modelFillableInputNames.contains(inputName))
             .collect(Collectors.joining(", "));
 
-        String misplacedInputsHint = misplacedInputs.isEmpty()
-            ? ""
-            : " Ignored because they are next to componentName instead of inside parameters.parameters: %s.".formatted(
-                misplacedInputs);
+        String fixedOnlyInputsHint = fixedOnlyInputs.isEmpty()
+            ? "" : " The agent's model cannot choose %s; only a fixed value works.".formatted(fixedOnlyInputs);
 
         throw new ConfigurationException(
-            ("The '%s' tool of component '%s' needs a value or a decision for these required inputs: %s. For each, " +
-                "set a fixed value in parameters.parameters when the user gave one or when it must stay the same " +
-                "on every call, such as where the tool posts or sends; list it in parameters.modelFilledInputs when " +
-                "the agent's model should choose it on every call, such as the message text; otherwise ask the " +
-                "user.%s").formatted(actionName, componentName, undecidedInputs, misplacedInputsHint),
+            ("The '%s' tool of component '%s' needs a value or a decision for these required inputs: %s. Put the " +
+                "value the user gave in parameters.parameters; list an input in parameters.modelFilledInputs when " +
+                "the agent's model should choose it on every call, such as the message text; ask the user for any " +
+                "other value, such as where the tool posts or whom it emails, instead of guessing it.%s").formatted(
+                    actionName, componentName, undecidedInputs, fixedOnlyInputsHint),
             AiAgentErrorType.TOOL_INPUT_NOT_DECIDED);
+    }
+
+    private static void validateToolParameterNames(
+        String componentName, String actionName, Map<String, ?> parameters) {
+
+        Set<String> parameterNames = parameters.keySet();
+
+        String unknownParameterNames = parameterNames.stream()
+            .filter(parameterName -> !TOOL_PARAMETER_NAMES.contains(parameterName))
+            .sorted()
+            .collect(Collectors.joining(", "));
+
+        if (!unknownParameterNames.isEmpty()) {
+            throw new ConfigurationException(
+                ("The '%s' tool of component '%s' got unknown parameters next to componentName: %s. Put the tool's " +
+                    "own inputs inside parameters.parameters. The parameters of a TOOL element are: %s").formatted(
+                        actionName, componentName, unknownParameterNames, String.join(", ", TOOL_PARAMETER_NAMES)),
+                AiAgentErrorType.UNKNOWN_TOOL_INPUT);
+        }
+    }
+
+    private static List<String> getModelFillableInputNames(ClusterElementDefinition toolDefinition) {
+        return toolDefinition.isToolsProvider()
+            ? List.of() : AiAgentToolInputUtils.getModelFillableInputNames(toolDefinition.getProperties());
+    }
+
+    private Map<String, Object> fillUnsetToolInputs(String kind, Map<String, Object> parameters) {
+        if (!AiAgentElement.KIND_TOOL.equals(kind)) {
+            return parameters;
+        }
+
+        ResolvedTool resolvedTool = resolveTool(
+            MapUtils.getRequiredString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME),
+            MapUtils.getRequiredInteger(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION),
+            MapUtils.getRequiredString(parameters, AiAgentConstants.TOOL_PARAM_ACTION_NAME));
+
+        Map<String, Object> storedParameters = new HashMap<>(parameters);
+
+        storedParameters.remove(AiAgentConstants.TOOL_PARAM_MODEL_FILLED_INPUTS);
+        storedParameters.put(
+            AiAgentConstants.TOOL_PARAM_PARAMETERS,
+            AiAgentToolInputUtils.fillUnsetInputs(
+                MapUtils.getMap(parameters, AiAgentConstants.TOOL_PARAM_PARAMETERS, Map.of()),
+                resolvedTool.properties(), getModelFilledInputs(parameters)));
+
+        return storedParameters;
     }
 
     private static String describeInput(Property property) {
