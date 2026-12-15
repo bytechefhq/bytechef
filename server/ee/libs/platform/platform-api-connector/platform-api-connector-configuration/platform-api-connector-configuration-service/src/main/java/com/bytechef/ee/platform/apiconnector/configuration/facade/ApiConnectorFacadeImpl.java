@@ -194,6 +194,13 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
         Optional<ApiConnector> apiConnectorOptional = apiConnectorService.fetchApiConnector(
             componentName, CONNECTOR_VERSION);
 
+        if (version == null && apiConnectorOptional.isPresent()) {
+            throw new ConfigurationException(
+                ("An API connector named '%s' already exists. To replace its specification, use Edit on that " +
+                    "connector").formatted(componentName),
+                ApiConnectorErrorType.API_CONNECTOR_NAME_ALREADY_EXISTS);
+        }
+
         if (apiConnectorOptional.isPresent()) {
             ApiConnector apiConnector = apiConnectorOptional.get();
 

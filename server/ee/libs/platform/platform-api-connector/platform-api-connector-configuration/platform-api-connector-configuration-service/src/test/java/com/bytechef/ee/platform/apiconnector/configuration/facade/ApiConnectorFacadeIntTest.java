@@ -447,6 +447,24 @@ class ApiConnectorFacadeIntTest {
     }
 
     @Test
+    void testImportOpenApiSpecificationWithoutAVersionRejectsAnExistingName() {
+        ApiConnector apiConnector = apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION);
+
+        assertThatThrownBy(
+            () -> apiConnectorFacade.importOpenApiSpecification(
+                "Pet_Store", null, SPECIFICATION.replace("Manages pets.", "Other."), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "An API connector named 'pet.store' already exists. To replace its specification, use Edit " +
+                            "on that connector");
+
+        ApiConnector storedApiConnector = getStoredApiConnector(apiConnector.getId());
+
+        assertThat(storedApiConnector.getDescription()).isEqualTo("Manages pets.");
+        assertThat(storedApiConnector.getDefinition()).isEqualTo(apiConnector.getDefinition());
+    }
+
+    @Test
     void testImportOpenApiSpecificationRejectsAStaleVersion() {
         ApiConnector apiConnector = apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION);
 
