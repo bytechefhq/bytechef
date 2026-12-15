@@ -250,6 +250,52 @@ class IntegrationWorkflowExecutionToolsIntTest {
     }
 
     @Test
+    void testGetIntegrationWorkflowExecutionFlagsATaskWhoseDataCouldNotBeLoaded() {
+        Job job = createRootJob();
+
+        createTaskExecution(job, null, TASK_TYPE, 0, null, null);
+
+        IntegrationWorkflowExecutionDetailInfo detailInfo =
+            integrationWorkflowExecutionTools.getIntegrationWorkflowExecution(
+                Objects.requireNonNull(job.getId()), toolContext(Environment.DEVELOPMENT));
+
+        assertThat(detailInfo.id()).isEqualTo(job.getId());
+        assertThat(detailInfo.taskExecutions())
+            .singleElement()
+            .satisfies(taskExecutionInfo -> {
+                assertThat(taskExecutionInfo.dataUnavailable()).isTrue();
+                assertThat(taskExecutionInfo.input()).isNull();
+                assertThat(taskExecutionInfo.output()).isNull();
+            });
+    }
+
+    @Test
+    void testGetIntegrationWorkflowExecutionReturnsACrossIntegrationSubflowRunOfTheCurrentEnvironment() {
+        Job job = createRootJob();
+
+        Job childJob = createCrossIntegrationSubflowJob(job);
+
+        long childJobId = Objects.requireNonNull(childJob.getId());
+
+        IntegrationWorkflowExecutionDetailInfo detailInfo =
+            integrationWorkflowExecutionTools.getIntegrationWorkflowExecution(
+                childJobId, toolContext(Environment.DEVELOPMENT));
+
+        assertThat(detailInfo.id()).isEqualTo(childJobId);
+        assertThat(detailInfo.integrationInstanceId()).isNull();
+        assertThat(detailInfo.taskExecutions())
+            .singleElement()
+            .satisfies(taskExecutionInfo -> assertThat(taskExecutionInfo.error()).isEqualTo("Subflow task failed"));
+
+        ToolContext toolContext = toolContext(Environment.PRODUCTION);
+
+        assertThatThrownBy(
+            () -> integrationWorkflowExecutionTools.getIntegrationWorkflowExecution(childJobId, toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Workflow execution " + childJobId + " not found in the current environment");
+    }
+
+    @Test
     void testGetIntegrationWorkflowExecutionRefusesARunOfAnotherEnvironment() {
         Job job = createRootJob();
 
@@ -309,14 +355,36 @@ class IntegrationWorkflowExecutionToolsIntTest {
                     .hasMessageContaining("Unknown jobStatus 'DONE'");
     }
 
-    private Job createRootJob() {
+    private Job createCrossIntegrationSubflowJob(Job job) {
+        TaskExecution parentTaskExecution = createTaskExecution(job, null, TASK_TYPE, 0, null, Map.of("name", "Ada"));
+
+        Integration subflowIntegration = createIntegration();
+
+        Job childJob = new Job();
+
+        childJob.setParentTaskExecutionId(parentTaskExecution.getId());
+        childJob.setStatus(Job.Status.FAILED);
+        childJob.setWorkflowId(createIntegrationWorkflow(subflowIntegration));
+
+        childJob = jobService.update(childJob);
+
+        createTaskExecution(
+            childJob, null, TASK_TYPE, 0, new ExecutionError("Subflow task failed", List.of()),
+            Map.of("name", "Linus"));
+
+        return childJob;
+    }
+
+    private Integration createIntegration() {
         Integration integration = new Integration();
 
         integration.setComponentName("slack");
         integration.setName("Slack " + UUID.randomUUID());
 
-        integration = integrationService.create(integration);
+        return integrationService.create(integration);
+    }
 
+    private String createIntegrationWorkflow(Integration integration) {
         Workflow workflow = workflowService.create(
             "{\"label\": \"Workflow\", \"tasks\": []}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
 
@@ -324,6 +392,14 @@ class IntegrationWorkflowExecutionToolsIntTest {
 
         integrationWorkflowRepository.save(
             new IntegrationWorkflow(Objects.requireNonNull(integration.getId()), 1, workflowId, UUID.randomUUID()));
+
+        return workflowId;
+    }
+
+    private Job createRootJob() {
+        Integration integration = createIntegration();
+
+        String workflowId = createIntegrationWorkflow(integration);
 
         IntegrationInstanceConfiguration integrationInstanceConfiguration = new IntegrationInstanceConfiguration();
 
@@ -359,7 +435,7 @@ class IntegrationWorkflowExecutionToolsIntTest {
 
     private TaskExecution createTaskExecution(
         Job job, @Nullable Long parentId, String type, int taskNumber, @Nullable ExecutionError error,
-        Map<String, ?> context) {
+        @Nullable Map<String, ?> context) {
 
         long jobId = Objects.requireNonNull(job.getId());
 
@@ -380,11 +456,13 @@ class IntegrationWorkflowExecutionToolsIntTest {
                             Map.of("greeting", "='Hello ' + name"))))
                 .build());
 
-        long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
+        if (context != null) {
+            long taskExecutionId = Objects.requireNonNull(taskExecution.getId());
 
-        contextService.push(
-            taskExecutionId, Context.Classname.TASK_EXECUTION,
-            taskFileStorage.storeContextValue(taskExecutionId, Context.Classname.TASK_EXECUTION, context));
+            contextService.push(
+                taskExecutionId, Context.Classname.TASK_EXECUTION,
+                taskFileStorage.storeContextValue(taskExecutionId, Context.Classname.TASK_EXECUTION, context));
+        }
 
         return taskExecution;
     }
