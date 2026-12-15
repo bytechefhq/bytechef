@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -852,6 +853,8 @@ class A2aServerPromotionContributorIntTest {
 
         bindConnection(sourceProjectDeploymentId(sourceA2aServerId), githubConnectionId, "github", "github_1");
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(new ComponentConnection("github", CONNECTION_VERSION, "github_1", "github", true)));
 

@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDepl
 import com.bytechef.ee.automation.promotion.connection.PromotionConnectionCandidates;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionCandidate;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import java.util.ArrayList;
@@ -33,16 +34,16 @@ public final class PromotionPreviews {
     }
 
     public static List<PromotionConnectionMapping> connectionMappings(
-        List<SourceBinding> sourceBindings, ExistingTargetConnections existingTargetConnections,
+        List<SourceBinding> sourceBindings, ExistingTargetConnectionMap existingTargetConnectionMap,
         ConnectionService connectionService,
         Function<Connection, List<PromotionConnectionCandidate>> targetCandidatesLookup) {
 
         return connectionMappings(
-            sourceBindings, existingTargetConnections, Map.of(), connectionService, targetCandidatesLookup);
+            sourceBindings, existingTargetConnectionMap, Map.of(), connectionService, targetCandidatesLookup);
     }
 
     public static List<PromotionConnectionMapping> connectionMappings(
-        List<SourceBinding> sourceBindings, ExistingTargetConnections existingTargetConnections,
+        List<SourceBinding> sourceBindings, ExistingTargetConnectionMap existingTargetConnectionMap,
         Map<Long, List<String>> extraUsages, ConnectionService connectionService,
         Function<Connection, List<PromotionConnectionCandidate>> targetCandidatesLookup) {
 
@@ -78,7 +79,7 @@ public final class PromotionPreviews {
             Collection<String> usedBy = usagesByConnectionId.getOrDefault(connectionId, Set.of());
             List<PromotionConnectionCandidate> targetCandidates = targetCandidatesLookup.apply(connection);
 
-            Long suggestedTargetConnectionId = existingTargetConnections.findFirstTargetConnectionId(connectionId);
+            Long suggestedTargetConnectionId = existingTargetConnectionMap.findFirstTargetConnectionId(connectionId);
 
             if (suggestedTargetConnectionId == null) {
                 suggestedTargetConnectionId = PromotionConnectionCandidates.suggestByName(
@@ -89,7 +90,7 @@ public final class PromotionPreviews {
                 new PromotionConnectionMapping(
                     connectionId, connection.getName(), connection.getComponentName(),
                     connection.getConnectionVersion(), suggestedTargetConnectionId,
-                    existingTargetConnections.getTargetConnectionIds(connectionId), List.copyOf(usedBy),
+                    existingTargetConnectionMap.getTargetConnectionIds(connectionId), List.copyOf(usedBy),
                     targetCandidates));
         }
 

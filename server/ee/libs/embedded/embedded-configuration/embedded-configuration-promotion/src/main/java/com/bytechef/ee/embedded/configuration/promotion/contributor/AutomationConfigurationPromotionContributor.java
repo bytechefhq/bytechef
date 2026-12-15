@@ -12,7 +12,6 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.configuration.promotion.connection.PromotionConnectionScope;
-import com.bytechef.ee.automation.configuration.promotion.deployment.ExistingTargetConnections;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
 import com.bytechef.ee.automation.configuration.promotion.deployment.PromotionPreviews;
 import com.bytechef.ee.automation.configuration.promotion.deployment.WorkflowDefinitions;
@@ -23,6 +22,7 @@ import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.ee.automation.promotion.util.PromotionEnvironmentUtils;
 import com.bytechef.ee.embedded.configuration.domain.AutomationProjectConfiguration;
@@ -115,12 +115,12 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
         List<PromotionChange> changes = predictChanges(source, sourceProjectWorkflows, existingTarget.orElse(null));
         List<SourceBinding> sourceBindings = sourceBindings(source, sourceProjectWorkflows);
 
-        ExistingTargetConnections existingTargetConnections = existingTarget
-            .map(target -> existingTargetConnections(sourceBindings, target))
-            .orElseGet(ExistingTargetConnections::new);
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingTarget
+            .map(target -> existingTargetConnectionMap(sourceBindings, target))
+            .orElseGet(ExistingTargetConnectionMap::new);
 
         List<PromotionConnectionMapping> connectionMappings = PromotionPreviews.connectionMappings(
-            sourceBindings, existingTargetConnections, connectionService,
+            sourceBindings, existingTargetConnectionMap, connectionService,
             connection -> embeddedConnectionCandidates.candidates(connection.getComponentName(), targetEnvironment));
 
         String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
@@ -194,7 +194,7 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
             () -> createTarget(source, targetEnvironment));
 
         long targetId = Objects.requireNonNull(previousTarget.getId(), "id");
-        ExistingTargetConnections existingTargetConnections = existingTargetConnections(
+        ExistingTargetConnectionMap existingTargetConnectionMap = existingTargetConnectionMap(
             sourceBindings, previousTarget);
         Set<String> previousWorkflowUuids = created ? Set.of() : workflowUuids(projectWorkflows(previousTarget));
 
@@ -236,7 +236,7 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
 
             Map<String, Long> promotedConnections = promotedConnections(
                 sourceProvidedConnections(source, projectWorkflow), currentConnections, connectionMappings,
-                existingTargetConnections, suggestedMappings, unresolvedConnectionIds);
+                existingTargetConnectionMap, suggestedMappings, unresolvedConnectionIds);
 
             boolean currentlyEnabled = updatedTarget.isWorkflowEnabled(projectWorkflow.getUuid());
 
@@ -265,10 +265,10 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
             Objects.requireNonNull(source.getUuid(), "uuid"));
     }
 
-    private static ExistingTargetConnections existingTargetConnections(
+    private static ExistingTargetConnectionMap existingTargetConnectionMap(
         List<SourceBinding> sourceBindings, AutomationProjectConfiguration target) {
 
-        ExistingTargetConnections existingTargetConnections = new ExistingTargetConnections();
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
 
         for (SourceBinding sourceBinding : sourceBindings) {
             Optional<AutomationProjectConfigurationWorkflow> targetWorkflowOptional = target.fetchWorkflow(
@@ -281,11 +281,11 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
             Long targetConnectionId = targetConnections.get(sourceBinding.key());
 
             if (targetConnectionId != null) {
-                existingTargetConnections.add(sourceBinding.connectionId(), targetConnectionId);
+                existingTargetConnectionMap.add(sourceBinding.connectionId(), targetConnectionId);
             }
         }
 
-        return existingTargetConnections;
+        return existingTargetConnectionMap;
     }
 
     private Optional<AutomationProjectConfiguration> fetchTarget(
@@ -479,7 +479,7 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
 
     private static Map<String, Long> promotedConnections(
         Map<String, Long> sourceConnections, Map<String, Long> currentConnections, Map<Long, Long> connectionMappings,
-        ExistingTargetConnections existingTargetConnections, Map<Long, Long> suggestedMappings,
+        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings,
         Set<Long> unresolvedConnectionIds) {
 
         Map<String, Long> promotedConnections = new HashMap<>();
@@ -494,7 +494,7 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
             }
 
             if (targetConnectionId == null) {
-                targetConnectionId = existingTargetConnections.findFirstTargetConnectionId(
+                targetConnectionId = existingTargetConnectionMap.findFirstTargetConnectionId(
                     sourceConnection.getValue());
             }
 

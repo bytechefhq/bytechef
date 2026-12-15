@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -1019,6 +1020,8 @@ class McpProjectFacadeIntTest {
 
         @Test
         void testCreateMcpProjectAcceptsAWorkflowWithoutItsOptionalConnection() {
+            doCallRealMethod().when(componentConnectionFacade)
+                .getRequiredComponentConnections(any());
             when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
                 .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", false)));
 
@@ -1290,6 +1293,8 @@ class McpProjectFacadeIntTest {
         }
 
         private void stubRequiredSlackConnection() {
+            doCallRealMethod().when(componentConnectionFacade)
+                .getRequiredComponentConnections(any());
             when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
                 .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", true)));
         }

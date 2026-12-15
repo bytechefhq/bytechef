@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -847,6 +848,8 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         ComponentConnection componentConnection = new ComponentConnection(
             "schedule", 1, "trigger_1", "connection", false);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
@@ -1327,6 +1330,8 @@ class IntegrationInstanceConfigurationFacadeIntTest {
 
         when(workflowService.getWorkflow(workflowId))
             .thenReturn(new Workflow(workflowId, definition, Workflow.Format.JSON));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postToSlack", "slack", true)));
 
@@ -2241,6 +2246,8 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         String slackWorkflowId = addWorkflow(
             changeVersionFixture.integrationId(), 2, UUID.randomUUID(), SLACK_TRIGGER_WORKFLOW_DEFINITION);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(
             argThat((WorkflowTrigger workflowTrigger) -> workflowTrigger != null &&
                 Objects.equals(workflowTrigger.getName(), "slack_trigger_1"))))
@@ -2543,6 +2550,8 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         ComponentConnection scheduleComponentConnection = new ComponentConnection(
             "schedule", 1, "trigger_1", "schedule", false);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(scheduleComponentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("trigger_1"), eq("schedule")))
@@ -3213,6 +3222,8 @@ class IntegrationInstanceConfigurationFacadeIntTest {
                 new Workflow(
                     "{\"tasks\":[{\"name\":\"postToSlack\",\"type\":\"slack/v1/sendChannelMessage\"}]}",
                     Workflow.Format.JSON));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postToSlack", "slack", true)));
     }

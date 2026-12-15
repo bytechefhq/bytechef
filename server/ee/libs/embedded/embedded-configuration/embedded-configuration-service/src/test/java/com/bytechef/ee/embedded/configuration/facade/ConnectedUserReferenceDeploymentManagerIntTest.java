@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -1145,6 +1146,8 @@ class ConnectedUserReferenceDeploymentManagerIntTest {
         ComponentConnection slackSlot = new ComponentConnection("slack", 1, "postMessage1", "slack", true);
         ComponentConnection jiraSlot = new ComponentConnection("jira", 1, "createIssue1", "jira", true);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(0)
                 .getName()) {

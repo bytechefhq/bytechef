@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.calls;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -375,6 +376,8 @@ public class ProjectDeploymentFacadeIntTest {
             projectDTO.id(), 1)
             .getFirst();
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
                 WorkflowTask workflowTask = invocation.getArgument(0);
@@ -956,6 +959,8 @@ public class ProjectDeploymentFacadeIntTest {
         ComponentConnection componentConnection = new ComponentConnection(
             "schedule", 1, "trigger_1", "connection", false);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
@@ -1423,6 +1428,8 @@ public class ProjectDeploymentFacadeIntTest {
         ComponentConnection componentConnection = new ComponentConnection(
             "schedule", 1, "trigger_1", "connection", false);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
@@ -2176,6 +2183,8 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Test
     public void testUpdateProjectVersionStopsRunningJobsWhenTheNewVersionRemovesAConnectedStep() {
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenAnswer(invocation -> {
                 WorkflowTrigger workflowTrigger = invocation.getArgument(0);
@@ -2554,6 +2563,8 @@ public class ProjectDeploymentFacadeIntTest {
         ComponentConnection componentConnection = new ComponentConnection(
             "schedule", 1, "trigger_1", "connection", true);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenAnswer(invocation -> {
                 WorkflowTrigger workflowTrigger = invocation.getArgument(0);
@@ -2791,6 +2802,8 @@ public class ProjectDeploymentFacadeIntTest {
         ComponentConnection componentConnection = new ComponentConnection(
             "schedule", 1, "trigger_1", "connection", false);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
