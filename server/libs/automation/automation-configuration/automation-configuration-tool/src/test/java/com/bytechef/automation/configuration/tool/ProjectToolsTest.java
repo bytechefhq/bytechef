@@ -340,7 +340,26 @@ class ProjectToolsTest {
 
         assertThatCode(() -> projectTools.createProject("Alpha", null, 3L, WORKSPACE_ID, null, toolContext))
             .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("Category 3 not found");
+            .hasMessageContaining("Category 3 not found. The workspace has no categories, so leave categoryId out.");
+
+        verify(projectFacade, never()).createProject(any());
+    }
+
+    @Test
+    void testCreateProjectNamesTheCategoriesOfTheWorkspaceWhenTheCategoryIsUnknown() {
+        givenTheCallerIsAWorkspaceMember();
+
+        Category category = new Category("Marketing");
+
+        category.setId(7L);
+
+        when(projectCategoryFacade.getProjectCategories(WORKSPACE_ID)).thenReturn(List.of(category));
+
+        ProjectTools projectTools = newTools();
+
+        assertThatCode(() -> projectTools.createProject("Alpha", null, 3L, WORKSPACE_ID, null, toolContext))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("Category 3 not found. Leave categoryId out, or use one of: 7 (Marketing)");
 
         verify(projectFacade, never()).createProject(any());
     }

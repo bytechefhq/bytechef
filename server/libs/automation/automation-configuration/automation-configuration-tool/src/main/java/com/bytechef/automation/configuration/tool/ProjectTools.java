@@ -41,6 +41,8 @@ import com.bytechef.platform.tag.domain.Tag;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -213,7 +215,9 @@ public class ProjectTools {
     public ProjectInfo createProject(
         @ToolParam(description = "The name of the new project") String name,
         @ToolParam(required = false, description = "The description of the new project") String description,
-        @ToolParam(required = false, description = "The category ID for the project") Long categoryId,
+        @ToolParam(
+            required = false,
+            description = "The ID of an existing project category. Leave it out unless the user names a category.") Long categoryId,
         @ToolParam(
             required = false, description = AutomationToolInvocationContext.WORKSPACE_ID_DESCRIPTION) Long workspaceId,
         @ToolParam(required = false, description = "The tag IDs to associate with the project") List<Long> tagIds,
@@ -260,7 +264,9 @@ public class ProjectTools {
         @ToolParam(description = "The ID of the project to update") long projectId,
         @ToolParam(required = false, description = "The new name of the project") String name,
         @ToolParam(required = false, description = "The new description of the project") String description,
-        @ToolParam(required = false, description = "The new category ID for the project") Long categoryId,
+        @ToolParam(
+            required = false,
+            description = "The ID of an existing project category to move the project to. Leave it out unless the user names a category.") Long categoryId,
         @ToolParam(required = false, description = "The new tag IDs to associate with the project") List<Long> tagIds,
         ToolContext toolContext) {
 
@@ -388,11 +394,18 @@ public class ProjectTools {
             return null;
         }
 
-        return projectCategoryFacade.getProjectCategories(workspaceId)
-            .stream()
+        List<Category> categories = projectCategoryFacade.getProjectCategories(workspaceId);
+
+        Optional<Category> categoryOptional = categories.stream()
             .filter(category -> Objects.equals(category.getId(), categoryId))
-            .findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("Category " + categoryId + " not found"));
+            .findFirst();
+
+        return categoryOptional.orElseThrow(() -> new IllegalArgumentException(
+            "Category " + categoryId + " not found. " + (categories.isEmpty()
+                ? "The workspace has no categories, so leave categoryId out."
+                : "Leave categoryId out, or use one of: " + categories.stream()
+                    .map(category -> category.getId() + " (" + category.getName() + ")")
+                    .collect(Collectors.joining(", ")))));
     }
 
     private List<Tag> getTags(@Nullable List<Long> tagIds, long workspaceId) {
