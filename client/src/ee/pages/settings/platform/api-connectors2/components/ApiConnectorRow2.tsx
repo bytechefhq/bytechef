@@ -41,10 +41,11 @@ const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="dialog"]', 
 
 interface ApiConnectorRow2Props {
     apiConnector: ApiConnector;
+    defaultExpanded?: boolean;
 }
 
-const ApiConnectorRow2 = ({apiConnector}: ApiConnectorRow2Props) => {
-    const [expanded, setExpanded] = useState(false);
+const ApiConnectorRow2 = ({apiConnector, defaultExpanded = false}: ApiConnectorRow2Props) => {
+    const [expanded, setExpanded] = useState(defaultExpanded);
 
     const {
         handleAlertDeleteDialogClick,

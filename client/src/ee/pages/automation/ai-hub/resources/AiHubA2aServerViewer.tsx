@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import AiHubReadOnlyWorkflowContent from '@/ee/pages/automation/ai-hub/resources/AiHubReadOnlyWorkflowContent';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
@@ -20,7 +21,7 @@ const AiHubA2aServerViewer = ({resourceId}: AiHubResourceViewerProps) => {
     }
 
     if (isLoading || workspaceId == null) {
-        return <AiHubViewerMessage message="Loading A2A server..." />;
+        return <AiHubViewerLoading label="Loading A2A server..." />;
     }
 
     if (!a2aServer) {

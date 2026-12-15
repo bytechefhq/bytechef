@@ -1,5 +1,7 @@
 import AiHubA2aServerViewer from '@/ee/pages/automation/ai-hub/resources/AiHubA2aServerViewer';
 import AiHubApiCollectionViewer from '@/ee/pages/automation/ai-hub/resources/AiHubApiCollectionViewer';
+import AiHubApiConnectorViewer from '@/ee/pages/automation/ai-hub/resources/AiHubApiConnectorViewer';
+import AiHubComponentRuleViewer from '@/ee/pages/automation/ai-hub/resources/AiHubComponentRuleViewer';
 import AiHubDataSyncViewer from '@/ee/pages/automation/ai-hub/resources/AiHubDataSyncViewer';
 import AiHubFileViewer from '@/ee/pages/automation/ai-hub/resources/AiHubFileViewer';
 import AiHubKnowledgeBaseViewer from '@/ee/pages/automation/ai-hub/resources/AiHubKnowledgeBaseViewer';
@@ -18,6 +20,8 @@ import {ComponentType} from 'react';
 const RESOURCE_VIEWERS: Record<AiHubResourceTabKindType, ComponentType<AiHubResourceViewerProps>> = {
     a2aServer: AiHubA2aServerViewer,
     apiCollection: AiHubApiCollectionViewer,
+    apiConnector: AiHubApiConnectorViewer,
+    componentRule: AiHubComponentRuleViewer,
     dataSync: AiHubDataSyncViewer,
     file: AiHubFileViewer,
     knowledgeBase: AiHubKnowledgeBaseViewer,

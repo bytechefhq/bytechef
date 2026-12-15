@@ -1,5 +1,6 @@
 import Switch from '@/components/Switch/Switch';
 import {CommandGroup, CommandItem} from '@/components/ui/command';
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import ToolComponentIcon from '@/ee/pages/automation/ai-hub/components/ToolComponentIcon';
 import {useConnectedToolComponents} from '@/ee/pages/automation/ai-hub/hooks/useConnectedToolComponents';
 import {useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
@@ -40,11 +41,11 @@ const ChatToolsBranch = ({onClose, search, workspaceId}: ChatToolsBranchProps) =
         (component.title || component.name).toLowerCase().includes(search)
     );
 
+    const toolsLoading = loading || disabledToolsLoading;
+
     let message: string | undefined;
 
-    if (loading || disabledToolsLoading) {
-        message = 'Loading…';
-    } else if (disabledToolsError || errors.some((error) => error)) {
+    if (disabledToolsError || errors.some((error) => error)) {
         message = 'Failed to load tools.';
     } else if (components.length === 0) {
         message = search ? 'No matching tools.' : 'No connected component has tools yet.';
@@ -59,9 +60,14 @@ const ChatToolsBranch = ({onClose, search, workspaceId}: ChatToolsBranchProps) =
     return (
         <>
             <CommandGroup heading="Tools in this chat">
-                {message ? (
+                {toolsLoading && <AiHubViewerLoading className="py-6" label="Loading…" />}
+
+                {!toolsLoading && message && (
                     <div className="py-6 text-center text-sm text-muted-foreground">{message}</div>
-                ) : (
+                )}
+
+                {!toolsLoading &&
+                    !message &&
                     components.map((component) => {
                         const componentDisabled = disabledComponents.filter(
                             ({componentName}) => componentName === component.name
@@ -104,8 +110,7 @@ const ChatToolsBranch = ({onClose, search, workspaceId}: ChatToolsBranchProps) =
                                 />
                             </CommandItem>
                         );
-                    })
-                )}
+                    })}
             </CommandGroup>
 
             <CommandGroup className="border-t">

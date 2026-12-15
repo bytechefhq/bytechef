@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
 import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
@@ -39,7 +40,7 @@ const AiHubDataSyncViewer = ({onClose, resourceId}: AiHubResourceViewerProps) =>
     }, []);
 
     if (loadState === 'loading') {
-        return <AiHubViewerMessage message="Loading data sync..." />;
+        return <AiHubViewerLoading label="Loading data sync..." />;
     }
 
     if (loadState === 'failed') {

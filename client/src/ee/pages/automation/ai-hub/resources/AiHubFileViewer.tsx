@@ -1,3 +1,4 @@
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
 import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
@@ -38,7 +39,7 @@ const AiHubFileViewer = ({resourceId}: AiHubResourceViewerProps) => {
     });
 
     if (loadState === 'loading') {
-        return <AiHubViewerMessage message="Loading file..." />;
+        return <AiHubViewerLoading label="Loading file..." />;
     }
 
     if (loadState === 'failed') {

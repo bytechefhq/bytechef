@@ -11,6 +11,8 @@ import AiHubResourceViewer from '../AiHubResourceViewer';
 
 const hoisted = vi.hoisted(() => ({
     useA2aServersQuery: vi.fn(),
+    useApiConnectorsQuery: vi.fn(),
+    useComponentRulesQuery: vi.fn(),
     useDataSyncQuery: vi.fn(),
     useDataSyncsQuery: vi.fn(),
     useGetApiCollectionsQuery: vi.fn(),
@@ -27,6 +29,8 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useA2aServersQuery: hoisted.useA2aServersQuery,
+    useApiConnectorsQuery: hoisted.useApiConnectorsQuery,
+    useComponentRulesQuery: hoisted.useComponentRulesQuery,
     useDataSyncQuery: hoisted.useDataSyncQuery,
     useDataSyncsQuery: hoisted.useDataSyncsQuery,
     useGetAssetFileQuery: hoisted.useGetAssetFileQuery,
@@ -74,6 +78,28 @@ vi.mock('@/pages/automation/a2a-servers/components/A2aServerTabs', () => ({
 
 vi.mock('@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionEndpoints', () => ({
     default: ({apiCollection}: {apiCollection: {name: string}}) => <div>{`endpoints of ${apiCollection.name}`}</div>,
+}));
+
+vi.mock('@/ee/pages/settings/platform/api-connectors2/components/ApiConnectorRow2', () => ({
+    default: ({apiConnector, defaultExpanded}: {apiConnector: {name: string}; defaultExpanded: boolean}) => (
+        <li>{`connector row ${apiConnector.name} ${defaultExpanded ? 'expanded' : 'collapsed'}`}</li>
+    ),
+}));
+
+vi.mock('@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEndpointDetailPanel', () => ({
+    default: () => null,
+}));
+
+vi.mock('@/ee/pages/settings/automation/ai/rules2/components/ComponentRuleRow2', () => ({
+    default: ({componentRule, onEdit}: {componentRule: {toolName: string}; onEdit: () => void}) => (
+        <li>
+            <button onClick={onEdit}>{`rule row ${componentRule.toolName}`}</button>
+        </li>
+    ),
+}));
+
+vi.mock('@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog', () => ({
+    default: ({open}: {open: boolean}) => (open ? <div>rule dialog</div> : null),
 }));
 
 vi.mock('@/pages/automation/asset-files/components/AssetFileDetail', () => ({
@@ -232,6 +258,22 @@ const LISTED_KINDS = [
         query: hoisted.useGetApiCollectionsQuery,
     },
     {
+        body: 'connector row Orders expanded',
+        emptyData: {apiConnectors: [{id: '1', name: 'Other'}]},
+        foundData: {apiConnectors: [{id: '9', name: 'Orders'}]},
+        kind: 'apiConnector' as const,
+        noun: 'API connector',
+        query: hoisted.useApiConnectorsQuery,
+    },
+    {
+        body: 'rule row sendMessage',
+        emptyData: {componentRules: [{id: '1', toolName: 'other'}]},
+        foundData: {componentRules: [{id: '9', toolName: 'sendMessage'}]},
+        kind: 'componentRule' as const,
+        noun: 'agent rule',
+        query: hoisted.useComponentRulesQuery,
+    },
+    {
         body: 'tools of Orders: 2',
         emptyData: {workspaceMcpServers: [{id: '1', name: 'Other'}]},
         foundData: {workspaceMcpServers: [{id: '9', name: 'Orders'}]},
@@ -339,6 +381,18 @@ describe('AiHubResourceViewer', () => {
                 expect.objectContaining({kind: 'codeWorkflow', language: 'JAVASCRIPT', projectId: '9'})
             );
         });
+    });
+
+    it('edits an agent rule in its dialog', () => {
+        hoisted.useComponentRulesQuery.mockReturnValue(loaded({componentRules: [{id: '9', toolName: 'sendMessage'}]}));
+
+        renderViewer('componentRule');
+
+        expect(screen.queryByText('rule dialog')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: 'rule row sendMessage'}));
+
+        expect(screen.getByText('rule dialog')).toBeInTheDocument();
     });
 
     it('names the environment of a deployment only when it is not the current one', () => {
