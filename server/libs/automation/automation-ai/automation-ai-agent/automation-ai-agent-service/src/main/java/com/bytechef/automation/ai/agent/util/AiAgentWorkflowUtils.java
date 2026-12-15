@@ -40,8 +40,13 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.BRANCH_
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.BRANCH_TYPE;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CALL_AI_AGENT_CONVERSATION_ID_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CALL_AI_AGENT_ELEMENT_NAME;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CHAT_MEMORY_COMPACTION_STRATEGY_PARAM;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CHAT_MEMORY_COMPACTION_STRATEGY_TURN_WINDOW;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CHAT_MEMORY_COMPONENT;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CHAT_MEMORY_COMPONENT_VERSION;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CHAT_MEMORY_CONVERSATION_ID_EXPRESSION;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CHAT_MEMORY_MAX_TURNS;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CHAT_MEMORY_MAX_TURNS_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CLUSTER_KEY_APPROVAL_CHANNELS;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CLUSTER_KEY_CHAT_MEMORY;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.CLUSTER_KEY_MODEL;
@@ -348,11 +353,6 @@ public final class AiAgentWorkflowUtils {
                     approvalDelivery.connectionRequired(), buildApprovalDestinationParameters(channelNode)));
         }
 
-        return deliveryChannels;
-    }
-
-    private static Map<String, Object> buildApprovalDestinationParameters(ChannelNode channelNode) {
-        Binding binding = channelNode.definition()
         channels.stream()
             .filter(channel -> AiAgentChannelType.SCHEDULE.equals(channel.getChannelType()))
             .findFirst()
@@ -361,6 +361,11 @@ public final class AiAgentWorkflowUtils {
                     channel.getId(), APPROVAL_TASK_COMPONENT + "_1", APPROVAL_TASK_COMPONENT,
                     APPROVAL_TASK_CHANNEL_ELEMENT_NAME, false, Map.of())));
 
+        return deliveryChannels;
+    }
+
+    private static Map<String, Object> buildApprovalDestinationParameters(ChannelNode channelNode) {
+        Binding binding = channelNode.definition()
             .binding();
 
         Map<String, Object> parameters = new LinkedHashMap<>();
@@ -1168,13 +1173,20 @@ public final class AiAgentWorkflowUtils {
     }
 
     private static Map<String, Object> buildChatMemoryElement(NodeNames nodeNames) {
-        String type = "%s/v1/%s".formatted(CHAT_MEMORY_COMPONENT, CHAT_MEMORY_COMPONENT);
+        String type = "%s/v%d/%s".formatted(
+            CHAT_MEMORY_COMPONENT, CHAT_MEMORY_COMPONENT_VERSION, CHAT_MEMORY_COMPONENT);
+
+        Map<String, Object> chatMemoryParameters = new LinkedHashMap<>();
+
+        chatMemoryParameters.put(CONVERSATION_ID_PARAM, CHAT_MEMORY_CONVERSATION_ID_EXPRESSION);
+        chatMemoryParameters.put(CHAT_MEMORY_COMPACTION_STRATEGY_PARAM, CHAT_MEMORY_COMPACTION_STRATEGY_TURN_WINDOW);
+        chatMemoryParameters.put(CHAT_MEMORY_MAX_TURNS_PARAM, CHAT_MEMORY_MAX_TURNS);
 
         Map<String, Object> chatMemoryElement = new LinkedHashMap<>();
 
         chatMemoryElement.put("name", nodeNames.next(CHAT_MEMORY_COMPONENT));
         chatMemoryElement.put("type", type);
-        chatMemoryElement.put("parameters", Map.of(CONVERSATION_ID_PARAM, CHAT_MEMORY_CONVERSATION_ID_EXPRESSION));
+        chatMemoryElement.put("parameters", chatMemoryParameters);
 
         return chatMemoryElement;
     }

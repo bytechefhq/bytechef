@@ -193,9 +193,11 @@
       } ],
       "chatMemory": {
         "name": "chatMemory_1",
-        "type": "chatMemory/v1/chatMemory",
+        "type": "chatMemory/v2/chatMemory",
         "parameters": {
-          "conversationId": "${branch_in.conversationId}"
+          "conversationId": "${branch_in.conversationId}",
+          "compactionStrategy": "TURN_WINDOW",
+          "maxTurns": 10
         }
       }
     }
