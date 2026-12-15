@@ -29,6 +29,7 @@ const automationSectionNavItems: SettingsNavItemI[] = [
         title: 'API Keys',
     },
     {
+        badge: 'Beta',
         items: [
             {
                 href: MEMORIES_SETTINGS_PATH,

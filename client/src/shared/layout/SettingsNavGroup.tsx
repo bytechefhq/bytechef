@@ -1,6 +1,6 @@
 import {buttonVariants} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
-import {LeftSidebarNavItem} from '@/shared/layout/LeftSidebarNav';
+import {LeftSidebarNavBadge, LeftSidebarNavItem} from '@/shared/layout/LeftSidebarNav';
 import {cn} from '@/shared/util/cn-utils';
 import {ChevronRightIcon} from 'lucide-react';
 import {useState} from 'react';
@@ -12,12 +12,13 @@ export interface SettingsNavGroupItemI {
 }
 
 interface SettingsNavGroupProps {
+    badge?: string;
     isCurrent: (href: string) => boolean;
     items: SettingsNavGroupItemI[];
     title: string;
 }
 
-const SettingsNavGroup = ({isCurrent, items, title}: SettingsNavGroupProps) => {
+const SettingsNavGroup = ({badge, isCurrent, items, title}: SettingsNavGroupProps) => {
     const [open, setOpen] = useState(() => items.some((item) => isCurrent(item.href)));
 
     const holdsCurrentItem = items.some((item) => isCurrent(item.href));
@@ -32,6 +33,8 @@ const SettingsNavGroup = ({isCurrent, items, title}: SettingsNavGroupProps) => {
                 )}
             >
                 <span className={cn('truncate', holdsCurrentItem && !open && 'font-semibold')}>{title}</span>
+
+                {badge && <LeftSidebarNavBadge label={badge} />}
 
                 <ChevronRightIcon className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-90" />
             </CollapsibleTrigger>

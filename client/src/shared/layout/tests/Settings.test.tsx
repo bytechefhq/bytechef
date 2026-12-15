@@ -276,6 +276,16 @@ describe('Settings', () => {
         expect(screen.getByRole('link', {name: 'Agent Rules Beta'})).toBeInTheDocument();
     });
 
+    it('shows the badge of a group next to its title', () => {
+        renderSettings(
+            [{badge: 'Beta', items: [{href: '/settings/ai/skills', title: 'Skills'}], title: 'AI'}],
+            '/settings/ai/skills'
+        );
+
+        expect(screen.getByRole('button', {name: 'AI Beta'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Skills'})).toBeInTheDocument();
+    });
+
     it('marks only the Agent Rules entry of the open level as current', () => {
         renderSettings(
             [
