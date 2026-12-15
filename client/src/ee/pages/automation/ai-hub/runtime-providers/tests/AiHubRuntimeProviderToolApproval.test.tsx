@@ -7,7 +7,7 @@ import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStor
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
-import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
+import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {EventType} from '@ag-ui/core';
 import {
     AppendMessage,
@@ -196,7 +196,7 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
             await respondToToolApproval(true);
         });
 
-        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.workflows});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectKeys.projects});
     });
 
     it('refreshes the open data table after an approved drop', async () => {

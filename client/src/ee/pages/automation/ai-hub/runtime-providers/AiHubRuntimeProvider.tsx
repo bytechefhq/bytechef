@@ -75,7 +75,6 @@ import {
     useUpdateAiHubChatMutation,
 } from '@/shared/middleware/graphql';
 import {GraphQLHttpError, GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
-import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {environmentStore, useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {getCookie} from '@/shared/util/cookie-utils';
@@ -441,7 +440,7 @@ interface BuildSubscriberDepsI {
     onAiAgentMutated?: () => void;
     onCodeResourceMutated?: () => void;
     onResourceMutated?: (toolCallName: string) => void;
-    onWorkflowMutated?: (toolResultContent: string) => void;
+    onWorkflowMutated?: () => void;
     runLifecycle?: {onSettle: () => void};
     turnAbortSignal?: AbortSignal;
 }
@@ -493,31 +492,8 @@ const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
     'updateWorkflow',
 ]);
 
-export function invalidateAiHubWorkflowQueries(queryClient: QueryClient, toolResultContent?: string): void {
-    const projectIds = new Set<number>();
-
-    aiHubTabsStore.getState().openTabs.forEach((tab) => {
-        if (tab.kind === 'workflow') {
-            projectIds.add(Number(tab.projectId));
-        }
-    });
-
-    if (toolResultContent?.trimStart().startsWith('{')) {
-        const result = parseJson<{projectId?: unknown}>(toolResultContent, 'workflow mutation result');
-
-        if (result?.projectId != null) {
-            projectIds.add(Number(result.projectId));
-        }
-    }
-
+export function invalidateAiHubWorkflowQueries(queryClient: QueryClient): void {
     void queryClient.invalidateQueries({queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations});
-    void queryClient.invalidateQueries({queryKey: ProjectWorkflowKeys.workflows});
-
-    projectIds.forEach((projectId) => {
-        if (!Number.isNaN(projectId)) {
-            void queryClient.invalidateQueries({queryKey: ProjectWorkflowKeys.projectWorkflows(projectId)});
-        }
-    });
 }
 
 export function invalidateAiHubCodeResourceQueries(queryClient: QueryClient): void {
@@ -992,7 +968,7 @@ export const buildAiHubSubscriber = ({
             unrecoveredToolFailures.delete(toolCallName ?? 'unknown');
 
             if (toolCallName !== undefined && WORKFLOW_MUTATING_TOOL_NAMES.has(toolCallName)) {
-                onWorkflowMutated?.(toolResultContent);
+                onWorkflowMutated?.();
             }
 
             if (toolCallName !== undefined && AI_AGENT_MUTATING_TOOL_NAMES.has(toolCallName)) {
@@ -1266,15 +1242,12 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         [queryClient]
     );
 
-    const handleWorkflowMutated = useCallback(
-        (toolResultContent: string) => invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
-        [queryClient]
-    );
+    const handleWorkflowMutated = useCallback(() => invalidateAiHubWorkflowQueries(queryClient), [queryClient]);
 
     const handleApprovedToolExecuted = useCallback(
         (toolName: string) => {
             if (WORKFLOW_MUTATING_TOOL_NAMES.has(toolName)) {
-                handleWorkflowMutated('');
+                handleWorkflowMutated();
             }
 
             if (AI_AGENT_MUTATING_TOOL_NAMES.has(toolName)) {
