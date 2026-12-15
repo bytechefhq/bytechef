@@ -77,6 +77,11 @@ public class DataSyncMcpContributorConfiguration {
             }
 
             @Override
+            public boolean isDestructive(String toolName) {
+                return "setDataSyncElement".equals(toolName);
+            }
+
+            @Override
             public List<String> getInstructions(Set<String> toolNames) {
                 if (!toolNames.containsAll(DATA_SYNC_TOOL_NAMES)) {
                     return List.of();

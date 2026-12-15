@@ -41,7 +41,7 @@ class GetDataSyncToolCallback extends AbstractDataSyncToolCallback<GetDataSyncTo
         Get one Data Sync with its trigger and elements. Always call it before changing an existing Data Sync.
         elements holds at most one SOURCE, one DESTINATION and one PROCESSOR, each with its componentName,
         componentVersion, operationName, parameters and connectionId. The PROCESSOR is the field mapping: its
-        parameters.mappings lists the {sourceField, destinationField} pairs, and without it every source record
+        parameters.mappings lists the {sourceField, destinationField} pairs, and without any pair every source record
         is passed on unchanged. triggerParameters holds the cron expression and timezone of a SCHEDULE trigger.
         projectId is the project to publish and deploy.""";
 

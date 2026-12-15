@@ -47,7 +47,7 @@ class UpdateDataSyncElementToolCallbackTest {
 
         assertThat(
             toolCallback.call("{\"dataSyncId\": 42, \"kind\": \"SOURCE\", \"parameters\": {\"table\": \"items\"}}"))
-                .contains("\"updated\":true");
+                .contains("\"updated\":true", "\"connectionId\":5");
 
         verify(dataSyncFacade).updateDataSyncElement(11L, Map.of("table", "items"), 5L);
     }

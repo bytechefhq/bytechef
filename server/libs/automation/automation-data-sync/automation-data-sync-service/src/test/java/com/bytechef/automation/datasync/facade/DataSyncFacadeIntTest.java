@@ -63,6 +63,7 @@ import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.repository.DataSyncElementRepository;
 import com.bytechef.automation.datasync.repository.DataSyncRepository;
+import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import com.bytechef.automation.datasync.util.DataSyncWorkflowUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.ComponentDsl;
@@ -582,6 +583,32 @@ class DataSyncFacadeIntTest {
     }
 
     @Test
+    void testGetElementFieldsEvaluatesParametersOutsideATransactionAndLeavesOutBlankNames() {
+        long id = dataSyncFacade.createDataSync("Orders", null, workspaceId, null)
+            .dataSync()
+            .getId();
+
+        dataSyncFacade.setDataSyncElement(id, Kind.SOURCE, "csvFile", 1, "read", Map.of("delimiter", "=';'"), 1L);
+
+        AtomicReference<Boolean> transactionActive = new AtomicReference<>();
+
+        Mockito.when(clusterElementDefinitionFacade.executeOptions(
+            Mockito.anyString(), Mockito.anyInt(), Mockito.anyString(), Mockito.anyString(), Mockito.anyMap(),
+            Mockito.anyMap(), Mockito.anyList(), Mockito.any(), Mockito.any(), Mockito.anyMap(),
+            Mockito.eq(Map.of("source_1", Map.of("delimiter", ";"))), Mockito.anyString()))
+            .thenAnswer(invocation -> {
+                transactionActive.set(TransactionSynchronizationManager.isActualTransactionActive());
+
+                return List.of(
+                    new Option(ComponentDsl.option("Id", "id")), new Option(ComponentDsl.option("Empty", "")));
+            });
+
+        assertThat(dataSyncFacade.getDataSyncElementFields(id, Kind.SOURCE))
+            .containsExactly(new DataSyncFieldDTO("id", "Id"));
+        assertThat(transactionActive.get()).isFalse();
+    }
+
+    @Test
     void testGetElementFieldsOfTheDestinationAsksForTheDestinationField() {
         long id = createFullyConfigured();
 
@@ -933,6 +960,20 @@ class DataSyncFacadeIntTest {
         assertProjectPublishRefused(
             withoutCronProjectId, DataSyncErrorType.SCHEDULE_EXPRESSION_MISSING,
             "Data Sync 'Orders to warehouse' is scheduled but has no cron expression.");
+
+        dataSyncFacade.updateDataSyncTrigger(
+            withoutCronId, TriggerType.SCHEDULE, Map.of("expression", "0 9 * * *", "timezone", "UTC"));
+
+        assertThatThrownBy(() -> dataSyncFacade.prepareProjectPublish(withoutCronProjectId))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("Data Sync 'Orders to warehouse'")
+            .hasMessageContaining("0 9 * * *");
+        assertThat(dataSyncFacade.isProjectPublishable(withoutCronProjectId)).isFalse();
+
+        dataSyncFacade.updateDataSyncTrigger(
+            withoutCronId, TriggerType.SCHEDULE, Map.of("expression", "0 9 ? * 2-6", "timezone", "UTC"));
+
+        assertThat(dataSyncFacade.isProjectPublishable(withoutCronProjectId)).isTrue();
     }
 
     @Test
@@ -1850,6 +1891,9 @@ class DataSyncFacadeIntTest {
         private final Map<String, Set<Grant>> grants = new HashMap<>();
 
         @Autowired
+        private DataSyncToolCallbacksFactory dataSyncToolCallbacksFactory;
+
+        @Autowired
         private PermissionService permissionService;
 
         @Autowired
@@ -1945,6 +1989,27 @@ class DataSyncFacadeIntTest {
                 dataSyncGrant(id, DATA_SYNC_DELETE));
 
             assertThat(dataSyncRepository.findById(id)).isEmpty();
+        }
+
+        @Test
+        void testToolsReportADeniedUserAndChangeNothing() {
+            long id = createFullyConfigured();
+
+            grants.put(DENIED, Set.of(dataSyncGrant(id, DATA_SYNC_VIEW)));
+
+            runAs(DENIED);
+
+            String result = dataSyncToolCallbacksFactory.writeToolCallbacks()
+                .stream()
+                .filter(toolCallback -> "deleteDataSync".equals(
+                    toolCallback.getToolDefinition()
+                        .name()))
+                .findFirst()
+                .orElseThrow()
+                .call("{\"dataSyncId\": %d}".formatted(id));
+
+            assertThat(result).contains("error", "permission");
+            assertThat(dataSyncRepository.findById(id)).isPresent();
         }
 
         @Test

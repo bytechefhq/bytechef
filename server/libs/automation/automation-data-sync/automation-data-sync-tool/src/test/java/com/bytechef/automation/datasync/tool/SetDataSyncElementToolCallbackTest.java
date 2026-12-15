@@ -23,10 +23,17 @@ import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.mapping
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.operation;
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.source;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
@@ -49,7 +56,8 @@ class SetDataSyncElementToolCallbackTest {
 
     @BeforeEach
     void beforeEach() {
-        List<ClusterElementDefinition> sources = List.of(operation("postgresql", "reader", null, null));
+        List<ClusterElementDefinition> sources = List.of(
+            operation("csvFile", "reader", null, null), operation("postgresql", "reader", null, null));
 
         when(clusterElementDefinitionService.getRootClusterElementDefinitions("dataStream", 1, "SOURCE"))
             .thenReturn(sources);
@@ -66,14 +74,39 @@ class SetDataSyncElementToolCallbackTest {
     }
 
     @Test
-    void testCallReportsTheDeletedMapping() {
-        when(dataSyncFacade.getDataSync(DATA_SYNC_ID))
-            .thenReturn(dataSyncDTO(source(), destination(), mapping()))
-            .thenReturn(dataSyncDTO(source(), destination()));
-        when(dataSyncFacade.setDataSyncElement(
-            DATA_SYNC_ID, Kind.SOURCE, "postgresql", 1, "reader", Map.of("table", "orders"), 5L)).thenReturn(source());
+    void testCallRefusesAnOperationChangeThatWouldDeleteTheMapping() {
+        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
 
-        assertThat(toolCallback.call(input("SOURCE", "postgresql", "reader"))).contains("\"mappingDeleted\":true");
+        assertThat(toolCallback.call(input("SOURCE", "csvFile", "reader")))
+            .contains("error", "1 mapped field", "deleteMapping", "updateDataSyncElement");
+
+        verify(dataSyncFacade, never()).setDataSyncElement(
+            anyLong(), any(), anyString(), anyInt(), anyString(), any(), any());
+    }
+
+    @Test
+    void testCallDeletesTheMappingWhenAllowed() {
+        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
+        when(dataSyncFacade.setDataSyncElement(
+            DATA_SYNC_ID, Kind.SOURCE, "csvFile", 1, "reader", Map.of("table", "orders"), 5L)).thenReturn(source());
+
+        String input = input("SOURCE", "csvFile", "reader");
+
+        assertThat(toolCallback.call(input.replace("\"dataSyncId\"", "\"deleteMapping\": true, \"dataSyncId\"")))
+            .contains("\"mappingDeleted\":true");
+    }
+
+    @Test
+    void testCallChangesTheOperationWithoutAskingWhenTheMappingIsEmpty() {
+        DataSyncElement emptyMapping = mapping();
+
+        emptyMapping.setParameters(Map.of("mappings", List.of()));
+
+        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), emptyMapping));
+        when(dataSyncFacade.setDataSyncElement(
+            DATA_SYNC_ID, Kind.SOURCE, "csvFile", 1, "reader", Map.of("table", "orders"), 5L)).thenReturn(source());
+
+        assertThat(toolCallback.call(input("SOURCE", "csvFile", "reader"))).contains("\"mappingDeleted\":false");
     }
 
     @Test
@@ -90,12 +123,6 @@ class SetDataSyncElementToolCallbackTest {
             .contains("setDataSyncMapping");
 
         verifyNoInteractions(dataSyncFacade);
-    }
-
-    @Test
-    void testDescriptionWarnsThatTheMappingIsDeleted() {
-        assertThat(toolCallback.getToolDefinition()
-            .description()).contains("DELETES\nthe existing field mapping");
     }
 
     private static String input(String kind, String componentName, String operationName) {

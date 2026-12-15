@@ -17,12 +17,17 @@
 package com.bytechef.automation.datasync.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.exception.AbstractException;
+import java.util.NoSuchElementException;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -30,8 +35,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 abstract class AbstractDataSyncToolCallback<I> implements ToolCallback {
 
+    private static final Logger log = LoggerFactory.getLogger(AbstractDataSyncToolCallback.class);
+
     private final Class<I> inputClass;
-    private final JsonMapper jsonMapper = new JsonMapper();
+    private final JsonMapper jsonMapper = JsonMapper.builder()
+        .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .build();
     private final ToolDefinition toolDefinition;
 
     protected AbstractDataSyncToolCallback(
@@ -59,20 +68,62 @@ abstract class AbstractDataSyncToolCallback<I> implements ToolCallback {
 
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
+        I input;
+
         try {
-            I input = jsonMapper.readValue(toolInput, inputClass);
-
-            if (input == null) {
-                return ToolErrors.toolError(jsonMapper, "Invalid input: expected a JSON object");
-            }
-
-            return jsonMapper.writeValueAsString(execute(input, toolContext));
+            input = jsonMapper.readValue(toolInput, inputClass);
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
-        } catch (IllegalArgumentException | AbstractException exception) {
-            return ToolErrors.toolError(jsonMapper, ToolErrors.toUserFacingDetail(exception));
-        } catch (RuntimeException exception) {
-            return ToolErrors.runtimeFailure(jsonMapper, getClass(), toolDefinition.name(), exception);
         }
+
+        if (input == null) {
+            return ToolErrors.toolError(jsonMapper, "Invalid input: expected a JSON object");
+        }
+
+        Object result;
+
+        try {
+            result = execute(input, toolContext);
+        } catch (RuntimeException exception) {
+            return toErrorResult(exception);
+        }
+
+        try {
+            return jsonMapper.writeValueAsString(result);
+        } catch (JacksonException exception) {
+            log.error("{} finished, but its result could not be written", toolDefinition.name(), exception);
+
+            return ToolErrors.toolError(
+                jsonMapper,
+                toolDefinition.name() + " finished, but its result could not be returned. Check the current state " +
+                    "with listDataSyncs or getDataSync before calling it again.");
+        }
+    }
+
+    private String toErrorResult(RuntimeException exception) {
+        String message = exception.getMessage();
+
+        if (exception instanceof AuthorizationDeniedException) {
+            return ToolErrors.toolError(
+                jsonMapper, toolDefinition.name() + " was refused: the current user has no permission for it");
+        }
+
+        if (exception instanceof AccessDeniedException && message != null) {
+            return ToolErrors.toolError(jsonMapper, message);
+        }
+
+        if (exception instanceof NoSuchElementException && message != null) {
+            log.warn("{} failed: {}", toolDefinition.name(), message, exception);
+
+            return ToolErrors.toolError(jsonMapper, message);
+        }
+
+        String detail = ToolErrors.toUserFacingDetail(exception);
+
+        if (detail.equals(message)) {
+            return ToolErrors.toolError(jsonMapper, message);
+        }
+
+        return ToolErrors.runtimeFailure(jsonMapper, getClass(), toolDefinition.name(), exception);
     }
 }

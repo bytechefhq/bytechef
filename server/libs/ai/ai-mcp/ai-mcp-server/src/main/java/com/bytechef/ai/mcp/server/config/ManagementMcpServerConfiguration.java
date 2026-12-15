@@ -37,6 +37,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -124,7 +125,7 @@ public class ManagementMcpServerConfiguration {
     }
 
     static List<McpServerFeatures.AsyncToolSpecification> attachApprovalHints(
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications, Set<String> approvalRequiredToolNames) {
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications, Set<String> destructiveToolNames) {
 
         return toolSpecifications.stream()
             .map(toolSpecification -> {
@@ -136,15 +137,15 @@ public class ManagementMcpServerConfiguration {
 
                 McpSchema.Tool annotatedTool = new McpSchema.Tool(
                     tool.name(), tool.title(), tool.description(), tool.inputSchema(), tool.outputSchema(),
-                    toApprovalHints(tool.name(), approvalRequiredToolNames), tool.meta(), tool.icons());
+                    toApprovalHints(tool.name(), destructiveToolNames), tool.meta(), tool.icons());
 
                 return new McpServerFeatures.AsyncToolSpecification(annotatedTool, toolSpecification.callHandler());
             })
             .toList();
     }
 
-    static McpSchema.ToolAnnotations toApprovalHints(String toolName, Set<String> approvalRequiredToolNames) {
-        if (approvalRequiredToolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName)) {
+    static McpSchema.ToolAnnotations toApprovalHints(String toolName, Set<String> destructiveToolNames) {
+        if (destructiveToolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName)) {
             return McpSchema.ToolAnnotations.builder()
                 .readOnlyHint(false)
                 .destructiveHint(true)
@@ -251,7 +252,21 @@ public class ManagementMcpServerConfiguration {
                 ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(toolCallbacks), mcpUsedSignalRecorder),
             collectMcpAppUiDescriptors());
 
-        return attachApprovalHints(toolSpecifications, collectApprovalRequiredToolNames());
+        Set<String> destructiveToolNames = new HashSet<>(collectApprovalRequiredToolNames());
+
+        destructiveToolNames.addAll(collectDestructiveToolNames());
+
+        return attachApprovalHints(toolSpecifications, destructiveToolNames);
+    }
+
+    private Set<String> collectDestructiveToolNames() {
+        return mcpServerToolCallbackContributors.stream()
+            .flatMap(contributor -> contributor.getToolCallbacks()
+                .stream()
+                .map(toolCallback -> toolCallback.getToolDefinition()
+                    .name())
+                .filter(contributor::isDestructive))
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     private Set<String> collectApprovalRequiredToolNames() {

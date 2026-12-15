@@ -85,7 +85,7 @@ class UpdateDataSyncElementToolCallback
 
         dataSyncFacade.updateDataSyncElement(element.getId(), parameters, connectionId);
 
-        return Map.of("updated", true, "dataSyncId", dataSyncId, "kind", kind);
+        return new UpdateDataSyncElementOutput(true, dataSyncId, kind, connectionId);
     }
 
     @SuppressFBWarnings({
@@ -94,5 +94,8 @@ class UpdateDataSyncElementToolCallback
     record UpdateDataSyncElementInput(
         @Nullable Long dataSyncId, @Nullable Kind kind, @Nullable Map<String, Object> parameters,
         @Nullable Long connectionId) {
+    }
+
+    record UpdateDataSyncElementOutput(boolean updated, long dataSyncId, Kind kind, @Nullable Long connectionId) {
     }
 }

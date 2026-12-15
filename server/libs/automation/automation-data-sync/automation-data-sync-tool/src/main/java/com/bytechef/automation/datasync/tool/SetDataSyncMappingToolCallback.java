@@ -62,7 +62,8 @@ class SetDataSyncMappingToolCallback
                         "type": "object",
                         "properties": {
                             "sourceField": {"type": "string"},
-                            "destinationField": {"type": "string"}
+                            "destinationField": {"type": "string"},
+                            "defaultValue": {"type": "string", "description": "Value when the source field is missing"}
                         },
                         "required": ["sourceField", "destinationField"]
                     }
@@ -122,13 +123,21 @@ class SetDataSyncMappingToolCallback
                     "destinationField '" + destinationField + "' is mapped more than once");
             }
 
-            mappings.add(Map.of("sourceField", sourceField, "destinationField", destinationField));
+            String defaultValue = requiredFieldMapping.defaultValue();
+
+            mappings.add(
+                defaultValue == null
+                    ? Map.of("sourceField", sourceField, "destinationField", destinationField)
+                    : Map.of(
+                        "sourceField", sourceField, "destinationField", destinationField, "defaultValue",
+                        defaultValue));
         }
 
         return mappings;
     }
 
-    record FieldMapping(@Nullable String sourceField, @Nullable String destinationField) {
+    record FieldMapping(
+        @Nullable String sourceField, @Nullable String destinationField, @Nullable String defaultValue) {
     }
 
     @SuppressFBWarnings({

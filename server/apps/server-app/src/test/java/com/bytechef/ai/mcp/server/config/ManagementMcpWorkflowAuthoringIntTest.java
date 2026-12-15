@@ -242,6 +242,23 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
+    void testDataSyncToolsThatCanLoseOrMoveDataAreMarkedDestructive() {
+        Set<String> destructiveToolNames = managementMcpServerConfiguration.toolSpecifications()
+            .stream()
+            .map(McpServerFeatures.AsyncToolSpecification::tool)
+            .filter(tool -> tool.name()
+                .contains("DataSync"))
+            .filter(tool -> Boolean.TRUE.equals(
+                tool.annotations()
+                    .destructiveHint()))
+            .map(McpSchema.Tool::name)
+            .collect(Collectors.toSet());
+
+        assertThat(destructiveToolNames)
+            .containsExactlyInAnyOrder("deleteDataSync", "runDataSyncDeployment", "setDataSyncElement");
+    }
+
+    @Test
     void testBuildsAndPublishesADataSyncFromTheFieldsOfItsSourceAndDestination() {
         FileEntry fileEntry = editorTempFileStorage.storeFileContent("contacts.csv", "id,email\n1,jane@example.com\n");
 
@@ -291,7 +308,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
         callToolSuccessfully("publishProject", Map.of("projectId", dataSyncMap.get("projectId")));
 
         assertThat(callToolSuccessfully("getDataSync", Map.of("dataSyncId", dataSyncId)))
-            .contains("\"lastPublishedVersion\":1");
+            .contains("\"lastPublishedVersion\":1", "0 9 ? * MON-FRI");
         assertThat(managementMcpServerConfiguration.instructions()).contains("use the Data Sync tools");
     }
 

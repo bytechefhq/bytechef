@@ -103,8 +103,7 @@ or on a schedule. It lives in a project and runs as a workflow ByteChef generate
   trigger and last published version.
 - searchDataSyncOperations({kind, query?}) (catalog) - which components can be the SOURCE or
   the DESTINATION of a Data Sync.
-- listDataSyncFields({dataSyncId, kind}) (catalog) - the fields of a side, read through its
-  connection.
+- listDataSyncFields({dataSyncId, kind}) (catalog) - the fields of a side.
 - openDataSyncTab({dataSyncId, name}) - show a Data Sync in the user's resource panel.
   Creating, changing or running a Data Sync is BUILD-only; suggest switching to BUILD mode.
 
