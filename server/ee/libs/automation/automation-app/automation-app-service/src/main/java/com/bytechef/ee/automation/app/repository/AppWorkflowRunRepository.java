@@ -26,6 +26,8 @@ public interface AppWorkflowRunRepository extends ListCrudRepository<AppWorkflow
 
     Optional<AppWorkflowRun> findByAppInstanceIdAndRunId(long appInstanceId, String runId);
 
+    Optional<AppWorkflowRun> findByAppInstanceIdAndRunIdAndUserId(long appInstanceId, String runId, long userId);
+
     @Modifying
     @Query("DELETE FROM app_workflow_run WHERE created_date < :instant")
     int deleteByCreatedDateBefore(@Param("instant") Instant instant);
