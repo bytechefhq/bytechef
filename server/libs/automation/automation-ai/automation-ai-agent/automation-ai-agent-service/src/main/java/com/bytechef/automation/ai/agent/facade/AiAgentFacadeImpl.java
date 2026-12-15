@@ -635,6 +635,12 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             throw new ConfigurationException("Agent import carries no title", AiAgentErrorType.INVALID_AGENT_IMPORT);
         }
 
+        List<Map<String, ?>> exportedChannels = exportedList(exportedAgent.get(EXPORT_CHANNELS));
+        List<Map<String, ?>> exportedElements = exportedList(exportedAgent.get(EXPORT_ELEMENTS));
+
+        validateExportedChannels(title, exportedChannels);
+        validateExportedModels(exportedElements, List.of());
+
         String exportedName = exportedString(exportedAgent, EXPORT_NAME);
 
         AiAgentDTO agentDTO = createAgent(
@@ -650,8 +656,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         long agentId = agent.getId();
 
-        importChannels(agentId, exportedList(exportedAgent.get(EXPORT_CHANNELS)));
-        importElements(agentId, exportedList(exportedAgent.get(EXPORT_ELEMENTS)));
+        importChannels(agentId, exportedChannels);
+        importElements(agentId, exportedElements);
 
         AiAgent importedAgent = agentService.getAgent(agentId);
 
@@ -843,6 +849,12 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             throw new ConfigurationException("Agent import carries no title", AiAgentErrorType.INVALID_AGENT_IMPORT);
         }
 
+        List<Map<String, ?>> exportedChannels = exportedList(exportedAgent.get(EXPORT_CHANNELS));
+        List<Map<String, ?>> exportedElements = exportedList(exportedAgent.get(EXPORT_ELEMENTS));
+
+        validateExportedChannels(title, exportedChannels);
+        validateExportedModels(exportedElements, agentElementService.getByAgentId(id));
+
         AiAgent agent = agentService.getAgent(id);
 
         agent.setTitle(title);
@@ -855,8 +867,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         AiAgent updatedAgent = agentService.update(agent);
 
-        applyExportedChannels(id, exportedList(exportedAgent.get(EXPORT_CHANNELS)));
-        applyExportedElements(id, exportedList(exportedAgent.get(EXPORT_ELEMENTS)));
+        applyExportedChannels(id, exportedChannels);
+        applyExportedElements(id, exportedElements);
 
         regenerateAndSaveWorkflow(updatedAgent);
 
@@ -2426,6 +2438,36 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static boolean isSameModel(Map<String, ?> parameters, Map<String, ?> otherParameters) {
         return Stream.of(AiAgentConstants.MODEL_PARAM_PROVIDER, AiAgentConstants.MODEL_PARAM_MODEL)
             .allMatch(name -> Objects.equals(parameters.get(name), otherParameters.get(name)));
+    }
+
+    private void validateExportedChannels(String agentLabel, List<Map<String, ?>> exportedChannels) {
+        for (Map<String, ?> exportedChannel : exportedChannels) {
+            String channelType = exportedString(exportedChannel, EXPORT_CHANNEL_TYPE);
+
+            if (channelType != null) {
+                validateSchedule(agentLabel, channelType, exportedMap(exportedChannel.get(EXPORT_PARAMETERS)));
+            }
+        }
+    }
+
+    private void validateExportedModels(
+        List<Map<String, ?>> exportedElements, List<AiAgentElement> existingElements) {
+
+        for (Map<String, ?> exportedElement : exportedElements) {
+            if (!AiAgentElement.KIND_MODEL.equals(exportedString(exportedElement, EXPORT_KIND))) {
+                continue;
+            }
+
+            Map<String, Object> parameters = exportedMap(exportedElement.get(EXPORT_PARAMETERS));
+
+            boolean unchanged = existingElements.stream()
+                .filter(element -> AiAgentElement.KIND_MODEL.equals(element.getKind()))
+                .anyMatch(element -> isSameModel(element.getParameters(), parameters));
+
+            if (!unchanged) {
+                validateModel(parameters);
+            }
+        }
     }
 
     private void validateModel(@Nullable Map<String, ?> parameters) {

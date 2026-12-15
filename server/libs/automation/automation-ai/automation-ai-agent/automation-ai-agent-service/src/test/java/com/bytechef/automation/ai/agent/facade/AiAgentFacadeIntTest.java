@@ -1891,6 +1891,101 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testImportAgentWithAScheduleThatCannotRunThrowsAndLeavesNoAgent() {
+        assertImportFails(
+            exportedSchedule("0 0 9 ? * MON-FRI"), AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID,
+            "Agent 'Imported Bot' cannot be scheduled");
+    }
+
+    @Test
+    void testImportAgentWithAnUnknownModelThrowsAndLeavesNoAgent() {
+        assertImportFails(
+            exportedModel("claude-sonnet-5.5"), AiAgentErrorType.UNKNOWN_MODEL,
+            "The model provider 'anthropic' has no model 'claude-sonnet-5.5'");
+    }
+
+    @Test
+    void testImportAgentWithAModelElementWithoutAModelThrowsAndLeavesNoAgent() {
+        String json = JsonUtils.write(
+            Map.of("title", "Imported Bot", "elements", List.of(Map.of("kind", AiAgentElement.KIND_MODEL))));
+
+        assertImportFails(
+            json, AiAgentErrorType.UNKNOWN_MODEL, "A MODEL element requires the provider and model parameters");
+    }
+
+    @Test
+    void testUpdateAgentFromExportWithAScheduleThatCannotRunThrowsAndChangesNothing() {
+        assertUpdateFromExportFails(exportedSchedule("0 0 9 ? * MON-FRI"),
+            AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID);
+    }
+
+    @Test
+    void testUpdateAgentFromExportWithAnUnknownModelThrowsAndChangesNothing() {
+        assertUpdateFromExportFails(exportedModel("claude-sonnet-5.5"), AiAgentErrorType.UNKNOWN_MODEL);
+    }
+
+    @Test
+    void testUpdateAgentFromExportKeepsAModelTheProviderNoLongerLists() {
+        AiAgent agent = createAgent();
+
+        AiAgentElement retiredModelElement = new AiAgentElement(agent.getId(), AiAgentElement.KIND_MODEL);
+
+        retiredModelElement.setParameters(Map.of("provider", "anthropic", "model", "claude-retired"));
+        retiredModelElement.setPosition(0);
+
+        agentElementRepository.save(retiredModelElement);
+
+        AiAgentDTO updatedDTO = agentFacade.updateAgentFromExport(agent.getId(), exportedModel("claude-retired"));
+
+        AiAgent updatedAgent = updatedDTO.agent();
+
+        assertThat(updatedAgent.getTitle()).isEqualTo("Imported Bot");
+    }
+
+    private void assertImportFails(String json, AiAgentErrorType errorType, String message) {
+        assertThatThrownBy(() -> agentFacade.importAgent(workspaceId, json, null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining(message)
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(errorType.getErrorKey()));
+
+        assertThat(agentRepository.count()).isZero();
+    }
+
+    private void assertUpdateFromExportFails(String json, AiAgentErrorType errorType) {
+        AiAgent agent = createAgent();
+
+        assertThatThrownBy(() -> agentFacade.updateAgentFromExport(agent.getId(), json))
+            .isInstanceOf(ConfigurationException.class)
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(errorType.getErrorKey()));
+
+        assertThat(agentRepository.findById(agent.getId())).get()
+            .extracting(AiAgent::getTitle)
+            .isEqualTo("Support Bot");
+    }
+
+    private static String exportedModel(String model) {
+        return JsonUtils.write(
+            Map.of(
+                "title", "Imported Bot",
+                "elements", List.of(
+                    Map.of(
+                        "kind", AiAgentElement.KIND_MODEL,
+                        "parameters", Map.of("provider", "anthropic", "model", model)))));
+    }
+
+    private static String exportedSchedule(String expression) {
+        return JsonUtils.write(
+            Map.of(
+                "title", "Imported Bot",
+                "channels", List.of(
+                    Map.of(
+                        "channelType", AiAgentChannelType.SCHEDULE,
+                        "parameters", Map.of("expression", expression, "timezone", "UTC")))));
+    }
+
+    @Test
     void testImportAgentWithInvalidJsonThrows() {
         assertThatThrownBy(() -> agentFacade.importAgent(workspaceId, "not json", null))
             .isInstanceOf(ConfigurationException.class)
