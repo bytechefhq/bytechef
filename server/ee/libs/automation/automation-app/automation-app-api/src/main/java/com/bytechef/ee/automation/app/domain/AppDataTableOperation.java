@@ -8,8 +8,6 @@
 package com.bytechef.ee.automation.app.domain;
 
 /**
- * Persisted as a bit set in declaration order: append-only, never reorder.
- *
  * @version ee
  *
  * @author Ivica Cardic

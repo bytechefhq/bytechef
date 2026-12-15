@@ -20,6 +20,7 @@ import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -69,8 +70,11 @@ class AppDataTableRepositoryIntTest {
 
         AppDataTable saved = appDataTableRepository.save(newAppDataTable(appInstance.getId(), "requests"));
 
-        AppDataTable found = appDataTableRepository.findByAppInstanceIdAndKey(appInstance.getId(), "requests")
-            .orElseThrow();
+        Optional<AppDataTable> foundOptional =
+            appDataTableRepository.findByAppInstanceIdAndKey(appInstance.getId(), "requests");
+
+        AppDataTable found = foundOptional.orElseThrow();
+        Map<String, AppServerSetValue> serverSetValues = found.getServerSetValues();
 
         assertThat(found.getId()).isEqualTo(saved.getId());
         assertThat(found.getAppInstanceId()).isEqualTo(appInstance.getId());
@@ -80,11 +84,13 @@ class AppDataTableRepositoryIntTest {
             AppDataTableOperation.CREATE);
         assertThat(found.getOwnerColumn()).isEqualTo("requester");
         assertThat(found.getWritableColumns()).containsExactly("item", "reason");
-        assertThat(found.getServerSetValues()).containsOnlyKeys("status", "createdAt");
-        assertThat(found.getServerSetValues()
-            .get("status")).isEqualTo(new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"));
-        assertThat(found.getServerSetValues()
-            .get("createdAt")).isEqualTo(new AppServerSetValue(AppServerSetValueType.NOW, null));
+        assertThat(serverSetValues).containsOnlyKeys("status", "createdAt");
+
+        AppServerSetValue status = serverSetValues.get("status");
+        AppServerSetValue createdAt = serverSetValues.get("createdAt");
+
+        assertThat(status).isEqualTo(new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"));
+        assertThat(createdAt).isEqualTo(new AppServerSetValue(AppServerSetValueType.NOW, null));
 
         assertThat(appDataTableRepository.findAllByAppInstanceId(appInstance.getId())).hasSize(1);
         assertThat(appDataTableRepository.findByAppInstanceIdAndKey(appInstance.getId(), "missing")).isEmpty();

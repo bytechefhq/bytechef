@@ -10,8 +10,6 @@ package com.bytechef.ee.automation.app.domain;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A column value the server fills in on create, so the app cannot choose it.
- *
  * @version ee
  *
  * @author Ivica Cardic
