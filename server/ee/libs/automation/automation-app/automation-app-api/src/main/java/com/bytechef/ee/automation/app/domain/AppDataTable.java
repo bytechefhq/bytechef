@@ -27,9 +27,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * A data table an app instance may reach under a key, with the operations it may run, the column that holds the row
- * owner, the columns it may write and the values the server sets itself.
- *
  * @version ee
  *
  * @author Ivica Cardic
