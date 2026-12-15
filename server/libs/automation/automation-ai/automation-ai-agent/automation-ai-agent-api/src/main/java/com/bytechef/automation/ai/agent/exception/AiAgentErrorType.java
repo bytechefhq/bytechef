@@ -66,6 +66,12 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType CONNECTION_COMPONENT_MISMATCH = new AiAgentErrorType(123);
 
+    public static final AiAgentErrorType TOOL_INPUT_NOT_DECIDED = new AiAgentErrorType(124);
+
+    public static final AiAgentErrorType UNKNOWN_TOOL_INPUT = new AiAgentErrorType(125);
+
+    public static final AiAgentErrorType TOOL_INPUT_DECIDED_TWICE = new AiAgentErrorType(126);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

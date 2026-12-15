@@ -41,7 +41,9 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
             Update an AI Agent element's parameters and/or connectionId: pass the element id from the agent's
             getAiAgent elements list. Only the fields you supply are changed; an omitted field keeps its current
             value. To reconfigure a TOOL's requiresApproval flag, pass the full parameters object with the
-            updated value; parameters is replaced wholesale, not merged.""";
+            updated value; parameters is replaced wholesale, not merged. A TOOL's new parameters must decide
+            every required input again, as in addAiAgentElement: a fixed value in parameters.parameters or the
+            input's name in parameters.modelFilledInputs, never both.""";
 
     private static final String INPUT_SCHEMA = """
         {

@@ -16,11 +16,15 @@
 
 package com.bytechef.automation.ai.agent.tool.aiagent;
 
+import static com.bytechef.component.definition.ComponentDsl.option;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +70,39 @@ class SearchAiAgentToolsToolCallbackTest {
         assertThat(result.get(0)
             .get("actionName")
             .asString()).isEqualTo("getCurrentDate");
+    }
+
+    @Test
+    void testCallReturnsTheRequiredInputsToDecide() {
+        ClusterElementDefinition slackToolDefinition = toolDefinition(
+            "slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel.");
+
+        List<Property> properties = List.of(
+            Property.toProperty(
+                string("channel").description("The channel to post to")
+                    .options(option("General", "#general"), option("Random", "#random"))
+                    .required(true)),
+            Property.toProperty(
+                string("text").label("Message")
+                    .required(true)),
+            Property.toProperty(string("threadTs")));
+
+        doReturn(properties).when(slackToolDefinition)
+            .getProperties();
+        when(clusterElementDefinitionService.getRootClusterElementDefinitions("aiAgent", 1, "tools"))
+            .thenReturn(List.of(slackToolDefinition));
+
+        JsonNode result = jsonMapper.readTree(searchAiAgentToolsToolCallback.call("{\"query\": \"slack\"}"));
+
+        assertThat(result.get(0)
+            .get("requiredInputs")).isEqualTo(
+                jsonMapper.readTree(
+                    """
+                        [
+                            {"name": "channel", "type": "STRING", "description": "The channel to post to",
+                             "options": ["#general", "#random"]},
+                            {"name": "text", "type": "STRING", "description": "Message"}
+                        ]"""));
     }
 
     @Test
