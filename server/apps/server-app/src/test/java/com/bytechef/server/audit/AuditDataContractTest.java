@@ -83,6 +83,8 @@ class AuditDataContractTest {
         "agent evaluation tests, scenarios, judges, tool simulations and runs are test data and are not recorded";
     private static final String CHAT_ARTIFACT = "chat artifact references are chat content and are not recorded";
     private static final String CHAT_METADATA = "chat title, pin and archive changes are not recorded";
+    private static final String CHAT_TOOLS =
+        "the component tools a user turns on or off for their own chats are not recorded";
     private static final String CHAT_TURN = "chat messages, turns and runs are not recorded";
     private static final String CHUNK_DATA = "knowledge base chunks are document data and are not recorded";
     private static final String DEFINITION_EDIT = "workflow definition edit";
@@ -123,6 +125,7 @@ class AuditDataContractTest {
         Map.entry("AiHubChatFacadeImpl.startTurn", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.truncateChatMessages", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.updateChat", CHAT_METADATA),
+        Map.entry("AiHubDisabledToolFacadeImpl.updateEnabled", CHAT_TOOLS),
         Map.entry("ApiCollectionPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ApiCollectionPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ApiConnectorFacadeImpl.cancelGenerationJob", SUGGESTION),
