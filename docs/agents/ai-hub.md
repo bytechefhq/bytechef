@@ -80,8 +80,8 @@ the agent's action. Any row can be removed from the card; that removes only the 
 The client records a reference through `useRecordReferencedArtifacts` when a turn is sent with a tab in its context.
 A `FILE` and a `BINARY_FILE` with the same id are one row.
 
-Workflow executions, projects, project deployments, API collections, A2A servers, MCP servers, data syncs, knowledge
-bases and files share one path. `OpenResourceTabToolCallbacksFactory` creates their open-tab tools (each reads the resource
+Workflow executions, projects, project deployments, API collections, API connectors, agent rules (`componentRule`), A2A
+servers, MCP servers, data syncs, knowledge bases and files share one path. `OpenResourceTabToolCallbacksFactory` creates their open-tab tools (each reads the resource
 through the facade of its domain and refuses one of another workspace; `getProjectDeployment` and `getApiCollection`
 have no `@PreAuthorize`, so for those two the workspace comparison in the factory is the whole check), and
 `AI_HUB_RESOURCES` in the client holds one entry per kind: icon, label, artifact types, open tool, the tools that change
@@ -90,9 +90,17 @@ it and the queries to refresh. A new kind is an entry there, a viewer in `RESOUR
 (`listMcpServers`). The picker leaves out files and knowledge bases when their feature
 is turned off.
 
-Projects and workflows can be opened only in Development, as on the Projects page; in Staging and Production the picker
-offers deployments instead (`useAiHubAvailableResourceKinds` for the kinds, `ResourcePickerMenu` for its own Workflows
-entry). `DevelopmentTabUtils` applies the same rule to `openProjectTab` and `openWorkflowTab`, whose refusal names
+`PICKER_KINDS` adds the kinds that have a tab type of their own (code workflows, custom components, data tables) to those
+kinds for the menu, and `openPickedResource` opens the tab for a picked one. `useAvailablePickerKinds` decides what the
+menu and its search offer: agent rules, API connectors, code workflows and custom components need the admin authority, as
+their pages or detail queries do. `openApiConnectorTab` checks that authority in the factory because the connector
+reads have no `@PreAuthorize`; `openComponentRuleTab` relies on the guard of `ComponentRuleFacade`. A search in the root
+menu shows only sections with a match, plus the error of a section that failed to load.
+
+Projects, workflows and code workflows can be opened only in Development, as on the Projects page; in Staging and
+Production the picker offers deployments instead, and only there (`useAvailablePickerKinds` for the kinds,
+`ResourcePickerMenu` for its own Workflows entry). In Development a deployment is reached through its project's tab, and
+`openProjectDeploymentTab` still opens one, because the assistant can deploy to another environment from there. `DevelopmentTabUtils` applies the same rule to `openProjectTab` and `openWorkflowTab`, whose refusal names
 `openProjectDeploymentTab`. Links to workflows already listed in a chat stay clickable in every environment.
 The project and deployment tabs render `ProjectRow` and `DeploymentRow` of the list pages. A workflow, agent or data sync
 clicked in a project tab opens its own tab through `onWorkflowOpen`, `onAgentOpen` and `onDataSyncOpen`.
