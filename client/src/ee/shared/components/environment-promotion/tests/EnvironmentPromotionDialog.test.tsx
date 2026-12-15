@@ -60,6 +60,7 @@ const ENVIRONMENTS = [
 const PREVIEW_CONNECTION = {
     componentName: 'slack',
     connectionVersion: 1,
+    existingTargetConnectionIds: [] as string[],
     sourceConnectionId: 'conn-1',
     sourceConnectionName: 'Slack Prod',
     suggestedTargetConnectionId: '9',
@@ -153,6 +154,7 @@ describe('EnvironmentPromotionDialog', () => {
                 targetId: 'target-1',
                 targetUrl: null,
                 unresolvedConnectionIds: [],
+                warnings: [],
             },
         });
     });
@@ -336,6 +338,89 @@ describe('EnvironmentPromotionDialog', () => {
         expect(screen.queryByText('Will be created disabled')).not.toBeInTheDocument();
     });
 
+    it.each([
+        [PromotionResourceType.ProjectDeployment, 'existing-1', /Workflows that need one are disabled in the existing/],
+        [PromotionResourceType.ProjectDeployment, null, /Workflows that need one are added disabled/],
+        [PromotionResourceType.AutomationConfiguration, 'existing-1', /are published without a connection/],
+    ])(
+        'says what an unresolved connection does to a promoted %s with target %s',
+        async (resourceType, existingTargetId, expectedText) => {
+            mockPreview(
+                makePreview({
+                    connections: [{...PREVIEW_CONNECTION, suggestedTargetConnectionId: null}],
+                    existingTargetId,
+                    resourceType,
+                })
+            );
+
+            const user = userEvent.setup();
+
+            render(<EnvironmentPromotionDialog {...defaultProps} resourceType={resourceType} />);
+
+            await advanceToStep(user, 'Connections');
+
+            expect(await screen.findByText(expectedText)).toBeInTheDocument();
+        }
+    );
+
+    it('lets every step keep its own target connection unless the user picks one for all', async () => {
+        mockPreview(
+            makePreview({
+                connections: [{...PREVIEW_CONNECTION, existingTargetConnectionIds: ['9', '10']}],
+                existingTargetId: 'existing-1',
+            })
+        );
+
+        const user = userEvent.setup();
+
+        render(<EnvironmentPromotionDialog {...defaultProps} />);
+
+        await advanceToStep(user, 'Connections');
+
+        expect(await screen.findByText('Keep current connections (2)')).toBeInTheDocument();
+        expect(screen.queryByText('Unbound connections')).not.toBeInTheDocument();
+
+        await advanceToStep(user, 'Confirm');
+
+        await user.click(screen.getByRole('button', {name: 'Promote'}));
+
+        await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledTimes(1));
+
+        expect(mockMutateAsync.mock.calls[0][0].input.connectionMappings).toEqual([]);
+    });
+
+    it('shows the warnings of the promotion in a warning toast', async () => {
+        mockMutateAsync.mockResolvedValue({
+            promoteToEnvironment: {
+                created: false,
+                targetId: 'target-1',
+                targetUrl: null,
+                unresolvedConnectionIds: ['conn-1'],
+                warnings: ['Workflow Orders needs a connection for slack in the target and was disabled'],
+            },
+        });
+
+        const user = userEvent.setup();
+
+        render(<EnvironmentPromotionDialog {...defaultProps} />);
+
+        await advanceToStep(user, 'Confirm');
+
+        await user.click(screen.getByRole('button', {name: 'Promote'}));
+
+        await waitFor(() => expect(mockToast.warning).toHaveBeenCalledTimes(1));
+
+        expect(mockToast.success).not.toHaveBeenCalled();
+        expect(mockToast.warning).toHaveBeenCalledWith(
+            'Promoted to STAGING with warnings',
+            expect.objectContaining({
+                description: expect.stringContaining(
+                    '\nWorkflow Orders needs a connection for slack in the target and was disabled'
+                ),
+            })
+        );
+    });
+
     it('keeps the dialog open and shows no success toast when the promotion fails', async () => {
         const user = userEvent.setup();
 
@@ -434,6 +519,7 @@ describe('EnvironmentPromotionDialog', () => {
                 targetId: '42',
                 targetUrl: null,
                 unresolvedConnectionIds: [],
+                warnings: [],
             },
         });
 
@@ -512,6 +598,7 @@ describe('EnvironmentPromotionDialog', () => {
                 targetId: 'target-1',
                 targetUrl: 'https://example.com/api/automation/new-secret/mcp',
                 unresolvedConnectionIds: [],
+                warnings: [],
             },
         });
 
@@ -542,6 +629,7 @@ describe('EnvironmentPromotionDialog', () => {
                 targetId: 'target-1',
                 targetUrl: 'https://example.com/api/automation/a2a/new-secret/.well-known/agent-card.json',
                 unresolvedConnectionIds: [],
+                warnings: [],
             },
         });
 
@@ -578,6 +666,7 @@ describe('EnvironmentPromotionDialog', () => {
                 targetId: 'existing-mcp-1',
                 targetUrl: 'https://example.com/api/automation/unchanged-secret/mcp',
                 unresolvedConnectionIds: [],
+                warnings: [],
             },
         });
 

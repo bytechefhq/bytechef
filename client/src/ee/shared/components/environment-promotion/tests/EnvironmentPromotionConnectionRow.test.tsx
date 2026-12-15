@@ -13,6 +13,7 @@ beforeAll(() => {
 const CONNECTION = {
     componentName: 'slack',
     connectionVersion: 1,
+    existingTargetConnectionIds: [],
     sourceConnectionId: 'conn-1',
     sourceConnectionName: 'Slack Prod',
     suggestedTargetConnectionId: '9',
@@ -58,6 +59,24 @@ describe('EnvironmentPromotionConnectionRow', () => {
 
         expect(await screen.findByRole('option', {name: 'Unresolved'})).toBeInTheDocument();
         expect(screen.getAllByRole('option')).toHaveLength(3);
+    });
+
+    it('offers to keep the current connections only when the steps use more than one', async () => {
+        const user = userEvent.setup();
+
+        render(
+            <EnvironmentPromotionConnectionRow
+                connection={{...CONNECTION, existingTargetConnectionIds: ['9', '10']}}
+                onTargetConnectionIdChange={vi.fn()}
+                targetConnectionId="KEEP_EXISTING"
+            />
+        );
+
+        expect(screen.getByText('Keep current connections (2)')).toBeInTheDocument();
+
+        await user.click(screen.getByLabelText('Target connection for Slack Prod'));
+
+        expect(await screen.findAllByRole('option')).toHaveLength(3);
     });
 
     it('wraps a long used-by name instead of pushing the connection picker out of the row', () => {

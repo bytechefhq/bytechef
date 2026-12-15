@@ -151,6 +151,7 @@ describe('useEnvironmentPromotionDialog', () => {
             connections: [
                 {
                     componentName: 'slack',
+                    existingTargetConnectionIds: [],
                     sourceConnectionId: 'source-slack',
                     sourceConnectionName: 'Slack',
                     suggestedTargetConnectionId: 'target-slack',
@@ -162,6 +163,7 @@ describe('useEnvironmentPromotionDialog', () => {
                 },
                 {
                     componentName: 'github',
+                    existingTargetConnectionIds: [],
                     sourceConnectionId: 'source-github',
                     sourceConnectionName: 'GitHub',
                     suggestedTargetConnectionId: 'target-github-outdated',
