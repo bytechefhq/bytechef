@@ -18,6 +18,7 @@ package com.bytechef.automation.ai.agent.tool.aiagent;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
+import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.AbstractException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -53,7 +54,8 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
             - TOOL: a tool the agent's LLM can call. Find it with searchAiAgentTools first, then pass
               parameters {"componentName", "componentVersion", "actionName"} exactly as it returned them,
               plus an optional "parameters" object of fixed tool inputs and an optional boolean
-              "requiresApproval". referenceId is not used; connectionId is the tool component's connection
+              "requiresApproval". Fix only the inputs the user gave; the agent's LLM fills every required
+              input left without a value each time it calls the tool. referenceId is not used; connectionId is the tool component's connection
               when it needs one. A requiresApproval tool runs only after a human approves it, once the agent
               also has an APPROVAL_GATE element; approval requests go out over the agent's own channels.
             - SKILL: referenceId is the skill's id, found by name with searchAiAgentReferences. Multiple
@@ -150,10 +152,22 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | AbstractException exception) {
+            if (isUnknownTool(exception)) {
+                return toolError(
+                    ToolErrors.toUserFacingDetail(exception) + " Find the tool with searchAiAgentTools and pass " +
+                        "the componentName, componentVersion and actionName it returns.");
+            }
+
             return toolError(ToolErrors.toUserFacingDetail(exception));
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(jsonMapper, AddAiAgentElementToolCallback.class, TOOL_NAME, exception);
         }
+    }
+
+    private static boolean isUnknownTool(RuntimeException exception) {
+        return exception instanceof AbstractException abstractException
+            && abstractException.getEntityClass() == AiAgentErrorType.UNKNOWN_TOOL.getErrorClass()
+            && abstractException.getErrorKey() == AiAgentErrorType.UNKNOWN_TOOL.getErrorKey();
     }
 
     private String toolError(String message) {

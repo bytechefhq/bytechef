@@ -20,7 +20,9 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    CHAT_MEMORY are one per agent; KNOWLEDGE_BASE is repeatable, so an agent can retrieve from several,
    each carrying its own topK and similarityThreshold. For every capability the user asks for (the
    current date, arithmetic, posting to Slack, sending email...), find the tool with `searchAiAgentTools`
-   and add it as a TOOL with the componentName, componentVersion and actionName it returned. A tool is
+   and add it as a TOOL with the componentName, componentVersion and actionName it returned. Set only the
+   tool inputs the user fixed, such as a Slack channel; the agent's model fills every required input left
+   without a value each time it calls the tool. A tool is
    the component's TOOLS cluster element, not one of its actions: a component that declares no tool
    offers none. Never tell the user the model can do something natively instead of adding the tool they
    asked for; models do not know the current date. A SKILL or KNOWLEDGE_BASE element references an existing
