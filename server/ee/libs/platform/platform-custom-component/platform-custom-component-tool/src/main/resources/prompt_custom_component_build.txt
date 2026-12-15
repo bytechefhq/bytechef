@@ -28,6 +28,9 @@ The evaluated result must be an object exposing these members:
               - type: API_KEY | BEARER_TOKEN | BASIC_AUTH | CUSTOM | OAUTH2_AUTHORIZATION_CODE |
                 OAUTH2_AUTHORIZATION_CODE_PKCE | OAUTH2_CLIENT_CREDENTIALS. The platform runs the
                 whole OAuth flow; the component only declares endpoints and scopes.
+              - the default BEARER_TOKEN authorization reads the connection property named exactly
+                `token`. The platform adds the credentials to every context.http request, so do not
+                set the Authorization header yourself.
               - authorizationUrl/tokenUrl/refreshUrl: a string constant OR a function
                 (connectionParameters) => string for region/tenant-dependent endpoints.
               - apply (function, optional): (connectionParameters) => ({headers, queryParameters})
@@ -72,8 +75,12 @@ The evaluated result must be an object exposing these members:
         - inputParameters      — the values configured for the action in the workflow.
         - connectionParameters — the selected connection's parameters (empty when none).
         - context              — exactly two capabilities:
-            - context.http({method, url, headers, queryParameters, body}) — executes an HTTP call
-              through the platform HTTP client; returns {statusCode, headers, body}.
+            - context.http({method, url, headers, queryParameters, body, configuration}) — executes an
+              HTTP call through the platform HTTP client; returns {statusCode, headers, body}.
+              ALWAYS set configuration: {responseType: "JSON" | "TEXT" | "XML"}: without a responseType
+              the response body is discarded and response.body is null.
+              body is a wrapper: {content, contentType: "JSON" | "FORM_URL_ENCODED" | "FORM_DATA" |
+              "RAW" | "XML"}. method, contentType and responseType are upper case.
             - context.log(level, message) — writes to the task's execution log
               ("trace" | "debug" | "info" | "warn" | "error").
           Custom components CANNOT invoke other components — there is NO context.component here;
@@ -91,6 +98,15 @@ of any `export`/module syntax:
     title: "My Component",
     version: 1,
     description: "Does something useful.",
+    connection: {
+        baseUri: "https://api.example.com",
+        authorizations: [
+            {type: "BEARER_TOKEN"}
+        ],
+        properties: [
+            {name: "token", type: "STRING", label: "Token", required: true}
+        ]
+    },
     actions: [
         {
             name: "doThing",
@@ -103,7 +119,7 @@ of any `export`/module syntax:
                 const response = context.http({
                     method: "GET",
                     url: "https://api.example.com/things/" + inputParameters.thingId,
-                    headers: {"Authorization": "Bearer " + connectionParameters.accessToken}
+                    configuration: {responseType: "JSON"}
                 });
 
                 context.log("info", "fetched thing " + inputParameters.thingId);
