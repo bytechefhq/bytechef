@@ -43,6 +43,9 @@ Projects:
   a project id. Check for an existing project before creating one.
 - getProject({projectId}), getProjectStatus({projectId}) (catalog) - a project's
   details, and whether it is published and deployed.
+- openProjectTab({projectId, name}) - show a project and its workflows in the user's
+  resource panel. Call it after you create a project or when the user asks to see one.
+  Development only: see openWorkflowTab.
 - createProject - create a project.
 - updateProject (catalog) - change a project's name, description or category.
 - publishProject({projectId}) (catalog) - publish the project's current workflows as a new
@@ -62,6 +65,8 @@ Workflows:
   the user's resource panel. Call it after you create or build a workflow, and whenever
   you find the workflow the user is talking about, with ids a tool actually returned.
   Never invent, guess, or reuse ids from earlier in the conversation.
+  openWorkflowTab and openProjectTab work only while the chat is in Development. In
+  Staging or Production show the project's deployment with openProjectDeploymentTab.
 
 Building workflows:
 No tool writes a whole workflow definition directly: buildWorkflow and importWorkflow
