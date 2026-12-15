@@ -73,6 +73,18 @@ class ProblemReportRedactorTest {
         "host 10.20.30.40 now|host [address removed] now",
         "host 2001:db8:0:0:0:0:2:1 now|host [address removed] now",
         "host fe80::1ff:fe23:4567:890a now|host [address removed] now",
+        "host fd00::1 now|host [address removed] now",
+        "host FD00::1 now|host [address removed] now",
+        "host ::1 now|host [address removed] now",
+        "host fd00:: now|host [address removed] now",
+        "host fd00::/8 now|host [address removed]/8 now",
+        "host 2001:db8::1. Then|host [address removed]. Then",
+        "host fd00::1: refused|host [address removed]: refused",
+        "host:fd00::1 now|host:[address removed] now",
+        "host [fd00::1]:8080 now|host [[address removed]]:8080 now",
+        "host fe80::1%en0 now|host [address removed] now",
+        "host ::ffff:10.20.30.40 now|host [address removed] now",
+        "host 64:ff9b::10.20.30.40 now|host [address removed] now",
         "call +385 91 123 4567 now|call [number removed] now"
     })
     void testRedactRemovesSensitiveValues(String text, String redactedText) {
@@ -102,7 +114,8 @@ class ProblemReportRedactorTest {
             "OAuth2AuthenticationException was thrown", "com.bytechef.component.exception.ProviderException",
             "WorkflowFacade.java:120 in workflow.json", "The token is missing and the password is required",
             "1. Enter the password:\n2. Click save", "HTTP 404 after 3 steps", "The bearer authentication failed",
-            "The skeletonWorkflow task stayed empty"
+            "The skeletonWorkflow task stayed empty", "Used std::vector and Facade::add", "Split on :: in the text",
+            "Took 10:20:30 at most"
         })
     void testRedactKeepsOrdinaryText(String text) {
         assertThat(ProblemReportRedactor.redact(text)).isEqualTo(text);

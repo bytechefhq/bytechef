@@ -33,6 +33,15 @@ final class ProblemReportRedactor {
             "hr|rs|si|ba|cz|sk|hu|ro|bg|gr|ua|ca|au|nz|in|jp|cn|kr|sg|br|mx|za|il|ae|tr|local|internal|corp|lan|" +
             "intranet";
 
+    private static final String IPV4_ADDRESS = "(?:\\d{1,3}\\.){3}\\d{1,3}";
+
+    private static final String IPV6_END = "(?!:?\\w)(?:%[\\w.-]{1,40})?";
+
+    private static final String IPV6_GROUPS = "[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}";
+
+    private static final String IPV6_TAIL =
+        "(?:(?:[0-9a-f]{1,4}:){0,6}" + IPV4_ADDRESS + "|" + IPV6_GROUPS + ")";
+
     private static final Pattern MENTION_PATTERN = Pattern.compile("(?<!\\w)@(?=\\w)");
 
     private static final int MAX_TEXT_LENGTH = 5000;
@@ -87,10 +96,16 @@ final class ProblemReportRedactor {
                     "(?=[\\w+=-]{0,200}[A-Za-z])[\\w+=-]{20,}"),
             "[secret removed]");
         REPLACEMENTS.put(
-            Pattern.compile("(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.]*\\d)(?::\\d{1,5})?"),
+            Pattern.compile(
+                "(?i)(?<!\\w)(?:" + IPV6_GROUPS + "::" + IPV6_TAIL + "?|::" + IPV6_TAIL + ")" + IPV6_END),
             "[address removed]");
         REPLACEMENTS.put(
-            Pattern.compile("(?i)(?<![\\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?![\\w:])"), "[address removed]");
+            Pattern.compile(
+                "(?i)(?<!\\w)(?:[0-9a-f]{1,4}:){3,7}(?:" + IPV4_ADDRESS + "|[0-9a-f]{1,4})" + IPV6_END),
+            "[address removed]");
+        REPLACEMENTS.put(
+            Pattern.compile("(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.]*\\d)(?::\\d{1,5})?"),
+            "[address removed]");
         REPLACEMENTS.put(
             Pattern.compile(
                 "(?i)(?<![\\p{L}\\p{N}_.-])(?:[\\p{L}\\p{N}_-]{1,63}\\.){1,8}(?:" + DOMAIN_SUFFIXES +
