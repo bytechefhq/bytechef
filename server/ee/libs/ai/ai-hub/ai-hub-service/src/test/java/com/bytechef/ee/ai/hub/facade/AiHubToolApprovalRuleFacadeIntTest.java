@@ -141,23 +141,27 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     @Test
     public void testGetDefaultToolNamesListsOnlyTheRegisteredGatedTools() {
         assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).containsExactly(
-            "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement", "deleteAiAgentEvalItem",
+            "createComponentRule", "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement",
+            "deleteAiAgentEvalItem",
             "deleteDataSync", "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument",
             "deleteProject",
             "deleteProjectDeployment",
             "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "rollbackProjectDeployment",
             "runDataSyncDeployment", "startAiAgentEvalRun", "toggleProjectDeployment", "updateApiConnector",
-            "updateApiConnectorEndpoints",
+            "updateApiConnectorEndpoints", "updateComponentRule",
             "updateProjectDeployment", "updateProjectDeploymentWorkflow");
     }
 
     @Test
     public void testGetDefaultToolNamesListsTheGatedToolsOfTheCatalogs() {
+        List<String> defaultToolNames = aiHubToolApprovalRuleFacade.getDefaultToolNames();
+
         assertThat(toolNames(askAgent.getUnwrappedToolCallbacks()))
-            .doesNotContainAnyElementsOf(aiHubToolApprovalRuleFacade.getDefaultToolNames());
+            .doesNotContainAnyElementsOf(defaultToolNames);
         assertThat(toolNames(buildAgent.getUnwrappedToolCallbacks()))
-            .doesNotContainAnyElementsOf(aiHubToolApprovalRuleFacade.getDefaultToolNames());
-        assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).contains("deleteProject", "promoteWorkflow");
+            .filteredOn(defaultToolNames::contains)
+            .containsExactlyInAnyOrder("createComponentRule", "updateComponentRule");
+        assertThat(defaultToolNames).contains("deleteProject", "promoteWorkflow");
     }
 
     @Test
