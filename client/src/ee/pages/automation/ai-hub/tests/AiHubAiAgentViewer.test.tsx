@@ -65,6 +65,20 @@ describe('AiHubAiAgentViewer', () => {
         expect(screen.queryByTestId('agent-detail-content')).not.toBeInTheDocument();
     });
 
+    it('says the agent no longer exists after the first failed request, while the retries still run', () => {
+        mockUseAiAgentQuery.mockReturnValue({
+            data: {aiAgent: {id: '42', projectId: '7'}},
+            error: null,
+            failureReason: new Error('AI Agent 42 was not found'),
+        });
+        mockUseAiAgentsQuery.mockReturnValue({data: {aiAgents: [{id: '8'}]}, isFetching: false, isLoading: false});
+
+        wrap(<AiHubAiAgentViewer aiAgentId="42" name="Support Agent" />);
+
+        expect(mockUseAiAgentsQuery).toHaveBeenLastCalledWith(expect.anything(), {enabled: true});
+        expect(screen.getByText(/This AI Agent no longer exists/)).toBeInTheDocument();
+    });
+
     it('keeps showing an agent that fails to reload but is still listed', () => {
         mockUseAiAgentQuery.mockReturnValue({
             data: {aiAgent: {id: '42', projectId: '7'}},
