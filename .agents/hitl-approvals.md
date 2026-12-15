@@ -10,6 +10,9 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
+  A question needs a run started from a chat (`STREAMED_EXECUTION` on the job). In any other run (schedule, webhook,
+  Slack, a called sub-agent) the tool does not suspend; it tells the model that nobody can answer. When a chat's
+  connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run without an answer.
 - **The approval step** is `approval/v1/requestApproval` (`RequestApprovalApprovalAction`) plus the same action
   as an agent TOOLS element (`RequestApprovalApprovalTool`, same component). Both take `APPROVAL_CHANNELS`
   children (`ApprovalComponentDefinition`). Expiry comes from `expiresIn`/`expiresInUnit` (HOURS/DAYS); blank means
@@ -172,8 +175,9 @@ Tasks inbox section). Load-bearing pieces:
 - **Client.**
   - `ApprovalRequestMessage` (`data-approval-request` in `aiChatDataComponents`) renders buttons and a comment field;
     it embeds `ApprovalForm` only when the request has `inputs`.
-  - `ApprovalResolutionContext` is provided only by the CE Chats page (`ChatRuntimeProvider`), which streams the
-    continuation. Other surfaces use the resume mutation.
+  - `ApprovalResolutionContext` is provided by the CE Chats page (`ChatRuntimeProvider`), which streams the
+    continuation, and by the AI Hub (`AiHubRuntimeProvider`), whose workflow chats decide through
+    `decideAiHubWorkflowChatApproval` (see `docs/agents/ai-hub.md`). Other surfaces use the resume mutation.
   - The `@bytechef/chat` SDK has its own `ApprovalCard` plus a `drainSseResponse` continuation.
   - A 410 reads as "expired or already resolved".
 - **Config** (declared in `ApplicationProperties`; defaults from `application-bytechef.yml`):
