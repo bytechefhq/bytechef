@@ -75,7 +75,7 @@ const AiHubSettings = ({tab}: AiHubSettingsProps) => {
                 value={tab}
             >
                 <ComponentsTabToolbarProvider>
-                    <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 3xl:mx-auto 3xl:w-4/5">
+                    <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 3xl:mx-auto 3xl:w-4/5">
                         <TabsList>
                             {TABS.map(({label, value}) => (
                                 <TabsTrigger key={value} value={value}>
@@ -97,7 +97,7 @@ const AiHubSettings = ({tab}: AiHubSettingsProps) => {
                         <Tools />
                     </TabsContent>
 
-                    <TabsContent className="px-4 pt-2 pb-6 3xl:mx-auto 3xl:w-4/5" value="tool-approvals">
+                    <TabsContent className="px-4 pb-6 3xl:mx-auto 3xl:w-4/5" value="tool-approvals">
                         <ToolApprovals />
                     </TabsContent>
                 </ComponentsTabToolbarProvider>

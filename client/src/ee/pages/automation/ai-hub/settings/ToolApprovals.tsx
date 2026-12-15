@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import AddToolApprovalRuleDialog, {
@@ -16,7 +17,7 @@ import {
     useDeleteAiHubToolApprovalRuleMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {PlusIcon} from 'lucide-react';
+import {PlusIcon, ShieldCheckIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
 type ToolApprovalsTabType = 'built-in' | 'rules';
@@ -100,7 +101,7 @@ const ToolApprovals = () => {
                             <TabsTrigger value="rules">Rules</TabsTrigger>
                         </TabsList>
 
-                        {tenantAdmin && activeTab === 'rules' && (
+                        {tenantAdmin && activeTab === 'rules' && otherRules.length > 0 && (
                             <Button icon={<PlusIcon />} label="Add rule" onClick={() => setDialogOpen(true)} />
                         )}
                     </div>
@@ -115,12 +116,21 @@ const ToolApprovals = () => {
                     </TabsContent>
 
                     <TabsContent className="mt-4" value="rules">
-                        <ToolApprovalRules
-                            canManage={tenantAdmin}
-                            disabled={changing}
-                            onDeleteRule={(rule) => deleteRuleMutation.mutate({ruleId: rule.id, workspaceId})}
-                            rules={otherRules}
-                        />
+                        {otherRules.length > 0 ? (
+                            <ToolApprovalRules
+                                canManage={tenantAdmin}
+                                disabled={changing}
+                                onDeleteRule={(rule) => deleteRuleMutation.mutate({ruleId: rule.id, workspaceId})}
+                                rules={otherRules}
+                            />
+                        ) : (
+                            <EmptyState
+                                actions={tenantAdmin && <Button label="Add rule" onClick={() => setDialogOpen(true)} />}
+                                description="A rule changes the approval of a tool that is not built in, such as a component tool."
+                                icon={<ShieldCheckIcon />}
+                                title="No rules yet"
+                            />
+                        )}
                     </TabsContent>
                 </Tabs>
             </PageLoader>

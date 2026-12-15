@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import {useConnectedToolComponents} from '@/ee/pages/automation/ai-hub/hooks/useConnectedToolComponents';
 import ToolComponentItem from '@/ee/pages/automation/ai-hub/settings/components/ToolComponentItem';
@@ -11,7 +12,7 @@ import {useCreateConnectionMutation} from '@/shared/mutations/automation/connect
 import {ConnectionKeys, useGetConnectionTagsQuery} from '@/shared/queries/automation/connections.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {PlusIcon} from 'lucide-react';
+import {PlusIcon, WrenchIcon} from 'lucide-react';
 import {useState} from 'react';
 
 const Tools = () => {
@@ -40,9 +41,11 @@ const Tools = () => {
 
     return (
         <>
-            <ComponentsTabToolbar>
-                <Button icon={<PlusIcon />} label="Add connection" onClick={() => setConnectionDialogOpen(true)} />
-            </ComponentsTabToolbar>
+            {connectedToolComponents.length > 0 && (
+                <ComponentsTabToolbar>
+                    <Button icon={<PlusIcon />} label="Add connection" onClick={() => setConnectionDialogOpen(true)} />
+                </ComponentsTabToolbar>
+            )}
 
             <PageLoader errors={[...errors, disabledToolsError]} loading={loading || disabledToolsLoading}>
                 {connectedToolComponents.length > 0 ? (
@@ -71,9 +74,12 @@ const Tools = () => {
                         })}
                     </ul>
                 ) : (
-                    <p className="rounded-md border p-4 text-sm text-content-neutral-secondary">
-                        No connected component has tools yet. Add a connection to give the assistant its tools.
-                    </p>
+                    <EmptyState
+                        actions={<Button label="Add connection" onClick={() => setConnectionDialogOpen(true)} />}
+                        description="Connect a component, and the assistant can use its tools in your chats."
+                        icon={<WrenchIcon />}
+                        title="No tools yet"
+                    />
                 )}
             </PageLoader>
 

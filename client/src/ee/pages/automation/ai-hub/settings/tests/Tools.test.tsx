@@ -156,7 +156,7 @@ it('offers only components with tools in the connection dialog', async () => {
 
     renderTools();
 
-    expect(screen.getByText(/No connected component has tools yet/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'No tools yet'})).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Add connection'}));
 
