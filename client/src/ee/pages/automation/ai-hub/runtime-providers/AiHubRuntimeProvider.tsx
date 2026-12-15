@@ -39,6 +39,7 @@ import {
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import refreshAgentAfterExternalChange from '@/pages/automation/agents/utils/refreshAgentAfterExternalChange';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {AiChatIdContext} from '@/shared/components/ai-chat/aiChatIdContext';
 import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {AskUserQuestionDataI} from '@/shared/components/ai-chat/messages/AskUserQuestionMessage';
 import {
@@ -2127,8 +2128,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     }, []);
 
     return (
-        <ApprovalResolutionContext.Provider value={approvalResolution}>
-            <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
-        </ApprovalResolutionContext.Provider>
+        <AiChatIdContext.Provider value={chatId}>
+            <ApprovalResolutionContext.Provider value={approvalResolution}>
+                <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
+            </ApprovalResolutionContext.Provider>
+        </AiChatIdContext.Provider>
     );
 }

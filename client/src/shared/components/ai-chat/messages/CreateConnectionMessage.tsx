@@ -1,4 +1,9 @@
 import Button from '@/components/Button/Button';
+import {useAiChatId} from '@/shared/components/ai-chat/aiChatIdContext';
+import {
+    CreatedConnectionI,
+    aiChatPendingConnectionsStore,
+} from '@/shared/components/ai-chat/stores/useAiChatPendingConnectionsStore';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
 import {Connection} from '@/shared/middleware/automation/configuration';
 import {useCreateConnectionMutation} from '@/shared/mutations/automation/connections.mutations';
@@ -9,13 +14,20 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {DataMessagePartProps, useAui} from '@assistant-ui/react';
 import {useQueryClient} from '@tanstack/react-query';
 import {CheckIcon} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useId, useState} from 'react';
 
 export interface CreateConnectionDataI {
+    cardId?: string;
     componentLabel: string;
     componentName: string;
     kind: 'create-connection';
     suggestedName?: string;
+}
+
+interface CreateConnectionCardProps {
+    cardKey: string;
+    chatKey: string;
+    data: CreateConnectionDataI;
 }
 
 /**
@@ -25,10 +37,22 @@ export interface CreateConnectionDataI {
  * creates, never offers a picker.
  */
 const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDataI>) => {
-    const [createdConnection, setCreatedConnection] = useState<{id: number; name: string} | undefined>();
-    const [dialogOpen, setDialogOpen] = useState(false);
+    const instanceId = useId();
 
-    const connectionAnnouncedRef = useRef(false);
+    const chatId = useAiChatId();
+
+    const chatKey = chatId ?? instanceId;
+
+    const cardKey = JSON.stringify([chatKey, data.cardId, data.componentName, data.suggestedName]);
+
+    return <CreateConnectionCard cardKey={cardKey} chatKey={chatKey} data={data} key={cardKey} />;
+};
+
+const CreateConnectionCard = ({cardKey, chatKey, data}: CreateConnectionCardProps) => {
+    const [createdConnection, setCreatedConnection] = useState<CreatedConnectionI | undefined>(
+        () => aiChatPendingConnectionsStore.getState().pendingConnections[cardKey]
+    );
+    const [dialogOpen, setDialogOpen] = useState(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -54,9 +78,13 @@ const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDa
     );
 
     const handleConnectionCreate = async (connectionId: number, connectionName: string) => {
+        const connection = {id: connectionId, name: connectionName};
+
+        aiChatPendingConnectionsStore.getState().addPendingConnection(cardKey, {...connection, chatKey});
+
         await queryClient.invalidateQueries({queryKey: ConnectionKeys.connections});
 
-        setCreatedConnection({id: connectionId, name: connectionName});
+        setCreatedConnection(connection);
     };
 
     useEffect(() => {
@@ -65,15 +93,22 @@ const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDa
         }
 
         const announceConnection = () => {
-            if (connectionAnnouncedRef.current || aui.thread.getState().isRunning) {
+            if (aui.thread.getState().isRunning) {
                 return;
             }
 
-            connectionAnnouncedRef.current = true;
+            const chatConnections = aiChatPendingConnectionsStore.getState().takePendingConnections(chatKey);
+
+            if (chatConnections.length === 0) {
+                return;
+            }
 
             aui.thread.append({
                 content: [
-                    {text: `User connected: ${createdConnection.name} (ID: ${createdConnection.id})`, type: 'text'},
+                    {
+                        text: chatConnections.map(({id, name}) => `User connected: ${name} (ID: ${id})`).join('\n'),
+                        type: 'text',
+                    },
                 ],
                 role: 'system',
             });
@@ -82,7 +117,7 @@ const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDa
         announceConnection();
 
         return aui.subscribe(announceConnection);
-    }, [aui, createdConnection]);
+    }, [aui, chatKey, createdConnection]);
 
     if (componentDefinitionsLoading) {
         return null;

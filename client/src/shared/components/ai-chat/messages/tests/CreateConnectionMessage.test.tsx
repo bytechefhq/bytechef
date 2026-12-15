@@ -1,8 +1,15 @@
+import {AiChatIdContext} from '@/shared/components/ai-chat/aiChatIdContext';
+import {aiChatPendingConnectionsStore} from '@/shared/components/ai-chat/stores/useAiChatPendingConnectionsStore';
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const hoisted = vi.hoisted(() => ({append: vi.fn(), isRunning: false, listeners: new Set<() => void>()}));
+const hoisted = vi.hoisted(() => ({
+    append: vi.fn(),
+    createdConnectionId: 42,
+    isRunning: false,
+    listeners: new Set<() => void>(),
+}));
 
 vi.mock('@assistant-ui/react', () => {
     const aui = {
@@ -77,7 +84,7 @@ vi.mock('@/shared/components/connection/ConnectionDialog', () => ({
                 Close
             </button>
 
-            <button onClick={() => onConnectionCreate?.(42, 'Team Slack')} type="button">
+            <button onClick={() => onConnectionCreate?.(hoisted.createdConnectionId, 'Team Slack')} type="button">
                 Simulate Create
             </button>
         </div>
@@ -98,12 +105,27 @@ const DEFAULT_DATA = {
     kind: 'create-connection' as const,
 };
 
-const renderMessage = async (data = DEFAULT_DATA) => {
+const renderMessage = async (data = DEFAULT_DATA, chatId?: string) => {
     const {default: CreateConnectionMessage} = await import('../CreateConnectionMessage');
 
     return render(
-        <CreateConnectionMessage data={data} name="create-connection" status={{type: 'complete'}} type="data" />
+        <AiChatIdContext.Provider value={chatId}>
+            <CreateConnectionMessage data={data} name="create-connection" status={{type: 'complete'}} type="data" />
+        </AiChatIdContext.Provider>
     );
+};
+
+const createConnectionWhileReplyRuns = async (chatId: string) => {
+    hoisted.isRunning = true;
+
+    const renderResult = await renderMessage(DEFAULT_DATA, chatId);
+
+    await userEvent.click(screen.getByRole('button', {name: /connect slack/i}));
+    await userEvent.click(await screen.findByRole('button', {name: /simulate create/i}));
+
+    expect(await screen.findByText(/connection ready/i)).toBeInTheDocument();
+
+    return renderResult;
 };
 
 const notifyThreadListeners = () => {
@@ -115,8 +137,11 @@ const notifyThreadListeners = () => {
 describe('CreateConnectionMessage', () => {
     beforeEach(() => {
         hoisted.append.mockReset();
+        hoisted.createdConnectionId = 42;
         hoisted.isRunning = false;
         hoisted.listeners.clear();
+
+        aiChatPendingConnectionsStore.setState({pendingConnections: {}});
 
         mockUseGetComponentDefinitionsQuery.mockReturnValue({
             data: COMPONENT_DEFINITIONS_FIXTURE,
@@ -284,5 +309,89 @@ describe('CreateConnectionMessage', () => {
         notifyThreadListeners();
 
         expect(hoisted.append).not.toHaveBeenCalled();
+    });
+
+    it('tells the assistant about the connection once the user returns to the chat', async () => {
+        const {unmount} = await createConnectionWhileReplyRuns('chat-1');
+
+        unmount();
+
+        hoisted.isRunning = false;
+
+        await renderMessage(DEFAULT_DATA, 'chat-1');
+
+        expect(screen.getByText(/connection ready/i)).toBeInTheDocument();
+        expect(hoisted.append).toHaveBeenCalledExactlyOnceWith({
+            content: [{text: 'User connected: Team Slack (ID: 42)', type: 'text'}],
+            role: 'system',
+        });
+        expect(aiChatPendingConnectionsStore.getState().pendingConnections).toEqual({});
+    });
+
+    it('announces the connections of two cards for the same component in one message', async () => {
+        const {default: CreateConnectionMessage} = await import('../CreateConnectionMessage');
+
+        hoisted.isRunning = true;
+
+        render(
+            <AiChatIdContext.Provider value="chat-1">
+                {['card-1', 'card-2'].map((cardId) => (
+                    <CreateConnectionMessage
+                        data={{...DEFAULT_DATA, cardId}}
+                        key={cardId}
+                        name="create-connection"
+                        status={{type: 'complete'}}
+                        type="data"
+                    />
+                ))}
+            </AiChatIdContext.Provider>
+        );
+
+        for (const connectionId of [42, 43]) {
+            hoisted.createdConnectionId = connectionId;
+
+            await userEvent.click(screen.getAllByRole('button', {name: /connect slack/i})[0]);
+            await userEvent.click(await screen.findByRole('button', {name: /simulate create/i}));
+            await waitFor(() => expect(screen.queryByRole('button', {name: /simulate create/i})).toBeNull());
+        }
+
+        hoisted.isRunning = false;
+
+        notifyThreadListeners();
+
+        expect(hoisted.append).toHaveBeenCalledExactlyOnceWith({
+            content: [
+                {
+                    text: 'User connected: Team Slack (ID: 42)\nUser connected: Team Slack (ID: 43)',
+                    type: 'text',
+                },
+            ],
+            role: 'system',
+        });
+        expect(aiChatPendingConnectionsStore.getState().pendingConnections).toEqual({});
+    });
+
+    it('never tells another chat about the connection', async () => {
+        const {default: CreateConnectionMessage} = await import('../CreateConnectionMessage');
+
+        const {rerender} = await createConnectionWhileReplyRuns('chat-1');
+
+        rerender(
+            <AiChatIdContext.Provider value="chat-2">
+                <CreateConnectionMessage
+                    data={DEFAULT_DATA}
+                    name="create-connection"
+                    status={{type: 'complete'}}
+                    type="data"
+                />
+            </AiChatIdContext.Provider>
+        );
+
+        hoisted.isRunning = false;
+
+        notifyThreadListeners();
+
+        expect(hoisted.append).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', {name: /connect slack/i})).toBeInTheDocument();
     });
 });

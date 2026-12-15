@@ -114,6 +114,7 @@ describe('toToolResultDataPart', () => {
         const r = toToolResultDataPart(
             'createConnection',
             JSON.stringify({
+                cardId: 'card-1',
                 componentLabel: 'Slack',
                 componentName: 'slack',
                 kind: 'create-connection',
@@ -126,6 +127,7 @@ describe('toToolResultDataPart', () => {
         if (r?.ok) {
             expect(r.type).toBe('data-create-connection');
             expect(r.data).toEqual({
+                cardId: 'card-1',
                 componentLabel: 'Slack',
                 componentName: 'slack',
                 kind: 'create-connection',

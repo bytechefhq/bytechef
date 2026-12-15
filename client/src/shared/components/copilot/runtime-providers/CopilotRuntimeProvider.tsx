@@ -1,4 +1,5 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {AiChatIdContext} from '@/shared/components/ai-chat/aiChatIdContext';
 import {
     findExternalStoreMessageIndex,
     findTurnUserMessageIndex,
@@ -417,7 +418,7 @@ export function CopilotRuntimeProvider({
 
     return (
         <AssistantRuntimeProvider config={AuiConfig({suggestions: Suggestions(suggestions ?? [])})} runtime={runtime}>
-            {children}
+            <AiChatIdContext.Provider value={conversationId}>{children}</AiChatIdContext.Provider>
         </AssistantRuntimeProvider>
     );
 }
