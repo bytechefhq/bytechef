@@ -29,7 +29,7 @@ vi.mock('../WorkflowExecutionDetail', () => ({
     ),
 }));
 
-const renderSheet = (workflowExecution: object) => {
+const renderSheet = (workflowExecution?: object) => {
     queryState.workflowExecution = workflowExecution;
 
     return render(
@@ -88,6 +88,20 @@ describe('embedded WorkflowExecutionSheet', () => {
 
         expect(screen.getByText('Copilot panel')).toBeInTheDocument();
         expect(screen.getByText('Execution details 1')).toBeInTheDocument();
+    });
+
+    it('disables the Copilot button when the workflow execution could not be loaded', () => {
+        applicationInfoState.copilotEnabled = true;
+
+        renderSheet();
+
+        const copilotButton = screen.getByRole('button', {name: 'Open Copilot panel'});
+
+        expect(copilotButton).toBeDisabled();
+
+        fireEvent.click(copilotButton);
+
+        expect(screen.queryByText('Copilot panel')).not.toBeInTheDocument();
     });
 
     it('disables the Copilot button while the Copilot panel is open', () => {
