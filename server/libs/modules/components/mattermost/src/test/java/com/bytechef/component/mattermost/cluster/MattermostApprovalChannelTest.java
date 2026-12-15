@@ -17,8 +17,22 @@
 package com.bytechef.component.mattermost.cluster;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.ClusterElementContext;
+import com.bytechef.component.definition.Context.Http;
+import com.bytechef.component.definition.Context.Http.Body;
+import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.test.definition.MockParametersFactory;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 /**
  * @author Ivica Cardic
@@ -40,5 +54,44 @@ class MattermostApprovalChannelTest {
     void testEscapeMarkdownLeavesBenignTextUnchanged() {
         assertThat(MattermostApprovalChannel.escapeMarkdown("Approve the expense report"))
             .isEqualTo("Approve the expense report");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "signed.resume-token"
+    })
+    @SuppressWarnings("unchecked")
+    void testLongDescriptionIsShortenedToFitAMessage(String resumeId) throws Exception {
+        String formUrl = "https://example.com/approval/form-path-segment";
+        ArgumentCaptor<Body> bodyArgumentCaptor = ArgumentCaptor.forClass(Body.class);
+        ClusterElementContext context = mock(ClusterElementContext.class);
+        Http.Executor executor = mock(Http.Executor.class);
+        Http.Response response = mock(Http.Response.class);
+
+        when(context.http(any())).thenReturn(executor);
+        when(executor.body(bodyArgumentCaptor.capture())).thenReturn(executor);
+        when(executor.configuration(any())).thenReturn(executor);
+        when(executor.execute()).thenReturn(response);
+        when(response.getBody(any(TypeReference.class))).thenReturn(Map.of());
+
+        ApprovalChannelFunction approvalChannelFunction = MattermostApprovalChannel.CLUSTER_ELEMENT_DEFINITION
+            .getElement();
+
+        approvalChannelFunction.apply(
+            MockParametersFactory.create(
+                Map.of(
+                    "channel_id", "channel-1", "inputs", List.of(),
+                    ApprovalChannelFunction.FORM_TITLE, "title ".repeat(100),
+                    ApprovalChannelFunction.FORM_DESCRIPTION, "(word) ".repeat(4_000),
+                    ApprovalChannelFunction.PUBLIC_URL, "https://example.com",
+                    ApprovalChannelFunction.RESUME_ID, resumeId)),
+            MockParametersFactory.create(Map.of()), formUrl, context);
+
+        Body body = bodyArgumentCaptor.getValue();
+
+        Map<String, ?> content = (Map<String, ?>) body.getContent();
+
+        assertThat((String) content.get("message")).hasSizeLessThanOrEqualTo(16_383)
+            .contains("This request is shortened. Read all of it before you decide: " + formUrl);
     }
 }

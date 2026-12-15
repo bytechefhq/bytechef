@@ -23,11 +23,31 @@ import org.jspecify.annotations.Nullable;
  */
 public class ApprovalMessageUtils {
 
+    private static final String DEFAULT_TEXT = "You have a new approval request.\n";
     private static final String ELLIPSIS = "...";
     private static final int MAX_TITLE_LENGTH = 150;
+    private static final int MIN_DESCRIPTION_LENGTH = 100;
     private static final String SHORTENED_NOTICE = ELLIPSIS + "\n\nThis request is shortened.";
 
     private ApprovalMessageUtils() {
+    }
+
+    public static String buildText(
+        @Nullable String title, @Nullable String description, @Nullable String expiresAt, @Nullable String formUrl,
+        boolean inputsRequired, int maxLength) {
+
+        String heading = isBlank(title) ? "" : shortenTitle(title.trim()) + "\n";
+        String ending = (isBlank(expiresAt) ? "" : "Expires: " + expiresAt + "\n") +
+            getResponseText(formUrl, inputsRequired);
+
+        if (isBlank(description)) {
+            return (heading.isEmpty() ? DEFAULT_TEXT : heading) + ending;
+        }
+
+        int maxDescriptionLength = Math.max(
+            MIN_DESCRIPTION_LENGTH, maxLength - heading.length() - ending.length() - 1);
+
+        return heading + shortenDescription(description.trim(), maxDescriptionLength, formUrl) + "\n" + ending;
     }
 
     public static String shortenTitle(String title) {
@@ -45,6 +65,22 @@ public class ApprovalMessageUtils {
 
         return shorten(
             description, maxLength, SHORTENED_NOTICE + " Read all of it before you decide: " + formUrl);
+    }
+
+    private static String getResponseText(@Nullable String formUrl, boolean inputsRequired) {
+        if (isBlank(formUrl)) {
+            return "\nThe approval form link is unavailable because no public URL is configured.";
+        }
+
+        if (inputsRequired) {
+            return "\nReview and respond: " + formUrl;
+        }
+
+        return "\nApprove: " + formUrl + "?approved=true\nDiscard: " + formUrl + "?approved=false";
+    }
+
+    private static boolean isBlank(@Nullable String text) {
+        return text == null || text.isBlank();
     }
 
     private static String shorten(String text, int maxLength, String ending) {
