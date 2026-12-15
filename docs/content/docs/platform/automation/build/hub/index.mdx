@@ -36,7 +36,7 @@ The left sidebar is the AI Hub's navigation. Above the chat list sits **New Chat
 
 - **New Chat** - returns to the home view with an empty composer.
 
-{/* @coming-soon - **More** - a menu linking to **Connectors**, **Memories**, and **Skills**. */}
+{/* @coming-soon - **More** - a menu linking to **Connectors** and **Skills**. */}
 
 Below it, **Chats** lists your own chats in the current workspace and environment, with a search box and an **Archive** toggle. A title too long for the sidebar is cut off; hover it to see the full title. Chats are per user; other users' chats are not visible.
 
@@ -81,8 +81,9 @@ Voice - the microphone button in the composer starts a spoken interaction instea
 - **Debugging executions** - in both Ask and Build mode the assistant can list your workflow runs and read one in full, including each step's input, output and error. Ask it to "debug the latest failed execution of this workflow" and it explains what failed and suggests a fix. It changes nothing until you confirm, and only Build mode can apply the fix.
 - **Web search** - when an admin enabled a provider on [Settings → AI → Web Search](/platform/settings/ai/web-search), the assistant can search the web and read pages, in both Ask and Build mode. It uses this for facts outside your workspace, such as how a third-party API works, and never for questions about your own projects and workflows. Without an enabled provider it has no web search.
 
-{/* @coming-soon Memories and skills come with later AI Hub phases.
-- **Memories** - durable facts the assistant learns are saved automatically and listed on the **Memories** page (sidebar → **More** → **Memories**), where you can review and delete them. The same auto-memory capability is available inside workflow [AI Agents](/platform/automation/build/workflows/ai/agent) via the Agent Utils **Auto Memory** tool, scoped to the deployment instead of the user.
+- **Memories** - in both Ask and Build mode the assistant saves facts about you that matter in later chats, such as a preference or a decision, and reads them when a new chat starts. Ask it to remember or forget something, or review, edit and delete what it saved in the **Memories** section of **Settings → Current Workspace → AI → Hub**. Only you can see these memories, and each environment has its own. The same capability is available inside workflow [AI Agents](/platform/automation/build/workflows/ai/agent) via the Agent Utils **Auto Memory** tool, scoped to the deployment instead of the user.
+
+{/* @coming-soon Skills come with a later AI Hub phase.
 - **Skills** - type `/` at the start of the composer to open a picker over your [skills](/platform/settings/ai/skills) (the same set as the **AI → Skills** page), or use the Resources menu's **Skills** branch. Either way the picked skill becomes a chip above the input rather than text in the message, so several skills can be armed for one turn, and the assistant consults their content to steer the run. */}
 
 - **Chats sidebar** - every chat is listed in the collapsible sidebar so you can return to or archive past threads.
