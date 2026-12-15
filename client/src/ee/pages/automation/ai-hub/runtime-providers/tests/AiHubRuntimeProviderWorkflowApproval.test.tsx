@@ -117,6 +117,7 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.unstubAllGlobals();
         vi.clearAllMocks();
     });
@@ -226,7 +227,27 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
         expect(FakeEventSource.instances).toHaveLength(0);
     });
 
-    it('explains that another turn is running', async () => {
+    it('submits the decision again while the turn that asked for it is still ending', async () => {
+        vi.useFakeTimers();
+
+        hoisted.decideMutateAsync
+            .mockRejectedValueOnce(new GraphQLResponseError('TURN_IN_FLIGHT', {classification: 'CONFLICT'}))
+            .mockRejectedValueOnce(new GraphQLResponseError('TURN_IN_FLIGHT', {classification: 'CONFLICT'}));
+
+        renderCard();
+
+        await clickButton('Approve');
+
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+
+        expect(hoisted.decideMutateAsync).toHaveBeenCalledTimes(3);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(approvalParts()[0].data.approved).toBe(true);
+    });
+
+    it('explains that another turn is running when it does not end', async () => {
+        vi.useFakeTimers();
+
         hoisted.decideMutateAsync.mockRejectedValue(
             new GraphQLResponseError('TURN_IN_FLIGHT', {classification: 'CONFLICT'})
         );
@@ -234,6 +255,8 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
         renderCard();
 
         await clickButton('Approve');
+
+        await act(() => vi.advanceTimersByTimeAsync(10000));
 
         expect(screen.getByRole('alert')).toHaveTextContent('A turn is already running in this chat.');
     });
