@@ -1,6 +1,7 @@
 import {Command, CommandGroup, CommandInput, CommandItem, CommandList} from '@/components/ui/command';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import ChatToolsBranch from '@/ee/pages/automation/ai-hub/resource-picker/ChatToolsBranch';
 import {AI_HUB_RESOURCES} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import useAiHubAvailableResourceKinds from '@/ee/pages/automation/ai-hub/resources/useAiHubAvailableResourceKinds';
 import useAiHubResourcePickerItems, {
@@ -10,7 +11,7 @@ import {AiHubResourceTabKindType} from '@/ee/pages/automation/ai-hub/stores/useA
 import {useAiAgentsQuery} from '@/shared/middleware/graphql';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
-import {BotIcon, ChevronLeftIcon, ChevronRightIcon, WorkflowIcon} from 'lucide-react';
+import {BotIcon, ChevronLeftIcon, ChevronRightIcon, WorkflowIcon, WrenchIcon} from 'lucide-react';
 import {ReactNode, useMemo, useState} from 'react';
 import {useDebouncedCallback} from 'use-debounce';
 
@@ -48,7 +49,7 @@ export interface ResourcePickerMenuPropsI {
 const SECTION_INITIAL_CAP = 20;
 const SECTION_EXPAND_INCREMENT = 50;
 
-type MenuPathType = [] | ['aiAgents'] | ['workflows'] | ['workflows', string] | [AiHubResourceTabKindType];
+type MenuPathType = [] | ['aiAgents'] | ['workflows'] | ['workflows', string] | ['tools'] | [AiHubResourceTabKindType];
 
 const EmptyMessage = ({children}: {children: ReactNode}) => (
     <div className="py-6 text-center text-sm text-muted-foreground">{children}</div>
@@ -291,7 +292,7 @@ const ResourcePickerMenu = ({
                                 setSearch(value);
                                 handleSearchChange(value);
                             }}
-                            placeholder="Search resources…"
+                            placeholder={menuPath[0] === 'tools' ? 'Search tools…' : 'Search resources…'}
                             value={search}
                         />
                     </div>
@@ -337,6 +338,18 @@ const ResourcePickerMenu = ({
                                         </CommandItem>
                                     );
                                 })}
+
+                                <CommandItem
+                                    className="cursor-pointer"
+                                    onSelect={() => navigateTo(['tools'])}
+                                    value="root-tools"
+                                >
+                                    <WrenchIcon className="mr-2 size-3.5" />
+
+                                    <span className="flex-1">Tools</span>
+
+                                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                                </CommandItem>
                             </CommandGroup>
                         ) : (
                             <>
@@ -352,6 +365,14 @@ const ResourcePickerMenu = ({
                                             <span className="flex-1 text-muted-foreground">Back</span>
                                         </CommandItem>
                                     </CommandGroup>
+                                )}
+
+                                {menuPath[0] === 'tools' && (
+                                    <ChatToolsBranch
+                                        onClose={() => handleOpenChange(false)}
+                                        search={lowerSearch}
+                                        workspaceId={workspaceId}
+                                    />
                                 )}
 
                                 {showsAiAgents && (
