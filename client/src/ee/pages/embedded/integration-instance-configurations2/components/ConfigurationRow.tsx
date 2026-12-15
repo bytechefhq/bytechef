@@ -1,12 +1,13 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
+import {Collapsible} from '@/components/ui/collapsible';
 import {useIntegrationInstanceConfigurationListItemActions} from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-list/useIntegrationInstanceConfigurationListItemActions';
 import IntegrationInstanceConfigurationWorkflowList from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-workflow-list/IntegrationInstanceConfigurationWorkflowList';
 import {IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
+import ListRowWorkflowsPanel from '@/shared/components/list2/ListRowWorkflowsPanel';
 import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
@@ -228,28 +229,21 @@ const ConfigurationRow = ({
                     </div>
 
                     {isExpandable && (
-                        <CollapsibleContent className={embedded ? '-mr-1.5 pb-1.5 pl-12' : 'pr-1.5 pb-1.5 pl-12'}>
-                            <div
-                                className={twMerge(
-                                    'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3',
-                                    embedded ? 'rounded-r-none border-r-0 [&_li]:pr-0' : '[&_li]:pr-1.5'
-                                )}
-                            >
-                                <IntegrationInstanceConfigurationWorkflowList
-                                    componentDefinitions={componentDefinitions}
-                                    componentName={integration.componentName}
-                                    hideTitle
-                                    integrationId={configuration.integrationId!}
-                                    integrationInstanceConfigurationId={configuration.id!}
-                                    integrationInstanceConfigurationName={configuration.name}
-                                    integrationInstanceConfigurationWorkflows={configurationWorkflows}
-                                    integrationVersion={configuration.integrationVersion!}
-                                    mcpWorkflowIds={mcpWorkflowIds}
-                                    showOpenInIntegration
-                                    taskDispatcherDefinitions={taskDispatcherDefinitions}
-                                />
-                            </div>
-                        </CollapsibleContent>
+                        <ListRowWorkflowsPanel embedded={embedded}>
+                            <IntegrationInstanceConfigurationWorkflowList
+                                componentDefinitions={componentDefinitions}
+                                componentName={integration.componentName}
+                                hideTitle
+                                integrationId={configuration.integrationId!}
+                                integrationInstanceConfigurationId={configuration.id!}
+                                integrationInstanceConfigurationName={configuration.name}
+                                integrationInstanceConfigurationWorkflows={configurationWorkflows}
+                                integrationVersion={configuration.integrationVersion!}
+                                mcpWorkflowIds={mcpWorkflowIds}
+                                showOpenInIntegration
+                                taskDispatcherDefinitions={taskDispatcherDefinitions}
+                            />
+                        </ListRowWorkflowsPanel>
                     )}
                 </div>
             </Collapsible>

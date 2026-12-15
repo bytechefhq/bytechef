@@ -1,7 +1,7 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
+import {Collapsible} from '@/components/ui/collapsible';
 import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
 import ProjectDeploymentWorkflowList from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowList';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
@@ -9,6 +9,7 @@ import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-depl
 import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
+import ListRowWorkflowsPanel from '@/shared/components/list2/ListRowWorkflowsPanel';
 import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
@@ -307,27 +308,20 @@ const DeploymentRow = ({
                     )}
 
                     {isExpandable && (
-                        <CollapsibleContent className={embedded ? '-mr-1.5 pb-1.5 pl-12' : 'pr-1.5 pb-1.5 pl-12'}>
-                            <div
-                                className={twMerge(
-                                    'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3 [&_li>div:last-child]:gap-x-3',
-                                    embedded ? 'rounded-r-none border-r-0 [&_li]:pr-0' : '[&_li]:pr-1.5'
-                                )}
-                            >
-                                <ProjectDeploymentWorkflowList
-                                    componentDefinitions={componentDefinitions}
-                                    environmentId={projectDeployment.environmentId!}
-                                    hideTitle
-                                    projectDeploymentEnabled={projectDeploymentEnabled}
-                                    projectDeploymentId={projectDeployment.id!}
-                                    projectDeploymentWorkflows={deploymentWorkflows}
-                                    projectId={project!.id!}
-                                    projectName={project!.name}
-                                    projectVersion={projectDeployment.projectVersion!}
-                                    taskDispatcherDefinitions={taskDispatcherDefinitions}
-                                />
-                            </div>
-                        </CollapsibleContent>
+                        <ListRowWorkflowsPanel className="[&_li>div:last-child]:gap-x-3" embedded={embedded}>
+                            <ProjectDeploymentWorkflowList
+                                componentDefinitions={componentDefinitions}
+                                environmentId={projectDeployment.environmentId!}
+                                hideTitle
+                                projectDeploymentEnabled={projectDeploymentEnabled}
+                                projectDeploymentId={projectDeployment.id!}
+                                projectDeploymentWorkflows={deploymentWorkflows}
+                                projectId={project!.id!}
+                                projectName={project!.name}
+                                projectVersion={projectDeployment.projectVersion!}
+                                taskDispatcherDefinitions={taskDispatcherDefinitions}
+                            />
+                        </ListRowWorkflowsPanel>
                     )}
                 </div>
             </Collapsible>
