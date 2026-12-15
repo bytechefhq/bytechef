@@ -263,6 +263,43 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testMissingModelIsReportedInPlainWords() {
+        TestAiAgentChatAction action = new TestAiAgentChatAction(
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager);
+
+        Parameters extensions = MockParametersFactory.create(Map.of("clusterElements", Map.of()));
+
+        try (MockedStatic<ModelUtils> modelUtilsMockedStatic = mockStatic(ModelUtils.class)) {
+            modelUtilsMockedStatic.when(() -> ModelUtils.getMessages(any(), any()))
+                .thenReturn(List.of());
+
+            assertThatThrownBy(() -> action.getChatClientRequestSpec(
+                MockParametersFactory.create(Map.of()), Map.of(), extensions, null, mock(ActionContextAware.class)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("The AI agent has no model. Select a model and try again.");
+        }
+    }
+
+    @Test
+    void testModelWithoutConnectionIsReportedInPlainWords() {
+        Parameters extensions = MockParametersFactory.create(
+            Map.of("clusterElements", Map.of("model", buildModelElement())));
+
+        TestAiAgentChatAction action = new TestAiAgentChatAction(
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager);
+
+        try (MockedStatic<ModelUtils> modelUtilsMockedStatic = mockStatic(ModelUtils.class)) {
+            modelUtilsMockedStatic.when(() -> ModelUtils.getMessages(any(), any()))
+                .thenReturn(List.of());
+
+            assertThatThrownBy(() -> action.getChatClientRequestSpec(
+                MockParametersFactory.create(Map.of()), Map.of(), extensions, null, mock(ActionContextAware.class)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("'testComponent' has no connection");
+        }
+    }
+
+    @Test
     void testMultipleCheckForViolationsRejectedAtAdvisorBuild() throws Exception {
         Parameters inputParameters = MockParametersFactory.create(Map.of());
 
