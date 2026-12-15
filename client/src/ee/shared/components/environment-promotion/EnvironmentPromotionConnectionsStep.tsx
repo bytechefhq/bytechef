@@ -24,9 +24,13 @@ const getUnresolvedConnectionsDescription = (
             : `${unresolvedConnectionCount} connection(s) are unresolved, so the affected nodes in the existing target are published without a connection.`;
     }
 
-    return willCreateTarget
+    const workflowsDescription = willCreateTarget
         ? `${unresolvedConnectionCount} connection(s) are unresolved. Workflows that need one are added disabled; bind it in the new target, then enable them.`
         : `${unresolvedConnectionCount} connection(s) are unresolved. Workflows that need one are disabled in the existing target; bind it there, then enable them.`;
+
+    return preview.resourceType === PromotionResourceType.McpServer
+        ? `${workflowsDescription} Components that need one are saved without a connection.`
+        : workflowsDescription;
 };
 
 const EnvironmentPromotionConnectionsStep = ({

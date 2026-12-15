@@ -341,6 +341,7 @@ describe('EnvironmentPromotionDialog', () => {
     it.each([
         [PromotionResourceType.ProjectDeployment, 'existing-1', /Workflows that need one are disabled in the existing/],
         [PromotionResourceType.ProjectDeployment, null, /Workflows that need one are added disabled/],
+        [PromotionResourceType.McpServer, null, /Components that need one are saved without a connection/],
         [PromotionResourceType.AutomationConfiguration, 'existing-1', /are published without a connection/],
     ])(
         'says what an unresolved connection does to a promoted %s with target %s',
@@ -363,10 +364,39 @@ describe('EnvironmentPromotionDialog', () => {
         }
     );
 
+    it('sends the one connection the target already uses', async () => {
+        mockPreview(
+            makePreview({
+                connections: [{...PREVIEW_CONNECTION, existingTargetConnectionIds: ['9']}],
+                existingTargetId: 'existing-1',
+            })
+        );
+
+        const user = userEvent.setup();
+
+        render(<EnvironmentPromotionDialog {...defaultProps} />);
+
+        await advanceToStep(user, 'Confirm');
+
+        await user.click(screen.getByRole('button', {name: 'Promote'}));
+
+        await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledTimes(1));
+
+        expect(mockMutateAsync.mock.calls[0][0].input.connectionMappings).toEqual([
+            {sourceConnectionId: 'conn-1', targetConnectionId: '9'},
+        ]);
+    });
+
     it('lets every step keep its own target connection unless the user picks one for all', async () => {
         mockPreview(
             makePreview({
-                connections: [{...PREVIEW_CONNECTION, existingTargetConnectionIds: ['9', '10']}],
+                connections: [
+                    {
+                        ...PREVIEW_CONNECTION,
+                        existingTargetConnectionIds: ['9', '10'],
+                        suggestedTargetConnectionId: null,
+                    },
+                ],
                 existingTargetId: 'existing-1',
             })
         );

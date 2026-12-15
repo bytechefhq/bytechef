@@ -108,7 +108,10 @@ const McpProjectWorkflowListItem = ({
 
                         <Switch
                             aria-label={`Enable ${workflowLabel}`}
-                            checked={mcpProjectWorkflow.enabled}
+                            checked={
+                                mcpProjectWorkflow.enabled &&
+                                mcpProjectWorkflow.projectDeploymentWorkflow?.enabled === true
+                            }
                             className="mr-1"
                             disabled={isEnablePending}
                             onCheckedChange={handleEnabledChange}
