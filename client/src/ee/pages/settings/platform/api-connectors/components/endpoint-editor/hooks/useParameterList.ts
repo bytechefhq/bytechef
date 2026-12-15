@@ -1,5 +1,5 @@
 import {useCallback, useState} from 'react';
-import {UseFormReturn, useForm} from 'react-hook-form';
+import {UseFormReturn, useForm, useWatch} from 'react-hook-form';
 import {v4 as uuidv4} from 'uuid';
 
 import {
@@ -27,11 +27,13 @@ interface UseParameterListI {
     editingParameter: ParameterDefinitionI | null;
     handleAddDialog: () => void;
     handleDialogOpen: (open: boolean) => void;
+    handleLocationChange: (location: ParameterLocationType) => void;
     handleEditDialog: (parameter: ParameterDefinitionI) => void;
     handleRemoveParameter: (id: string) => void;
     handleSaveParameter: (data: ParameterFormDataI) => void;
     handleSubmit: UseFormReturn<ParameterFormDataI>['handleSubmit'];
     isDialogOpen: boolean;
+    isPathParameter: boolean;
 }
 
 const defaultParameterValues: ParameterFormDataI = {
@@ -51,7 +53,11 @@ export default function useParameterList({onChange, parameters}: UseParameterLis
         defaultValues: defaultParameterValues,
     });
 
-    const {control, handleSubmit, reset} = form;
+    const {control, handleSubmit, reset, setValue} = form;
+
+    const location = useWatch({control, name: 'in'});
+
+    const isPathParameter = location === 'path';
 
     const handleAddDialog = useCallback(() => {
         setEditingParameter(null);
@@ -77,8 +83,21 @@ export default function useParameterList({onChange, parameters}: UseParameterLis
         [reset]
     );
 
+    const handleLocationChange = useCallback(
+        (newLocation: ParameterLocationType) => {
+            setValue('in', newLocation);
+
+            if (newLocation === 'path') {
+                setValue('required', true);
+            }
+        },
+        [setValue]
+    );
+
     const handleSaveParameter = useCallback(
-        (data: ParameterFormDataI) => {
+        (formData: ParameterFormDataI) => {
+            const data = formData.in === 'path' ? {...formData, required: true} : formData;
+
             if (editingParameter) {
                 const updatedParameters = parameters.map((param) =>
                     param.id === editingParameter.id ? {...param, ...data} : param
@@ -113,9 +132,11 @@ export default function useParameterList({onChange, parameters}: UseParameterLis
         handleAddDialog,
         handleDialogOpen: setIsDialogOpen,
         handleEditDialog,
+        handleLocationChange,
         handleRemoveParameter,
         handleSaveParameter,
         handleSubmit,
         isDialogOpen,
+        isPathParameter,
     };
 }

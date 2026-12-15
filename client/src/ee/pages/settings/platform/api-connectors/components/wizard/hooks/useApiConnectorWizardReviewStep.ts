@@ -5,6 +5,7 @@ import {parse as yamlParse, stringify as yamlStringify} from 'yaml';
 
 import {useApiConnectorWizardStore} from '../../../stores/useApiConnectorWizardStore';
 import {EndpointDefinitionI, WizardModeType} from '../../../types/api-connector-wizard.types';
+import {getDefaultResponseSchema} from '../../../utils/endpointEditor-utils';
 import {safeJsonParse} from '../../../utils/json-utils';
 
 interface UseApiConnectorWizardReviewStepProps {
@@ -94,6 +95,12 @@ export default function useApiConnectorWizardReviewStep({
                             },
                         };
                     }
+                } else if (response.contentType) {
+                    responseObj.content = {
+                        [response.contentType]: {
+                            schema: getDefaultResponseSchema(response.contentType),
+                        },
+                    };
                 }
 
                 (operation.responses as Record<string, unknown>)[response.statusCode] = responseObj;

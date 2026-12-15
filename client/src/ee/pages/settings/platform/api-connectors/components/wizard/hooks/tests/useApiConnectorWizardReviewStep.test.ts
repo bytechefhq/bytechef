@@ -38,6 +38,7 @@ const listPetsEndpoint: EndpointDefinitionI = {
             schema: '{"type":"array"}',
             statusCode: '200',
         },
+        {contentType: 'application/json', description: 'Created', statusCode: '201'},
         {contentType: 'application/json', description: 'Broken schema', schema: '{broken', statusCode: '500'},
         {description: 'No content', statusCode: '204'},
     ],
@@ -127,6 +128,10 @@ describe('useApiConnectorWizardReviewStep', () => {
                                 200: {
                                     content: {'application/json': {schema: {type: 'array'}}},
                                     description: 'The pets',
+                                },
+                                201: {
+                                    content: {'application/json': {schema: {type: 'object'}}},
+                                    description: 'Created',
                                 },
                                 204: {description: 'No content'},
                                 500: {description: 'Broken schema'},

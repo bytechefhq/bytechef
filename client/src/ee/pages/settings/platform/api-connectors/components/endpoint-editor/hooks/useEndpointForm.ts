@@ -13,6 +13,7 @@ import {
     RequestBodyDefinitionI,
     ResponseDefinitionI,
 } from '../../../types/api-connector-wizard.types';
+import {getDefaultResponseSchema} from '../../../utils/endpointEditor-utils';
 import {safeJsonParse} from '../../../utils/json-utils';
 
 interface EndpointFormDataI {
@@ -59,6 +60,7 @@ interface ParsedYamlDataI {
 }
 
 const DEFAULT_RESPONSE: ResponseDefinitionI = {
+    contentType: 'application/json',
     description: 'Successful response',
     statusCode: '200',
 };
@@ -140,6 +142,12 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                 responseObj.content = {
                     [response.contentType]: {
                         schema: parsedResponseSchema,
+                    },
+                };
+            } else if (response.contentType) {
+                responseObj.content = {
+                    [response.contentType]: {
+                        schema: getDefaultResponseSchema(response.contentType),
                     },
                 };
             }
