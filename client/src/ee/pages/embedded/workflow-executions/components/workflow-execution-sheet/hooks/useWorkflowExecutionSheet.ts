@@ -50,9 +50,9 @@ const useWorkflowExecutionSheet = () => {
 
         setContext({
             ...currentContext,
+            environmentId: workflowExecution?.integrationInstanceConfiguration?.environmentId,
             mode: MODE.ASK,
             parameters: {
-                environmentId: workflowExecution?.integrationInstanceConfiguration?.environmentId,
                 workflowExecutionId,
                 workflowId: workflowExecution?.job?.workflowId,
             },
