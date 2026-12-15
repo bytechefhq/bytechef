@@ -16,7 +16,11 @@ vi.mock('@/pages/automation/ai/memories/Memories', () => ({
 }));
 
 vi.mock('@/pages/automation/ai/memories2/Memories2', () => ({
-    default: ({tabbed}: {tabbed?: boolean}) => <div data-testid="memories2">{String(!!tabbed)}</div>,
+    default: ({owner, tabbed}: {owner?: string; tabbed?: boolean}) => (
+        <div data-owner={owner} data-testid="memories2">
+            {String(!!tabbed)}
+        </div>
+    ),
 }));
 
 vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({useIsTenantAdmin: () => hoisted.tenantAdmin}));
@@ -64,6 +68,22 @@ describe('Agents', () => {
         renderPage();
 
         expect(screen.getByTestId('memories')).toHaveTextContent('true');
+    });
+
+    it.each([
+        ['leaves out the memories the AI Hub assistant stores', EditionType.EE, true, 'deployments'],
+        ['lists every memory while AI Hub is off', EditionType.EE, false, 'all'],
+        ['lists every memory in the Community edition', EditionType.CE, true, 'all'],
+    ])('%s', (_, edition, aiHubEnabled, owner) => {
+        const {ai} = applicationInfoStore.getState();
+
+        applicationInfoStore.setState({ai: {...ai, hub: {...ai.hub, enabled: aiHubEnabled}}});
+
+        setEdition(edition);
+
+        renderPage();
+
+        expect(screen.getByTestId('memories2')).toHaveAttribute('data-owner', owner);
     });
 
     it.each([

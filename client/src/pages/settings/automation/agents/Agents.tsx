@@ -6,6 +6,7 @@ import {
     ComponentsTabToolbarSlot,
 } from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import Memories from '@/pages/automation/ai/memories/Memories';
+import {type MemoryOwnerType} from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import Memories2 from '@/pages/automation/ai/memories2/Memories2';
 import BetaBadge from '@/shared/components/BetaBadge';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
@@ -38,6 +39,7 @@ interface AgentsProps {
 }
 
 const Agents = ({tab}: AgentsProps) => {
+    const aiHubEnabled = useApplicationInfoStore((state) => state.ai.hub.enabled);
     const edition = useApplicationInfoStore((state) => state.application?.edition);
     const isFeatureFlagEnabled = useFeatureFlagsStore();
     const tenantAdmin = useIsTenantAdmin();
@@ -46,10 +48,11 @@ const Agents = ({tab}: AgentsProps) => {
 
     const MemoriesComponent = isFeatureFlagEnabled('ff-7980') ? Memories2 : Memories;
 
+    const memoryOwner: MemoryOwnerType = edition === EditionType.EE && aiHubEnabled ? 'deployments' : 'all';
     const rulesVisible = edition === EditionType.EE && tenantAdmin;
 
     if (!rulesVisible) {
-        return <MemoriesComponent />;
+        return <MemoriesComponent owner={memoryOwner} />;
     }
 
     return (
@@ -80,7 +83,7 @@ const Agents = ({tab}: AgentsProps) => {
                     </div>
 
                     <TabsContent className="flex flex-col" value="memories">
-                        <MemoriesComponent tabbed />
+                        <MemoriesComponent owner={memoryOwner} tabbed />
                     </TabsContent>
 
                     <TabsContent className="flex flex-col" value="rules">

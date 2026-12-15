@@ -1,3 +1,4 @@
+import AiHubMemories from '@/ee/pages/automation/ai-hub/settings/AiHubMemories';
 import ToolApprovals from '@/ee/pages/automation/ai-hub/settings/ToolApprovals';
 import BetaBadge from '@/shared/components/BetaBadge';
 import Header from '@/shared/layout/Header';
@@ -19,8 +20,12 @@ const AiHubSettings = () => (
         }
         leftSidebarOpen={false}
     >
-        <div className="flex w-full flex-col gap-8 self-start px-4 pt-2 pb-6 3xl:mx-auto 3xl:w-4/5">
-            <ToolApprovals />
+        <div className="flex w-full flex-col gap-8 self-start pt-2 pb-6">
+            <div className="w-full px-4 3xl:mx-auto 3xl:w-4/5">
+                <ToolApprovals />
+            </div>
+
+            <AiHubMemories />
         </div>
     </LayoutContainer>
 );
