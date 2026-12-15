@@ -1,5 +1,6 @@
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
+import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
 import KnowledgeBaseContent from '@/pages/automation/knowledge-base/components/KnowledgeBaseContent';
 import useKnowledgeBase from '@/pages/automation/knowledge-base/hooks/useKnowledgeBase';
 import useKnowledgeBaseEmbeddingActive from '@/pages/automation/knowledge-bases/components/hooks/useKnowledgeBaseEmbeddingActive';
@@ -15,22 +16,35 @@ const AiHubKnowledgeBaseViewer = ({onClose, resourceId}: AiHubResourceViewerProp
 
     const {embeddingActive, isLoading: embeddingActiveLoading} = useKnowledgeBaseEmbeddingActive();
 
-    const {data: knowledgeBasesData, isLoading: knowledgeBasesLoading} = useKnowledgeBasesQuery(
+    const {
+        data: knowledgeBasesData,
+        isFetching: knowledgeBasesFetching,
+        isLoading: knowledgeBasesLoading,
+    } = useKnowledgeBasesQuery(
         {environmentId: String(currentEnvironmentId), workspaceId: String(workspaceId)},
         {enabled: error != null && workspaceId != null}
     );
 
     const isListed = knowledgeBasesData?.knowledgeBases?.some((item) => item?.id === resourceId);
 
-    if (isLoading || embeddingActiveLoading || knowledgeBasesLoading) {
+    const loadState = getAiHubResourceLoadState({
+        error,
+        isListFetching: knowledgeBasesFetching,
+        isListLoading: knowledgeBasesLoading,
+        isListed,
+        isLoading,
+        isResourceLoaded: knowledgeBase != null,
+    });
+
+    if (loadState === 'loading' || embeddingActiveLoading) {
         return <AiHubViewerMessage message="Loading knowledge base..." />;
     }
 
-    if (error && (isListed || !knowledgeBasesData)) {
+    if (loadState === 'failed') {
         return <AiHubViewerMessage message="Failed to load the knowledge base." />;
     }
 
-    if (error || !knowledgeBase) {
+    if (loadState === 'missing' || !knowledgeBase) {
         return <AiHubViewerMessage message="This knowledge base no longer exists. It may have been deleted." />;
     }
 

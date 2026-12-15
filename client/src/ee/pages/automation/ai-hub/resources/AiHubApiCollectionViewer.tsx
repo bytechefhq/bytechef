@@ -12,7 +12,7 @@ const AiHubApiCollectionViewer = ({resourceId}: AiHubResourceViewerProps) => {
 
     const apiCollection = apiCollections?.find((collection) => String(collection.id) === resourceId);
 
-    if (error) {
+    if (error && !apiCollections) {
         return <AiHubViewerMessage message="Failed to load the API collection." />;
     }
 

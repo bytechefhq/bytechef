@@ -33,7 +33,7 @@ const AiHubProjectDeploymentViewer = ({resourceId}: AiHubResourceViewerProps) =>
 
     const projectDeployment = projectDeployments?.find((deployment) => String(deployment.id) === resourceId);
 
-    if (error) {
+    if (error && !projectDeployments) {
         return <AiHubViewerMessage message="Failed to load the project deployment." />;
     }
 

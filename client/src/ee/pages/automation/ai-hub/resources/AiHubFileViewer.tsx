@@ -1,5 +1,6 @@
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
+import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
 import AssetFileDetail from '@/pages/automation/asset-files/components/AssetFileDetail';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useGetAssetFileQuery, useGetAssetFilesQuery} from '@/shared/middleware/graphql';
@@ -11,29 +12,46 @@ const AiHubFileViewer = ({resourceId}: AiHubResourceViewerProps) => {
 
     const {data: fileData, error, isLoading} = useGetAssetFileQuery({id: resourceId});
 
-    const {data: filesData, isLoading: filesLoading} = useGetAssetFilesQuery(
+    const {
+        data: filesData,
+        isFetching: filesFetching,
+        isLoading: filesLoading,
+    } = useGetAssetFilesQuery(
         {environment: currentEnvironmentId, workspaceId: String(workspaceId)},
         {enabled: error != null && workspaceId != null}
     );
 
     const file = fileData?.assetFile;
-    const isListed = filesData?.assetFiles?.some((item) => item?.id === resourceId);
 
-    if (isLoading || filesLoading) {
+    const isListed =
+        file && Number(file.environmentId) !== currentEnvironmentId
+            ? undefined
+            : filesData?.assetFiles?.some((item) => item?.id === resourceId);
+
+    const loadState = getAiHubResourceLoadState({
+        error,
+        isListFetching: filesFetching,
+        isListLoading: filesLoading,
+        isListed,
+        isLoading,
+        isResourceLoaded: file != null,
+    });
+
+    if (loadState === 'loading') {
         return <AiHubViewerMessage message="Loading file..." />;
     }
 
-    if (error && (isListed || !filesData)) {
+    if (loadState === 'failed') {
         return <AiHubViewerMessage message="Failed to load the file." />;
     }
 
-    if (error || !file) {
+    if (loadState === 'missing' || !file) {
         return <AiHubViewerMessage message="This file no longer exists. It may have been deleted." />;
     }
 
     return (
         <div className="flex size-full flex-col">
-            <AssetFileDetail file={file} key={file.id} />
+            <AssetFileDetail file={file} keepUnsavedDraft key={file.id} />
         </div>
     );
 };

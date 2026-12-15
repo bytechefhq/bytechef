@@ -1,4 +1,8 @@
-import {getCodeWorkflowDraftKey, getCustomComponentDraftKey} from '@/shared/stores/useSourceDraftStore';
+import {
+    getAssetFileDraftKey,
+    getCodeWorkflowDraftKey,
+    getCustomComponentDraftKey,
+} from '@/shared/stores/useSourceDraftStore';
 import {getRandomId} from '@/shared/util/random-utils';
 import {create} from 'zustand';
 import {devtools, persist} from 'zustand/middleware';
@@ -125,6 +129,10 @@ export function getTabDraftKey(tab: AiHubTabType): string | undefined {
 
     if (tab.kind === 'customComponent') {
         return getCustomComponentDraftKey(tab.customComponentId);
+    }
+
+    if (tab.kind === 'file') {
+        return getAssetFileDraftKey(tab.resourceId);
     }
 
     return undefined;

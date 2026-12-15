@@ -1,5 +1,6 @@
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
+import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
 import DataSyncSaveStatus from '@/pages/automation/data-syncs/components/detail/DataSyncSaveStatus';
 import DataSyncWizard from '@/pages/automation/data-syncs/components/wizard/DataSyncWizard';
 import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
@@ -15,27 +16,37 @@ const AiHubDataSyncViewer = ({onClose, resourceId}: AiHubResourceViewerProps) =>
 
     const {data: dataSyncData, error, isLoading} = useDataSyncQuery({id: resourceId});
 
-    const {data: dataSyncsData, isLoading: dataSyncsLoading} = useDataSyncsQuery(
-        {workspaceId: String(workspaceId)},
-        {enabled: error != null && workspaceId != null}
-    );
+    const {
+        data: dataSyncsData,
+        isFetching: dataSyncsFetching,
+        isLoading: dataSyncsLoading,
+    } = useDataSyncsQuery({workspaceId: String(workspaceId)}, {enabled: error != null && workspaceId != null});
 
     const dataSync = dataSyncData?.dataSync;
     const isListed = dataSyncsData?.dataSyncs?.some((item) => item?.id === resourceId);
+
+    const loadState = getAiHubResourceLoadState({
+        error,
+        isListFetching: dataSyncsFetching,
+        isListLoading: dataSyncsLoading,
+        isListed,
+        isLoading,
+        isResourceLoaded: dataSync != null,
+    });
 
     useLayoutEffect(() => {
         useWorkflowNodeDetailsPanelStore.getState().reset();
     }, []);
 
-    if (isLoading || dataSyncsLoading) {
+    if (loadState === 'loading') {
         return <AiHubViewerMessage message="Loading data sync..." />;
     }
 
-    if (error && (isListed || !dataSyncsData)) {
+    if (loadState === 'failed') {
         return <AiHubViewerMessage message="Failed to load the data sync." />;
     }
 
-    if (error || !dataSync) {
+    if (loadState === 'missing' || !dataSync) {
         return <AiHubViewerMessage message="This data sync no longer exists. It may have been deleted." />;
     }
 

@@ -35,7 +35,7 @@ const AiHubMcpServerViewer = ({resourceId}: AiHubResourceViewerProps) => {
         (mcpProject) => mcpProject?.mcpProjectWorkflows?.filter((workflow) => workflow != null) ?? []
     ).length;
 
-    if (error) {
+    if (error && !data) {
         return <AiHubViewerMessage message="Failed to load the MCP server." />;
     }
 
