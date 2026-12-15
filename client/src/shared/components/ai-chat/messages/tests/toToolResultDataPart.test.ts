@@ -297,6 +297,8 @@ describe('toToolResultDataPart', () => {
     });
 
     it('rejects a malformed reportProblem result', () => {
-        expect(toToolResultDataPart('reportProblem', JSON.stringify({kind: 'problem-report'}))?.ok).toBe(false);
+        expect(
+            toToolResultDataPart('reportProblem', JSON.stringify({kind: 'problem-report', title: 'Wrong column'}))?.ok
+        ).toBe(false);
     });
 });

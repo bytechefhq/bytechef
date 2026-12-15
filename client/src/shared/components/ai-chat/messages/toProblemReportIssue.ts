@@ -1,5 +1,6 @@
+const GITHUB_ISSUES_URL_PATTERN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/?$/;
 const ISSUE_TEMPLATE = 'bug-report.yaml';
-const MAX_ISSUE_URL_LENGTH = 7500;
+const MAX_ENCODED_ISSUE_URL_LENGTH = 6500;
 
 export interface ProblemReportI {
     additionalContext: string;
@@ -12,7 +13,7 @@ export interface ProblemReportI {
 }
 
 export const isGitHubIssuesUrl = (url: string | undefined): url is string =>
-    url !== undefined && url.startsWith('https://github.com/');
+    url !== undefined && GITHUB_ISSUES_URL_PATTERN.test(url);
 
 const toIssueUrl = (reportBugUrl: string, parameters: Record<string, string>) =>
     `${reportBugUrl.replace(/\/$/, '')}/new?${new URLSearchParams({template: ISSUE_TEMPLATE, ...parameters})}`;
@@ -43,7 +44,7 @@ export const toProblemReportIssue = (
         steps: problemReport.stepsToReproduce,
     });
 
-    if (url.length <= MAX_ISSUE_URL_LENGTH) {
+    if (encodeURIComponent(url).length <= MAX_ENCODED_ISSUE_URL_LENGTH) {
         return {url};
     }
 

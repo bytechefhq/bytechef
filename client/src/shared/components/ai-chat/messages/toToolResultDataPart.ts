@@ -77,6 +77,16 @@ interface ProblemReportResultI {
     version: string;
 }
 
+const PROBLEM_REPORT_TEXT_FIELDS: Array<keyof ProblemReportResultI> = [
+    'additionalContext',
+    'description',
+    'expectedResult',
+    'operatingSystem',
+    'stepsToReproduce',
+    'title',
+    'version',
+];
+
 export function toToolResultDataPart(toolCallName: string, eventContent: string): ToolResultDataPartType | undefined {
     if (toolCallName === 'createConnection') {
         const parsed = parseJson<CreateConnectionResultI>(eventContent, 'createConnection result');
@@ -154,10 +164,14 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
     if (toolCallName === 'reportProblem') {
         const parsed = parseJson<ProblemReportResultI>(eventContent, 'reportProblem result');
 
-        if (!parsed || parsed.kind !== 'problem-report' || typeof parsed.title !== 'string') {
+        if (
+            !parsed ||
+            parsed.kind !== 'problem-report' ||
+            PROBLEM_REPORT_TEXT_FIELDS.some((fieldName) => typeof parsed[fieldName] !== 'string')
+        ) {
             const errorMessage = !parsed
                 ? 'reportProblem returned an unparseable payload'
-                : 'reportProblem returned a malformed payload (missing kind or title)';
+                : 'reportProblem returned a malformed payload (missing kind or a text field)';
 
             return {errorMessage, ok: false, toolName: 'reportProblem'};
         }

@@ -1,4 +1,6 @@
 import {TooltipIconButton} from '@/components/assistant-ui/tooltip-icon-button';
+import {isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
 import AiHubMessageContent from '@/ee/pages/automation/ai-hub/messages/AiHubMessageContent';
 import AiHubMessageResources from '@/ee/pages/automation/ai-hub/messages/AiHubMessageResources';
 import AiChatFeedbackButtons from '@/shared/components/ai-chat/messages/AiChatFeedbackButtons';
@@ -84,6 +86,8 @@ const AiHubUserActionBar: FC = () => (
 );
 
 const AiHubAssistantActionBar: FC = () => {
+    const currentChat = useCurrentAiHubChat();
+
     return (
         <ActionBarPrimitive.Root
             autohide="not-last"
@@ -104,7 +108,7 @@ const AiHubAssistantActionBar: FC = () => {
                 </TooltipIconButton>
             </ActionBarPrimitive.Reload>
 
-            <AiChatFeedbackButtons />
+            <AiChatFeedbackButtons reportable={!isWebhookBridgedChat(currentChat?.kind)} />
 
             <AiHubMessageTimestamp />
         </ActionBarPrimitive.Root>

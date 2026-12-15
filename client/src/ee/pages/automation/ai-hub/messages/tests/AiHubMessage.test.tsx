@@ -17,6 +17,8 @@ const {messageStateRef, threadStateRef} = vi.hoisted(() => ({
     threadStateRef: {current: {messages: [] as Array<{role: string}>}},
 }));
 
+vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat', () => ({default: () => undefined}));
+
 vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubMessageContent', () => ({
     default: () => <div data-testid="message-content" />,
 }));
