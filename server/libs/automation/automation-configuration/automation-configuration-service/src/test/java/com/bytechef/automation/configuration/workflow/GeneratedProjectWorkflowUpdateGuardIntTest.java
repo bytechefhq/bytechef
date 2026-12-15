@@ -31,7 +31,6 @@ import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
-import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
@@ -69,7 +68,7 @@ class GeneratedProjectWorkflowUpdateGuardIntTest {
     private WorkflowService workflowService;
 
     @Autowired
-    private WorkflowUpdateGuard workflowUpdateGuard;
+    private GeneratedProjectWorkflowUpdateGuard workflowUpdateGuard;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;

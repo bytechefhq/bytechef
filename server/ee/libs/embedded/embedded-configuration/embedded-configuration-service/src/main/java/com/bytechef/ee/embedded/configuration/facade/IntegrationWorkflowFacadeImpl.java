@@ -18,12 +18,10 @@ import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigur
 import com.bytechef.ee.embedded.configuration.domain.IntegrationVersion;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationWorkflow;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
-import com.bytechef.ee.embedded.configuration.exception.IntegrationWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
@@ -38,13 +36,13 @@ import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowDefinitionDiffService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -73,6 +71,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
     private final WorkflowFacade workflowFacade;
     private final WorkflowValidatorFacade workflowValidatorFacade;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final List<WorkflowUpdateGuard> workflowUpdateGuards;
 
     @SuppressFBWarnings("EI")
     public IntegrationWorkflowFacadeImpl(
@@ -83,7 +82,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         WorkflowCacheManager workflowCacheManager, WorkflowDefinitionDiffService workflowDefinitionDiffService,
         WorkflowService workflowService, WorkflowFacade workflowFacade, WorkflowValidatorFacade workflowValidatorFacade,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners) {
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners, List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.environmentService = environmentService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
@@ -97,6 +96,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         this.workflowFacade = workflowFacade;
         this.workflowValidatorFacade = workflowValidatorFacade;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workflowUpdateGuards = workflowUpdateGuards;
     }
 
     @Override
@@ -281,7 +281,7 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
     @Override
     @PreAuthorize("isTenantAdmin()")
     public IntegrationWorkflowDTO updateWorkflow(String workflowId, String definition, int version) {
-        validateDraftWorkflow(workflowId);
+        checkUpdatable(workflowId);
 
         workflowValidatorFacade.validateNoReservedInputNames(definition);
         workflowValidatorFacade.validateNoReservedNodeNames(definition);
@@ -297,25 +297,9 @@ public class IntegrationWorkflowFacadeImpl implements IntegrationWorkflowFacade 
         return getIntegrationWorkflow(workflowId);
     }
 
-    private void validateDraftWorkflow(String workflowId) {
-        Optional<IntegrationWorkflow> integrationWorkflowOptional =
-            integrationWorkflowService.fetchWorkflowIntegrationWorkflow(workflowId);
-
-        if (integrationWorkflowOptional.isEmpty()) {
-            return;
-        }
-
-        IntegrationWorkflow integrationWorkflow = integrationWorkflowOptional.get();
-
-        Integration integration = integrationService.getIntegration(integrationWorkflow.getIntegrationId());
-
-        int lastIntegrationVersion = integration.getLastIntegrationVersion();
-
-        if (integrationWorkflow.getIntegrationVersion() != lastIntegrationVersion) {
-            throw new ConfigurationException(
-                "Workflow id=%s belongs to the published integration version v=%s and cannot be changed; change the workflow of the draft version v=%s instead"
-                    .formatted(workflowId, integrationWorkflow.getIntegrationVersion(), lastIntegrationVersion),
-                IntegrationWorkflowErrorType.PUBLISHED_WORKFLOW_READ_ONLY);
+    private void checkUpdatable(String workflowId) {
+        for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
+            workflowUpdateGuard.checkUpdatable(workflowId);
         }
     }
 
