@@ -27,6 +27,7 @@ import static com.bytechef.component.helper.util.CryptoHelperUtil.convertBytesTo
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.Property.ControlType;
 import com.bytechef.component.helper.util.CryptoHelperUtil;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.Mac;
@@ -53,6 +54,7 @@ public class CryptoHelperHmacAction {
             string(KEY)
                 .label("Key")
                 .description("Key that will be used for the encryption.")
+                .controlType(ControlType.PASSWORD)
                 .required(true))
         .output(outputSchema(string().description("Hmac value of the input")))
         .help("", "https://docs.bytechef.io/reference/components/crypto-helper_v1#hmac")
