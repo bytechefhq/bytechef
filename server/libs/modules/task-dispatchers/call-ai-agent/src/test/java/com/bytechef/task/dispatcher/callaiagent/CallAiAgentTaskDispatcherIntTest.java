@@ -38,6 +38,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.execution.service.TaskExecutionServiceImpl;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
@@ -116,22 +117,31 @@ class CallAiAgentTaskDispatcherIntTest {
         Map<String, Object> childInputs = new HashMap<>(childJob.getInputs());
 
         assertThat(childInputs)
-            .containsEntry(TRIGGER_NAME, Map.of("message", "hello", "conversationId", "thread-7"))
+            .containsEntry(
+                TRIGGER_NAME, Map.of("attachments", List.of(), "conversationId", "thread-7", "message", "hello"))
             .containsEntry(JobInputConstants.TRIGGER_NAME_INPUT, TRIGGER_NAME);
     }
 
     @Test
-    void testDispatchOmitsAnAbsentConversationId() {
+    void testDispatchStartsANewConversationForEachCallWithoutAConversationId() {
         Job parentJob = createParentJob(Map.of());
-        TaskExecution taskExecution = createTaskExecution(parentJob, Map.of("agentUuid", AGENT_UUID, "message", "hi"));
+        CallAiAgentTaskDispatcher callAiAgentTaskDispatcher = createDispatcher(
+            new ResolvingSubflowAiAgentDataSource());
 
-        createDispatcher(new ResolvingSubflowAiAgentDataSource()).dispatch(taskExecution);
+        for (int i = 0; i < 2; i++) {
+            callAiAgentTaskDispatcher.dispatch(
+                createTaskExecution(parentJob, Map.of("agentUuid", AGENT_UUID, "message", "hi")));
+        }
 
-        Job childJob = getOnlyChildJob();
+        List<String> conversationIds = childJobIds.stream()
+            .map(childJobId -> jobService.getJob(childJobId))
+            .map(childJob -> MapUtils.getMap(childJob.getInputs(), TRIGGER_NAME))
+            .map(triggerInputs -> MapUtils.getRequiredString(triggerInputs, "conversationId"))
+            .toList();
 
-        Map<String, Object> childInputs = new HashMap<>(childJob.getInputs());
-
-        assertThat(childInputs).containsEntry(TRIGGER_NAME, Map.of("message", "hi"));
+        assertThat(conversationIds)
+            .hasSize(2)
+            .doesNotHaveDuplicates();
     }
 
     @Test
