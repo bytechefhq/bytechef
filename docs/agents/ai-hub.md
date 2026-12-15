@@ -80,8 +80,8 @@ the agent's action. Any row can be removed from the card; that removes only the 
 The client records a reference through `useRecordReferencedArtifacts` when a turn is sent with a tab in its context.
 A `FILE` and a `BINARY_FILE` with the same id are one row.
 
-Workflow executions, project deployments, API collections, A2A servers, MCP servers, data syncs, knowledge bases and
-files share one path. `OpenResourceTabToolCallbacksFactory` creates their open-tab tools (each reads the resource
+Workflow executions, projects, project deployments, API collections, A2A servers, MCP servers, data syncs, knowledge
+bases and files share one path. `OpenResourceTabToolCallbacksFactory` creates their open-tab tools (each reads the resource
 through the facade of its domain and refuses one of another workspace; `getProjectDeployment` and `getApiCollection`
 have no `@PreAuthorize`, so for those two the workspace comparison in the factory is the whole check), and
 `AI_HUB_RESOURCES` in the client holds one entry per kind: icon, label, artifact types, open tool, the tools that change
@@ -89,6 +89,13 @@ it and the queries to refresh. A new kind is an entry there, a viewer in `RESOUR
 `useAiHubResourcePickerItems` and a tool in the factory. For MCP servers the hub has a read tool only
 (`listMcpServers`). The picker leaves out files and knowledge bases when their feature
 is turned off.
+
+Projects and workflows can be opened only in Development, as on the Projects page; in Staging and Production the picker
+offers deployments instead (`useAiHubAvailableResourceKinds` for the kinds, `ResourcePickerMenu` for its own Workflows
+entry). `DevelopmentTabUtils` applies the same rule to `openProjectTab` and `openWorkflowTab`, whose refusal names
+`openProjectDeploymentTab`. Links to workflows already listed in a chat stay clickable in every environment.
+The project and deployment tabs render `ProjectRow` and `DeploymentRow` of the list pages. A workflow, agent or data sync
+clicked in a project tab opens its own tab through `onWorkflowOpen`, `onAgentOpen` and `onDataSyncOpen`.
 
 Text typed into a file tab is kept in `useSourceDraftStore` under `getAssetFileDraftKey`, like the code workflow and custom
 component editors, so closing the panel or switching chats does not lose it and closing the tab asks first. When the saved
