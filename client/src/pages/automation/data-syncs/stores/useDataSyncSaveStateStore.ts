@@ -21,7 +21,7 @@ interface DataSyncSaveStateI {
 
 let lastToken = 0;
 
-const targetKey = (dataSyncId: string, target: string) => `${dataSyncId}:${target}`;
+export const getDataSyncSaveTargetKey = (dataSyncId: string, target: string) => `${dataSyncId}:${target}`;
 
 const withoutTarget = (targets: Record<string, DataSyncSaveTargetI>, key: string) =>
     Object.fromEntries(Object.entries(targets).filter(([targetEntryKey]) => targetEntryKey !== key));
@@ -36,7 +36,7 @@ export const useDataSyncSaveStateStore = create<DataSyncSaveStateI>()((set, get)
         retry: () => void,
         onRefused: (key: string, saveTarget: DataSyncSaveTargetI) => void
     ) => {
-        const key = targetKey(dataSyncId, target);
+        const key = getDataSyncSaveTargetKey(dataSyncId, target);
 
         lastToken += 1;
 
@@ -63,10 +63,10 @@ export const useDataSyncSaveStateStore = create<DataSyncSaveStateI>()((set, get)
     return {
         clearDataSyncSaveTargets: () => set({targets: {}}),
 
-        forgetDataSyncSave: (dataSyncId, target) => removeTarget(targetKey(dataSyncId, target)),
+        forgetDataSyncSave: (dataSyncId, target) => removeTarget(getDataSyncSaveTargetKey(dataSyncId, target)),
 
         replaceDataSyncSave: (dataSyncId, target, send) => {
-            const replacedSaveTarget = get().targets[targetKey(dataSyncId, target)];
+            const replacedSaveTarget = get().targets[getDataSyncSaveTargetKey(dataSyncId, target)];
 
             startSave(
                 dataSyncId,
@@ -87,7 +87,7 @@ export const useDataSyncSaveStateStore = create<DataSyncSaveStateI>()((set, get)
                 .forEach((saveTarget) => saveTarget.retry?.()),
 
         setDataSyncSaveTargetInvalid: (dataSyncId, target, invalid) => {
-            const key = targetKey(dataSyncId, `${target}:validity`);
+            const key = getDataSyncSaveTargetKey(dataSyncId, `${target}:validity`);
 
             if (!invalid) {
                 removeTarget(key);

@@ -12,6 +12,7 @@ import {
     toCronExpression,
     validateAgentScheduleCadence,
 } from '@/pages/automation/agents/utils/agentScheduleCron';
+import useReloadOnStoredChange from '@/pages/automation/data-syncs/hooks/useReloadOnStoredChange';
 import {useDataSyncSaveStateStore} from '@/pages/automation/data-syncs/stores/useDataSyncSaveStateStore';
 import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import {getDataSyncSaveScope} from '@/pages/automation/data-syncs/utils/savePendingDataSyncChanges';
@@ -27,6 +28,23 @@ interface DataSyncTriggerStepProps {
 
 const DEFAULT_CADENCE: AgentScheduleCadenceI = {frequencyKind: 'DAILY', timeOfDay: '09:00'};
 
+const DEFAULT_TIMEZONE = 'UTC';
+
+const toScheduleParameters = (cadence: AgentScheduleCadenceI, timezone: string) => ({
+    ...toCadenceParameters(cadence),
+    expression: toCronExpression(cadence),
+    timezone,
+});
+
+const serializeTrigger = (triggerType: DataSyncTriggerType, parameters: Record<string, unknown>) =>
+    triggerType === DataSyncTriggerType.Schedule
+        ? JSON.stringify({
+              cadence: fromCadenceParameters(parameters),
+              timezone: String(parameters.timezone ?? DEFAULT_TIMEZONE),
+              triggerType,
+          })
+        : JSON.stringify({triggerType});
+
 export default function DataSyncTriggerStep({dataSync}: DataSyncTriggerStepProps) {
     const storedParameters = (dataSync.triggerParameters ?? {}) as Record<string, unknown>;
 
@@ -35,10 +53,32 @@ export default function DataSyncTriggerStep({dataSync}: DataSyncTriggerStepProps
             ? fromCadenceParameters(storedParameters)
             : DEFAULT_CADENCE
     );
-    const [timezone, setTimezone] = useState<string>(String(storedParameters.timezone ?? 'UTC'));
+    const [timezone, setTimezone] = useState<string>(String(storedParameters.timezone ?? DEFAULT_TIMEZONE));
     const [triggerType, setTriggerType] = useState<DataSyncTriggerType>(dataSync.triggerType);
 
     const lastImmediateWriteRef = useRef<string>('');
+
+    useReloadOnStoredChange({
+        dataSyncId: dataSync.id,
+        formValue: serializeTrigger(triggerType, {...toCadenceParameters(cadence), timezone}),
+        onReload: () => {
+            setTriggerType(dataSync.triggerType);
+
+            if (dataSync.triggerType !== DataSyncTriggerType.Schedule) {
+                return;
+            }
+
+            const storedCadence = fromCadenceParameters(storedParameters);
+            const storedTimezone = String(storedParameters.timezone ?? DEFAULT_TIMEZONE);
+
+            setCadence(storedCadence);
+            setTimezone(storedTimezone);
+
+            lastImmediateWriteRef.current = JSON.stringify(toScheduleParameters(storedCadence, storedTimezone));
+        },
+        storedValue: serializeTrigger(dataSync.triggerType, storedParameters),
+        target: 'trigger',
+    });
 
     const setDataSyncSaveTargetInvalid = useDataSyncSaveStateStore((state) => state.setDataSyncSaveTargetInvalid);
     const trackDataSyncSave = useDataSyncSaveStateStore((state) => state.trackDataSyncSave);
@@ -73,7 +113,7 @@ export default function DataSyncTriggerStep({dataSync}: DataSyncTriggerStepProps
             return null;
         }
 
-        return {...toCadenceParameters(cadence), expression: toCronExpression(cadence), timezone};
+        return toScheduleParameters(cadence, timezone);
     }, [cadence, cadenceErrors, timezone, triggerType]);
 
     useDebouncedSave(candidateScheduleToSave, (triggerParameters) => {
@@ -103,7 +143,7 @@ export default function DataSyncTriggerStep({dataSync}: DataSyncTriggerStepProps
             return;
         }
 
-        const scheduleParameters = {...toCadenceParameters(cadence), expression: toCronExpression(cadence), timezone};
+        const scheduleParameters = toScheduleParameters(cadence, timezone);
 
         lastImmediateWriteRef.current = JSON.stringify(scheduleParameters);
 

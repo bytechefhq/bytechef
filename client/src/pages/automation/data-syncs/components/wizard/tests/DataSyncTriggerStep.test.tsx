@@ -187,4 +187,115 @@ describe('DataSyncTriggerStep', () => {
             expect(useDataSyncSaveStateStore.getState().targets['10:trigger:validity']).toBeUndefined()
         );
     });
+
+    describe('when the stored trigger changes outside the step', () => {
+        const dailyParameters = {
+            expression: '0 9 * * ?',
+            frequencyKind: 'DAILY',
+            timeOfDay: '09:00',
+            timezone: 'UTC',
+        };
+        const hourlyParameters = {
+            expression: '15 * * * ?',
+            frequencyKind: 'HOURLY',
+            minuteOfHour: '15',
+            timezone: 'Europe/Zagreb',
+        };
+
+        const renderStoredStep = (
+            initialTriggerType: DataSyncTriggerType,
+            initialTriggerParameters: Record<string, unknown> | null
+        ) => {
+            const queryClient = new QueryClient();
+
+            const toStep = (triggerType: DataSyncTriggerType, triggerParameters: Record<string, unknown> | null) => (
+                <QueryClientProvider client={queryClient}>
+                    <DataSyncTriggerStep dataSync={{id: '10', triggerParameters, triggerType} as never} />
+                </QueryClientProvider>
+            );
+
+            const {rerender} = render(toStep(initialTriggerType, initialTriggerParameters));
+
+            return (triggerType: DataSyncTriggerType, triggerParameters: Record<string, unknown> | null) =>
+                rerender(toStep(triggerType, triggerParameters));
+        };
+
+        it('shows the new schedule and does not save it again', async () => {
+            const changeStoredTrigger = renderStoredStep(DataSyncTriggerType.Manual, null);
+
+            changeStoredTrigger(DataSyncTriggerType.Schedule, hourlyParameters);
+
+            expect(screen.getByLabelText('Scheduled')).toBeChecked();
+            expect(screen.getByLabelText(/minute of hour/i)).toHaveValue(15);
+            expect(screen.getByLabelText('Timezone')).toHaveTextContent('Europe/Zagreb');
+
+            await new Promise((resolve) => setTimeout(resolve, 700));
+
+            expect(mutateMock).not.toHaveBeenCalled();
+        });
+
+        it('shows manual once the schedule is removed', () => {
+            const changeStoredTrigger = renderStoredStep(DataSyncTriggerType.Schedule, dailyParameters);
+
+            changeStoredTrigger(DataSyncTriggerType.Manual, null);
+
+            expect(screen.getByLabelText('Manual')).toBeChecked();
+        });
+
+        it('saves the next edit on top of the new schedule', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            const changeStoredTrigger = renderStoredStep(DataSyncTriggerType.Schedule, dailyParameters);
+
+            changeStoredTrigger(DataSyncTriggerType.Schedule, hourlyParameters);
+
+            await user.clear(screen.getByLabelText(/minute of hour/i));
+            await user.type(screen.getByLabelText(/minute of hour/i), '30');
+
+            await waitFor(
+                () =>
+                    expect(mutateMock).toHaveBeenLastCalledWith({
+                        input: {
+                            id: '10',
+                            triggerParameters: {
+                                expression: '30 * * * ?',
+                                frequencyKind: 'HOURLY',
+                                minuteOfHour: '30',
+                                timezone: 'Europe/Zagreb',
+                            },
+                            triggerType: DataSyncTriggerType.Schedule,
+                        },
+                    }),
+                {timeout: 3000}
+            );
+        });
+
+        it('keeps an edit that is not saved yet', async () => {
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            const changeStoredTrigger = renderStoredStep(DataSyncTriggerType.Schedule, hourlyParameters);
+
+            await user.clear(screen.getByLabelText(/minute of hour/i));
+            await user.type(screen.getByLabelText(/minute of hour/i), '30');
+
+            changeStoredTrigger(DataSyncTriggerType.Schedule, dailyParameters);
+
+            expect(screen.getByLabelText(/minute of hour/i)).toHaveValue(30);
+        });
+
+        it('ignores an older stored value while its own save is running', async () => {
+            const user = userEvent.setup();
+
+            mutateMock.mockImplementationOnce(() => new Promise(() => {}));
+
+            const changeStoredTrigger = renderStoredStep(DataSyncTriggerType.Schedule, dailyParameters);
+
+            await user.click(screen.getByLabelText('Manual'));
+
+            changeStoredTrigger(DataSyncTriggerType.Manual, null);
+            changeStoredTrigger(DataSyncTriggerType.Schedule, dailyParameters);
+
+            expect(screen.getByLabelText('Manual')).toBeChecked();
+        });
+    });
 });
