@@ -1554,7 +1554,7 @@ public class ProjectDeploymentFacadeIntTest {
         assertThatThrownBy(
             () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true))
                 .isInstanceOf(ConfigurationException.class)
-                .hasMessageContaining("schedule connection of trigger_1");
+                .hasMessageContaining("missing: trigger_1/connection (schedule)");
     }
 
     private long createTwoConnectionsProjectDeployment(List<ProjectDeploymentWorkflowConnection> connections) {
