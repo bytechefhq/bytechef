@@ -8,9 +8,11 @@ import useAiHubResourcePickerItems, {
     AiHubResourcePickerSectionI,
 } from '@/ee/pages/automation/ai-hub/resources/useAiHubResourcePickerItems';
 import {AiHubResourceTabKindType} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useAiAgentsQuery} from '@/shared/middleware/graphql';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {BotIcon, ChevronLeftIcon, ChevronRightIcon, WorkflowIcon, WrenchIcon} from 'lucide-react';
 import {ReactNode, useMemo, useState} from 'react';
 import {useDebouncedCallback} from 'use-debounce';
@@ -148,12 +150,14 @@ const ResourcePickerMenu = ({
     const [resourceShowCounts, setResourceShowCounts] = useState<Partial<Record<AiHubResourceTabKindType, number>>>({});
     const [workflowsShowCount, setWorkflowsShowCount] = useState(SECTION_INITIAL_CAP);
 
+    const workflowsAvailable = useEnvironmentStore((state) => state.currentEnvironmentId === DEVELOPMENT_ENVIRONMENT);
+
     const open = controlledOpen ?? uncontrolledOpen;
     const selectedProjectId = menuPath.length === 2 ? menuPath[1] : undefined;
 
     const {data: projects, isLoading: projectsLoading} = useGetWorkspaceProjectsQuery(
         {id: workspaceId},
-        open && isWorkspaceIdKnown(workspaceId)
+        open && workflowsAvailable && isWorkspaceIdKnown(workspaceId)
     );
 
     const {data: aiAgentsData, isLoading: aiAgentsLoading} = useAiAgentsQuery(
@@ -229,7 +233,8 @@ const ResourcePickerMenu = ({
     }, [lowerSearch, projectWorkflows, selectedProjectId]);
 
     const showsWorkflowProjects =
-        (menuPath.length === 1 && menuPath[0] === 'workflows') || (menuPath.length === 0 && debouncedSearch !== '');
+        workflowsAvailable &&
+        ((menuPath.length === 1 && menuPath[0] === 'workflows') || (menuPath.length === 0 && debouncedSearch !== ''));
 
     const showsAiAgents = menuPath[0] === 'aiAgents' || (menuPath.length === 0 && debouncedSearch !== '');
 
@@ -297,20 +302,22 @@ const ResourcePickerMenu = ({
                         />
                     </div>
 
-                    <CommandList>
+                    <CommandList className="max-h-[min(28rem,calc(var(--radix-popover-content-available-height)-4.5rem))]">
                         {isRootMenu ? (
                             <CommandGroup>
-                                <CommandItem
-                                    className="cursor-pointer"
-                                    onSelect={() => navigateTo(['workflows'])}
-                                    value="root-workflows"
-                                >
-                                    <WorkflowIcon className="mr-2 size-3.5" />
+                                {workflowsAvailable && (
+                                    <CommandItem
+                                        className="cursor-pointer"
+                                        onSelect={() => navigateTo(['workflows'])}
+                                        value="root-workflows"
+                                    >
+                                        <WorkflowIcon className="mr-2 size-3.5" />
 
-                                    <span className="flex-1">Workflows</span>
+                                        <span className="flex-1">Workflows</span>
 
-                                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-                                </CommandItem>
+                                        <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                                    </CommandItem>
+                                )}
 
                                 <CommandItem onSelect={() => navigateTo(['aiAgents'])} value="root-ai-agents">
                                     <BotIcon className="mr-2 size-3.5" />

@@ -6,12 +6,13 @@ import {describeTrigger} from '@/pages/automation/data-syncs/utils/dataSyncTrigg
 import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
 import {DataSyncElementKind, DataSyncTriggerType} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
+import openInPlace from '@/shared/util/openInPlace';
 import {ArrowLeftRightIcon, ArrowRightIcon, CalendarClockIcon, ComponentIcon, HandIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import InlineSVG from 'react-inlinesvg';
 import {Link} from 'react-router-dom';
 
-interface ProjectDataSyncListItemDataSyncI {
+export interface ProjectDataSyncListItemDataSyncI {
     description?: string | null;
     elements?: ({componentName: string; kind: DataSyncElementKind} | null)[] | null;
     id: string;
@@ -24,9 +25,10 @@ interface ProjectDataSyncListItemDataSyncI {
 
 interface ProjectDataSyncListItemProps {
     dataSync: ProjectDataSyncListItemDataSyncI;
+    onDataSyncOpen?: (dataSync: ProjectDataSyncListItemDataSyncI) => void;
 }
 
-const ProjectDataSyncListItem = ({dataSync}: ProjectDataSyncListItemProps) => {
+const ProjectDataSyncListItem = ({dataSync, onDataSyncOpen}: ProjectDataSyncListItemProps) => {
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({
         actionDefinitions: true,
         clusterElementDefinitions: true,
@@ -57,6 +59,7 @@ const ProjectDataSyncListItem = ({dataSync}: ProjectDataSyncListItemProps) => {
                 aria-label={`Link to data sync ${dataSync.title}`}
                 className="flex min-w-0 flex-1 items-center gap-2"
                 data-testid={`${dataSync.id}-link`}
+                onClick={(event) => openInPlace(event, onDataSyncOpen && (() => onDataSyncOpen(dataSync)))}
                 to={getDataSyncPath(dataSync)}
             >
                 <div className="flex w-80 min-w-0 shrink-0 items-center gap-2 pr-1 text-sm font-semibold">

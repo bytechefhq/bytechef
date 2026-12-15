@@ -48,6 +48,7 @@ export type AiHubResourceTabKindType =
     | 'file'
     | 'knowledgeBase'
     | 'mcpServer'
+    | 'project'
     | 'projectDeployment'
     | 'workflowExecution';
 

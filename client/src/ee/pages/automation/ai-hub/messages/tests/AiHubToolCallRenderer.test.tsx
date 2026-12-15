@@ -153,6 +153,7 @@ describe('AiHubToolCallRenderer', () => {
                 'openFileTab',
                 'openKnowledgeBaseTab',
                 'openMcpServerTab',
+                'openProjectTab',
                 'openProjectDeploymentTab',
                 'openWorkflowExecutionTab',
             ]);

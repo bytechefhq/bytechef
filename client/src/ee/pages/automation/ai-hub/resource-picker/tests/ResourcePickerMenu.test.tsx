@@ -17,7 +17,8 @@ const mockQuerySuccess = <T,>(data: T, isLoading = false): UseQueryResult<T, Err
         status: isLoading ? 'pending' : 'success',
     }) as unknown as UseQueryResult<T, Error>;
 
-vi.mock('@/shared/queries/automation/projects.queries', () => ({
+vi.mock('@/shared/queries/automation/projects.queries', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     useGetWorkspaceProjectsQuery: vi.fn(),
 }));
 
@@ -61,9 +62,10 @@ vi.mock('@/shared/queries/automation/workflowExecutions.queries', () => ({
         resourceQueries.useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery,
 }));
 
+const environment = vi.hoisted(() => ({currentEnvironmentId: 0}));
+
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
-    useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) =>
-        selector({currentEnvironmentId: 2}),
+    useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) => selector(environment),
 }));
 
 vi.mock('use-debounce', () => ({
@@ -182,6 +184,8 @@ describe('ResourcePickerMenu', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        environment.currentEnvironmentId = 0;
+
         setupMocks();
         setEnabledFeatures({assetFile: true, knowledgeBase: true});
     });
@@ -226,7 +230,26 @@ describe('ResourcePickerMenu', () => {
             expect(screen.getByText(label)).toBeInTheDocument();
         }
 
+        expect(screen.getByText('Projects')).toBeInTheDocument();
         expect(screen.queryByText('Data Tables')).not.toBeInTheDocument();
+    });
+
+    it.each([1, 2])('offers deployments instead of projects and workflows in environment %s', async (environmentId) => {
+        environment.currentEnvironmentId = environmentId;
+
+        await renderMenu();
+        await openMenu();
+
+        expect(await screen.findByText('Deployments')).toBeInTheDocument();
+        expect(screen.queryByText('Projects')).not.toBeInTheDocument();
+        expect(screen.queryByText('Workflows')).not.toBeInTheDocument();
+
+        await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'a');
+
+        expect(await screen.findByText('Sales Agent')).toBeInTheDocument();
+        expect(screen.queryByText('Alpha Project')).not.toBeInTheDocument();
+        expect(screen.queryByText('Workflows (pick a project)')).not.toBeInTheDocument();
+        expect(mockUseGetWorkspaceProjectsQuery).not.toHaveBeenCalledWith({id: 1}, true);
     });
 
     it.each([
@@ -238,7 +261,15 @@ describe('ResourcePickerMenu', () => {
         ['Executions', 'Sync Orders #5', {id: '5', kind: 'workflowExecution', name: 'Sync Orders #5'}],
         ['Knowledge Bases', 'Handbook', {id: '7', kind: 'knowledgeBase', name: 'Handbook'}],
         ['MCP Servers', 'Orders MCP', {id: '8', kind: 'mcpServer', name: 'Orders MCP'}],
+        ['Projects', 'Empty Project', {id: '30', kind: 'project', name: 'Empty Project'}],
     ])('picks a resource from %s', async (sectionLabel, resourceName, selection) => {
+        resourceQueries.useA2aServersQuery.mockReturnValue(
+            mockQuerySuccess({a2aServers: [{environmentId: '0', id: '1', name: 'Orders A2A'}]})
+        );
+        resourceQueries.useWorkspaceMcpServersQuery.mockReturnValue(
+            mockQuerySuccess({workspaceMcpServers: [{environmentId: '0', id: '8', name: 'Orders MCP'}]})
+        );
+
         const {onSelect} = await renderMenu();
 
         await openMenu();
@@ -249,6 +280,8 @@ describe('ResourcePickerMenu', () => {
     });
 
     it('leaves out servers of other environments and executions that never became a job', async () => {
+        environment.currentEnvironmentId = 2;
+
         await renderMenu();
         await openMenu();
         await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'e');
@@ -260,6 +293,8 @@ describe('ResourcePickerMenu', () => {
     });
 
     it('fetches a resource section only once it is opened', async () => {
+        environment.currentEnvironmentId = 2;
+
         await renderMenu();
         await openMenu();
 
@@ -393,7 +428,7 @@ describe('ResourcePickerMenu', () => {
         await renderMenu();
         await openMenu();
 
-        expect(mockUseGetWorkspaceProjectsQuery).toHaveBeenLastCalledWith({id: 1}, true);
+        expect(mockUseGetWorkspaceProjectsQuery).toHaveBeenCalledWith({id: 1}, true);
     });
 
     it('does not fetch projects for an unknown workspace', async () => {
@@ -509,7 +544,7 @@ describe('ResourcePickerMenu', () => {
             await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'beta');
 
             await waitFor(() => {
-                expect(screen.getByText('Beta Project')).toBeInTheDocument();
+                expect(screen.getAllByText('Beta Project')).toHaveLength(2);
             });
 
             expect(screen.queryByText('Alpha Project')).not.toBeInTheDocument();

@@ -2,6 +2,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {ResponseError} from '@/shared/middleware/automation/workflow/execution';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {fireEvent, render, screen} from '@testing-library/react';
+import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -17,6 +18,7 @@ const hoisted = vi.hoisted(() => ({
     useGetAssetFilesQuery: vi.fn(),
     useGetProjectWorkflowExecutionQuery: vi.fn(),
     useGetWorkspaceProjectDeploymentsQuery: vi.fn(),
+    useGetWorkspaceProjectsQuery: vi.fn(),
     useKnowledgeBaseQuery: vi.fn(),
     useKnowledgeBasesQuery: vi.fn(),
     useWorkspaceMcpServersQuery: vi.fn(),
@@ -43,6 +45,10 @@ vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
 
 vi.mock('@/shared/queries/automation/projectDeployments.queries', () => ({
     useGetWorkspaceProjectDeploymentsQuery: hoisted.useGetWorkspaceProjectDeploymentsQuery,
+}));
+
+vi.mock('@/shared/queries/automation/projects.queries', () => ({
+    useGetWorkspaceProjectsQuery: hoisted.useGetWorkspaceProjectsQuery,
 }));
 
 vi.mock('@/shared/queries/automation/workflowExecutions.queries', () => ({
@@ -112,9 +118,73 @@ vi.mock('@/shared/components/mcp-server/hooks/useMcpServerCatalogTab', () => ({
     default: () => ({isMcpServerToolsTabEnabled: false}),
 }));
 
-vi.mock('@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentTabs', () => ({
+vi.mock('@/pages/automation/project-deployments2/components/DeploymentRow', () => ({
     default: ({projectDeployment}: {projectDeployment: {id: number}}) => (
-        <div>{`workflows of deployment ${projectDeployment.id}`}</div>
+        <li>{`workflows of deployment ${projectDeployment.id}`}</li>
+    ),
+}));
+
+vi.mock('@/pages/automation/project-deployments2/hooks/useLatestPublishedVersions', () => ({
+    useLatestPublishedVersions: () => new Map(),
+}));
+
+vi.mock('@/shared/queries/automation/projectDeploymentTags.queries', () => ({
+    useGetProjectDeploymentTagsQuery: () => ({data: []}),
+}));
+
+vi.mock('@/shared/queries/automation/projectTags.queries', () => ({
+    useGetProjectTagsQuery: () => ({data: []}),
+}));
+
+vi.mock('@/shared/edition/project-git/projectGitApi', () => ({
+    getProjectGitApi: () => ({useWorkspaceProjectGitConfigurationsQuery: () => ({data: []})}),
+}));
+
+vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({default: () => ({agents: []})}));
+vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({default: () => ({dataSyncs: []})}));
+vi.mock('@/pages/automation/project/components/ProjectDeploymentsPanel', () => ({default: () => null}));
+
+vi.mock('@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowList', () => ({
+    default: ({onWorkflowOpen, project}: {onWorkflowOpen: (workflow: object) => void; project: {name: string}}) => (
+        <button onClick={() => onWorkflowOpen({id: 'wf-2', label: 'Sync Orders', projectWorkflowId: 22})}>
+            {`workflow of ${project.name}`}
+        </button>
+    ),
+}));
+
+vi.mock('@/pages/automation/projects/components/project-agent-list/ProjectAgentList', () => ({
+    default: ({onAgentOpen, project}: {onAgentOpen: (agent: object) => void; project: {name: string}}) => (
+        <button onClick={() => onAgentOpen({id: '5', title: 'Helper'})}>{`agent of ${project.name}`}</button>
+    ),
+}));
+
+vi.mock('@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncList', () => ({
+    default: ({onDataSyncOpen, project}: {onDataSyncOpen: (dataSync: object) => void; project: {name: string}}) => (
+        <button onClick={() => onDataSyncOpen({id: '6', title: 'Leads'})}>{`data sync of ${project.name}`}</button>
+    ),
+}));
+
+vi.mock('@/pages/automation/projects2/components/ProjectRow', () => ({
+    default: ({
+        agentsContent,
+        dataSyncsContent,
+        project,
+        workflowsContent,
+    }: {
+        agentsContent: ReactNode;
+        dataSyncsContent: ReactNode;
+        project: {name: string};
+        workflowsContent: ReactNode;
+    }) => (
+        <li>
+            <span>{`project row ${project.name}`}</span>
+
+            {workflowsContent}
+
+            {agentsContent}
+
+            {dataSyncsContent}
+        </li>
     ),
 }));
 
@@ -170,6 +240,14 @@ const LISTED_KINDS = [
         query: hoisted.useWorkspaceMcpServersQuery,
     },
     {
+        body: 'project row Orders',
+        emptyData: [{id: 1, name: 'Other'}],
+        foundData: [{id: 9, lastProjectVersion: 1, lastStatus: 'DRAFT', name: 'Orders'}],
+        kind: 'project' as const,
+        noun: 'project',
+        query: hoisted.useGetWorkspaceProjectsQuery,
+    },
+    {
         body: 'workflows of deployment 9',
         emptyData: [{id: 1, name: 'Other'}],
         foundData: [{enabled: true, environmentId: 0, id: 9, name: 'Orders', projectVersion: 3}],
@@ -220,6 +298,67 @@ describe('AiHubResourceViewer', () => {
 
         environmentStore.setState({currentEnvironmentId: 0});
         useWorkspaceStore.setState({currentWorkspaceId: 3});
+    });
+
+    describe('project', () => {
+        const mockProject = (project: object = {}) =>
+            hoisted.useGetWorkspaceProjectsQuery.mockReturnValue(loaded([{id: 9, name: 'Orders', ...project}]));
+
+        it('opens a workflow, an agent and a data sync of the project in a tab', () => {
+            mockProject();
+
+            renderViewer('project');
+
+            fireEvent.click(screen.getByRole('button', {name: 'workflow of Orders'}));
+            fireEvent.click(screen.getByRole('button', {name: 'agent of Orders'}));
+            fireEvent.click(screen.getByRole('button', {name: 'data sync of Orders'}));
+
+            const {openTabs} = aiHubTabsStore.getState();
+
+            expect(openTabs).toContainEqual(
+                expect.objectContaining({
+                    kind: 'workflow',
+                    name: 'Sync Orders',
+                    projectId: '9',
+                    projectWorkflowId: 22,
+                    workflowId: 'wf-2',
+                })
+            );
+            expect(openTabs).toContainEqual(expect.objectContaining({aiAgentId: '5', kind: 'aiAgent'}));
+            expect(openTabs).toContainEqual(expect.objectContaining({kind: 'dataSync', resourceId: '6'}));
+        });
+
+        it('opens a workflow of a code project in the code editor', () => {
+            mockProject({codeWorkflow: true, codeWorkflowLanguage: 'JAVASCRIPT'});
+
+            renderViewer('project');
+
+            fireEvent.click(screen.getByRole('button', {name: 'workflow of Orders'}));
+
+            expect(aiHubTabsStore.getState().openTabs).toContainEqual(
+                expect.objectContaining({kind: 'codeWorkflow', language: 'JAVASCRIPT', projectId: '9'})
+            );
+        });
+    });
+
+    it('names the environment of a deployment only when it is not the current one', () => {
+        hoisted.useGetWorkspaceProjectDeploymentsQuery.mockReturnValue(
+            loaded([{enabled: true, environmentId: 2, id: 9, name: 'Orders', projectVersion: 3}])
+        );
+
+        environmentStore.setState({environments: [{id: 2, name: 'PRODUCTION'}]});
+
+        const {unmount} = renderViewer('projectDeployment');
+
+        expect(screen.getByText('PRODUCTION')).toBeInTheDocument();
+
+        unmount();
+
+        environmentStore.setState({currentEnvironmentId: 2});
+
+        renderViewer('projectDeployment');
+
+        expect(screen.queryByText('PRODUCTION')).not.toBeInTheDocument();
     });
 
     describe.each(LISTED_KINDS)('$kind', ({body, emptyData, foundData, kind, noun, query}) => {
@@ -314,18 +453,6 @@ describe('AiHubResourceViewer', () => {
 
             expect(listQuery).toHaveBeenLastCalledWith(expect.anything(), {enabled: false});
         });
-    });
-
-    it('names the deployment with its version and state', () => {
-        hoisted.useGetWorkspaceProjectDeploymentsQuery.mockReturnValue(
-            loaded([{enabled: false, environmentId: 0, id: 9, name: 'Orders', projectVersion: 3}])
-        );
-
-        renderViewer('projectDeployment');
-
-        expect(screen.getByText('Orders')).toBeInTheDocument();
-        expect(screen.getByText('V3')).toBeInTheDocument();
-        expect(screen.getByText('Disabled')).toBeInTheDocument();
     });
 
     it('shows a file without the Copilot and close buttons of the sheet', () => {

@@ -1,6 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectWorkflowListItem from '@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowListItem';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
+import {ComponentProps, MouseEventHandler} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const mockInvalidateQueries = vi.fn();
@@ -19,7 +20,11 @@ vi.mock('@tanstack/react-query', async () => {
 const mockNavigate = vi.hoisted(() => vi.fn());
 
 vi.mock('react-router-dom', () => ({
-    Link: ({children, to}: {children: React.ReactNode; to: string}) => <a href={to}>{children}</a>,
+    Link: ({children, onClick, to}: {children: React.ReactNode; onClick?: MouseEventHandler; to: string}) => (
+        <a href={to} onClick={onClick}>
+            {children}
+        </a>
+    ),
     useNavigate: () => mockNavigate,
     useSearchParams: () => [new URLSearchParams(''), vi.fn()],
 }));
@@ -124,7 +129,7 @@ const mockWorkflow = {
     workflowUuid: 'uuid-123',
 };
 
-const renderProjectWorkflowListItem = () => {
+const renderProjectWorkflowListItem = (props: Partial<ComponentProps<typeof ProjectWorkflowListItem>> = {}) => {
     return render(
         <TooltipProvider>
             <ProjectWorkflowListItem
@@ -132,6 +137,7 @@ const renderProjectWorkflowListItem = () => {
                 workflow={mockWorkflow}
                 workflowComponentDefinitions={{}}
                 workflowTaskDispatcherDefinitions={{}}
+                {...props}
             />
         </TooltipProvider>
     );
@@ -182,6 +188,36 @@ describe('ProjectWorkflowListItem', () => {
         await userEvent.click(screen.getAllByText(/Modified at/)[1]);
 
         expect(mockNavigate).toHaveBeenCalledWith('/automation/projects/1/project-workflows/101?');
+    });
+
+    it('should hand the workflow to onWorkflowOpen instead of navigating', async () => {
+        const onWorkflowOpen = vi.fn();
+
+        renderProjectWorkflowListItem({onWorkflowOpen});
+
+        await userEvent.click(screen.getByText('Test Workflow'));
+        await userEvent.click(screen.getAllByText(/Modified at/)[1]);
+
+        expect(onWorkflowOpen).toHaveBeenCalledTimes(2);
+        expect(onWorkflowOpen).toHaveBeenCalledWith(mockWorkflow);
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('should open a Java code workflow only through onWorkflowOpen', async () => {
+        const onWorkflowOpen = vi.fn();
+        const project = {...mockProject, codeWorkflow: true, codeWorkflowLanguage: 'JAVA'};
+
+        const {unmount} = renderProjectWorkflowListItem({project});
+
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+
+        unmount();
+
+        renderProjectWorkflowListItem({onWorkflowOpen, project});
+
+        await userEvent.click(screen.getByText('Test Workflow'));
+
+        expect(onWorkflowOpen).toHaveBeenCalledTimes(1);
     });
 
     it('should not open the workflow when the row menu is clicked', async () => {
