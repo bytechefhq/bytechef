@@ -24,8 +24,13 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -41,6 +46,10 @@ class ToggleProjectDeploymentToolCallbackTest {
     void testEnableCallsFacadeWithTrue() throws Exception {
         ProjectDeploymentFacade facade = workspaceFacade(7L);
 
+        ProjectDeploymentDTO projectDeployment = projectDeployment(true, false);
+
+        when(facade.getProjectDeployment(7L)).thenReturn(projectDeployment);
+
         ToggleProjectDeploymentToolCallback callback = new ToggleProjectDeploymentToolCallback(facade);
 
         String result = callback.call("{\"projectDeploymentId\":\"7\",\"enabled\":true}", toolContext());
@@ -51,13 +60,41 @@ class ToggleProjectDeploymentToolCallbackTest {
             .asLong()).isEqualTo(7L);
         assertThat(node.get("enabled")
             .asBoolean()).isTrue();
+        assertThat(node.get("enabledWorkflows")
+            .asInt()).isEqualTo(1);
+        assertThat(node.get("disabledWorkflows")
+            .asInt()).isEqualTo(1);
 
         verify(facade).enableProjectDeployment(7L, true);
     }
 
     @Test
+    void testRefusesToEnableADeploymentWithoutAnEnabledWorkflow() throws Exception {
+        ProjectDeploymentFacade facade = workspaceFacade(7L);
+
+        ProjectDeploymentDTO projectDeployment = projectDeployment(false);
+
+        when(facade.getProjectDeployment(7L)).thenReturn(projectDeployment);
+
+        ToggleProjectDeploymentToolCallback callback = new ToggleProjectDeploymentToolCallback(facade);
+
+        String result = callback.call("{\"projectDeploymentId\":\"7\",\"enabled\":true}", toolContext());
+
+        JsonNode node = jsonMapper.readTree(result);
+
+        assertThat(node.get("error")
+            .asText()).contains("Project deployment 7 has no enabled workflow");
+
+        verify(facade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+    }
+
+    @Test
     void testDisableCallsFacadeWithFalse() throws Exception {
         ProjectDeploymentFacade facade = workspaceFacade(7L);
+
+        ProjectDeploymentDTO projectDeployment = projectDeployment(true);
+
+        when(facade.getProjectDeployment(7L)).thenReturn(projectDeployment);
 
         ToggleProjectDeploymentToolCallback callback = new ToggleProjectDeploymentToolCallback(facade);
 
@@ -115,5 +152,17 @@ class ToggleProjectDeploymentToolCallbackTest {
         assertThat(node.has("error")).isTrue();
         assertThat(node.get("error")
             .asText()).contains("enabled");
+    }
+
+    private static ProjectDeploymentDTO projectDeployment(Boolean... enabledWorkflows) {
+        List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflows = Arrays.stream(enabledWorkflows)
+            .map(enabled -> InitialProjectDeploymentWorkflows.projectDeploymentWorkflow("workflow", enabled))
+            .toList();
+
+        return ProjectDeploymentDTO.builder()
+            .id(7L)
+            .projectVersion(1)
+            .projectDeploymentWorkflows(projectDeploymentWorkflows)
+            .build();
     }
 }

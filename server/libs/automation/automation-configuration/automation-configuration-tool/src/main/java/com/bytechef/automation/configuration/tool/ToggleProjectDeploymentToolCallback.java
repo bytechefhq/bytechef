@@ -17,6 +17,8 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -37,7 +39,9 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
     private static final String DESCRIPTION = """
         Enable or disable an existing project deployment. Enabling cascades to enabling each contained
         workflow's static-webhook triggers; disabling tears those triggers down. Supply projectDeploymentId
-        and enabled (boolean). Returns {projectDeploymentId, enabled} on success.""";
+        and enabled (boolean). Returns {projectDeploymentId, enabled, enabledWorkflows, disabledWorkflows} on
+        success; only the enabled workflows run. Fails when enabling a deployment without an enabled
+        workflow, because nothing would run.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -99,14 +103,38 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
                 return toolError(workspaceError);
             }
 
+            int enabledWorkflows = 0;
+            int disabledWorkflows = 0;
+
             try {
+                ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+                    projectDeploymentId);
+
+                for (ProjectDeploymentWorkflowDTO projectDeploymentWorkflow : projectDeployment
+                    .projectDeploymentWorkflows()) {
+
+                    if (projectDeploymentWorkflow.enabled()) {
+                        enabledWorkflows++;
+                    } else {
+                        disabledWorkflows++;
+                    }
+                }
+
+                if (input.enabled() && enabledWorkflows == 0) {
+                    return toolError(
+                        "Project deployment " + projectDeploymentId + " has no enabled workflow, so nothing would " +
+                            "run. The user must set the missing connections or inputs and switch on a workflow in " +
+                            "the deployment on the Deployments page first.");
+                }
+
                 projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, input.enabled());
             } catch (NoSuchElementException exception) {
                 return toolError("Project deployment " + projectDeploymentId + " not found");
             }
 
             return writeResult(
-                new ToggleProjectDeploymentOutput(projectDeploymentId, input.enabled()));
+                new ToggleProjectDeploymentOutput(
+                    projectDeploymentId, input.enabled(), enabledWorkflows, disabledWorkflows));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {
@@ -123,7 +151,8 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
     public record ToggleProjectDeploymentInput(String projectDeploymentId, Boolean enabled) {
     }
 
-    public record ToggleProjectDeploymentOutput(long projectDeploymentId, boolean enabled) {
+    public record ToggleProjectDeploymentOutput(
+        long projectDeploymentId, boolean enabled, int enabledWorkflows, int disabledWorkflows) {
     }
 
     private static String writeResult(Object result) {

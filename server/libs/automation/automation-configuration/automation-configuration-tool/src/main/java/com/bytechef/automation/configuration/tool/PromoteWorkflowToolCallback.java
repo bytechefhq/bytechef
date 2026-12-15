@@ -19,11 +19,13 @@ package com.bytechef.automation.configuration.tool;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.InitialProjectDeploymentWorkflow;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -47,11 +49,14 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         Promote a workflow to another environment. Internally creates a new project deployment in the target
         environment using the supplied published project version, and optionally enables it. Use this when the
         user says "promote my customer-support workflow to production" or "deploy v3 of my workflow to staging."
-        The workflows are switched off there and have no connections, so nothing runs until you set those and
-        switch the workflows on with updateProjectDeploymentWorkflow, even when enable is true.
         Pass projectId (numeric, from listWorkflows), projectVersion (a PUBLISHED version — not the current
         DRAFT), targetEnvironment (one of: %s), and optionally enable (default false) to toggle the deployment
-        on in one step. Returns {projectDeploymentId, projectId, projectVersion, environment, enabled}.""".formatted(
+        on in one step. Every workflow and agent of the version is added with the connections selected while
+        building it, when they belong to the target environment. Returns {projectDeploymentId, projectId,
+        projectVersion, environment, enabled, workflows}. workflows lists {workflow, enabled, missing}: one
+        with a non-empty missing list is added switched off and does not run until its connections
+        and inputs are set and it is switched on with updateProjectDeploymentWorkflow. When no workflow is ready, the
+        deployment stays disabled even with enable=true.""".formatted(
         SUPPORTED_ENVIRONMENTS);
 
     private static final String INPUT_SCHEMA =
@@ -137,6 +142,15 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                         " this API key belongs to.");
             }
 
+            List<InitialProjectDeploymentWorkflow> initialProjectDeploymentWorkflows =
+                projectDeploymentFacade.getInitialProjectDeploymentWorkflows(
+                    projectId, input.projectVersion(), targetEnvironment);
+
+            if (initialProjectDeploymentWorkflows.isEmpty()) {
+                return toolError(
+                    "Project " + projectId + " has no workflows in version " + input.projectVersion());
+            }
+
             ProjectDeploymentDTO dto = ProjectDeploymentDTO.builder()
                 .projectId(projectId)
                 .projectVersion(input.projectVersion())
@@ -144,11 +158,18 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                 .name(input.name())
                 .description(input.description())
                 .enabled(false)
+                .projectDeploymentWorkflows(
+                    initialProjectDeploymentWorkflows.stream()
+                        .map(InitialProjectDeploymentWorkflow::projectDeploymentWorkflow)
+                        .toList())
                 .build();
 
             long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(dto);
 
-            boolean enabled = Boolean.TRUE.equals(input.enable());
+            List<DeployedWorkflow> deployedWorkflows = DeployedWorkflow.of(initialProjectDeploymentWorkflows);
+
+            boolean enabled = Boolean.TRUE.equals(input.enable()) && deployedWorkflows.stream()
+                .anyMatch(DeployedWorkflow::enabled);
 
             if (enabled) {
                 projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
@@ -156,7 +177,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             return writeResult(
                 new PromoteWorkflowOutput(
-                    projectDeploymentId, projectId, input.projectVersion(), targetEnvironment.name(), enabled));
+                    projectDeploymentId, projectId, input.projectVersion(), targetEnvironment.name(), enabled,
+                    deployedWorkflows));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {
@@ -176,7 +198,12 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
     }
 
     public record PromoteWorkflowOutput(
-        long projectDeploymentId, long projectId, int projectVersion, String environment, boolean enabled) {
+        long projectDeploymentId, long projectId, int projectVersion, String environment, boolean enabled,
+        List<DeployedWorkflow> workflows) {
+
+        public PromoteWorkflowOutput {
+            workflows = List.copyOf(workflows);
+        }
     }
 
     private static String writeResult(Object result) {

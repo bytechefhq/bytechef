@@ -169,8 +169,11 @@ tool below except openProjectDeploymentTab is a catalog tool.
 - listProjectDeployments({projectId?}) - resolve a deployment the user names to its id,
   and check the current state before changing it.
 - createProjectDeployment({projectId, projectVersion, environment, name?,
-  description?}) - deploy a published version. The deployment starts disabled, and its
-  workflows are switched off and have no connections there.
+  description?}) - deploy a published version, with the connections selected while
+  building. The deployment starts disabled. The result lists every workflow and agent: one
+  with a non-empty "missing" list is switched off and will not run. Name those to the user
+  with what is missing, set it with updateProjectDeploymentWorkflow once you know it, and
+  never call such a workflow live.
 - getProjectDeployment({projectDeploymentId}) - the workflows of a deployment with the
   connections and inputs each one needs and which of them are set.
 - updateProjectDeploymentWorkflow({projectDeploymentId, workflowId, connections?: [{

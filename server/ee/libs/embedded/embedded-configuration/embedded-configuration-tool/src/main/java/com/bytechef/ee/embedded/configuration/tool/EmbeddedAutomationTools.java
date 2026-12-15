@@ -97,9 +97,13 @@ public class EmbeddedAutomationTools {
             description = "The description for this published version") @Nullable String description) {
 
         try {
-            int version = automationProjectFacade.publishProject(projectId, StringUtils.trimToNull(description));
+            int draftVersion = automationProjectFacade.publishProject(
+                projectId, StringUtils.trimToNull(description));
 
-            return "Embedded automation (ID: " + projectId + ") has been published as version " + version + ".";
+            int publishedVersion = draftVersion - 1;
+
+            return "Embedded automation (ID: " + projectId + ") has been published as version " + publishedVersion +
+                ".";
         } catch (RuntimeException exception) {
             throw ToolFailures.toExecutionException(
                 log, "publishEmbeddedAutomation(" + projectId + ")", "Failed to publish Embedded automation",
