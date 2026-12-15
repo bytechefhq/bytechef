@@ -37,6 +37,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalButtonPayload;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -60,13 +61,15 @@ public class TelegramApprovalChannel {
                     .required(true))
             .object(() -> TelegramApprovalChannel::perform);
 
+    private static final int MAX_DESCRIPTION_LENGTH = 3_000;
+
     @SuppressWarnings("PMD.UnusedFormalParameter")
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
 
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
-        String text = buildSummaryText(inputParameters);
+        String text = buildSummaryText(inputParameters, formUrl);
 
         Http.Body body;
 
@@ -129,7 +132,7 @@ public class TelegramApprovalChannel {
         return Map.of(TEXT, label, "callback_data", callbackData);
     }
 
-    private static String buildSummaryText(Parameters inputParameters) {
+    private static String buildSummaryText(Parameters inputParameters, String formUrl) {
         StringBuilder builder = new StringBuilder();
 
         String formTitle = inputParameters.getString(FORM_TITLE);
@@ -145,7 +148,8 @@ public class TelegramApprovalChannel {
                 builder.append("\n");
             }
 
-            builder.append(formDescription.trim());
+            builder.append(
+                ApprovalMessageUtils.shortenDescription(formDescription.trim(), MAX_DESCRIPTION_LENGTH, formUrl));
         }
 
         if (builder.isEmpty()) {
