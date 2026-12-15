@@ -18,16 +18,14 @@ package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
-import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.InitialProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -52,15 +50,17 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         Create a new project deployment that pins a published project version to a target environment.
-        Supply projectId (numeric, from listWorkflows or context), projectVersion (a PUBLISHED version
-        — not the current DRAFT), and environment (one of: %s). Optionally supply name and description.
-        Every workflow and agent of the version is added with the connections selected while building it.
-        Returns {projectDeploymentId, projectId, projectVersion, environment, enabled, workflows} on success
-        or {error: <message>} when the project is not published or the version is in DRAFT. workflows lists
-        {workflow, enabled, missing}: one with a non-empty missing list is added switched off and does not
-        run. Call getProjectDeployment to see the connections and inputs it needs and
-        updateProjectDeploymentWorkflow to set those and switch it on. The deployment itself is created
-        disabled: call toggleProjectDeployment to enable it.""".formatted(SUPPORTED_ENVIRONMENTS);
+        Supply projectId (numeric, from listWorkflows or context), projectVersion (a PUBLISHED version,
+        not the current DRAFT), and environment (one of: %s). Optionally supply name (default: the name of
+        the project) and description.
+        Every workflow and agent of the version is added with the connections selected for that environment
+        in the current draft. Returns {projectDeploymentId, projectId, projectVersion, environment, enabled,
+        workflows} on success or {error: <message>} when the project is not published or the version is in
+        DRAFT. workflows lists {workflow, enabled, missing}: one with a non-empty missing list is added
+        switched off and does not run. Tell the user what is missing and why. Once you have it, call
+        getProjectDeployment for the ids and names, and updateProjectDeploymentWorkflow to set it and switch
+        the workflow on. The deployment itself is created disabled, so nothing runs yet: call
+        toggleProjectDeployment to enable it.""".formatted(SUPPORTED_ENVIRONMENTS);
 
     private static final String INPUT_SCHEMA =
         """
@@ -144,34 +144,13 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
                 return toolError(apiKeyBindingError);
             }
 
-            List<InitialProjectDeploymentWorkflow> initialProjectDeploymentWorkflows =
-                projectDeploymentFacade.getInitialProjectDeploymentWorkflows(
-                    projectId, input.projectVersion(), environment);
-
-            if (initialProjectDeploymentWorkflows.isEmpty()) {
-                return toolError(
-                    "Project " + projectId + " has no workflows in version " + input.projectVersion());
-            }
-
-            ProjectDeploymentDTO dto = ProjectDeploymentDTO.builder()
-                .projectId(projectId)
-                .projectVersion(input.projectVersion())
-                .environment(environment)
-                .name(input.name())
-                .description(input.description())
-                .enabled(false)
-                .projectDeploymentWorkflows(
-                    initialProjectDeploymentWorkflows.stream()
-                        .map(InitialProjectDeploymentWorkflow::projectDeploymentWorkflow)
-                        .toList())
-                .build();
-
-            long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(dto);
+            DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+                projectId, input.projectVersion(), environment, input.name(), input.description());
 
             return writeResult(
-                new CreateProjectDeploymentOutput(
-                    projectDeploymentId, projectId, input.projectVersion(), environment.name(), false,
-                    DeployedWorkflow.of(initialProjectDeploymentWorkflows)));
+                new DeploymentOutput(
+                    deployedProject.projectDeploymentId(), projectId, input.projectVersion(), environment.name(),
+                    false, null, deployedProject.workflows()));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {
@@ -217,15 +196,6 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
     public record CreateProjectDeploymentInput(
         String projectId, Integer projectVersion, String environment, @Nullable String name,
         @Nullable String description) {
-    }
-
-    public record CreateProjectDeploymentOutput(
-        long projectDeploymentId, long projectId, int projectVersion, String environment, boolean enabled,
-        List<DeployedWorkflow> workflows) {
-
-        public CreateProjectDeploymentOutput {
-            workflows = List.copyOf(workflows);
-        }
     }
 
     private static String writeResult(Object result) {

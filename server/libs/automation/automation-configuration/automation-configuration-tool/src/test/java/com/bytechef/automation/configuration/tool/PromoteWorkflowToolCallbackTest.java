@@ -17,17 +17,17 @@
 package com.bytechef.automation.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.InitialProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -35,7 +35,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -59,19 +60,19 @@ class PromoteWorkflowToolCallbackTest {
     @Test
     void testAnApiKeyCannotPromoteToAnotherEnvironment() {
         authenticateApiKey(Environment.STAGING);
-        stubWorkflows(InitialProjectDeploymentWorkflows.ready("Daily report"));
+        stubDeployProject(DeployedWorkflow.of("Daily report", List.of()));
 
         String result = callback.call(ENABLE_INPUT);
 
         assertThat(result).contains("Environment PRODUCTION is not the environment STAGING");
 
-        verify(projectDeploymentFacade, never()).createProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(projectDeploymentFacade, never()).deployProject(42L, 3, Environment.PRODUCTION, null, null);
     }
 
     @Test
     void testAnApiKeyPromotesToItsOwnEnvironment() {
         authenticateApiKey(Environment.PRODUCTION);
-        stubWorkflows(InitialProjectDeploymentWorkflows.ready("Daily report"));
+        stubDeployProject(DeployedWorkflow.of("Daily report", List.of()));
 
         String result = callback.call(ENABLE_INPUT);
 
@@ -79,30 +80,22 @@ class PromoteWorkflowToolCallbackTest {
     }
 
     @Test
-    void testPromotedDeploymentHasTheWorkflowsOfTheVersion() {
-        InitialProjectDeploymentWorkflow readyWorkflow = InitialProjectDeploymentWorkflows.ready("Daily report");
-
-        stubWorkflows(readyWorkflow);
+    void testEnablesADeploymentWithAReadyWorkflow() {
+        stubDeployProject(DeployedWorkflow.of("Daily report", List.of()));
 
         String result = callback.call(ENABLE_INPUT);
 
-        ArgumentCaptor<ProjectDeploymentDTO> captor = ArgumentCaptor.forClass(ProjectDeploymentDTO.class);
-
-        verify(projectDeploymentFacade).createProjectDeployment(captor.capture());
         verify(projectDeploymentFacade).enableProjectDeployment(99L, true);
 
-        ProjectDeploymentDTO projectDeploymentDTO = captor.getValue();
-
-        assertThat(projectDeploymentDTO.projectDeploymentWorkflows())
-            .containsExactly(readyWorkflow.projectDeploymentWorkflow());
-        assertThat(result)
-            .contains("\"enabled\":true")
-            .contains("\"workflow\":\"Daily report\"");
+        assertThat(result).isEqualTo(
+            "{\"projectDeploymentId\":99,\"projectId\":42,\"projectVersion\":3,\"environment\":\"PRODUCTION\"," +
+                "\"enabled\":true,\"workflows\":[" +
+                "{\"workflow\":\"Daily report\",\"enabled\":true,\"missing\":[]}]}");
     }
 
     @Test
     void testDeploymentStaysDisabledWhenNoWorkflowIsReady() {
-        stubWorkflows(InitialProjectDeploymentWorkflows.incomplete("Support agent", "slack connection of slack_1"));
+        stubDeployProject(DeployedWorkflow.of("Support agent", List.of("slack connection of slack_1")));
 
         String result = callback.call(ENABLE_INPUT);
 
@@ -113,14 +106,45 @@ class PromoteWorkflowToolCallbackTest {
             .contains("slack connection of slack_1");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", ",\"enable\":false"
+    })
+    void testDeploymentStaysDisabledWhenEnablingWasNotAskedFor(String enable) {
+        stubDeployProject(DeployedWorkflow.of("Daily report", List.of()));
+
+        String result = callback.call(
+            "{\"projectId\":42,\"projectVersion\":3,\"targetEnvironment\":\"PRODUCTION\"" + enable + "}");
+
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+
+        assertThat(result).contains("\"environment\":\"PRODUCTION\",\"enabled\":false");
+    }
+
     @Test
-    void testRejectsAVersionWithoutWorkflows() {
-        stubWorkflows();
+    void testReportsTheCreatedDeploymentWhenEnablingFails() {
+        stubDeployProject(DeployedWorkflow.of("Daily report", List.of()));
+
+        doThrow(new IllegalArgumentException("Webhook rejected by GitHub"))
+            .when(projectDeploymentFacade)
+            .enableProjectDeployment(99L, true);
 
         String result = callback.call(ENABLE_INPUT);
 
-        assertThat(result).contains("Project 42 has no workflows in version 3");
-        verify(projectDeploymentFacade, never()).createProjectDeployment(any(ProjectDeploymentDTO.class));
+        assertThat(result)
+            .contains("\"projectDeploymentId\":99")
+            .contains("\"environment\":\"PRODUCTION\",\"enabled\":false")
+            .contains("\"enableError\":\"Webhook rejected by GitHub\"");
+    }
+
+    @Test
+    void testSurfacesAFailureToDeploy() {
+        when(projectDeploymentFacade.deployProject(42L, 3, Environment.PRODUCTION, null, null))
+            .thenThrow(new IllegalArgumentException("Project 42 has no workflows in version 3"));
+
+        String result = callback.call(ENABLE_INPUT);
+
+        assertThat(result).isEqualTo("{\"error\":\"Project 42 has no workflows in version 3\"}");
     }
 
     private static void authenticateApiKey(Environment environment) {
@@ -130,9 +154,8 @@ class PromoteWorkflowToolCallbackTest {
             TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(environment, 10L));
     }
 
-    private void stubWorkflows(InitialProjectDeploymentWorkflow... initialProjectDeploymentWorkflows) {
-        when(projectDeploymentFacade.getInitialProjectDeploymentWorkflows(42L, 3, Environment.PRODUCTION))
-            .thenReturn(List.of(initialProjectDeploymentWorkflows));
-        when(projectDeploymentFacade.createProjectDeployment(any(ProjectDeploymentDTO.class))).thenReturn(99L);
+    private void stubDeployProject(DeployedWorkflow deployedWorkflow) {
+        when(projectDeploymentFacade.deployProject(42L, 3, Environment.PRODUCTION, null, null))
+            .thenReturn(new DeployedProject(99L, List.of(deployedWorkflow)));
     }
 }

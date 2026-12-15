@@ -44,6 +44,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.repository.WorkflowRepository;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
@@ -54,13 +55,15 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.InitialProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -69,12 +72,15 @@ import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepos
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.category.repository.CategoryRepository;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -101,6 +107,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -135,6 +142,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @ProjectIntTestConfigurationSharedMocks
 public class ProjectDeploymentFacadeIntTest {
 
+    private static final String SCHEDULE_WORKFLOW_DEFINITION = """
+        {
+            "label": "Schedule Workflow",
+            "triggers": [
+                {"label": "Schedule", "name": "trigger_1", "type": "schedule/v1/schedule"}
+            ],
+            "tasks": []
+        }""";
+    private static final String UNUSABLE_CONNECTION =
+        "(the selected one was deleted, belongs to another environment or is not available to you)";
+
     @Autowired
     private CategoryRepository categoryRepository;
 
@@ -166,6 +184,12 @@ public class ProjectDeploymentFacadeIntTest {
     private ProjectWorkflowRepository projectWorkflowRepository;
 
     @Autowired
+    private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private WorkflowService workflowService;
+
+    @Autowired
     private WorkflowRepository workflowRepository;
 
     @Autowired
@@ -195,6 +219,9 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Autowired
     private ComponentConnectionFacade componentConnectionFacade;
+
+    @Autowired
+    private ComponentDefinitionService componentDefinitionService;
 
     @Autowired
     private ConnectionService connectionService;
@@ -244,6 +271,9 @@ public class ProjectDeploymentFacadeIntTest {
         // Default stub: no running jobs unless explicitly mocked by a test
         when(principalJobService.getJobIds(any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt()))
             .thenReturn(Page.empty());
+
+        when(componentDefinitionService.fetchComponentDefinition(anyString(), anyInt()))
+            .thenReturn(Optional.of(mock(ComponentDefinition.class)));
 
         // Mock trigger definition service to throw for unknown triggers (prevents NPE in getStaticWebhookUrl)
         when(triggerDefinitionService.getTriggerDefinition(anyString(), anyInt(), anyString()))
@@ -1254,21 +1284,25 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
-    public void testGetInitialProjectDeploymentWorkflowsTakesTheConnectionsOfTheDraft() {
+    public void testDeployProjectTakesTheConnectionsOfTheDraft() {
         ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1201L, Environment.DEVELOPMENT);
 
-        List<InitialProjectDeploymentWorkflow> initialProjectDeploymentWorkflows =
-            projectDeploymentFacade.getInitialProjectDeploymentWorkflows(
-                projectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT);
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT, "My deployment", "About it");
 
-        assertThat(initialProjectDeploymentWorkflows)
+        assertThat(deployedProject.workflows()).containsExactly(DeployedWorkflow.of("Schedule Workflow", List.of()));
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+            deployedProject.projectDeploymentId());
+
+        assertThat(projectDeployment.name()).isEqualTo("My deployment");
+        assertThat(projectDeployment.description()).isEqualTo("About it");
+        assertThat(projectDeployment.environment()).isEqualTo(Environment.DEVELOPMENT);
+        assertThat(projectDeployment.projectVersion()).isEqualTo(1);
+        assertThat(projectDeployment.enabled()).isFalse();
+        assertThat(projectDeployment.projectDeploymentWorkflows())
             .singleElement()
-            .satisfies(initialProjectDeploymentWorkflow -> {
-                ProjectDeploymentWorkflowDTO projectDeploymentWorkflow =
-                    initialProjectDeploymentWorkflow.projectDeploymentWorkflow();
-
-                assertThat(initialProjectDeploymentWorkflow.workflowLabel()).isEqualTo("Schedule Workflow");
-                assertThat(initialProjectDeploymentWorkflow.missingSettings()).isEmpty();
+            .satisfies(projectDeploymentWorkflow -> {
                 assertThat(projectDeploymentWorkflow.enabled()).isTrue();
                 assertThat(projectDeploymentWorkflow.workflowId()).isEqualTo(projectWorkflow.getWorkflowId());
                 assertThat(projectDeploymentWorkflow.connections())
@@ -1277,92 +1311,358 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
-    public void testGetInitialProjectDeploymentWorkflowsLeavesOutAConnectionOfAnotherEnvironment() {
-        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1202L, Environment.DEVELOPMENT);
+    public void testDeployProjectIsNamedAfterTheProjectByDefault() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1205L, Environment.DEVELOPMENT);
 
-        assertMissingScheduleConnection(projectWorkflow, Environment.STAGING);
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT, null, null);
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+            deployedProject.projectDeploymentId());
+        ProjectDTO project = projectFacade.getProject(projectWorkflow.getProjectId());
+
+        assertThat(projectDeployment.name()).isEqualTo(project.name());
     }
 
     @Test
-    public void testGetInitialProjectDeploymentWorkflowsLeavesOutAConnectionTheWorkflowCannotUse() {
-        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(
-            1203L, Environment.DEVELOPMENT, foreignWorkspaceId());
-
-        assertMissingScheduleConnection(projectWorkflow, Environment.DEVELOPMENT);
-    }
-
-    @Test
-    public void testGetInitialProjectDeploymentWorkflowsDisablesAWorkflowWithRequiredInputs() {
-        ProjectWorkflow projectWorkflow = publishCronInputProjectWorkflow(workspace.getId());
-
-        List<InitialProjectDeploymentWorkflow> initialProjectDeploymentWorkflows =
-            projectDeploymentFacade.getInitialProjectDeploymentWorkflows(
-                projectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT);
-
-        assertThat(initialProjectDeploymentWorkflows)
-            .singleElement()
-            .satisfies(initialProjectDeploymentWorkflow -> {
-                ProjectDeploymentWorkflowDTO projectDeploymentWorkflow =
-                    initialProjectDeploymentWorkflow.projectDeploymentWorkflow();
-
-                assertThat(initialProjectDeploymentWorkflow.missingSettings())
-                    .containsExactly("input cronExpression");
-                assertThat(projectDeploymentWorkflow.enabled()).isFalse();
-            });
-    }
-
-    private void assertMissingScheduleConnection(ProjectWorkflow projectWorkflow, Environment environment) {
-        List<InitialProjectDeploymentWorkflow> initialProjectDeploymentWorkflows =
-            projectDeploymentFacade.getInitialProjectDeploymentWorkflows(
-                projectWorkflow.getProjectId(), 1, environment);
-
-        assertThat(initialProjectDeploymentWorkflows)
-            .singleElement()
-            .satisfies(initialProjectDeploymentWorkflow -> {
-                ProjectDeploymentWorkflowDTO projectDeploymentWorkflow =
-                    initialProjectDeploymentWorkflow.projectDeploymentWorkflow();
-
-                assertThat(initialProjectDeploymentWorkflow.missingSettings())
-                    .containsExactly("schedule connection of trigger_1");
-                assertThat(projectDeploymentWorkflow.enabled()).isFalse();
-                assertThat(projectDeploymentWorkflow.connections()).isEmpty();
-            });
-    }
-
-    private ProjectWorkflow publishScheduleProjectWorkflow(long connectionId, Environment connectionEnvironment) {
-        return publishScheduleProjectWorkflow(connectionId, connectionEnvironment, workspace.getId());
-    }
-
-    private ProjectWorkflow publishScheduleProjectWorkflow(
-        long connectionId, Environment connectionEnvironment, long connectionWorkspaceId) {
-
-        stubScheduleConnection(connectionId, connectionEnvironment, connectionWorkspaceId);
-
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
-            .thenReturn(List.of(new ComponentConnection("schedule", 1, "trigger_1", "connection", true)));
-
-        Connection connection = connectionService.getConnection(connectionId);
-
-        when(connectionService.fetchConnection(connectionId)).thenReturn(Optional.of(connection));
-
+    public void testDeployProjectDeploysAnAgentAndEnablesOnlyWhatIsReady() {
         ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
 
         projectDeploymentFacadeHelper.addTestWorkflow(
             projectDTO,
             """
                 {
-                    "label": "Schedule Workflow",
+                    "label": "Daily report",
                     "triggers": [
                         {"label": "Schedule", "name": "trigger_1", "type": "schedule/v1/schedule"}
                     ],
                     "tasks": []
                 }""");
 
+        Workflow agentWorkflow = workflowService.create(
+            """
+                {
+                    "label": "Support agent",
+                    "triggers": [
+                        {"label": "Schedule", "name": "trigger_1", "type": "schedule/v1/schedule"}
+                    ],
+                    "tasks": [
+                        {"name": "aiAgent_1", "type": "aiAgent/v1/chat", "parameters": {}}
+                    ]
+                }""",
+            Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        projectWorkflowService.addWorkflow(projectDTO.id(), 1, agentWorkflow.getId(), ProjectWorkflowType.AI_AGENT);
+
+        stubConnection(1210L, "anthropic", Environment.DEVELOPMENT, workspace.getId());
+
+        ComponentConnection modelComponentConnection = new ComponentConnection(
+            "anthropic", 1, "aiAgent_1", "anthropic_1", true);
+        ComponentConnection toolComponentConnection = new ComponentConnection("slack", 1, "aiAgent_1", "slack_1", true);
+
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenReturn(List.of(modelComponentConnection, toolComponentConnection));
+        when(componentConnectionFacade.getComponentConnection(anyString(), eq("aiAgent_1"), eq("anthropic_1")))
+            .thenReturn(modelComponentConnection);
+
+        workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
+            agentWorkflow.getId(), "aiAgent_1", "anthropic_1", 1210L, true, Environment.DEVELOPMENT.ordinal());
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        assertThat(deployedProject.workflows()).containsExactlyInAnyOrder(
+            DeployedWorkflow.of("Daily report", List.of()),
+            DeployedWorkflow.of(
+                "Support agent", List.of("slack connection of aiAgent_1 (none selected for DEVELOPMENT)")));
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+            deployedProject.projectDeploymentId());
+
+        assertThat(projectDeployment.projectDeploymentWorkflows())
+            .filteredOn(projectDeploymentWorkflow -> !projectDeploymentWorkflow.enabled())
+            .singleElement()
+            .satisfies(projectDeploymentWorkflow -> assertThat(projectDeploymentWorkflow.connections())
+                .containsExactly(new ProjectDeploymentWorkflowConnection(1210L, "anthropic_1", "aiAgent_1")));
+
+        projectDeploymentFacade.enableProjectDeployment(deployedProject.projectDeploymentId(), true);
+
+        verify(triggerLifecycleFacade, times(1)).executeTriggerEnable(
+            any(), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    public void testDeployProjectReportsComponentsThatAreNotAvailable() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        projectDeploymentFacadeHelper.addTestWorkflow(
+            projectDTO,
+            """
+                {
+                    "label": "Support agent",
+                    "triggers": [
+                        {"label": "New lead", "name": "trigger_1", "type": "acmeCrm/v1/newLead"}
+                    ],
+                    "tasks": [
+                        {
+                            "name": "aiAgent_1",
+                            "type": "aiAgent/v1/chat",
+                            "parameters": {},
+                            "clusterElements": {
+                                "model": {"name": "openAi_1", "type": "openAi/v1/model", "parameters": {}},
+                                "tools": [
+                                    {"name": "acmeBilling_1", "type": "acmeBilling/v2/charge", "parameters": {}}
+                                ]
+                            }
+                        },
+                        {"name": "loop_1", "type": "loop/v1", "parameters": {"items": [], "iteratee": []}}
+                    ]
+                }""");
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        when(componentDefinitionService.fetchComponentDefinition("acmeCrm", 1)).thenReturn(Optional.empty());
+        when(componentDefinitionService.fetchComponentDefinition("acmeBilling", 2)).thenReturn(Optional.empty());
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectDTO.id(), 1, Environment.DEVELOPMENT, null, null);
+
+        assertThat(deployedProject.workflows()).containsExactly(
+            DeployedWorkflow.of(
+                "Support agent",
+                List.of(
+                    "component acmeCrm of trigger_1 (not available)",
+                    "component acmeBilling of acmeBilling_1 (not available)")));
+    }
+
+    @Test
+    public void testDeployProjectLeavesOutAConnectionOfAnotherEnvironment() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1202L, Environment.DEVELOPMENT);
+
+        assertMissingScheduleConnection(projectWorkflow, Environment.STAGING, UNUSABLE_CONNECTION);
+    }
+
+    @Test
+    public void testDeployProjectLeavesOutAConnectionTheWorkflowCannotUse() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(
+            1203L, Environment.DEVELOPMENT, foreignWorkspaceId(), Set.of(Environment.values()));
+
+        assertMissingScheduleConnection(projectWorkflow, Environment.DEVELOPMENT, UNUSABLE_CONNECTION);
+    }
+
+    @Test
+    public void testDeployProjectLeavesOutAConnectionOfAnotherComponent() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1204L, Environment.DEVELOPMENT);
+
+        Connection connection = connectionService.getConnection(1204L);
+
+        connection.setComponentName("slack");
+
+        assertMissingScheduleConnection(projectWorkflow, Environment.DEVELOPMENT, UNUSABLE_CONNECTION);
+    }
+
+    @Test
+    public void testDeployProjectReportsTheConnectionOfAWorkflowThatIsNoLongerInTheDraft() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1206L, Environment.DEVELOPMENT);
+
+        ProjectWorkflow draftProjectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectWorkflow.getProjectId(), 2)
+            .getFirst();
+
+        projectWorkflowRepository.delete(draftProjectWorkflow);
+
+        assertMissingScheduleConnection(
+            projectWorkflow, Environment.DEVELOPMENT, "(none selected for DEVELOPMENT)");
+    }
+
+    @Test
+    public void testDeployProjectReportsAnOptionalConnectionThatIsSelectedOnlyForAnotherEnvironment() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(
+            1207L, Environment.DEVELOPMENT, workspace.getId(), Set.of(Environment.DEVELOPMENT));
+
+        stubOptionalScheduleConnection();
+
+        assertMissingScheduleConnection(projectWorkflow, Environment.STAGING, "(none selected for STAGING)");
+    }
+
+    @Test
+    public void testDeployProjectAcceptsAnOptionalConnectionThatWasNeverSelected() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(
+            1208L, Environment.DEVELOPMENT, workspace.getId(), Set.of());
+
+        stubOptionalScheduleConnection();
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectWorkflow.getProjectId(), 1, Environment.STAGING, null, null);
+
+        assertThat(deployedProject.workflows()).containsExactly(DeployedWorkflow.of("Schedule Workflow", List.of()));
+    }
+
+    @Test
+    public void testDeployProjectSwitchesOffAWorkflowWithRequiredInputs() {
+        ProjectWorkflow projectWorkflow = publishCronInputProjectWorkflow(workspace.getId());
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT, null, null);
+
+        assertThat(deployedProject.workflows())
+            .singleElement()
+            .satisfies(deployedWorkflow -> {
+                assertThat(deployedWorkflow.missing()).containsExactly("input cronExpression");
+                assertThat(deployedWorkflow.enabled()).isFalse();
+            });
+    }
+
+    @Test
+    public void testDeployProjectRejectsAVersionWithoutWorkflows() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1209L, Environment.DEVELOPMENT);
+
+        long projectId = projectWorkflow.getProjectId();
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.deployProject(projectId, 9, Environment.DEVELOPMENT, null, null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Project %s has no workflows in version 9".formatted(projectId));
+    }
+
+    @Test
+    public void testEnableProjectDeploymentWorkflowCountsOnlyRequiredConnections() {
+        ComponentConnection requiredComponentConnection = new ComponentConnection(
+            "schedule", 1, "trigger_1", "connection", true);
+        ComponentConnection optionalComponentConnection = new ComponentConnection(
+            "httpClient", 1, "trigger_1", "httpClient_1", false);
+
+        long projectDeploymentId = createTwoConnectionsProjectDeployment(
+            requiredComponentConnection, optionalComponentConnection,
+            List.of(
+                new ProjectDeploymentWorkflowConnection(1211L, "connection", "trigger_1"),
+                new ProjectDeploymentWorkflowConnection(1212L, "httpClient_1", "trigger_1")));
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(
+            projectDeploymentId, getDeployedWorkflowId(projectDeploymentId), true);
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+        assertThat(projectDeployment.projectDeploymentWorkflows())
+            .singleElement()
+            .satisfies(projectDeploymentWorkflow -> assertThat(projectDeploymentWorkflow.enabled()).isTrue());
+    }
+
+    @Test
+    public void testEnableProjectDeploymentWorkflowNamesTheMissingConnectionWhenOnlyAnOptionalOneIsSet() {
+        ComponentConnection requiredComponentConnection = new ComponentConnection(
+            "schedule", 1, "trigger_1", "connection", true);
+        ComponentConnection optionalComponentConnection = new ComponentConnection(
+            "httpClient", 1, "trigger_1", "httpClient_1", false);
+
+        long projectDeploymentId = createTwoConnectionsProjectDeployment(
+            requiredComponentConnection, optionalComponentConnection,
+            List.of(new ProjectDeploymentWorkflowConnection(1212L, "httpClient_1", "trigger_1")));
+
+        String workflowId = getDeployedWorkflowId(projectDeploymentId);
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("schedule connection of trigger_1");
+    }
+
+    private long createTwoConnectionsProjectDeployment(
+        ComponentConnection requiredComponentConnection, ComponentConnection optionalComponentConnection,
+        List<ProjectDeploymentWorkflowConnection> connections) {
+
+        stubConnection(1211L, "schedule", Environment.DEVELOPMENT, workspace.getId());
+        stubConnection(1212L, "httpClient", Environment.DEVELOPMENT, workspace.getId());
+
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenReturn(List.of(requiredComponentConnection, optionalComponentConnection));
+        when(componentConnectionFacade.getComponentConnection(anyString(), eq("trigger_1"), eq("connection")))
+            .thenReturn(requiredComponentConnection);
+        when(componentConnectionFacade.getComponentConnection(anyString(), eq("trigger_1"), eq("httpClient_1")))
+            .thenReturn(optionalComponentConnection);
+
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        projectDeploymentFacadeHelper.addTestWorkflow(projectDTO, SCHEDULE_WORKFLOW_DEFINITION);
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        ProjectWorkflow projectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 1)
+            .getFirst();
+
+        return projectDeploymentFacade.createProjectDeployment(
+            ProjectDeploymentDTO.builder()
+                .projectId(projectDTO.id())
+                .name("Two connections")
+                .environment(Environment.DEVELOPMENT)
+                .projectVersion(1)
+                .projectDeploymentWorkflows(
+                    List.of(
+                        new ProjectDeploymentWorkflowDTO(
+                            connections, null, null, Map.of(), false, null, null, null, null, null, null, null, null, 0,
+                            projectWorkflow.getWorkflowId(), projectWorkflow.getUuidAsString())))
+                .build());
+    }
+
+    private String getDeployedWorkflowId(long projectDeploymentId) {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository
+            .findAllByProjectDeploymentId(projectDeploymentId)
+            .getFirst();
+
+        return projectDeploymentWorkflow.getWorkflowId();
+    }
+
+    private void assertMissingScheduleConnection(
+        ProjectWorkflow projectWorkflow, Environment environment, String reason) {
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectWorkflow.getProjectId(), 1, environment, null, null);
+
+        assertThat(deployedProject.workflows()).containsExactly(
+            DeployedWorkflow.of("Schedule Workflow", List.of("schedule connection of trigger_1 " + reason)));
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+            deployedProject.projectDeploymentId());
+
+        assertThat(projectDeployment.projectDeploymentWorkflows())
+            .singleElement()
+            .satisfies(projectDeploymentWorkflow -> {
+                assertThat(projectDeploymentWorkflow.enabled()).isFalse();
+                assertThat(projectDeploymentWorkflow.connections()).isEmpty();
+            });
+    }
+
+    private void stubOptionalScheduleConnection() {
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenReturn(List.of(new ComponentConnection("schedule", 1, "trigger_1", "connection", false)));
+    }
+
+    private ProjectWorkflow publishScheduleProjectWorkflow(long connectionId, Environment connectionEnvironment) {
+        return publishScheduleProjectWorkflow(
+            connectionId, connectionEnvironment, workspace.getId(), Set.of(Environment.values()));
+    }
+
+    private ProjectWorkflow publishScheduleProjectWorkflow(
+        long connectionId, Environment connectionEnvironment, long connectionWorkspaceId,
+        Set<Environment> selectedEnvironments) {
+
+        stubScheduleConnection(connectionId, connectionEnvironment, connectionWorkspaceId);
+
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenReturn(List.of(new ComponentConnection("schedule", 1, "trigger_1", "connection", true)));
+
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        projectDeploymentFacadeHelper.addTestWorkflow(projectDTO, SCHEDULE_WORKFLOW_DEFINITION);
+
         ProjectWorkflow draftProjectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
             projectDTO.id(), 1)
             .getFirst();
 
-        for (Environment environment : Environment.values()) {
+        for (Environment environment : selectedEnvironments) {
             workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
                 draftProjectWorkflow.getWorkflowId(), "trigger_1", "connection", connectionId, true,
                 environment.ordinal());
@@ -1561,12 +1861,17 @@ public class ProjectDeploymentFacadeIntTest {
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
             .thenReturn(componentConnection);
 
+        stubConnection(connectionId, "schedule", environment, workspaceId);
+    }
+
+    private void stubConnection(long connectionId, String componentName, Environment environment, long workspaceId) {
         Connection connection = new Connection();
 
-        connection.setComponentName("schedule");
+        connection.setComponentName(componentName);
         connection.setEnvironmentId(environment.ordinal());
         connection.setId(connectionId);
 
+        when(connectionService.fetchConnection(connectionId)).thenReturn(Optional.of(connection));
         when(connectionService.getConnection(connectionId)).thenReturn(connection);
 
         workspaceConnectionService.create(connectionId, workspaceId);
@@ -3058,8 +3363,8 @@ public class ProjectDeploymentFacadeIntTest {
                 () -> projectDeploymentFacade.createProjectDeployment(projectDeployment, List.of(), List.of()));
             assertRequiresScope(
                 PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
-                () -> projectDeploymentFacade.getInitialProjectDeploymentWorkflows(
-                    PROJECT_ID, 1, Environment.DEVELOPMENT));
+                () -> projectDeploymentFacade.deployProject(
+                    PROJECT_ID, 1, Environment.DEVELOPMENT, null, null));
             assertRequiresScope(
                 PROJECT_ID, "Project", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.updateProjectDeployment(projectDeploymentDTO));
