@@ -409,18 +409,41 @@ class ApiConnectorFacadeIntTest {
         ApiConnector apiConnector = apiConnectorFacade.createApiConnector("pet-store", null, SPECIFICATION);
 
         apiConnectorFacade.importOpenApiSpecification(
-            "pet-store", SPECIFICATION.replace("Manages pets.", "Manages all pets."),
+            "pet-store", "<svg/>", SPECIFICATION.replace("Manages pets.", "Manages all pets."),
             getStoredVersion(apiConnector.getId()));
 
         ApiConnector storedApiConnector = getStoredApiConnector(apiConnector.getId());
 
         assertThat(apiConnectorRepository.count()).isEqualTo(1);
         assertThat(storedApiConnector.getDescription()).isEqualTo("Manages all pets.");
+        assertThat(storedApiConnector.getIcon()).isEqualTo("<svg/>");
         assertThat(storedApiConnector.getDefinition()).isNotEqualTo(apiConnector.getDefinition());
         assertThat(getFileUrls(DEFINITIONS_DIRECTORY)).containsExactly(storedApiConnector.getDefinition()
             .getUrl());
         assertThat(getFileUrls(SPECIFICATIONS_DIRECTORY)).containsExactly(storedApiConnector.getSpecification()
             .getUrl());
+    }
+
+    @Test
+    void testImportOpenApiSpecificationStoresTheIcon() {
+        ApiConnector apiConnector = apiConnectorFacade.importOpenApiSpecification(
+            "pet-store", "<svg/>", SPECIFICATION, null);
+
+        ApiConnector storedApiConnector = getStoredApiConnector(apiConnector.getId());
+
+        assertThat(storedApiConnector.getIcon()).isEqualTo("<svg/>");
+    }
+
+    @Test
+    void testImportOpenApiSpecificationKeepsTheIconWhenNoneIsGiven() {
+        ApiConnector apiConnector = apiConnectorFacade.createApiConnector("pet-store", "<svg/>", SPECIFICATION);
+
+        apiConnectorFacade.importOpenApiSpecification(
+            "pet-store", null, SPECIFICATION, getStoredVersion(apiConnector.getId()));
+
+        ApiConnector storedApiConnector = getStoredApiConnector(apiConnector.getId());
+
+        assertThat(storedApiConnector.getIcon()).isEqualTo("<svg/>");
     }
 
     @Test
@@ -430,7 +453,7 @@ class ApiConnectorFacadeIntTest {
         int staleVersion = getStoredVersion(apiConnector.getId()) + 1;
 
         assertThatThrownBy(
-            () -> apiConnectorFacade.importOpenApiSpecification("pet-store", SPECIFICATION, staleVersion))
+            () -> apiConnectorFacade.importOpenApiSpecification("pet-store", null, SPECIFICATION, staleVersion))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("modified by someone else");
 
@@ -444,7 +467,7 @@ class ApiConnectorFacadeIntTest {
 
     @Test
     void testImportOpenApiSpecificationRejectsAVersionForADeletedConnector() {
-        assertThatThrownBy(() -> apiConnectorFacade.importOpenApiSpecification("pet-store", SPECIFICATION, 3))
+        assertThatThrownBy(() -> apiConnectorFacade.importOpenApiSpecification("pet-store", null, SPECIFICATION, 3))
             .isInstanceOf(ConfigurationException.class)
             .hasMessageContaining("modified by someone else");
 
@@ -651,7 +674,7 @@ class ApiConnectorFacadeIntTest {
             () -> apiConnectorFacade.generateSpecification(
                 new GenerateSpecificationRequestDTO("Pets", null, List.of())))
                     .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> apiConnectorFacade.importOpenApiSpecification("pets", SPECIFICATION, null))
+        assertThatThrownBy(() -> apiConnectorFacade.importOpenApiSpecification("pets", null, SPECIFICATION, null))
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> apiConnectorFacade.startGenerateFromDocumentationPreview(DOCUMENTATION_URL, null))
             .isInstanceOf(AccessDeniedException.class);

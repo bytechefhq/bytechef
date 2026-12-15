@@ -19,6 +19,7 @@ import com.bytechef.ee.platform.apiconnector.configuration.dto.ApiConnectorDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.dto.GenerateSpecificationRequestDTO;
 import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.ee.platform.apiconnector.configuration.generator.OpenApiGenerator;
+import com.bytechef.ee.platform.apiconnector.configuration.generator.OpenApiSpecificationValidator;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.OpenApiSpecificationGenerator;
@@ -186,7 +187,7 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     })
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public ApiConnector importOpenApiSpecification(
-        String name, String specification, @Nullable Integer version) {
+        String name, @Nullable String icon, String specification, @Nullable Integer version) {
 
         String componentName = convertComponentName(name);
 
@@ -198,7 +199,7 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
             validateVersion(apiConnector, version);
 
-            return replaceSpecification(apiConnector, componentName, null, specification);
+            return replaceSpecification(apiConnector, componentName, icon, specification);
         }
 
         if (version != null) {
@@ -207,7 +208,7 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
         ApiConnector apiConnector = new ApiConnector();
 
-        applySpecification(apiConnector, componentName, null, specification);
+        applySpecification(apiConnector, componentName, icon, specification);
 
         return saveApiConnector(apiConnector, null, null, apiConnectorService::create);
     }
@@ -301,6 +302,8 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
 
     private void applySpecification(
         ApiConnector apiConnector, String name, @Nullable String icon, String specification) {
+
+        OpenApiSpecificationValidator.validate(specification);
 
         Path openApiSpecificationPath;
 

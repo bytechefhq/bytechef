@@ -76,7 +76,7 @@ Steps: **Basic Info → Define Endpoints → Review**.
 
      | Field | Notes |
      |---|---|
-     | **Method** | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, or `HEAD`. |
+     | **Method** | `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`. |
      | **Path** | The endpoint path, e.g. `/users/{id}` (required). |
      | **Operation ID** | A unique identifier for the endpoint, e.g. `getUserById` (required). |
      | **Summary** | Short one-line label. |
@@ -92,7 +92,7 @@ Steps: **Basic Info → Define Endpoints → Review**.
 {/* TODO screenshot: the manual Define Endpoints step with the Add/Edit Endpoint dialog open on its Form tab, showing Method, Path, Operation ID, Summary, Description, and the Parameters / Request Body / Responses sections */}
 
 <Callout title="What the visual editor round-trips">
-    Regenerating the specification from the visual model is a merge, not a rewrite: top-level sections such as `components` and `securitySchemes`, and per-operation `tags`, `security`, and `x-*` extensions all survive. Body and response schemas and parameter schemas ride along as opaque JSON, so `$ref`s round-trip. Two things are lossy - HTTP methods outside `DELETE`, `GET`, `HEAD`, `PATCH`, `POST`, `PUT`, and cookie parameters, both of which drop from the visual model. The per-endpoint **YAML** tab is the escape hatch for either.
+    Regenerating the specification from the visual model is a merge, not a rewrite: top-level sections such as `components` and `securitySchemes`, and per-operation `tags`, `security`, and `x-*` extensions all survive. Body and response schemas and parameter schemas ride along as opaque JSON, so `$ref`s round-trip. Two things are lossy - HTTP methods other than `DELETE`, `GET`, `PATCH`, `POST`, `PUT`, and cookie parameters, both of which drop from the visual model. The per-endpoint **YAML** tab is the escape hatch for either.
 </Callout>
 
 ### Route 2 - Import Open API File
@@ -102,6 +102,12 @@ Steps: **Import File → Review**.
 1. On **Import File**, fill in the **Name** (required), optionally an **Icon**, and upload the **OpenAPI Specification** (`.yml` or `.yaml`, required).
 2. Click **Next** to review the parsed endpoints and the generated specification.
 3. Click **Save**.
+
+The document must:
+
+- be an OpenAPI 3.x document; Swagger 2.0 is not supported
+- give every operation an `operationId`, because it names the connector's action
+- be complete: a `$ref` to another file or address is refused
 
 An import upserts **by name**: importing under a name that already exists replaces that connector's specification rather than creating a second one.
 

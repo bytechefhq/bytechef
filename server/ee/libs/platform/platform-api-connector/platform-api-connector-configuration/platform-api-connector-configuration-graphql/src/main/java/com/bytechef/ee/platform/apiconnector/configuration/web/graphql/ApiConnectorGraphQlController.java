@@ -85,7 +85,8 @@ public class ApiConnectorGraphQlController {
 
     @MutationMapping
     public ApiConnector importOpenApiSpecification(@Argument ImportOpenApiSpecificationInput input) {
-        return apiConnectorFacade.importOpenApiSpecification(input.name(), input.specification(), input.version());
+        return apiConnectorFacade.importOpenApiSpecification(
+            input.name(), input.icon(), input.specification(), input.version());
     }
 
     @MutationMapping

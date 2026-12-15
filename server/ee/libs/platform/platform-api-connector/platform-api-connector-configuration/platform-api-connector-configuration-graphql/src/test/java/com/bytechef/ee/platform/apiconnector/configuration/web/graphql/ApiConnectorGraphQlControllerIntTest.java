@@ -127,14 +127,14 @@ class ApiConnectorGraphQlControllerIntTest {
 
     @Test
     void testImportOpenApiSpecificationReportsAVersionConflict() {
-        when(apiConnectorFacade.importOpenApiSpecification("pet-store", SPECIFICATION, 2))
+        when(apiConnectorFacade.importOpenApiSpecification("pet-store", "<svg/>", SPECIFICATION, 2))
             .thenThrow(createVersionConflictException());
 
         graphQlTester
             .document("""
                 mutation($specification: String!) {
                     importOpenApiSpecification(
-                        input: {name: "pet-store", specification: $specification, version: 2}
+                        input: {name: "pet-store", icon: "<svg/>", specification: $specification, version: 2}
                     ) {
                         id
                     }
