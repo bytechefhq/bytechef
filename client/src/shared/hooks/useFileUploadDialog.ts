@@ -1,6 +1,6 @@
 import {UploadFileStatusType, formatFileSize, uploadSelectedFile} from '@/shared/util/file-upload-utils';
 import {QueryKey, useQueryClient} from '@tanstack/react-query';
-import {ChangeEvent, useCallback, useState} from 'react';
+import {ChangeEvent, useCallback, useRef, useState} from 'react';
 
 interface SelectedFileI {
     file: File;
@@ -27,19 +27,25 @@ export default function useFileUploadDialog({
     const [selectedFiles, setSelectedFiles] = useState<SelectedFileI[]>([]);
     const [uploading, setUploading] = useState(false);
 
+    const uploadSessionRef = useRef(0);
+
     const queryClient = useQueryClient();
 
     const resetForm = useCallback(() => {
+        uploadSessionRef.current += 1;
+
         onReset?.();
         setSelectedFiles([]);
         setUploading(false);
     }, [onReset]);
 
     const uploadFiles = useCallback(async () => {
+        const uploadSession = uploadSessionRef.current;
+
         setUploading(true);
 
-        const uploadPromises = selectedFiles.map((selectedFile, index) =>
-            uploadSelectedFile({fieldName, file: selectedFile.file, index, setSelectedFiles, url})
+        const uploadPromises = selectedFiles.map((selectedFile) =>
+            uploadSelectedFile({fieldName, file: selectedFile.file, setSelectedFiles, url})
         );
 
         await Promise.all(uploadPromises);
@@ -47,6 +53,10 @@ export default function useFileUploadDialog({
         void queryClient.invalidateQueries({queryKey: invalidateQueryKey});
 
         setTimeout(() => {
+            if (uploadSessionRef.current !== uploadSession) {
+                return;
+            }
+
             setOpen(false);
             resetForm();
         }, 500);
