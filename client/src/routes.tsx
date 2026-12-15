@@ -333,7 +333,7 @@ const currentWorkspaceSettingsRoutes = {
             children: [
                 {
                     index: true,
-                    loader: async () => redirect(AI_HUB_MEMORIES_SETTINGS_PATH),
+                    loader: () => redirect(AI_HUB_MEMORIES_SETTINGS_PATH),
                 },
                 {
                     element: (
@@ -384,7 +384,7 @@ const currentWorkspaceSettingsRoutes = {
             children: [
                 {
                     index: true,
-                    loader: async () => redirect(MEMORIES_SETTINGS_PATH),
+                    loader: () => redirect(MEMORIES_SETTINGS_PATH),
                 },
                 {
                     element: (
