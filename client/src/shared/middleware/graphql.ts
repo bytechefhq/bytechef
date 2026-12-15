@@ -18,14 +18,14 @@ export type EnvironmentPromotionPreviewQueryVariables = Exact<{
 }>;
 
 
-export type EnvironmentPromotionPreviewQuery = { environmentPromotionPreview: { destructiveChangesHash: string, existingTargetId: string | null, existingTargetName: string | null, resourceType: Types.PromotionResourceType, sourceEnvironmentId: string, sourceId: string, targetEnvironmentId: string, warnings: Array<string>, changes: Array<{ assetType: string, destructive: boolean, detail: string | null, key: string, kind: Types.PromotionChangeKind, name: string, parentName: string | null }>, connections: Array<{ componentName: string, connectionVersion: number, sourceConnectionId: string, sourceConnectionName: string, suggestedTargetConnectionId: string | null, usedBy: Array<string>, targetCandidates: Array<{ connectionId: string, name: string }> }> } };
+export type EnvironmentPromotionPreviewQuery = { environmentPromotionPreview: { destructiveChangesHash: string, existingTargetId: string | null, existingTargetName: string | null, resourceType: Types.PromotionResourceType, sourceEnvironmentId: string, sourceId: string, targetEnvironmentId: string, warnings: Array<string>, changes: Array<{ assetType: string, destructive: boolean, detail: string | null, key: string, kind: Types.PromotionChangeKind, name: string, parentName: string | null }>, connections: Array<{ componentName: string, connectionVersion: number, existingTargetConnectionIds: Array<string>, sourceConnectionId: string, sourceConnectionName: string, suggestedTargetConnectionId: string | null, usedBy: Array<string>, targetCandidates: Array<{ connectionId: string, name: string }> }> } };
 
 export type PromoteToEnvironmentMutationVariables = Exact<{
   input: Types.PromoteToEnvironmentInput;
 }>;
 
 
-export type PromoteToEnvironmentMutation = { promoteToEnvironment: { created: boolean, targetId: string, targetUrl: string | null, unresolvedConnectionIds: Array<string> } };
+export type PromoteToEnvironmentMutation = { promoteToEnvironment: { created: boolean, targetId: string, targetUrl: string | null, unresolvedConnectionIds: Array<string>, warnings: Array<string> } };
 
 export type AiAgentEvalResultQueryVariables = Exact<{
   id: string | number;
@@ -3853,6 +3853,7 @@ export const EnvironmentPromotionPreviewDocument = new TypedDocumentString(`
     connections {
       componentName
       connectionVersion
+      existingTargetConnectionIds
       sourceConnectionId
       sourceConnectionName
       suggestedTargetConnectionId
@@ -3897,6 +3898,7 @@ export const PromoteToEnvironmentDocument = new TypedDocumentString(`
     targetId
     targetUrl
     unresolvedConnectionIds
+    warnings
   }
 }
     `);
