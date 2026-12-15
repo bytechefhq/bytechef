@@ -31,6 +31,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
                           {
                               enabled: true,
                               id: '21',
+                              projectDeploymentWorkflowEnabled: true,
                               skillName: 'Qualify lead',
                               workflowId: 'workflow-a',
                               workflowLabel: 'Lead intake',
@@ -38,12 +39,22 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
                           {
                               enabled: false,
                               id: '22',
+                              projectDeploymentWorkflowEnabled: true,
                               skillName: null,
                               workflowId: 'workflow-b',
                               workflowLabel: 'Follow up',
                           },
                       ]
-                    : [{enabled: true, id: '23', skillName: null, workflowId: 'workflow-c', workflowLabel: 'Triage'}],
+                    : [
+                          {
+                              enabled: true,
+                              id: '23',
+                              projectDeploymentWorkflowEnabled: false,
+                              skillName: null,
+                              workflowId: 'workflow-c',
+                              workflowLabel: 'Triage',
+                          },
+                      ],
         },
         isLoading: false,
     }),
@@ -412,6 +423,7 @@ describe('A2aProjectList', () => {
 
         expect(screen.getByRole('switch', {name: 'Enable Lead intake'})).toBeChecked();
         expect(screen.getByRole('switch', {name: 'Enable Follow up'})).not.toBeChecked();
+        expect(screen.getByRole('switch', {name: 'Enable Triage'})).not.toBeChecked();
 
         await user.click(screen.getByRole('switch', {name: 'Enable Follow up'}));
 

@@ -66,7 +66,11 @@ describe('EnvironmentPromotionConnectionRow', () => {
 
         render(
             <EnvironmentPromotionConnectionRow
-                connection={{...CONNECTION, existingTargetConnectionIds: ['9', '10']}}
+                connection={{
+                    ...CONNECTION,
+                    existingTargetConnectionIds: ['9', '10'],
+                    suggestedTargetConnectionId: null,
+                }}
                 onTargetConnectionIdChange={vi.fn()}
                 targetConnectionId="KEEP_EXISTING"
             />
@@ -77,6 +81,24 @@ describe('EnvironmentPromotionConnectionRow', () => {
         await user.click(screen.getByLabelText('Target connection for Slack Prod'));
 
         expect(await screen.findAllByRole('option')).toHaveLength(3);
+        expect(screen.queryByRole('option', {name: 'Unresolved'})).not.toBeInTheDocument();
+    });
+
+    it('offers only the candidates when the steps use exactly one connection', async () => {
+        const user = userEvent.setup();
+
+        render(
+            <EnvironmentPromotionConnectionRow
+                connection={{...CONNECTION, existingTargetConnectionIds: ['9']}}
+                onTargetConnectionIdChange={vi.fn()}
+                targetConnectionId="9"
+            />
+        );
+
+        await user.click(screen.getByLabelText('Target connection for Slack Prod'));
+
+        expect(await screen.findAllByRole('option')).toHaveLength(2);
+        expect(screen.queryByRole('option', {name: /Keep current connections/})).not.toBeInTheDocument();
     });
 
     it('wraps a long used-by name instead of pushing the connection picker out of the row', () => {
