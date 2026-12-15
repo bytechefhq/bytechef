@@ -24,6 +24,13 @@ import org.springframework.stereotype.Component;
 public class RemotePropertyServiceClient implements PropertyService {
 
     @Override
+    public Property createPropertyIfAbsent(
+        String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void delete(String key, Property.Scope scope, Long scopeId) {
         throw new UnsupportedOperationException();
     }

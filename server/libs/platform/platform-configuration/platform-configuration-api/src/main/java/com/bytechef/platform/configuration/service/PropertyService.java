@@ -28,6 +28,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface PropertyService {
 
+    Property createPropertyIfAbsent(String key, Map<String, ?> value, Scope scope, @Nullable Long scopeId);
+
     void delete(String key, Scope scope, @Nullable Long scopeId);
 
     void delete(String key, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);

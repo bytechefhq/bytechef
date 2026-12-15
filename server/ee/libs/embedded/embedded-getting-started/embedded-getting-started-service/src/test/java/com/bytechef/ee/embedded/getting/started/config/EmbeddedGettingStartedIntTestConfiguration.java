@@ -62,6 +62,7 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -108,8 +109,10 @@ public class EmbeddedGettingStartedIntTestConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    PropertyService propertyService(PropertyRepository propertyRepository) {
-        return new PropertyServiceImpl(propertyRepository);
+    PropertyService propertyService(
+        PlatformTransactionManager platformTransactionManager, PropertyRepository propertyRepository) {
+
+        return new PropertyServiceImpl(platformTransactionManager, propertyRepository);
     }
 
     @Bean
