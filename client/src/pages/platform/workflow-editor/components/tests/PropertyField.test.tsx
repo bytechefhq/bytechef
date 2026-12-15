@@ -85,4 +85,19 @@ describe('PropertyField', () => {
 
         expect(screen.queryByText('first')).not.toBeInTheDocument();
     });
+
+    it('should not repeat a fully visible sample value as a browser tooltip', () => {
+        render(
+            <TooltipProvider>
+                <PropertyField
+                    label="status"
+                    property={{name: 'status', type: 'STRING'}}
+                    sampleOutput={{status: 'COMPLETED'}}
+                    workflowNodeName="dataStream_1"
+                />
+            </TooltipProvider>
+        );
+
+        expect(screen.getByText('COMPLETED')).not.toHaveAttribute('title');
+    });
 });

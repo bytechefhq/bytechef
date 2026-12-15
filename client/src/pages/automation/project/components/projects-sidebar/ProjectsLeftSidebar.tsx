@@ -270,20 +270,20 @@ const ProjectsLeftSidebar = ({
 
                 <Tabs onValueChange={(value) => setActiveTab(value as ProjectsLeftSidebarTabType)} value={activeTab}>
                     <TabsList className="w-full">
-                        <TabsTrigger className="flex-1" value="workflows">
+                        <TabsTrigger className="flex-1 px-1.5" value="workflows">
                             Workflows ({workflows?.length ?? 0})
                         </TabsTrigger>
 
-                        <TabsTrigger className="flex-1" value="agents">
+                        <TabsTrigger className="relative flex-1 px-1.5" value="agents">
                             {`Agents (${agentCount})`}
 
-                            <BetaBadge className="px-1.5 py-0 text-[10px] leading-4" />
+                            <BetaBadge className="absolute -top-1.5 right-0 bg-background px-[3px] py-0 text-[7px] leading-[9px]" />
                         </TabsTrigger>
 
-                        <TabsTrigger className="flex-1" value="dataSyncs">
+                        <TabsTrigger className="relative flex-1 px-1.5" value="dataSyncs">
                             {`Data Syncs (${dataSyncCount})`}
 
-                            <BetaBadge className="px-1.5 py-0 text-[10px] leading-4" />
+                            <BetaBadge className="absolute -top-1.5 right-0 bg-background px-[3px] py-0 text-[7px] leading-[9px]" />
                         </TabsTrigger>
                     </TabsList>
                 </Tabs>
