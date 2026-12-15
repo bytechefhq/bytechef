@@ -43,6 +43,7 @@ import com.bytechef.automation.ai.agent.service.AiAgentVersionService;
 import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentToolInputUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ChannelResolver;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
 import com.bytechef.automation.configuration.domain.Project;
@@ -106,7 +107,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -2158,7 +2158,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         }
     }
 
-    private Function<String, ResolvedAgentChannel> resolveChannels(List<AiAgentChannel> channels) {
+    private ChannelResolver resolveChannels(List<AiAgentChannel> channels) {
         Map<String, ResolvedAgentChannel> resolvedChannels = new LinkedHashMap<>();
 
         for (AiAgentChannel channel : channels) {
