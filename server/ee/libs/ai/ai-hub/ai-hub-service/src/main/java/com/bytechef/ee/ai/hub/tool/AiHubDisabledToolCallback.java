@@ -58,8 +58,10 @@ public final class AiHubDisabledToolCallback implements DelegatingToolCallback {
 
         if (aiHubDisabledToolPolicy.isDisabled(invocationContext, clusterElementToolCallback)) {
             return ToolErrors.toolError(
-                "The user turned " + clusterElementToolCallback.getToolName() + " off for their chats. Do not call " +
-                    "it again. Tell the user they can turn it on under Tools in the Hub settings.");
+                "The user turned " + clusterElementToolCallback.getToolName()
+                    + " off. Do not call it again. Tell the user " +
+                    "they can turn it on for this chat under Tools in the composer's + menu, or for all their chats " +
+                    "under Tools in the Hub settings.");
         }
 
         return delegate.call(toolInput, toolContext);

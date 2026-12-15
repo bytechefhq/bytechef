@@ -217,8 +217,8 @@ class ToolSearchAdvisorConfigurationTest {
         AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
         ClusterElementDefinitionFacade clusterElementDefinitionFacade = mock(ClusterElementDefinitionFacade.class);
 
-        when(aiHubDisabledToolService.getDisabledTools(3L, 7L))
-            .thenReturn(List.of(new AiHubDisabledTool(3L, 7L, "slack", "sendMessage")));
+        when(aiHubDisabledToolService.getDisabledTools(3L, 7L, "thread-1"))
+            .thenReturn(List.of(new AiHubDisabledTool(3L, 7L, null, "slack", "sendMessage")));
 
         Map<String, ToolCallback> callbackMap = ToolSearchAdvisorConfiguration.catalogCallbackMap(
             Mode.BUILD,

@@ -40,19 +40,26 @@ public class AiHubDisabledToolFacadeImpl implements AiHubDisabledToolFacade {
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
-    public List<AiHubDisabledTool> getDisabledTools(long workspaceId) {
-        return aiHubDisabledToolService.getDisabledTools(currentUserId(), workspaceId);
+    public List<AiHubDisabledTool> getDisabledTools(long workspaceId, @Nullable String threadId) {
+        return aiHubDisabledToolService.getDisabledTools(currentUserId(), workspaceId, threadId);
     }
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
-    public void updateEnabled(long workspaceId, String componentName, @Nullable String toolName, boolean enabled) {
+    public void updateEnabled(
+        long workspaceId, @Nullable String threadId, String componentName, @Nullable String toolName,
+        boolean enabled) {
+
         if (StringUtils.isBlank(componentName)) {
             throw new IllegalArgumentException("componentName is required");
         }
 
+        if (threadId != null && StringUtils.isBlank(threadId)) {
+            throw new IllegalArgumentException("threadId must not be blank");
+        }
+
         aiHubDisabledToolService.updateEnabled(
-            currentUserId(), workspaceId, componentName, StringUtils.trimToNull(toolName), enabled);
+            currentUserId(), workspaceId, threadId, componentName, StringUtils.trimToNull(toolName), enabled);
     }
 
     private long currentUserId() {

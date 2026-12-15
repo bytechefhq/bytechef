@@ -350,9 +350,9 @@ class AiHubFacadeMethodSecurityTest {
 
     @Test
     void testDisabledToolsNeedTheViewScope() {
-        assertThatThrownBy(() -> aiHubDisabledToolFacade.getDisabledTools(WORKSPACE_ID))
+        assertThatThrownBy(() -> aiHubDisabledToolFacade.getDisabledTools(WORKSPACE_ID, null))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> aiHubDisabledToolFacade.updateEnabled(WORKSPACE_ID, "slack", null, false))
+        assertThatThrownBy(() -> aiHubDisabledToolFacade.updateEnabled(WORKSPACE_ID, null, "slack", null, false))
             .isInstanceOf(AccessDeniedException.class);
 
         verifyNoInteractions(aiHubDisabledToolService);
@@ -362,11 +362,11 @@ class AiHubFacadeMethodSecurityTest {
     void testDisabledToolsAreThoseOfTheCurrentUser() {
         grantWorkspaceScope("AI_HUB_VIEW");
 
-        aiHubDisabledToolFacade.getDisabledTools(WORKSPACE_ID);
-        aiHubDisabledToolFacade.updateEnabled(WORKSPACE_ID, "slack", " ", false);
+        aiHubDisabledToolFacade.getDisabledTools(WORKSPACE_ID, null);
+        aiHubDisabledToolFacade.updateEnabled(WORKSPACE_ID, null, "slack", " ", false);
 
-        verify(aiHubDisabledToolService).getDisabledTools(10L, WORKSPACE_ID);
-        verify(aiHubDisabledToolService).updateEnabled(10L, WORKSPACE_ID, "slack", null, false);
+        verify(aiHubDisabledToolService).getDisabledTools(10L, WORKSPACE_ID, null);
+        verify(aiHubDisabledToolService).updateEnabled(10L, WORKSPACE_ID, null, "slack", null, false);
     }
 
     private static AiHubChat workflowChat(long ownerUserId) {

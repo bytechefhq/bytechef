@@ -9,10 +9,12 @@ package com.bytechef.ee.ai.hub.service;
 
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubDisabledTool;
+import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
 import com.bytechef.ee.ai.hub.repository.AiHubDisabledToolRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,18 +37,24 @@ public class AiHubDisabledToolServiceImpl implements AiHubDisabledToolService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<AiHubDisabledTool> getDisabledTools(long userId, long workspaceId) {
-        return aiHubDisabledToolRepository.findAllByUserIdAndWorkspaceId(userId, workspaceId);
+    public List<AiHubDisabledTool> getDisabledTools(long userId, long workspaceId, @Nullable String threadId) {
+        return aiHubDisabledToolRepository.findAllByUserIdAndWorkspaceId(userId, workspaceId, threadId);
     }
 
     @Override
     public void updateEnabled(
-        long userId, long workspaceId, String componentName, @Nullable String toolName, boolean enabled) {
+        long userId, long workspaceId, @Nullable String threadId, String componentName, @Nullable String toolName,
+        boolean enabled) {
 
         if (enabled) {
-            aiHubDisabledToolRepository.deleteByTool(userId, workspaceId, componentName, toolName);
+            aiHubDisabledToolRepository.deleteByTool(userId, workspaceId, threadId, componentName, toolName);
         } else {
-            aiHubDisabledToolRepository.insertIfAbsent(userId, workspaceId, componentName, toolName);
+            aiHubDisabledToolRepository.insertIfAbsent(userId, workspaceId, threadId, componentName, toolName);
         }
+    }
+
+    @EventListener
+    public void onAiHubChatDeleted(AiHubChatDeletedEvent aiHubChatDeletedEvent) {
+        aiHubDisabledToolRepository.deleteByThreadId(aiHubChatDeletedEvent.threadId());
     }
 }

@@ -29,6 +29,9 @@ public final class AiHubDisabledTool {
     @Column("workspace_id")
     private long workspaceId;
 
+    @Column("thread_id")
+    private @Nullable String threadId;
+
     @Column("component_name")
     private String componentName;
 
@@ -38,9 +41,12 @@ public final class AiHubDisabledTool {
     public AiHubDisabledTool() {
     }
 
-    public AiHubDisabledTool(long userId, long workspaceId, String componentName, @Nullable String toolName) {
+    public AiHubDisabledTool(
+        long userId, long workspaceId, @Nullable String threadId, String componentName, @Nullable String toolName) {
+
         this.userId = userId;
         this.workspaceId = workspaceId;
+        this.threadId = threadId;
         this.componentName = componentName;
         this.toolName = toolName;
     }
@@ -55,6 +61,10 @@ public final class AiHubDisabledTool {
 
     public long getWorkspaceId() {
         return workspaceId;
+    }
+
+    public @Nullable String getThreadId() {
+        return threadId;
     }
 
     public String getComponentName() {
