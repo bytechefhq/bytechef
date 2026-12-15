@@ -3,4 +3,4 @@ and tool with searchComponentTools, read the parameters with describeComponentTo
 proposeComponentRuleCondition, show the user the whole rule, and call createComponentRule only after they agree. To
 change one, read it with listComponentRules, show what changes, and call updateComponentRule after they agree. These
 tools create and change the rules of one workspace, for every environment; a rule for every workspace is created and
-changed on Settings > AI > Agent Rules.
+changed on Settings > AI > Agents > Agent Rules.

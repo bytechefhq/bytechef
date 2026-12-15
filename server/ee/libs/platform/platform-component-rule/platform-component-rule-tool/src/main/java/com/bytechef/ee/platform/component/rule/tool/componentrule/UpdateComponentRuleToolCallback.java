@@ -183,7 +183,7 @@ public class UpdateComponentRuleToolCallback implements ToolCallback {
 
     private static String toOtherLevelMessage(ComponentRule componentRule) {
         if (componentRule.getWorkspaceId() == null) {
-            return "This rule applies to every workspace, so it can only be changed on Settings → AI → Agent Rules.";
+            return "This rule applies to every workspace, so it can only be changed on Settings → AI → Agents → Agent Rules.";
         }
 
         return "This rule belongs to one workspace, so it can only be changed on that workspace's Agent Rules page.";
