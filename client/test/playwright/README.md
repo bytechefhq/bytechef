@@ -292,6 +292,26 @@ interactivity callbacks and the approval short-token endpoint. They read the ser
 When `PLAYWRIGHT_BASE_URL` is set and `BYTECHEF_SERVER_URL` is not, the approval utilities stop with an error instead
 of falling back to `localhost:9555`, so a run against one client never sends its server calls to another server.
 
+## Agent Rule Specs
+
+`tests/agent-rules` covers agent rules (`component_rule`) on both levels: the organization page (Settings → AI →
+Agents → Agent Rules) and the workspace page (Current Workspace → AI → Agents → Agent Rules). They need an EE server.
+
+- **`agentRulesPages.spec.ts`** drives both pages. It turns `ff-7980` on, so only the redesigned pages are covered.
+- **`agentRuleEnforcement.spec.ts`** deploys workflows with an AI Agent and checks what a rule does to a real tool call:
+  block, approval, tag, strict and observe mode.
+- **`agentRuleTools.spec.ts`** covers the rule tools of the management MCP server and the default AI Hub approvals.
+
+No model key is needed. `utils/scriptedModel.ts` starts a small HTTP server that speaks the Ollama chat API, asks for
+one tool call, and also receives that call. The ByteChef server must be able to reach it on `127.0.0.1`.
+
+`fixtures/agentRules.ts` (`agentRulesTest`) creates the workspaces, rules and deployments of a test and removes them.
+Each test matches its rules on its own marker in the request URI, so organization rules do not affect other tests. One
+test turns on observe mode in the organization default and restores it at the end.
+
+Start the server with `BYTECHEF_AUDIT_ENABLED=true` to check the audit events too. Without it those checks are skipped,
+and each affected test says so in an `audit` annotation.
+
 ## Invitation Specs
 
 `tests/account/invitation.spec.ts` invites users, reads the claim and password reset links from Mailpit and accepts
