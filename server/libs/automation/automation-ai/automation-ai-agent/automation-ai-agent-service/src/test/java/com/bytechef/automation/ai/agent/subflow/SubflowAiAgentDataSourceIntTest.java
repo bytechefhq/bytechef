@@ -472,7 +472,7 @@ class SubflowAiAgentDataSourceIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         publishProject(agent, "First release");
 

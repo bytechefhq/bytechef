@@ -2448,13 +2448,26 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         String provider = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_PROVIDER);
         String model = MapUtils.getString(parameters, AiAgentConstants.MODEL_PARAM_MODEL);
 
-        if (provider == null || model == null || CUSTOM_MODEL_NAME_PROVIDERS.contains(provider)) {
+        if (StringUtils.isBlank(provider) || StringUtils.isBlank(model)) {
+            throw new ConfigurationException(
+                "A MODEL element requires the provider and model parameters", AiAgentErrorType.UNKNOWN_MODEL);
+        }
+
+        List<ClusterElementDefinition> modelDefinitions = componentDefinitionService.fetchComponentDefinition(
+            provider, null)
+            .map(AiAgentFacadeImpl::getModelDefinitions)
+            .orElse(List.of());
+
+        if (modelDefinitions.isEmpty()) {
+            throw new ConfigurationException(
+                "Unknown model provider '%s'".formatted(provider), AiAgentErrorType.UNKNOWN_MODEL);
+        }
+
+        if (CUSTOM_MODEL_NAME_PROVIDERS.contains(provider)) {
             return;
         }
 
-        List<String> modelNames = componentDefinitionService.fetchComponentDefinition(provider, null)
-            .map(AiAgentFacadeImpl::getModelNames)
-            .orElse(List.of());
+        List<String> modelNames = getModelNames(modelDefinitions);
 
         if (!modelNames.isEmpty() && !modelNames.contains(model)) {
             throw new ConfigurationException(
@@ -2464,12 +2477,17 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         }
     }
 
-    private static List<String> getModelNames(ComponentDefinition componentDefinition) {
+    private static List<ClusterElementDefinition> getModelDefinitions(ComponentDefinition componentDefinition) {
         List<ClusterElementDefinition> clusterElementDefinitions = componentDefinition.getClusterElements();
 
         return clusterElementDefinitions.stream()
             .filter(clusterElementDefinition -> ModelFunction.MODEL.equals(clusterElementDefinition.getType()))
-            .flatMap(clusterElementDefinition -> CollectionUtils.stream(clusterElementDefinition.getProperties()))
+            .toList();
+    }
+
+    private static List<String> getModelNames(List<ClusterElementDefinition> modelDefinitions) {
+        return modelDefinitions.stream()
+            .flatMap(modelDefinition -> CollectionUtils.stream(modelDefinition.getProperties()))
             .filter(property -> AiAgentConstants.MODEL_PARAM_MODEL.equals(property.getName()))
             .filter(StringProperty.class::isInstance)
             .map(StringProperty.class::cast)

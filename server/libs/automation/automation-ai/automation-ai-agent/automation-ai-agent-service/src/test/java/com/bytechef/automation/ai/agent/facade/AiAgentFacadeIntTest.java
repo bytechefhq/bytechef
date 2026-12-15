@@ -79,6 +79,9 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -331,11 +334,11 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         String definition = draftDefinition(agent);
 
-        assertThat(definition).contains("\"openai/v1/model\"");
+        assertThat(definition).contains("\"openAi/v1/model\"");
     }
 
     @Test
@@ -725,6 +728,53 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testAddModelAcceptsAnyModelOfAProviderWithoutAModelList() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement element = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null,
+            Map.of("provider", "groq", "model", "llama-4-maverick"), null);
+
+        assertThat(element.getId()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "antropic", "slack"
+    })
+    void testAddModelOfAnUnknownProviderThrows(String provider) {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_MODEL, null,
+                Map.of("provider", provider, "model", "claude-sonnet-5-5"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Unknown model provider '%s'".formatted(provider));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "anthropic, ''", "'', claude-sonnet-5-5", "anthropic,", ", claude-sonnet-5-5"
+    })
+    void testAddModelWithoutAProviderOrModelThrows(String provider, String model) {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("provider", provider);
+        parameters.put("model", model);
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_MODEL, null, parameters, null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("A MODEL element requires the provider and model parameters");
+    }
+
+    @Test
     void testUpdateModelChecksOnlyAChangedModel() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
@@ -830,7 +880,7 @@ class AiAgentFacadeIntTest {
         assertThatThrownBy(() -> addSlackTool(agent, 42L))
             .isInstanceOf(ConfigurationException.class)
             .hasMessage(
-                "Connection 42 is a 'openai' connection, but this TOOL element needs a 'slack' connection. Use a " +
+                "Connection 42 is a 'openAi' connection, but this TOOL element needs a 'slack' connection. Use a " +
                     "connection to 'slack'; find one with listConnections (listConnectionsForComponent in the " +
                     "Copilot) or create it first.")
             .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
@@ -847,10 +897,10 @@ class AiAgentFacadeIntTest {
 
         assertThatThrownBy(
             () -> agentFacade.addAgentElement(
-                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 77L))
+                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 77L))
                     .isInstanceOf(ConfigurationException.class)
                     .hasMessageStartingWith(
-                        "Connection 77 is a 'slack' connection, but this MODEL element needs a 'openai' connection.");
+                        "Connection 77 is a 'slack' connection, but this MODEL element needs a 'openAi' connection.");
     }
 
     @Test
@@ -917,7 +967,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         String workflowId = draftWorkflowId(agent);
 
@@ -930,7 +980,7 @@ class AiAgentFacadeIntTest {
                 WorkflowTestConfigurationConnection::getWorkflowNodeName,
                 WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
                 WorkflowTestConfigurationConnection::getConnectionId)
-            .contains(org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openai_1", 42L));
+            .contains(org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openAi_1", 42L));
     }
 
     @Test
@@ -963,7 +1013,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
         agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, Map.of(), 77L);
         agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_TOOL, null, Map.of(), null);
 
@@ -973,7 +1023,7 @@ class AiAgentFacadeIntTest {
                 WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
                 WorkflowTestConfigurationConnection::getConnectionId)
             .contains(
-                org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openai_1", 42L),
+                org.assertj.core.groups.Tuple.tuple("aiAgent_1", "openAi_1", 42L),
                 org.assertj.core.groups.Tuple.tuple("aiAgent_1", "slack_1_approvalTool", 77L));
     }
 
@@ -983,14 +1033,14 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         assertThat(draftTestConnections(agent)).extracting(WorkflowTestConfigurationConnection::getConnectionId)
             .contains(42L);
 
         agentFacade.deleteAgentElement(modelElement.getId());
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThat(draftTestConnections(agent)).extracting(WorkflowTestConfigurationConnection::getConnectionId)
             .doesNotContain(42L);
@@ -1166,7 +1216,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         assertThatThrownBy(() -> agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 1234L))
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 1234L))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("Connection 1234");
 
@@ -1219,11 +1269,11 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThatThrownBy(
             () -> agentFacade.addAgentElement(
-                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null))
+                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null))
                     .isInstanceOf(ConfigurationException.class)
                     .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                         .isEqualTo(AiAgentErrorType.ELEMENT_KIND_ALREADY_PRESENT.getErrorKey()));
@@ -1277,7 +1327,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = createAgent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         AiAgentElement element = agentFacade.getAgentElement(modelElement.getId());
 
@@ -1304,7 +1354,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         long projectId = agentService.getProjectId(agent);
 
@@ -1626,7 +1676,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
             Map.of(
@@ -1645,7 +1695,7 @@ class AiAgentFacadeIntTest {
         agentFacade.updateAgent(agent.getId(), "Support Bot", "Answers questions", "Be concise.");
         agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, Map.of(), 77L);
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         String exported = agentFacade.exportAgent(agent.getId());
 
@@ -1665,7 +1715,7 @@ class AiAgentFacadeIntTest {
         agentFacade.updateAgent(source.getId(), "Support Bot", "Answers questions", "Be concise.");
         agentFacade.addAgentChannel(source.getId(), SLACK_CHANNEL_TYPE, Map.of(), 77L);
         agentFacade.addAgentElement(
-            source.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            source.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         AiAgentDTO importedDTO = agentFacade.importAgent(workspaceId, agentFacade.exportAgent(source.getId()), null);
 
@@ -1854,7 +1904,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         publishProject(agent, "First release");
 
@@ -1872,7 +1922,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_GATE, null, null, null);
 
@@ -1929,7 +1979,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_TOOL, null, null, null);
 
         int newVersion = publishProject(agent, "First release");
@@ -1988,7 +2038,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.updateAgentSettings(agent.getId(), Map.of("builtInTools", Map.of("webSearch", true)));
 
         assertThatThrownBy(() -> publishProject(agent, "First release"))
@@ -2004,7 +2054,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.updateAgentSettings(
             agent.getId(), Map.of("builtInTools", Map.of("webSearch", true, "webSearchConnectionId", 42)));
 
@@ -2048,7 +2098,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.updateAgentSettings(
             agent.getId(), Map.of("builtInTools", Map.of("webSearch", true, "webSearchProvider", "NATIVE")));
 
@@ -2234,12 +2284,12 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         agentFacade.deleteAgentElement(modelElement.getId());
 
         assertThat(agentElementRepository.findById(modelElement.getId())).isEmpty();
-        assertThat(draftDefinition(agent)).doesNotContain("openai/v1/model");
+        assertThat(draftDefinition(agent)).doesNotContain("openAi/v1/model");
     }
 
     @Test
@@ -2301,10 +2351,10 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         agentFacade.updateAgentElement(
-            modelElement.getId(), Map.of("provider", "openai", "model", "gpt-4o"), null);
+            modelElement.getId(), Map.of("provider", "openAi", "model", "gpt-4o"), null);
 
         AiAgentElement reloaded = agentElementRepository.findById(modelElement.getId())
             .orElseThrow();
@@ -2320,7 +2370,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         AiAgentElement modelElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 42L);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), 42L);
 
         agentFacade.updateAgentElement(modelElement.getId(), null, 99L);
 
@@ -2350,7 +2400,7 @@ class AiAgentFacadeIntTest {
         long projectId = agentService.getProjectId(agent);
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThat(agentFacade.isProjectPublishable(projectId)).isTrue();
 
@@ -2369,7 +2419,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentChannel(agent.getId(), "telegram", null, null);
 
         assertThatThrownBy(() -> publishProject(agent, "First release"))
@@ -2385,7 +2435,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentChannel(agent.getId(), "twilio", null, null);
 
         assertThatThrownBy(() -> publishProject(agent, "First release"))
@@ -2425,7 +2475,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentChannel(agent.getId(), "twilio", Map.of("number", "+15550000000"), null);
 
         assertThat(publishProject(agent, "First release")).isPositive();
@@ -2440,7 +2490,7 @@ class AiAgentFacadeIntTest {
         AiAgent subAgent = subAgentDTO.agent();
 
         agentFacade.addAgentElement(
-            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(parentAgent.getId(), AiAgentElement.KIND_SUB_AGENT, subAgent.getId(), null, null);
 
         assertThatThrownBy(() -> publishProject(parentAgent, "First release"))
@@ -2460,9 +2510,9 @@ class AiAgentFacadeIntTest {
             .agent();
 
         agentFacade.addAgentElement(
-            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            parentAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(
-            subAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            subAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
         agentFacade.addAgentElement(parentAgent.getId(), AiAgentElement.KIND_SUB_AGENT, subAgent.getId(), null, null);
 
         assertThat(publishProject(parentAgent, "First release")).isPositive();
@@ -2474,7 +2524,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         int newVersion = publishProject(agent, "First release");
 
@@ -2503,7 +2553,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         assertThat(agentFacade.getAgent(agent.getId())
             .unpublishedChanges()).isTrue();
@@ -2526,7 +2576,7 @@ class AiAgentFacadeIntTest {
         long projectId = agentService.getProjectId(agent);
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         publishProject(agent, "First release");
 
@@ -2562,7 +2612,7 @@ class AiAgentFacadeIntTest {
         AiAgent secondAgent = secondAgentDTO.agent();
 
         agentFacade.addAgentElement(
-            secondAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"),
+            secondAgent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"),
             null);
 
         int draftProjectVersion = publishProject(secondAgent, "v2");
@@ -2870,7 +2920,7 @@ class AiAgentFacadeIntTest {
         agentFacade.addAgentElement(
             agentDTO.agent()
                 .getId(),
-            AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         return agentDTO;
     }
