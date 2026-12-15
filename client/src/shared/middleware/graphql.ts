@@ -844,7 +844,7 @@ export type A2aProjectWorkflowsByA2aProjectIdQueryVariables = Exact<{
 }>;
 
 
-export type A2aProjectWorkflowsByA2aProjectIdQuery = { a2aProjectWorkflowsByA2aProjectId: Array<{ enabled: boolean, id: string, skillDescription: string | null, skillName: string | null, workflowId: string | null, workflowLabel: string | null } | null> | null };
+export type A2aProjectWorkflowsByA2aProjectIdQuery = { a2aProjectWorkflowsByA2aProjectId: Array<{ enabled: boolean, id: string, projectDeploymentWorkflowEnabled: boolean, skillDescription: string | null, skillName: string | null, workflowId: string | null, workflowLabel: string | null } | null> | null };
 
 export type A2aProjectsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -6851,6 +6851,7 @@ export const A2aProjectWorkflowsByA2aProjectIdDocument = new TypedDocumentString
   a2aProjectWorkflowsByA2aProjectId(a2aProjectId: $a2aProjectId) {
     enabled
     id
+    projectDeploymentWorkflowEnabled
     skillDescription
     skillName
     workflowId
