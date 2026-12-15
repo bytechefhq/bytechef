@@ -38,7 +38,6 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
-import com.bytechef.automation.configuration.workflow.GeneratedProjectWorkflowUpdateGuard;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
@@ -108,7 +107,6 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final EnvironmentService environmentService;
-    private final GeneratedProjectWorkflowUpdateGuard generatedProjectWorkflowUpdateGuard;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final List<ProjectContentContributor> projectContentContributors;
     private final ProjectDeploymentService projectDeploymentService;
@@ -132,7 +130,6 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     public ProjectWorkflowFacadeImpl(
         ComponentDefinitionHelper componentDefinitionHelper, PreBuiltTemplateService preBuiltTemplateService,
         ApplicationProperties applicationProperties, EnvironmentService environmentService,
-        GeneratedProjectWorkflowUpdateGuard generatedProjectWorkflowUpdateGuard,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectVersionWorkflowChangeFacade projectVersionWorkflowChangeFacade,
@@ -149,7 +146,6 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         this.preBuiltTemplateService = preBuiltTemplateService;
         this.projectContentContributors = projectContentContributors;
         this.environmentService = environmentService;
-        this.generatedProjectWorkflowUpdateGuard = generatedProjectWorkflowUpdateGuard;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
@@ -211,7 +207,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_DELETE')")
     public void deleteWorkflow(String workflowId) {
-        generatedProjectWorkflowUpdateGuard.checkUpdatable(workflowId);
+        checkAccessible(workflowId);
 
         Project project = projectService.getWorkflowProject(workflowId);
 
@@ -259,7 +255,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE')")
     public String duplicateWorkflow(long projectId, String workflowId) {
-        generatedProjectWorkflowUpdateGuard.checkUpdatable(workflowId);
+        checkAccessible(workflowId);
 
         Project project = projectService.getWorkflowProject(workflowId);
 
@@ -284,7 +280,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     @Override
     public void exportSharedWorkflow(String workflowId, String description) {
-        generatedProjectWorkflowUpdateGuard.checkUpdatable(workflowId);
+        checkAccessible(workflowId);
 
         try (ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
             ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
@@ -343,6 +339,12 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
             .filter(Objects::nonNull)
             .filter(workflowTemplateDTO -> matchesQueryAndCategory(workflowTemplateDTO, query, category))
             .toList();
+    }
+
+    private void checkAccessible(String workflowId) {
+        for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
+            workflowUpdateGuard.checkAccessible(workflowId);
+        }
     }
 
     private void checkUpdatable(String workflowId) {
