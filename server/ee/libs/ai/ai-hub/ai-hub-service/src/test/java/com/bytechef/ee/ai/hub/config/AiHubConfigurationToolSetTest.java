@@ -60,7 +60,8 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(toolNames(askToolCallbacks.unpinned())).contains(
             "getProject", "getProjectStatus", "listWorkflowExecutions", "getWorkflowExecution", "getAction",
-            "getTrigger", "getClusterElement", "searchDocs", "listProjectDeployments", "listConnectionsForComponent",
+            "getTrigger", "getClusterElement", "reportProblem", "searchDocs", "listProjectDeployments",
+            "listConnectionsForComponent",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
             "getAiAgentEvalTranscript", "listAiAgentEvalRuns");
@@ -158,7 +159,8 @@ class AiHubConfigurationToolSetTest {
         assertThat(toolNames(buildToolCallbacks.unpinned())).contains(
             "getProject", "getProjectStatus", "updateProject", "publishProject", "deleteProject", "deleteWorkflow",
             "listWorkflowExecutions", "getWorkflowExecution", "getAction", "getTrigger", "getClusterElement",
-            "searchDocs", "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment",
+            "reportProblem", "searchDocs", "listProjectDeployments", "createProjectDeployment",
+            "updateProjectDeployment",
             "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "listChatWorkflows", "createWorkflowChat", "deleteAiAgentChannel", "deleteAiAgentElement",

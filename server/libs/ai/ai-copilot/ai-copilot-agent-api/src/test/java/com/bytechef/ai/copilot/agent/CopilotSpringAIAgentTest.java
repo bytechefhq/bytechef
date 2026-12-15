@@ -41,6 +41,7 @@ import com.bytechef.ai.agent.IncompleteChatModelSelectionException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
+import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.automation.configuration.tool.agent.ConverterSpringAIAgent;
 import com.bytechef.platform.ai.llm.NoChatProviderActivatedException;
@@ -608,6 +609,42 @@ class CopilotSpringAIAgentTest {
         void testOffersNoWebSearchToolsToAnAgentWithoutTheProvider() throws AGUIException {
             assertThat(newConverterAgent(null).additionalToolCallbacks(newInput(stateWithEnvironmentId(2))))
                 .isEmpty();
+        }
+    }
+
+    @Nested
+    class ReportProblemToolsTest {
+
+        @Test
+        void testOffersTheReportToolToAPlatformUser() throws AGUIException {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+            ToolCallback reportProblemToolCallback = mock(ToolCallback.class);
+
+            when(reportProblemToolCallbacks.getToolCallbacks()).thenReturn(List.of(reportProblemToolCallback));
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newConverterAgent(null);
+
+            copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
+
+            State state = new State();
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L);
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state)))
+                .containsExactly(reportProblemToolCallback);
+        }
+
+        @Test
+        void testOffersNoReportToolWithoutAPlatformUser() throws AGUIException {
+            ReportProblemToolCallbacks reportProblemToolCallbacks = mock(ReportProblemToolCallbacks.class);
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newConverterAgent(null);
+
+            copilotSpringAIAgent.setReportProblemToolCallbacks(reportProblemToolCallbacks);
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(new State()))).isEmpty();
+
+            verifyNoInteractions(reportProblemToolCallbacks);
         }
     }
 

@@ -81,6 +81,7 @@ import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomCompo
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
+import com.bytechef.platform.ai.tool.config.ReportProblemAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.ai.tool.config.SearchDocsAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
@@ -336,6 +337,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(taskDispatcherTools)),
             new SearchDocsAgentToolCallbackContributorConfiguration().searchDocsAgentToolCallbackContributor(
                 availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore)),
+            new ReportProblemAgentToolCallbackContributorConfiguration().reportProblemAgentToolCallbackContributor(
+                availableProvider(() -> List.of(stubToolCallback("reportProblem")))),
             new AiAgentAgentToolCallbackContributorConfiguration().aiAgentAgentToolCallbackContributor(
                 aiAgentToolCallbacksFactoryProvider()),
             new AssetFileAgentToolCallbackContributorConfiguration().assetFileAgentToolCallbackContributor(

@@ -332,6 +332,13 @@ ByteChef documentation:
   getTrigger and getClusterElement return those. Answer from the excerpts and name the
   page you used.
 
+Reporting a problem:
+- reportProblem({title, request, actualResult, expectedResult, stepsToReproduce, toolNames?,
+  componentNames?, errorType?}) (catalog) - drafts a bug report about ByteChef that the user
+  reviews and files themselves as a public GitHub issue. Call it when the user asks to report a
+  wrong result. Ask what they expected when it is not clear. Write every field in general terms
+  with made-up values. Never include names, ids, URLs, emails, keys, data or the user's own words.
+
 Component, task and task dispatcher catalog:
 - listComponents, searchComponents, getComponent, listActions, searchActions,
   getActionDefinition, listTriggers, searchTriggers, searchClusterElements, getProperties,

@@ -7,6 +7,7 @@ dependencies {
     implementation("org.springframework.ai:spring-ai-client-chat")
     implementation("org.springframework.ai:spring-ai-model")
     implementation("org.springframework.security:spring-security-core")
+    implementation("org.springframework:spring-beans")
     implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:ai:ai-api"))
