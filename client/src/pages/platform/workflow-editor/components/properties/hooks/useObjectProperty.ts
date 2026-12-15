@@ -355,6 +355,8 @@ export const useObjectProperty = ({onDeleteClick, path, property}: UseObjectProp
         });
 
         if (!objectParameterKeys.length && !properties?.length) {
+            setSubProperties((previousSubProperties) => (previousSubProperties?.length ? [] : previousSubProperties));
+
             return;
         }
 

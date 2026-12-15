@@ -76,6 +76,28 @@ describe('useObjectProperty', () => {
         vi.useRealTimers();
     });
 
+    it('follows the properties of the object when they are renamed or removed elsewhere', () => {
+        const renderProps = {property: asProperty({name: 'value', type: 'OBJECT'})};
+
+        hoisted.nodeDetailsPanelState.currentNode = {parameters: {value: {longName: 'example'}}};
+
+        const {rerender, result} = renderObjectProperty(renderProps);
+
+        expect(result.current.subProperties?.map(({name}) => name)).toEqual(['longName']);
+
+        hoisted.nodeDetailsPanelState.currentNode = {parameters: {value: {shortName: 'example'}}};
+
+        rerender(renderProps);
+
+        expect(result.current.subProperties?.map(({name}) => name)).toEqual(['shortName']);
+
+        hoisted.nodeDetailsPanelState.currentNode = {parameters: {value: {}}};
+
+        rerender(renderProps);
+
+        expect(result.current.subProperties).toEqual([]);
+    });
+
     describe('availablePropertyTypes', () => {
         it('offers every value type when the object has no definitions', () => {
             const {result} = renderObjectProperty({property: asProperty({name: 'settings', type: 'OBJECT'})});

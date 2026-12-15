@@ -103,6 +103,7 @@ import useDisplayConditionsRefreshAfterOperationChange from './useDisplayConditi
 import useNodeOpenTab from './useNodeOpenTab';
 import useNodeOperationProperties from './useNodeOperationProperties';
 import useRefreshAfterLookupFailure from './useRefreshAfterLookupFailure';
+import useSyncCurrentNodeParameters from './useSyncCurrentNodeParameters';
 
 const TABS: Array<{label: string; name: TabNameType}> = [
     {
@@ -1309,6 +1310,8 @@ export default function useWorkflowNodeDetailsPanel({
         currentTaskDispatcherDefinition,
         currentWorkflowNodeConnections.length,
     ]);
+
+    useSyncCurrentNodeParameters(mainClusterRootName);
 
     useNodeOpenTab({
         componentDefinition: currentComponentDefinition,
