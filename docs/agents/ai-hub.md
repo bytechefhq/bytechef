@@ -49,6 +49,11 @@ Every component tool is on by default. A user turns a component or one of its to
 chats in that workspace: `AiHubDisabledTool` (table `ai_hub_disabled_tool`) stores one row per switched-off component
 (`tool_name` null) or tool (the cluster element name). Turning a component back on keeps the tools that were off.
 
+The **Tools** entry of the composer's `+` menu (`ChatToolsBranch`) turns a component off for one chat. Those rows carry
+the chat's `thread_id`; the Tools tab's rows have it null. The client knows the thread id before the first message, so
+the switch works on a chat that has no `ai_hub_chat` row yet. A chat can only narrow: both kinds of rows apply, so a
+component that is off on the Tools tab stays off in every chat. `AiHubChatDeletedEvent` deletes a chat's rows.
+
 `AiHubDisabledToolPolicy` reads the rows and they apply in three places:
 - `PinnedToolSearchToolCallingAdvisor` reads them once per run, leaves those tools out of the callable catalog and swaps
   in a search over `CatalogToolIndex.withoutTools`, so the model does not find them.
