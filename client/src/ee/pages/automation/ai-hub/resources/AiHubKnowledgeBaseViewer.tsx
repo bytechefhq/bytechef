@@ -13,9 +13,11 @@ const AiHubKnowledgeBaseViewer = ({onClose, resourceId}: AiHubResourceViewerProp
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
-    const {documents, error, isLoading, knowledgeBase} = useKnowledgeBase(resourceId);
+    const {documents, error, failureReason, isLoading, knowledgeBase} = useKnowledgeBase(resourceId);
 
     const {embeddingActive, isLoading: embeddingActiveLoading} = useKnowledgeBaseEmbeddingActive();
+
+    const loadError = failureReason ?? error;
 
     const {
         data: knowledgeBasesData,
@@ -23,13 +25,13 @@ const AiHubKnowledgeBaseViewer = ({onClose, resourceId}: AiHubResourceViewerProp
         isLoading: knowledgeBasesLoading,
     } = useKnowledgeBasesQuery(
         {environmentId: String(currentEnvironmentId), workspaceId: String(workspaceId)},
-        {enabled: error != null && workspaceId != null}
+        {enabled: loadError != null && workspaceId != null}
     );
 
     const isListed = knowledgeBasesData?.knowledgeBases?.some((item) => item?.id === resourceId);
 
     const loadState = getAiHubResourceLoadState({
-        error,
+        error: loadError,
         isListFetching: knowledgeBasesFetching,
         isListLoading: knowledgeBasesLoading,
         isListed,

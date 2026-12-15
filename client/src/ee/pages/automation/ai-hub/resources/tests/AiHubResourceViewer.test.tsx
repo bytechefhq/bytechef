@@ -258,6 +258,7 @@ const renderViewer = (kind: AiHubResourceTabKindType) => {
 const loaded = (data: unknown) => ({data, error: null, isLoading: false});
 const loading = {data: undefined, error: null, isLoading: true};
 const failed = {data: undefined, error: new Error('boom'), isLoading: false};
+const retrying = {data: undefined, error: null, failureReason: new Error('boom'), isLoading: true};
 
 const LISTED_KINDS = [
     {
@@ -518,6 +519,34 @@ describe('AiHubResourceViewer', () => {
             expect(screen.getByText(missingMessage)).toBeInTheDocument();
         });
 
+        it('says the resource no longer exists after the first failed request, while the retries still run', () => {
+            const missingMessage = `This ${noun} no longer exists. It may have been deleted.`;
+
+            query.mockReturnValue(retrying);
+            listQuery.mockReturnValue(loaded(listedData));
+
+            const {unmount} = renderViewer(kind);
+
+            expect(screen.getByText(`Loading ${noun}...`)).toBeInTheDocument();
+            expect(listQuery).toHaveBeenLastCalledWith(expect.anything(), {enabled: true});
+
+            unmount();
+
+            listQuery.mockReturnValue({...loaded(missingData), isFetching: true});
+
+            const {unmount: unmountFetching} = renderViewer(kind);
+
+            expect(screen.queryByText(missingMessage)).not.toBeInTheDocument();
+
+            unmountFetching();
+
+            listQuery.mockReturnValue(loaded(missingData));
+
+            renderViewer(kind);
+
+            expect(screen.getByText(missingMessage)).toBeInTheDocument();
+        });
+
         it('does not read the list while the resource itself loads fine', () => {
             listQuery.mockReturnValue(loaded(undefined));
             query.mockReturnValue(loaded(foundData));
@@ -590,6 +619,19 @@ describe('AiHubResourceViewer', () => {
 
         hoisted.useGetProjectWorkflowExecutionQuery.mockReturnValue({
             error: new ResponseError(new Response(null, {status: 404})),
+        });
+
+        renderViewer('workflowExecution');
+
+        expect(
+            screen.getByText('This workflow execution no longer exists. It may have been deleted.')
+        ).toBeInTheDocument();
+    });
+
+    it('says a job execution no longer exists without waiting for the retries', () => {
+        hoisted.useGetProjectWorkflowExecutionQuery.mockReturnValue({
+            error: null,
+            failureReason: new ResponseError(new Response(null, {status: 404})),
         });
 
         renderViewer('workflowExecution');
