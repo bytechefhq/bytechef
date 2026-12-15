@@ -2451,7 +2451,7 @@ class AiAgentFacadeIntTest {
         AiAgent agent = agentDTO.agent();
 
         agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), null);
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
 
         AiAgentChannel scheduleChannel = agentFacade.addAgentChannel(
             agent.getId(), "schedule", Map.of("expression", "0 9 * * ?", "prompt", "Summarize"), null);
