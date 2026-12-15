@@ -226,6 +226,25 @@ describe('ConnectionDialog', () => {
         });
     });
 
+    it('reports the id and the name of a created connection', () => {
+        const onConnectionCreate = vi.fn();
+        let onSuccess: ((connectionId: number) => void) | undefined;
+
+        renderDialog({
+            connection: {environmentId: 0, name: 'Team Slack'} as never,
+            onConnectionCreate,
+            useCreateConnectionMutation: ((mutationProps: {onSuccess: (connectionId: number) => void}) => {
+                onSuccess = mutationProps.onSuccess;
+
+                return {isPending: false, mutateAsync: vi.fn(), reset: vi.fn()};
+            }) as never,
+        });
+
+        act(() => onSuccess!(42));
+
+        expect(onConnectionCreate).toHaveBeenCalledExactlyOnceWith(42, 'Team Slack');
+    });
+
     it('drops the cached authorization parameters when the dialog closes', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 

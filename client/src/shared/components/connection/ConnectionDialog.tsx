@@ -111,7 +111,7 @@ interface ConnectionDialogProps {
     description?: string;
     initialPrefillValue?: string;
     onClose?: () => void;
-    onConnectionCreate?: (connectionId: number) => void;
+    onConnectionCreate?: (connectionId: number, connectionName: string) => void;
     showSharedOption?: boolean;
     startInCredentialsMode?: boolean;
     title?: string;
@@ -269,10 +269,12 @@ const ConnectionDialog = ({
         });
 
         if (!isEdit) {
-            toast('Connection created', {description: `${getValues().name} connection was successfully created`});
+            const {name: connectionName} = getValues();
+
+            toast('Connection created', {description: `${connectionName} connection was successfully created`});
 
             if (connectionId && onConnectionCreate) {
-                onConnectionCreate(connectionId);
+                onConnectionCreate(connectionId, connectionName);
             }
         }
 
