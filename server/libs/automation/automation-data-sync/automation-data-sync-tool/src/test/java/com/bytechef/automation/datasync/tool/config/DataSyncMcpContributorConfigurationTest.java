@@ -112,8 +112,10 @@ class DataSyncMcpContributorConfigurationTest {
 
         assertThat(contributor.getInstructions(toolNames)).singleElement()
             .asString()
-            .contains("listConnections", "updateProjectDeploymentWorkflow", "rollbackProjectDeployment", "workspaceId")
-            .doesNotContain("Change Project Version");
+            .contains(
+                "listConnections", "updateProjectDeploymentWorkflow", "rollbackProjectDeployment", "workspaceId",
+                "switched on when nothing is missing")
+            .doesNotContain("Change Project Version", "without connections");
 
         toolNames.remove("setDataSyncMapping");
 

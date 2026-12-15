@@ -384,9 +384,10 @@ tool except openDataSyncTab is a catalog tool.
   destination, no connection its component needs or an invalid schedule. It does not check
   the parameters or the mapping, so check with getDataSync that every required parameter is
   set first.
-- A deployment made with createProjectDeployment leaves the Data Sync switched off and without
-  connections there. Set them and switch it on with updateProjectDeploymentWorkflow, then turn
-  the deployment on with toggleProjectDeployment. After that runDataSyncDeployment({dataSyncId,
+- createProjectDeployment gives the Data Sync the connections selected for that environment and
+  switches it on when nothing is missing. Otherwise "missing" in the result says what it needs:
+  set it and switch the Data Sync on with updateProjectDeploymentWorkflow. Then turn the
+  deployment on with toggleProjectDeployment. After that runDataSyncDeployment({dataSyncId,
   projectDeploymentId}) runs it once. The run writes real records, so call it only when the
   user asks for a run.
 - When the project is already deployed, a change reaches that deployment only once it moves to

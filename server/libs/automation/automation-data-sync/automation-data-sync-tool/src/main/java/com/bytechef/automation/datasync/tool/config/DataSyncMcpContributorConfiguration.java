@@ -44,9 +44,12 @@ public class DataSyncMcpContributorConfiguration {
     private static final String DATA_SYNC_INSTRUCTIONS = ToolInstructionsUtils.read("instructions_data_sync_mcp.txt");
 
     private static final String DEPLOYMENT_INSTRUCTIONS =
-        " To put it live, use createProjectDeployment, then getProjectDeployment to see the connections it needs, " +
-            "updateProjectDeploymentWorkflow to set them and switch it on, and toggleProjectDeployment to enable the " +
-            "deployment. Pass the workspaceId and the environment of the deployment to every tool that takes them. " +
+        " To put it live, use createProjectDeployment, then toggleProjectDeployment to enable the deployment. The Data "
+            +
+            "Sync gets the connections selected for that environment and is switched on when nothing is missing. " +
+            "Otherwise missing in the result says what it needs: use getProjectDeployment for the ids and " +
+            "updateProjectDeploymentWorkflow to set the connections and switch it on. Pass the workspaceId and the environment of the deployment to every tool that takes them. "
+            +
             "To bring a later change to an existing deployment, publish the project and move the deployment to the " +
             "new version with rollbackProjectDeployment.";
 
