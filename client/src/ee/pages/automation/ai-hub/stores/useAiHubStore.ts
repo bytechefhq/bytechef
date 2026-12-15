@@ -4,6 +4,10 @@ import {
     applyToolApprovalResolutions,
     supersedePendingToolApprovals,
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
+import {
+    type WorkflowApprovalDecisionI,
+    applyWorkflowApprovalDecisions,
+} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
 import {generateMessageId} from '@/ee/pages/automation/ai-hub/stores/messageId';
 import {generateRandomId} from '@/shared/util/random-utils';
 import {ThreadMessageLike} from '@assistant-ui/react';
@@ -28,6 +32,8 @@ interface AiHubStateI {
     editUserMessage: (index: number, content: string, messageId: string) => void;
     markToolApprovalResolved: (approvalId: number, resolution: ToolApprovalResolutionI) => void;
     markPendingToolApprovalsSuperseded: () => void;
+    markWorkflowApprovalDecided: (decision: WorkflowApprovalDecisionI) => void;
+    reopenWorkflowApproval: (resumeId: string) => void;
     resetMessages: () => void;
 
     transcriptGeneration: number;
@@ -108,6 +114,16 @@ export const aiHubStore = create<AiHubStateI>()(
             set((state) => ({
                 ...state,
                 messages: supersedePendingToolApprovals(state.messages),
+            })),
+        markWorkflowApprovalDecided: (decision) =>
+            set((state) => ({
+                ...state,
+                messages: applyWorkflowApprovalDecisions(state.messages, [decision]),
+            })),
+        reopenWorkflowApproval: (resumeId) =>
+            set((state) => ({
+                ...state,
+                messages: applyWorkflowApprovalDecisions(state.messages, [{approved: null, resumeId}]),
             })),
         resetMessages: () =>
             set((state) => ({

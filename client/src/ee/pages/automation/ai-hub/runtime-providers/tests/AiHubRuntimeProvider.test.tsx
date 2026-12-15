@@ -995,6 +995,71 @@ describe('buildAiHubSubscriber', () => {
         });
     });
 
+    describe('approval_request', () => {
+        const approvalRequest = {
+            expiresAt: '2026-12-20T10:00:00Z',
+            formDescription: 'To the whole team',
+            formTitle: 'Send the report?',
+            formUrl: 'http://localhost/resume/token',
+            resumeId: 'token',
+            resumeUrl: 'http://localhost/job/resume/token',
+        };
+
+        it('shows the approval card and keeps the chat paused for the decision', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('approval_request', approvalRequest));
+
+            expect(addMessage).toHaveBeenCalledWith({
+                content: [
+                    {
+                        data: {
+                            expiresAt: '2026-12-20T10:00:00Z',
+                            formDescription: 'To the whole team',
+                            formTitle: 'Send the report?',
+                            formUrl: 'http://localhost/resume/token',
+                            hasInputs: false,
+                            kind: 'approval-request',
+                            resumeId: 'token',
+                        },
+                        type: 'data-approval-request',
+                    },
+                ],
+                role: 'assistant',
+            });
+
+            subscriber.onRunFinishedEvent!(makeRunFinishedParams());
+
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+        });
+
+        it('marks an approval with form fields', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(
+                makeCustomEventParams('approval_request', {...approvalRequest, inputs: [{name: 'reason'}]})
+            );
+
+            expect(addMessage.mock.calls[0]![0].content[0].data.hasInputs).toBe(true);
+        });
+
+        it('ignores an approval without a resume id and one for a chat no longer shown', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('approval_request', {formTitle: 'Send the report?'}));
+
+            aiHubStore.setState({chatId: 'thread-2'});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('approval_request', approvalRequest));
+
+            expect(addMessage).not.toHaveBeenCalled();
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        });
+    });
+
     describe('openWorkflowChatTab', () => {
         it('hands the chat named by an openWorkflowChatTab result to onChatOpened to switch to', () => {
             const onChatOpened = vi.fn();

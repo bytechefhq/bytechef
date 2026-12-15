@@ -142,7 +142,7 @@ describe('useSwitchChat', () => {
         aiHubRunStateStore.getState().reset();
 
         aiHubStore.setState({chatId: 'thread-source', messages: []});
-        aiHubChatsStore.setState({currentChatId: 1});
+        aiHubChatsStore.setState({chatActivity: {}, currentChatId: 1});
         aiChatToolCallStore.setState({order: [], toolCalls: {}});
     });
 
@@ -580,6 +580,101 @@ describe('useSwitchChat', () => {
             expect(findDataPart('data-ask-user-question')?.data).toEqual(questionResult);
         });
 
+        const toToolEvents = (id: string, name: string, response: Record<string, unknown>) => [
+            {arguments: '{}', id, kind: 'call', name},
+            {id, kind: 'result', name, response: JSON.stringify(response)},
+        ];
+
+        const approvalRequestEvents = toToolEvents('workflow-chat-1', 'requestWorkflowApproval', {
+            formTitle: 'Send the report?',
+            hasInputs: false,
+            jobId: 77,
+            kind: 'approval-request',
+            resumeId: 'token',
+            resumeUrl: 'http://localhost/job/resume/token',
+        });
+
+        it('restores an open workflow approval as a card to decide, even after another message', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify(approvalRequestEvents),
+                }),
+                buildMessage({content: 'Hello?', role: 'USER'}),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')?.data).toEqual({
+                formTitle: 'Send the report?',
+                hasInputs: false,
+                kind: 'approval-request',
+                resumeId: 'token',
+            });
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBe('paused');
+        });
+
+        it('does not show a chat as waiting for an approval that has expired', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify(
+                        toToolEvents('workflow-chat-1', 'requestWorkflowApproval', {
+                            expiresAt: '2026-04-01T00:00:00Z',
+                            kind: 'approval-request',
+                            resumeId: 'token',
+                        })
+                    ),
+                }),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')).toBeDefined();
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+        });
+
+        it('does not show a chat as waiting while its turn is still running', async () => {
+            mockGetActiveRunId.mockResolvedValue('run-9');
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify(approvalRequestEvents),
+                }),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+        });
+
+        it.each([true, false])('restores a workflow approval decided with approved %s as decided', async (approved) => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify([
+                        ...approvalRequestEvents,
+                        ...toToolEvents('workflow-chat-2', 'decideWorkflowApproval', {
+                            approved,
+                            kind: 'approval-decision',
+                            resumeId: 'token',
+                        }),
+                    ]),
+                }),
+                buildMessage({content: 'Done.', role: 'ASSISTANT'}),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')?.data).toMatchObject({approved, resumeId: 'token'});
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+            expect(findDataPart('tool-call')).toBeUndefined();
+        });
+
         const SLACK_PICKER = {
             awaitingAnswer: true,
             componentLabel: 'Slack',
@@ -934,6 +1029,7 @@ describe('useSwitchChat', () => {
 
             expect(lastMessage.role).toBe('assistant');
             expect(lastParts[0]!.type).toBe('data-tool-approval-request');
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBe('paused');
             expect(lastParts[0]!.data).toMatchObject({approvalId: 3, awaitingApproval: true});
             expect(lastParts[0]!.data!.resolvedStatus).toBeUndefined();
         });

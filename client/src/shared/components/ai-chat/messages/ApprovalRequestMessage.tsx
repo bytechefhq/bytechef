@@ -9,6 +9,7 @@ import {ShieldCheckIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
 export interface ApprovalRequestDataI {
+    approved?: boolean | null;
     expiresAt?: string;
     formDescription?: string;
     formTitle?: string;
@@ -34,7 +35,7 @@ const formatExpiry = (expiresAt?: string): string | null => {
 
 const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestDataI>) => {
     const [comment, setComment] = useState('');
-    const [resolved, setResolved] = useState<boolean | null>(null);
+    const [submittedApproval, setSubmittedApproval] = useState<boolean | null>(null);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
@@ -61,6 +62,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
     }
 
     const expiryLabel = formatExpiry(data.expiresAt);
+    const resolved = data.approved === undefined ? submittedApproval : data.approved;
 
     const resolve = async (approved: boolean) => {
         setSubmitting(true);
@@ -86,7 +88,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                 });
             }
 
-            setResolved(approved);
+            setSubmittedApproval(approved);
         } catch (error) {
             setSubmitError(
                 error instanceof Error ? error.message : 'Failed to submit your decision. Please try again.'
@@ -107,12 +109,12 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                 <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>
             )}
 
-            {data.hasInputs ? (
-                <ApprovalForm id={resumeId} showHeader submitHandler={submitHandler} />
-            ) : resolved !== null ? (
+            {resolved !== null ? (
                 <div className="text-sm text-muted-foreground" role="status">
                     {resolved ? 'Approved — the workflow is continuing.' : 'Discarded.'}
                 </div>
+            ) : data.hasInputs ? (
+                <ApprovalForm id={resumeId} showHeader submitHandler={submitHandler} />
             ) : (
                 <>
                     <div className="text-sm font-semibold">{data.formTitle || 'Approval requested'}</div>

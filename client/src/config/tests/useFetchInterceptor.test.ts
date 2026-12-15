@@ -936,6 +936,30 @@ describe('useFetchInterceptor', () => {
             );
         });
 
+        it('skips the toast for a refused workflow chat approval, which the approval card shows', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonData: {
+                        errors: [
+                            {
+                                extensions: {classification: 'CONFLICT', errorCode: 'error.aiHubChat.109'},
+                                message: 'This approval has expired or was already resolved.',
+                                path: ['decideAiHubWorkflowChatApproval'],
+                            },
+                        ],
+                    },
+                    status: 200,
+                    url: 'http://localhost/graphql',
+                })
+            );
+
+            await flush();
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
         it('skips the toast for a failed AI Hub chat title, which the chats sidebar marks', async () => {
             renderHook(() => useFetchInterceptor());
 

@@ -1,0 +1,108 @@
+import {type ApprovalRequestDataI} from '@/shared/components/ai-chat/messages/ApprovalRequestMessage';
+import {type ThreadMessageLike} from '@assistant-ui/react';
+
+export const WORKFLOW_APPROVAL_DECISION_TOOL_NAME = 'decideWorkflowApproval';
+
+export const WORKFLOW_APPROVAL_REQUEST_TOOL_NAME = 'requestWorkflowApproval';
+
+const APPROVAL_REQUEST_PART_TYPE = 'data-approval-request';
+
+export interface WorkflowApprovalDecisionI {
+    approved: boolean | null;
+    resumeId: string;
+}
+
+const toOptionalString = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
+export function toApprovalRequestData(value: unknown): ApprovalRequestDataI | null {
+    if (typeof value !== 'object' || value === null) {
+        return null;
+    }
+
+    const approvalRequest = value as Record<string, unknown>;
+
+    if (typeof approvalRequest.resumeId !== 'string' || approvalRequest.resumeId.length === 0) {
+        return null;
+    }
+
+    return {
+        expiresAt: toOptionalString(approvalRequest.expiresAt),
+        formDescription: toOptionalString(approvalRequest.formDescription),
+        formTitle: toOptionalString(approvalRequest.formTitle),
+        formUrl: toOptionalString(approvalRequest.formUrl),
+        hasInputs:
+            approvalRequest.hasInputs === true ||
+            (Array.isArray(approvalRequest.inputs) && approvalRequest.inputs.length > 0),
+        kind: 'approval-request',
+        resumeId: approvalRequest.resumeId,
+    };
+}
+
+export function toWorkflowApprovalDecision(value: unknown): WorkflowApprovalDecisionI | null {
+    if (typeof value !== 'object' || value === null) {
+        return null;
+    }
+
+    const {approved, resumeId} = value as {approved?: unknown; resumeId?: unknown};
+
+    return typeof approved === 'boolean' && typeof resumeId === 'string' ? {approved, resumeId} : null;
+}
+
+export function toApprovalRequestPart(data: ApprovalRequestDataI) {
+    return {data, type: APPROVAL_REQUEST_PART_TYPE} as const;
+}
+
+const isOpenApprovalRequest = ({approved, expiresAt}: ApprovalRequestDataI, now: number) =>
+    approved == null && !(expiresAt !== undefined && Date.parse(expiresAt) <= now);
+
+export function hasOpenWorkflowApproval(messages: ThreadMessageLike[], now: number): boolean {
+    return messages.some(
+        (message) =>
+            message.role === 'assistant' &&
+            Array.isArray(message.content) &&
+            message.content.some(
+                (part) =>
+                    part.type === APPROVAL_REQUEST_PART_TYPE &&
+                    'data' in part &&
+                    isOpenApprovalRequest(part.data as ApprovalRequestDataI, now)
+            )
+    );
+}
+
+export function applyWorkflowApprovalDecisions(
+    messages: ThreadMessageLike[],
+    decisions: WorkflowApprovalDecisionI[]
+): ThreadMessageLike[] {
+    if (decisions.length === 0) {
+        return messages;
+    }
+
+    const approvedByResumeId = new Map(decisions.map(({approved, resumeId}) => [resumeId, approved]));
+
+    return messages.map((message) => {
+        if (message.role !== 'assistant' || !Array.isArray(message.content)) {
+            return message;
+        }
+
+        let changed = false;
+
+        const content = message.content.map((part) => {
+            if (part.type !== APPROVAL_REQUEST_PART_TYPE || !('data' in part)) {
+                return part;
+            }
+
+            const data = part.data as ApprovalRequestDataI;
+            const approved = approvedByResumeId.get(data.resumeId);
+
+            if (approved === undefined) {
+                return part;
+            }
+
+            changed = true;
+
+            return {...part, data: {...data, approved}};
+        });
+
+        return changed ? ({...message, content} as ThreadMessageLike) : message;
+    });
+}

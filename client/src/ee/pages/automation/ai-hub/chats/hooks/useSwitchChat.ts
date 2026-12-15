@@ -15,9 +15,20 @@ import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspace
 import {
     ToolApprovalResolutionI,
     applyToolApprovalResolutions,
+    hasPendingToolApproval,
     isToolApprovalRequestPart,
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {
+    WORKFLOW_APPROVAL_DECISION_TOOL_NAME,
+    WORKFLOW_APPROVAL_REQUEST_TOOL_NAME,
+    type WorkflowApprovalDecisionI,
+    applyWorkflowApprovalDecisions,
+    hasOpenWorkflowApproval,
+    toApprovalRequestData,
+    toApprovalRequestPart,
+    toWorkflowApprovalDecision,
+} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
 import {
     ARTIFACT_OPEN_TOOL_NAMES,
     isFailedArtifactOpen,
@@ -28,7 +39,7 @@ import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {toToolResultDataPart} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
+import {parseJson, toToolResultDataPart} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {
     AiHubChatActiveRunIdDocument,
@@ -153,6 +164,22 @@ function buildRestoredToolParts(
 
         const resultEvent = event.id ? resultsById.get(event.id) : undefined;
 
+        if (event.name === WORKFLOW_APPROVAL_DECISION_TOOL_NAME) {
+            return;
+        }
+
+        if (event.name === WORKFLOW_APPROVAL_REQUEST_TOOL_NAME) {
+            const approvalRequestData = toApprovalRequestData(
+                parseJson<unknown>(resultEvent?.response ?? '', 'workflow approval request')
+            );
+
+            if (approvalRequestData) {
+                parts.push(toApprovalRequestPart(approvalRequestData) as RestoredPartType);
+            }
+
+            return;
+        }
+
         let args: Record<string, unknown> | undefined;
 
         if (event.arguments) {
@@ -220,6 +247,16 @@ function readAnsweredPick(text: string): {dataPartType: string; label: string} |
     const match = PICK_PATTERN.exec(text);
 
     return match ? {dataPartType: PICK_SUFFIX_DATA_PART_TYPES[match[2]], label: match[1]} : undefined;
+}
+
+function readWorkflowApprovalDecisions(messages: AiHubChatMessageType[]): WorkflowApprovalDecisionI[] {
+    return messages
+        .flatMap((message) => parseRestoredToolEvents(message.toolEventsJson))
+        .filter((event) => event.kind === 'result' && event.name === WORKFLOW_APPROVAL_DECISION_TOOL_NAME)
+        .map((event) =>
+            toWorkflowApprovalDecision(parseJson<unknown>(event.response ?? '', 'workflow approval decision'))
+        )
+        .filter((decision) => decision !== null);
 }
 
 function mapServerRoleToClient(role: string): 'user' | 'assistant' | 'system' | null {
@@ -308,7 +345,7 @@ function mapServerMessages(messages: AiHubChatMessageType[]): ThreadMessageLike[
         mapped.push({content: parts, createdAt, id: serverMessage.id, role: 'assistant'} as ThreadMessageLike);
     });
 
-    return mapped;
+    return applyWorkflowApprovalDecisions(mapped, readWorkflowApprovalDecisions(messages));
 }
 
 function readContinuationApprovalId(message: ThreadMessageLike): number | undefined {
@@ -726,6 +763,8 @@ export async function showChat(
 
                 aiHubRunState.setChatRunId(chat.threadId, activeRunId);
                 aiHubRunState.setChatRunning(chat.threadId, true);
+            } else if (hasPendingToolApproval(loadedMessages) || hasOpenWorkflowApproval(loadedMessages, Date.now())) {
+                aiHubChatsStore.getState().setActivityState(chat.threadId, 'paused');
             }
 
             aiHubStore.setState((state) => ({
