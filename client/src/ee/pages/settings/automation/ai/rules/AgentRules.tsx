@@ -8,6 +8,7 @@ import {
     ComponentsTabToolbarSlot,
 } from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import BetaBadge from '@/shared/components/BetaBadge';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
@@ -38,7 +39,10 @@ const AgentRules = ({level}: AgentRulesProps) => {
                         right={<ComponentsTabToolbarSlot />}
                         title={
                             <span className="flex items-center gap-2">
-                                Agent Rules
+                                <span>Agent Rules</span>
+
+                                <BetaBadge />
+
                                 <ComponentsTabCountSlot />
                             </span>
                         }

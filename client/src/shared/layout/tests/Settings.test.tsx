@@ -267,6 +267,15 @@ describe('Settings', () => {
         expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 2 : 0);
     });
 
+    it('shows the badge of an entry inside a group', () => {
+        renderSettings(
+            [{items: [{badge: 'Beta', href: '/settings/ai/rules', title: 'Agent Rules'}], title: 'AI'}],
+            '/settings/ai/rules'
+        );
+
+        expect(screen.getByRole('link', {name: 'Agent Rules Beta'})).toBeInTheDocument();
+    });
+
     it('marks only the Agent Rules entry of the open level as current', () => {
         renderSettings(
             [
