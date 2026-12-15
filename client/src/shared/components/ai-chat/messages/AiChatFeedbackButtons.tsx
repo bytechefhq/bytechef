@@ -8,9 +8,14 @@ import {ThumbsDownIcon, ThumbsUpIcon} from 'lucide-react';
 const FEEDBACK_BUTTON_CLASS_NAME = 'data-[submitted=true]:text-foreground data-[submitted=true]:[&_svg]:fill-current';
 
 const REPORT_PROBLEM_PROMPT =
-    'Your last answer was not right. Prepare a problem report for the ByteChef team without any of my data.';
+    'Your last answer was not right. Use the reportProblem tool to draft a public GitHub issue that I will review. ' +
+    'Leave out my data and all names. If you do not have that tool, say so and do not write a report.';
 
-const AiChatFeedbackButtons = () => {
+interface AiChatFeedbackButtonsProps {
+    reportable?: boolean;
+}
+
+const AiChatFeedbackButtons = ({reportable = true}: AiChatFeedbackButtonsProps) => {
     const aui = useAui();
 
     const analyticsEnabled = useIsAnalyticsEnabled();
@@ -20,12 +25,12 @@ const AiChatFeedbackButtons = () => {
         (state) => state.message.isLast && state.message.metadata.submittedFeedback?.type === 'negative'
     );
 
-    const canReport = isGitHubIssuesUrl(reportBugUrl);
+    const canReport = reportable && isGitHubIssuesUrl(reportBugUrl);
 
     const handleReportProblemClick = () =>
         aui.thread.append({content: [{text: REPORT_PROBLEM_PROMPT, type: 'text'}], role: 'user'});
 
-    if (!analyticsEnabled && !canReport) {
+    if (!analyticsEnabled) {
         return null;
     }
 

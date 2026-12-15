@@ -8,6 +8,7 @@ import {
     toProblemReportIssue,
 } from '@/shared/components/ai-chat/messages/toProblemReportIssue';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {copyTextToClipboard} from '@/shared/util/clipboard-utils';
 import {DataMessagePartProps} from '@assistant-ui/react';
 import {ExternalLinkIcon} from 'lucide-react';
 import {useId, useState} from 'react';
@@ -16,6 +17,8 @@ import {toast} from 'sonner';
 export interface ProblemReportDataI extends ProblemReportI {
     kind: 'problem-report';
 }
+
+const MAX_TITLE_LENGTH = 120;
 
 type EditableFieldType = 'additionalContext' | 'description' | 'expectedResult' | 'stepsToReproduce';
 
@@ -33,6 +36,8 @@ const ProblemReportMessage = ({data}: DataMessagePartProps<ProblemReportDataI>) 
 
     const fieldIdPrefix = useId();
 
+    const isTitleMissing = problemReport.title.trim().length === 0;
+
     const handleFieldChange = (name: EditableFieldType | 'title', value: string) =>
         setProblemReport((currentProblemReport) => ({...currentProblemReport, [name]: value}));
 
@@ -43,19 +48,30 @@ const ProblemReportMessage = ({data}: DataMessagePartProps<ProblemReportDataI>) 
 
         const {textToPaste, url} = toProblemReportIssue(reportBugUrl, problemReport);
 
-        if (textToPaste) {
-            try {
-                await navigator.clipboard.writeText(textToPaste);
+        if (!textToPaste) {
+            window.open(url, '_blank', 'noopener,noreferrer');
 
-                toast.info('The report is too long for a link, so it was copied. Paste it into the GitHub form.');
-            } catch {
-                toast.error('The report is too long for a link. Shorten it and try again.');
-
-                return;
-            }
+            return;
         }
 
-        window.open(url, '_blank', 'noopener,noreferrer');
+        const copied = await copyTextToClipboard(textToPaste);
+
+        if (!copied) {
+            toast.error(
+                'The report is too long for a link and could not be copied. Copy the fields by hand or shorten them.'
+            );
+
+            return;
+        }
+
+        toast.info('The report is too long for a link, so it was copied.', {
+            action: {
+                label: 'Open GitHub form',
+                onClick: () => window.open(url, '_blank', 'noopener,noreferrer'),
+            },
+            description: 'Open the form and paste each part into the matching field.',
+            duration: Infinity,
+        });
     };
 
     return (
@@ -66,8 +82,8 @@ const ProblemReportMessage = ({data}: DataMessagePartProps<ProblemReportDataI>) 
                 <span className="font-medium">Report a problem to ByteChef</span>
 
                 <span className="text-muted-foreground">
-                    The GitHub issue will be public. Check that no names, data or keys are left before you open it.
-                    Nothing is sent until you submit it on GitHub.
+                    Check that no names, ids, data or keys are left. Opening the form passes this text to GitHub, and
+                    the issue becomes public once you submit it there.
                 </span>
             </div>
 
@@ -76,9 +92,12 @@ const ProblemReportMessage = ({data}: DataMessagePartProps<ProblemReportDataI>) 
 
                 <Input
                     id={`${fieldIdPrefix}-title`}
+                    maxLength={MAX_TITLE_LENGTH}
                     onChange={(event) => handleFieldChange('title', event.target.value)}
                     value={problemReport.title}
                 />
+
+                {isTitleMissing && <span className="text-xs text-destructive">Enter a title to continue.</span>}
             </div>
 
             {EDITABLE_FIELDS.map(({label, name}) => (
@@ -95,17 +114,19 @@ const ProblemReportMessage = ({data}: DataMessagePartProps<ProblemReportDataI>) 
             ))}
 
             <span className="text-xs text-muted-foreground">
-                Also included: ByteChef {problemReport.version} on {problemReport.operatingSystem}
+                Also included: ByteChef {problemReport.version}, server on {problemReport.operatingSystem}
             </span>
 
-            {isGitHubIssuesUrl(reportBugUrl) && (
+            {isGitHubIssuesUrl(reportBugUrl) ? (
                 <Button
                     className="self-start"
-                    disabled={problemReport.title.trim().length === 0}
+                    disabled={isTitleMissing}
                     icon={<ExternalLinkIcon />}
                     label="Open GitHub issue"
                     onClick={handleOpenIssueClick}
                 />
+            ) : (
+                <span className="text-xs text-muted-foreground">Reporting is not configured on this server.</span>
             )}
         </fieldset>
     );

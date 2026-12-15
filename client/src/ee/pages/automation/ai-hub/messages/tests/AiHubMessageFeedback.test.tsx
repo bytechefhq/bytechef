@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {AiHubMessageComponents} from '@/ee/pages/automation/ai-hub/messages/AiHubMessage';
+import {AiHubChatKind} from '@/shared/middleware/graphql';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {
     AppendMessage,
@@ -16,6 +17,10 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubMessageContent', () => ({
     default: () => <div data-testid="message-content" />,
 }));
+
+const currentChatMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat', () => ({default: currentChatMock}));
 
 const MESSAGES: ThreadMessageLike[] = [
     {content: 'what does this workflow do?', id: 'user-1', role: 'user'},
@@ -61,6 +66,8 @@ const setReportBugUrl = (reportBugUrl: string | undefined) =>
 
 describe('AI Hub message feedback', () => {
     beforeEach(() => {
+        currentChatMock.mockReturnValue(undefined);
+
         setAnalyticsEnabled(true);
         setReportBugUrl(undefined);
     });
@@ -93,8 +100,7 @@ describe('AI Hub message feedback', () => {
         expect(submit).toHaveBeenCalledWith(expect.objectContaining({type: 'negative'}));
     });
 
-    it('offers to report a problem after a negative rating, even when analytics is off', async () => {
-        setAnalyticsEnabled(false);
+    it('offers to report a problem after a negative rating', async () => {
         setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
 
         const onNew = vi.fn();
@@ -108,7 +114,7 @@ describe('AI Hub message feedback', () => {
 
         await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
 
-        expect(onNew.mock.calls[0][0].content[0].text).toContain('Prepare a problem report');
+        expect(onNew.mock.calls[0][0].content[0].text).toContain('reportProblem');
     });
 
     it('offers no report after a positive rating', async () => {
@@ -121,8 +127,39 @@ describe('AI Hub message feedback', () => {
         expect(screen.queryByRole('button', {name: 'Report a problem'})).not.toBeInTheDocument();
     });
 
-    it('offers no rating buttons when analytics is off and problems cannot be reported', () => {
+    it('offers no report when problems cannot be reported on GitHub', async () => {
+        setReportBugUrl('https://support.example.com');
+
+        render(<Harness feedback={{submit: vi.fn()}} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Bad response'}));
+
+        await waitFor(() =>
+            expect(screen.getByRole('button', {name: 'Bad response'})).toHaveAttribute('aria-pressed', 'true')
+        );
+
+        expect(screen.queryByRole('button', {name: 'Report a problem'})).not.toBeInTheDocument();
+    });
+
+    it('offers no report in a workflow chat, which no assistant answers', async () => {
+        currentChatMock.mockReturnValue({kind: AiHubChatKind.WorkflowChat});
+
+        setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
+
+        render(<Harness feedback={{submit: vi.fn()}} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Bad response'}));
+
+        await waitFor(() =>
+            expect(screen.getByRole('button', {name: 'Bad response'})).toHaveAttribute('aria-pressed', 'true')
+        );
+
+        expect(screen.queryByRole('button', {name: 'Report a problem'})).not.toBeInTheDocument();
+    });
+
+    it('offers no rating buttons when analytics is off', () => {
         setAnalyticsEnabled(false);
+        setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
 
         render(<Harness />);
 

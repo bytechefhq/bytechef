@@ -80,7 +80,7 @@ describe('AiHubRuntimeProvider message feedback', () => {
         );
     });
 
-    it('sends no rating to analytics when analytics is off', () => {
+    it('sends no rating to analytics when analytics is off', async () => {
         setAnalyticsEnabled(false);
 
         renderProvider();
@@ -89,6 +89,10 @@ describe('AiHubRuntimeProvider message feedback', () => {
             message: {content: [], id: 'assistant-1'} as unknown as ThreadMessage,
             type: 'negative',
         });
+
+        await import('posthog-js');
+        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve));
 
         expect(posthog.capture).not.toHaveBeenCalled();
     });

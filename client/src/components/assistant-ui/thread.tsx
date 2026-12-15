@@ -82,9 +82,6 @@ export type ThreadComponents = {
 };
 
 export type ThreadProps = {
-  /**
-   * Controls rendered at the end of every assistant message's action bar.
-   */
   assistantMessageActions?: ReactNode | undefined;
   components?: ThreadComponents | undefined;
   /**

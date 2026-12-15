@@ -34,6 +34,20 @@ describe('useAnalytics', () => {
         );
     });
 
+    it('captures Copilot message feedback with ids and the rating only', async () => {
+        const {result} = renderHook(() => useAnalytics());
+
+        result.current.captureCopilotMessageFeedback('workflow_editor_build', 'assistant-1', 'positive');
+
+        await waitFor(() =>
+            expect(posthog.capture).toHaveBeenCalledWith('copilot_message_feedback', {
+                messageId: 'assistant-1',
+                rating: 'positive',
+                source: 'workflow_editor_build',
+            })
+        );
+    });
+
     it.each([
         [true, 'key', 'https://posthog.test', true],
         [false, 'key', 'https://posthog.test', false],
