@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.utils.cluster;
 
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,6 +26,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,12 +35,15 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.time.Duration;
@@ -127,6 +132,40 @@ class ApprovalGateToolCallbackTest {
 
         verify(delegate, never()).call(any());
         verify(delegate, never()).call(any(), any());
+    }
+
+    @Test
+    void testTheRequestShowsTheInputsThatAreAlreadySet() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        doReturn(List.of(Property.toProperty(string("channel")), Property.toProperty(string("text"))))
+            .when(clusterElementDefinition)
+            .getProperties();
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
+
+        ClusterElement clusterElement = new ClusterElement(
+            null, null, Map.of(), null, "slack/v1/sendMessage", Map.of("channel", "C012345"), "slack_1");
+
+        ApprovalGateToolCallback gate = new ApprovalGateToolCallback(
+            delegate, clusterElement, null, List.of(), Map.of(), clusterElementDefinitionService, actionContext, null);
+
+        gate.call("{\"text\": \"Hello\"}", null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> channelInputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("chat"), eq(1), eq("chat"), channelInputParametersArgumentCaptor.capture(), anyString(), isNull(),
+            eq(actionContext));
+
+        assertThat(channelInputParametersArgumentCaptor.getValue())
+            .containsEntry(
+                ApprovalChannelFunction.FORM_DESCRIPTION,
+                "The AI agent wants to call the tool 'SLACK_SEND_MESSAGE' with these arguments:\n\n" +
+                    "{\"text\": \"Hello\"}\n\nThese inputs are already set:\n\nchannel: C012345");
     }
 
     @Test

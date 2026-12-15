@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.llm.tool;
 
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,10 +29,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -47,6 +48,8 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
@@ -378,7 +381,8 @@ class RuleEnforcingToolCallbackTest {
 
         verify(clusterElementDefinitionService).executeApprovalChannel(
             eq("approvalTask"), eq(1), eq("approvalTask"), anyMap(), anyString(), isNull(), eq(actionContext));
-        verifyNoMoreInteractions(clusterElementDefinitionService);
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            anyString(), anyInt(), anyString(), anyMap(), anyString(), any(), any());
     }
 
     @Test
@@ -401,6 +405,42 @@ class RuleEnforcingToolCallbackTest {
             .startsWith(
                 "because the rule says so\n\nThe AI agent wants to call the tool 'SLACK_SEND_MESSAGE' with these " +
                     "arguments:\n\n{\"channel\": \"#general\", \"amount\": 500}")
+            .contains("Decide it in ByteChef under Approval Tasks");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testRequireApprovalDescriptionShowsTheInputsThatAreAlreadySet() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        doReturn(List.of(Property.toProperty(string("channel")), Property.toProperty(string("text"))))
+            .when(clusterElementDefinition)
+            .getProperties();
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
+
+        ClusterElement clusterElement = new ClusterElement(
+            null, null, Map.of(), null, "slack/v1/sendMessage", Map.of("channel", "C012345"), "slack_1");
+
+        RuleEnforcingToolCallback toolCallback = new RuleEnforcingToolCallback(
+            delegate, clusterElement, List.of(componentRuleEnforcer), 3L, (ActionContext) actionContext,
+            clusterElementDefinitionService, true, inputParameters -> inputParameters);
+
+        toolCallback.call("{\"text\": \"Hello\"}", null);
+
+        ArgumentCaptor<Map<String, ?>> inputParametersCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), eq(1), eq("approvalTask"), inputParametersCaptor.capture(), anyString(), isNull(),
+            eq(actionContext));
+
+        Map<String, ?> inputParameters = inputParametersCaptor.getValue();
+
+        assertThat((String) inputParameters.get(ApprovalChannelFunction.FORM_DESCRIPTION))
+            .contains("{\"text\": \"Hello\"}\n\nThese inputs are already set:\n\nchannel: C012345")
             .contains("Decide it in ByteChef under Approval Tasks");
     }
 

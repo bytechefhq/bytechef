@@ -33,11 +33,13 @@ import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.configuration.domain.ClusterElement;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,10 +64,31 @@ public final class ToolApprovalRequestUtils {
 
     @SuppressFBWarnings("EI")
     public record Request(
-        String toolName, String toolInput, String formTitle, String formDescription, Instant expiresAt,
+        String toolName, String toolInput, String formTitle, Supplier<String> formDescriptionSupplier,
+        Instant expiresAt,
         @Nullable ApprovalChannel requiredApprovalChannel, List<ApprovalChannel> approvalChannels,
         Map<String, Object> additionalContinueParameters,
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext) {
+    }
+
+    public static String describeToolCall(
+        String toolName, String toolInput, ClusterElement clusterElement,
+        ClusterElementDefinitionService clusterElementDefinitionService) {
+
+        String description =
+            "The AI agent wants to call the tool '" + toolName + "' with these arguments:\n\n" + toolInput;
+
+        String fixedInputs = FixedToolInputUtils.describeFixedInputs(
+            clusterElement,
+            clusterElementDefinitionService.getClusterElementDefinition(
+                clusterElement.getComponentName(), clusterElement.getComponentVersion(),
+                clusterElement.getClusterElementName()));
+
+        if (fixedInputs == null) {
+            return description;
+        }
+
+        return description + "\n\nThese inputs are already set:\n\n" + fixedInputs;
     }
 
     public static String raise(Request request) {
@@ -90,8 +113,12 @@ public final class ToolApprovalRequestUtils {
                 new IllegalStateException("No resume URL is available"));
         }
 
+        Supplier<String> formDescriptionSupplier = request.formDescriptionSupplier();
+
+        String formDescription = formDescriptionSupplier.get();
+
         try {
-            deliverApprovalRequest(request, approvalLinks);
+            deliverApprovalRequest(request, formDescription, approvalLinks);
         } catch (RuntimeException exception) {
             throw new ToolSuspensionException(
                 "The approval request for tool '" + request.toolName() + "' could not be sent: " +
@@ -101,7 +128,7 @@ public final class ToolApprovalRequestUtils {
 
         GatedToolSuspension gatedToolSuspension = new GatedToolSuspension(
             request.toolName(), request.toolInput(),
-            new ApprovalRequest(request.formTitle(), request.formDescription(), approvalLinks.formUrl(), now));
+            new ApprovalRequest(request.formTitle(), formDescription, approvalLinks.formUrl(), now));
 
         Map<String, Object> continueParameters = new HashMap<>(request.additionalContinueParameters());
 
@@ -112,7 +139,9 @@ public final class ToolApprovalRequestUtils {
         return ToolSuspension.suspendedToolResult(actionContext);
     }
 
-    private static void deliverApprovalRequest(Request request, ApprovalLinks approvalLinks) {
+    private static void deliverApprovalRequest(
+        Request request, String formDescription, ApprovalLinks approvalLinks) {
+
         ActionContextAware actionContext = request.actionContext();
         ApprovalChannel requiredApprovalChannel = request.requiredApprovalChannel();
         List<ApprovalChannel> approvalChannels = request.approvalChannels();
@@ -122,7 +151,7 @@ public final class ToolApprovalRequestUtils {
         Map<String, Object> serverOwnedParameters = new HashMap<>();
 
         serverOwnedParameters.put(FORM_TITLE, request.formTitle());
-        serverOwnedParameters.put(FORM_DESCRIPTION, request.formDescription());
+        serverOwnedParameters.put(FORM_DESCRIPTION, formDescription);
         serverOwnedParameters.put(EXPIRES_AT, request.expiresAt()
             .toString());
         serverOwnedParameters.put(PUBLIC_URL, approvalLinks.publicUrl());

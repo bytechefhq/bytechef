@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -41,8 +42,7 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
     private final ToolCallback delegate;
     private final @Nullable String gateName;
-    private final String gatedComponentName;
-    private final String gatedWorkflowNodeName;
+    private final ClusterElement gatedClusterElement;
 
     private final List<ClusterElement> approvalChannelClusterElements;
     private final Map<String, ComponentConnection> componentConnections;
@@ -60,8 +60,7 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
         this.delegate = delegate;
         this.gateName = gateName;
-        this.gatedComponentName = gatedClusterElement.getComponentName();
-        this.gatedWorkflowNodeName = gatedClusterElement.getWorkflowNodeName();
+        this.gatedClusterElement = gatedClusterElement;
         this.approvalChannelClusterElements = List.copyOf(approvalChannelClusterElements);
         this.componentConnections = Map.copyOf(componentConnections);
         this.clusterElementDefinitionService = clusterElementDefinitionService;
@@ -81,12 +80,12 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
     @Override
     public String getGatedComponentName() {
-        return gatedComponentName;
+        return gatedClusterElement.getComponentName();
     }
 
     @Override
     public String getGatedWorkflowNodeName() {
-        return gatedWorkflowNodeName;
+        return gatedClusterElement.getWorkflowNodeName();
     }
 
     @Override
@@ -103,12 +102,13 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
         String formTitle = gateName == null || gateName.isBlank()
             ? "Approve tool call: " + toolName : gateName + ": approve tool call " + toolName;
-        String formDescription =
-            "The AI agent wants to call the tool '" + toolName + "' with these arguments:\n\n" + toolInput;
+        Supplier<String> formDescriptionSupplier = () -> ToolApprovalRequestUtils.describeToolCall(
+            toolName, toolInput, gatedClusterElement, clusterElementDefinitionService);
 
         return ToolApprovalRequestUtils.raise(
             new ToolApprovalRequestUtils.Request(
-                toolName, toolInput, formTitle, formDescription, expiresAt, null, getApprovalChannels(), Map.of(),
+                toolName, toolInput, formTitle, formDescriptionSupplier, expiresAt, null, getApprovalChannels(),
+                Map.of(),
                 clusterElementDefinitionService, actionContext));
     }
 
