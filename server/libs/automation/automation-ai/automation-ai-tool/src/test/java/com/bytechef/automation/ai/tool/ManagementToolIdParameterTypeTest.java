@@ -28,6 +28,7 @@ import com.bytechef.automation.ai.mcp.tool.CreateMcpProjectToolCallback;
 import com.bytechef.automation.ai.mcp.tool.UpdateMcpServerToolCallback;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
@@ -128,6 +129,17 @@ class ManagementToolIdParameterTypeTest {
     @Test
     void testToggleProjectDeploymentAcceptsAnIntegerAndAStringProjectDeploymentId() {
         ProjectDeploymentFacade projectDeploymentFacade = workspaceFacade(7L);
+
+        when(projectDeploymentFacade.getProjectDeployment(7L)).thenReturn(
+            ProjectDeploymentDTO.builder()
+                .id(7L)
+                .projectVersion(1)
+                .projectDeploymentWorkflows(
+                    List.of(
+                        new ProjectDeploymentWorkflowDTO(
+                            List.of(), null, null, Map.of(), true, null, null, null, null, null, null, null, null, 0,
+                            "workflow", "workflow")))
+                .build());
 
         ToggleProjectDeploymentToolCallback toggleProjectDeploymentToolCallback =
             new ToggleProjectDeploymentToolCallback(projectDeploymentFacade);
