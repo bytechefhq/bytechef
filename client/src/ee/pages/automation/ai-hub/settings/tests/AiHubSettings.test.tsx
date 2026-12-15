@@ -8,7 +8,7 @@ vi.mock('@/ee/pages/automation/ai-hub/settings/ToolApprovals', () => ({
     default: () => <section aria-label="Tool Approvals" />,
 }));
 
-it('titles the page AI Hub and shows the Tool Approvals section', () => {
+it('titles the page AI Hub with a Beta badge and shows the Tool Approvals section', () => {
     render(
         <MemoryRouter>
             <AiHubSettings />
@@ -16,5 +16,6 @@ it('titles the page AI Hub and shows the Tool Approvals section', () => {
     );
 
     expect(screen.getByText('AI Hub')).toBeInTheDocument();
+    expect(screen.getByText('Beta')).toBeInTheDocument();
     expect(screen.getByRole('region', {name: 'Tool Approvals'})).toBeInTheDocument();
 });
