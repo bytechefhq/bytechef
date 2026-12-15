@@ -31,6 +31,26 @@ export function hasPendingToolApproval(messages: ThreadMessageLike[]): boolean {
     return findPendingToolApprovalParts(messages).length > 0;
 }
 
+export function findToolApprovalToolName(messages: ThreadMessageLike[], approvalId: number): string | undefined {
+    for (const message of messages) {
+        if (message.role !== 'assistant' || !Array.isArray(message.content)) {
+            continue;
+        }
+
+        const approvalPart = message.content
+            .filter(isToolApprovalRequestPart)
+            .find((part) => part.data?.approvalId === approvalId);
+
+        if (approvalPart) {
+            const toolName = approvalPart.data.toolName;
+
+            return typeof toolName === 'string' ? toolName : undefined;
+        }
+    }
+
+    return undefined;
+}
+
 export function applyToolApprovalResolutions(
     messages: ThreadMessageLike[],
     resolutionsById: Map<number, ToolApprovalResolutionI>

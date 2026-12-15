@@ -7,7 +7,10 @@ import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hook
 import useRecordReferencedArtifacts from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
 import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
-import {toToolApprovalConflictResolution} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
+import {
+    findToolApprovalToolName,
+    toToolApprovalConflictResolution,
+} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import {AI_HUB_SUGGESTIONS} from '@/ee/pages/automation/ai-hub/messages/aiHubSuggestions';
@@ -461,6 +464,8 @@ const AI_AGENT_MUTATING_TOOL_NAMES = new Set([
     'updateAiAgent',
     'updateAiAgentElement',
 ]);
+
+const EXECUTED_TOOL_APPROVAL_STATUSES = new Set<string>(['APPROVED', 'FAILED']);
 
 const CODE_RESOURCE_MUTATING_TOOL_NAMES = new Set(['buildCodeWorkflow', 'buildCustomComponent']);
 
@@ -1203,6 +1208,25 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         [queryClient]
     );
 
+    const handleApprovedToolExecuted = useCallback(
+        (toolName: string) => {
+            if (WORKFLOW_MUTATING_TOOL_NAMES.has(toolName)) {
+                handleWorkflowMutated('');
+            }
+
+            if (AI_AGENT_MUTATING_TOOL_NAMES.has(toolName)) {
+                handleAiAgentMutated();
+            }
+
+            if (CODE_RESOURCE_MUTATING_TOOL_NAMES.has(toolName)) {
+                handleCodeResourceMutated();
+            }
+
+            handleResourceMutated(toolName);
+        },
+        [handleAiAgentMutated, handleCodeResourceMutated, handleResourceMutated, handleWorkflowMutated]
+    );
+
     const handleChatOpened = useCallback(
         (chat: {chatId: number; threadId: string}) => {
             void queryClient.invalidateQueries({queryKey: AI_HUB_CHATS_QUERY_KEY});
@@ -1334,6 +1358,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 throw new Error('No active chat');
             }
 
+            const toolName = findToolApprovalToolName(useAiHubStore.getState().messages, Number(approvalId));
+
             let result;
 
             try {
@@ -1352,6 +1378,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
                 aiHubChatsStore.getState().clearActivityState(currentChatId);
 
+                if (toolName && EXECUTED_TOOL_APPROVAL_STATUSES.has(conflictResolution.status)) {
+                    handleApprovedToolExecuted(toolName);
+                }
+
                 if (isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
                     useAiHubStore.getState().markToolApprovalResolved(Number(approvalId), conflictResolution);
                 }
@@ -1362,6 +1392,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             aiHubChatsStore.getState().clearActivityState(currentChatId);
 
             const {approval, runId} = result.resolveAiHubToolApproval;
+
+            if (toolName && EXECUTED_TOOL_APPROVAL_STATUSES.has(approval.status)) {
+                handleApprovedToolExecuted(toolName);
+            }
 
             if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
                 return;
@@ -1385,7 +1419,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 });
             }
         },
-        [addMessage, attachToContinuation, currentWorkspaceId, resolveToolApprovalMutation]
+        [addMessage, attachToContinuation, currentWorkspaceId, handleApprovedToolExecuted, resolveToolApprovalMutation]
     );
 
     const projectedMessages = useMemo(
