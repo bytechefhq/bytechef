@@ -72,6 +72,8 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType TOOL_INPUT_DECIDED_TWICE = new AiAgentErrorType(126);
 
+    public static final AiAgentErrorType SCHEDULE_EXPRESSION_INVALID = new AiAgentErrorType(127);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

@@ -34,6 +34,7 @@ import com.bytechef.automation.knowledgebase.domain.WorkspaceKnowledgeBase;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -43,6 +44,8 @@ import com.bytechef.platform.configuration.service.EnvironmentServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServiceImpl;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.scheduler.QuartzTriggerScheduler;
+import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
@@ -52,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import org.mockito.Mockito;
+import org.quartz.Scheduler;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
@@ -123,6 +127,12 @@ public class AutomationAiAgentIntTestConfiguration {
     @Bean
     PrincipalJobService principalJobService() {
         return Mockito.mock(PrincipalJobService.class);
+    }
+
+    @Bean
+    TriggerScheduler triggerScheduler() {
+        return new QuartzTriggerScheduler(
+            new ApplicationProperties.Coordinator.Trigger.Polling(), Mockito.mock(Scheduler.class));
     }
 
     @Bean
