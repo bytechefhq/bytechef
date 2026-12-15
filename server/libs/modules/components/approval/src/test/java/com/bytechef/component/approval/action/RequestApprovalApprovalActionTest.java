@@ -252,6 +252,62 @@ class RequestApprovalApprovalActionTest {
     }
 
     @Test
+    void testPerformLeavesOutTheFallbackChannelWhenAnotherChannelDelivers() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        performWithFallbackChannel(clusterElementDefinitionService);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("chat"), anyInt(), anyString(), any(), anyString(), any(), any());
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            eq("approvalTask"), anyInt(), anyString(), any(), anyString(), any(), any());
+    }
+
+    @Test
+    void testPerformUsesTheFallbackChannelWhenNoOtherChannelDelivers() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("chat"), anyInt(), anyString(), any(), anyString(), any(), any()))
+                .thenThrow(new IllegalStateException("not started from a chat conversation"));
+
+        performWithFallbackChannel(clusterElementDefinitionService);
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq("approvalTask"), anyInt(), anyString(), any(), anyString(), any(), any());
+    }
+
+    private static void performWithFallbackChannel(ClusterElementDefinitionService clusterElementDefinitionService)
+        throws Exception {
+
+        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
+
+        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
+            .getPerform()
+            .orElseThrow();
+
+        ActionContextAware context = mock(ActionContextAware.class);
+
+        when(context.isEditorEnvironment()).thenReturn(false);
+        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        Parameters extensions = ParametersFactory.create(
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "approvalChannels",
+                    List.of(
+                        Map.of(
+                            "name", "approvalTask_1", "parameters", Map.of("fallback", true),
+                            "type", "approvalTask/v1/approvalTask"),
+                        Map.of("name", "chat_1", "parameters", Map.of(), "type", "chat/v1/chat")))));
+
+        performFunction.apply(ParametersFactory.create(Map.of()), Map.of(), extensions, context);
+
+        verify(context).suspend(any(ActionContext.Suspend.class));
+    }
+
+    @Test
     void testPerformFailsWhenEveryChannelFails() throws Exception {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
 

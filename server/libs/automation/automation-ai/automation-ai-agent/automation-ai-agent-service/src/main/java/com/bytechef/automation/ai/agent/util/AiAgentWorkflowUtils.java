@@ -98,6 +98,7 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PA
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TYPING_INDICATOR_NODE_SUFFIX;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.VAR_SET_TYPE;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.WORKFLOW_COMPONENT;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FALLBACK;
 
 import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
@@ -353,13 +354,16 @@ public final class AiAgentWorkflowUtils {
                     approvalDelivery.connectionRequired(), buildApprovalDestinationParameters(channelNode)));
         }
 
-        channels.stream()
-            .filter(channel -> AiAgentChannelType.SCHEDULE.equals(channel.getChannelType()))
-            .findFirst()
-            .ifPresent(channel -> deliveryChannels.add(
+        if (!channels.isEmpty()) {
+            AiAgentChannel firstChannel = channels.getFirst();
+            boolean scheduled = channels.stream()
+                .anyMatch(channel -> AiAgentChannelType.SCHEDULE.equals(channel.getChannelType()));
+
+            deliveryChannels.add(
                 new ApprovalDeliveryChannel(
-                    channel.getId(), APPROVAL_TASK_COMPONENT + "_1", APPROVAL_TASK_COMPONENT,
-                    APPROVAL_TASK_CHANNEL_ELEMENT_NAME, false, Map.of())));
+                    firstChannel.getId(), APPROVAL_TASK_COMPONENT + "_1", APPROVAL_TASK_COMPONENT,
+                    APPROVAL_TASK_CHANNEL_ELEMENT_NAME, false, scheduled ? Map.of() : Map.of(FALLBACK, true)));
+        }
 
         return deliveryChannels;
     }

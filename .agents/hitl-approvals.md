@@ -59,6 +59,10 @@ Tasks inbox section). Load-bearing pieces:
     which only the chat-trigger streaming path sets, so a non-chat run needs a fallback channel.
   - One-click `?approved=` links NEVER auto-submit: `ApprovalForm` shows a pre-selected Confirm view, so link
     scanners cannot resolve approvals.
+- **Fallback channels.** An approval task channel with `fallback: true` is tried last and skipped once another channel
+  has delivered. Both delivery loops (`RequestApprovalApprovalAction`, `ToolApprovalRequestUtils`) apply it.
+  `AiAgentWorkflowUtils` adds one to every agent, so a chat-only agent called in a run without a chat can still be
+  approved. An agent with a schedule gets the approval task without the flag, so each of its approvals is listed.
 - **In-place resolution (5 interactivity controllers** in `platform-webhook-rest-impl`, anonymous, permit-listed by
   `WebhookAuthorizeHttpRequestContributor`). The tenant always comes from the resume id, and each controller then
   verifies the callback against that tenant's connections:

@@ -20,6 +20,7 @@ import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
@@ -957,14 +958,20 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
-    void testApprovalTaskChannelIsAddedOnlyForAnAgentWithASchedule() {
+    void testApprovalTaskChannelIsAFallbackUnlessTheAgentHasASchedule() {
         AiAgentChannel chatChannel = createChannel(AiAgentChannelType.CHAT, 1L, 0, Map.of());
         AiAgentChannel scheduleChannel = createChannel(
             AiAgentChannelType.SCHEDULE, 2L, 1, Map.of("prompt", "Report", "expression", "0 9 * * *"));
 
-        assertThat(approvalToolChannelTypes(List.of(chatChannel))).containsExactly("chat/v1/chat");
-        assertThat(approvalToolChannelTypes(List.of(chatChannel, scheduleChannel)))
-            .containsExactly("chat/v1/chat", "approvalTask/v1/approvalTask");
+        assertThat(approvalToolChannels(List.of(chatChannel)))
+            .extracting(approvalChannel -> approvalChannel.get("type"),
+                approvalChannel -> approvalChannel.get("parameters"))
+            .containsExactly(
+                tuple("chat/v1/chat", Map.of()), tuple("approvalTask/v1/approvalTask", Map.of("fallback", true)));
+        assertThat(approvalToolChannels(List.of(chatChannel, scheduleChannel)))
+            .extracting(approvalChannel -> approvalChannel.get("type"),
+                approvalChannel -> approvalChannel.get("parameters"))
+            .containsExactly(tuple("chat/v1/chat", Map.of()), tuple("approvalTask/v1/approvalTask", Map.of()));
     }
 
     @Test
@@ -990,9 +997,9 @@ class AiAgentWorkflowUtilsTest {
         List<Map<String, Object>> approvalChannels =
             (List<Map<String, Object>>) approvalToolClusterElements.get("approvalChannels");
 
-        assertThat(approvalChannels).singleElement()
-            .satisfies(approvalChannel -> assertThat(approvalChannel.get("parameters"))
-                .isEqualTo(Map.of("To", "${twilio_1.From}", "From", "+15550001111")));
+        assertThat(approvalChannels).extracting(approvalChannel -> approvalChannel.get("parameters"))
+            .containsExactly(
+                Map.of("To", "${twilio_1.From}", "From", "+15550001111"), Map.of("fallback", true));
     }
 
     @Test
@@ -1158,7 +1165,7 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Object> approvalToolChannelTypes(List<AiAgentChannel> channels) {
+    private static List<Map<String, Object>> approvalToolChannels(List<AiAgentChannel> channels) {
         String definition = generate(
             createAgent(), channels, approvalToolFixtureElements(), NO_SUB_AGENTS, null, CHANNEL_RESOLVER);
 
@@ -1172,12 +1179,8 @@ class AiAgentWorkflowUtilsTest {
         Map<String, Object> approvalTool = toolByType(
             (Map<String, Object>) aiAgentNode.get("clusterElements"), "approval/v1/requestApproval");
         Map<String, Object> clusterElements = (Map<String, Object>) approvalTool.get("clusterElements");
-        List<Map<String, Object>> approvalChannels = (List<Map<String, Object>>) clusterElements.get(
-            "approvalChannels");
 
-        return approvalChannels.stream()
-            .map(approvalChannel -> approvalChannel.get("type"))
-            .toList();
+        return (List<Map<String, Object>>) clusterElements.get("approvalChannels");
     }
 
     private static List<AiAgentElement> gateAndApprovalToolFixtureElements() {

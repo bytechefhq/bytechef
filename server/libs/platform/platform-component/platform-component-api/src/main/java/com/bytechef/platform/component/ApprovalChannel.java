@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.component;
 
+import com.bytechef.commons.util.MapUtils;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -27,4 +29,8 @@ import org.jspecify.annotations.Nullable;
 public record ApprovalChannel(
     String componentName, int componentVersion, String clusterElementName, Map<String, ?> parameters,
     @Nullable ComponentConnection componentConnection) {
+
+    public boolean fallback() {
+        return MapUtils.getBoolean(parameters, ApprovalChannelFunction.FALLBACK, false);
+    }
 }

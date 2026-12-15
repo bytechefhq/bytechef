@@ -59,6 +59,7 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.Property.ControlType.TEXT_AREA;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.EXPIRES_AT;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FALLBACK;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
@@ -89,6 +90,7 @@ import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -342,7 +344,15 @@ public class RequestApprovalApprovalAction {
         List<String> failureMessages = new ArrayList<>();
         List<Exception> failureExceptions = new ArrayList<>();
 
-        for (ClusterElement approvalChannel : approvalChannels) {
+        List<ClusterElement> orderedApprovalChannels = approvalChannels.stream()
+            .sorted(Comparator.comparing(RequestApprovalApprovalAction::isFallback))
+            .toList();
+
+        for (ClusterElement approvalChannel : orderedApprovalChannels) {
+            if (isFallback(approvalChannel) && deliveredCount > 0) {
+                continue;
+            }
+
             ComponentConnection componentConnection = componentConnections.get(
                 approvalChannel.getWorkflowNodeName());
 
@@ -388,6 +398,10 @@ public class RequestApprovalApprovalAction {
 
             throw illegalStateException;
         }
+    }
+
+    private static boolean isFallback(ClusterElement approvalChannel) {
+        return MapUtils.getBoolean(approvalChannel.getParameters(), FALLBACK, false);
     }
 
     private static String getRootCauseMessage(Throwable throwable) {
