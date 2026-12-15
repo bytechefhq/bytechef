@@ -7,11 +7,13 @@
 
 package com.bytechef.ee.embedded.workflow.execution.tool.agent;
 
+import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.SystemMessage;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
+import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -61,5 +63,10 @@ public class EmbeddedWorkflowExecutionSpringAIAgent extends CopilotSpringAIAgent
         }
 
         return buildSystemMessage(state, contexts, executionLine, ADDITIONAL_RULES);
+    }
+
+    @Override
+    protected Map<String, Object> toolContext(RunAgentInput input) {
+        return CopilotToolContextUtils.toToolContext(input.state());
     }
 }
