@@ -25,6 +25,7 @@ export const parseJson = <T>(content: string, contextLabel: string): T | null =>
 };
 
 interface CreateConnectionResultI {
+    cardId?: string;
     componentLabel: string;
     componentName: string;
     kind: 'create-connection';
@@ -101,6 +102,7 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
 
         return {
             data: {
+                cardId: parsed.cardId,
                 componentLabel: parsed.componentLabel,
                 componentName: parsed.componentName,
                 kind: parsed.kind,
