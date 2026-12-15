@@ -24,13 +24,18 @@ const AiHubAiAgentViewer = ({aiAgentId, name}: AiHubAiAgentViewerPropsI) => {
 
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
-    const {data, dataUpdatedAt, error, isLoading} = useAiAgentQuery({id: aiAgentId}, {enabled: !!aiAgentId});
+    const {data, dataUpdatedAt, error, failureReason, isLoading} = useAiAgentQuery(
+        {id: aiAgentId},
+        {enabled: !!aiAgentId}
+    );
+
+    const loadError = failureReason ?? error;
 
     const {
         data: agentsData,
         isFetching: agentsFetching,
         isLoading: agentsLoading,
-    } = useAiAgentsQuery({workspaceId: String(workspaceId)}, {enabled: error != null && workspaceId != null});
+    } = useAiAgentsQuery({workspaceId: String(workspaceId)}, {enabled: loadError != null && workspaceId != null});
 
     const agent = data?.aiAgent;
 
@@ -39,7 +44,7 @@ const AiHubAiAgentViewer = ({aiAgentId, name}: AiHubAiAgentViewerPropsI) => {
     const testPanelVisible = testPanelOpen && !!agent?.draftWorkflowId;
 
     const loadState = getAiHubResourceLoadState({
-        error,
+        error: loadError,
         isListFetching: agentsFetching,
         isListLoading: agentsLoading,
         isListed: agentsData?.aiAgents?.some((item) => item?.id === aiAgentId),
