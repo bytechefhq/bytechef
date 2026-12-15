@@ -2,26 +2,20 @@ import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const hoisted = vi.hoisted(() => {
-    const listeners = new Set<() => void>();
+const hoisted = vi.hoisted(() => ({append: vi.fn(), isRunning: false, listeners: new Set<() => void>()}));
 
+vi.mock('@assistant-ui/react', () => {
     const aui = {
         subscribe: (listener: () => void) => {
-            listeners.add(listener);
+            hoisted.listeners.add(listener);
 
-            return () => listeners.delete(listener);
+            return () => hoisted.listeners.delete(listener);
         },
-        thread: {append: vi.fn(), getState: () => ({isRunning: state.isRunning})},
+        thread: {append: hoisted.append, getState: () => ({isRunning: hoisted.isRunning})},
     };
 
-    const state = {append: aui.thread.append, aui, isRunning: false, listeners};
-
-    return state;
+    return {useAui: vi.fn(() => aui)};
 });
-
-vi.mock('@assistant-ui/react', () => ({
-    useAui: vi.fn(() => hoisted.aui),
-}));
 
 vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
     useGetComponentDefinitionsQuery: vi.fn(),

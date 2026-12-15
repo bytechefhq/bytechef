@@ -143,6 +143,13 @@ const wrap = (ui: ReactNode) => {
 const openDialog = async (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole('button', {name: 'Configure model'}));
 
+const rejectAdd = (message: string) => (_variables: unknown, options?: {onError?: (error: Error) => void}) => {
+    const error = new Error(message);
+
+    mutationOptions.add.onError(error);
+    options?.onError?.(error);
+};
+
 beforeEach(() => {
     addAgentElementMutate.mockReset();
     deleteAgentElementMutate.mockReset();
@@ -239,12 +246,7 @@ describe('AgentModelCard', () => {
         deleteAgentElementMutate.mockImplementation((_variables, options) => {
             options?.onSuccess?.();
         });
-        addAgentElementMutate.mockImplementationOnce((_variables, options) => {
-            const error = new Error('Unknown model provider');
-
-            mutationOptions.add.onError(error);
-            options?.onError?.(error);
-        });
+        addAgentElementMutate.mockImplementationOnce(rejectAdd('Unknown model provider'));
         addAgentElementMutate.mockImplementationOnce((_variables, options) => {
             options?.onSuccess?.({addAiAgentElement: {id: 'model-element-2'}});
         });
@@ -299,16 +301,8 @@ describe('AgentModelCard', () => {
         deleteAgentElementMutate.mockImplementation((_variables, options) => {
             options?.onSuccess?.();
         });
-
-        const failAdd = (_variables: unknown, options?: {onError?: (error: Error) => void}) => {
-            const error = new Error('add failed');
-
-            mutationOptions.add.onError(error);
-            options?.onError?.(error);
-        };
-
-        addAgentElementMutate.mockImplementationOnce(failAdd);
-        addAgentElementMutate.mockImplementationOnce(failAdd);
+        addAgentElementMutate.mockImplementationOnce(rejectAdd('add failed'));
+        addAgentElementMutate.mockImplementationOnce(rejectAdd('add failed'));
 
         wrap(<AgentModelCard agentId="agent-1" elements={[OPEN_AI_ELEMENT]} />);
 

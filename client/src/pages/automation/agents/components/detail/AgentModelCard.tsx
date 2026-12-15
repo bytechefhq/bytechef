@@ -80,7 +80,7 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
 
     const addElement = (
         next: AgentModelI,
-        nested: Record<string, unknown> = nestedParameters,
+        nested: Record<string, unknown>,
         onAddError: () => void = () => invalidateAgentQueries(queryClient)
     ) => {
         addModelElementMutation.mutate(
@@ -104,7 +104,7 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         );
     };
 
-    const replaceElement = (next: AgentModelI, nested: Record<string, unknown> = nestedParameters) => {
+    const replaceElement = (next: AgentModelI, nested: Record<string, unknown>) => {
         if (!elementId) {
             return;
         }
@@ -128,7 +128,7 @@ const AgentModelCard = ({agentId, elements}: AgentModelCardProps) => {
         );
     };
 
-    const commit = (next: AgentModelI, nested: Record<string, unknown> = nestedParameters) => {
+    const commit = (next: AgentModelI, nested: Record<string, unknown>) => {
         if (!next.provider || !next.model) {
             return;
         }
