@@ -17,6 +17,7 @@ import {toApprovalRequestData, toApprovalRequestPart} from '@/ee/pages/automatio
 import {AI_HUB_SUGGESTIONS} from '@/ee/pages/automation/ai-hub/messages/aiHubSuggestions';
 import {
     AI_HUB_RESOURCES,
+    DATA_TABLE_QUERY_KEYS,
     findResourceKindByOpenToolName,
     invalidateAiHubResourceQueries,
 } from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
@@ -470,6 +471,7 @@ const AI_AGENT_MUTATING_TOOL_NAMES = new Set([
     'createAiAgent',
     'deleteAiAgentChannel',
     'deleteAiAgentElement',
+    'deleteProject',
     'publishProject',
     'updateAiAgent',
     'updateAiAgentElement',
@@ -539,8 +541,9 @@ export function invalidateAiHubDataTableQueries(queryClient: QueryClient): void 
         return;
     }
 
-    void queryClient.invalidateQueries({queryKey: ['dataTables']});
-    void queryClient.invalidateQueries({queryKey: ['dataTableRowsPage']});
+    for (const queryKey of DATA_TABLE_QUERY_KEYS) {
+        void queryClient.invalidateQueries({queryKey});
+    }
 }
 
 const parseToolResult = (content: string): {ok: true; value: unknown} | {ok: false} => {

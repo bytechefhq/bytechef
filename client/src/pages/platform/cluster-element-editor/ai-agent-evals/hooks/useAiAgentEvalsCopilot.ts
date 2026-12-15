@@ -1,3 +1,4 @@
+import {AI_AGENT_EVALS_QUERY_KEYS} from '@/pages/platform/cluster-element-editor/ai-agent-evals/aiAgentEvalsQueryKeys';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
@@ -10,13 +11,6 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useEffect} from 'react';
 
 const DELETE_TOOL_NAME = 'deleteAiAgentEvalItem';
-const EVALS_QUERY_KEYS = [
-    'aiAgentEvalRun',
-    'aiAgentEvalRuns',
-    'aiAgentEvalTest',
-    'aiAgentEvalTests',
-    'aiAgentJudges',
-] as const;
 
 export default function useAiAgentEvalsCopilot() {
     const evalsPanelOpen = useAiAgentEvalsStore((state) => state.evalsPanelOpen);
@@ -81,8 +75,8 @@ export default function useAiAgentEvalsCopilot() {
             });
 
         const unregisterPostTurn = useCopilotPostTurnRegistry.getState().register(Source.AI_AGENT_EVAL, () => {
-            EVALS_QUERY_KEYS.forEach((queryKey) => {
-                void queryClient.invalidateQueries({queryKey: [queryKey]});
+            AI_AGENT_EVALS_QUERY_KEYS.forEach((queryKey) => {
+                void queryClient.invalidateQueries({queryKey});
             });
         });
 

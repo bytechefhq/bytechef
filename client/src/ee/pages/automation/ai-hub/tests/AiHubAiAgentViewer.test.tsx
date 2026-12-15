@@ -1,7 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubAiAgentViewer from '../AiHubAiAgentViewer';
 
@@ -17,12 +17,14 @@ vi.mock('@/pages/automation/agents/components/detail/AgentTestChatPanel', () => 
     ),
 }));
 
-const {mockUseAiAgentQuery} = vi.hoisted(() => ({
+const {mockUseAiAgentQuery, mockUseAiAgentsQuery} = vi.hoisted(() => ({
     mockUseAiAgentQuery: vi.fn(),
+    mockUseAiAgentsQuery: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
     useAiAgentQuery: mockUseAiAgentQuery,
+    useAiAgentsQuery: mockUseAiAgentsQuery,
 }));
 
 vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
@@ -46,6 +48,35 @@ const wrap = (ui: React.ReactNode) =>
     );
 
 describe('AiHubAiAgentViewer', () => {
+    beforeEach(() => {
+        mockUseAiAgentsQuery.mockReturnValue({data: undefined, isFetching: false, isLoading: false});
+    });
+
+    it('says the agent no longer exists once it fails to reload and left the list', () => {
+        mockUseAiAgentQuery.mockReturnValue({
+            data: {aiAgent: {id: '42', projectId: '7'}},
+            error: new Error('AI Agent 42 was not found'),
+        });
+        mockUseAiAgentsQuery.mockReturnValue({data: {aiAgents: [{id: '8'}]}, isFetching: false, isLoading: false});
+
+        wrap(<AiHubAiAgentViewer aiAgentId="42" name="Support Agent" />);
+
+        expect(screen.getByText(/This AI Agent no longer exists/)).toBeInTheDocument();
+        expect(screen.queryByTestId('agent-detail-content')).not.toBeInTheDocument();
+    });
+
+    it('keeps showing an agent that fails to reload but is still listed', () => {
+        mockUseAiAgentQuery.mockReturnValue({
+            data: {aiAgent: {id: '42', projectId: '7'}},
+            error: new Error('Network error'),
+        });
+        mockUseAiAgentsQuery.mockReturnValue({data: {aiAgents: [{id: '42'}]}, isFetching: false, isLoading: false});
+
+        wrap(<AiHubAiAgentViewer aiAgentId="42" name="Support Agent" />);
+
+        expect(screen.getByTestId('agent-detail-content')).toBeInTheDocument();
+    });
+
     it('renders the agent name and Open in full view link with the correct href once the agent loads', () => {
         mockUseAiAgentQuery.mockReturnValue({data: {aiAgent: {id: '42', projectId: '7'}}});
 

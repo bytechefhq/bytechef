@@ -199,6 +199,28 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.workflows});
     });
 
+    it('refreshes the open data table after an approved drop', async () => {
+        const queryClient = new QueryClient();
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        aiHubStore.setState({
+            messages: [{content: 'drop the orders table', role: 'user'}, toPendingApprovalMessage('dropDataTable')],
+        });
+
+        hoisted.resolveMutateAsync.mockResolvedValue({
+            resolveAiHubToolApproval: {approval: {executionError: null, status: 'APPROVED'}, runId: null},
+        });
+
+        renderProviderWithComposer(queryClient);
+
+        await act(async () => {
+            await respondToToolApproval(true);
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['dataTables']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['dataTableRowsPage']});
+    });
+
     it('keeps the approval pending when the resolve mutation fails', async () => {
         hoisted.resolveMutateAsync.mockRejectedValue(new Error('Approval already resolved'));
 

@@ -48,7 +48,28 @@ describe('aiHubResources', () => {
             'updateDataSyncElement',
         ].map((toolName): [string, string[][]] => [toolName, [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']]]),
         ['createProjectWorkflow', [['projects']]],
-        ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments'], ['projects']]],
+        ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments'], ['projects'], ['projectVersions']]],
+        ['buildCodeWorkflow', [['projects']]],
+        ...['createProjectDeployment', 'deleteProjectDeployment', 'promoteWorkflow'].map(
+            (toolName): [string, string[][]] => [
+                toolName,
+                [['projects'], ['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']],
+            ]
+        ),
+        ...[
+            'addDataTableColumn',
+            'addDataTableRow',
+            'cloneDataTable',
+            'createDataTable',
+            'createDataTableFromCsv',
+            'deleteDataTableRow',
+            'dropDataTable',
+            'updateDataTableRow',
+        ].map((toolName): [string, string[][]] => [toolName, [['dataTables'], ['dataTableRowsPage']]]),
+        [
+            'startAiAgentEvalRun',
+            [['aiAgentEvalRun'], ['aiAgentEvalRuns'], ['aiAgentEvalTest'], ['aiAgentEvalTests'], ['aiAgentJudges']],
+        ],
         ['rollbackProjectDeployment', [['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']]],
         ['updateProjectDeploymentWorkflow', [['projectDeployments'], ['aiAgentDeployments'], ['dataSyncDeployments']]],
         [
