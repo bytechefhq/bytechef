@@ -1,3 +1,4 @@
+import useReloadOnStoredChange from '@/pages/automation/data-syncs/hooks/useReloadOnStoredChange';
 import {useDataSyncSaveStateStore} from '@/pages/automation/data-syncs/stores/useDataSyncSaveStateStore';
 import {elementKindKey, findElement} from '@/pages/automation/data-syncs/utils/dataSyncElements';
 import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
@@ -12,6 +13,7 @@ import {
     type ClusterElementDefinitionQueryVariables,
     ComponentOperationType,
     DataSync,
+    type DataSyncElement,
     DataSyncElementKind,
     useClusterElementDefinitionQuery,
     useSetDataSyncElementMutation,
@@ -24,7 +26,7 @@ import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componen
 import useFormDisplayConditions from '@/shared/queries/platform/useFormDisplayConditions';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {PropertyAllType} from '@/shared/types';
-import {useQueryClient} from '@tanstack/react-query';
+import {hashKey, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {toast} from 'sonner';
@@ -38,6 +40,13 @@ interface ElementFormValuesI {
     connectionId: string | null;
     parameters: Record<string, unknown>;
 }
+
+type StoredElementType = Pick<DataSyncElement, 'connectionId' | 'parameters'>;
+
+const toFormValues = (element: StoredElementType | undefined): ElementFormValuesI => ({
+    connectionId: element?.connectionId != null ? String(element.connectionId) : null,
+    parameters: (element?.parameters ?? {}) as Record<string, unknown>,
+});
 
 export function defaultParametersOf(properties: PropertyAllType[]): Record<string, unknown> {
     const seeded: Record<string, unknown> = {};
@@ -61,9 +70,21 @@ export function defaultParametersOf(properties: PropertyAllType[]): Record<strin
     return seeded;
 }
 
+function serializeFormValues(
+    {connectionId, parameters}: ElementFormValuesI,
+    defaultParameters: Record<string, unknown>
+): string {
+    const filledParameters = Object.entries({...defaultParameters, ...parameters}).filter(
+        ([, value]) => value != null && value !== ''
+    );
+
+    return hashKey([connectionId, Object.fromEntries(filledParameters)]);
+}
+
 export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElementStepProps) {
     const element = findElement(dataSync, kind);
 
+    const [reloadCount, setReloadCount] = useState(0);
     const [selectedComponentName, setSelectedComponentName] = useState<string>(element?.componentName ?? '');
     const [selectedOperationName, setSelectedOperationName] = useState<string>(element?.operationName ?? '');
 
@@ -140,13 +161,23 @@ export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElem
     );
 
     const form = useForm<ElementFormValuesI>({
-        defaultValues: {
-            connectionId: element?.connectionId != null ? String(element.connectionId) : null,
-            parameters: (element?.parameters ?? {}) as Record<string, unknown>,
-        },
+        defaultValues: toFormValues(element),
     });
 
     const formValues = form.watch();
+
+    const defaultParameters = useMemo(() => defaultParametersOf(properties), [properties]);
+
+    useReloadOnStoredChange({
+        dataSyncId: dataSync.id,
+        formValue: serializeFormValues(
+            {connectionId: formValues.connectionId, parameters: formValues.parameters ?? {}},
+            defaultParameters
+        ),
+        onReload: () => setReloadCount((count) => count + 1),
+        storedValue: serializeFormValues(toFormValues(element), defaultParameters),
+        target: kind,
+    });
 
     const {displayConditions: formDisplayConditions} = useFormDisplayConditions({
         componentName: element?.componentName,
@@ -311,6 +342,14 @@ export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElem
         trackDataSyncSave(dataSync.id, kind, () => updateElementMutation.mutateAsync({input: values}));
     });
 
+    const seedForm = (storedElement: DataSyncElement) => {
+        const {connectionId, parameters} = toFormValues(storedElement);
+
+        form.reset({connectionId, parameters});
+
+        lastSeededValuesRef.current = JSON.stringify({connectionId, id: storedElement.id, parameters});
+    };
+
     useEffect(() => {
         if (!element) {
             setSelectedComponentName('');
@@ -326,21 +365,16 @@ export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElem
         setSelectedComponentName(element.componentName);
         setSelectedOperationName(element.operationName);
 
-        const seededConnectionId = element.connectionId != null ? String(element.connectionId) : null;
-        const seededParameters = (element.parameters ?? {}) as Record<string, unknown>;
-
-        form.reset({
-            connectionId: seededConnectionId,
-            parameters: seededParameters,
-        });
-
-        lastSeededValuesRef.current = JSON.stringify({
-            connectionId: seededConnectionId,
-            id: element.id,
-            parameters: seededParameters,
-        });
+        seedForm(element);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [element?.id, element?.componentName, element?.operationName]);
+
+    useEffect(() => {
+        if (element && reloadCount > 0) {
+            seedForm(element);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reloadCount]);
 
     return {
         candidateDefinitions,
