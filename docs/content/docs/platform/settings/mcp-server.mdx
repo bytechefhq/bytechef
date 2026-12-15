@@ -383,6 +383,12 @@ An [Embedded MCP server](/platform/embedded/configure/mcp-servers) exposes tools
 
 In a client that supports MCP Apps, the result of `getApiCollection` opens in a viewer that lists the endpoints of the collection with their HTTP method, path, linked workflow and enabled state. Other clients show it as text.
 
+### Problem reports
+
+| Tool | Description |
+|---|---|
+| `reportProblem` | Draft a bug report about a wrong result, without your data, and return a link to the public GitHub bug form with the report filled in. It sends nothing; you review and submit the form yourself |
+
 ### Delegate tools
 
 Some capabilities are exposed as a single delegate tool that takes a natural-language instruction and calls the underlying operations itself, rather than as a flat list of tools like the ones above. Each accepts a `workspaceId` (find it with `listWorkspaces`).
