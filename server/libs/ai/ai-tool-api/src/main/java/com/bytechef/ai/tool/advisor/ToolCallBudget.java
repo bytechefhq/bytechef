@@ -180,8 +180,8 @@ public final class ToolCallBudget implements ToolCallingManager {
     private static ToolCallLimitExceededException repeatedCallException(
         List<Message> instructions, AssistantMessage assistantMessage, AssistantMessage.ToolCall toolCall) {
 
-        String message = ("The model called the tool '%s' with the same arguments %d times without making progress, " +
-            "so this turn was stopped. A model with stronger tool support may complete the request.")
+        String message = ("The model called the tool '%s' with the same arguments in %d replies without making " +
+            "progress, so this turn was stopped. A model with stronger tool support may complete the request.")
                 .formatted(toolCall.name(), MAX_IDENTICAL_CALLS + 1);
 
         List<Message> conversationHistory = new ArrayList<>(instructions);
