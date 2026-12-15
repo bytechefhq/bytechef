@@ -585,6 +585,57 @@ class ProjectDeploymentPromotionContributorIntTest {
                     .isEqualTo(expectedConnectionIds));
     }
 
+    @Test
+    void testRePromotionReportsAndKeepsTwoTargetConnectionsOfOneSourceConnection() {
+        long sourceProjectDeploymentId = getId(createProjectDeployment(DEPLOYMENT_NAME));
+
+        bindConnections(sourceProjectDeploymentId, developmentConnectionId, developmentConnectionId);
+
+        EnvironmentPromotionResult firstResult = promote(sourceProjectDeploymentId, Map.of());
+
+        long otherStagingConnectionId = fixture.createConnection("slack", 1, Environment.STAGING, "other-slack");
+
+        bindConnections(firstResult.targetId(), otherStagingConnectionId, stagingConnectionId);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.connections())
+            .singleElement()
+            .extracting(PromotionConnectionMapping::existingTargetConnectionIds)
+            .isEqualTo(List.of(otherStagingConnectionId, stagingConnectionId));
+
+        promote(sourceProjectDeploymentId, Map.of());
+
+        assertThat(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(firstResult.targetId()))
+            .singleElement()
+            .satisfies(
+                projectDeploymentWorkflow -> assertThat(connectionIds(projectDeploymentWorkflow))
+                    .containsExactly(otherStagingConnectionId, stagingConnectionId));
+    }
+
+    @Test
+    void testPromoteReturnsTheWarningsOfTheSync() {
+        fixture.addWorkflowDefinition(
+            projectId,
+            workflowDefinition(
+                EXTRA_WORKFLOW_LABEL,
+                "[{\"name\": \"accountId\", \"label\": \"Account\", \"type\": \"string\", \"required\": true}]",
+                "[]"));
+        fixture.publish(projectId, "v2");
+
+        ProjectDeployment source = fixture.createProjectDeployment(
+            projectId, 2, Environment.DEVELOPMENT, DEPLOYMENT_NAME,
+            List.of(
+                projectDeploymentWorkflow(
+                    fixture.workflowId(projectId, 2, EXTRA_WORKFLOW_LABEL), true, Map.of("accountId", "dev-1"),
+                    List.of())));
+
+        EnvironmentPromotionResult result = promote(getId(source), Map.of());
+
+        assertThat(result.warnings())
+            .containsExactly("Workflow Extra Workflow needs input values in the target and was added disabled");
+    }
+
     private void addExtraWorkflowToTarget(long targetProjectDeploymentId) {
         ProjectDeployment targetProjectDeployment =
             projectDeploymentService.getProjectDeployment(targetProjectDeploymentId);
@@ -645,6 +696,19 @@ class ProjectDeploymentPromotionContributorIntTest {
             projectDeploymentWorkflow.setConnections(
                 List.of(
                     new ProjectDeploymentWorkflowConnection(connectionId, workflowConnectionKey, workflowNodeName)));
+
+            projectDeploymentWorkflowService.update(projectDeploymentWorkflow);
+        }
+    }
+
+    private void bindConnections(long projectDeploymentId, long firstConnectionId, long secondConnectionId) {
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflows(projectDeploymentId)) {
+
+            projectDeploymentWorkflow.setConnections(
+                List.of(
+                    new ProjectDeploymentWorkflowConnection(firstConnectionId, "slack", "slack_1"),
+                    new ProjectDeploymentWorkflowConnection(secondConnectionId, "slack", "slack_2")));
 
             projectDeploymentWorkflowService.update(projectDeploymentWorkflow);
         }

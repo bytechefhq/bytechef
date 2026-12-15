@@ -16,9 +16,11 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record EnvironmentPromotionResult(
-    long targetId, boolean created, @Nullable String targetUrl, List<Long> unresolvedConnectionIds) {
+    long targetId, boolean created, @Nullable String targetUrl, List<Long> unresolvedConnectionIds,
+    List<String> warnings) {
 
     public EnvironmentPromotionResult {
         unresolvedConnectionIds = List.copyOf(unresolvedConnectionIds);
+        warnings = List.copyOf(warnings);
     }
 }

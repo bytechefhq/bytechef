@@ -382,7 +382,7 @@ class ApiCollectionPromotionContributorIntTest {
             .containsExactly(
                 new PromotionConnectionMapping(
                     developmentConnectionId, CONNECTION_NAME, COMPONENT_NAME, CONNECTION_VERSION, stagingConnectionId,
-                    List.of("Test Workflow › " + WORKFLOW_NODE_NAME),
+                    List.of(), List.of("Test Workflow › " + WORKFLOW_NODE_NAME),
                     List.of(new PromotionConnectionCandidate(stagingConnectionId, CONNECTION_NAME))));
         assertThat(preview.warnings())
             .containsExactly("The promoted collection is created disabled; enable it after reviewing its connections.");
@@ -560,7 +560,7 @@ class ApiCollectionPromotionContributorIntTest {
         EnvironmentPromotionResult result = apiCollectionPromotionContributor.promote(
             sourceApiCollectionId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
 
-        assertThat(result).isEqualTo(new EnvironmentPromotionResult(targetId, false, null, List.of()));
+        assertThat(result).isEqualTo(new EnvironmentPromotionResult(targetId, false, null, List.of(), List.of()));
 
         ApiCollection updatedApiCollection = apiCollectionService.getApiCollection(targetId);
 

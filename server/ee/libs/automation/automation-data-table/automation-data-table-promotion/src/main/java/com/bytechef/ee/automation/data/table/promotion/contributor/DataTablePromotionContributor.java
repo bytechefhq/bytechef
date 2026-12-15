@@ -204,7 +204,7 @@ public class DataTablePromotionContributor implements EnvironmentPromotionContri
             syncLinkColumns(promotedTable, targetTable.columns(), targetEnvironmentId);
         }
 
-        return new EnvironmentPromotionResult(sourceId, created, null, List.of());
+        return new EnvironmentPromotionResult(sourceId, created, null, List.of(), List.of());
     }
 
     private static List<PromotionChange> predictColumnChanges(

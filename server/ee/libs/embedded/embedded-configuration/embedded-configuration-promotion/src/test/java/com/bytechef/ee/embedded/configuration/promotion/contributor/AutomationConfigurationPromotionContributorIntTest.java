@@ -442,6 +442,58 @@ class AutomationConfigurationPromotionContributorIntTest {
     }
 
     @Test
+    void testPromoteUpdateReportsAndKeepsTwoTargetConnectionsOfOneSourceConnection() {
+        Fixture fixture = createFixture();
+
+        stubProjectWorkflows(
+            fixture.projectId(), 2,
+            List.of(
+                new ProjectWorkflow(
+                    fixture.projectId(), 2, createWorkflow(SYNC_ORDERS_V2_WORKFLOW_DEFINITION),
+                    fixture.syncOrdersUuid()),
+                new ProjectWorkflow(
+                    fixture.projectId(), 2, createWorkflow(SYNC_ORDERS_V2_WORKFLOW_DEFINITION),
+                    fixture.notifyUuid())));
+
+        automationProjectConfigurationService.updateWorkflowProvidedValues(
+            fixture.sourceId(), fixture.notifyUuid(), Map.of("slack", fixture.sourceConnectionId()),
+            Map.of());
+
+        long targetId = promoteAndReturnTargetId(fixture);
+
+        Connection firstConnection = createConnection("Slack Orders", Environment.PRODUCTION);
+        Connection secondConnection = createConnection("Slack Alerts", Environment.PRODUCTION);
+
+        long firstConnectionId = Objects.requireNonNull(firstConnection.getId());
+        long secondConnectionId = Objects.requireNonNull(secondConnection.getId());
+
+        automationProjectConfigurationService.updateWorkflowProvidedValues(
+            targetId, fixture.syncOrdersUuid(), Map.of("slack", firstConnectionId), Map.of());
+        automationProjectConfigurationService.updateWorkflowProvidedValues(
+            targetId, fixture.notifyUuid(), Map.of("slack", secondConnectionId), Map.of());
+
+        EnvironmentPromotionPreview preview = automationConfigurationPromotionContributor.preview(
+            fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION);
+
+        assertThat(preview.connections())
+            .singleElement()
+            .satisfies(
+                connectionMapping -> assertThat(connectionMapping.existingTargetConnectionIds())
+                    .containsExactlyInAnyOrder(firstConnectionId, secondConnectionId));
+
+        automationConfigurationPromotionContributor.promote(
+            fixture.sourceId(), Environment.DEVELOPMENT, Environment.PRODUCTION, Map.of(), null);
+
+        AutomationProjectConfiguration target = automationProjectConfigurationService.getConfiguration(targetId);
+
+        AutomationProjectConfigurationWorkflow syncOrdersRow = workflowRow(target, fixture.syncOrdersUuid());
+        AutomationProjectConfigurationWorkflow notifyRow = workflowRow(target, fixture.notifyUuid());
+
+        assertThat(syncOrdersRow.getProvidedConnections()).isEqualTo(Map.of("slack", firstConnectionId));
+        assertThat(notifyRow.getProvidedConnections()).isEqualTo(Map.of("slack", secondConnectionId));
+    }
+
+    @Test
     void testPromoteUpdateCreatesNewWorkflowNeedingInternalOnlyInputDisabled() {
         Fixture fixture = createFixture();
 

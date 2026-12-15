@@ -13,8 +13,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
@@ -33,7 +35,6 @@ import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -264,7 +265,7 @@ class ProjectDeploymentPromoterIntTest {
     }
 
     @Test
-    void testExistingTargetBindingsCorrelatesByUuidNodeAndKey() {
+    void testExistingTargetConnectionsCorrelateByUuidNodeAndKey() {
         publishNotifyTwice();
 
         long firstDevelopmentConnectionId = fixture.createConnection("slack", 1, Environment.DEVELOPMENT, "slack-a");
@@ -291,8 +292,12 @@ class ProjectDeploymentPromoterIntTest {
                         new ProjectDeploymentWorkflowConnection(secondStagingConnectionId, "slack",
                             "sendMessage_9")))));
 
-        assertThat(projectDeploymentPromoter.existingTargetBindings(source, target))
-            .containsExactly(Map.entry(firstDevelopmentConnectionId, firstStagingConnectionId));
+        ExistingTargetConnections existingTargetConnections = projectDeploymentPromoter.existingTargetConnections(
+            source, target);
+
+        assertThat(existingTargetConnections.getTargetConnectionIds(firstDevelopmentConnectionId))
+            .containsExactly(firstStagingConnectionId);
+        assertThat(existingTargetConnections.getTargetConnectionIds(secondDevelopmentConnectionId)).isEmpty();
     }
 
     @Test
@@ -427,15 +432,13 @@ class ProjectDeploymentPromoterIntTest {
                     targetWorkflowId, targetEnabled, Map.of(),
                     dataSyncConnections(stagingOldSourceConnectionId, stagingDestinationConnectionId))));
 
-        Map<Long, Long> expectedBindings = new HashMap<>();
+        ExistingTargetConnections existingTargetConnections = projectDeploymentPromoter.existingTargetConnections(
+            source, target);
 
-        expectedBindings.put(developmentDestinationConnectionId, stagingDestinationConnectionId);
-
-        if (kept) {
-            expectedBindings.put(developmentSourceConnectionId, stagingOldSourceConnectionId);
-        }
-
-        assertThat(projectDeploymentPromoter.existingTargetBindings(source, target)).isEqualTo(expectedBindings);
+        assertThat(existingTargetConnections.getTargetConnectionIds(developmentDestinationConnectionId))
+            .containsExactly(stagingDestinationConnectionId);
+        assertThat(existingTargetConnections.getTargetConnectionIds(developmentSourceConnectionId))
+            .isEqualTo(kept ? List.of(stagingOldSourceConnectionId) : List.of());
 
         SyncResult syncResult = projectDeploymentPromoter.sync(
             source, target, Map.of(), Map.of(developmentSourceConnectionId, stagingNewSourceConnectionId), false);
@@ -571,6 +574,135 @@ class ProjectDeploymentPromoterIntTest {
                     .isEqualTo(ConnectionErrorType.INVALID_CONNECTION_ENVIRONMENT.getErrorKey());
 
         assertThat(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(getId(target))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true, true, true", "true, false, true", "true, true, false", "false, true, true", "false, false, true"
+    })
+    void testSyncDisablesAWorkflowLeftWithoutARequiredConnection(
+        boolean required, boolean deploymentEnabled, boolean existingWorkflow) {
+
+        mockSendMessageConnection(required);
+        publishSendMessageTwice();
+
+        long developmentConnectionId = fixture.createConnection(Environment.DEVELOPMENT);
+
+        String sourceWorkflowId = fixture.workflowId(projectId, 2, NOTIFY_WORKFLOW_LABEL);
+
+        ProjectDeployment source = fixture.createProjectDeployment(
+            projectId, 2, Environment.DEVELOPMENT, "source",
+            List.of(
+                projectDeploymentWorkflow(
+                    sourceWorkflowId, true, Map.of(),
+                    List.of(new ProjectDeploymentWorkflowConnection(developmentConnectionId, "slack",
+                        "sendMessage_1")))));
+        ProjectDeployment createdTarget = fixture.createProjectDeployment(
+            projectId, 1, Environment.STAGING, "target",
+            existingWorkflow
+                ? List.of(
+                    projectDeploymentWorkflow(
+                        fixture.workflowId(projectId, 1, NOTIFY_WORKFLOW_LABEL), true, Map.of(), List.of()))
+                : List.of());
+
+        projectDeploymentService.updateEnabled(getId(createdTarget), deploymentEnabled);
+
+        ProjectDeployment target = projectDeploymentService.getProjectDeployment(getId(createdTarget));
+
+        SyncResult syncResult = projectDeploymentPromoter.sync(source, target, Map.of(), Map.of(), false);
+
+        ProjectDeploymentWorkflow synced = fixture.getProjectDeploymentWorkflow(getId(target), sourceWorkflowId);
+
+        assertThat(synced.isEnabled()).isEqualTo(!required);
+        assertThat(synced.getConnections()).isEmpty();
+        assertThat(syncResult.unresolvedConnectionIds()).containsExactly(developmentConnectionId);
+
+        if (required) {
+            assertThat(syncResult.warnings())
+                .containsExactly(
+                    "Workflow Notify needs a connection for slack in the target and was " +
+                        (existingWorkflow ? "disabled" : "added disabled"));
+        } else {
+            assertThat(syncResult.warnings()).isEmpty();
+        }
+    }
+
+    @Test
+    void testSyncKeepsAnEnabledWorkflowWithItsRequiredConnection() {
+        mockSendMessageConnection(true);
+        publishSendMessageTwice();
+
+        long developmentConnectionId = fixture.createConnection(Environment.DEVELOPMENT);
+        long stagingConnectionId = fixture.createConnection(Environment.STAGING);
+
+        String sourceWorkflowId = fixture.workflowId(projectId, 2, NOTIFY_WORKFLOW_LABEL);
+
+        ProjectDeployment source = fixture.createProjectDeployment(
+            projectId, 2, Environment.DEVELOPMENT, "source",
+            List.of(
+                projectDeploymentWorkflow(
+                    sourceWorkflowId, true, Map.of(),
+                    List.of(new ProjectDeploymentWorkflowConnection(developmentConnectionId, "slack",
+                        "sendMessage_1")))));
+        ProjectDeployment target = fixture.createProjectDeployment(
+            projectId, 1, Environment.STAGING, "target", List.of());
+
+        SyncResult syncResult = projectDeploymentPromoter.sync(
+            source, target, Map.of(), Map.of(developmentConnectionId, stagingConnectionId), false);
+
+        ProjectDeploymentWorkflow synced = fixture.getProjectDeploymentWorkflow(getId(target), sourceWorkflowId);
+
+        assertThat(synced.isEnabled()).isTrue();
+        assertThat(syncResult.warnings()).isEmpty();
+    }
+
+    @Test
+    void testSyncGivesANewNodeTheTargetConnectionOfTheSameSourceConnection() {
+        publishNotifyTwice();
+
+        long developmentConnectionId = fixture.createConnection(Environment.DEVELOPMENT);
+        long stagingConnectionId = fixture.createConnection("slack", 1, Environment.STAGING, "staging-slack");
+        long suggestedStagingConnectionId = fixture.createConnection(Environment.STAGING);
+
+        String sourceWorkflowId = fixture.workflowId(projectId, 2, NOTIFY_WORKFLOW_LABEL);
+
+        ProjectDeployment source = fixture.createProjectDeployment(
+            projectId, 2, Environment.DEVELOPMENT, "source",
+            List.of(
+                projectDeploymentWorkflow(
+                    sourceWorkflowId, true, Map.of(),
+                    List.of(
+                        new ProjectDeploymentWorkflowConnection(developmentConnectionId, "slack", "sendMessage_1"),
+                        new ProjectDeploymentWorkflowConnection(developmentConnectionId, "slack", "sendMessage_2")))));
+        ProjectDeployment target = fixture.createProjectDeployment(
+            projectId, 1, Environment.STAGING, "target",
+            List.of(
+                projectDeploymentWorkflow(
+                    fixture.workflowId(projectId, 1, NOTIFY_WORKFLOW_LABEL), true, Map.of(),
+                    List.of(new ProjectDeploymentWorkflowConnection(stagingConnectionId, "slack", "sendMessage_1")))));
+
+        projectDeploymentPromoter.sync(
+            source, target, Map.of(), Map.of(developmentConnectionId, suggestedStagingConnectionId), false);
+
+        ProjectDeploymentWorkflow synced = fixture.getProjectDeploymentWorkflow(getId(target), sourceWorkflowId);
+
+        assertThat(synced.getConnections())
+            .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
+            .containsExactly(stagingConnectionId, stagingConnectionId);
+    }
+
+    private void mockSendMessageConnection(boolean required) {
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenReturn(List.of(new ComponentConnection("slack", 1, "sendMessage_1", "slack", required)));
+    }
+
+    private void publishSendMessageTwice() {
+        fixture.addWorkflowDefinition(
+            projectId,
+            workflowDefinition(
+                NOTIFY_WORKFLOW_LABEL, "[]", "[{\"name\": \"sendMessage_1\", \"type\": \"slack/v1/sendMessage\"}]"));
+        fixture.publish(projectId, "v1");
+        fixture.publish(projectId, "v2");
     }
 
     private void mockDataSyncConnections(String workflowId, String sourceComponentName) {
