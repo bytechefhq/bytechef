@@ -20,11 +20,12 @@ import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.ASK_USER_QUESTION;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.EVENT_TYPE;
 
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
-import com.bytechef.component.definition.Context;
-import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -63,9 +64,10 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * Without a resume URL (for example, the AI agent testing panel, which runs the action without a job) or in a workflow
  * editor test run (whose in-memory job cannot be resumed through the resume URL), the questions are still shown, but
  * nothing can carry the answers back to this tool call, so the model is told to end its turn and read the answers from
- * the user's next message. When the questions cannot be delivered, or no SSE transport is present in the
- * {@link ToolContext} (for example, the non-streaming chat action), the tool does not suspend and tells the model to
- * proceed without asking.
+ * the user's next message. In a run that was not started from a chat (for example, by a schedule) nobody sees the
+ * questions, so the tool neither shows them nor suspends, and tells the model to decide itself or to finish without the
+ * action. When the questions cannot be delivered, or no SSE transport is present in the {@link ToolContext} (for
+ * example, the non-streaming chat action), the tool does not suspend and tells the model to proceed without asking.
  *
  * @author Ivica Cardic
  */
@@ -73,15 +75,11 @@ public class AiAgentUtilsAskUserQuestionTool {
 
     private static final Logger log = LoggerFactory.getLogger(AiAgentUtilsAskUserQuestionTool.class);
 
-    public static final ClusterElementDefinition<ToolCallbackProviderFunction> CLUSTER_ELEMENT_DEFINITION =
-        ComponentDsl.<ToolCallbackProviderFunction>clusterElement("askUserQuestionTool")
-            .title("Ask User Question Tool")
-            .description(
-                "Ask the user clarifying questions to gather preferences, clarify instructions, or get decisions. " +
-                    "Requires the Chat Stream action; with the non-streaming Chat action the agent proceeds " +
-                    "without asking.")
-            .type(TOOLS)
-            .object(() -> AiAgentUtilsAskUserQuestionTool::apply);
+    static final String NO_CHAT_RESULT =
+        "The questions cannot be shown: this run was not started from a chat, so nobody can answer them here. Do not " +
+            "call this tool again. If you are replying to a person, such as in a messaging app, ask in your reply " +
+            "and end your turn. Otherwise decide yourself and state the assumptions you made; when an action needs " +
+            "an answer you do not have, finish without that action and say what was missing.";
 
     static final String NO_EVENT_TRANSPORT_RESULT =
         "The user cannot be asked questions in this context. Do not call " +
@@ -100,17 +98,29 @@ public class AiAgentUtilsAskUserQuestionTool {
     private static final String QUESTIONS = "questions";
     private static final ThreadLocal<ToolInvocation> TOOL_INVOCATION_HOLDER = new ThreadLocal<>();
 
-    @SuppressWarnings("PMD.UnusedFormalParameter")
-    private static ToolCallbackProvider apply(
-        Parameters inputParameters, Parameters connectionParameters, Context context) {
+    private AiAgentUtilsAskUserQuestionTool() {
+    }
 
+    public static ClusterElementDefinition<ToolCallbackProviderFunction> of(JobService jobService) {
+        return ComponentDsl.<ToolCallbackProviderFunction>clusterElement("askUserQuestionTool")
+            .title("Ask User Question Tool")
+            .description(
+                "Ask the user clarifying questions to gather preferences, clarify instructions, or get decisions. " +
+                    "Requires the Chat Stream action and a run started from a chat; with the non-streaming Chat " +
+                    "action, or in a run started by another trigger, the agent proceeds without asking.")
+            .type(TOOLS)
+            .object(
+                () -> (inputParameters, connectionParameters, context) -> createToolCallbackProvider(jobService));
+    }
+
+    private static ToolCallbackProvider createToolCallbackProvider(JobService jobService) {
         AskUserQuestionTool askUserQuestionTool = AskUserQuestionTool.builder()
             .questionHandler(AiAgentUtilsAskUserQuestionTool::askQuestions)
             .answersValidation(false)
             .build();
 
         List<ToolCallback> toolCallbacks = Arrays.stream(ToolCallbacks.from(askUserQuestionTool))
-            .<ToolCallback>map(ToolContextAwareToolCallback::new)
+            .<ToolCallback>map(toolCallback -> new ToolContextAwareToolCallback(toolCallback, jobService))
             .toList();
 
         return ToolCallbackProvider.from(toolCallbacks);
@@ -162,6 +172,18 @@ public class AiAgentUtilsAskUserQuestionTool {
         actionContextAware.suspend(new Suspend(continueParameters, expiresAt));
 
         return Map.of();
+    }
+
+    private static boolean isStartedOutsideChat(ActionContextAware actionContextAware, JobService jobService) {
+        Long jobId = actionContextAware.getJobId();
+
+        if (jobId == null || actionContextAware.isEditorEnvironment()) {
+            return false;
+        }
+
+        Job job = jobService.getJob(jobId);
+
+        return !MapUtils.getBoolean(job.getMetadata(), MetadataConstants.STREAMED_EXECUTION, false);
     }
 
     private static boolean hasEventTransport(ToolContext toolContext) {
@@ -238,9 +260,11 @@ public class AiAgentUtilsAskUserQuestionTool {
     static class ToolContextAwareToolCallback implements ToolCallback {
 
         private final ToolCallback delegate;
+        private final JobService jobService;
 
-        ToolContextAwareToolCallback(ToolCallback delegate) {
+        ToolContextAwareToolCallback(ToolCallback delegate, JobService jobService) {
             this.delegate = delegate;
+            this.jobService = jobService;
         }
 
         @Override
@@ -264,6 +288,10 @@ public class AiAgentUtilsAskUserQuestionTool {
 
             if (ToolSuspension.isSubflowBatch(suspendBefore)) {
                 return ToolSuspension.deferredToolResult();
+            }
+
+            if (actionContextAware != null && isStartedOutsideChat(actionContextAware, jobService)) {
+                return NO_CHAT_RESULT;
             }
 
             ToolInvocation toolInvocation = new ToolInvocation(toolContext);

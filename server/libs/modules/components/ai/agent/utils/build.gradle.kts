@@ -2,6 +2,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation(libs.org.springaicommunity.spring.ai.agent.utils)
     implementation(libs.org.springaicommunity.spring.ai.agent.utils.docker.cli)
+    implementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
