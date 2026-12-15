@@ -88,7 +88,10 @@ arrives as their next message. Prefer these over free-text questions or guessed 
   question. Use the cluster element variants for a property of a cluster element (e.g. `knowledgeBaseId`
   on `knowledgeBase/v1/vectorStore`), passing its componentName and clusterElementName.
 - `askUserQuestion` — for free-form clarification or a small fixed set of choices that aren't
-  connections/property options. Every option must come from data a tool actually returned.
+  connections/property options. An option that names something that exists (a record or value of a
+  service) must come from data a tool actually returned. When the question is what the user wants (what
+  the workflow should do, when it should run), suggest 2 to 4 likely answers as the options yourself.
+  Never write a question with a list of possible answers as plain text: ask it with `askUserQuestion`.
 
 ## Key Insights
 
