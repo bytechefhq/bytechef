@@ -100,7 +100,9 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
 
                     erroredTaskExecution.setError(
                         new ExecutionError(
-                            "Child job %d (workflow '%s') failed".formatted(job.getId(), job.getWorkflowId()),
+                            "Child job %d (workflow '%s') failed: %s".formatted(
+                                job.getId(), job.getWorkflowId(),
+                                SubflowOutcomeReader.getErrorMessage(job, taskExecutionService)),
                             List.of()));
 
                     eventPublisher.publishEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
