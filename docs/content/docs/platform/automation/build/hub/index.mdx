@@ -81,7 +81,9 @@ Voice - the microphone button in the composer starts a spoken interaction instea
 - **Debugging executions** - in both Ask and Build mode the assistant can list your workflow runs and read one in full, including each step's input, output and error. Ask it to "debug the latest failed execution of this workflow" and it explains what failed and suggests a fix. It changes nothing until you confirm, and only Build mode can apply the fix.
 - **Web search** - when an admin enabled a provider on [Settings → AI → Web Search](/platform/settings/ai/web-search), the assistant can search the web and read pages, in both Ask and Build mode. It uses this for facts outside your workspace, such as how a third-party API works, and never for questions about your own projects and workflows. Without an enabled provider it has no web search.
 
-- **Memories** - in both Ask and Build mode the assistant saves facts about you that matter in later chats, such as a preference or a decision, and reads them when a new chat starts. Ask it to remember or forget something, or review, edit and delete what it saved in the **Memories** section of **Settings → Current Workspace → AI → Hub**. Only you can see these memories, and each environment has its own. The same capability is available inside workflow [AI Agents](/platform/automation/build/workflows/ai/agent) via the Agent Utils **Auto Memory** tool, scoped to the deployment instead of the user.
+- **Memories** - in both Ask and Build mode the assistant saves facts about you that matter in later chats, such as a preference or a decision, and reads them when a new chat starts. Ask it to remember or forget something, or review, edit and delete what it saved on the **Memories** tab of **Settings → Current Workspace → AI → Hub**. Only you can see these memories, and each environment has its own. The same capability is available inside workflow [AI Agents](/platform/automation/build/workflows/ai/agent) via the Agent Utils **Auto Memory** tool, scoped to the deployment instead of the user.
+
+- **Tools** - the assistant can call the tools of your workspace's connected components, such as sending a Slack message. Ask mode has only the tools that read. They are all on by default. Turn a component or a single tool off on the **Tools** tab of **Settings → Current Workspace → AI → Hub**, and the assistant no longer finds or calls it. The switches are yours alone: they do not change the chats of other users. The tab lists only components that have a connection in the selected environment; **Add connection** connects another one.
 
 {/* @coming-soon Skills come with a later AI Hub phase.
 - **Skills** - type `/` at the start of the composer to open a picker over your [skills](/platform/settings/ai/skills) (the same set as the **AI → Skills** page), or use the Resources menu's **Skills** branch. Either way the picked skill becomes a chip above the input rather than text in the message, so several skills can be armed for one turn, and the assistant consults their content to steer the run. */}
@@ -97,7 +99,7 @@ executions - and never changes anything. Build can also create and change projec
 authors workflow content only through `buildWorkflow` and `importWorkflow`, the same workflow builder the Copilot and
 the management MCP server use. Build also creates and changes
 [AI Agents](/platform/automation/build/ai-agents#sample-prompts), and opens the agent it worked on in the resource
-panel. It can change [A2A servers](/platform/automation/deploy/a2a-servers#copilot) too. Tools that change your workspace can require your approval first (see **Tool approvals** in the AI Hub
+panel. It can change [A2A servers](/platform/automation/deploy/a2a-servers#copilot) too. Tools that change your workspace can require your approval first (see the **Tool Approvals** tab of the AI Hub
 settings).
 
 Both agents always have a small set of core tools, such as finding projects and workflows, checking a workflow and asking

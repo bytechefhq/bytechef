@@ -28,8 +28,8 @@ settings, other users a note to ask an administrator.
 
 `loadAutomationIndexRedirect` in `client/src/routes.tsx` sends `/automation` to `ai-hub` when the edition is EE and
 `ai.hub.enabled`, otherwise to `projects`. The nav entry is filtered the same way in
-`client/src/shared/navigation/automationNavigation.ts`. The AI Hub settings page, with its Tool Approvals and
-Memories sections, lives at `ai/hub`.
+`client/src/shared/navigation/automationNavigation.ts`. The AI Hub settings page lives at `ai/hub`, with
+the tabs `memories` (the default), `tools` and `tool-approvals` (`AiHubSettings`).
 
 ## Long-term memory
 
@@ -42,6 +42,23 @@ approval gate.
 
 `AiHubMemories` on the Hub settings page lists the user's memories. The Agents settings page then lists only those of
 project deployments (`useOwnedAiAutoMemories`).
+
+## Switched-off tools
+
+Every component tool is on by default. A user turns a component or one of its tools off on the Tools tab, for their own
+chats in that workspace: `AiHubDisabledTool` (table `ai_hub_disabled_tool`) stores one row per switched-off component
+(`tool_name` null) or tool (the cluster element name). Turning a component back on keeps the tools that were off.
+
+`AiHubDisabledToolPolicy` reads the rows and they apply in three places:
+- `PinnedToolSearchToolCallingAdvisor` reads them once per run, leaves those tools out of the callable catalog and swaps
+  in a search over `CatalogToolIndex.withoutTools`, so the model does not find them.
+- `AiHubDisabledToolCallback` wraps every component tool outside the approval gate and reads the rows again per call, so
+  a tool turned off during a run is refused before an approval is requested.
+- `AiHubToolApprovalFacadeImpl` wraps the tool it runs for an approval, so approving a tool turned off meanwhile does
+  not run it.
+
+Built-in workspace tools cannot be switched off. The client lists only components with a connection in the current
+environment (`useConnectedToolComponents`); the server stores no component list.
 
 ## Chats and artifacts
 
