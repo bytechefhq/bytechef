@@ -313,6 +313,17 @@ export type CreateWorkflowChatAiHubChatMutationVariables = Exact<{
 
 export type CreateWorkflowChatAiHubChatMutation = { createWorkflowChatAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
 
+export type DecideAiHubWorkflowChatApprovalMutationVariables = Exact<{
+  workspaceId: string | number;
+  id: string | number;
+  resumeId: string;
+  approved: boolean;
+  data?: any;
+}>;
+
+
+export type DecideAiHubWorkflowChatApprovalMutation = { decideAiHubWorkflowChatApproval: string };
+
 export type DeleteAiHubChatMutationVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
@@ -4994,6 +5005,31 @@ export const useCreateWorkflowChatAiHubChatMutation = <
       {
     mutationKey: ['createWorkflowChatAiHubChat'],
     mutationFn: (variables?: CreateWorkflowChatAiHubChatMutationVariables) => fetcher<CreateWorkflowChatAiHubChatMutation, CreateWorkflowChatAiHubChatMutationVariables>(CreateWorkflowChatAiHubChatDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DecideAiHubWorkflowChatApprovalDocument = new TypedDocumentString(`
+    mutation decideAiHubWorkflowChatApproval($workspaceId: ID!, $id: ID!, $resumeId: String!, $approved: Boolean!, $data: Map) {
+  decideAiHubWorkflowChatApproval(
+    workspaceId: $workspaceId
+    id: $id
+    resumeId: $resumeId
+    approved: $approved
+    data: $data
+  )
+}
+    `);
+
+export const useDecideAiHubWorkflowChatApprovalMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DecideAiHubWorkflowChatApprovalMutation, TError, DecideAiHubWorkflowChatApprovalMutationVariables, TContext>) => {
+    
+    return useMutation<DecideAiHubWorkflowChatApprovalMutation, TError, DecideAiHubWorkflowChatApprovalMutationVariables, TContext>(
+      {
+    mutationKey: ['decideAiHubWorkflowChatApproval'],
+    mutationFn: (variables?: DecideAiHubWorkflowChatApprovalMutationVariables) => fetcher<DecideAiHubWorkflowChatApprovalMutation, DecideAiHubWorkflowChatApprovalMutationVariables>(DecideAiHubWorkflowChatApprovalDocument, variables)(),
     ...options
   }
     )};
