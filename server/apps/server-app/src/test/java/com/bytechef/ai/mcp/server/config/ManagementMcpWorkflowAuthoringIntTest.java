@@ -48,10 +48,12 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.error.ExecutionError;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
@@ -136,6 +138,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     @Autowired
     private PermissionService permissionService;
+
+    @Autowired
+    private EditorTempFileStorage editorTempFileStorage;
 
     @Autowired
     private ProjectFacade projectFacade;
@@ -234,6 +239,60 @@ class ManagementMcpWorkflowAuthoringIntTest {
             assertThat(tool.annotations()
                 .readOnlyHint()).isTrue();
         });
+    }
+
+    @Test
+    void testBuildsAndPublishesADataSyncFromTheFieldsOfItsSourceAndDestination() {
+        FileEntry fileEntry = editorTempFileStorage.storeFileContent("contacts.csv", "id,email\n1,jane@example.com\n");
+
+        Map<String, ?> dataSyncMap = JsonUtils.readMap(
+            callToolSuccessfully(
+                "createDataSync", Map.of("workspaceId", workspaceId, "title", "Contacts " + UUID.randomUUID())));
+
+        Object dataSyncId = dataSyncMap.get("id");
+
+        assertThat(callToolSuccessfully("searchDataSyncOperations", Map.of("kind", "SOURCE", "query", "csv file")))
+            .startsWith("[{\"componentName\":\"csvFile\"")
+            .contains("\"operationName\":\"reader\"", "\"connectionRequired\":false");
+        assertThat(
+            callToolSuccessfully("searchDataSyncOperations", Map.of("kind", "DESTINATION", "query", "postgresql")))
+                .startsWith("[{\"componentName\":\"postgresql\"")
+                .contains("\"operationName\":\"writer\"", "\"connectionRequired\":true");
+
+        callToolSuccessfully(
+            "setDataSyncElement",
+            Map.of(
+                "dataSyncId", dataSyncId, "kind", "SOURCE", "componentName", "csvFile", "componentVersion", 1,
+                "operationName", "reader", "parameters", Map.of("fileEntry", fileEntry)));
+        callToolSuccessfully(
+            "setDataSyncElement",
+            Map.of(
+                "dataSyncId", dataSyncId, "kind", "DESTINATION", "componentName", "postgresql", "componentVersion", 1,
+                "operationName", "writer", "parameters",
+                Map.of(
+                    "schema", "public", "table", "contact", "columns",
+                    List.of(Map.of("name", "contact_email", "type", "STRING"))),
+                "connectionId", createPostgreSqlConnection()));
+
+        assertThat(callToolSuccessfully("listDataSyncFields", Map.of("dataSyncId", dataSyncId, "kind", "SOURCE")))
+            .contains("\"name\":\"id\"", "\"name\":\"email\"");
+        assertThat(
+            callToolSuccessfully("listDataSyncFields", Map.of("dataSyncId", dataSyncId, "kind", "DESTINATION")))
+                .contains("\"name\":\"contact_email\"");
+
+        callToolSuccessfully(
+            "setDataSyncMapping",
+            Map.of(
+                "dataSyncId", dataSyncId, "mappings",
+                List.of(Map.of("sourceField", "email", "destinationField", "contact_email"))));
+        callToolSuccessfully(
+            "setDataSyncTrigger",
+            Map.of("dataSyncId", dataSyncId, "triggerType", "SCHEDULE", "expression", "0 9 ? * MON-FRI"));
+        callToolSuccessfully("publishProject", Map.of("projectId", dataSyncMap.get("projectId")));
+
+        assertThat(callToolSuccessfully("getDataSync", Map.of("dataSyncId", dataSyncId)))
+            .contains("\"lastPublishedVersion\":1");
+        assertThat(managementMcpServerConfiguration.instructions()).contains("use the Data Sync tools");
     }
 
     @Test
@@ -486,6 +545,15 @@ class ManagementMcpWorkflowAuthoringIntTest {
             .getIfAvailable()).isNotNull();
     }
 
+    private String callToolSuccessfully(String name, Map<String, ?> input) {
+        ToolResult toolResult = callTool(name, input);
+
+        assertThat(toolResult.error()).as(toolResult.text())
+            .isFalse();
+
+        return toolResult.text();
+    }
+
     private ToolResult callTool(String name, Map<String, ?> input) {
         ToolCallback toolCallback = toolCallbacks.get(name);
 
@@ -535,6 +603,18 @@ class ManagementMcpWorkflowAuthoringIntTest {
         }
 
         return new ToolResult(text, false);
+    }
+
+    private long createPostgreSqlConnection() {
+        return workspaceConnectionFacade.create(
+            workspaceId,
+            ConnectionDTO.builder()
+                .componentName("postgresql")
+                .connectionVersion(1)
+                .environmentId(Environment.DEVELOPMENT.ordinal())
+                .name("PostgreSQL " + UUID.randomUUID())
+                .parameters(Map.of("host", "localhost", "port", 5432, "database", "contacts"))
+                .build());
     }
 
     private long createSlackConnection(long workspaceId, String name) {

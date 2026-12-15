@@ -16,12 +16,16 @@
 
 package com.bytechef.automation.datasync.tool;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
 import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -79,6 +83,20 @@ final class DataSyncToolFixtures {
 
     static DataSyncElement source() {
         return element(11L, Kind.SOURCE, "postgresql", "reader", Map.of("table", "orders"), 5L);
+    }
+
+    static ClusterElementDefinition operation(
+        String componentName, String name, @Nullable String title, @Nullable String description) {
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn(componentName);
+        when(clusterElementDefinition.getComponentVersion()).thenReturn(1);
+        when(clusterElementDefinition.getName()).thenReturn(name);
+        when(clusterElementDefinition.getTitle()).thenReturn(title);
+        when(clusterElementDefinition.getDescription()).thenReturn(description);
+
+        return clusterElementDefinition;
     }
 
     static ToolContext toolContext() {

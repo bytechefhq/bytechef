@@ -22,13 +22,10 @@ import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.dataSyn
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.destination;
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.mapping;
 import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.source;
-import static com.bytechef.automation.datasync.tool.DataSyncToolFixtures.toolContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.datasync.domain.DataSync;
-import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.Test;
@@ -49,7 +46,7 @@ class GetDataSyncToolCallbackTest {
     void testCallReturnsTheElementsAndTheMapping() {
         when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination(), mapping()));
 
-        JsonNode result = new JsonMapper().readTree(toolCallback.call("{\"dataSyncId\": 42}", toolContext()));
+        JsonNode result = new JsonMapper().readTree(toolCallback.call("{\"dataSyncId\": 42}"));
 
         JsonNode elements = result.get("elements");
         JsonNode source = elements.get(0);
@@ -68,28 +65,8 @@ class GetDataSyncToolCallbackTest {
     }
 
     @Test
-    void testCallRefusesADataSyncOfAnotherWorkspace() {
-        DataSyncDTO dataSyncDTO = dataSyncDTO(source());
-
-        DataSync dataSync = dataSyncDTO.dataSync();
-
-        dataSync.setWorkspaceId(2L);
-
-        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO);
-
-        assertThat(toolCallback.call("{\"dataSyncId\": 42}", toolContext()))
-            .contains("Data Sync 42 was not found in this workspace")
-            .doesNotContain("orders");
-    }
-
-    @Test
-    void testCallNeedsAWorkspace() {
-        assertThat(toolCallback.call("{\"dataSyncId\": 42}")).contains("Workspace context unavailable");
-    }
-
-    @Test
     void testCallRequiresTheId() {
-        assertThat(toolCallback.call("{}", toolContext())).contains("dataSyncId is required");
+        assertThat(toolCallback.call("{}")).contains("dataSyncId is required");
     }
 
     @Test
@@ -98,7 +75,7 @@ class GetDataSyncToolCallbackTest {
 
         assertThat(toolCallback.call("not json")).contains("Invalid input");
         assertThat(toolCallback.call("null")).contains("expected a JSON object");
-        assertThat(toolCallback.call("{\"dataSyncId\": 42}", toolContext()))
+        assertThat(toolCallback.call("{\"dataSyncId\": 42}"))
             .contains("getDataSync failed")
             .doesNotContain("secret");
     }

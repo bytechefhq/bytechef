@@ -25,6 +25,7 @@ import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
@@ -43,8 +44,12 @@ import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionImpl;
+import com.bytechef.evaluator.Evaluator;
+import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
@@ -143,6 +148,27 @@ public class AutomationDataSyncIntTestConfiguration {
     @Bean
     ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier() {
         return Mockito.mock(ProjectCodeWorkflowInfoSupplier.class);
+    }
+
+    @Bean
+    ClusterElementDefinitionFacade clusterElementDefinitionFacade() {
+        return Mockito.mock(ClusterElementDefinitionFacade.class);
+    }
+
+    @Bean
+    ClusterElementDefinitionService clusterElementDefinitionService() {
+        return Mockito.mock(ClusterElementDefinitionService.class);
+    }
+
+    @Bean
+    WorkspaceFacade workspaceFacade() {
+        return Mockito.mock(WorkspaceFacade.class);
+    }
+
+    @Bean
+    Evaluator evaluator() {
+        return SpelEvaluator.builder()
+            .build();
     }
 
     @Bean

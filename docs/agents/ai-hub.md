@@ -51,8 +51,8 @@ through the facade of its domain and refuses one of another workspace; `getProje
 have no `@PreAuthorize`, so for those two the workspace comparison in the factory is the whole check), and
 `AI_HUB_RESOURCES` in the client holds one entry per kind: icon, label, artifact types, open tool, the tools that change
 it and the queries to refresh. A new kind is an entry there, a viewer in `RESOURCE_VIEWERS`, a query in
-`useAiHubResourcePickerItems` and a tool in the factory. For MCP servers and data syncs the hub has read tools only
-(`listMcpServers`, `listDataSyncs`, `getDataSync`). The picker leaves out files and knowledge bases when their feature
+`useAiHubResourcePickerItems` and a tool in the factory. For MCP servers the hub has a read tool only
+(`listMcpServers`). The picker leaves out files and knowledge bases when their feature
 is turned off.
 
 Text typed into a file tab is kept in `useSourceDraftStore` under `getAssetFileDraftKey`, like the code workflow and custom

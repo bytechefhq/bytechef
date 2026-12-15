@@ -67,8 +67,8 @@ class AiHubConfigurationToolSetTest {
             "listConnectionsForComponent",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
-            "getAiAgentEvalTranscript", "getDataSync", "listAiAgentEvalRuns", "listDataSyncs",
-            "listMcpServers");
+            "getAiAgentEvalTranscript", "listAiAgentEvalRuns", "listDataSyncs", "getDataSync",
+            "searchDataSyncOperations", "listDataSyncFields", "listMcpServers");
     }
 
     @Test
@@ -97,7 +97,9 @@ class AiHubConfigurationToolSetTest {
             "deleteAiAgentChannel", "importWorkflow", "buildCustomComponent",
             "buildCodeWorkflow", "createApiConnector", "generateApiConnectorSpecification", "updateApiConnector",
             "updateApiConnectorEndpoints", "createAiAgentEvalTest", "createAiAgentEvalScenarios",
-            "createAiAgentEvalJudge", "deleteAiAgentEvalItem", "startAiAgentEvalRun");
+            "createAiAgentEvalJudge", "deleteAiAgentEvalItem", "startAiAgentEvalRun", "createDataSync",
+            "updateDataSync", "deleteDataSync", "setDataSyncElement", "updateDataSyncElement", "setDataSyncMapping",
+            "setDataSyncTrigger", "runDataSyncDeployment");
     }
 
     @Test
@@ -173,10 +175,12 @@ class AiHubConfigurationToolSetTest {
             "listChatWorkflows", "createWorkflowChat", "deleteAiAgentChannel", "deleteAiAgentElement",
             "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "dropDataTable",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
-            "getAiAgentEvalTranscript", "getDataSync", "listAiAgentEvalRuns", "listDataSyncs",
-            "listMcpServers",
+            "getAiAgentEvalTranscript", "listAiAgentEvalRuns", "listMcpServers",
             "createAiAgentEvalTest", "createAiAgentEvalScenarios", "createAiAgentEvalJudge",
-            "deleteAiAgentEvalItem", "startAiAgentEvalRun");
+            "deleteAiAgentEvalItem", "startAiAgentEvalRun",
+            "listDataSyncs", "getDataSync", "searchDataSyncOperations", "listDataSyncFields", "createDataSync",
+            "updateDataSync", "deleteDataSync", "setDataSyncElement", "updateDataSyncElement", "setDataSyncMapping",
+            "setDataSyncTrigger", "runDataSyncDeployment");
     }
 
     @Test

@@ -264,6 +264,25 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 | `searchAiAgentTools` | Find the component, version and action of a tool to add to an agent |
 | `searchAiAgentReferences` | Find the id of a skill or knowledge base to add to an agent |
 
+### Data Syncs
+
+A Data Sync copies records from one source to one destination through a field mapping, by hand or on a schedule. ByteChef generates the workflow it runs as, and that workflow cannot be edited directly. `publishProject` publishes a Data Sync together with its project.
+
+| Tool | Description |
+|---|---|
+| `listDataSyncs` | List the Data Syncs of a workspace, with their ids |
+| `getDataSync` | Get a Data Sync with its source, destination, field mapping and trigger |
+| `searchDataSyncOperations` | Find the component operations that can be the source or the destination |
+| `listDataSyncFields` | List the fields of the source or the destination, read through its connection, for the mapping |
+| `createDataSync` | Create an empty Data Sync in a workspace; pass a `projectId` to add it to an existing project, or leave it out to create a project named after it |
+| `updateDataSync` | Change a Data Sync's title or description |
+| `deleteDataSync` | Delete a Data Sync; refused while it is enabled in a deployment |
+| `setDataSyncElement` | Choose the operation of the source or the destination, with its parameters and connection. Changing the operation deletes the existing field mapping |
+| `updateDataSyncElement` | Change the parameters or the connection of the source or the destination and keep the mapping |
+| `setDataSyncMapping` | Replace the field mapping |
+| `setDataSyncTrigger` | Run the Data Sync by hand or on a schedule |
+| `runDataSyncDeployment` | Run a deployed Data Sync once; it must be enabled in that deployment |
+
 ### Workflows
 
 | Tool | Description |

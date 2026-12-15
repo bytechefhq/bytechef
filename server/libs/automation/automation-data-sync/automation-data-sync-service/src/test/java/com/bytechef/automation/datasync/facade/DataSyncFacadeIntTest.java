@@ -58,16 +58,20 @@ import com.bytechef.automation.datasync.domain.DataSyncElement;
 import com.bytechef.automation.datasync.domain.DataSyncElement.Kind;
 import com.bytechef.automation.datasync.dto.DataSyncDTO;
 import com.bytechef.automation.datasync.dto.DataSyncDeploymentDTO;
+import com.bytechef.automation.datasync.dto.DataSyncFieldDTO;
 import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.repository.DataSyncElementRepository;
 import com.bytechef.automation.datasync.repository.DataSyncRepository;
 import com.bytechef.automation.datasync.util.DataSyncWorkflowUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.Option;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
@@ -89,10 +93,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -168,6 +174,9 @@ class DataSyncFacadeIntTest {
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
+    private ClusterElementDefinitionFacade clusterElementDefinitionFacade;
+
+    @Autowired
     private ComponentDefinitionService componentDefinitionService;
 
     @Autowired
@@ -189,7 +198,7 @@ class DataSyncFacadeIntTest {
 
     @AfterEach
     void afterEach() {
-        Mockito.reset(componentDefinitionService, projectDeploymentFacade);
+        Mockito.reset(clusterElementDefinitionFacade, componentDefinitionService, projectDeploymentFacade);
 
         projectDeploymentWorkflowRepository.deleteAll();
         projectDeploymentRepository.deleteAll();
@@ -538,6 +547,70 @@ class DataSyncFacadeIntTest {
         assertThat(dataSyncElementRepository.findAllByDataSyncIdOrderByKindAsc(id))
             .extracting(DataSyncElement::getKind)
             .containsExactly(Kind.SOURCE, Kind.DESTINATION);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testGetElementFieldsAsksTheFieldMapperAboutTheDraftWithoutAProcessor() {
+        long id = dataSyncFacade.createDataSync("Orders", null, workspaceId, null)
+            .dataSync()
+            .getId();
+
+        dataSyncFacade.setDataSyncElement(id, Kind.SOURCE, "csvFile", 1, "read", Map.of("delimiter", ";"), 1L);
+        dataSyncFacade.setDataSyncElement(id, Kind.DESTINATION, "postgresql", 1, "insert", Map.of(), 2L);
+
+        mockFieldOptions(List.of(new Option(ComponentDsl.option("Order id", "order_id"))));
+
+        assertThat(dataSyncFacade.getDataSyncElementFields(id, Kind.SOURCE))
+            .containsExactly(new DataSyncFieldDTO("order_id", "Order id"));
+
+        ArgumentCaptor<Map<String, ?>> extensionsArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Long>> connectionIdsArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        Mockito.verify(clusterElementDefinitionFacade)
+            .executeOptions(
+                Mockito.eq("dataStreamProcessor"), Mockito.eq(1), Mockito.eq("fieldMapper"),
+                Mockito.eq("mappings[0].sourceField"), Mockito.anyMap(), extensionsArgumentCaptor.capture(),
+                Mockito.anyList(), Mockito.any(), Mockito.any(), connectionIdsArgumentCaptor.capture(),
+                Mockito.eq(Map.of("source_1", Map.of("delimiter", ";"))), Mockito.anyString());
+
+        assertThat(extensionsArgumentCaptor.getValue()).extractingByKey("clusterElements")
+            .asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsKeys("source", "destination")
+            .doesNotContainKey("processor");
+        assertThat(connectionIdsArgumentCaptor.getValue()).isEqualTo(Map.of("source_1", 1L));
+    }
+
+    @Test
+    void testGetElementFieldsOfTheDestinationAsksForTheDestinationField() {
+        long id = createFullyConfigured();
+
+        dataSyncFacade.getDataSyncElementFields(id, Kind.DESTINATION);
+
+        Mockito.verify(clusterElementDefinitionFacade)
+            .executeOptions(
+                Mockito.anyString(), Mockito.anyInt(), Mockito.anyString(),
+                Mockito.eq("mappings[0].destinationField"), Mockito.anyMap(), Mockito.anyMap(), Mockito.anyList(),
+                Mockito.any(), Mockito.any(), Mockito.eq(Map.of("destination_1", 2L)), Mockito.anyMap(),
+                Mockito.anyString());
+    }
+
+    @Test
+    void testGetElementFieldsRefusesAMissingSideAndTheProcessor() {
+        long id = dataSyncFacade.createDataSync("Orders", null, workspaceId, null)
+            .dataSync()
+            .getId();
+
+        assertThatThrownBy(() -> dataSyncFacade.getDataSyncElementFields(id, Kind.SOURCE))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Data Sync 'Orders' has no source.");
+        assertThatThrownBy(() -> dataSyncFacade.getDataSyncElementFields(id, Kind.DESTINATION))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Data Sync 'Orders' has no destination.");
+        assertThatThrownBy(() -> dataSyncFacade.getDataSyncElementFields(id, Kind.PROCESSOR))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        Mockito.verifyNoInteractions(clusterElementDefinitionFacade);
     }
 
     @Test
@@ -1545,6 +1618,15 @@ class DataSyncFacadeIntTest {
         Mockito.verifyNoInteractions(projectDeploymentFacade);
     }
 
+    private void mockFieldOptions(List<Option> options) {
+        Mockito.when(
+            clusterElementDefinitionFacade.executeOptions(
+                Mockito.anyString(), Mockito.anyInt(), Mockito.anyString(), Mockito.anyString(), Mockito.anyMap(),
+                Mockito.anyMap(), Mockito.anyList(), Mockito.any(), Mockito.any(), Mockito.anyMap(), Mockito.anyMap(),
+                Mockito.anyString()))
+            .thenReturn(options);
+    }
+
     private long createFullyConfigured() {
         DataSyncDTO dataSyncDTO = dataSyncFacade.createDataSync("Sync", null, workspaceId, null);
         long id = dataSyncDTO.dataSync()
@@ -1874,6 +1956,19 @@ class DataSyncFacadeIntTest {
 
             assertThat(dataSyncDTO.dataSync()
                 .getId()).isEqualTo(id);
+        }
+
+        @Test
+        void testGetDataSyncElementFieldsRequiresView() {
+            long id = createFullyConfigured();
+
+            mockFieldOptions(List.of(new Option(ComponentDsl.option("Order id", "order_id"))));
+
+            List<DataSyncFieldDTO> fields = assertGated(
+                () -> dataSyncFacade.getDataSyncElementFields(id, Kind.SOURCE), dataSyncGrant(id, DATA_SYNC_VIEW));
+
+            assertThat(fields).extracting(DataSyncFieldDTO::name)
+                .containsExactly("order_id");
         }
 
         @Test

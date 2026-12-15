@@ -164,6 +164,7 @@ public final class AiHubAgentFixtures {
     public final AssetFileToolCallbacksFactory assetFileToolCallbacksFactory = new AssetFileToolCallbacksFactory(
         mock(AssetFileFacade.class), null);
     public final DataSyncToolCallbacksFactory dataSyncToolCallbacksFactory = new DataSyncToolCallbacksFactory(
+        mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class),
         mock(DataSyncFacade.class));
     public final McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
         mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
