@@ -1,21 +1,25 @@
+import AiHubOpenInFullViewLink from '@/ee/pages/automation/ai-hub/AiHubOpenInFullViewLink';
 import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
 import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
 import DataSyncSaveStatus from '@/pages/automation/data-syncs/components/detail/DataSyncSaveStatus';
 import DataSyncWizard from '@/pages/automation/data-syncs/components/wizard/DataSyncWizard';
+import useSavePendingDataSyncChanges from '@/pages/automation/data-syncs/hooks/useSavePendingDataSyncChanges';
 import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
+import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
+import ProjectReadOnlyBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectReadOnlyBreadcrumb';
+import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
+import SavingIndicator from '@/shared/components/SavingIndicator';
 import {DataSync, useDataSyncQuery, useDataSyncsQuery} from '@/shared/middleware/graphql';
-import {ExternalLinkIcon} from 'lucide-react';
 import {useLayoutEffect} from 'react';
-import {Link} from 'react-router-dom';
 
 const AiHubDataSyncViewer = ({onClose, resourceId}: AiHubResourceViewerProps) => {
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
-    const {data: dataSyncData, error, isLoading} = useDataSyncQuery({id: resourceId});
+    const {data: dataSyncData, dataUpdatedAt, error, isLoading} = useDataSyncQuery({id: resourceId});
 
     const {
         data: dataSyncsData,
@@ -24,6 +28,11 @@ const AiHubDataSyncViewer = ({onClose, resourceId}: AiHubResourceViewerProps) =>
     } = useDataSyncsQuery({workspaceId: String(workspaceId)}, {enabled: error != null && workspaceId != null});
 
     const dataSync = dataSyncData?.dataSync;
+
+    const project = useProjectOfItem({itemUpdatedAt: dataUpdatedAt, projectId: dataSync?.projectId});
+
+    const handleBeforePublish = useSavePendingDataSyncChanges(resourceId);
+
     const isListed = dataSyncsData?.dataSyncs?.some((item) => item?.id === resourceId);
 
     const loadState = getAiHubResourceLoadState({
@@ -53,22 +62,19 @@ const AiHubDataSyncViewer = ({onClose, resourceId}: AiHubResourceViewerProps) =>
 
     return (
         <div className="flex size-full flex-col">
-            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stroke-neutral-secondary px-4 py-3">
-                <span className="truncate text-sm font-semibold text-content-neutral-primary">{dataSync.title}</span>
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stroke-neutral-secondary px-3 py-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <ProjectReadOnlyBreadcrumb itemLabel={dataSync.title} project={project} />
 
-                <div className="flex shrink-0 items-center gap-3">
+                    <SavingIndicator />
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1">
                     <DataSyncSaveStatus dataSyncId={dataSync.id} />
 
-                    <Link
-                        className="flex items-center gap-1 text-xs text-content-brand-primary hover:underline"
-                        rel="noreferrer"
-                        target="_blank"
-                        to={getDataSyncPath(dataSync)}
-                    >
-                        <span>Open in full view</span>
+                    {project && <ProjectPublishDeployButtons onBeforePublish={handleBeforePublish} project={project} />}
 
-                        <ExternalLinkIcon className="size-3" />
-                    </Link>
+                    <AiHubOpenInFullViewLink to={getDataSyncPath(dataSync)} />
                 </div>
             </header>
 

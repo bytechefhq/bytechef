@@ -1,3 +1,4 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {ResponseError} from '@/shared/middleware/automation/workflow/execution';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -49,6 +50,16 @@ vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
 
 vi.mock('@/shared/queries/automation/projectDeployments.queries', () => ({
     useGetWorkspaceProjectDeploymentsQuery: hoisted.useGetWorkspaceProjectDeploymentsQuery,
+}));
+
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
+    default: ({onBeforePublish, project}: {onBeforePublish?: () => Promise<boolean>; project: {name: string}}) => (
+        <button onClick={() => void onBeforePublish?.()}>{`Publish and deploy ${project.name}`}</button>
+    ),
+}));
+
+vi.mock('@/pages/automation/project/hooks/useProjectOfItem', () => ({
+    default: () => ({id: 4, name: 'Orders'}),
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', () => ({
@@ -106,6 +117,12 @@ vi.mock('@/pages/automation/asset-files/components/AssetFileDetail', () => ({
     default: ({actions, file}: {actions?: unknown; file: {name: string}}) => (
         <div>{`content of ${file.name}${actions ? ' with actions' : ''}`}</div>
     ),
+}));
+
+vi.mock('@/shared/components/SavingIndicator', () => ({default: () => null}));
+
+vi.mock('@/pages/automation/data-syncs/hooks/useSavePendingDataSyncChanges', () => ({
+    default: () => vi.fn(),
 }));
 
 vi.mock('@/pages/automation/data-syncs/components/wizard/DataSyncWizard', () => ({
@@ -231,7 +248,9 @@ const renderViewer = (kind: AiHubResourceTabKindType) => {
 
     return render(
         <MemoryRouter>
-            <AiHubResourceViewer tab={tab} />
+            <TooltipProvider>
+                <AiHubResourceViewer tab={tab} />
+            </TooltipProvider>
         </MemoryRouter>
     );
 };
@@ -537,7 +556,8 @@ describe('AiHubResourceViewer', () => {
 
         renderViewer('dataSync');
 
-        expect(screen.getByText('Contacts Sync')).toBeInTheDocument();
+        expect(screen.getByRole('navigation')).toHaveTextContent(/Orders.*Contacts Sync/);
+        expect(screen.getByRole('button', {name: 'Publish and deploy Orders'})).toBeInTheDocument();
         expect(screen.getByRole('link', {name: 'Open in full view'})).toHaveAttribute(
             'href',
             '/automation/projects/4/data-syncs/9'

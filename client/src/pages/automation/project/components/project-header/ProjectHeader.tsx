@@ -7,6 +7,7 @@ import ProjectBreadcrumb from '@/pages/automation/project/components/project-hea
 import ProjectBreadcrumbSkeleton from '@/pages/automation/project/components/project-header/components/ProjectBreadcrumbSkeleton';
 import ProjectDeploymentsButton from '@/pages/automation/project/components/project-header/components/ProjectDeploymentsButton';
 import ProjectItemSelect from '@/pages/automation/project/components/project-header/components/ProjectItemSelect';
+import ProjectReadOnlyBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectReadOnlyBreadcrumb';
 import ProjectSkeleton from '@/pages/automation/project/components/project-header/components/ProjectSkeleton';
 import SettingsMenu from '@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu';
 import {useProjectHeader} from '@/pages/automation/project/components/project-header/hooks/useProjectHeader';
@@ -21,22 +22,17 @@ import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useW
 import {COMMAND_SHORTCUTS} from '@/shared/command-bar/commandShortcuts';
 import {type CommandType} from '@/shared/command-bar/types';
 import {useRegisterCommands} from '@/shared/command-bar/useRegisterCommands';
-import LoadingIndicator from '@/shared/components/LoadingIndicator';
 import PublishPopover from '@/shared/components/PublishPopover';
+import SavingIndicator from '@/shared/components/SavingIndicator';
 import useCopilotCompactHeader from '@/shared/components/copilot/hooks/useCopilotCompactHeader';
 import useCopilotLayoutShifted from '@/shared/components/copilot/hooks/useCopilotLayoutShifted';
 import LeftSidebarButton from '@/shared/layout/LeftSidebarButton';
 import {UpdateWorkflowMutationType} from '@/shared/types';
-import {onlineManager, useIsMutating} from '@tanstack/react-query';
 import {PlayIcon} from 'lucide-react';
-import {RefObject, useEffect, useMemo, useRef, useSyncExternalStore} from 'react';
+import {ReactNode, RefObject, useEffect, useMemo, useRef} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
-
-const getOnlineStatus = () => onlineManager.isOnline();
-
-const subscribeToOnlineStatus = (onOnlineStatusChange: () => void) => onlineManager.subscribe(onOnlineStatusChange);
 
 interface ProjectHeaderProps {
     bottomResizablePanelRef: RefObject<PanelImperativeHandle | null>;
@@ -46,6 +42,7 @@ interface ProjectHeaderProps {
     projectId: number;
     projectWorkflowId: number;
     runDisabled: boolean;
+    trailingAction?: ReactNode;
     updateWorkflowMutation: UpdateWorkflowMutationType;
 }
 
@@ -57,6 +54,7 @@ const ProjectHeader = ({
     projectId,
     projectWorkflowId,
     runDisabled,
+    trailingAction,
     updateWorkflowMutation,
 }: ProjectHeaderProps) => {
     const handleRunClickRef = useRef<(() => void) | undefined>(undefined);
@@ -105,8 +103,6 @@ const ProjectHeader = ({
         projectId,
     });
 
-    const isOnline = useSyncExternalStore(subscribeToOnlineStatus, getOnlineStatus);
-    const isSaving = useIsMutating();
     const {
         handleProjectValueChange,
         handleProjectWorkflowValueChange,
@@ -166,10 +162,6 @@ const ProjectHeader = ({
         [projectId, projectWorkflowId, setDeployDialogOpen, setProjectDeploymentsSheetState, setPublishPopoverOpen]
     );
 
-    const loadingIndicator = (isSaving > 0 || !isOnline) && (
-        <LoadingIndicator className="shrink-0" isFetching={isSaving} isOnline={isOnline} showLabel />
-    );
-
     if (!project) {
         return <ProjectSkeleton />;
     }
@@ -182,7 +174,9 @@ const ProjectHeader = ({
                 !embedded && copilotLayoutShifted && 'pr-0'
             )}
         >
-            <div className="flex min-w-0 items-center gap-2">
+            <div className={twMerge('flex min-w-0 items-center gap-2', embedded && 'flex-1')}>
+                {embedded && <ProjectReadOnlyBreadcrumb itemLabel={workflow.label} project={project} />}
+
                 {!embedded && (
                     <>
                         <LeftSidebarButton
@@ -211,10 +205,12 @@ const ProjectHeader = ({
                     </>
                 )}
 
-                {loadingIndicator}
+                <SavingIndicator />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
+                <OutputPanelButton onShowOutputClick={handleShowOutputClick} />
+
                 {codeWorkflow && <CodeWorkflowHeaderActions />}
 
                 <WorkflowActionsButton
@@ -247,8 +243,6 @@ const ProjectHeader = ({
                     <ProjectDeploymentsButton onClick={() => setProjectDeploymentsSheetState({})} />
                 </ButtonGroup>
 
-                <OutputPanelButton onShowOutputClick={handleShowOutputClick} />
-
                 {!embedded && (
                     <SettingsMenu
                         bottomResizablePanelRef={bottomResizablePanelRef}
@@ -257,6 +251,8 @@ const ProjectHeader = ({
                         workflow={workflow}
                     />
                 )}
+
+                {trailingAction}
             </div>
 
             {projectDeploymentsSheetState && (

@@ -1,3 +1,4 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {describe, expect, it, vi} from 'vitest';
@@ -24,7 +25,25 @@ vi.mock('@/shared/middleware/graphql', () => ({
     useAiAgentQuery: mockUseAiAgentQuery,
 }));
 
-const wrap = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
+    default: ({onBeforePublish, project}: {onBeforePublish?: () => Promise<boolean>; project: {name: string}}) => (
+        <button onClick={() => void onBeforePublish?.()}>{`Publish and deploy ${project.name}`}</button>
+    ),
+}));
+
+vi.mock('@/pages/automation/project/hooks/useProjectOfItem', () => ({
+    default: ({projectId}: {projectId?: string}) =>
+        projectId ? {id: Number(projectId), name: `Project ${projectId}`} : undefined,
+}));
+
+vi.mock('@/shared/components/SavingIndicator', () => ({default: () => null}));
+
+const wrap = (ui: React.ReactNode) =>
+    render(
+        <TooltipProvider>
+            <MemoryRouter>{ui}</MemoryRouter>
+        </TooltipProvider>
+    );
 
 describe('AiHubAiAgentViewer', () => {
     it('renders the agent name and Open in full view link with the correct href once the agent loads', () => {
@@ -32,13 +51,14 @@ describe('AiHubAiAgentViewer', () => {
 
         wrap(<AiHubAiAgentViewer aiAgentId="42" name="Support Agent" />);
 
-        expect(screen.getByText('Support Agent')).toBeInTheDocument();
+        expect(screen.getByRole('navigation')).toHaveTextContent(/Project 7.*Support Agent/);
 
         const link = screen.getByRole('link', {name: /open in full view/i});
 
         expect(link).toBeInTheDocument();
         expect(link).toHaveAttribute('href', '/automation/projects/7/agents/42');
         expect(link).toHaveAttribute('target', '_blank');
+        expect(screen.getByRole('button', {name: 'Publish and deploy Project 7'})).toBeInTheDocument();
     });
 
     it('renders no link until the agent loads', () => {

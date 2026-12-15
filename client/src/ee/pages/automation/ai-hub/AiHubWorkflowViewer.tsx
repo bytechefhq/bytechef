@@ -1,3 +1,4 @@
+import AiHubOpenInFullViewLink from '@/ee/pages/automation/ai-hub/AiHubOpenInFullViewLink';
 import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import EmbeddableWorkflowEditor from '@/pages/platform/workflow-editor/EmbeddableWorkflowEditor';
@@ -42,6 +43,11 @@ const AiHubWorkflowViewer = ({projectId, projectWorkflowId}: AiHubWorkflowViewer
 
             {hasWorkflowReference && !isWorkflowMissing && workflow !== undefined && (
                 <EmbeddableWorkflowEditor
+                    headerTrailingAction={
+                        <AiHubOpenInFullViewLink
+                            to={`/automation/projects/${projectId}/project-workflows/${projectWorkflowId}`}
+                        />
+                    }
                     key={`${projectId}-${projectWorkflowId}`}
                     projectId={+projectId}
                     projectWorkflowId={projectWorkflowId}

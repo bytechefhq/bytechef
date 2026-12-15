@@ -45,9 +45,13 @@ vi.mock('@/pages/automation/project/components/project-header/components/Project
     },
 }));
 
-vi.mock('@/shared/queries/automation/projects.queries', () => ({
-    useGetProjectQuery: () => ({
-        data: {id: 7, lastProjectVersion: 3, lastStatus: ProjectStatus.Draft, name: 'Support Project', workspaceId: 1},
+vi.mock('@/pages/automation/project/hooks/useProjectOfItem', () => ({
+    default: () => ({
+        id: 7,
+        lastProjectVersion: 3,
+        lastStatus: ProjectStatus.Draft,
+        name: 'Support Project',
+        workspaceId: 1,
     }),
 }));
 

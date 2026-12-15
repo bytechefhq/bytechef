@@ -242,6 +242,19 @@ describe('AiHubResourcePanel', () => {
         expect(aiHubTabsStore.getState().rightPanelOpen).toBe(false);
     });
 
+    it('shows a type icon on a workflow tab', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-1',
+            openTabs: [workflowTab('1', 'Invoices', 11)],
+        });
+
+        renderPanel();
+
+        const tabButton = screen.getByRole('button', {name: 'Invoices'});
+
+        expect(tabButton.querySelector('svg.lucide-workflow')).not.toBeNull();
+    });
+
     it('shows the plain right-panel icon on its close control', () => {
         renderPanel();
 

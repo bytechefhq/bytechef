@@ -1,3 +1,4 @@
+import {DropdownMenu, DropdownMenuContent} from '@/components/DropdownMenu/DropdownMenu';
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AgentDetailHeader from '@/pages/automation/agents/components/detail/AgentDetailHeader';
 import {QueryClient, QueryClientProvider, onlineManager} from '@tanstack/react-query';
@@ -10,8 +11,6 @@ const hoisted = vi.hoisted(() => ({
     agentVersionsQueryMock: vi.fn(),
     exportAgentMock: vi.fn(),
     projectVersionHistorySheetMock: vi.fn(),
-    publishProjectMutate: vi.fn(),
-    publishProjectOptions: undefined as {onSuccess?: () => void} | undefined,
     toastErrorMock: vi.fn(),
 }));
 
@@ -24,9 +23,6 @@ vi.mock('@/pages/automation/agents/components/AgentDialog', () => ({
         <div data-testid="agent-dialog">{`${agent.id}:${agent.title}`}</div>
     ),
 }));
-vi.mock('@/pages/automation/project/components/project-header/components/DeployButton', () => ({
-    default: ({project}: {project: {name: string}}) => <button>{`Deploy ${project.name}`}</button>,
-}));
 vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () => ({
     default: (props: {projectVersions: unknown[]; title: string}) => {
         hoisted.projectVersionHistorySheetMock(props);
@@ -34,14 +30,10 @@ vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () =
         return <div data-testid="version-history-sheet">{props.title}</div>;
     },
 }));
-vi.mock('@/shared/components/PublishPopover', () => ({
-    default: ({
-        onPublishSubmit,
-        title,
-    }: {
-        onPublishSubmit: ({description, onSuccess}: {description?: string; onSuccess: () => void}) => void;
-        title: string;
-    }) => <button onClick={() => onPublishSubmit({description: 'First release', onSuccess: () => {}})}>{title}</button>,
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
+    default: ({onBeforePublish, project}: {onBeforePublish?: () => Promise<boolean>; project: {name: string}}) => (
+        <button onClick={() => void onBeforePublish?.()}>{`Publish and deploy ${project.name}`}</button>
+    ),
 }));
 
 const mockSettingsMenu = vi.fn();
@@ -50,7 +42,7 @@ vi.mock('@/pages/automation/project/components/project-header/components/setting
     default: (props: {
         firstTab?: {
             ariaLabel: string;
-            content: (onCloseDropdownMenu: () => void) => ReactNode;
+            content: () => ReactNode;
             label: string;
             value: string;
         };
@@ -62,24 +54,12 @@ vi.mock('@/pages/automation/project/components/project-header/components/setting
     },
 }));
 
-vi.mock('@/shared/stores/useEnvironmentStore', () => ({
-    useEnvironmentStore: vi.fn((selector) => selector({currentEnvironmentId: 123})),
-}));
-
 const mockDeleteAiAgentMutate = vi.fn();
 
 vi.mock('@/shared/middleware/graphql', () => ({
     useAiAgentVersionsQuery: (variables: unknown, options: {enabled: boolean}) =>
         hoisted.agentVersionsQueryMock(variables, options),
     useDeleteAiAgentMutation: () => ({isPending: false, mutate: mockDeleteAiAgentMutate}),
-}));
-
-vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
-    usePublishProjectMutation: (options: typeof hoisted.publishProjectOptions) => {
-        hoisted.publishProjectOptions = options;
-
-        return {isPending: false, mutate: hoisted.publishProjectMutate};
-    },
 }));
 
 const createQueryClient = () => new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
@@ -96,25 +76,20 @@ const wrap = (ui: ReactNode, queryClient = createQueryClient()) =>
 const renderHeaderElement = (
     project?: {id: number; name: string; workspaceId: number},
     {id = 'agent-1', title = 'Agent1'}: {id?: string; title?: string} = {}
-) => (
-    <AgentDetailHeader
-        id={id}
-        onToggleTestPanel={vi.fn()}
-        project={project}
-        projectId="7"
-        testPanelOpen={false}
-        title={title}
-    />
-);
+) => <AgentDetailHeader id={id} onToggleTestPanel={vi.fn()} project={project} testPanelOpen={false} title={title} />;
 
 const renderHeader = (project?: {id: number; name: string; workspaceId: number}) => wrap(renderHeaderElement(project));
 
 const openAgentTab = () => {
     const {firstTab} = mockSettingsMenu.mock.calls.at(-1)![0] as {
-        firstTab: {content: (onCloseDropdownMenu: () => void) => ReactNode};
+        firstTab: {content: () => ReactNode};
     };
 
-    return wrap(firstTab.content(vi.fn()));
+    return wrap(
+        <DropdownMenu open>
+            <DropdownMenuContent>{firstTab.content()}</DropdownMenuContent>
+        </DropdownMenu>
+    );
 };
 
 beforeEach(() => {
@@ -204,6 +179,15 @@ describe('AgentDetailHeader', () => {
         );
     });
 
+    it('puts the settings menu after the Deploy button', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        const deployButton = screen.getByRole('button', {name: 'Publish and deploy Support Project'});
+        const position = deployButton.compareDocumentPosition(screen.getByTestId('settings-menu'));
+
+        expect(position).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
     it('does not render the settings menu before the project has loaded', () => {
         renderHeader();
 
@@ -219,13 +203,9 @@ describe('AgentDetailHeader', () => {
     it('wires the settings menu Agent tab to delete the agent through the shared agent-actions mutation, guarded by a confirmation dialog', () => {
         renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
-        const {firstTab} = mockSettingsMenu.mock.calls.at(-1)![0] as {
-            firstTab: {content: (onCloseDropdownMenu: () => void) => ReactNode};
-        };
+        openAgentTab();
 
-        wrap(firstTab.content(vi.fn()));
-
-        fireEvent.click(screen.getByRole('button', {name: 'Delete'}));
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
 
         expect(mockDeleteAiAgentMutate).not.toHaveBeenCalled();
         expect(screen.getByText('Are you absolutely sure?')).toBeInTheDocument();
@@ -233,17 +213,6 @@ describe('AgentDetailHeader', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Confirm Agent Deletion'}));
 
         expect(mockDeleteAiAgentMutate).toHaveBeenCalledWith({id: 'agent-1'});
-    });
-
-    it('publishes the agent project through the project publish', () => {
-        renderHeader();
-
-        fireEvent.click(screen.getByRole('button', {name: 'Publish Project'}));
-
-        expect(hoisted.publishProjectMutate).toHaveBeenCalledWith(
-            {id: 7, publishProjectRequest: {description: 'First release'}},
-            expect.objectContaining({onSuccess: expect.any(Function)})
-        );
     });
 
     it('mounts the edit dialog only when opened, seeded with the agent shown at that time', () => {
@@ -261,43 +230,11 @@ describe('AgentDetailHeader', () => {
             </QueryClientProvider>
         );
 
-        const {firstTab} = mockSettingsMenu.mock.calls.at(-1)![0] as {
-            firstTab: {content: (onCloseDropdownMenu: () => void) => ReactNode};
-        };
+        openAgentTab();
 
-        wrap(firstTab.content(vi.fn()));
-
-        fireEvent.click(screen.getByRole('button', {name: 'Edit'}));
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
 
         expect(screen.getByTestId('agent-dialog')).toHaveTextContent('agent-2:Agent2');
-    });
-
-    it('deploys through the project deploy button so existing deployments can be updated', () => {
-        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
-
-        expect(screen.getByRole('button', {name: 'Deploy Support Project'})).toBeInTheDocument();
-    });
-
-    it('disables Deploy until the project has loaded', () => {
-        renderHeader();
-
-        expect(screen.getByRole('button', {name: 'Deploy'})).toBeDisabled();
-    });
-
-    it('refreshes the project lists and version history after publishing', () => {
-        const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
-
-        renderHeader();
-
-        act(() => {
-            hoisted.publishProjectOptions?.onSuccess?.();
-        });
-
-        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgents']});
-        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projects']});
-        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectVersions', 'projects', 7]});
-
-        invalidateQueriesSpy.mockRestore();
     });
 
     it('exports the agent from the Agent tab', async () => {
@@ -307,7 +244,7 @@ describe('AgentDetailHeader', () => {
 
         openAgentTab();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Export'}));
 
         await waitFor(() => expect(hoisted.exportAgentMock).toHaveBeenCalledWith('agent-3', 'Billing'));
 
@@ -324,7 +261,7 @@ describe('AgentDetailHeader', () => {
 
         openAgentTab();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Export'}));
 
         await waitFor(() => expect(hoisted.toastErrorMock).toHaveBeenCalledWith(message));
     });
@@ -353,7 +290,7 @@ describe('AgentDetailHeader', () => {
 
         openAgentTab();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Agent History'}));
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Agent History'}));
 
         expect(hoisted.agentVersionsQueryMock).toHaveBeenLastCalledWith({id: 'agent-1'}, {enabled: true});
         expect(screen.getByTestId('version-history-sheet')).toHaveTextContent('Agent History');

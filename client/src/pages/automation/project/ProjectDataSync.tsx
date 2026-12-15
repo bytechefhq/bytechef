@@ -3,12 +3,12 @@ import DataSyncWizard from '@/pages/automation/data-syncs/components/wizard/Data
 import ProjectBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectBreadcrumb';
 import ProjectItemSelect from '@/pages/automation/project/components/project-header/components/ProjectItemSelect';
 import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar';
+import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
 import useProjectsLeftSidebarStore from '@/pages/automation/project/stores/useProjectsLeftSidebarStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import LeftSidebarButton from '@/shared/layout/LeftSidebarButton';
 import {DataSync, useDataSyncQuery} from '@/shared/middleware/graphql';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
-import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
 import {useLayoutEffect} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
@@ -25,11 +25,11 @@ const ProjectDataSync = () => {
     const navigate = useNavigate();
     const {dataSyncId, projectId} = useParams<{dataSyncId: string; projectId: string}>();
 
-    const {data} = useDataSyncQuery({id: dataSyncId ?? ''}, {enabled: !!dataSyncId});
+    const {data, dataUpdatedAt} = useDataSyncQuery({id: dataSyncId ?? ''}, {enabled: !!dataSyncId});
 
     const dataSync = data?.dataSync;
 
-    const {data: project} = useGetProjectQuery(+(dataSync?.projectId ?? 0), undefined, !!dataSync);
+    const project = useProjectOfItem({itemUpdatedAt: dataUpdatedAt, projectId: dataSync?.projectId});
 
     const {data: projectWorkflows} = useGetProjectWorkflowsQuery(+(dataSync?.projectId ?? 0), !!dataSync);
 
@@ -60,7 +60,6 @@ const ProjectDataSync = () => {
                     <DataSyncDetailHeader
                         description={dataSync.description}
                         id={dataSync.id}
-                        lastPublishedVersion={dataSync.lastPublishedVersion}
                         leading={
                             <div className="flex items-center gap-2">
                                 <LeftSidebarButton
