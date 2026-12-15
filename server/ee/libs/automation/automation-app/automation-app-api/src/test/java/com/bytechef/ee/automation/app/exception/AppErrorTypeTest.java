@@ -32,7 +32,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(63);
+        assertThat(constantCount).isEqualTo(67);
     }
 
     @Test
@@ -123,6 +123,14 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.nameOf(161)).isEqualTo("APP_DATA_TABLE_NOT_FOUND");
         assertThat(AppErrorType.APP_DATA_TABLE_BINDING_INVALID.getErrorKey()).isEqualTo(162);
         assertThat(AppErrorType.nameOf(162)).isEqualTo("APP_DATA_TABLE_BINDING_INVALID");
+        assertThat(AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey()).isEqualTo(163);
+        assertThat(AppErrorType.nameOf(163)).isEqualTo("APP_DATA_TABLE_UNAVAILABLE");
+        assertThat(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID.getErrorKey()).isEqualTo(164);
+        assertThat(AppErrorType.nameOf(164)).isEqualTo("APP_DATA_TABLE_REQUEST_INVALID");
+        assertThat(AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND.getErrorKey()).isEqualTo(165);
+        assertThat(AppErrorType.nameOf(165)).isEqualTo("APP_DATA_TABLE_ROW_NOT_FOUND");
+        assertThat(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(166);
+        assertThat(AppErrorType.nameOf(166)).isEqualTo("APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED");
     }
 
     @Test

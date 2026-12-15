@@ -146,6 +146,7 @@ public abstract class AbstractAppApiController {
             errorKey == AppErrorType.APP_WORKFLOW_RUN_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_DATA_TABLE_NOT_FOUND.getErrorKey() ||
+            errorKey == AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_API_ENDPOINT_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey() ||
@@ -175,6 +176,7 @@ public abstract class AbstractAppApiController {
             errorKey == AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||
+            errorKey == AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_NAME_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey() ||
@@ -209,6 +211,10 @@ public abstract class AbstractAppApiController {
             errorKey == AppErrorType.APP_EXECUTION_FAILED.getErrorKey()) {
 
             return HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+
+        if (errorKey == AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey()) {
+            return HttpStatus.INSUFFICIENT_STORAGE;
         }
 
         return HttpStatus.BAD_REQUEST;

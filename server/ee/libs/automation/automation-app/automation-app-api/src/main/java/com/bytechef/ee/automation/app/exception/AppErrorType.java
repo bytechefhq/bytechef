@@ -88,6 +88,10 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType WORKFLOW_SCHEMA_DECLARES_CALLER = new AppErrorType(160);
     public static final AppErrorType APP_DATA_TABLE_NOT_FOUND = new AppErrorType(161);
     public static final AppErrorType APP_DATA_TABLE_BINDING_INVALID = new AppErrorType(162);
+    public static final AppErrorType APP_DATA_TABLE_UNAVAILABLE = new AppErrorType(163);
+    public static final AppErrorType APP_DATA_TABLE_REQUEST_INVALID = new AppErrorType(164);
+    public static final AppErrorType APP_DATA_TABLE_ROW_NOT_FOUND = new AppErrorType(165);
+    public static final AppErrorType APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED = new AppErrorType(166);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -152,7 +156,11 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey(), "WORKFLOW_SCHEMA_NOT_CLOSED"),
         Map.entry(WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey(), "WORKFLOW_SCHEMA_DECLARES_CALLER"),
         Map.entry(APP_DATA_TABLE_NOT_FOUND.getErrorKey(), "APP_DATA_TABLE_NOT_FOUND"),
-        Map.entry(APP_DATA_TABLE_BINDING_INVALID.getErrorKey(), "APP_DATA_TABLE_BINDING_INVALID"));
+        Map.entry(APP_DATA_TABLE_BINDING_INVALID.getErrorKey(), "APP_DATA_TABLE_BINDING_INVALID"),
+        Map.entry(APP_DATA_TABLE_UNAVAILABLE.getErrorKey(), "APP_DATA_TABLE_UNAVAILABLE"),
+        Map.entry(APP_DATA_TABLE_REQUEST_INVALID.getErrorKey(), "APP_DATA_TABLE_REQUEST_INVALID"),
+        Map.entry(APP_DATA_TABLE_ROW_NOT_FOUND.getErrorKey(), "APP_DATA_TABLE_ROW_NOT_FOUND"),
+        Map.entry(APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey(), "APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

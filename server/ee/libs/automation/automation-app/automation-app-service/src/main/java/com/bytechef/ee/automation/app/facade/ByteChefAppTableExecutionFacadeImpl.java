@@ -1,0 +1,567 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.facade;
+
+import com.bytechef.ee.automation.app.domain.AppDataTable;
+import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppServerSetValue;
+import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppUser;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
+import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.exception.DataTableException;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ReservedColumns;
+import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
+import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
+import com.bytechef.platform.external.invocation.ExternalInvocationKind;
+import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
+import com.bytechef.platform.external.invocation.ExternalInvocationSource;
+import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Service
+@ConditionalOnEEVersion
+public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExecutionFacade {
+
+    private static final int MAX_LIMIT = 200;
+
+    private final AppDataTableService appDataTableService;
+    private final AppInstanceService appInstanceService;
+    private final AppService appService;
+    private final ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider;
+    private final ObjectProvider<DataTableRowService> dataTableRowServiceProvider;
+    private final ObjectProvider<DataTableService> dataTableServiceProvider;
+    private final ExternalInvocationRecorder externalInvocationRecorder;
+    private final TransactionTemplate transactionTemplate;
+
+    @SuppressFBWarnings("EI")
+    public ByteChefAppTableExecutionFacadeImpl(
+        AppDataTableService appDataTableService, AppInstanceService appInstanceService, AppService appService,
+        ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider,
+        ObjectProvider<DataTableRowService> dataTableRowServiceProvider,
+        ObjectProvider<DataTableService> dataTableServiceProvider,
+        ExternalInvocationRecorder externalInvocationRecorder, PlatformTransactionManager platformTransactionManager) {
+
+        this.appDataTableService = appDataTableService;
+        this.appInstanceService = appInstanceService;
+        this.appService = appService;
+        this.dataTableRowFacadeProvider = dataTableRowFacadeProvider;
+        this.dataTableRowServiceProvider = dataTableRowServiceProvider;
+        this.dataTableServiceProvider = dataTableServiceProvider;
+        this.externalInvocationRecorder = externalInvocationRecorder;
+        this.transactionTemplate = new TransactionTemplate(platformTransactionManager);
+    }
+
+    @Override
+    public void delete(String key, long rowId) {
+        execute(key, AppDataTableOperation.DELETE, tableCall -> {
+            checkDataTable(tableCall, Set.of());
+
+            DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
+
+            List<DataTableRow> deletedDataTableRows = dataTableRowService.deleteRows(
+                tableCall.dataTableId(), toRowConditions(tableCall, rowId), tableCall.environmentId());
+
+            if (deletedDataTableRows.isEmpty()) {
+                throw newRowNotFoundException(key, rowId);
+            }
+
+            return deletedDataTableRows;
+        });
+    }
+
+    @Override
+    public Map<String, Object> insert(String key, Map<String, Object> values) {
+        return execute(key, AppDataTableOperation.CREATE, tableCall -> {
+            Map<String, Object> rowValues = toWritableValues(tableCall, values);
+
+            checkDataTable(tableCall, rowValues.keySet());
+            putServerSetValues(tableCall, rowValues);
+
+            DataTableRowFacade dataTableRowFacade = getAvailable(dataTableRowFacadeProvider, key);
+
+            return toRow(
+                tableCall,
+                dataTableRowFacade.insertRow(tableCall.dataTableId(), rowValues, tableCall.environmentId()));
+        });
+    }
+
+    @Override
+    public ByteChefAppTablePageDTO list(String key, ByteChefAppTableQueryDTO query) {
+        return execute(key, AppDataTableOperation.READ, tableCall -> {
+            int limit = query.limit();
+            int offset = query.offset();
+
+            if (limit < 1 || limit > MAX_LIMIT) {
+                throw newRequestInvalidException("limit must be between 1 and %s".formatted(MAX_LIMIT));
+            }
+
+            if (offset < 0) {
+                throw newRequestInvalidException("offset must not be negative");
+            }
+
+            Map<String, String> columnNames = getFilterableColumnNames(checkDataTable(tableCall, Set.of()));
+
+            DataTableRowConditions conditions = toConditions(
+                tableCall, toFilterGroups(columnNames, query.conditions()));
+            List<DataTableRowSort> sorts = toSorts(columnNames, query.sorts());
+
+            DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
+
+            List<DataTableRow> dataTableRows = dataTableRowService.findRows(
+                tableCall.dataTableId(), conditions, sorts, limit, offset, tableCall.environmentId());
+
+            List<Map<String, Object>> rows = new ArrayList<>();
+
+            for (DataTableRow dataTableRow : dataTableRows) {
+                rows.add(toRow(tableCall, dataTableRow));
+            }
+
+            return new ByteChefAppTablePageDTO(
+                rows,
+                dataTableRowService.countRows(tableCall.dataTableId(), conditions, tableCall.environmentId()));
+        });
+    }
+
+    @Override
+    public Map<String, Object> update(String key, long rowId, Map<String, Object> values) {
+        return execute(key, AppDataTableOperation.UPDATE, tableCall -> {
+            Map<String, Object> rowValues = toWritableValues(tableCall, values);
+
+            checkDataTable(tableCall, rowValues.keySet());
+
+            DataTableRow dataTableRow = transactionTemplate.execute(
+                status -> updateRow(tableCall, rowId, rowValues));
+
+            return toRow(tableCall, Objects.requireNonNull(dataTableRow));
+        });
+    }
+
+    private DataTableInfo checkDataTable(TableCall tableCall, Collection<String> sentColumnNames) {
+        AppDataTable binding = tableCall.binding();
+        String key = binding.getKey();
+
+        DataTableService dataTableService = getAvailable(dataTableServiceProvider, key);
+
+        try {
+            DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
+                tableCall.appInstance(), dataTableService, tableCall.dataTableId());
+
+            AppDataTableBindingRules.normalize(
+                dataTableInfo,
+                new AppDataTableBindingDTO(
+                    key, tableCall.dataTableId(), binding.getOperations(), binding.getOwnerColumn(),
+                    List.copyOf(sentColumnNames), binding.getServerSetValues()));
+
+            return dataTableInfo;
+        } catch (ConfigurationException configurationException) {
+            throw new ConfigurationException(
+                "The data table bound under '%s' no longer fits its binding".formatted(key), configurationException,
+                AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        }
+    }
+
+    private void checkRowExists(TableCall tableCall, long rowId) {
+        AppDataTable binding = tableCall.binding();
+        String key = binding.getKey();
+
+        DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, key);
+
+        long rowCount = dataTableRowService.countRows(
+            tableCall.dataTableId(), toRowConditions(tableCall, rowId), tableCall.environmentId());
+
+        if (rowCount == 0) {
+            throw newRowNotFoundException(key, rowId);
+        }
+    }
+
+    private <T> T execute(String key, AppDataTableOperation operation, Function<TableCall, T> function) {
+        AppPrincipal principal = AppPrincipal.getCurrent();
+
+        long start = System.nanoTime();
+
+        T result;
+
+        try {
+            result = executeTranslated(getTableCall(principal, key, operation), function);
+        } catch (RuntimeException runtimeException) {
+            recordFailure(principal, key, operation, start, runtimeException);
+
+            throw runtimeException;
+        }
+
+        ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operation, start)
+            .status(ExternalInvocationStatus.SUCCESS);
+
+        externalInvocationRecorder.record(builder.build());
+
+        return result;
+    }
+
+    private static <T> T executeTranslated(TableCall tableCall, Function<TableCall, T> function) {
+        try {
+            return function.apply(tableCall);
+        } catch (DataTableStorageLimitExceededException storageLimitExceededException) {
+            throw new ConfigurationException(
+                "The data table storage limit is reached", storageLimitExceededException,
+                AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED);
+        } catch (DataIntegrityViolationException dataIntegrityViolationException) {
+            throw new ConfigurationException(
+                "The data table cannot hold a value that was sent", dataIntegrityViolationException,
+                AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+        } catch (DataTableException | IllegalArgumentException exception) {
+            throw new ConfigurationException(
+                exception.getMessage(), exception, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+        }
+    }
+
+    private static ExternalInvocationEvent.Builder eventBuilder(
+        AppPrincipal principal, String key, AppDataTableOperation operation, long start) {
+
+        Duration duration = Duration.ofNanos(System.nanoTime() - start);
+
+        return ExternalInvocationEvent
+            .builder(
+                PlatformType.AUTOMATION, ExternalInvocationSource.APP_DATA_TABLE, ExternalInvocationKind.COMPONENT,
+                key)
+            .appId(principal.appId())
+            .appInstanceId(principal.appInstanceId())
+            .userId(principal.userId())
+            .workspaceId(principal.workspaceId())
+            .environment(principal.environment()
+                .ordinal())
+            .operationName(operation.name())
+            .durationMs(duration.toMillis());
+    }
+
+    private static <T> T getAvailable(ObjectProvider<T> objectProvider, String key) {
+        T service = objectProvider.getIfAvailable();
+
+        if (service == null) {
+            throw new ConfigurationException(
+                "The data table bound under '%s' is unavailable".formatted(key),
+                AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+        }
+
+        return service;
+    }
+
+    private static Map<String, String> getFilterableColumnNames(DataTableInfo dataTableInfo) {
+        Map<String, String> columnNames = new HashMap<>();
+
+        for (String reservedColumnName : ReservedColumns.all()) {
+            columnNames.put(AppDataTableBindingRules.toColumnKey(reservedColumnName), reservedColumnName);
+        }
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            columnNames.put(AppDataTableBindingRules.toColumnKey(columnSpec.name()), columnSpec.name());
+        }
+
+        return columnNames;
+    }
+
+    private static String getLogMessage(RuntimeException runtimeException) {
+        Throwable cause = runtimeException.getCause();
+
+        if (cause instanceof ConfigurationException) {
+            return "%s: %s".formatted(runtimeException.getMessage(), cause.getMessage());
+        }
+
+        if (cause == null && (runtimeException instanceof ConfigurationException ||
+            runtimeException instanceof AccessDeniedException)) {
+
+            return runtimeException.getMessage();
+        }
+
+        return "The data table call failed";
+    }
+
+    private TableCall getTableCall(AppPrincipal principal, String key, AppDataTableOperation operation) {
+        AppUser user = AppInstanceAccessChecks.requireUser(principal);
+
+        AppInstance appInstance = AppInstanceAccessChecks.getEnabledAppInstance(
+            principal, appInstanceService, appService);
+
+        if (!AppInstanceAccessChecks.isByteChef(appInstance)) {
+            throw new AccessDeniedException("Only an app run by ByteChef can call data tables");
+        }
+
+        AppDataTable binding = appDataTableService.fetchBinding(appInstance.getId(), key)
+            .orElseThrow(() -> new ConfigurationException(
+                "No data table is bound to the app under '%s'".formatted(key),
+                AppErrorType.APP_DATA_TABLE_NOT_FOUND));
+
+        if (!binding.allows(operation)) {
+            throw new ConfigurationException(
+                "The app may not use the operation %s on the data table '%s'".formatted(operation, key),
+                AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        }
+
+        return new TableCall(appInstance, binding, user.id());
+    }
+
+    private static ConfigurationException newRequestInvalidException(String message) {
+        return new ConfigurationException(message, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
+    }
+
+    private static ConfigurationException newRowNotFoundException(String key, long rowId) {
+        return new ConfigurationException(
+            "No row %s in the data table '%s'".formatted(rowId, key), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
+    }
+
+    private static void putServerSetValues(TableCall tableCall, Map<String, Object> rowValues) {
+        AppDataTable binding = tableCall.binding();
+
+        Map<String, AppServerSetValue> serverSetValues = binding.getServerSetValues();
+
+        for (Map.Entry<String, AppServerSetValue> entry : serverSetValues.entrySet()) {
+            AppServerSetValue serverSetValue = entry.getValue();
+
+            Object value = switch (serverSetValue.type()) {
+                case CONSTANT -> serverSetValue.value();
+                case NOW -> String.valueOf(Instant.now());
+                case CALLER_ID -> tableCall.userId();
+            };
+
+            rowValues.put(entry.getKey(), value);
+        }
+
+        String ownerColumn = binding.getOwnerColumn();
+
+        if (ownerColumn != null) {
+            rowValues.put(ownerColumn, tableCall.userId());
+        }
+    }
+
+    private void recordFailure(
+        AppPrincipal principal, String key, AppDataTableOperation operation, long start,
+        RuntimeException runtimeException) {
+
+        ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operation, start)
+            .status(ExternalInvocationStatus.ERROR)
+            .errorType(runtimeException.getClass()
+                .getName())
+            .errorMessage(getLogMessage(runtimeException));
+
+        try {
+            externalInvocationRecorder.record(builder.build());
+        } catch (RuntimeException recordException) {
+            runtimeException.addSuppressed(recordException);
+        }
+    }
+
+    private static String resolveColumnName(Map<String, String> columnNames, String columnName) {
+        String resolvedColumnName = columnNames.get(AppDataTableBindingRules.toColumnKey(columnName));
+
+        if (resolvedColumnName == null) {
+            throw newRequestInvalidException("'%s' is not a column of the data table".formatted(columnName));
+        }
+
+        return resolvedColumnName;
+    }
+
+    private static DataTableRowConditions toConditions(
+        TableCall tableCall, List<List<DataTableRowFilter>> filterGroups) {
+
+        AppDataTable binding = tableCall.binding();
+
+        String ownerColumn = binding.getOwnerColumn();
+
+        List<List<DataTableRowFilter>> conditionGroups = new ArrayList<>();
+
+        for (List<DataTableRowFilter> filterGroup : filterGroups) {
+            List<DataTableRowFilter> conditionGroup = new ArrayList<>(filterGroup);
+
+            if (ownerColumn != null) {
+                conditionGroup.add(
+                    new DataTableRowFilter(ownerColumn, DataTableRowFilter.Operation.EQUALS, tableCall.userId()));
+            }
+
+            if (conditionGroup.isEmpty()) {
+                return DataTableRowConditions.matchAll();
+            }
+
+            conditionGroups.add(conditionGroup);
+        }
+
+        return DataTableRowConditions.anyOf(conditionGroups);
+    }
+
+    private static List<List<DataTableRowFilter>> toFilterGroups(
+        Map<String, String> columnNames, @Nullable List<List<DataTableRowFilter>> conditions) {
+
+        if (conditions == null || conditions.isEmpty()) {
+            return List.of(List.of());
+        }
+
+        List<List<DataTableRowFilter>> filterGroups = new ArrayList<>();
+
+        for (List<DataTableRowFilter> condition : conditions) {
+            List<DataTableRowFilter> filterGroup = new ArrayList<>();
+
+            if (condition != null) {
+                for (DataTableRowFilter filter : condition) {
+                    if (filter == null) {
+                        throw newRequestInvalidException("A filter must not be null");
+                    }
+
+                    filterGroup.add(
+                        new DataTableRowFilter(
+                            resolveColumnName(columnNames, filter.column()), filter.operation(), filter.value()));
+                }
+            }
+
+            filterGroups.add(filterGroup);
+        }
+
+        return filterGroups;
+    }
+
+    private static Map<String, Object> toRow(TableCall tableCall, DataTableRow dataTableRow) {
+        Map<String, Object> row = new LinkedHashMap<>();
+
+        row.put(ReservedColumns.ID, dataTableRow.id());
+
+        AppDataTable binding = tableCall.binding();
+
+        if (binding.allows(AppDataTableOperation.READ)) {
+            row.putAll(dataTableRow.values());
+        }
+
+        return row;
+    }
+
+    private static DataTableRowConditions toRowConditions(TableCall tableCall, long rowId) {
+        return toConditions(
+            tableCall,
+            List.of(
+                List.of(new DataTableRowFilter(ReservedColumns.ID, DataTableRowFilter.Operation.EQUALS, rowId))));
+    }
+
+    private static List<DataTableRowSort> toSorts(
+        Map<String, String> columnNames, @Nullable List<DataTableRowSort> sorts) {
+
+        List<DataTableRowSort> resolvedSorts = new ArrayList<>();
+
+        if (sorts != null) {
+            for (DataTableRowSort sort : sorts) {
+                if (sort == null) {
+                    throw newRequestInvalidException("A sort must not be null");
+                }
+
+                resolvedSorts.add(
+                    new DataTableRowSort(resolveColumnName(columnNames, sort.column()), sort.direction()));
+            }
+        }
+
+        return resolvedSorts;
+    }
+
+    private static Map<String, Object> toWritableValues(TableCall tableCall, Map<String, Object> values) {
+        AppDataTable binding = tableCall.binding();
+
+        Map<String, String> writableColumnNames = new HashMap<>();
+
+        for (String writableColumn : binding.getWritableColumns()) {
+            writableColumnNames.put(AppDataTableBindingRules.toColumnKey(writableColumn), writableColumn);
+        }
+
+        Map<String, Object> writableValues = new LinkedHashMap<>();
+
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            String columnName = writableColumnNames.get(AppDataTableBindingRules.toColumnKey(entry.getKey()));
+
+            if (columnName == null) {
+                throw newRequestInvalidException("The app may not write the column '%s'".formatted(entry.getKey()));
+            }
+
+            if (writableValues.containsKey(columnName)) {
+                throw newRequestInvalidException("The column '%s' is given more than once".formatted(columnName));
+            }
+
+            writableValues.put(columnName, entry.getValue());
+        }
+
+        return writableValues;
+    }
+
+    private DataTableRow updateRow(TableCall tableCall, long rowId, Map<String, Object> rowValues) {
+        AppDataTable binding = tableCall.binding();
+
+        DataTableRowFacade dataTableRowFacade = getAvailable(dataTableRowFacadeProvider, binding.getKey());
+
+        checkRowExists(tableCall, rowId);
+
+        DataTableRow dataTableRow;
+
+        try {
+            dataTableRow = dataTableRowFacade.updateRow(
+                tableCall.dataTableId(), rowId, rowValues, tableCall.environmentId());
+        } catch (IllegalArgumentException illegalArgumentException) {
+            checkRowExists(tableCall, rowId);
+
+            throw illegalArgumentException;
+        }
+
+        checkRowExists(tableCall, rowId);
+
+        return dataTableRow;
+    }
+
+    private record TableCall(AppInstance appInstance, AppDataTable binding, long userId) {
+
+        long dataTableId() {
+            return binding.getDataTableId();
+        }
+
+        long environmentId() {
+            return appInstance.getEnvironmentId();
+        }
+    }
+}

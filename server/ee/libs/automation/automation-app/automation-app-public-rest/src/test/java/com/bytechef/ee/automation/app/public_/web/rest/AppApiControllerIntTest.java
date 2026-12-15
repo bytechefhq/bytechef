@@ -624,6 +624,11 @@ class AppApiControllerIntTest {
             Arguments.of(AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER, 409, "WORKFLOW_SCHEMA_DECLARES_CALLER"),
             Arguments.of(AppErrorType.APP_DATA_TABLE_NOT_FOUND, 404, "APP_DATA_TABLE_NOT_FOUND"),
             Arguments.of(AppErrorType.APP_DATA_TABLE_BINDING_INVALID, 400, "APP_DATA_TABLE_BINDING_INVALID"),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_UNAVAILABLE, 409, "APP_DATA_TABLE_UNAVAILABLE"),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, 400, "APP_DATA_TABLE_REQUEST_INVALID"),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND, 404, "APP_DATA_TABLE_ROW_NOT_FOUND"),
+            Arguments.of(
+                AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507, "APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED"),
             Arguments.of(AppErrorType.APP_NAME_ALREADY_EXISTS, 409, "APP_NAME_ALREADY_EXISTS"),
             Arguments.of(AppErrorType.APP_INSTANCE_URL_INVALID, 400, "APP_INSTANCE_URL_INVALID"),
             Arguments.of(AppErrorType.APP_PROXY_PATH_REJECTED, 400, "APP_PROXY_PATH_REJECTED"),
