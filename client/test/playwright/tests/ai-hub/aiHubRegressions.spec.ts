@@ -279,8 +279,8 @@ test.describe('AI Hub regressions', () => {
                 await expect(aiHubPage.composerInput).toHaveAttribute('placeholder', PENDING_APPROVAL_PLACEHOLDER);
             });
 
-            await test.step('Approve and assert the placeholder', async () => {
-                await page.getByRole('button', {name: 'Approve'}).click();
+            await test.step('Allow and assert the placeholder', async () => {
+                await page.getByRole('button', {exact: true, name: 'Allow'}).click();
 
                 await expect(page.getByText('Approved - the tool ran.')).toBeVisible();
 
@@ -299,7 +299,7 @@ test.describe('AI Hub regressions', () => {
 
             const hubRun = await stubAgUiRun(firstTab.context(), AI_HUB_CHAT_URL, [
                 completedTurn(textMessage('Working on the first message.'), turnGate),
-                rejectedRun(409, {error: 'TURN_IN_FLIGHT'}),
+                rejectedRun(409, {detail: 'TURN_IN_FLIGHT'}),
             ]);
 
             const firstHubPage = new AiHubPage(firstTab);
@@ -585,7 +585,7 @@ test.describe('AI Hub regressions', () => {
 
                 await expect(page.getByText('Approved - the tool ran.')).toBeVisible();
 
-                await expect(page.getByRole('button', {name: 'Approve'})).toHaveCount(0);
+                await expect(page.getByRole('button', {exact: true, name: 'Allow'})).toHaveCount(0);
 
                 await expect(page.getByText('Picked: Slack Production', {exact: true})).toBeVisible();
 
@@ -784,7 +784,7 @@ test.describe('AI Hub regressions', () => {
             await page.goto('/automation/ai-hub');
 
             await test.step('Assert the empty state', async () => {
-                await expect(page.getByText('No AI providers enabled')).toBeVisible({timeout: 30000});
+                await expect(page.getByText('No AI provider set up')).toBeVisible({timeout: 30000});
 
                 await expect(page.getByLabel('Message input')).toHaveCount(0);
             });
@@ -1257,8 +1257,8 @@ test.describe('AI Hub regressions', () => {
                 await expect(page.getByText('Tool approval required')).toBeVisible();
             });
 
-            await test.step('Approve and assert the card is superseded with the reason', async () => {
-                await page.getByRole('button', {name: 'Approve'}).click();
+            await test.step('Allow and assert the card is superseded with the reason', async () => {
+                await page.getByRole('button', {exact: true, name: 'Allow'}).click();
 
                 await expect(
                     aiHubPage.toolApprovalCards
@@ -1270,7 +1270,7 @@ test.describe('AI Hub regressions', () => {
 
                 await expect(page.getByText('Approved - the tool ran.')).toHaveCount(0);
 
-                await expect(page.getByRole('button', {name: 'Approve'})).toHaveCount(0);
+                await expect(page.getByRole('button', {exact: true, name: 'Allow'})).toHaveCount(0);
 
                 await expect(aiHubPage.composerInput).toHaveAttribute('placeholder', SEND_A_MESSAGE_PLACEHOLDER);
 

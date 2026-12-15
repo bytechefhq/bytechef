@@ -187,7 +187,7 @@ const expectSuccessfulToolResult = async (
 const MAX_APPROVALS_PER_TURN = 3;
 
 const approvePendingApprovals = async (page: Page, aiHubPage: AiHubPage) => {
-    const approveButton = page.getByRole('button', {name: 'Approve'});
+    const approveButton = page.getByRole('button', {exact: true, name: 'Allow'});
 
     for (let approvalCount = 0; approvalCount < MAX_APPROVALS_PER_TURN; approvalCount++) {
         if ((await approveButton.count()) === 0) {
@@ -693,7 +693,7 @@ test.describe('@live AI Hub', () => {
             );
         };
 
-        test('a delete renders an approval card, nothing runs until decided, and Approve runs it once', async ({
+        test('a delete renders an approval card, nothing runs until decided, and Allow runs it once', async ({
             authenticatedPage: page,
             project,
         }) => {
@@ -707,7 +707,7 @@ test.describe('@live AI Hub', () => {
 
             expect(await readProject(page, Number(project.id))).toBeDefined();
 
-            await page.getByRole('button', {name: 'Approve'}).dblclick();
+            await page.getByRole('button', {exact: true, name: 'Allow'}).dblclick();
 
             await expect(page.getByText('Approved - the tool ran.')).toBeVisible({timeout: 60000});
 
@@ -720,7 +720,7 @@ test.describe('@live AI Hub', () => {
             ).toEqual(['APPROVED']);
         });
 
-        test('Reject runs nothing and the agent is told', async ({authenticatedPage: page, project}) => {
+        test('Deny runs nothing and the agent is told', async ({authenticatedPage: page, project}) => {
             const {aiHubPage, workspaceId} = await openLiveHub(page);
 
             await requireDeleteProjectGate(page, workspaceId);
@@ -729,7 +729,7 @@ test.describe('@live AI Hub', () => {
 
             const assistantMessageCount = await aiHubPage.assistantMessages.count();
 
-            await page.getByRole('button', {name: 'Reject'}).click();
+            await page.getByRole('button', {exact: true, name: 'Deny'}).click();
 
             await expect(page.getByText('Rejected.')).toBeVisible();
 
@@ -814,7 +814,7 @@ test.describe('@live AI Hub', () => {
 
                         expect(await findProjectByName(page, workspaceId, requiredProjectName)).toBeUndefined();
 
-                        await page.getByRole('button', {name: 'Reject'}).click();
+                        await page.getByRole('button', {exact: true, name: 'Deny'}).click();
 
                         await aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT);
                     });

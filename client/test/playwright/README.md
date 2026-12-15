@@ -444,7 +444,7 @@ configured. The hub's turns never reach a model:
 - **`utils/agUiStreamStub.ts`** serves the hub's turn endpoint (`AI_HUB_CHAT_URL`,
   `POST /api/platform/internal/ai/chat/ai_hub`). On top of what the Copilot specs use, `stubAgUiRun` accepts the
   browser context (every tab of a test shares the stub), `rejectedRun(status, body)` answers with a plain status, such
-  as the hub's `409 {"error":"TURN_IN_FLIGHT"}`, and a turn may hold a gate from `createAgUiGate()`. A gated turn is
+  as the hub's `409 {"detail":"TURN_IN_FLIGHT"}`, and a turn may hold a gate from `createAgUiGate()`. A gated turn is
   streamed through a local server, so the events before the gate reach the page while the turn stays open until the
   spec calls `release()`; that is how a spec sees a tool that is still running, presses Stop, or sends from a second
   tab mid-turn. `toolCallStarted` and `toolCallResult` split a tool call around such a gate.

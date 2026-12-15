@@ -2,6 +2,7 @@ import {expect, mergeTests} from '@playwright/test';
 
 import {loginTest} from '../../fixtures';
 import {AI_HUB_PATH, overrideAiApplicationInfo, prepareAiHub} from '../../utils/aiHubUtils';
+import {stubGraphQlOperation} from '../../utils/copilotUtils';
 
 export const test = mergeTests(loginTest());
 
@@ -9,10 +10,14 @@ const GETTING_STARTED_PATH = '/automation/getting-started';
 const PROJECTS_PATH = '/automation/projects';
 
 test.describe('AI Hub navigation', () => {
-    test('opening /automation lands on the AI Hub, the first automation nav entry', async ({
+    test('opening /automation lands on the AI Hub, the first automation nav entry, once Getting Started is done', async ({
         authenticatedPage: page,
     }) => {
         await prepareAiHub(page);
+
+        await stubGraphQlOperation(page, 'automationGettingStartedCompleted', () => ({
+            automationGettingStartedCompleted: true,
+        }));
 
         await page.goto('/automation');
 
@@ -26,6 +31,22 @@ test.describe('AI Hub navigation', () => {
         );
 
         await expect(mainNavigation.getByRole('link', {name: 'AI Hub'})).toBeVisible();
+    });
+
+    test('opening /automation lands on Getting Started until it is done', async ({authenticatedPage: page}) => {
+        await prepareAiHub(page);
+
+        await stubGraphQlOperation(page, 'automationGettingStartedCompleted', () => ({
+            automationGettingStartedCompleted: false,
+        }));
+
+        await page.goto('/automation');
+
+        await page.waitForURL((url) => url.pathname === GETTING_STARTED_PATH);
+
+        await expect(
+            page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'AI Hub'})
+        ).toBeVisible();
     });
 
     test('with the hub off, /automation lands on Projects and there is no AI Hub entry', async ({
