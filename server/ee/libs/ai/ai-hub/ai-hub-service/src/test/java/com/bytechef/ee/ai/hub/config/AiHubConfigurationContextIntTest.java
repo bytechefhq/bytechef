@@ -43,6 +43,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacadeImpl;
+import com.bytechef.ee.ai.hub.facade.AiHubDisabledToolFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacade;
@@ -52,9 +53,11 @@ import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
+import com.bytechef.ee.ai.hub.service.AiHubDisabledToolServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
@@ -352,6 +355,7 @@ public class AiHubConfigurationContextIntTest {
                 AiHubContinuationStarter.class, AiHubChatServiceImpl.class, AiHubAgents.class,
                 AiHubChatArtifactServiceImpl.class, AiHubToolApprovalServiceImpl.class,
                 AiHubToolApprovalRuleServiceImpl.class, AiHubToolApprovalPolicy.class,
+                AiHubDisabledToolServiceImpl.class, AiHubDisabledToolPolicy.class, AiHubDisabledToolFacadeImpl.class,
                 AiHubToolApprovalFacadeImpl.class, AiHubToolApprovalRuleFacadeImpl.class, AiHubApprovalGate.class,
                 AiHubChatFacadeImpl.class, AiHubChatArtifactFacadeImpl.class, AiHubChatTitleGenerator.class,
                 AiHubChatGraphQlController.class, AiHubChatArtifactGraphQlController.class,

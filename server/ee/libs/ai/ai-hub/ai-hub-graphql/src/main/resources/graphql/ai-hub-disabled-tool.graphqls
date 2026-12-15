@@ -1,0 +1,13 @@
+type AiHubDisabledTool {
+    id: ID!
+    componentName: String!
+    toolName: String
+}
+
+extend type Query {
+    aiHubDisabledTools(workspaceId: ID!): [AiHubDisabledTool!]!
+}
+
+extend type Mutation {
+    updateAiHubToolEnabled(workspaceId: ID!, componentName: String!, toolName: String, enabled: Boolean!): Boolean!
+}

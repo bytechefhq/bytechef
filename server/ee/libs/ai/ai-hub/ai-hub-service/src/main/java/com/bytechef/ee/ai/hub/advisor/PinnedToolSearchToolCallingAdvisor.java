@@ -8,7 +8,9 @@
 package com.bytechef.ee.ai.hub.advisor;
 
 import com.agui.spring.ai.SpringAIAgent;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.NumberUtils;
+import com.bytechef.ee.ai.hub.toolsearch.CatalogToolIndex;
 import com.bytechef.ee.ai.hub.toolsearch.RunCatalogToolCallingManager;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -35,12 +38,14 @@ import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
-import org.springframework.ai.tool.toolsearch.ToolIndex;
+import org.springframework.ai.tool.toolsearch.ToolSearchTool;
 import org.springframework.ai.tool.toolsearch.eviction.LruEvictionStrategy;
 import org.springframework.core.io.DefaultResourceLoader;
 import reactor.core.publisher.Flux;
@@ -60,29 +65,40 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
     private static final String RUN_CATALOG_TOOL_CALLBACKS_KEY =
         PinnedToolSearchToolCallingAdvisor.class.getName() + ".runCatalogToolCallbacks";
 
+    private static final String RUN_TOOL_SEARCH_CALLBACK_KEY =
+        PinnedToolSearchToolCallingAdvisor.class.getName() + ".runToolSearchCallback";
+
     private static final String TOOL_SEARCH_UNAVAILABLE_KEY =
         PinnedToolSearchToolCallingAdvisor.class.getName() + ".toolSearchUnavailable";
 
     private static final String BASE_CACHED_TOOL_CALLBACKS_KEY =
         ToolSearchToolCallingAdvisor.class.getName() + ".cachedToolCallbacks";
 
+    private final CatalogToolIndex catalogToolIndex;
+    private final int maxResults;
     private final Supplier<Map<String, ToolCallback>> catalogToolCallbacksSupplier;
+    private final Function<@Nullable AgentToolInvocationContext, Set<String>> disabledToolNamesFunction;
     private final Supplier<List<String>> directToolNamesSupplier;
     private final Predicate<@Nullable Environment> toolSearchAvailability;
     private final AtomicBoolean toolSearchUnavailableLogged = new AtomicBoolean();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public PinnedToolSearchToolCallingAdvisor(
-        ToolCallingManager toolCallingManager, ToolIndex toolIndex, int maxResults, String sessionIdKeyName,
+        ToolCallingManager toolCallingManager, CatalogToolIndex catalogToolIndex, int maxResults,
+        String sessionIdKeyName,
         Supplier<Map<String, ToolCallback>> catalogToolCallbacksSupplier,
-        Supplier<List<String>> directToolNamesSupplier, Predicate<@Nullable Environment> toolSearchAvailability) {
+        Supplier<List<String>> directToolNamesSupplier, Predicate<@Nullable Environment> toolSearchAvailability,
+        Function<@Nullable AgentToolInvocationContext, Set<String>> disabledToolNamesFunction) {
 
         super(
-            toolCallingManager, DEFAULT_ORDER, DEFAULT_TOOL_EXECUTION_ELIGIBILITY_CHECKER, toolIndex,
+            toolCallingManager, DEFAULT_ORDER, DEFAULT_TOOL_EXECUTION_ELIGIBILITY_CHECKER, catalogToolIndex,
             loadDefaultSystemMessageSuffix(), true, maxResults, false, sessionIdKeyName,
             new LruEvictionStrategy(1000));
 
+        this.catalogToolIndex = catalogToolIndex;
+        this.maxResults = maxResults;
         this.catalogToolCallbacksSupplier = catalogToolCallbacksSupplier;
+        this.disabledToolNamesFunction = disabledToolNamesFunction;
         this.directToolNamesSupplier = directToolNamesSupplier;
         this.toolSearchAvailability = toolSearchAvailability;
     }
@@ -198,7 +214,8 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
         }
 
         return withRunCatalogToolCallbacks(
-            injectPinnedToolCallbacks(super.doBeforeCall(chatClientRequest, callAdvisorChain)));
+            injectPinnedToolCallbacks(
+                withRunToolSearchCallback(super.doBeforeCall(chatClientRequest, callAdvisorChain))));
     }
 
     @Override
@@ -211,7 +228,8 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
         }
 
         return withRunCatalogToolCallbacks(
-            injectPinnedToolCallbacks(super.doBeforeStream(chatClientRequest, streamAdvisorChain)));
+            injectPinnedToolCallbacks(
+                withRunToolSearchCallback(super.doBeforeStream(chatClientRequest, streamAdvisorChain))));
     }
 
     private ChatClientRequest markToolSearchUnavailable(
@@ -249,16 +267,81 @@ public final class PinnedToolSearchToolCallingAdvisor extends ToolSearchToolCall
             return;
         }
 
+        Set<String> disabledToolNames = disabledToolNamesFunction.apply(invocationContext(chatClientRequest));
+
+        if (!disabledToolNames.isEmpty()) {
+            ToolCallback[] toolSearchCallbacks = ToolCallbacks.from(
+                new ToolSearchTool(catalogToolIndex.withoutTools(disabledToolNames), maxResults));
+
+            chatClientRequest.context()
+                .put(RUN_TOOL_SEARCH_CALLBACK_KEY, toolSearchCallbacks[0]);
+        }
+
         UnaryOperator<ToolCallback> toolCallbackDecorator = toolCallbackDecorator(chatClientRequest);
 
         Map<String, ToolCallback> runCatalogToolCallbacks = new LinkedHashMap<>();
 
         for (Map.Entry<String, ToolCallback> entry : catalogToolCallbacks.entrySet()) {
-            runCatalogToolCallbacks.put(entry.getKey(), toolCallbackDecorator.apply(entry.getValue()));
+            if (!disabledToolNames.contains(entry.getKey())) {
+                runCatalogToolCallbacks.put(entry.getKey(), toolCallbackDecorator.apply(entry.getValue()));
+            }
         }
 
         chatClientRequest.context()
             .put(RUN_CATALOG_TOOL_CALLBACKS_KEY, runCatalogToolCallbacks);
+    }
+
+    private static @Nullable AgentToolInvocationContext invocationContext(ChatClientRequest chatClientRequest) {
+        Prompt prompt = chatClientRequest.prompt();
+
+        if (!(prompt.getOptions() instanceof ToolCallingChatOptions toolOptions)) {
+            return null;
+        }
+
+        Map<String, Object> toolContext = toolOptions.getToolContext();
+
+        return toolContext == null
+            ? null : AgentToolInvocationContext.fromToolContext(new ToolContext(toolContext));
+    }
+
+    private static ChatClientRequest withRunToolSearchCallback(ChatClientRequest chatClientRequest) {
+        Object runToolSearchCallback = chatClientRequest.context()
+            .get(RUN_TOOL_SEARCH_CALLBACK_KEY);
+        Prompt prompt = chatClientRequest.prompt();
+
+        if (!(runToolSearchCallback instanceof ToolCallback toolSearchCallback) ||
+            !(prompt.getOptions() instanceof ToolCallingChatOptions toolOptions)) {
+
+            return chatClientRequest;
+        }
+
+        List<ToolCallback> currentToolCallbacks = toolOptions.getToolCallbacks();
+
+        if (currentToolCallbacks == null) {
+            return chatClientRequest;
+        }
+
+        ToolDefinition toolSearchDefinition = toolSearchCallback.getToolDefinition();
+
+        String toolSearchName = toolSearchDefinition.name();
+
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        for (ToolCallback toolCallback : currentToolCallbacks) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            toolCallbacks.add(toolSearchName.equals(toolDefinition.name()) ? toolSearchCallback : toolCallback);
+        }
+
+        ToolCallingChatOptions toolOptionsCopy = ((ToolCallingChatOptions.Builder<?>) toolOptions.mutate())
+            .toolCallbacks(toolCallbacks)
+            .build();
+
+        return chatClientRequest.mutate()
+            .prompt(prompt.mutate()
+                .chatOptions(toolOptionsCopy)
+                .build())
+            .build();
     }
 
     @SuppressWarnings("unchecked")

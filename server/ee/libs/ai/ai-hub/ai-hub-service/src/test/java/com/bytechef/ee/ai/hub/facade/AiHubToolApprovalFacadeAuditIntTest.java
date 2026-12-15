@@ -23,9 +23,11 @@ import com.bytechef.ee.ai.hub.config.AiHubAuditIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
@@ -236,7 +238,8 @@ public class AiHubToolApprovalFacadeAuditIntTest {
 
             return new AiHubToolApprovalFacadeImpl(
                 aiHubToolApprovalService, aiHubChatService, userService, new AiHubAgents(List.of(buildAgent())),
-                globalToolCatalogProvider, clusterElementToolCallbacksProvider, continuationStarter(),
+                globalToolCatalogProvider, clusterElementToolCallbacksProvider,
+                new AiHubDisabledToolPolicy(mock(AiHubDisabledToolService.class)), continuationStarter(),
                 securityContextRehydratorProvider.getIfAvailable(), transactionManager);
         }
 
