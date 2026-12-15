@@ -248,6 +248,10 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 ProjectDeploymentErrorType.INVALID_PROJECT_VERSION);
         }
 
+        if (StringUtils.isBlank(projectDeployment.getName())) {
+            projectDeployment.setName(project.getName());
+        }
+
         if (!tags.isEmpty()) {
             projectDeployment.setTags(checkTags(tags));
         }
