@@ -1,0 +1,256 @@
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {
+    aiHubRunStateStore,
+    isChatRunning,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import ApprovalRequestMessage from '@/shared/components/ai-chat/messages/ApprovalRequestMessage';
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
+import {EventType} from '@ag-ui/core';
+import {ThreadMessageLike} from '@assistant-ui/react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, fireEvent, render, screen} from '@testing-library/react';
+import {ComponentProps, ReactNode} from 'react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {AiHubRuntimeProvider} from '../AiHubRuntimeProvider';
+
+const hoisted = vi.hoisted(() => ({
+    decideMutateAsync: vi.fn(),
+}));
+
+vi.mock('@assistant-ui/react', () => ({
+    AssistantRuntimeProvider: ({children}: {children: ReactNode}) => <div>{children}</div>,
+    useExternalStoreRuntime: vi.fn(() => ({thread: {composer: {setText: vi.fn()}}})),
+}));
+
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useDecideAiHubWorkflowChatApprovalMutation: () => ({mutateAsync: hoisted.decideMutateAsync}),
+}));
+
+vi.mock('sonner', () => ({
+    toast: {error: vi.fn(), info: vi.fn()},
+}));
+
+class FakeEventSource {
+    static instances: FakeEventSource[] = [];
+
+    closed = false;
+    onerror: ((event: Event) => void) | null = null;
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    url: string;
+
+    constructor(url: string) {
+        this.url = url;
+
+        FakeEventSource.instances.push(this);
+    }
+
+    close() {
+        this.closed = true;
+    }
+
+    emit(payload: unknown) {
+        this.onmessage?.({data: JSON.stringify(payload)} as MessageEvent);
+    }
+}
+
+const RUN = {runId: 'run-2', threadId: 'thread-1'};
+
+const approvalData = {formTitle: 'Send the report?', kind: 'approval-request' as const, resumeId: 'token'};
+
+const cardProps = {data: approvalData} as unknown as ComponentProps<typeof ApprovalRequestMessage>;
+
+const approvalMessage = {
+    content: [{data: approvalData, type: 'data-approval-request'}],
+    role: 'assistant',
+} as ThreadMessageLike;
+
+const approvalParts = () =>
+    aiHubStore
+        .getState()
+        .messages.flatMap((message) =>
+            Array.isArray(message.content)
+                ? (message.content as unknown as Array<{data: Record<string, unknown>; type: string}>)
+                : []
+        )
+        .filter((part) => part.type === 'data-approval-request');
+
+const renderCard = () =>
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <AiHubRuntimeProvider>
+                {}
+
+                <ApprovalRequestMessage {...cardProps} />
+            </AiHubRuntimeProvider>
+        </QueryClientProvider>
+    );
+
+const clickButton = async (name: string) => {
+    await act(async () => {
+        fireEvent.click(screen.getByRole('button', {name}));
+    });
+};
+
+describe('AiHubRuntimeProvider deciding a workflow approval', () => {
+    beforeEach(() => {
+        FakeEventSource.instances = [];
+
+        vi.stubGlobal('EventSource', FakeEventSource);
+
+        useWorkspaceStore.setState({currentWorkspaceId: 1});
+
+        aiHubRunStateStore.getState().reset();
+        aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setCurrentChatId(5);
+        aiHubChatsStore.getState().setActivityState('thread-1', 'paused');
+        aiHubStore.setState({
+            chatId: 'thread-1',
+            messages: [{content: 'Send the report', role: 'user'}, approvalMessage],
+            mode: MODE.BUILD,
+        });
+
+        hoisted.decideMutateAsync.mockResolvedValue({decideAiHubWorkflowChatApproval: 'run-2'});
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.clearAllMocks();
+    });
+
+    it('sends the decision with its comment and streams the answer into the same chat', async () => {
+        renderCard();
+
+        fireEvent.change(screen.getByLabelText('Comment (optional)'), {target: {value: 'Go ahead'}});
+
+        await clickButton('Approve');
+
+        expect(hoisted.decideMutateAsync).toHaveBeenCalledExactlyOnceWith({
+            approved: true,
+            data: {comment: 'Go ahead'},
+            id: '5',
+            resumeId: 'token',
+            workspaceId: '1',
+        });
+        expect(approvalParts()[0].data.approved).toBe(true);
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-1')).toBe(true);
+        expect(FakeEventSource.instances).toHaveLength(1);
+        expect(FakeEventSource.instances[0].url).toContain('thread-1/attach?runId=run-2');
+
+        act(() => {
+            const [eventSource] = FakeEventSource.instances;
+
+            eventSource.emit({...RUN, type: EventType.RUN_STARTED});
+            eventSource.emit({messageId: 'm-1', role: 'assistant', type: EventType.TEXT_MESSAGE_START});
+            eventSource.emit({delta: 'The report is sent.', messageId: 'm-1', type: EventType.TEXT_MESSAGE_CONTENT});
+            eventSource.emit({messageId: 'm-1', type: EventType.TEXT_MESSAGE_END});
+            eventSource.emit({...RUN, type: EventType.RUN_FINISHED});
+        });
+
+        expect(aiHubStore.getState().messages.at(-1)?.content).toBe('The report is sent.');
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-1')).toBe(false);
+    });
+
+    it('marks a discarded approval and still follows the run', async () => {
+        renderCard();
+
+        await clickButton('Discard');
+
+        expect(hoisted.decideMutateAsync).toHaveBeenCalledWith(expect.objectContaining({approved: false, data: {}}));
+        expect(approvalParts()[0].data.approved).toBe(false);
+        expect(FakeEventSource.instances).toHaveLength(1);
+    });
+
+    it('shows a further approval the continued run asks for and pauses the chat again', async () => {
+        renderCard();
+
+        await clickButton('Approve');
+
+        act(() => {
+            const [eventSource] = FakeEventSource.instances;
+
+            eventSource.emit({...RUN, type: EventType.RUN_STARTED});
+            eventSource.emit({
+                name: 'approval_request',
+                type: EventType.CUSTOM,
+                value: {formTitle: 'Second step?', resumeId: 'token-2'},
+            });
+            eventSource.emit({...RUN, type: EventType.RUN_FINISHED});
+        });
+
+        expect(approvalParts().map((part) => part.data.resumeId)).toEqual(['token', 'token-2']);
+        expect(approvalParts()[1].data.approved).toBeUndefined();
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+    });
+
+    it('opens the approval again when the decision could not be submitted after all', async () => {
+        renderCard();
+
+        await clickButton('Approve');
+
+        expect(approvalParts()[0].data.approved).toBe(true);
+
+        act(() => {
+            const [eventSource] = FakeEventSource.instances;
+
+            eventSource.emit({...RUN, type: EventType.RUN_STARTED});
+            eventSource.emit({
+                name: 'approval-decision-not-submitted',
+                type: EventType.CUSTOM,
+                value: {resumeId: 'token'},
+            });
+            eventSource.emit({message: 'Failed to submit your decision. Please try again.', type: EventType.RUN_ERROR});
+        });
+
+        expect(approvalParts()[0].data.approved).toBeNull();
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-1')).toBe(false);
+    });
+
+    it('keeps the approval open and shows why when the server refuses the decision', async () => {
+        hoisted.decideMutateAsync.mockRejectedValue(
+            new GraphQLResponseError('This approval has expired.', {classification: 'CONFLICT'})
+        );
+
+        renderCard();
+
+        await clickButton('Approve');
+
+        expect(screen.getByRole('alert')).toHaveTextContent('This approval has expired.');
+        expect(approvalParts()[0].data.approved).toBeUndefined();
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+        expect(FakeEventSource.instances).toHaveLength(0);
+    });
+
+    it('explains that another turn is running', async () => {
+        hoisted.decideMutateAsync.mockRejectedValue(
+            new GraphQLResponseError('TURN_IN_FLIGHT', {classification: 'CONFLICT'})
+        );
+
+        renderCard();
+
+        await clickButton('Approve');
+
+        expect(screen.getByRole('alert')).toHaveTextContent('A turn is already running in this chat.');
+    });
+
+    it('does not attach to the run when another chat was opened meanwhile', async () => {
+        hoisted.decideMutateAsync.mockImplementation(async () => {
+            aiHubStore.setState({chatId: 'thread-2', messages: []});
+
+            return {decideAiHubWorkflowChatApproval: 'run-2'};
+        });
+
+        renderCard();
+
+        await clickButton('Approve');
+
+        expect(FakeEventSource.instances).toHaveLength(0);
+        expect(aiHubStore.getState().messages).toEqual([]);
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+    });
+});

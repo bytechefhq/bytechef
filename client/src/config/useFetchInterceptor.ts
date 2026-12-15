@@ -78,7 +78,7 @@ function isAuthenticationError(error: GraphQlErrorI): boolean {
     return error.extensions?.errorCode === AUTHENTICATION_REQUIRED_ERROR_CODE;
 }
 
-const SILENT_GRAPHQL_ERROR_PATHS = new Set(['generateAiHubChatTitle']);
+const SILENT_GRAPHQL_ERROR_PATHS = new Set(['decideAiHubWorkflowChatApproval', 'generateAiHubChatTitle']);
 
 function isHandledInlineGraphQlError(error: GraphQlErrorI): boolean {
     return isInlineTestOutputGraphQlError(error) || SILENT_GRAPHQL_ERROR_PATHS.has(String(error.path?.[0] ?? ''));

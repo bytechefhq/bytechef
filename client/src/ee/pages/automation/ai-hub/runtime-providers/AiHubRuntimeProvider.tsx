@@ -13,6 +13,7 @@ import {
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import {toApprovalRequestData, toApprovalRequestPart} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
 import {AI_HUB_SUGGESTIONS} from '@/ee/pages/automation/ai-hub/messages/aiHubSuggestions';
 import {
     AI_HUB_RESOURCES,
@@ -38,6 +39,7 @@ import {
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import refreshAgentAfterExternalChange from '@/pages/automation/agents/utils/refreshAgentAfterExternalChange';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {AskUserQuestionDataI} from '@/shared/components/ai-chat/messages/AskUserQuestionMessage';
 import {
     RUN_ERROR_CODE_ACCESS_DENIED,
@@ -65,6 +67,7 @@ import {
     useAiProviderCatalogQuery,
     useCancelAiHubRunMutation,
     useCreateAiHubChatMutation,
+    useDecideAiHubWorkflowChatApprovalMutation,
     useResolveAiHubToolApprovalMutation,
     useTruncateAiHubChatMessagesMutation,
     useUpdateAiHubChatMutation,
@@ -94,10 +97,16 @@ const AI_HUB_AGENT_ID = 'AI_HUB';
 
 export const TURN_IN_FLIGHT_MESSAGE = 'A turn is already running in this chat.';
 
+const TURN_IN_FLIGHT_REASON = 'TURN_IN_FLIGHT';
+
 const WORKSPACE_NOT_READY_MESSAGE = 'The workspace is still loading. Send again in a moment.';
 
 export const EDIT_NOT_SENT_MESSAGE =
     'The chat changed while your edit was being saved, so the edited message was not sent. Open the chat to send it again.';
+
+const APPROVAL_NOT_SUBMITTED_EVENT_NAME = 'approval-decision-not-submitted';
+
+const APPROVAL_REQUEST_EVENT_NAME = 'approval_request';
 
 const ASK_WORKFLOW_QUESTION_EVENT_NAME = 'ask-workflow-question';
 
@@ -317,7 +326,7 @@ const toWorkflowQuestionData = (value: unknown): AskUserQuestionDataI | null => 
 };
 
 export function isTurnInFlightError(source: {message?: string; payload?: unknown} | null | undefined): boolean {
-    return readTurnErrorReason(source) === 'TURN_IN_FLIGHT';
+    return readTurnErrorReason(source) === TURN_IN_FLIGHT_REASON;
 }
 
 export function isChatNotFoundTurnError(source: {message?: unknown; payload?: unknown} | null | undefined): boolean {
@@ -579,6 +588,7 @@ export const buildAiHubSubscriber = ({
     let currentAssistantMessageIndex = assistantMessageIndex;
     let currentAssistantMessageId = useAiHubStore.getState().messages[assistantMessageIndex]?.id;
     let currentAssistantMessageHasOutput = false;
+    let approvalReopened = false;
     let startsNewAssistantMessage = false;
 
     const subscriberTranscriptGeneration = useAiHubStore.getState().transcriptGeneration;
@@ -797,9 +807,55 @@ export const buildAiHubSubscriber = ({
         }
     };
 
+    const addApprovalRequest = (value: unknown) => {
+        const approvalRequestData = toApprovalRequestData(value);
+
+        if (approvalRequestData === null) {
+            console.warn('[AiHub] approval_request without a resume id', value);
+
+            return;
+        }
+
+        addMessage({content: [toApprovalRequestPart(approvalRequestData)], role: 'assistant'});
+
+        if (subscriberChatId != null) {
+            aiHubChatsStore.getState().setActivityState(subscriberChatId, 'paused');
+        }
+    };
+
+    const reopenApproval = (value: unknown) => {
+        const resumeId = (value as {resumeId?: unknown} | null | undefined)?.resumeId;
+
+        if (typeof resumeId !== 'string') {
+            console.warn('[AiHub] approval-decision-not-submitted without a resume id', value);
+
+            return;
+        }
+
+        approvalReopened = true;
+
+        useAiHubStore.getState().reopenWorkflowApproval(resumeId);
+    };
+
     return {
         onCustomEvent: ({event}) => {
-            if (event.name !== ASK_WORKFLOW_QUESTION_EVENT_NAME || isStaleChat()) {
+            if (isStaleChat()) {
+                return;
+            }
+
+            if (event.name === APPROVAL_NOT_SUBMITTED_EVENT_NAME) {
+                reopenApproval(event.value);
+
+                return;
+            }
+
+            if (event.name === APPROVAL_REQUEST_EVENT_NAME) {
+                addApprovalRequest(event.value);
+
+                return;
+            }
+
+            if (event.name !== ASK_WORKFLOW_QUESTION_EVENT_NAME) {
                 return;
             }
 
@@ -838,7 +894,9 @@ export const buildAiHubSubscriber = ({
 
             terminateOrphanRunningToolCalls(subscriberChatId);
 
-            if (subscriberChatId != null) {
+            if (subscriberChatId != null && approvalReopened) {
+                aiHubChatsStore.getState().setActivityState(subscriberChatId, 'paused');
+            } else if (subscriberChatId != null) {
                 aiHubChatsStore.getState().clearActivityState(subscriberChatId);
             }
         },
@@ -1186,6 +1244,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     const analyticsEnabled = useIsAnalyticsEnabled();
 
     const cancelAiHubRunMutation = useCancelAiHubRunMutation();
+    const {mutateAsync: decideWorkflowApprovalMutateAsync} = useDecideAiHubWorkflowChatApprovalMutation();
     const resolveToolApprovalMutation = useResolveAiHubToolApprovalMutation();
 
     analyticsRef.current = analytics;
@@ -1350,6 +1409,22 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         ]
     );
 
+    const followContinuation = useCallback(
+        (threadId: string, runId: string) => {
+            aiHubRunStateStore.getState().setChatRunId(threadId, runId);
+
+            const placeholderMessageId = generateMessageId();
+
+            addMessage({content: '', id: placeholderMessageId, role: 'assistant'});
+
+            attachToContinuation(threadId, {
+                onNothingReceived: () => removeMessage(placeholderMessageId),
+                runId,
+            });
+        },
+        [addMessage, attachToContinuation]
+    );
+
     const resolveToolApproval = useCallback(
         async ({approvalId, approved, reason}: RespondToToolApprovalOptions): Promise<void> => {
             const currentChatId = useAiHubStore.getState().chatId;
@@ -1407,20 +1482,54 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             });
 
             if (runId) {
-                aiHubRunStateStore.getState().setChatRunId(currentChatId, runId);
-
-                const placeholderMessageId = generateMessageId();
-
-                addMessage({content: '', id: placeholderMessageId, role: 'assistant'});
-
-                attachToContinuation(currentChatId, {
-                    onNothingReceived: () => removeMessage(placeholderMessageId),
-                    runId,
-                });
+                followContinuation(currentChatId, runId);
             }
         },
-        [addMessage, attachToContinuation, currentWorkspaceId, handleApprovedToolExecuted, resolveToolApprovalMutation]
+        [currentWorkspaceId, followContinuation, handleApprovedToolExecuted, resolveToolApprovalMutation]
     );
+
+    const resolveWorkflowApproval = useCallback(
+        async (resumeId: string, {approved, ...data}: Record<string, unknown>): Promise<void> => {
+            const currentThreadId = useAiHubStore.getState().chatId;
+            const currentChatId = aiHubChatsStore.getState().currentChatId;
+
+            if (currentThreadId == null || currentChatId == null || currentWorkspaceId == null) {
+                throw new Error('No active chat');
+            }
+
+            const decision = {approved: approved === true, resumeId};
+
+            let runId: string;
+
+            try {
+                const result = await decideWorkflowApprovalMutateAsync({
+                    ...decision,
+                    data,
+                    id: String(currentChatId),
+                    workspaceId: String(currentWorkspaceId),
+                });
+
+                runId = result.decideAiHubWorkflowChatApproval;
+            } catch (error) {
+                throw error instanceof Error && error.message === TURN_IN_FLIGHT_REASON
+                    ? new Error(TURN_IN_FLIGHT_MESSAGE)
+                    : error;
+            }
+
+            aiHubChatsStore.getState().clearActivityState(currentThreadId);
+
+            if (!isRequestTargetStillFocused(currentThreadId, currentWorkspaceId)) {
+                return;
+            }
+
+            useAiHubStore.getState().markWorkflowApprovalDecided(decision);
+
+            followContinuation(currentThreadId, runId);
+        },
+        [currentWorkspaceId, decideWorkflowApprovalMutateAsync, followContinuation]
+    );
+
+    const approvalResolution = useMemo(() => ({resolveApproval: resolveWorkflowApproval}), [resolveWorkflowApproval]);
 
     const projectedMessages = useMemo(
         () => projectToolApprovalParts(projectMessagesWithToolCalls(messages, Object.values(toolCalls))),
@@ -2017,5 +2126,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         };
     }, []);
 
-    return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
+    return (
+        <ApprovalResolutionContext.Provider value={approvalResolution}>
+            <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
+        </ApprovalResolutionContext.Provider>
+    );
 }
