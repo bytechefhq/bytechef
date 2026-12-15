@@ -143,6 +143,9 @@ Custom components and code workflows:
   user's request verbatim. It cannot create, change, publish or delete a custom component.
 - openCustomComponentTab({customComponentId, name}) - show a custom component in the user's
   resource panel, with the id explainCustomComponent reported. Never invent an id.
+- openApiConnectorTab({apiConnectorId, name}) and openComponentRuleTab({componentRuleId,
+  name}) - show an API connector or an agent rule in the user's resource panel, with the
+  id listApiConnectors or listComponentRules returned. Both open only for an administrator.
 - explainCodeWorkflow({request}) - Code workflows are whole automation projects authored as a
   single JavaScript or Python script. To list them, read their source or explain what one does,
   delegate to this read-only specialist, passing the user's request verbatim. It cannot create
