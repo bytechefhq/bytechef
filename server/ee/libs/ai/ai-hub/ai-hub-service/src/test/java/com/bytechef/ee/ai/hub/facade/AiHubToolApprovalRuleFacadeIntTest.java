@@ -148,7 +148,7 @@ public class AiHubToolApprovalRuleFacadeIntTest {
             "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "rollbackProjectDeployment",
             "runDataSyncDeployment", "startAiAgentEvalRun", "toggleProjectDeployment", "updateApiConnector",
             "updateApiConnectorEndpoints",
-            "updateProjectDeployment");
+            "updateProjectDeployment", "updateProjectDeploymentWorkflow");
     }
 
     @Test

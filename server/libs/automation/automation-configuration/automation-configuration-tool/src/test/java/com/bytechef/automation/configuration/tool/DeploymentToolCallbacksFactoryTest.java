@@ -41,10 +41,11 @@ class DeploymentToolCallbacksFactoryTest {
         List<String> names = toolNames(factory.readToolCallbacks());
 
         assertThat(names)
-            .containsExactlyInAnyOrder("listProjectDeployments")
+            .containsExactlyInAnyOrder("listProjectDeployments", "getProjectDeployment")
             .doesNotContain(
                 "createProjectDeployment", "updateProjectDeployment", "deleteProjectDeployment",
-                "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
+                "rollbackProjectDeployment", "toggleProjectDeployment", "updateProjectDeploymentWorkflow",
+                "promoteWorkflow");
     }
 
     @Test
@@ -52,8 +53,9 @@ class DeploymentToolCallbacksFactoryTest {
         List<String> names = toolNames(factory.writeToolCallbacks());
 
         assertThat(names).containsExactlyInAnyOrder(
-            "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment",
-            "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
+            "listProjectDeployments", "getProjectDeployment", "createProjectDeployment", "updateProjectDeployment",
+            "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment",
+            "updateProjectDeploymentWorkflow", "promoteWorkflow");
     }
 
     private static List<String> toolNames(List<ToolCallback> toolCallbacks) {

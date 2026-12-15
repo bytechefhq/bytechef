@@ -50,8 +50,8 @@ final class DeploymentAgentConfigurationTest {
 
         assertThat(toolNames(toolCallbacks))
             .containsExactlyInAnyOrder(
-                "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment",
-                "toggleProjectDeployment")
+                "listProjectDeployments", "getProjectDeployment", "createProjectDeployment",
+                "updateProjectDeployment", "toggleProjectDeployment", "updateProjectDeploymentWorkflow")
             .doesNotContain("deleteProjectDeployment", "rollbackProjectDeployment", "promoteWorkflow");
 
         assertThat(toolCallbacks).allMatch(RehydrateContextToolCallback.class::isInstance);

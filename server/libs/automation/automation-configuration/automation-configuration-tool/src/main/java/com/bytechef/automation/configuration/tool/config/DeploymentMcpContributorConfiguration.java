@@ -34,7 +34,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class DeploymentMcpContributorConfiguration {
 
-    private static final Set<String> WORKSPACE_SCOPED_DEPLOYMENT_TOOL_NAMES = Set.of("listProjectDeployments");
+    private static final Set<String> WORKSPACE_SCOPED_DEPLOYMENT_TOOL_NAMES = Set.of(
+        "listProjectDeployments", "getProjectDeployment", "updateProjectDeployment", "deleteProjectDeployment",
+        "rollbackProjectDeployment", "toggleProjectDeployment", "updateProjectDeploymentWorkflow");
 
     @Bean
     McpServerToolCallbackContributor deploymentFlatCrudMcpContributor(

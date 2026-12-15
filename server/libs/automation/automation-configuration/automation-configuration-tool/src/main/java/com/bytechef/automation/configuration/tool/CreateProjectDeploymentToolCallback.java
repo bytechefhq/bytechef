@@ -54,8 +54,9 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
         — not the current DRAFT), and environment (one of: %s). Optionally supply name and description.
         Returns {projectDeploymentId, projectId, projectVersion, environment, enabled} on success or
         {error: <message>} when the project is not published or the version is in DRAFT. The deployment
-        is created disabled by default — call toggleProjectDeployment to enable it after configuring
-        per-workflow connections in the UI.""".formatted(SUPPORTED_ENVIRONMENTS);
+        is created disabled and its workflows are switched off: call getProjectDeployment to see the
+        connections and inputs they need, updateProjectDeploymentWorkflow to set those and switch a
+        workflow on, and toggleProjectDeployment to enable the deployment.""".formatted(SUPPORTED_ENVIRONMENTS);
 
     private static final String INPUT_SCHEMA =
         """

@@ -268,7 +268,7 @@ An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation t
 
 A Data Sync copies records from one source to one destination through a field mapping, by hand or on a schedule. ByteChef generates the workflow it runs as, and that workflow cannot be edited directly. `publishProject` publishes a Data Sync together with its project.
 
-A new deployment leaves the Data Sync switched off and without connections. On the **Deployments** page, choose **Change Project Version** and, in the **Workflows** step, switch the Data Sync on and then set its connections. To bring a later change to an existing deployment, pick the new version there. A second deployment would leave the old one running.
+To put it live, call `createProjectDeployment`, then `getProjectDeployment` to see the connections the Data Sync needs, `listConnections` to find them, `updateProjectDeploymentWorkflow` to set them and switch it on, and `toggleProjectDeployment` to enable the deployment. To bring a later change to an existing deployment, publish the project and call `rollbackProjectDeployment` with the new version. A second deployment would leave the old one running.
 
 | Tool | Description |
 |---|---|
@@ -395,7 +395,7 @@ An [Embedded MCP server](/platform/embedded/configure/mcp-servers) exposes tools
 |---|---|
 | Skills (read-only; `authorSkill` creates and changes them) | `getAiSkills`, `getAiSkill`, `getAiSkillFilePaths`, `getAiSkillFileContent` |
 | MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
-| Deployments | `listProjectDeployments`, `createProjectDeployment`, `updateProjectDeployment`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
+| Deployments | `listProjectDeployments`, `getProjectDeployment`, `createProjectDeployment`, `updateProjectDeployment`, `updateProjectDeploymentWorkflow`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
 | Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
 | AI Agent evaluations (the AI Agent node by `workflowId` and `workflowNodeName`, tests, scenarios, judges and runs by their id; `deleteAiAgentEvalItem` and `startAiAgentEvalRun` need approval in the AI Hub) | `getAiAgentEvalConfiguration`, `createAiAgentEvalTest`, `updateAiAgentEvalTest`, `createAiAgentEvalScenarios`, `updateAiAgentEvalScenario`, `createAiAgentEvalJudge`, `updateAiAgentEvalJudge`, `saveAiAgentEvalToolSimulation`, `deleteAiAgentEvalItem`, `startAiAgentEvalRun`, `listAiAgentEvalRuns`, `getAiAgentEvalRun`, `getAiAgentEvalTranscript`, `compareAiAgentEvalRuns` |
 | API collections (Enterprise Edition) | `listApiCollections`, `getApiCollection`, `createApiCollection` |

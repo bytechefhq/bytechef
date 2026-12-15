@@ -27,10 +27,10 @@ import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
@@ -44,7 +44,7 @@ class DeploymentMcpContributorConfigurationTest {
     private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
 
     @Test
-    void contributesTheSevenFlatDeploymentToolsWhenFactoryPresent() {
+    void contributesTheFlatDeploymentToolsWhenFactoryPresent() {
         DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
             mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
 
@@ -56,7 +56,8 @@ class DeploymentMcpContributorConfigurationTest {
                 .name())
             .containsExactlyInAnyOrder(
                 "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment",
-                "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
+                "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow",
+                "getProjectDeployment", "updateProjectDeploymentWorkflow");
     }
 
     @Test
@@ -68,34 +69,22 @@ class DeploymentMcpContributorConfigurationTest {
     }
 
     @Test
-    void onlyListProjectDeploymentsAcceptsWorkspaceId() {
+    void toolsThatCheckTheWorkspaceOfADeploymentAcceptWorkspaceId() {
         DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
             mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
 
         McpServerToolCallbackContributor contributor = configuration.deploymentFlatCrudMcpContributor(
             presentFactory(deploymentToolCallbacksFactory), workspaceFacade);
 
-        List<ToolCallback> toolCallbacks = contributor.getToolCallbacks();
-
-        ToolCallback listToolCallback = toolCallbacks.stream()
-            .filter(toolCallback -> "listProjectDeployments".equals(
-                toolCallback.getToolDefinition()
-                    .name()))
-            .findFirst()
-            .orElseThrow();
-
-        assertThat(listToolCallback.getToolDefinition()
-            .inputSchema()).contains("workspaceId");
-
-        List<ToolCallback> otherToolCallbacks = toolCallbacks.stream()
-            .filter(toolCallback -> !"listProjectDeployments".equals(
-                toolCallback.getToolDefinition()
-                    .name()))
-            .toList();
-
-        assertThat(otherToolCallbacks)
-            .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
-                .inputSchema()).doesNotContain("workspaceId"));
+        assertThat(contributor.getToolCallbacks())
+            .map(ToolCallback::getToolDefinition)
+            .filteredOn(toolDefinition -> toolDefinition.inputSchema()
+                .contains("workspaceId"))
+            .extracting(ToolDefinition::name)
+            .containsExactlyInAnyOrder(
+                "listProjectDeployments", "getProjectDeployment", "updateProjectDeployment",
+                "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment",
+                "updateProjectDeploymentWorkflow");
     }
 
     @SuppressWarnings("unchecked")

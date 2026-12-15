@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.tag.domain.Tag;
@@ -59,6 +60,8 @@ public interface ProjectDeploymentFacade {
     ProjectDeploymentDTO getProjectDeployment(long id);
 
     List<Tag> getProjectDeploymentTags(long workspaceId);
+
+    List<ProjectDeploymentWorkflowSettingsDTO> getProjectDeploymentWorkflowSettings(long id);
 
     List<ChatWorkflow> getWorkspaceChatWorkflows(long workspaceId, @Nullable Long environmentId);
 

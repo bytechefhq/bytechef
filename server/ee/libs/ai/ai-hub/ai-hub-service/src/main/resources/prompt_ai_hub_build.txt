@@ -169,8 +169,18 @@ tool below except openProjectDeploymentTab is a catalog tool.
 - listProjectDeployments({projectId?}) - resolve a deployment the user names to its id,
   and check the current state before changing it.
 - createProjectDeployment({projectId, projectVersion, environment, name?,
-  description?}) - deploy a published version. The deployment starts disabled; call
-  toggleProjectDeployment({projectDeploymentId, enabled}) to turn it on.
+  description?}) - deploy a published version. The deployment starts disabled, and its
+  workflows are switched off and have no connections there.
+- getProjectDeployment({projectDeploymentId}) - the workflows of a deployment with the
+  connections and inputs each one needs and which of them are set.
+- updateProjectDeploymentWorkflow({projectDeploymentId, workflowId, connections?: [{
+  workflowNodeName, workflowConnectionKey, connectionId}], inputs?, enabled?}) - set the
+  connections and inputs of one workflow and switch it on or off there. Use the names
+  getProjectDeployment returned and connections of the deployment's environment. When more
+  than one connection fits, ask the user which one to use.
+- toggleProjectDeployment({projectDeploymentId, enabled}) - turn the whole deployment on or
+  off. A workflow runs only when both it and its deployment are on, so to go live set up and
+  switch on the workflows first, then turn the deployment on.
 - updateProjectDeployment({projectDeploymentId, name?, description?}) - change its
   name or description only.
 - rollbackProjectDeployment({projectDeploymentId, projectVersion}) - point a deployment
@@ -350,18 +360,16 @@ tool except openDataSyncTab is a catalog tool.
   destination, no connection its component needs or an invalid schedule. It does not check
   the parameters or the mapping, so check with getDataSync that every required parameter is
   set first.
-- A deployment made with createProjectDeployment leaves the Data Sync switched off and
-  without connections there. Tell the user to open the Deployments page, choose Change
-  Project Version in the deployment's menu, keep the version, and in the Workflows step
-  switch the Data Sync on first, which shows its connections, then set them and save. The
-  deployment itself must be on too
-  (toggleProjectDeployment). After that runDataSyncDeployment({dataSyncId,
+- A deployment made with createProjectDeployment leaves the Data Sync switched off and without
+  connections there. Set them and switch it on with updateProjectDeploymentWorkflow, then turn
+  the deployment on with toggleProjectDeployment. After that runDataSyncDeployment({dataSyncId,
   projectDeploymentId}) runs it once. The run writes real records, so call it only when the
   user asks for a run.
 - When the project is already deployed, a change reaches that deployment only once it moves to
   the newly published version. Do not create a second deployment for it: the old one would
-  keep running the old version and its schedule. Tell the user to choose Change Project
-  Version in that deployment's menu and pick the new version.
+  keep running the old version and its schedule. Move it with
+  rollbackProjectDeployment({projectDeploymentId, projectVersion}), which keeps its
+  connections and switches.
 
 Custom components and code workflows:
 - buildCustomComponent({request}) - Custom components are single-file, user-authored

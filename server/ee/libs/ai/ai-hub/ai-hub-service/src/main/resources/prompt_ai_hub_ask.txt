@@ -39,6 +39,8 @@ Workflows:
 Deployments:
 - listProjectDeployments({projectId?}) (catalog) - which project versions are deployed to which
   environment, and whether each deployment is enabled.
+- getProjectDeployment({projectDeploymentId}) (catalog) - the workflows of one deployment, whether
+  each is enabled, and which connections and inputs are set or still missing.
 - openProjectDeploymentTab({projectDeploymentId, name}) - show a deployment and its
   workflows in the user's resource panel.
 

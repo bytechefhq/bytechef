@@ -45,7 +45,7 @@ class SetDataSyncTriggerToolCallback
         and days of the week must be names, never numbers: "0 9 ? * MON-FRI" for weekdays at 9:00, "0 2 * * ?" for
         every day at 2:00. timezone is an optional IANA timezone (default UTC); ask the user for it when a time of
         day matters. The change takes effect after the project is published and deployed: an existing deployment
-        keeps the old schedule until the user picks the new version with Change Project Version in its menu.""";
+        keeps the old schedule until rollbackProjectDeployment moves it to the new version.""";
 
     private static final String INPUT_SCHEMA =
         """

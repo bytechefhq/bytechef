@@ -57,6 +57,7 @@ import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
@@ -411,6 +412,58 @@ public class ProjectDeploymentFacadeIntTest {
             .hasSize(1)
             .first()
             .satisfies(projectDeploymentWorkflow -> assertThat(projectDeploymentWorkflow.enabled()).isTrue());
+    }
+
+    @Test
+    public void testGetProjectDeploymentWorkflowSettingsListsWhatAWorkflowWithoutARowNeeds() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        projectDeploymentFacadeHelper.addTestWorkflow(
+            projectDTO,
+            """
+                {
+                    "label": "Contacts",
+                    "inputs": [{"name": "region", "label": "Region", "type": "string", "required": true}],
+                    "triggers": [],
+                    "tasks": [
+                        {"name": "oracle_1", "type": "oracle/v1/query", "parameters": {}},
+                        {"name": "oracle_2", "type": "oracle/v1/query", "disabled": true, "parameters": {}}
+                    ]
+                }""");
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        ProjectWorkflow publishedProjectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDTO.id(), 1)
+            .getFirst();
+
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenAnswer(invocation -> {
+                WorkflowTask workflowTask = invocation.getArgument(0);
+
+                return List.of(new ComponentConnection("oracle", 1, workflowTask.getName(), "oracle", true));
+            });
+
+        long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(
+            ProjectDeploymentDTO.builder()
+                .projectId(projectDTO.id())
+                .name("Without rows")
+                .environment(Environment.DEVELOPMENT)
+                .projectVersion(1)
+                .build());
+
+        List<ProjectDeploymentWorkflowSettingsDTO> projectDeploymentWorkflowSettings =
+            projectDeploymentFacade.getProjectDeploymentWorkflowSettings(projectDeploymentId);
+
+        assertThat(projectDeploymentWorkflowSettings).containsExactly(
+            new ProjectDeploymentWorkflowSettingsDTO(
+                publishedProjectWorkflow.getWorkflowId(), "Contacts", false,
+                List.of(
+                    new ProjectDeploymentWorkflowSettingsDTO.ConnectionSettings(
+                        "oracle_1", "oracle", "oracle", 1, true, null)),
+                List.of(
+                    new ProjectDeploymentWorkflowSettingsDTO.InputSettings(
+                        "region", "Region", "string", true, false))));
     }
 
     @Disabled

@@ -38,14 +38,16 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 class DeploymentAgentToolCallbackContributorTest {
 
-    private static final Set<String> EXPECTED_READ_NAMES = Set.of("listProjectDeployments");
+    private static final Set<String> EXPECTED_READ_NAMES = Set.of(
+        "listProjectDeployments", "getProjectDeployment");
 
     private static final Set<String> EXPECTED_WRITE_NAMES = Set.of(
         "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment", "deleteProjectDeployment",
-        "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
+        "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow", "getProjectDeployment",
+        "updateProjectDeploymentWorkflow");
 
     @Test
-    void testReadModeReturnsExactlyTheOneReadName() {
+    void testReadModeReturnsExactlyTheReadNames() {
         List<ToolCallback> toolCallbacks = toolCallbacks(present(), AgentToolScope.AI_HUB_ASK);
 
         assertThat(toolCallbacks)
@@ -55,13 +57,26 @@ class DeploymentAgentToolCallbackContributorTest {
     }
 
     @Test
-    void testWriteModeReturnsExactlyTheSevenNames() {
+    void testWriteModeReturnsExactlyTheWriteNames() {
         List<ToolCallback> toolCallbacks = toolCallbacks(present(), AgentToolScope.AI_HUB);
 
         assertThat(toolCallbacks)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrderElementsOf(EXPECTED_WRITE_NAMES);
+    }
+
+    @Test
+    void testUpdateProjectDeploymentWorkflowNeedsApproval() {
+        AgentToolCallbackContributor agentToolCallbackContributor = contributor(present());
+
+        assertThat(agentToolCallbackContributor.getToolCallbacks(AgentToolScope.AI_HUB))
+            .filteredOn(ContributedToolCallback::approvalRequired)
+            .extracting(contributedToolCallback -> contributedToolCallback.toolCallback()
+                .getToolDefinition()
+                .name())
+            .contains("updateProjectDeploymentWorkflow")
+            .doesNotContain("getProjectDeployment");
     }
 
     @Test
@@ -90,14 +105,21 @@ class DeploymentAgentToolCallbackContributorTest {
     @SuppressWarnings("unchecked")
     private static List<ToolCallback>
         toolCallbacks(ObjectProvider<DeploymentToolCallbacksFactory> provider, AgentToolScope scope) {
-        AgentToolCallbackContributor agentToolCallbackContributor =
-            new ProjectAgentToolCallbackContributorConfiguration().projectAgentToolCallbackContributor(
-                mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
-                mock(ObjectProvider.class), provider);
+        AgentToolCallbackContributor agentToolCallbackContributor = contributor(provider);
 
         return agentToolCallbackContributor.getToolCallbacks(scope)
             .stream()
             .map(ContributedToolCallback::toolCallback)
             .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static AgentToolCallbackContributor contributor(ObjectProvider<DeploymentToolCallbacksFactory> provider) {
+        ProjectAgentToolCallbackContributorConfiguration configuration =
+            new ProjectAgentToolCallbackContributorConfiguration();
+
+        return configuration.projectAgentToolCallbackContributor(
+            mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+            mock(ObjectProvider.class), provider);
     }
 }

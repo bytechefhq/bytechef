@@ -67,8 +67,8 @@ final class ProjectDeploymentAgentConfigurationTest {
 
         assertThat(buildToolNames)
             .containsExactlyInAnyOrder(
-                "listProjectDeployments", "createProjectDeployment", "updateProjectDeployment",
-                "toggleProjectDeployment")
+                "listProjectDeployments", "getProjectDeployment", "createProjectDeployment",
+                "updateProjectDeployment", "toggleProjectDeployment", "updateProjectDeploymentWorkflow")
             .doesNotContain("deleteProjectDeployment", "rollbackProjectDeployment", "promoteWorkflow");
     }
 
@@ -77,7 +77,7 @@ final class ProjectDeploymentAgentConfigurationTest {
         List<String> askToolNames = toolNames(
             configuration.askToolCallbacks(securityContextRehydrator, deploymentToolCallbacksFactory));
 
-        assertThat(askToolNames).containsExactly("listProjectDeployments");
+        assertThat(askToolNames).containsExactly("listProjectDeployments", "getProjectDeployment");
         assertThat(askToolNames).doesNotContain(
             "createProjectDeployment", "updateProjectDeployment", "deleteProjectDeployment",
             "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow");
