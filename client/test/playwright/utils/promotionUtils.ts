@@ -48,6 +48,7 @@ export interface PromotionPreviewI {
     }>;
     existingTargetId: string | null;
     existingTargetName: string | null;
+    warnings: string[];
 }
 
 export interface PromotionEnvironmentsI {
@@ -79,6 +80,7 @@ const PROMOTION_PREVIEW_QUERY = `query environmentPromotionPreview(
         connections { sourceConnectionId sourceConnectionName suggestedTargetConnectionId usedBy }
         existingTargetId
         existingTargetName
+        warnings
     }
 }`;
 
@@ -347,11 +349,32 @@ export async function createApiCollection({
     return apiCollection.id;
 }
 
+export async function createApiCollectionEndpoint(
+    page: Page,
+    apiCollectionId: number,
+    {name, path, workflowUuid}: {name: string; path: string; workflowUuid: string}
+): Promise<void> {
+    await apiJson({
+        body: {apiCollectionId, enabled: true, httpMethod: 'GET', name, path, workflowUuid},
+        method: 'POST',
+        page,
+        path: `${API_PLATFORM_API_PATH}/api-collection-endpoints`,
+    });
+}
+
 export async function getApiCollection(page: Page, apiCollectionId: number | string): Promise<{enabled: boolean}> {
     return apiJson<{enabled: boolean}>({
         method: 'GET',
         page,
         path: `${API_PLATFORM_API_PATH}/api-collections/${apiCollectionId}`,
+    });
+}
+
+export async function listApiCollections(page: Page, workspaceId: number): Promise<Array<{id: number; name: string}>> {
+    return apiJson<Array<{id: number; name: string}>>({
+        method: 'GET',
+        page,
+        path: `${API_PLATFORM_API_PATH}/workspaces/${workspaceId}/api-collections`,
     });
 }
 
@@ -517,7 +540,8 @@ export async function createDataTable(
     page: Page,
     workspaceId: number,
     baseName: string,
-    columns: DataTableColumnInputI[]
+    columns: DataTableColumnInputI[],
+    environmentId: number = DEVELOPMENT_ENVIRONMENT_ID
 ): Promise<string> {
     await graphqlData(
         page,
@@ -526,13 +550,13 @@ export async function createDataTable(
             input: {
                 baseName,
                 columns,
-                environmentId: String(DEVELOPMENT_ENVIRONMENT_ID),
+                environmentId: String(environmentId),
                 workspaceId: String(workspaceId),
             },
         }
     );
 
-    const dataTable = await findDataTable(page, workspaceId, DEVELOPMENT_ENVIRONMENT_ID, baseName);
+    const dataTable = await findDataTable(page, workspaceId, environmentId, baseName);
 
     if (!dataTable) {
         throw new Error(`Data table ${baseName} was not created`);

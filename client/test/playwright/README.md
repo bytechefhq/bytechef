@@ -295,6 +295,22 @@ clients, so the clients the run registers stay behind (their grants are revoked)
 npx playwright test test/playwright/tests/mcp --workers=1
 ```
 
+## MCP App Specs
+
+`tests/mcp/mcpApps.spec.ts` calls the management MCP tools that have a viewer and renders each viewer with the tool's
+real result: workflow, execution, API collection, AI Agent, data table, file, code workflow and custom component.
+`utils/mcpAppHost.ts` (`renderMcpApp`) stands in for the MCP client: it loads the viewer in a sandboxed frame and
+answers its `ui/*` messages.
+
+The server serves the viewers from its classpath, so build them before the server or the tests skip:
+
+```bash
+cd client
+for viewer in workflow-editor workflow-execution-viewer api-collection-viewer ai-agent-viewer data-table-viewer \
+    file-viewer code-workflow-viewer custom-component-viewer; do npm run "build:mcp-$viewer"; done
+cd .. && ./gradlew :server:apps:server-app:classes
+```
+
 ## Approval Specs
 
 The specs in `tests/approvals` call some server paths directly, not through the client: webhooks, the channel
@@ -330,6 +346,24 @@ test turns on observe mode in the organization default and restores it at the en
 
 Start the server with `BYTECHEF_AUDIT_ENABLED=true` to check the audit events too. Without it those checks are skipped,
 and each affected test says so in an `audit` annotation.
+
+## AI Agent Specs
+
+`tests/agents` covers standalone AI agents, from building one to using its deployment.
+
+- **`aiAgentByHand.spec.ts`** builds an agent on its page with every element set by hand, tests, publishes and deploys
+  it, and approves its tool call in an AI Hub chat.
+- **`aiAgentApprovalTask.spec.ts`** covers agents with nobody to ask: one called by a workflow and one on a schedule.
+  Their approvals land in Approval Tasks. The scheduled one waits for a run, so it takes up to a minute.
+- **`aiAgentApprovalRecovery.spec.ts`** reloads a waiting chat and loses a decision, which must open the card again.
+- **`aiAgentManagementMcp.spec.ts`** builds, deploys and upgrades agents with the management MCP tools.
+- **`aiAgentLifecycleLive.spec.ts`** does the same from prompts, in the AI Hub and over the management MCP server.
+- **`tests/promotion/aiAgentPromotion.spec.ts`** checks the warnings about a missing data table and knowledge base.
+
+Only the `*Live` specs need a model key. The others use `fixtures/scriptedAgents.ts` (`scriptedAgentsTest`), which gives
+a test its own project, a scripted model that always calls the addition tool, and `createAdder`, `createProject` and
+`deploy`. It removes the deployments, projects, chats and connection afterwards. Each test adds a random number, so
+tests that run at the same time do not mistake each other's approvals for their own.
 
 ## Invitation Specs
 
@@ -459,12 +493,18 @@ configured. The hub's turns never reach a model:
 - **`pages/aiHubPage.ts`** is the hub page object (composer, Build switch, messages, edit and refresh, chats sidebar,
   workflow tabs, toasts).
 
-`aiHubDataSync.spec.ts` is the exception: its turns run on the real server. `utils/scriptedHubModel.ts` starts a small
-Ollama-compatible server inside the test that answers with the tool calls the test queued, and `pointOllamaAt` sets it
-as the URL of the Ollama provider and puts the old setting back afterwards. It needs a server that has the hub enabled
-and can reach `127.0.0.1` of the machine running Playwright, and a workspace without approval rules of its own. The
-provider setting is shared by the whole environment, so run it with one worker when you use `--repeat-each`. If the run
-is killed before it cleans up, set the Ollama URL again under Settings → AI Providers.
+`aiHubDataSync.spec.ts`, `aiHubToolSearch.spec.ts` and `aiHubResources.spec.ts` are the exceptions: their turns run on
+the real server. `utils/scriptedHubModel.ts` starts a small Ollama-compatible server inside the test that answers with
+the tool calls the test queued, and `pointOllamaAt` sets it as the URL of the Ollama provider and puts the old setting
+back afterwards. It needs a server that has the hub enabled and can reach `127.0.0.1` of the machine running Playwright,
+and a workspace without approval rules of its own. The provider setting is shared by the whole environment, so
+`pointOllamaAt` holds port `11940` until the test ends and the tests that use it take turns. If the run is killed before
+it cleans up, set the Ollama URL again under Settings → AI Providers.
+
+`aiHubResources.spec.ts` opens every kind of resource the hub can show (project, deployment, execution, API collection,
+MCP server, A2A server, knowledge base, file, AI Agent, code workflow, custom component, API connector, agent rule) with
+its `open…Tab` tool and checks what the panel shows, and picks a file and a data table from the panel's own picker. `aiHubResourcesLive.spec.ts` asks a real
+model for resources by name.
 
 `aiHubWorkflowChats.spec.ts` covers workflow chats: the "Workflow chats" cascade and its search, creating a workflow
 chat and the composer without the model picker, resources and `@` mentions, and Stop sending one cancel.

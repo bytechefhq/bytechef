@@ -411,7 +411,7 @@ test.describe('@live AI Hub cards', () => {
             await liveTurn(
                 aiHubPage,
                 `Create a new project "${projectName}" with a workflow: a chat agent that answers questions with an ` +
-                    'Anthropic Claude model (claude-sonnet-4-5). Let me pick which Anthropic connection the model ' +
+                    'Anthropic Claude model (claude-sonnet-5-5). Let me pick which Anthropic connection the model ' +
                     'uses.'
             );
 

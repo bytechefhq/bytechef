@@ -236,19 +236,23 @@ export function trackCreatedAiHubChats(page: Page): {chats: Array<Omit<AiHubChat
             return;
         }
 
-        if (readGraphQlOperationName(request) !== 'createAiHubChat') {
+        const operationName = readGraphQlOperationName(request);
+
+        if (operationName !== 'createAiHubChat' && operationName !== 'createWorkflowChatAiHubChat') {
             return;
         }
 
         try {
             const responseBody = (await response.json()) as {
-                data?: {createAiHubChat?: {id: string; workspaceId: string}};
+                data?: Record<string, {id: string}>;
             };
 
-            const createdChat = responseBody.data?.createAiHubChat;
+            const createdChat = responseBody.data?.[operationName];
 
             if (createdChat) {
-                chats.push({id: Number(createdChat.id), workspaceId: Number(createdChat.workspaceId)});
+                const {variables} = request.postDataJSON() as {variables: {workspaceId: string}};
+
+                chats.push({id: Number(createdChat.id), workspaceId: Number(variables.workspaceId)});
             }
         } catch {
             return;
@@ -954,6 +958,8 @@ const CARD_CHROME_BUTTON_NAMES = new Set([
     'Submit all',
 ]);
 
+const ALLOW_BUTTON_NAME = 'Allow';
+
 const SUBMITTING_BUTTON_NAME = 'Submitting…';
 
 const MAX_CARD_ROUNDS = 5;
@@ -989,6 +995,10 @@ export async function answerInteractiveCards(
         await expect(lastMessage.getByRole('button', {name: SUBMITTING_BUTTON_NAME})).toHaveCount(0, {
             timeout: 60000,
         });
+
+        await expect(
+            lastMessage.getByRole('button', {disabled: true, exact: true, name: ALLOW_BUTTON_NAME})
+        ).toHaveCount(0, {timeout: 60000});
 
         const cardText = await lastMessage.innerText();
         const picker = lastMessage.getByRole('combobox');

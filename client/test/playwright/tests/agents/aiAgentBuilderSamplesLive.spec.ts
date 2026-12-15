@@ -283,7 +283,7 @@ const SAMPLES: AgentSampleI[] = [
                 aiAgentId,
                 connectionId: anthropicConnectionId,
                 kind: 'MODEL',
-                parameters: {model: 'claude-sonnet-4-5', provider: 'anthropic'},
+                parameters: {model: 'claude-sonnet-5-5', provider: 'anthropic'},
             });
 
             return {
