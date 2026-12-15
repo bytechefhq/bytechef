@@ -1,5 +1,6 @@
 import useToolSeeding from '@/pages/platform/mcp-servers/hooks/useToolSeeding';
 import {
+    LoadPropertyOptionsType,
     collectHiddenToolPaths,
     collectPropertyDefaults,
     computeAiFillValues,
@@ -22,6 +23,7 @@ interface UseMcpToolSeedingParamsI {
     componentName: string;
     componentVersion: number;
     newToolNames: string[];
+    seedOptionsInputs?: boolean;
 }
 
 interface FetchDisplayConditionsParamsI {
@@ -66,7 +68,14 @@ async function fetchDisplayConditions({
     }
 }
 
-export default function useMcpToolSeeding({componentName, componentVersion, newToolNames}: UseMcpToolSeedingParamsI) {
+const loadUnlistedPropertyOptions: LoadPropertyOptionsType = async () => [];
+
+export default function useMcpToolSeeding({
+    componentName,
+    componentVersion,
+    newToolNames,
+    seedOptionsInputs = false,
+}: UseMcpToolSeedingParamsI) {
     const queryClient = useQueryClient();
 
     const seedTool = async (toolName: string): Promise<Record<string, string>> => {
@@ -104,8 +113,8 @@ export default function useMcpToolSeeding({componentName, componentVersion, newT
             hiddenPaths: collectHiddenToolPaths(properties, displayConditions),
             includeAdvanced: false,
             includeConditional: !hasConditionalProperties || displayConditions !== undefined,
-            loadOptions: loadNoPropertyOptions,
-            optionsLoadable: false,
+            loadOptions: seedOptionsInputs ? loadUnlistedPropertyOptions : loadNoPropertyOptions,
+            optionsLoadable: seedOptionsInputs,
             properties,
             values: propertyDefaults,
         });

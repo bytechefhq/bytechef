@@ -62,6 +62,7 @@ const defaultedProperty = {controlType: 'TEXT', defaultValue: 'hello', name: 'gr
 
 interface SeedingPropsI {
     newToolNames: string[];
+    seedOptionsInputs?: boolean;
 }
 
 const renderSeeding = (initialProps: SeedingPropsI) => {
@@ -71,11 +72,12 @@ const renderSeeding = (initialProps: SeedingPropsI) => {
         createElement(QueryClientProvider, {client: queryClient}, children);
 
     return renderHook(
-        ({newToolNames}: SeedingPropsI) =>
+        ({newToolNames, seedOptionsInputs}: SeedingPropsI) =>
             useMcpToolSeeding({
                 componentName: 'slack',
                 componentVersion: 1,
                 newToolNames,
+                seedOptionsInputs,
             }),
         {initialProps, wrapper}
     );
@@ -152,6 +154,22 @@ describe('useMcpToolSeeding', () => {
 
         expect(optionsFetches()).toHaveLength(0);
         expect(Object.keys(seededValues.sendMessage)).toEqual(['message']);
+    });
+
+    it('seeds a required select whose options load from the connection when asked to, without loading them', async () => {
+        hoisted.definitionsByTool = {sendMessage: [{...channelProperty, required: true}, messageProperty]};
+
+        const {result} = renderSeeding({newToolNames: ['sendMessage'], seedOptionsInputs: true});
+
+        let seededValues: Record<string, Record<string, string>> = {};
+
+        await act(async () => {
+            seededValues = await result.current.waitForSeeding();
+        });
+
+        expect(optionsFetches()).toHaveLength(0);
+        expect(Object.keys(seededValues.sendMessage).sort()).toEqual(['channel', 'message']);
+        expect(seededValues.sendMessage.channel).toMatch(/^=fromAi\('channel'/);
     });
 
     it('seeds a select with fixed options together with its options', async () => {
