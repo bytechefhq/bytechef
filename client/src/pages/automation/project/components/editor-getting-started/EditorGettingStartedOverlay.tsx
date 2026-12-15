@@ -6,12 +6,15 @@ import {twMerge} from 'tailwind-merge';
 
 import EditorGettingStartedCard from './EditorGettingStartedCard';
 
+const NARROW_CANVAS_WIDTH = 1120;
+
 interface EditorGettingStartedOverlayProps {
     projectId: number;
     projectWorkflowId: number;
 }
 
 const EditorGettingStartedOverlay = ({projectId, projectWorkflowId}: EditorGettingStartedOverlayProps) => {
+    const [narrowCanvas, setNarrowCanvas] = useState(false);
     const [placement, setPlacement] = useState<CSSProperties | undefined>();
 
     const placeholderRef = useRef<HTMLDivElement>(null);
@@ -31,8 +34,10 @@ const EditorGettingStartedOverlay = ({projectId, projectWorkflowId}: EditorGetti
         }
 
         const updatePlacement = () => {
+            const canvasRect = placeholder.parentElement?.getBoundingClientRect();
             const rect = placeholder.getBoundingClientRect();
 
+            setNarrowCanvas(!!canvasRect && canvasRect.width < NARROW_CANVAS_WIDTH);
             setPlacement({height: rect.height, left: rect.left, top: rect.top});
         };
 
@@ -74,7 +79,11 @@ const EditorGettingStartedOverlay = ({projectId, projectWorkflowId}: EditorGetti
                         style={placement}
                     >
                         <div className="pointer-events-auto flex min-h-0 flex-col justify-end">
-                            <EditorGettingStartedCard projectId={projectId} projectWorkflowId={projectWorkflowId} />
+                            <EditorGettingStartedCard
+                                narrowCanvas={narrowCanvas}
+                                projectId={projectId}
+                                projectWorkflowId={projectWorkflowId}
+                            />
                         </div>
                     </div>,
                     document.body

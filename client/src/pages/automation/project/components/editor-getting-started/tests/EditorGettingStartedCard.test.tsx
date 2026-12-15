@@ -1,4 +1,5 @@
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
+import {useCopilotEmptyWorkflowHintStore} from '@/pages/platform/workflow-editor/stores/useCopilotEmptyWorkflowHintStore';
 import {gettingStartedStore} from '@/shared/stores/useGettingStartedStore';
 import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,6 +7,8 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import EditorGettingStartedCard from '../EditorGettingStartedCard';
+
+const COLLAPSED_KEY = 'bytechef.automation-getting-started.editor-guide-collapsed';
 
 const mocks = vi.hoisted(() => ({
     actions: {
@@ -97,17 +100,19 @@ const liveDeployment = {
     projectDeploymentWorkflows: [{enabled: true, workflowId: 'w1'}],
 };
 
-const renderCard = (projectWorkflowId = 7) =>
-    render(
-        <MemoryRouter>
-            <EditorGettingStartedCard projectId={5} projectWorkflowId={projectWorkflowId} />
-        </MemoryRouter>
-    );
+const getCard = (narrowCanvas: boolean, projectWorkflowId = 7) => (
+    <MemoryRouter>
+        <EditorGettingStartedCard narrowCanvas={narrowCanvas} projectId={5} projectWorkflowId={projectWorkflowId} />
+    </MemoryRouter>
+);
+
+const renderCard = (projectWorkflowId = 7) => render(getCard(false, projectWorkflowId));
 
 describe('EditorGettingStartedCard', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        useCopilotEmptyWorkflowHintStore.setState({covered: false});
         useProjectDeploymentWorkflowSheetStore.setState({projectDeploymentWorkflowSheetOpen: false});
 
         gettingStartedStore.setState({completions: {}});
@@ -200,11 +205,76 @@ describe('EditorGettingStartedCard', () => {
 
         expect(screen.queryByText('Fetch a quote')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Expand getting started')).toHaveTextContent('Getting started 2/8');
-        expect(localStorage.getItem('bytechef.automation-getting-started.editor-guide-collapsed')).toBe('true');
+        expect(localStorage.getItem(COLLAPSED_KEY)).toBe('true');
 
         await user.click(screen.getByLabelText('Expand getting started'));
 
         expect(screen.getByText('Fetch a quote')).toBeInTheDocument();
+    });
+
+    it('starts collapsed on a narrow canvas and covers the Copilot hint only while expanded', async () => {
+        const user = userEvent.setup();
+
+        const {unmount} = render(getCard(true));
+
+        expect(screen.queryByText('Fetch a quote')).not.toBeInTheDocument();
+        expect(useCopilotEmptyWorkflowHintStore.getState().covered).toBe(false);
+
+        await user.click(screen.getByLabelText('Expand getting started'));
+
+        expect(screen.getByText('Fetch a quote')).toBeInTheDocument();
+        expect(useCopilotEmptyWorkflowHintStore.getState().covered).toBe(true);
+
+        await user.click(screen.getByLabelText('Collapse getting started'));
+
+        expect(useCopilotEmptyWorkflowHintStore.getState().covered).toBe(false);
+        expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+
+        await user.click(screen.getByLabelText('Expand getting started'));
+
+        unmount();
+
+        expect(useCopilotEmptyWorkflowHintStore.getState().covered).toBe(false);
+    });
+
+    it('collapses each time the canvas narrows and expands again once it widens', async () => {
+        const user = userEvent.setup();
+
+        const {rerender} = renderCard();
+
+        expect(screen.getByText('Fetch a quote')).toBeInTheDocument();
+
+        rerender(getCard(true));
+
+        expect(screen.queryByText('Fetch a quote')).not.toBeInTheDocument();
+
+        await user.click(screen.getByLabelText('Expand getting started'));
+
+        rerender(getCard(false));
+
+        expect(screen.getByText('Fetch a quote')).toBeInTheDocument();
+        expect(useCopilotEmptyWorkflowHintStore.getState().covered).toBe(false);
+
+        rerender(getCard(true));
+
+        expect(screen.queryByText('Fetch a quote')).not.toBeInTheDocument();
+    });
+
+    it('keeps a remembered collapse after the card was expanded on a narrow canvas', async () => {
+        const user = userEvent.setup();
+
+        localStorage.setItem(COLLAPSED_KEY, 'true');
+
+        const {rerender} = render(getCard(true));
+
+        await user.click(screen.getByLabelText('Expand getting started'));
+
+        expect(screen.getByText('Fetch a quote')).toBeInTheDocument();
+
+        rerender(getCard(false));
+
+        expect(screen.getByLabelText('Expand getting started')).toBeInTheDocument();
+        expect(localStorage.getItem(COLLAPSED_KEY)).toBe('true');
     });
 
     it('offers collapse but no close button', () => {
@@ -326,7 +396,7 @@ describe('EditorGettingStartedCard', () => {
 
         view.rerender(
             <MemoryRouter>
-                <EditorGettingStartedCard projectId={5} projectWorkflowId={7} />
+                <EditorGettingStartedCard narrowCanvas={false} projectId={5} projectWorkflowId={7} />
             </MemoryRouter>
         );
 
@@ -468,7 +538,7 @@ describe('EditorGettingStartedCard', () => {
 
         view.rerender(
             <MemoryRouter>
-                <EditorGettingStartedCard projectId={5} projectWorkflowId={7} />
+                <EditorGettingStartedCard narrowCanvas={false} projectId={5} projectWorkflowId={7} />
             </MemoryRouter>
         );
 
@@ -487,7 +557,7 @@ describe('EditorGettingStartedCard', () => {
 
         view.rerender(
             <MemoryRouter>
-                <EditorGettingStartedCard projectId={5} projectWorkflowId={7} />
+                <EditorGettingStartedCard narrowCanvas={false} projectId={5} projectWorkflowId={7} />
             </MemoryRouter>
         );
 
