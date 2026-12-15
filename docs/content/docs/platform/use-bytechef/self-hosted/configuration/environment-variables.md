@@ -95,6 +95,7 @@ fragment while this heading was hidden - give it back.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
+| `BYTECHEF_AI_HUB_COMPONENT_TOOLS_ENABLED` | Whether AI Hub chats can run component actions as tools with the user's own connection | `false` |
 | `BYTECHEF_AI_HUB_ENABLED` | Enable or disable the AI Hub surface (REST/GraphQL controllers, JDBC repositories, service beans); it runs only while the AI copilot is enabled | `true` |
 
 ## AI Chat Memory Configuration
