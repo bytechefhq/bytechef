@@ -219,6 +219,26 @@ describe('useFetchInterceptor', () => {
     });
 
     describe('response interceptor - access denied', () => {
+        it('leaves an access-denied 403 of the AI Hub chat turn to the chat, without a toast', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'Access denied', errorCode: 'ACCESS_DENIED', status: 403, title: 'Forbidden'},
+                status: 403,
+                url: 'http://localhost/api/platform/internal/ai/chat/ai_hub',
+            });
+
+            const result = hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(result).toBe(response);
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+        });
+
         it('toasts an access-denied 403 on a csrf-protected url without clearing auth', async () => {
             renderHook(() => useFetchInterceptor());
 
