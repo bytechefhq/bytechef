@@ -10,7 +10,6 @@ package com.bytechef.ee.ai.hub.toolsearch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -30,7 +29,7 @@ class ToolSearchCatalogWarmupTest {
 
     @Test
     void testWarmUpIsNoOpWhenFeederAbsent() {
-        ToolSearchCatalogWarmup toolSearchCatalogWarmup = new ToolSearchCatalogWarmup(null, List.of(), false);
+        ToolSearchCatalogWarmup toolSearchCatalogWarmup = new ToolSearchCatalogWarmup(null, List.of());
 
         assertThat(toolSearchCatalogWarmup.warmUp()).isFalse();
 
@@ -43,28 +42,12 @@ class ToolSearchCatalogWarmupTest {
             "ask-session", List.of(mock(ToolCallback.class)));
 
         ToolSearchCatalogWarmup toolSearchCatalogWarmup =
-            new ToolSearchCatalogWarmup(toolSearchCatalogFeeder, List.of(askCatalog), false);
+            new ToolSearchCatalogWarmup(toolSearchCatalogFeeder, List.of(askCatalog));
 
         toolSearchCatalogWarmup.warmUp();
         toolSearchCatalogWarmup.warmUp();
 
         verify(toolSearchCatalogFeeder, times(1)).populateGlobalTools("ask-session", askCatalog.toolCallbacks());
-    }
-
-    @Test
-    void testWarmUpIndexesComponentToolsOnlyWhenTheyAreEnabled() {
-        ToolSearchCatalogWarmup disabledWarmup = new ToolSearchCatalogWarmup(
-            toolSearchCatalogFeeder, List.of(), false);
-
-        assertThat(disabledWarmup.warmUp()).isTrue();
-
-        verify(toolSearchCatalogFeeder, never()).populateClusterElementTools();
-
-        ToolSearchCatalogWarmup enabledWarmup = new ToolSearchCatalogWarmup(toolSearchCatalogFeeder, List.of(), true);
-
-        assertThat(enabledWarmup.warmUp()).isTrue();
-
-        verify(toolSearchCatalogFeeder).populateClusterElementTools();
     }
 
     @Test
@@ -77,7 +60,7 @@ class ToolSearchCatalogWarmupTest {
             .populateGlobalTools("ask-session", askCatalog.toolCallbacks());
 
         ToolSearchCatalogWarmup toolSearchCatalogWarmup =
-            new ToolSearchCatalogWarmup(toolSearchCatalogFeeder, List.of(askCatalog), false);
+            new ToolSearchCatalogWarmup(toolSearchCatalogFeeder, List.of(askCatalog));
 
         assertThat(toolSearchCatalogWarmup.warmUp()).isFalse();
         assertThat(toolSearchCatalogWarmup.warmUp()).isTrue();

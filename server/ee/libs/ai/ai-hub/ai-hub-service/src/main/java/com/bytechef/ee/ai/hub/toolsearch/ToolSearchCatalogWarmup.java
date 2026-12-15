@@ -24,18 +24,15 @@ public final class ToolSearchCatalogWarmup {
 
     private final @Nullable ToolSearchCatalogFeeder toolSearchCatalogFeeder;
     private final List<AiHubGlobalToolCatalog> globalToolCatalogs;
-    private final boolean componentToolsEnabled;
 
     private volatile boolean populated;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public ToolSearchCatalogWarmup(
-        @Nullable ToolSearchCatalogFeeder toolSearchCatalogFeeder, List<AiHubGlobalToolCatalog> globalToolCatalogs,
-        boolean componentToolsEnabled) {
+        @Nullable ToolSearchCatalogFeeder toolSearchCatalogFeeder, List<AiHubGlobalToolCatalog> globalToolCatalogs) {
 
         this.toolSearchCatalogFeeder = toolSearchCatalogFeeder;
         this.globalToolCatalogs = List.copyOf(globalToolCatalogs);
-        this.componentToolsEnabled = componentToolsEnabled;
     }
 
     public boolean warmUp() {
@@ -58,9 +55,7 @@ public final class ToolSearchCatalogWarmup {
                         aiHubGlobalToolCatalog.toolCallbacks());
                 }
 
-                if (componentToolsEnabled) {
-                    toolSearchCatalogFeeder.populateClusterElementTools();
-                }
+                toolSearchCatalogFeeder.populateClusterElementTools();
 
                 populated = true;
             } catch (RuntimeException exception) {

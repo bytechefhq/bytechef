@@ -161,20 +161,6 @@ class ToolSearchAdvisorConfigurationTest {
     }
 
     @Test
-    void testComponentToolsAreOffUnlessEnabled() {
-        ApplicationProperties applicationProperties = new ApplicationProperties();
-
-        assertThat(componentToolCallbacks(applicationProperties)).isNull();
-
-        applicationProperties.getAi()
-            .getHub()
-            .getComponentTools()
-            .setEnabled(true);
-
-        assertThat(componentToolCallbacks(applicationProperties)).isNotNull();
-    }
-
-    @Test
     void testAnUnapprovedClusterElementToolThatWritesIsHeldForApproval() {
         AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
         AiHubChatService aiHubChatService = mock(AiHubChatService.class);
@@ -315,7 +301,7 @@ class ToolSearchAdvisorConfigurationTest {
     @Test
     void testToolSearchIsUnavailableWhenTheCatalogIsNotIndexed() {
         Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
-            new ToolSearchCatalogWarmup(null, List.of(), false), environment -> true);
+            new ToolSearchCatalogWarmup(null, List.of()), environment -> true);
 
         assertThat(toolSearchAvailability).rejects(Environment.PRODUCTION);
     }
@@ -323,7 +309,7 @@ class ToolSearchAdvisorConfigurationTest {
     @Test
     void testToolSearchIsAvailableOnlyInAnEnvironmentThatCanEmbedTheQuery() {
         Predicate<Environment> toolSearchAvailability = ToolSearchAdvisorConfiguration.toolSearchAvailability(
-            new ToolSearchCatalogWarmup(mock(ToolSearchCatalogFeeder.class), List.of(), false),
+            new ToolSearchCatalogWarmup(mock(ToolSearchCatalogFeeder.class), List.of()),
             environment -> environment == Environment.PRODUCTION.ordinal());
 
         assertThat(toolSearchAvailability)
@@ -367,13 +353,6 @@ class ToolSearchAdvisorConfigurationTest {
                 .build());
 
         return toolCallback;
-    }
-
-    private AiHubClusterElementToolCallbacks componentToolCallbacks(ApplicationProperties applicationProperties) {
-        return toolSearchAdvisorConfiguration.aiHubClusterElementToolCallbacks(
-            provider(mock(ClusterElementDefinitionService.class)),
-            provider(mock(ClusterElementDefinitionFacade.class)), provider(mock(ConnectionDefinitionService.class)),
-            provider(mock(AgentConnectionLister.class)), List.of(), applicationProperties);
     }
 
     private static AiHubClusterElementToolCallbacks clusterElementToolCallbacks(

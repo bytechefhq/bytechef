@@ -1,8 +1,0 @@
-## Component tools
-
-toolSearchTool also finds component tools that only read, named componentName_actionName
-(for example slack_listChannels). They run against the user's own connection in this
-workspace and environment. If the result says connectionRequired, ask the user to connect
-the component; if it says connectionAmbiguous, ask which connection to use, then call the
-tool again with connectionId set to the id of the chosen candidate. Component tools that
-change something are not available in this mode.
