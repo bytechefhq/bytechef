@@ -51,7 +51,12 @@ public final class AiAgentConstants {
     public static final String BUILT_IN_TOOLS = "builtInTools";
     public static final String CALL_AI_AGENT_CONVERSATION_ID_PARAM = "conversationId";
     public static final String CALL_AI_AGENT_ELEMENT_NAME = "callAiAgent";
+    public static final String CHAT_MEMORY_COMPACTION_STRATEGY_PARAM = "compactionStrategy";
+    public static final String CHAT_MEMORY_COMPACTION_STRATEGY_TURN_WINDOW = "TURN_WINDOW";
     public static final String CHAT_MEMORY_COMPONENT = "chatMemory";
+    public static final int CHAT_MEMORY_COMPONENT_VERSION = 2;
+    public static final int CHAT_MEMORY_MAX_TURNS = 10;
+    public static final String CHAT_MEMORY_MAX_TURNS_PARAM = "maxTurns";
     public static final String CLUSTER_KEY_APPROVAL_CHANNELS = "approvalChannels";
     public static final String CLUSTER_KEY_CHAT_MEMORY = "chatMemory";
     public static final String CLUSTER_KEY_MODEL = "model";

@@ -703,8 +703,10 @@ class AiAgentWorkflowUtilsTest {
         Map<String, Object> chatMemory = (Map<String, Object>) clusterElements.get("chatMemory");
 
         assertThat(chatMemory.get("name")).isEqualTo("chatMemory_1");
-        assertThat(chatMemory.get("type")).isEqualTo("chatMemory/v1/chatMemory");
-        assertThat(parameters(chatMemory).get("conversationId")).isEqualTo("${branch_in.conversationId}");
+        assertThat(chatMemory.get("type")).isEqualTo("chatMemory/v2/chatMemory");
+        assertThat(parameters(chatMemory)).isEqualTo(
+            Map.of(
+                "conversationId", "${branch_in.conversationId}", "compactionStrategy", "TURN_WINDOW", "maxTurns", 10));
     }
 
     @Test
@@ -1115,6 +1117,29 @@ class AiAgentWorkflowUtilsTest {
         assertThat(definition).contains("=literal:=Reply with ${name} unchanged.")
             .contains("=literal:Fills in ${placeholders}");
         assertThat(envelopeOf(parsed, "schedule_1").get("text")).isEqualTo("=literal:Explain ${");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> approvalToolChannelTypes(List<AiAgentChannel> channels) {
+        String definition = generate(
+            createAgent(), channels, approvalToolFixtureElements(), NO_SUB_AGENTS, null, CHANNEL_RESOLVER);
+
+        Map<String, Object> parsed = JsonUtils.read(definition, new TypeReference<>() {});
+
+        Map<String, Object> aiAgentNode = tasks(parsed).stream()
+            .filter(task -> "aiAgent_1".equals(task.get("name")))
+            .findFirst()
+            .orElseThrow();
+
+        Map<String, Object> approvalTool = toolByType(
+            (Map<String, Object>) aiAgentNode.get("clusterElements"), "approval/v1/requestApproval");
+        Map<String, Object> clusterElements = (Map<String, Object>) approvalTool.get("clusterElements");
+        List<Map<String, Object>> approvalChannels = (List<Map<String, Object>>) clusterElements.get(
+            "approvalChannels");
+
+        return approvalChannels.stream()
+            .map(approvalChannel -> approvalChannel.get("type"))
+            .toList();
     }
 
     private static List<AiAgentElement> gateAndApprovalToolFixtureElements() {
