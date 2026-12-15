@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -26,16 +27,21 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDepl
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SyncResult;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -53,7 +59,11 @@ import org.springframework.security.test.context.support.WithMockUser;
 @WithMockUser(username = "admin@localhost.com", authorities = AuthorityConstants.ADMIN)
 class ProjectDeploymentPromoterIntTest {
 
+    private static final String DATA_SYNC_LABEL = "Orders to warehouse";
     private static final String NOTIFY_WORKFLOW_LABEL = "Notify";
+
+    @Autowired
+    private ComponentConnectionFacade componentConnectionFacade;
 
     @Autowired
     private ProjectDeploymentPromotionIntTestFixture fixture;
@@ -375,6 +385,74 @@ class ProjectDeploymentPromoterIntTest {
         assertThat(syncResult.unresolvedConnectionIds()).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "googleSheets, 1, true, false", "googleSheets, 1, false, false", "airtable, 2, true, true"
+    })
+    void testSyncKeepsATargetBindingOnlyForTheSameComponent(
+        String newSourceComponentName, int newSourceConnectionVersion, boolean targetEnabled, boolean kept) {
+
+        fixture.addWorkflowDefinition(projectId, dataSyncDefinition("airtable"));
+        fixture.publish(projectId, "v1");
+        fixture.updateWorkflowDefinition(
+            fixture.workflowId(projectId, 2, DATA_SYNC_LABEL), dataSyncDefinition(newSourceComponentName));
+        fixture.publish(projectId, "v2");
+
+        String sourceWorkflowId = fixture.workflowId(projectId, 2, DATA_SYNC_LABEL);
+        String targetWorkflowId = fixture.workflowId(projectId, 1, DATA_SYNC_LABEL);
+
+        mockDataSyncConnections(sourceWorkflowId, newSourceComponentName);
+        mockDataSyncConnections(targetWorkflowId, "airtable");
+
+        long developmentSourceConnectionId = fixture.createConnection(
+            newSourceComponentName, newSourceConnectionVersion, Environment.DEVELOPMENT, "source");
+        long developmentDestinationConnectionId = fixture.createConnection(
+            "postgresql", 1, Environment.DEVELOPMENT, "destination");
+        long stagingOldSourceConnectionId = fixture.createConnection("airtable", 1, Environment.STAGING, "old-source");
+        long stagingNewSourceConnectionId = fixture.createConnection(
+            newSourceComponentName, newSourceConnectionVersion, Environment.STAGING, "new-source");
+        long stagingDestinationConnectionId = fixture.createConnection(
+            "postgresql", 1, Environment.STAGING, "warehouse");
+
+        ProjectDeployment source = fixture.createProjectDeployment(
+            projectId, 2, Environment.DEVELOPMENT, "source",
+            List.of(
+                projectDeploymentWorkflow(
+                    sourceWorkflowId, true, Map.of(),
+                    dataSyncConnections(developmentSourceConnectionId, developmentDestinationConnectionId))));
+        ProjectDeployment target = fixture.createProjectDeployment(
+            projectId, 1, Environment.STAGING, "target",
+            List.of(
+                projectDeploymentWorkflow(
+                    targetWorkflowId, targetEnabled, Map.of(),
+                    dataSyncConnections(stagingOldSourceConnectionId, stagingDestinationConnectionId))));
+
+        Map<Long, Long> expectedBindings = new HashMap<>();
+
+        expectedBindings.put(developmentDestinationConnectionId, stagingDestinationConnectionId);
+
+        if (kept) {
+            expectedBindings.put(developmentSourceConnectionId, stagingOldSourceConnectionId);
+        }
+
+        assertThat(projectDeploymentPromoter.existingTargetBindings(source, target)).isEqualTo(expectedBindings);
+
+        SyncResult syncResult = projectDeploymentPromoter.sync(
+            source, target, Map.of(), Map.of(developmentSourceConnectionId, stagingNewSourceConnectionId), false);
+
+        ProjectDeploymentWorkflow synced = fixture.getProjectDeploymentWorkflow(getId(target), sourceWorkflowId);
+
+        assertThat(synced.isEnabled()).isEqualTo(targetEnabled);
+        assertThat(synced.getConnections())
+            .extracting(
+                ProjectDeploymentWorkflowConnection::getWorkflowConnectionKey,
+                ProjectDeploymentWorkflowConnection::getConnectionId)
+            .containsExactlyInAnyOrder(
+                tuple("source_1", kept ? stagingOldSourceConnectionId : stagingNewSourceConnectionId),
+                tuple("destination_1", stagingDestinationConnectionId));
+        assertThat(syncResult.unresolvedConnectionIds()).isEmpty();
+    }
+
     @Test
     void testSyncResolvesNodesWhoseNamesWouldCollideUnderAJoinedStringKey() {
         publishNotifyTwice();
@@ -495,6 +573,13 @@ class ProjectDeploymentPromoterIntTest {
         assertThat(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(getId(target))).isEmpty();
     }
 
+    private void mockDataSyncConnections(String workflowId, String sourceComponentName) {
+        when(componentConnectionFacade.getComponentConnection(workflowId, "dataStream_1", "source_1"))
+            .thenReturn(new ComponentConnection(sourceComponentName, 1, "dataStream_1", "source_1", true));
+        when(componentConnectionFacade.getComponentConnection(workflowId, "dataStream_1", "destination_1"))
+            .thenReturn(new ComponentConnection("postgresql", 1, "dataStream_1", "destination_1", true));
+    }
+
     private void publishNotifyTwice() {
         fixture.addWorkflow(projectId, NOTIFY_WORKFLOW_LABEL);
         fixture.publish(projectId, "v1");
@@ -504,6 +589,22 @@ class ProjectDeploymentPromoterIntTest {
     private static String dataTableTask(String name, String type, String table) {
         return "{\"name\": \"%s\", \"type\": \"%s\", \"parameters\": {\"table\": \"%s\"}}".formatted(
             name, type, table);
+    }
+
+    private static List<ProjectDeploymentWorkflowConnection> dataSyncConnections(
+        long sourceConnectionId, long destinationConnectionId) {
+
+        return List.of(
+            new ProjectDeploymentWorkflowConnection(sourceConnectionId, "source_1", "dataStream_1"),
+            new ProjectDeploymentWorkflowConnection(destinationConnectionId, "destination_1", "dataStream_1"));
+    }
+
+    private static String dataSyncDefinition(String sourceComponentName) {
+        return workflowDefinition(
+            DATA_SYNC_LABEL, "[]",
+            ("[{\"name\": \"dataStream_1\", \"type\": \"dataStream/v1/stream\", \"clusterElements\": {\"source\": " +
+                "{\"name\": \"source_1\", \"type\": \"%s/v1/source\"}, \"destination\": {\"name\": " +
+                "\"destination_1\", \"type\": \"postgresql/v1/destination\"}}}]").formatted(sourceComponentName));
     }
 
     private static long getId(ProjectDeployment projectDeployment) {

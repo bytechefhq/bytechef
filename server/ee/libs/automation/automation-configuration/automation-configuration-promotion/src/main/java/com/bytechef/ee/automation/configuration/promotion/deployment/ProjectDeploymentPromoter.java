@@ -24,14 +24,18 @@ import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,6 +53,7 @@ public class ProjectDeploymentPromoter {
     private static final String DATA_TABLE_TYPE_PREFIX = "dataTable/";
     private static final Logger log = LoggerFactory.getLogger(ProjectDeploymentPromoter.class);
 
+    private final ConnectionService connectionService;
     private final DeploymentWorkflowChanges deploymentWorkflowChanges;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -58,10 +63,12 @@ public class ProjectDeploymentPromoter {
 
     @SuppressFBWarnings("EI")
     public ProjectDeploymentPromoter(
-        DeploymentWorkflowChanges deploymentWorkflowChanges, ProjectDeploymentFacade projectDeploymentFacade,
+        ConnectionService connectionService, DeploymentWorkflowChanges deploymentWorkflowChanges,
+        ProjectDeploymentFacade projectDeploymentFacade,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
+        this.connectionService = connectionService;
         this.deploymentWorkflowChanges = deploymentWorkflowChanges;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
@@ -124,32 +131,17 @@ public class ProjectDeploymentPromoter {
     }
 
     public Map<Long, Long> existingTargetBindings(ProjectDeployment source, ProjectDeployment target) {
-        Map<NodeBindingKey, Long> targetConnectionIdsByTriple = new HashMap<>();
-        Map<String, String> targetUuidsByWorkflowId =
-            uuidsByWorkflowId(getProjectId(target), target.getProjectVersion());
-
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(target)) {
-            String workflowUuid = targetUuidsByWorkflowId.get(projectDeploymentWorkflow.getWorkflowId());
-
-            for (ProjectDeploymentWorkflowConnection connection : projectDeploymentWorkflow.getConnections()) {
-                targetConnectionIdsByTriple.put(
-                    nodeBindingKey(workflowUuid, connection), connection.getConnectionId());
-            }
-        }
+        Map<NodeBindingKey, Long> sourceConnectionIdsByNode = connectionIdsByNode(source);
+        Map<NodeBindingKey, Long> existingNodeBindings = existingNodeBindings(
+            sourceConnectionIdsByNode, connectionIdsByNode(target));
 
         Map<Long, Long> existingBindings = new HashMap<>();
-        Map<String, String> sourceUuidsByWorkflowId =
-            uuidsByWorkflowId(getProjectId(source), source.getProjectVersion());
 
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(source)) {
-            String workflowUuid = sourceUuidsByWorkflowId.get(projectDeploymentWorkflow.getWorkflowId());
+        for (Map.Entry<NodeBindingKey, Long> entry : sourceConnectionIdsByNode.entrySet()) {
+            Long targetConnectionId = existingNodeBindings.get(entry.getKey());
 
-            for (ProjectDeploymentWorkflowConnection connection : projectDeploymentWorkflow.getConnections()) {
-                Long targetConnectionId = targetConnectionIdsByTriple.get(nodeBindingKey(workflowUuid, connection));
-
-                if (targetConnectionId != null) {
-                    existingBindings.putIfAbsent(connection.getConnectionId(), targetConnectionId);
-                }
+            if (targetConnectionId != null) {
+                existingBindings.putIfAbsent(entry.getValue(), targetConnectionId);
             }
         }
 
@@ -177,19 +169,15 @@ public class ProjectDeploymentPromoter {
         Map<String, String> targetUuidsByWorkflowId = uuidsByWorkflowId(targetProjectId, target.getProjectVersion());
 
         Map<String, ProjectDeploymentWorkflow> targetProjectDeploymentWorkflowsByUuid = new HashMap<>();
-        Map<NodeBindingKey, Long> targetConnectionIdsByNode = new HashMap<>();
 
         for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(target)) {
             String workflowUuid = targetUuidsByWorkflowId.get(projectDeploymentWorkflow.getWorkflowId());
 
             targetProjectDeploymentWorkflowsByUuid.put(workflowUuid, projectDeploymentWorkflow);
-
-            for (ProjectDeploymentWorkflowConnection connection : projectDeploymentWorkflow.getConnections()) {
-                targetConnectionIdsByNode.put(nodeBindingKey(workflowUuid, connection), connection.getConnectionId());
-            }
         }
 
-        Map<NodeBindingKey, Long> existingNodeBindings = targetIsNew ? Map.of() : targetConnectionIdsByNode;
+        Map<NodeBindingKey, Long> existingNodeBindings = targetIsNew
+            ? Map.of() : existingNodeBindings(connectionIdsByNode(source), connectionIdsByNode(target));
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
         List<String> warnings = new ArrayList<>();
         List<ProjectDeploymentWorkflow> syncedProjectDeploymentWorkflows = new ArrayList<>();
@@ -281,6 +269,66 @@ public class ProjectDeploymentPromoter {
         syncedProjectDeploymentWorkflow.setConnections(connections);
 
         return syncedProjectDeploymentWorkflow;
+    }
+
+    private Map<NodeBindingKey, Long> existingNodeBindings(
+        Map<NodeBindingKey, Long> sourceConnectionIdsByNode, Map<NodeBindingKey, Long> targetConnectionIdsByNode) {
+
+        if (sourceConnectionIdsByNode.isEmpty() || targetConnectionIdsByNode.isEmpty()) {
+            return Map.of();
+        }
+
+        Set<Long> connectionIds = new TreeSet<>(sourceConnectionIdsByNode.values());
+
+        connectionIds.addAll(targetConnectionIdsByNode.values());
+
+        Map<Long, Connection> connectionsById = new HashMap<>();
+
+        for (Connection connection : connectionService.getConnections(List.copyOf(connectionIds))) {
+            connectionsById.put(connection.getId(), connection);
+        }
+
+        Map<NodeBindingKey, Long> existingNodeBindings = new HashMap<>();
+
+        for (Map.Entry<NodeBindingKey, Long> entry : targetConnectionIdsByNode.entrySet()) {
+            Long sourceConnectionId = sourceConnectionIdsByNode.get(entry.getKey());
+
+            if (sourceConnectionId != null && fitsSourceConnection(
+                connectionsById.get(sourceConnectionId), connectionsById.get(entry.getValue()))) {
+
+                existingNodeBindings.put(entry.getKey(), entry.getValue());
+            }
+        }
+
+        return existingNodeBindings;
+    }
+
+    private Map<NodeBindingKey, Long> connectionIdsByNode(ProjectDeployment projectDeployment) {
+        Map<String, String> uuidsByWorkflowId =
+            uuidsByWorkflowId(getProjectId(projectDeployment), projectDeployment.getProjectVersion());
+
+        Map<NodeBindingKey, Long> connectionIdsByNode = new LinkedHashMap<>();
+
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : getProjectDeploymentWorkflows(projectDeployment)) {
+            String workflowUuid = uuidsByWorkflowId.get(projectDeploymentWorkflow.getWorkflowId());
+
+            for (ProjectDeploymentWorkflowConnection connection : projectDeploymentWorkflow.getConnections()) {
+                connectionIdsByNode.put(nodeBindingKey(workflowUuid, connection), connection.getConnectionId());
+            }
+        }
+
+        return connectionIdsByNode;
+    }
+
+    private static boolean fitsSourceConnection(
+        @Nullable Connection sourceConnection, @Nullable Connection targetConnection) {
+
+        if (targetConnection == null) {
+            return false;
+        }
+
+        return sourceConnection == null ||
+            Objects.equals(sourceConnection.getComponentName(), targetConnection.getComponentName());
     }
 
     @Nullable
