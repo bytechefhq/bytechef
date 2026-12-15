@@ -1,0 +1,15 @@
+mutation decideAiHubWorkflowChatApproval(
+    $workspaceId: ID!
+    $id: ID!
+    $resumeId: String!
+    $approved: Boolean!
+    $data: Map
+) {
+    decideAiHubWorkflowChatApproval(
+        workspaceId: $workspaceId
+        id: $id
+        resumeId: $resumeId
+        approved: $approved
+        data: $data
+    )
+}
