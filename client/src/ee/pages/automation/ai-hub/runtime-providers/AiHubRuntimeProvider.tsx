@@ -100,6 +100,28 @@ export const TURN_IN_FLIGHT_MESSAGE = 'A turn is already running in this chat.';
 
 const TURN_IN_FLIGHT_REASON = 'TURN_IN_FLIGHT';
 
+const TURN_IN_FLIGHT_RETRY_COUNT = 10;
+
+const TURN_IN_FLIGHT_RETRY_INTERVAL_MS = 500;
+
+async function retryWhileTurnInFlight<T>(submit: () => Promise<T>): Promise<T> {
+    for (let retryIndex = 0; ; retryIndex++) {
+        try {
+            return await submit();
+        } catch (error) {
+            if (!(error instanceof Error) || error.message !== TURN_IN_FLIGHT_REASON) {
+                throw error;
+            }
+
+            if (retryIndex === TURN_IN_FLIGHT_RETRY_COUNT) {
+                throw new Error(TURN_IN_FLIGHT_MESSAGE, {cause: error});
+            }
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, TURN_IN_FLIGHT_RETRY_INTERVAL_MS));
+    }
+}
+
 const WORKSPACE_NOT_READY_MESSAGE = 'The workspace is still loading. Send again in a moment.';
 
 export const EDIT_NOT_SENT_MESSAGE =
@@ -1476,22 +1498,14 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
             const decision = {approved: approved === true, resumeId};
 
-            let runId: string;
-
-            try {
-                const result = await decideWorkflowApprovalMutateAsync({
+            const {decideAiHubWorkflowChatApproval: runId} = await retryWhileTurnInFlight(() =>
+                decideWorkflowApprovalMutateAsync({
                     ...decision,
                     data,
                     id: String(currentChatId),
                     workspaceId: String(currentWorkspaceId),
-                });
-
-                runId = result.decideAiHubWorkflowChatApproval;
-            } catch (error) {
-                throw error instanceof Error && error.message === TURN_IN_FLIGHT_REASON
-                    ? new Error(TURN_IN_FLIGHT_MESSAGE)
-                    : error;
-            }
+                })
+            );
 
             aiHubChatsStore.getState().clearActivityState(currentThreadId);
 
