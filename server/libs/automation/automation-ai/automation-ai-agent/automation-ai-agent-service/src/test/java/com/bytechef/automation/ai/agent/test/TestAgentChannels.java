@@ -93,7 +93,7 @@ public final class TestAgentChannels {
             AiAgentChannelType.SCHEDULE,
             new ResolvedAgentChannel(
                 AiAgentChannelType.SCHEDULE, "Schedule", null, "path:assets/schedule.svg", "schedule/v1/cron", null,
-                false, Map.of(), Map.of(), Set.of("expression", "timezone"), Set.of(),
+                false, Map.of(), Map.of("timezone", "UTC"), Set.of("expression", "timezone"), Set.of(),
                 new Binding(null, null, null, null, null, null, Map.of(), Map.of(), null, null, null), null, null));
 
         resolvedAgentChannels.put(
