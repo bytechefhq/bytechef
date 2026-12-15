@@ -132,10 +132,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         this.approvalConfirmationWait = approvalConfirmationWait;
     }
 
-    /**
-     * Submits the decision on an approval this workflow chat holds and returns the agent that streams the rest of the
-     * run into the chat. Throws when the run refuses the decision, so the approval stays open in the chat.
-     */
     public LocalAgent decideApproval(
         AiHubChat aiHubChat, String resumeId, boolean approved, Map<String, ?> formData) {
 

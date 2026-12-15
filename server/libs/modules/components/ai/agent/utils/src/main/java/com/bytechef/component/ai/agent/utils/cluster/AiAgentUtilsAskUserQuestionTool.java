@@ -64,10 +64,9 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * Without a resume URL (for example, the AI agent testing panel, which runs the action without a job) or in a workflow
  * editor test run (whose in-memory job cannot be resumed through the resume URL), the questions are still shown, but
  * nothing can carry the answers back to this tool call, so the model is told to end its turn and read the answers from
- * the user's next message. In a run that was not started from a chat (for example, by a schedule) nobody sees the
- * questions, so the tool neither shows them nor suspends, and tells the model to decide itself or to finish without the
- * action. When the questions cannot be delivered, or no SSE transport is present in the {@link ToolContext} (for
- * example, the non-streaming chat action), the tool does not suspend and tells the model to proceed without asking.
+ * the user's next message. When the questions cannot be delivered, or no SSE transport is present in the
+ * {@link ToolContext} (for example, the non-streaming chat action), the tool does not suspend and tells the model to
+ * proceed without asking.
  *
  * @author Ivica Cardic
  */
