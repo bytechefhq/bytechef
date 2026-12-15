@@ -3,6 +3,7 @@ import {Project} from '@/shared/middleware/automation/configuration';
 import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
 import {render, screen, userEvent, waitFor} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -10,6 +11,7 @@ import Projects2 from '../Projects2';
 
 const hoisted = vi.hoisted(() => ({
     agents: [] as {projectId: string}[],
+    dataSyncs: [] as {id: string; projectId: string; triggerType?: string}[],
     projects: [] as unknown[],
     projectsIsLoading: false,
     tagsIsLoading: false,
@@ -58,6 +60,14 @@ vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
     default: () => ({agents: hoisted.agents, agentsError: null, agentsIsLoading: false}),
 }));
 
+vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({
+    default: () => ({dataSyncs: hoisted.dataSyncs, dataSyncsError: null, dataSyncsIsLoading: false}),
+}));
+
+vi.mock('@/pages/automation/data-syncs/components/DataSyncDialog', () => ({
+    default: ({triggerNode}: {triggerNode: ReactNode}) => triggerNode,
+}));
+
 vi.mock('@/pages/automation/projects/components/useNewProjectActions', () => ({
     FIRST_RUN_JOURNEY: {stage: 'create_project', stepStatuses: {}},
     useNewProjectActions: () => ({
@@ -78,17 +88,26 @@ vi.mock('../components/ProjectRow', () => ({
     default: ({
         activeTab,
         agentCount,
+        dataSyncCount,
+        defaultTab,
+        firstDataSyncPath,
         onTabChange,
         project,
     }: {
         activeTab?: string;
         agentCount: number;
+        dataSyncCount: number;
+        defaultTab?: string;
+        firstDataSyncPath?: string;
         onTabChange: (tab?: string) => void;
         project: Project;
     }) => (
         <li
             data-active-tab={activeTab}
             data-agent-count={agentCount}
+            data-data-sync-count={dataSyncCount}
+            data-default-tab={defaultTab}
+            data-first-data-sync-path={firstDataSyncPath}
             data-list2-row=""
             data-testid="project-row"
             onClick={() => onTabChange('workflows')}
@@ -127,6 +146,7 @@ beforeEach(() => {
     useRetainedListStateStore.setState({retainedListStates: {}});
 
     hoisted.agents = [];
+    hoisted.dataSyncs = [];
     hoisted.projectsIsLoading = false;
     hoisted.tagsIsLoading = false;
     hoisted.projects = [
@@ -226,6 +246,21 @@ describe('Projects2', () => {
         });
     });
 
+    it("passes each project's data sync count and first data sync to its row", () => {
+        hoisted.dataSyncs = [
+            {id: '21', projectId: '1'},
+            {id: '22', projectId: '1'},
+        ];
+
+        renderPage();
+
+        const billingSync = screen.getByText('Billing sync');
+
+        expect(billingSync).toHaveAttribute('data-data-sync-count', '2');
+        expect(billingSync).toHaveAttribute('data-first-data-sync-path', '/automation/projects/1/data-syncs/21');
+        expect(screen.getByText('CRM import')).toHaveAttribute('data-data-sync-count', '0');
+    });
+
     it('shows the first-run empty state when the workspace has no projects', () => {
         hoisted.projects = [];
 
@@ -233,6 +268,59 @@ describe('Projects2', () => {
 
         expect(screen.getByText('Create your first project')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Create Project'})).toBeInTheDocument();
+    });
+});
+
+describe('Projects2 data syncs filter', () => {
+    beforeEach(() => {
+        hoisted.dataSyncs = [
+            {id: '21', projectId: '1', triggerType: 'MANUAL'},
+            {id: '22', projectId: '3', triggerType: 'SCHEDULE'},
+        ];
+    });
+
+    it('lists only the projects with a matching data sync and opens them on their data syncs', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Data Syncs'}));
+
+        expect(getRowNames()).toEqual(['Billing sync', 'Daily digest']);
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Projects with data syncs2');
+        expect(screen.getByText('Billing sync')).toHaveAttribute('data-default-tab', 'dataSyncs');
+
+        await userEvent.click(screen.getByRole('link', {name: 'Scheduled'}));
+
+        expect(getRowNames()).toEqual(['Daily digest']);
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Projects with scheduled data syncs1');
+
+        await userEvent.click(screen.getByRole('link', {name: 'Scheduled'}));
+
+        expect(getRowNames()).toHaveLength(4);
+        expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('All projects4');
+    });
+
+    it('moves the open projects to their data syncs when the filter is picked', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByText('Billing sync'));
+
+        expect(screen.getByText('Billing sync')).toHaveAttribute('data-active-tab', 'workflows');
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Data Syncs'}));
+
+        expect(screen.getByText('Billing sync')).toHaveAttribute('data-active-tab', 'dataSyncs');
+    });
+
+    it('offers to create a data sync when no project matches', async () => {
+        hoisted.dataSyncs = [];
+
+        renderPage();
+
+        await userEvent.click(screen.getByRole('link', {name: 'All Data Syncs'}));
+
+        expect(screen.getByText('No matching projects')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Create Data Sync'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'All Data Syncs'})).toBeInTheDocument();
     });
 });
 

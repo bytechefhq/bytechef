@@ -57,7 +57,7 @@ const ProjectDeploymentDataSyncListItem = ({
     const canRun = dataSyncDeployment.enabled && enabled;
 
     return (
-        <li className="flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
+        <li className="flex items-center justify-between gap-x-6 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
             <div className="flex min-w-0 flex-1 items-center gap-2">
                 <ArrowLeftRightIcon className="size-4 shrink-0 text-content-neutral-secondary" />
 

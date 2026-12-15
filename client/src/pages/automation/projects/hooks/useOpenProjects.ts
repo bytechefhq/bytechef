@@ -1,6 +1,6 @@
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
-import {useCallback} from 'react';
+import {useCallback, useEffect, useRef} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 
 interface OpenProjectI {
@@ -27,7 +27,7 @@ const getInitialOpenProjects = (
     return openProjects;
 };
 
-export const useOpenProjects = () => {
+export const useOpenProjects = (defaultActiveTab: ProjectListItemTabType = 'workflows') => {
     const [searchParams] = useSearchParams();
 
     const location = useLocation();
@@ -36,6 +36,8 @@ export const useOpenProjects = () => {
         'automationProjects',
         (retainedOpenProjects) => getInitialOpenProjects(searchParams, location.state, retainedOpenProjects)
     );
+
+    const defaultActiveTabRef = useRef(defaultActiveTab);
 
     const handleTabChange = useCallback(
         (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
@@ -53,6 +55,19 @@ export const useOpenProjects = () => {
         },
         [setOpenProjects]
     );
+
+    useEffect(() => {
+        if (defaultActiveTabRef.current === defaultActiveTab) {
+            return;
+        }
+
+        defaultActiveTabRef.current = defaultActiveTab;
+
+        setOpenProjects(
+            (previousOpenProjects) =>
+                new Map([...previousOpenProjects.keys()].map((projectId) => [projectId, {tab: defaultActiveTab}]))
+        );
+    }, [defaultActiveTab, setOpenProjects]);
 
     return {handleTabChange, openProjects, setOpenProjects};
 };

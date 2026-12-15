@@ -35,9 +35,14 @@ interface ProjectRowProps {
     agentCount: number;
     agentsActions?: ReactNode;
     agentsContent: ReactNode;
+    dataSyncCount: number;
+    dataSyncsActions?: ReactNode;
+    dataSyncsContent: ReactNode;
     dateKind: ProjectRowDateKindType;
+    defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     firstAgentPath?: string;
+    firstDataSyncPath?: string;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
     projectGitConfiguration?: ProjectGitConfigurationI;
@@ -45,16 +50,24 @@ interface ProjectRowProps {
     workflowsContent: ReactNode;
 }
 
-const pluralize = (count: number, singular: string) => `${count} ${singular}${count === 1 ? '' : 's'}`;
+const NON_BREAKING_SPACE = '\u00a0';
+
+const pluralize = (count: number, singular: string) =>
+    `${count} ${singular}${count === 1 ? '' : 's'}`.replaceAll(' ', NON_BREAKING_SPACE);
 
 const ProjectRow = ({
     activeTab,
     agentCount,
     agentsActions,
     agentsContent,
+    dataSyncCount,
+    dataSyncsActions,
+    dataSyncsContent,
     dateKind,
+    defaultTab = 'workflows',
     deploymentsContent,
     firstAgentPath,
+    firstDataSyncPath,
     onTabChange,
     project,
     projectGitConfiguration,
@@ -78,12 +91,12 @@ const ProjectRow = ({
             ? javaCodeWorkflow
                 ? undefined
                 : `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}`
-            : firstAgentPath;
+            : (firstAgentPath ?? firstDataSyncPath);
     const publishedVersion = project.lastProjectVersion ? project.lastProjectVersion - 1 : undefined;
     const date = dateKind === 'published' ? project.lastPublishedDate : project.lastModifiedDate;
     const dateLabel = dateKind === 'published' ? 'Published' : 'Modified';
 
-    const handleOpenChange = (nextOpen: boolean) => onTabChange(nextOpen ? (activeTab ?? 'workflows') : undefined);
+    const handleOpenChange = (nextOpen: boolean) => onTabChange(nextOpen ? (activeTab ?? defaultTab) : undefined);
 
     const projectName = project.description ? (
         <Tooltip>
@@ -158,12 +171,14 @@ const ProjectRow = ({
                         <div
                             className={twMerge(
                                 PROJECT_ROW_AREA_CLASS_NAMES.counts,
-                                'truncate text-sm text-content-neutral-secondary tabular-nums'
+                                'text-sm text-content-neutral-secondary tabular-nums'
                             )}
                         >
                             {pluralize(workflowCount, 'workflow')}
 
                             {agentCount > 0 && ` · ${pluralize(agentCount, 'agent')}`}
+
+                            {dataSyncCount > 0 && ` · ${pluralize(dataSyncCount, 'data sync')}`}
 
                             {deploymentCount !== undefined && ` · ${pluralize(deploymentCount, 'deployment')}`}
                         </div>
@@ -240,13 +255,19 @@ const ProjectRow = ({
                                         <div onClick={(event) => event.stopPropagation()} role="presentation">
                                             {agentsActions}
                                         </div>
+                                    ) : activeTab === 'dataSyncs' ? (
+                                        <div onClick={(event) => event.stopPropagation()} role="presentation">
+                                            {dataSyncsActions}
+                                        </div>
                                     ) : (
                                         tabActions
                                     )
                                 }
-                                activeTab={activeTab ?? 'workflows'}
+                                activeTab={activeTab ?? defaultTab}
                                 agentCount={agentCount}
                                 agentsContent={agentsContent}
+                                dataSyncCount={dataSyncCount}
+                                dataSyncsContent={dataSyncsContent}
                                 deploymentsContent={deploymentsContent}
                                 onTabChange={(tab) => onTabChange(tab)}
                                 workflowCount={workflowCount}

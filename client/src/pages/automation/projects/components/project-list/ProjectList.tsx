@@ -2,7 +2,7 @@ import {Collapsible} from '@/components/ui/collapsible';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import getProjectAgentSummaries from '@/pages/automation/agents/utils/getProjectAgentSummaries';
 import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
-import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
+import getProjectDataSyncSummaries from '@/pages/automation/data-syncs/utils/getProjectDataSyncSummaries';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
 import {useOpenProjects} from '@/pages/automation/projects/hooks/useOpenProjects';
@@ -45,11 +45,10 @@ const ProjectList = ({
 }) => {
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const {handleTabChange, openProjects, setOpenProjects} = useOpenProjects();
+    const {handleTabChange, openProjects} = useOpenProjects(defaultActiveTab);
 
     const [arrivedProjectId, setArrivedProjectId] = useState<number | undefined>();
 
-    const defaultActiveTabRef = useRef(defaultActiveTab);
     const scrollToProjectIdRef = useRef<number | undefined>(
         searchParams.get('tab') === 'deployments' ? Number(searchParams.get('projectId')) || undefined : undefined
     );
@@ -60,35 +59,7 @@ const ProjectList = ({
 
     const agentSummariesByProjectId = useMemo(() => getProjectAgentSummaries(agents), [agents]);
 
-    const dataSyncSummariesByProjectId = useMemo(() => {
-        const summaries = new Map<number, {count: number; firstDataSyncPath: string}>();
-
-        for (const dataSync of dataSyncs) {
-            const dataSyncProjectId = +dataSync.projectId;
-            const summary = summaries.get(dataSyncProjectId);
-
-            if (summary) {
-                summary.count += 1;
-            } else {
-                summaries.set(dataSyncProjectId, {count: 1, firstDataSyncPath: getDataSyncPath(dataSync)});
-            }
-        }
-
-        return summaries;
-    }, [dataSyncs]);
-
-    useEffect(() => {
-        if (defaultActiveTabRef.current === defaultActiveTab) {
-            return;
-        }
-
-        defaultActiveTabRef.current = defaultActiveTab;
-
-        setOpenProjects(
-            (previousOpenProjects) =>
-                new Map([...previousOpenProjects.keys()].map((projectId) => [projectId, {tab: defaultActiveTab}]))
-        );
-    }, [defaultActiveTab, setOpenProjects]);
+    const dataSyncSummariesByProjectId = useMemo(() => getProjectDataSyncSummaries(dataSyncs), [dataSyncs]);
 
     useEffect(() => {
         if (!searchParams.has('projectId') && !searchParams.has('tab')) {

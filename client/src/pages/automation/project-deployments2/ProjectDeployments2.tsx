@@ -2,9 +2,14 @@ import Button from '@/components/Button/Button';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
 import PageLoader from '@/components/PageLoader';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import DataSyncsFilterLeftSidebarNav, {
+    getDataSyncsFilter,
+} from '@/pages/automation/data-syncs/components/DataSyncsFilterLeftSidebarNav';
+import getDataSyncsFilterTitle from '@/pages/automation/data-syncs/utils/getDataSyncsFilterTitle';
 import ProjectDeploymentsEmptyState from '@/pages/automation/project-deployments/components/ProjectDeploymentsEmptyState';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
+import useDataSyncDeployments from '@/pages/automation/project-deployments/hooks/useDataSyncDeployments';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
@@ -22,6 +27,7 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
+import {DataSyncTriggerType} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetProjectDeploymentTagsQuery} from '@/shared/queries/automation/projectDeploymentTags.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
@@ -101,7 +107,12 @@ const ProjectDeployments2 = () => {
     const currentProjectId = projectIdParam ? Number.parseInt(projectIdParam) : undefined;
     const currentTagId = tagIdParam ? Number.parseInt(tagIdParam) : undefined;
 
-    const hasSidebarFilter = currentProjectId !== undefined || currentTagId !== undefined;
+    const dataSyncsFilter = getDataSyncsFilter(searchParams);
+    const dataSyncsFilterSearchParam = dataSyncsFilter ? `dataSyncs=${dataSyncsFilter}` : undefined;
+    const dataSyncsFilterSuffix = dataSyncsFilterSearchParam ? `&${dataSyncsFilterSearchParam}` : '';
+
+    const hasSidebarFilter =
+        currentProjectId !== undefined || currentTagId !== undefined || dataSyncsFilter !== undefined;
 
     const statusFilter = parseListFilter<DeploymentStatusFilterType>(
         searchParams.get('status'),
@@ -146,7 +157,32 @@ const ProjectDeployments2 = () => {
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 
-    const listIsLoading = projectsIsLoading || projectDeploymentsIsLoading || tagsIsLoading;
+    const {dataSyncDeployments, dataSyncDeploymentsError, dataSyncDeploymentsIsLoading} = useDataSyncDeployments();
+
+    const listIsLoading =
+        projectsIsLoading ||
+        projectDeploymentsIsLoading ||
+        tagsIsLoading ||
+        (!!dataSyncsFilter && dataSyncDeploymentsIsLoading);
+
+    const filteredDeployments = useMemo(() => {
+        if (!dataSyncsFilter) {
+            return projectDeployments;
+        }
+
+        const dataSyncProjectDeploymentIds = new Set(
+            dataSyncDeployments
+                .filter(
+                    (dataSyncDeployment) =>
+                        dataSyncsFilter === 'all' || dataSyncDeployment.triggerType === DataSyncTriggerType.Schedule
+                )
+                .map((dataSyncDeployment) => +dataSyncDeployment.id)
+        );
+
+        return projectDeployments?.filter((projectDeployment) =>
+            dataSyncProjectDeploymentIds.has(projectDeployment.id!)
+        );
+    }, [dataSyncDeployments, dataSyncsFilter, projectDeployments]);
 
     const maxRowCount = projectDeployments?.length ?? 0;
 
@@ -168,10 +204,10 @@ const ProjectDeployments2 = () => {
 
     const searchedDeployments = useMemo(
         () =>
-            (projectDeployments ?? []).filter((projectDeployment) =>
+            (filteredDeployments ?? []).filter((projectDeployment) =>
                 matchesDeploymentSearch(projectDeployment, projects, listSearchText)
             ),
-        [listSearchText, projectDeployments, projects]
+        [filteredDeployments, listSearchText, projects]
     );
 
     const freezeKey = [
@@ -182,6 +218,7 @@ const ProjectDeployments2 = () => {
         groupByProject,
         currentProjectId,
         currentTagId,
+        dataSyncsFilter,
         currentEnvironmentId,
         projectDeploymentsIsFetchedAfterMount,
     ].join('|');
@@ -240,18 +277,22 @@ const ProjectDeployments2 = () => {
     );
 
     const pageTitle = useMemo(() => {
-        if (currentProjectId !== undefined) {
-            return projects?.find((project) => project.id === currentProjectId)?.name ?? 'Project';
-        }
+        let filterTitle: string | undefined;
 
-        if (currentTagId !== undefined) {
+        if (currentProjectId !== undefined) {
+            filterTitle = projects?.find((project) => project.id === currentProjectId)?.name ?? 'Project';
+        } else if (currentTagId !== undefined) {
             const tagName = tags?.find((tag) => tag.id === currentTagId)?.name;
 
-            return tagName ? `Tagged “${tagName}”` : 'Tagged';
+            filterTitle = tagName ? `Tagged “${tagName}”` : 'Tagged';
         }
 
-        return 'All deployments';
-    }, [currentProjectId, currentTagId, projects, tags]);
+        if (dataSyncsFilter) {
+            return getDataSyncsFilterTitle(dataSyncsFilter, 'Deployments', filterTitle);
+        }
+
+        return filterTitle ?? 'All deployments';
+    }, [currentProjectId, currentTagId, dataSyncsFilter, projects, tags]);
 
     const handleOpenChange = (projectDeploymentId: number, open: boolean) =>
         setOpenDeploymentIds((previousOpenDeploymentIds) => {
@@ -372,8 +413,8 @@ const ProjectDeployments2 = () => {
                         centerTitle={true}
                         position="main"
                         right={
-                            projectDeployments &&
-                            projectDeployments.length > 0 && (
+                            filteredDeployments &&
+                            filteredDeployments.length > 0 && (
                                 <div className="flex items-center gap-x-2">
                                     <ListToolbar
                                         attentionFilter="attention"
@@ -435,12 +476,12 @@ const ProjectDeployments2 = () => {
                                 <h1 className="flex items-baseline gap-2">
                                     <span className="truncate font-semibold">{pageTitle}</span>
 
-                                    {projectDeployments && (
+                                    {filteredDeployments && (
                                         <span
-                                            aria-label={`${projectDeployments.length} ${projectDeployments.length === 1 ? 'deployment' : 'deployments'}`}
+                                            aria-label={`${filteredDeployments.length} ${filteredDeployments.length === 1 ? 'deployment' : 'deployments'}`}
                                             className="text-base font-medium text-content-neutral-secondary tabular-nums"
                                         >
-                                            {projectDeployments.length}
+                                            {filteredDeployments.length}
                                         </span>
                                     )}
                                 </h1>
@@ -456,15 +497,18 @@ const ProjectDeployments2 = () => {
                             current: currentProjectId === project.id,
                             id: project.id!,
                             name: project.name,
-                            toLink: `?projectId=${project.id}`,
+                            toLink: `?projectId=${project.id}${dataSyncsFilterSuffix}`,
                         }))}
                         leadItem={{
                             current: !hasSidebarFilter,
                             name: 'All Projects',
+                            toLink: dataSyncsFilterSearchParam ? `?${dataSyncsFilterSearchParam}` : '',
                         }}
                         loading={projectsIsLoading}
                         title="Projects"
                     />
+
+                    <DataSyncsFilterLeftSidebarNav currentDataSyncsFilter={dataSyncsFilter} />
 
                     <LeftSidebarFilterNav
                         emptyMessage="No defined tags."
@@ -473,7 +517,7 @@ const ProjectDeployments2 = () => {
                             current: currentTagId === tag.id,
                             id: tag.id!,
                             name: tag.name,
-                            toLink: `?tagId=${tag.id}`,
+                            toLink: `?tagId=${tag.id}${dataSyncsFilterSuffix}`,
                         }))}
                         loading={tagsIsLoading}
                         title="Tags"
@@ -484,10 +528,18 @@ const ProjectDeployments2 = () => {
             leftSidebarHidden={isFirstRun}
             leftSidebarWidth="64"
         >
-            <PageLoader errors={[projectsError, projectDeploymentsError, tagsError]} loading={false}>
+            <PageLoader
+                errors={[
+                    dataSyncsFilter ? dataSyncDeploymentsError : null,
+                    projectsError,
+                    projectDeploymentsError,
+                    tagsError,
+                ]}
+                loading={false}
+            >
                 {listIsLoading ? (
                     <DeploymentListSkeleton />
-                ) : projectDeployments && projectDeployments.length > 0 ? (
+                ) : filteredDeployments && filteredDeployments.length > 0 ? (
                     <div className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME)}>
                         <style>{LIST_VIEW_TRANSITION_CSS}</style>
 
