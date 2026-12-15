@@ -118,7 +118,7 @@
         }
       }, {
         "name": "aiAgentUtils_1",
-        "type": "aiAgentUtils/v1/approvalGateTool",
+        "type": "aiAgentUtils/v1/approvalGate",
         "parameters": {
           "name": "Requires approval",
           "approvalExpiresIn": 4,

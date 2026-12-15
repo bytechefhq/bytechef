@@ -142,8 +142,8 @@
           "toolName": "Support_Agent",
           "toolDescription": "Handles support questions.",
           "agentUuid": "22222222-2222-2222-2222-222222222222",
-          "message": "=fromAi('message', 'The message to send to the sub-agent.')",
-          "conversationId": "${branch_in.conversationId}"
+          "message": "=fromAi('message', 'STRING', {'description': 'The message to send to the sub-agent.', 'required': true})",
+          "conversationId": "${branch_in.conversationId}:Support_Agent"
         }
       }, {
         "name": "aiAgentUtils_2",

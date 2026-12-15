@@ -33,7 +33,7 @@ public final class AiAgentConstants {
     public static final String APPROVAL_COMPONENT = "approval";
     public static final String APPROVAL_EXPIRES_IN_PARAM = "approvalExpiresIn";
     public static final String APPROVAL_EXPIRES_IN_UNIT_PARAM = "approvalExpiresInUnit";
-    public static final String APPROVAL_GATE_ELEMENT_NAME = "approvalGateTool";
+    public static final String APPROVAL_GATE_ELEMENT_NAME = "approvalGate";
     public static final String APPROVAL_GATE_NAME_PARAM = "name";
     public static final String APPROVAL_GATE_NAME_VALUE = "Requires approval";
     public static final String APPROVAL_GATE_NODE_SUFFIX = "approvalGate";
@@ -74,7 +74,7 @@ public final class AiAgentConstants {
     public static final String KNOWLEDGE_BASE_ID_PARAM = "knowledgeBaseId";
     public static final String MAX_TOOL_CALLS = "maxToolCalls";
     public static final String MESSAGE_FROM_AI_EXPRESSION =
-        "=fromAi('message', 'The message to send to the sub-agent.')";
+        "=fromAi('message', 'STRING', {'description': 'The message to send to the sub-agent.', 'required': true})";
     public static final String MESSAGE_PARAM = "message";
     public static final String MODEL_ELEMENT_NAME = "model";
     public static final String MODEL_PARAM_MODEL = "model";

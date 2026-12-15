@@ -42,6 +42,7 @@ import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.ai.agent.service.AiAgentVersionService;
 import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentRef;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
@@ -61,10 +62,14 @@ import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseServi
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.HostedChatTriggers;
@@ -160,6 +165,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final AiAgentChannelService agentChannelService;
     private final AiAgentElementService agentElementService;
     private final AiAgentVersionService agentVersionService;
+    private final ComponentDefinitionService componentDefinitionService;
     private final EnvironmentService environmentService;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
@@ -182,7 +188,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgentService agentService, AgentChannelResolver agentChannelResolver,
         AiAgentChannelService agentChannelService,
         AiAgentElementService agentElementService, AiAgentVersionService agentVersionService,
-        EnvironmentService environmentService, ProjectOwnershipService projectOwnershipService,
+        ComponentDefinitionService componentDefinitionService, EnvironmentService environmentService,
+        ProjectOwnershipService projectOwnershipService,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
@@ -200,6 +207,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.agentChannelService = agentChannelService;
         this.agentElementService = agentElementService;
         this.agentVersionService = agentVersionService;
+        this.componentDefinitionService = componentDefinitionService;
         this.environmentService = environmentService;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
@@ -1418,6 +1426,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             validateKnowledgeBaseInAgentWorkspace(agent, referenceId);
         }
 
+        if (AiAgentElement.KIND_TOOL.equals(kind)) {
+            validateTool(parameters, connectionId);
+        }
+
         AiAgentElement element = new AiAgentElement(agentId, kind);
 
         element.setReferenceId(referenceId);
@@ -1454,6 +1466,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgent agent = agentService.getAgent(element.getAgentId());
 
         validateConnectionInAgentWorkspace(agent, connectionId);
+
+        if (AiAgentElement.KIND_TOOL.equals(element.getKind()) && (parameters != null || connectionId != null)) {
+            validateTool(parameters == null ? element.getParameters() : parameters, connectionId);
+        }
 
         if (parameters != null) {
             element.setParameters(parameters);
@@ -1953,11 +1969,39 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         String definition = AiAgentWorkflowUtils.generate(
             agent, channels, elements, this::resolveSubAgentRef, resolveCreatorUserId(agent),
-            resolveChannels(channels));
+            resolveChannels(channels), this::resolveTool);
 
         workflowService.update(workflowId, definition, workflow.getVersion());
 
         syncTestConnections(agent, workflowId, channels, elements);
+    }
+
+    private ResolvedTool resolveTool(String componentName, int componentVersion, String clusterElementName) {
+
+        ComponentDefinition componentDefinition;
+
+        try {
+            componentDefinition = componentDefinitionService.getComponentDefinition(componentName, componentVersion);
+        } catch (IllegalArgumentException exception) {
+            log.warn(
+                "Component {} v{} is not available, the inputs of its tool {} are left as they are", componentName,
+                componentVersion, clusterElementName, exception);
+
+            return ResolvedTool.UNRESOLVED;
+        }
+
+        boolean connection = componentDefinition.getConnection() != null;
+
+        for (ClusterElementDefinition clusterElementDefinition : componentDefinition.getClusterElements()) {
+            if (clusterElementName.equals(clusterElementDefinition.getName())
+                && BaseToolFunction.TOOLS.equals(clusterElementDefinition.getType())
+                && !clusterElementDefinition.isToolsProvider()) {
+
+                return new ResolvedTool(clusterElementDefinition.getProperties(), connection);
+            }
+        }
+
+        return new ResolvedTool(List.of(), connection);
     }
 
     private void syncTestConnections(
@@ -2274,6 +2318,47 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static boolean isSingletonKind(String kind) {
         return AiAgentElement.KIND_MODEL.equals(kind) || AiAgentElement.KIND_CHAT_MEMORY.equals(kind)
             || AiAgentElement.KIND_APPROVAL_GATE.equals(kind) || AiAgentElement.KIND_APPROVAL_TOOL.equals(kind);
+    }
+
+    private void validateTool(@Nullable Map<String, ?> parameters, @Nullable Long connectionId) {
+        String componentName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_NAME);
+        Integer componentVersion = MapUtils.getInteger(parameters, AiAgentConstants.TOOL_PARAM_COMPONENT_VERSION);
+        String actionName = MapUtils.getString(parameters, AiAgentConstants.TOOL_PARAM_ACTION_NAME);
+
+        if (componentName == null || componentVersion == null || actionName == null) {
+            throw new IllegalArgumentException(
+                "TOOL element requires the componentName, componentVersion and actionName parameters");
+        }
+
+        Optional<ComponentDefinition> componentDefinitionOptional =
+            componentDefinitionService.fetchComponentDefinition(componentName, componentVersion);
+
+        ComponentDefinition componentDefinition = componentDefinitionOptional.orElseThrow(
+            () -> new ConfigurationException(
+                "There is no component '%s' version %d.".formatted(componentName, componentVersion),
+                AiAgentErrorType.UNKNOWN_TOOL));
+
+        List<ClusterElementDefinition> clusterElementDefinitions = componentDefinition.getClusterElements();
+
+        List<String> toolNames = clusterElementDefinitions.stream()
+            .filter(clusterElementDefinition -> BaseToolFunction.TOOLS.equals(clusterElementDefinition.getType()))
+            .map(ClusterElementDefinition::getName)
+            .toList();
+
+        if (!toolNames.contains(actionName)) {
+            throw new ConfigurationException(
+                "Component '%s' has no tool '%s'. %s".formatted(
+                    componentName, actionName,
+                    toolNames.isEmpty() ? "It has no tools." : "Its tools are: " + String.join(", ", toolNames)),
+                AiAgentErrorType.UNKNOWN_TOOL);
+        }
+
+        if (connectionId != null && componentDefinition.getConnection() == null) {
+            throw new ConfigurationException(
+                "The '%s' tool of component '%s' needs no connection; leave connectionId out.".formatted(
+                    actionName, componentName),
+                AiAgentErrorType.TOOL_CONNECTION_NOT_NEEDED);
+        }
     }
 
     private void validateSubAgentReference(AiAgent agent, @Nullable Long referenceId) {

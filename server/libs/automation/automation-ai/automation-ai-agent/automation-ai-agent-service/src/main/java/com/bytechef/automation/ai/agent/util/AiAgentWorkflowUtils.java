@@ -105,6 +105,7 @@ import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils.WebSearchProvi
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.constant.JobInputConstants;
 import java.nio.charset.StandardCharsets;
@@ -136,13 +137,14 @@ public final class AiAgentWorkflowUtils {
     public static String generate(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
         Function<Long, SubAgentRef> subAgentResolver, @Nullable Long creatorUserId,
-        Function<String, ResolvedAgentChannel> channelResolver) {
+        Function<String, ResolvedAgentChannel> channelResolver, ToolResolver toolResolver) {
 
         Objects.requireNonNull(agent, "agent");
         Objects.requireNonNull(channels, "channels");
         Objects.requireNonNull(elements, "elements");
         Objects.requireNonNull(subAgentResolver, "subAgentResolver");
         Objects.requireNonNull(channelResolver, "channelResolver");
+        Objects.requireNonNull(toolResolver, "toolResolver");
 
         List<ChannelNode> channelNodes = buildChannelNodes(channels, channelResolver);
 
@@ -156,10 +158,26 @@ public final class AiAgentWorkflowUtils {
             "tasks",
             List.of(
                 buildBranchIn(agent, channelNodes),
-                buildAiAgentNode(agent, channels, elements, subAgentResolver, channelResolver),
+                buildAiAgentNode(
+                    agent, channels, elements, subAgentResolver, channelResolver, toolResolver),
                 buildBranchOut(channelNodes)));
 
         return JsonUtils.write(definition);
+    }
+
+    @FunctionalInterface
+    public interface ToolResolver {
+
+        ResolvedTool resolve(String componentName, int componentVersion, String clusterElementName);
+    }
+
+    public record ResolvedTool(List<? extends Property> properties, boolean connection) {
+
+        public static final ResolvedTool UNRESOLVED = new ResolvedTool(List.of(), true);
+
+        public ResolvedTool {
+            properties = List.copyOf(properties);
+        }
     }
 
     public record SubAgentRef(String name, @Nullable String description, UUID agentUuid) {
@@ -530,7 +548,8 @@ public final class AiAgentWorkflowUtils {
 
     private static Map<String, Object> buildAiAgentNode(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, Function<String, ResolvedAgentChannel> channelResolver) {
+        Function<Long, SubAgentRef> subAgentResolver, Function<String, ResolvedAgentChannel> channelResolver,
+        ToolResolver toolResolver) {
 
         Map<String, Object> parameters = new LinkedHashMap<>();
 
@@ -559,14 +578,17 @@ public final class AiAgentWorkflowUtils {
         aiAgentNode.put("type", streamResponse ? AI_AGENT_STREAM_CHAT_TYPE : AI_AGENT_CHAT_TYPE);
         aiAgentNode.put("parameters", parameters);
         aiAgentNode.put(
-            "clusterElements", buildClusterElements(agent, channels, elements, subAgentResolver, channelResolver));
+            "clusterElements",
+            buildClusterElements(
+                agent, channels, elements, subAgentResolver, channelResolver, toolResolver));
 
         return aiAgentNode;
     }
 
     private static Map<String, Object> buildClusterElements(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements,
-        Function<Long, SubAgentRef> subAgentResolver, Function<String, ResolvedAgentChannel> channelResolver) {
+        Function<Long, SubAgentRef> subAgentResolver, Function<String, ResolvedAgentChannel> channelResolver,
+        ToolResolver toolResolver) {
 
         NodeNames nodeNames = new NodeNames(elements);
         Map<String, Object> clusterElements = new LinkedHashMap<>();
@@ -583,7 +605,8 @@ public final class AiAgentWorkflowUtils {
         }
 
         List<Map<String, Object>> tools = buildTools(
-            agent.getSettings(), channels, elements, subAgentResolver, nodeNames, channelResolver);
+            agent.getSettings(), channels, elements, subAgentResolver, nodeNames, channelResolver,
+            toolResolver);
 
         if (!tools.isEmpty()) {
             clusterElements.put(CLUSTER_KEY_TOOLS, tools);
@@ -741,7 +764,7 @@ public final class AiAgentWorkflowUtils {
     private static List<Map<String, Object>> buildTools(
         Map<String, ?> settings, List<AiAgentChannel> channels, List<AiAgentElement> elements,
         Function<Long, SubAgentRef> subAgentResolver, NodeNames nodeNames,
-        Function<String, ResolvedAgentChannel> channelResolver) {
+        Function<String, ResolvedAgentChannel> channelResolver, ToolResolver toolResolver) {
 
         List<Map<String, Object>> tools = new ArrayList<>();
 
@@ -755,9 +778,10 @@ public final class AiAgentWorkflowUtils {
 
             if (gatedGroup != null) {
                 tools.add(
-                    buildApprovalGateElement(gatedGroup, approvalDeliveryChannels, approvalGateElement, nodeNames));
+                    buildApprovalGateElement(
+                        gatedGroup, approvalDeliveryChannels, approvalGateElement, nodeNames, toolResolver));
             } else {
-                tools.add(buildToolElement(Objects.requireNonNull(entry.ungatedTool())));
+                tools.add(buildToolElement(Objects.requireNonNull(entry.ungatedTool()), toolResolver));
             }
         }
 
@@ -788,7 +812,8 @@ public final class AiAgentWorkflowUtils {
         if (AiAgentSettingsUtils.isConnectionBackedWebSearchEnabled(settings)) {
             tools.add(
                 buildWebSearchToolElement(
-                    WEB_SEARCH_TOOL_REFS.get(AiAgentSettingsUtils.getWebSearchProvider(settings))));
+                    WEB_SEARCH_TOOL_REFS.get(AiAgentSettingsUtils.getWebSearchProvider(settings)),
+                    toolResolver));
         }
 
         if (singleElementOfKind(elements, AiAgentElement.KIND_APPROVAL_TOOL) != null) {
@@ -810,16 +835,25 @@ public final class AiAgentWorkflowUtils {
         return element;
     }
 
-    private static Map<String, Object> buildWebSearchToolElement(WebSearchToolRef webSearchToolRef) {
+    private static Map<String, Object> buildWebSearchToolElement(
+        WebSearchToolRef webSearchToolRef, ToolResolver toolResolver) {
+
         String type = webSearchToolRef.type();
         String nodeName = webSearchToolRef.nodeName();
 
         Map<String, Object> element = new LinkedHashMap<>();
 
+        ResolvedTool resolvedTool = toolResolver.resolve(
+            webSearchToolRef.componentName(), webSearchToolRef.componentVersion(), webSearchToolRef.elementName());
+
         element.put("name", nodeName);
         element.put("type", type);
-        element.put("parameters", Map.of());
-        element.put(WorkflowExtConstants.CONNECTIONS, buildClusterElementConnections(type, nodeName));
+        element.put(
+            "parameters", AiAgentToolParameterUtils.addModelSuppliedInputs(Map.of(), resolvedTool.properties()));
+
+        if (resolvedTool.connection()) {
+            element.put(WorkflowExtConstants.CONNECTIONS, buildClusterElementConnections(type, nodeName));
+        }
 
         return element;
     }
@@ -849,7 +883,9 @@ public final class AiAgentWorkflowUtils {
         return Objects.requireNonNull(element.getNodeName(), "nodeName");
     }
 
-    private static Map<String, Object> buildToolElement(AiAgentElement element) {
+    private static Map<String, Object> buildToolElement(
+        AiAgentElement element, ToolResolver toolResolver) {
+
         Map<String, ?> parameters = element.getParameters();
 
         String componentName = MapUtils.getRequiredString(parameters, TOOL_PARAM_COMPONENT_NAME);
@@ -857,7 +893,10 @@ public final class AiAgentWorkflowUtils {
         String actionName = MapUtils.getRequiredString(parameters, TOOL_PARAM_ACTION_NAME);
         String type = "%s/v%d/%s".formatted(componentName, componentVersion, actionName);
 
-        Map<String, ?> toolParameters = MapUtils.getMap(parameters, TOOL_PARAM_PARAMETERS, Map.of());
+        ResolvedTool resolvedTool = toolResolver.resolve(componentName, componentVersion, actionName);
+
+        Map<String, Object> toolParameters = AiAgentToolParameterUtils.addModelSuppliedInputs(
+            MapUtils.getMap(parameters, TOOL_PARAM_PARAMETERS, Map.of()), resolvedTool.properties());
 
         String nodeName = getNodeName(element);
 
@@ -866,7 +905,10 @@ public final class AiAgentWorkflowUtils {
         toolElement.put("name", nodeName);
         toolElement.put("type", type);
         toolElement.put("parameters", toolParameters);
-        toolElement.put(WorkflowExtConstants.CONNECTIONS, buildClusterElementConnections(type, nodeName));
+
+        if (resolvedTool.connection()) {
+            toolElement.put(WorkflowExtConstants.CONNECTIONS, buildClusterElementConnections(type, nodeName));
+        }
 
         return toolElement;
     }
@@ -909,7 +951,8 @@ public final class AiAgentWorkflowUtils {
 
     private static Map<String, Object> buildApprovalGateElement(
         List<AiAgentElement> gatedTools, List<ApprovalDeliveryChannel> approvalDeliveryChannels,
-        @Nullable AiAgentElement approvalGateElement, NodeNames nodeNames) {
+        @Nullable AiAgentElement approvalGateElement, NodeNames nodeNames,
+        ToolResolver toolResolver) {
 
         String gateNodeName = nodeNames.next(AI_AGENT_UTILS_COMPONENT);
 
@@ -936,7 +979,7 @@ public final class AiAgentWorkflowUtils {
         List<Map<String, Object>> gatedToolEntries = new ArrayList<>();
 
         for (AiAgentElement gatedTool : gatedTools) {
-            gatedToolEntries.add(buildToolElement(gatedTool));
+            gatedToolEntries.add(buildToolElement(gatedTool, toolResolver));
         }
 
         Map<String, Object> gateClusterElements = new LinkedHashMap<>();
@@ -1024,7 +1067,9 @@ public final class AiAgentWorkflowUtils {
 
         Map<String, Object> parameters = new LinkedHashMap<>();
 
-        parameters.put(TOOL_NAME_PARAM, slugify(subAgentRef.name()));
+        String toolName = slugify(subAgentRef.name());
+
+        parameters.put(TOOL_NAME_PARAM, toolName);
         parameters.put(TOOL_DESCRIPTION_PARAM, description == null ? null : Evaluator.toLiteral(description));
         parameters.put(
             AGENT_UUID_PARAM, subAgentRef.agentUuid()
@@ -1032,7 +1077,8 @@ public final class AiAgentWorkflowUtils {
         parameters.put(MESSAGE_PARAM, MESSAGE_FROM_AI_EXPRESSION);
 
         parameters.put(
-            CALL_AI_AGENT_CONVERSATION_ID_PARAM, "${" + BRANCH_IN_NAME + "." + FIELD_CONVERSATION_ID + "}");
+            CALL_AI_AGENT_CONVERSATION_ID_PARAM,
+            "${" + BRANCH_IN_NAME + "." + FIELD_CONVERSATION_ID + "}:" + toolName);
 
         String type = "%s/v1/%s".formatted(WORKFLOW_COMPONENT, CALL_AI_AGENT_ELEMENT_NAME);
 
