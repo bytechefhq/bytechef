@@ -249,6 +249,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'What do I need',
         },
     ],
+    [Source.DATA_SYNC]: [
+        {
+            label: 'does and when it runs',
+            prompt: 'Explain what this Data Sync copies and when it runs.',
+            title: 'Explain what this Data Sync',
+        },
+        {
+            label: 'ready to run?',
+            prompt: 'Is this Data Sync ready to run, and what is still missing?',
+            title: 'Is this Data Sync',
+        },
+        {
+            label: 'with matching names',
+            prompt: 'Map the source fields to the destination fields with matching names.',
+            title: 'Map the fields',
+        },
+        {
+            label: 'every morning',
+            prompt: 'Run this Data Sync every morning at 8.',
+            title: 'Run this Data Sync',
+        },
+    ],
     [Source.DATA_TABLE]: [
         {
             label: 'with their columns',

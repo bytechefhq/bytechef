@@ -8,6 +8,8 @@ import ProjectVersionHistorySheet from '@/pages/automation/project/components/Pr
 import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
 import SettingsMenu from '@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu';
 import SavingIndicator from '@/shared/components/SavingIndicator';
+import CopilotButton from '@/shared/components/copilot/CopilotButton';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import Header from '@/shared/layout/Header';
 import {Project, ProjectStatus} from '@/shared/middleware/automation/configuration';
 import {useDataSyncVersionsQuery} from '@/shared/middleware/graphql';
@@ -118,6 +120,8 @@ const DataSyncDetailHeader = ({description, id, leading, project, projectId, tit
                                 project={project}
                             />
                         )}
+
+                        <CopilotButton parameters={{dataSyncId: id}} source={Source.DATA_SYNC} />
                     </div>
                 }
                 title={

@@ -32,6 +32,7 @@ export enum Source {
     WORKFLOW_BUILDER_EMBEDDED = 'WORKFLOW_BUILDER_EMBEDDED',
     WORKFLOW_EXECUTION_EMBEDDED = 'WORKFLOW_EXECUTION_EMBEDDED',
     KNOWLEDGE_BASE = 'KNOWLEDGE_BASE',
+    DATA_SYNC = 'DATA_SYNC',
     DATA_TABLE = 'DATA_TABLE',
     AI_AGENT = 'AI_AGENT',
     AI_AGENT_EVAL = 'AI_AGENT_EVAL',
@@ -111,6 +112,10 @@ export interface CustomComponentCopilotParametersI {
     customComponentId?: string;
 }
 
+export interface DataSyncCopilotParametersI {
+    dataSyncId: string;
+}
+
 export interface DataTableCopilotParametersI {
     dataTableId?: string;
 }
@@ -163,6 +168,7 @@ export type CopilotContextParametersType =
     | CodeWorkflowCopilotParametersI
     | ComponentRuleCopilotParametersI
     | CustomComponentCopilotParametersI
+    | DataSyncCopilotParametersI
     | DataTableCopilotParametersI
     | IntentCopilotParametersI
     | KnowledgeBaseCopilotParametersI
