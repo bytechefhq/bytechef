@@ -348,13 +348,15 @@ export type UpdateAiHubChatMutation = { updateAiHubChat: { id: string, threadId:
 
 export type AiHubDisabledToolsQueryVariables = Exact<{
   workspaceId: string | number;
+  threadId?: string | null | undefined;
 }>;
 
 
-export type AiHubDisabledToolsQuery = { aiHubDisabledTools: Array<{ id: string, componentName: string, toolName: string | null }> };
+export type AiHubDisabledToolsQuery = { aiHubDisabledTools: Array<{ id: string, threadId: string | null, componentName: string, toolName: string | null }> };
 
 export type UpdateAiHubToolEnabledMutationVariables = Exact<{
   workspaceId: string | number;
+  threadId?: string | null | undefined;
   componentName: string;
   toolName?: string | null | undefined;
   enabled: boolean;
@@ -5096,9 +5098,10 @@ export const useUpdateAiHubChatMutation = <
     )};
 
 export const AiHubDisabledToolsDocument = new TypedDocumentString(`
-    query aiHubDisabledTools($workspaceId: ID!) {
-  aiHubDisabledTools(workspaceId: $workspaceId) {
+    query aiHubDisabledTools($workspaceId: ID!, $threadId: String) {
+  aiHubDisabledTools(workspaceId: $workspaceId, threadId: $threadId) {
     id
+    threadId
     componentName
     toolName
   }
@@ -5122,9 +5125,10 @@ export const useAiHubDisabledToolsQuery = <
     )};
 
 export const UpdateAiHubToolEnabledDocument = new TypedDocumentString(`
-    mutation updateAiHubToolEnabled($workspaceId: ID!, $componentName: String!, $toolName: String, $enabled: Boolean!) {
+    mutation updateAiHubToolEnabled($workspaceId: ID!, $threadId: String, $componentName: String!, $toolName: String, $enabled: Boolean!) {
   updateAiHubToolEnabled(
     workspaceId: $workspaceId
+    threadId: $threadId
     componentName: $componentName
     toolName: $toolName
     enabled: $enabled

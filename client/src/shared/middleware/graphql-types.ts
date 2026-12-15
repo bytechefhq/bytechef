@@ -525,6 +525,8 @@ export type AiHubDisabledTool = {
   __typename?: 'AiHubDisabledTool';
   componentName: Scalars['String']['output'];
   id: Scalars['ID']['output'];
+  /** The thread the tool is switched off in, or null when it is switched off in all of the user's chats. */
+  threadId?: Maybe<Scalars['String']['output']>;
   toolName?: Maybe<Scalars['String']['output']>;
 };
 
@@ -3113,6 +3115,10 @@ export type Mutation = {
    * must be non-null; an all-null patch is rejected with BAD_REQUEST.
    */
   updateAiHubChat: AiHubChat;
+  /**
+   * Switches a component, or one of its tools when {@code toolName} is given, on or off for the caller. Applies to one
+   * chat when {@code threadId} is given, otherwise to all their chats of the workspace.
+   */
   updateAiHubToolEnabled: Scalars['Boolean']['output'];
   updateAiSkill: AiSkill;
   updateAiSkillContent: AiSkill;
@@ -4329,6 +4335,7 @@ export type MutationUpdateAiHubChatArgs = {
 export type MutationUpdateAiHubToolEnabledArgs = {
   componentName: Scalars['String']['input'];
   enabled: Scalars['Boolean']['input'];
+  threadId?: InputMaybe<Scalars['String']['input']>;
   toolName?: InputMaybe<Scalars['String']['input']>;
   workspaceId: Scalars['ID']['input'];
 };
@@ -5191,6 +5198,10 @@ export type Query = {
    * lifecycle status (default {@code ACTIVE}).
    */
   aiHubChats: Array<AiHubChat>;
+  /**
+   * Returns what the caller switched off in all their chats of the workspace and, when {@code threadId} is given, what
+   * they switched off in that chat only. The chat need not exist yet.
+   */
   aiHubDisabledTools: Array<AiHubDisabledTool>;
   aiHubToolApprovalDefaultToolNames: Array<Scalars['String']['output']>;
   aiHubToolApprovalRules: Array<AiHubToolApprovalRule>;
@@ -5589,6 +5600,7 @@ export type QueryAiHubChatsArgs = {
 
 
 export type QueryAiHubDisabledToolsArgs = {
+  threadId?: InputMaybe<Scalars['String']['input']>;
   workspaceId: Scalars['ID']['input'];
 };
 
