@@ -304,8 +304,10 @@ Retry) or an invalid schedule. A custom cron expression is checked while it is t
 (`agents/utils/cronExpression.ts`, shared with agent schedules), which follows Quartz without the seconds field and is
 never saved while invalid. What only the configured scheduler knows (a date that never comes, `L` on JobRunr) is still
 refused at publish. Each step also writes what it saves into the cached `dataSync` query, so leaving and
-reopening a step mid-save never reloads old values. An open Trigger or Mapping step reloads when its stored value changes
-outside it, such as through an assistant's tool (`useReloadOnStoredChange`). It waits while the step holds an unsaved edit
+reopening a step mid-save never reloads old values. An open Trigger, Source, Destination or Mapping step reloads when its stored value
+changes outside it, such as through an assistant's tool (`useReloadOnStoredChange`). Source and Destination compare without key
+order, blanks and schema defaults, because the form fills those in when it opens. Mapping also loads its field lists again when a side
+changes and creates its row again when it is dropped. A step waits while the step holds an unsaved edit
 or a save that is running or refused, does not save the reloaded value again, and keeps incomplete mapping rows below the
 reloaded ones. An edit waiting to be saved wins over the outside change. Publish and the Test step first call
 `savePendingDataSyncChanges`, which sends any waiting edit, retries refused saves and waits for every save in flight;

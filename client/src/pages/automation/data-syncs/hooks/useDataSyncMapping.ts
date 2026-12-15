@@ -20,7 +20,7 @@ import {
 } from '@/shared/middleware/graphql';
 import {WorkflowNodeOptionApi} from '@/shared/middleware/platform/configuration';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useQueryClient} from '@tanstack/react-query';
+import {hashKey, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
@@ -76,6 +76,8 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
 
         if (processor) {
             setOptionsLoading(true);
+        } else {
+            processorCreationRequestedRef.current = false;
         }
     }
 
@@ -101,8 +103,12 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
     const queryClient = useQueryClient();
     const trackDataSyncSave = useDataSyncSaveStateStore((state) => state.trackDataSyncSave);
 
-    const hasSourceAndDestination =
-        !!findElement(dataSync, DataSyncElementKind.Source) && !!findElement(dataSync, DataSyncElementKind.Destination);
+    const source = findElement(dataSync, DataSyncElementKind.Source);
+    const destination = findElement(dataSync, DataSyncElementKind.Destination);
+
+    const hasSourceAndDestination = !!source && !!destination;
+
+    const storedSides = hashKey([source, destination]);
 
     const setElementMutation = useSetDataSyncElementMutation({
         onSuccess: () => invalidateDataSyncQueries(queryClient),
@@ -286,7 +292,7 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
             cancelled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [loadOptions, processor?.id]);
+    }, [loadOptions, processor?.id, storedSides]);
 
     return {
         autoMapping,

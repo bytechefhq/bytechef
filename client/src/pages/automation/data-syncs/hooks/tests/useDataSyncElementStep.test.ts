@@ -21,7 +21,10 @@ vi.mock('@/shared/middleware/graphql', async () => {
         useClusterElementDefinitionQuery: () => ({
             data: {
                 clusterElementDefinition: {
-                    properties: [{name: 'path', type: 'STRING'}],
+                    properties: [
+                        {name: 'path', type: 'STRING'},
+                        {defaultValue: 'UTF-8', name: 'encoding', type: 'STRING'},
+                    ],
                 },
             },
         }),
@@ -420,5 +423,107 @@ describe('useDataSyncElementStep', () => {
         expect(result.current.selectedOperationName).toBe('');
         expect(result.current.form.getValues('connectionId')).toBeNull();
         expect(result.current.form.getValues('parameters')).toEqual({});
+    });
+
+    describe('when the stored element changes outside the step', () => {
+        const renderStoredElement = (initialElement: typeof sourceElement) => {
+            const queryClient = new QueryClient();
+
+            const {rerender, result} = renderHook(
+                ({element}: {element: object}) =>
+                    useDataSyncElementStep({
+                        dataSync: {elements: [element], id: '10'} as never,
+                        kind: DataSyncElementKind.Source,
+                    }),
+                {
+                    initialProps: {element: initialElement as object},
+                    wrapper: ({children}: {children: React.ReactNode}) =>
+                        createElement(QueryClientProvider, {client: queryClient}, children),
+                }
+            );
+
+            return {changeStoredElement: (element: object) => rerender({element}), result};
+        };
+
+        const changedElement = {...sourceElement, connectionId: '7', parameters: {delimiter: '|', path: '/new.csv'}};
+
+        it('shows the new values and does not save them again', async () => {
+            const {changeStoredElement, result} = renderStoredElement(sourceElement);
+
+            changeStoredElement(changedElement);
+
+            expect(result.current.form.getValues()).toEqual({
+                connectionId: '7',
+                parameters: {delimiter: '|', path: '/new.csv'},
+            });
+
+            await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+
+            expect(updateElementMock).not.toHaveBeenCalled();
+        });
+
+        it('saves the next edit on top of the new values', async () => {
+            const {changeStoredElement, result} = renderStoredElement(sourceElement);
+
+            changeStoredElement(changedElement);
+
+            act(() => result.current.form.setValue('parameters.delimiter', ','));
+
+            await waitFor(
+                () =>
+                    expect(updateElementMock).toHaveBeenLastCalledWith({
+                        input: {connectionId: '7', id: '5', parameters: {delimiter: ',', path: '/new.csv'}},
+                    }),
+                {timeout: 3000}
+            );
+        });
+
+        it('keeps an edit that is not saved yet', () => {
+            const {changeStoredElement, result} = renderStoredElement(sourceElement);
+
+            act(() => result.current.form.setValue('parameters.delimiter', ','));
+
+            changeStoredElement(changedElement);
+
+            expect(result.current.form.getValues('parameters')).toEqual({delimiter: ','});
+        });
+
+        it('does not take filled-in defaults for an edit', () => {
+            const {changeStoredElement, result} = renderStoredElement(sourceElement);
+
+            act(() => {
+                result.current.form.setValue('parameters.encoding', 'UTF-8');
+                result.current.form.setValue('parameters.path', '');
+            });
+
+            changeStoredElement(changedElement);
+
+            expect(result.current.form.getValues('parameters')).toEqual({delimiter: '|', path: '/new.csv'});
+        });
+
+        it('keeps a component that is being picked', () => {
+            const {changeStoredElement, result} = renderStoredElement(sourceElement);
+
+            act(() => result.current.handleComponentChange('postgresql'));
+
+            changeStoredElement(changedElement);
+
+            expect(result.current.selectedComponentName).toBe('postgresql');
+        });
+
+        it('ignores an older stored value while its own save is running', async () => {
+            const {changeStoredElement, result} = renderStoredElement(sourceElement);
+
+            updateElementMock.mockImplementationOnce(() => new Promise(() => {}));
+
+            act(() => result.current.form.setValue('parameters.delimiter', ','));
+
+            await waitFor(() => expect(updateElementMock).toHaveBeenCalled(), {timeout: 3000});
+
+            changeStoredElement({...sourceElement, parameters: {delimiter: ','}});
+            changeStoredElement(sourceElement);
+
+            expect(result.current.form.getValues('parameters')).toEqual({delimiter: ','});
+        });
     });
 });

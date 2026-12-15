@@ -116,6 +116,64 @@ describe('useDataSyncMapping', () => {
         expect(setElementMock).toHaveBeenCalledTimes(2);
     });
 
+    it('creates the field-mapper row again when it is deleted outside the step', () => {
+        getOptionsMock.mockResolvedValue([]);
+        setElementMock.mockReset();
+
+        const queryClient = new QueryClient();
+
+        const {rerender} = renderHook(
+            ({elements}: {elements: unknown[]}) =>
+                useDataSyncMapping({dataSync: {draftWorkflowId: 'wf', elements, id: '10'} as never}),
+            {
+                initialProps: {elements: [source, destination] as unknown[]},
+                wrapper: ({children}: {children: React.ReactNode}) =>
+                    createElement(QueryClientProvider, {client: queryClient}, children),
+            }
+        );
+
+        expect(setElementMock).toHaveBeenCalledTimes(1);
+
+        rerender({elements: [source, destination, processor]});
+
+        expect(setElementMock).toHaveBeenCalledTimes(1);
+
+        rerender({elements: [source, destination]});
+
+        expect(setElementMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('loads the fields again when the source changes outside the step', async () => {
+        getOptionsMock.mockReset();
+        getOptionsMock.mockResolvedValue([{label: 'full_name', value: 'full_name'}]);
+
+        const queryClient = new QueryClient();
+
+        const {rerender, result} = renderHook(
+            ({table}: {table: string}) =>
+                useDataSyncMapping({
+                    dataSync: {
+                        draftWorkflowId: 'wf',
+                        elements: [{...source, parameters: {table}}, destination, processor],
+                        id: '10',
+                    } as never,
+                }),
+            {
+                initialProps: {table: 'contacts'},
+                wrapper: ({children}: {children: React.ReactNode}) =>
+                    createElement(QueryClientProvider, {client: queryClient}, children),
+            }
+        );
+
+        await waitFor(() => expect(result.current.sourceOptions).toEqual([{label: 'full_name', value: 'full_name'}]));
+
+        getOptionsMock.mockResolvedValue([{label: 'lead_name', value: 'lead_name'}]);
+
+        rerender({table: 'leads'});
+
+        await waitFor(() => expect(result.current.sourceOptions).toEqual([{label: 'lead_name', value: 'lead_name'}]));
+    });
+
     it('drops the mappings of a replaced processor', () => {
         getOptionsMock.mockResolvedValue([]);
 
