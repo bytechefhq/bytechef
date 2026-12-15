@@ -8,6 +8,6 @@ searchDataSyncOperations and setDataSyncElement for the SOURCE, then for the DES
 listDataSyncFields for each side and setDataSyncMapping; setDataSyncTrigger for a schedule. Set both
 operations before the mapping: changing the operation of either side deletes the mapping, so it is refused
 unless deleteMapping is true, which needs the user's consent. publishProject with the Data Sync's projectId
-publishes it together with everything else in that project. A new deployment leaves the Data Sync switched off
-and without connections, so a schedule does not run yet. When the project is already deployed, do not create a
-second deployment, because the old one keeps running
+publishes it together with everything else in that project. A new deployment is created disabled, so a schedule
+does not run until the deployment is enabled. When the project is already deployed, do not create a second
+deployment, because the old one keeps running
