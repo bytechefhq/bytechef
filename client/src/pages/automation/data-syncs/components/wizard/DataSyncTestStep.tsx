@@ -15,6 +15,7 @@ export default function DataSyncTestStep({dataSyncId, draftWorkflowId}: Readonly
             description="Run the sync once against the draft with real data."
             errorMessage={testErrorMessage}
             runningLabel="Running sync..."
+            showCopyButton={false}
             title="Test Sync"
         />
     );

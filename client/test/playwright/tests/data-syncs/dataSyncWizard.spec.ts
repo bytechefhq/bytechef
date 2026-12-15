@@ -8,9 +8,6 @@ import getRandomString from '../../utils/getRandomString';
 
 const test = mergeTests(loginTest(), projectTest, dataSyncTest);
 
-const READ_OPERATION = 'Read table rows';
-const WRITE_OPERATION = 'Write table rows';
-
 test.describe('Data Sync wizard', () => {
     test.beforeEach(async ({authenticatedPage, dataSyncs}) => {
         await expect(authenticatedPage).not.toHaveURL(/login/);
@@ -38,7 +35,6 @@ test.describe('Data Sync wizard', () => {
 
         await dataSyncPage.pickDatabase({
             connectionName: dataSyncs.connection.name,
-            operation: READ_OPERATION,
             schema: dataSyncs.schema,
             table: 'contacts',
         });
@@ -47,7 +43,6 @@ test.describe('Data Sync wizard', () => {
 
         await dataSyncPage.pickDatabase({
             connectionName: dataSyncs.connection.name,
-            operation: WRITE_OPERATION,
             schema: dataSyncs.schema,
             table: 'people',
         });

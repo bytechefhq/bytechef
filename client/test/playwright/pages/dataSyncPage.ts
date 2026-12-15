@@ -65,17 +65,14 @@ export class DataSyncPage {
 
     async pickDatabase({
         connectionName,
-        operation,
         schema,
         table,
     }: {
         connectionName: string;
-        operation: string;
         schema: string;
         table: string;
     }): Promise<void> {
         await this.pickOption('Component', 'PostgreSQL');
-        await this.pickOption('Operation', operation);
 
         await this.page.getByRole('combobox', {name: 'Connection'}).click();
         await this.page.getByRole('option', {name: new RegExp(connectionName)}).click();

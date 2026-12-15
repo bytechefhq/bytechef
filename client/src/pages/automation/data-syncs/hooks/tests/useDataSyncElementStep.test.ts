@@ -13,6 +13,11 @@ const {fetcherMock, setElementMock, updateElementMock} = vi.hoisted(() => ({
     updateElementMock: vi.fn(),
 }));
 
+const READ_OPERATION = {name: 'read', title: 'Read', type: 'SOURCE'};
+const READ_ALL_OPERATION = {name: 'readAll', title: 'Read all', type: 'SOURCE'};
+
+const operationsState = vi.hoisted(() => ({value: [] as {name: string; title: string; type: string}[]}));
+
 vi.mock('@/shared/middleware/graphql', async () => {
     const actual = await vi.importActual<typeof import('@/shared/middleware/graphql')>('@/shared/middleware/graphql');
 
@@ -55,7 +60,7 @@ vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
 
 vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
     useGetComponentDefinitionQuery: () => ({
-        data: {clusterElements: [{name: 'read', title: 'Read', type: 'SOURCE'}], connection: undefined},
+        data: {clusterElements: operationsState.value, connection: undefined},
     }),
 }));
 
@@ -88,6 +93,8 @@ const sourceElement = {
 describe('useDataSyncElementStep', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+
+        operationsState.value = [READ_OPERATION, READ_ALL_OPERATION];
 
         useDataSyncSaveStateStore.getState().clearDataSyncSaveTargets();
     });
@@ -403,6 +410,59 @@ describe('useDataSyncElementStep', () => {
 
         expect(setElementMock).not.toHaveBeenCalled();
         expect(updateElementMock).not.toHaveBeenCalled();
+    });
+
+    it('picks the only operation of a component and offers no choice', async () => {
+        operationsState.value = [READ_OPERATION];
+
+        fetcherMock.mockReturnValue(() => Promise.resolve({clusterElementDefinition: {properties: []}}));
+        setElementMock.mockResolvedValue({setDataSyncElement: {parameters: {}}});
+
+        const {result} = renderHook(
+            () =>
+                useDataSyncElementStep({
+                    dataSync: {elements: [], id: '10'} as never,
+                    kind: DataSyncElementKind.Source,
+                }),
+            {wrapper}
+        );
+
+        act(() => result.current.handleComponentChange('csvFile'));
+
+        expect(result.current.selectedOperationName).toBe('read');
+        expect(result.current.operationSelectVisible).toBe(false);
+
+        await waitFor(() => expect(setElementMock).toHaveBeenCalledTimes(1));
+    });
+
+    it('offers the only operation again when picking it failed, without retrying by itself', async () => {
+        operationsState.value = [READ_OPERATION];
+
+        fetcherMock.mockReturnValue(() => Promise.reject(new Error('offline')));
+
+        const {result} = renderHook(
+            () =>
+                useDataSyncElementStep({
+                    dataSync: {elements: [], id: '10'} as never,
+                    kind: DataSyncElementKind.Source,
+                }),
+            {
+                wrapper: ({children}: {children: React.ReactNode}) =>
+                    createElement(
+                        QueryClientProvider,
+                        {client: new QueryClient({defaultOptions: {queries: {retry: false}}})},
+                        children
+                    ),
+            }
+        );
+
+        act(() => result.current.handleComponentChange('csvFile'));
+
+        await waitFor(() => expect(result.current.operationSelectVisible).toBe(true));
+
+        expect(result.current.selectedOperationName).toBe('');
+        expect(fetcherMock).toHaveBeenCalledTimes(1);
+        expect(setElementMock).not.toHaveBeenCalled();
     });
 
     it('clears the pickers and form when the same hook instance is reused for a kind with no element', () => {

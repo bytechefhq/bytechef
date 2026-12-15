@@ -145,4 +145,26 @@ describe('DataSyncElementStep', () => {
 
         expect(screen.getByTestId('properties-renderer')).toHaveAttribute('data-inside-form', 'true');
     });
+
+    it('asks for the operation only when the component offers more than one', () => {
+        const {unmount} = renderStep(airtableElement);
+
+        expect(screen.queryByText('Operation')).not.toBeInTheDocument();
+
+        unmount();
+
+        hoisted.mockComponentDefinition.mockReturnValue({
+            clusterElements: [
+                {name: 'read', title: 'Read', type: 'SOURCE'},
+                {name: 'readAll', title: 'Read all', type: 'SOURCE'},
+            ],
+            connection: {},
+            name: 'airtable',
+            version: 1,
+        });
+
+        renderStep(airtableElement);
+
+        expect(screen.getByText('Operation')).toBeInTheDocument();
+    });
 });

@@ -10,6 +10,7 @@ type DataStreamTestStepContentPropsType = ReturnType<typeof useDataStreamTestSte
     description: string;
     errorMessage: string;
     runningLabel: string;
+    showCopyButton?: boolean;
     title: string;
 };
 
@@ -24,6 +25,7 @@ export default function DataStreamTestStepContent({
     rootWorkflowNodeName,
     runningLabel,
     sampleOutput,
+    showCopyButton,
     testError,
     testing,
     title,
@@ -73,6 +75,7 @@ export default function DataStreamTestStepContent({
                         label={rootWorkflowNodeName}
                         property={outputSchema}
                         sampleOutput={sampleOutput}
+                        showCopyButton={showCopyButton}
                         valueToCopy={'${' + rootWorkflowNodeName + '}'}
                         workflowNodeName={rootWorkflowNodeName}
                     />
@@ -81,6 +84,7 @@ export default function DataStreamTestStepContent({
                         <SchemaProperties
                             properties={(outputSchema as PropertyAllType).properties!}
                             sampleOutput={sampleOutput}
+                            showCopyButton={showCopyButton}
                             workflowNodeName={rootWorkflowNodeName}
                         />
                     )}
@@ -90,6 +94,7 @@ export default function DataStreamTestStepContent({
                             <SchemaProperties
                                 properties={(outputSchema as PropertyAllType).items!}
                                 sampleOutput={sampleOutput}
+                                showCopyButton={showCopyButton}
                                 workflowNodeName={rootWorkflowNodeName}
                             />
                         </div>

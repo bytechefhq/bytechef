@@ -35,6 +35,7 @@ export default function DataSyncElementStep({dataSync, kind}: DataSyncElementSte
         handleConnectionChange,
         handleOperationChange,
         hasConnection,
+        operationSelectVisible,
         operations,
         properties,
         selectedComponentName,
@@ -72,7 +73,7 @@ export default function DataSyncElementStep({dataSync, kind}: DataSyncElementSte
                 </Select>
             </fieldset>
 
-            {selectedComponentName && operations.length > 0 && (
+            {operationSelectVisible && (
                 <fieldset className="flex flex-col gap-2 border-0 p-0">
                     <label className="text-sm font-medium" htmlFor={`${idPrefix}-operation-select`}>
                         Operation

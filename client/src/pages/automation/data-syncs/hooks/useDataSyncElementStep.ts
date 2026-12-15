@@ -84,6 +84,7 @@ function serializeFormValues(
 export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElementStepProps) {
     const element = findElement(dataSync, kind);
 
+    const [autoSelectedComponentName, setAutoSelectedComponentName] = useState('');
     const [reloadCount, setReloadCount] = useState(0);
     const [selectedComponentName, setSelectedComponentName] = useState<string>(element?.componentName ?? '');
     const [selectedOperationName, setSelectedOperationName] = useState<string>(element?.operationName ?? '');
@@ -201,6 +202,7 @@ export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElem
     const handleComponentChange = useCallback((componentName: string) => {
         operationRequestRef.current += 1;
 
+        setAutoSelectedComponentName('');
         setSelectedComponentName(componentName);
         setSelectedOperationName('');
     }, []);
@@ -310,6 +312,11 @@ export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElem
         ]
     );
 
+    const onlyOperationName = operations.length === 1 ? operations[0].name : undefined;
+    const operationSelectVisible =
+        operations.length > 1 ||
+        (!!onlyOperationName && !selectedOperationName && autoSelectedComponentName === selectedComponentName);
+
     const handleConnectionChange = useCallback(
         (connectionId: string | null) => {
             form.setValue('connectionId', connectionId, {shouldDirty: true});
@@ -376,6 +383,22 @@ export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElem
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reloadCount]);
 
+    useEffect(() => {
+        if (!onlyOperationName || selectedOperationName || autoSelectedComponentName === selectedComponentName) {
+            return;
+        }
+
+        setAutoSelectedComponentName(selectedComponentName);
+
+        handleOperationChange(onlyOperationName);
+    }, [
+        autoSelectedComponentName,
+        handleOperationChange,
+        onlyOperationName,
+        selectedComponentName,
+        selectedOperationName,
+    ]);
+
     return {
         candidateDefinitions,
         connectionRequired,
@@ -387,6 +410,7 @@ export default function useDataSyncElementStep({dataSync, kind}: UseDataSyncElem
         handleConnectionChange,
         handleOperationChange,
         hasConnection,
+        operationSelectVisible,
         operations,
         properties,
         selectedComponentName,
