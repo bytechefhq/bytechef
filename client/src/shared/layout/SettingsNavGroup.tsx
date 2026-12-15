@@ -3,7 +3,7 @@ import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/
 import {LeftSidebarNavBadge, LeftSidebarNavItem} from '@/shared/layout/LeftSidebarNav';
 import {cn} from '@/shared/util/cn-utils';
 import {ChevronRightIcon} from 'lucide-react';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 export interface SettingsNavGroupItemI {
     badge?: string;
@@ -19,9 +19,15 @@ interface SettingsNavGroupProps {
 }
 
 const SettingsNavGroup = ({badge, isCurrent, items, title}: SettingsNavGroupProps) => {
-    const [open, setOpen] = useState(() => items.some((item) => isCurrent(item.href)));
-
     const holdsCurrentItem = items.some((item) => isCurrent(item.href));
+
+    const [open, setOpen] = useState(holdsCurrentItem);
+
+    useEffect(() => {
+        if (holdsCurrentItem) {
+            setOpen(true);
+        }
+    }, [holdsCurrentItem]);
 
     return (
         <Collapsible onOpenChange={setOpen} open={open}>

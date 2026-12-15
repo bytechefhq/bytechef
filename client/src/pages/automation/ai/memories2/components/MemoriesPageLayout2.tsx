@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import EmptyList from '@/components/EmptyList';
 import EmptyState from '@/components/EmptyState/EmptyState';
+import ComponentsTabToolbar from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
 import {AiAutoMemoryI} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import {MEMORIES_DOCUMENTATION_URL} from '@/pages/settings/settingsDocumentationUrls';
 import FilterBadges from '@/shared/components/filters/FilterBadges';
@@ -48,6 +49,7 @@ interface MemoriesPageLayout2Props<MemoryType extends AiAutoMemoryI> {
     loadError?: LoadErrorI;
     memories: MemoryType[] | undefined;
     renderRow: (memory: MemoryType) => ReactNode;
+    tabbed?: boolean;
 }
 
 const NO_MEMORIES: AiAutoMemoryI[] = [];
@@ -64,6 +66,7 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
     loadError,
     memories,
     renderRow,
+    tabbed = false,
 }: MemoriesPageLayout2Props<MemoryType>) => {
     const items = memories || (NO_MEMORIES as MemoryType[]);
 
@@ -111,37 +114,39 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
         </>
     );
 
+    const toolbar = (
+        <>
+            <FilterMenu groups={filterGroups} title="Filter Memories" />
+
+            {showList && (
+                <ListToolbar
+                    counts={{all: items.length}}
+                    defaultSortDirections={DEFAULT_MEMORY_SORT_DIRECTIONS}
+                    filterLabels={{all: 'All'}}
+                    filters={['all']}
+                    onFilterChange={() => undefined}
+                    onSearchTextChange={handleSearchTextChange}
+                    onSortChange={handleSortChange}
+                    searchInputRef={searchInputRef}
+                    searchLabel="Search memories"
+                    searchPlaceholder="Search memories"
+                    searchText={searchText}
+                    sort={sort}
+                    sortDirectionLabel={getMemorySortDirectionLabel}
+                    sortKeyLabels={MEMORY_SORT_KEY_LABELS}
+                    sortKeys={MEMORY_SORT_KEYS}
+                    statusFilter="all"
+                />
+            )}
+        </>
+    );
+
     let header = (
         <Header
             centerTitle
             description={description}
             position="main"
-            right={
-                <div className="flex items-center gap-2">
-                    <FilterMenu groups={filterGroups} title="Filter Memories" />
-
-                    {showList && (
-                        <ListToolbar
-                            counts={{all: items.length}}
-                            defaultSortDirections={DEFAULT_MEMORY_SORT_DIRECTIONS}
-                            filterLabels={{all: 'All'}}
-                            filters={['all']}
-                            onFilterChange={() => undefined}
-                            onSearchTextChange={handleSearchTextChange}
-                            onSortChange={handleSortChange}
-                            searchInputRef={searchInputRef}
-                            searchLabel="Search memories"
-                            searchPlaceholder="Search memories"
-                            searchText={searchText}
-                            sort={sort}
-                            sortDirectionLabel={getMemorySortDirectionLabel}
-                            sortKeyLabels={MEMORY_SORT_KEY_LABELS}
-                            sortKeys={MEMORY_SORT_KEYS}
-                            statusFilter="all"
-                        />
-                    )}
-                </div>
-            }
+            right={<div className="flex items-center gap-2">{toolbar}</div>}
             title={
                 <ListPageTitle
                     count={loadError ? undefined : items.length}
@@ -210,8 +215,8 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
         );
     }
 
-    return (
-        <LayoutContainer header={header} leftSidebarOpen={false}>
+    const body = (
+        <>
             <div className="flex w-full flex-col">
                 {!showList && !isLoading && notices && (
                     <div className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME, 'pb-0')}>{notices}</div>
@@ -225,6 +230,27 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
             </div>
 
             {children}
+        </>
+    );
+
+    if (tabbed) {
+        return (
+            <>
+                <ComponentsTabToolbar
+                    count={showList ? items.length : undefined}
+                    countLabel={items.length === 1 ? 'memory' : 'memories'}
+                >
+                    {!isLoading && toolbar}
+                </ComponentsTabToolbar>
+
+                {body}
+            </>
+        );
+    }
+
+    return (
+        <LayoutContainer header={header} leftSidebarOpen={false}>
+            {body}
         </LayoutContainer>
     );
 };

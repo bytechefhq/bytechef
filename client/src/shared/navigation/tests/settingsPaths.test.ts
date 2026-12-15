@@ -46,11 +46,12 @@ describe('getOrganizationSettingsRedirectPath with a fragment', () => {
 describe('toRedesignedSettingsPath', () => {
     it('maps an old settings list path to its redesigned page', () => {
         expect(toRedesignedSettingsPath('/settings/admin-api-keys')).toBe('/settings/admin-api-keys2');
-        expect(toRedesignedSettingsPath('/automation/settings/ai/memories')).toBe('/automation/settings/ai/memories2');
+        expect(toRedesignedSettingsPath('/embedded/settings/ai/memories')).toBe('/embedded/settings/ai/memories2');
     });
 
     it('keeps a path that has no redesigned page', () => {
         expect(toRedesignedSettingsPath('/settings/billing')).toBe('/settings/billing');
+        expect(toRedesignedSettingsPath('/automation/settings/ai/agents')).toBe('/automation/settings/ai/agents');
     });
 });
 

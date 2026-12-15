@@ -27,19 +27,18 @@ describe('getSettingsNavItems', () => {
         });
     });
 
-    it('lists Agent Rules in the AI groups of the Automation current workspace and of the Organization', () => {
+    it('lists Agents in the AI groups of the Automation current workspace and of the Organization', () => {
         const {organization, section} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
 
         expect(findAiGroup(section)?.items).toEqual([
-            {href: '/automation/settings/ai/memories', title: 'Memories'},
-            {badge: 'Beta', href: '/automation/settings/ai/rules', title: 'Agent Rules'},
-            {href: '/automation/settings/ai/hub', title: 'Hub'},
+            {badge: 'Beta', href: '/automation/settings/ai/agents', title: 'Agents'},
+            {badge: 'Beta', href: '/automation/settings/ai/hub', title: 'Hub'},
         ]);
         expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
             'Providers',
             'Web Search',
             'Skills',
-            'Agent Rules',
+            'Agents',
         ]);
     });
 
@@ -49,13 +48,13 @@ describe('getSettingsNavItems', () => {
         expect(findAiGroup(section)).toMatchObject({badge: 'Beta', title: 'AI'});
     });
 
-    it('marks the Organization Agent Rules page as beta in both modes', () => {
+    it('marks the Organization Agents page as beta in both modes', () => {
         [PlatformType.AUTOMATION, PlatformType.EMBEDDED].forEach((mode) => {
             const {organization} = splitAtOrganization(getSettingsNavItems(mode));
 
-            const agentRulesNavItem = findAiGroup(organization)?.items?.find((item) => item.title === 'Agent Rules');
+            const agentsNavItem = findAiGroup(organization)?.items?.find((item) => item.title === 'Agents');
 
-            expect(agentRulesNavItem).toMatchObject({badge: 'Beta', href: '/settings/ai/rules'});
+            expect(agentsNavItem).toMatchObject({badge: 'Beta', href: '/settings/ai/rules'});
         });
     });
 
@@ -63,7 +62,7 @@ describe('getSettingsNavItems', () => {
         const hrefs = flattenHrefs(getSettingsNavItems(PlatformType.EMBEDDED));
 
         expect(hrefs).toContain('/embedded/settings/ai/memories');
-        expect(hrefs).not.toContain('/automation/settings/ai/memories');
+        expect(hrefs).not.toContain('/automation/settings/ai/agents');
     });
 
     it('lists the Embedded Memories page under an AI group of the Embedded section', () => {
@@ -74,7 +73,7 @@ describe('getSettingsNavItems', () => {
             'Providers',
             'Web Search',
             'Skills',
-            'Agent Rules',
+            'Agents',
         ]);
     });
 

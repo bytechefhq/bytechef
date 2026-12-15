@@ -50,6 +50,7 @@ import Settings from '@/shared/layout/Settings';
 import SettingsLayout from '@/shared/layout/SettingsLayout';
 import {ProjectApi} from '@/shared/middleware/automation/configuration';
 import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
+import LegacyAgentsRedirect from '@/shared/navigation/LegacyAgentsRedirect';
 import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettingsRedirect';
 import {
     AI_SKILLS_SETTINGS_PATH,
@@ -74,8 +75,6 @@ const App = lazy(() => import('@/App'));
 const AccountProfile = lazy(() => import('@/pages/account/settings/AccountProfile'));
 const AiHub = lazy(() => import('@/ee/pages/automation/ai-hub/AiHub'));
 const AiHubSettings = lazy(() => import('@/ee/pages/automation/ai-hub/settings/AiHubSettings'));
-const AiAutoMemories = lazy(() => import('@/pages/automation/ai/memories/Memories'));
-const AiAutoMemories2 = lazy(() => import('@/pages/automation/ai/memories2/Memories2'));
 const AiSkills = lazy(() => import('@/pages/automation/ai/skills/AiSkills'));
 const AiSkills2 = lazy(() => import('@/pages/automation/ai/skills2/AiSkills2'));
 const Appearance = lazy(() => import('@/pages/account/settings/Appearance'));
@@ -178,6 +177,7 @@ const AutomationProjectCodeWorkflow = lazy(
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
 const AgentRuleComposer = lazy(() => import('@/ee/pages/settings/automation/ai/rules/AgentRuleComposer'));
+const Agents = lazy(() => import('@/pages/settings/automation/agents/Agents'));
 const AgentRules = lazy(() => import('@/ee/pages/settings/automation/ai/rules/AgentRules'));
 const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
 const ComponentsIndexRedirect = lazy(
@@ -343,28 +343,59 @@ const currentWorkspaceSettingsRoutes = {
             path: 'ai/hub',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <AgentRules level="workspace" />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
-            path: 'ai/rules',
+            children: [
+                {
+                    index: true,
+                    loader: async () => redirect(MEMORIES_SETTINGS_PATH),
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <LazyLoadWrapper>
+                                <Agents tab="memories" />
+                            </LazyLoadWrapper>
+                        </PrivateRoute>
+                    ),
+                    path: 'memories',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <Agents tab="rules" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'rules',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <AgentRuleComposer level="workspace" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'rules/new',
+                },
+            ],
+            path: 'ai/agents',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <AgentRuleComposer level="workspace" />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
-            path: 'ai/rules/new',
+            element: <LegacyAgentsRedirect />,
+            path: 'ai/memories',
+        },
+        {
+            element: <LegacyAgentsRedirect />,
+            path: 'ai/memories2',
+        },
+        {
+            element: <LegacyAgentsRedirect />,
+            path: 'ai/rules/*',
         },
     ],
 };
@@ -441,7 +472,7 @@ const platformSettingsRoutes = {
                 <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                     <EEVersion>
                         <LazyLoadWrapper>
-                            <AgentRules level="organization" />
+                            <AgentRules />
                         </LazyLoadWrapper>
                     </EEVersion>
                 </PrivateRoute>
@@ -774,28 +805,6 @@ const platformSettingsRoutes = {
             path: 'audit-events2',
         },
     ],
-};
-
-const automationMemoriesRoute = {
-    element: (
-        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-            <LazyLoadWrapper>
-                <AiAutoMemories />
-            </LazyLoadWrapper>
-        </PrivateRoute>
-    ),
-    path: 'ai/memories',
-};
-
-const automationMemories2Route = {
-    element: (
-        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-            <LazyLoadWrapper>
-                <AiAutoMemories2 />
-            </LazyLoadWrapper>
-        </PrivateRoute>
-    ),
-    path: 'ai/memories2',
 };
 
 const organizationSettingsRedirectRoutes = ORGANIZATION_SETTINGS_PAGES.map((organizationSettingsPage) => ({
@@ -1662,8 +1671,6 @@ export const getRouter = (queryClient: QueryClient) =>
                                             path: 'workspaces2',
                                         },
                                         ...currentWorkspaceSettingsRoutes.children,
-                                        automationMemoriesRoute,
-                                        automationMemories2Route,
                                         ...organizationSettingsRedirectRoutes,
                                     ],
                                     element: <SettingsLayout />,
