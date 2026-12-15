@@ -24,7 +24,6 @@ import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.tenant.domain.TenantKey;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -57,22 +56,12 @@ public class ManagementMcpServerFacadeImpl implements ManagementMcpServerFacade 
     @Override
     @PreAuthorize("isTenantAdmin()")
     public String getManagementMcpServerUrl() {
-        Optional<Property> propertyOptional = propertyService.fetchProperty(
-            MCP_SERVER_PROPERTY_KEY, Property.Scope.PLATFORM, null);
-        String secretKey;
+        String secretKey = String.valueOf(TenantKey.of());
 
-        if (propertyOptional.isPresent()) {
-            Property property = propertyOptional.get();
+        Property property = propertyService.createPropertyIfAbsent(
+            MCP_SERVER_PROPERTY_KEY, Map.of("secretKey", secretKey), Property.Scope.PLATFORM, null);
 
-            secretKey = (String) property.get("secretKey");
-        } else {
-            secretKey = String.valueOf(TenantKey.of());
-
-            propertyService.save(
-                MCP_SERVER_PROPERTY_KEY, Map.of("secretKey", secretKey), Property.Scope.PLATFORM, null);
-        }
-
-        return toManagementMcpServerUrl(secretKey);
+        return toManagementMcpServerUrl((String) property.get("secretKey"));
     }
 
     @Override

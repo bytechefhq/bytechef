@@ -33,10 +33,16 @@ import com.bytechef.platform.configuration.service.PropertyServiceImpl;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.AfterEach;
@@ -77,6 +83,7 @@ import tools.jackson.databind.ObjectMapper;
 class ManagementMcpServerFacadeIntTest {
 
     private static final String MCP_SERVER_PROPERTY_KEY = "mcp.server";
+    private static final int THREAD_COUNT = 8;
 
     @Autowired
     private ManagementMcpServerFacade managementMcpServerFacade;
@@ -108,6 +115,30 @@ class ManagementMcpServerFacadeIntTest {
         assertThat(value).containsOnlyKeys("secretKey");
         assertThat(url).isEqualTo("http://localhost:8080/api/management/" + value.get("secretKey") + "/mcp");
         assertThat(managementMcpServerFacade.getManagementMcpServerUrl()).isEqualTo(url);
+    }
+
+    @Test
+    void testConcurrentFirstCallsReturnTheSameUrl() throws Exception {
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(THREAD_COUNT);
+        List<Future<String>> futures = new ArrayList<>();
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(THREAD_COUNT)) {
+            for (int i = 0; i < THREAD_COUNT; i++) {
+                futures.add(executorService.submit(() -> {
+                    cyclicBarrier.await(10, TimeUnit.SECONDS);
+
+                    return managementMcpServerFacade.getManagementMcpServerUrl();
+                }));
+            }
+        }
+
+        String url = managementMcpServerFacade.getManagementMcpServerUrl();
+
+        for (Future<String> future : futures) {
+            assertThat(future.get()).isEqualTo(url);
+        }
+
+        assertThat(propertyRepository.count()).isEqualTo(1);
     }
 
     @Test

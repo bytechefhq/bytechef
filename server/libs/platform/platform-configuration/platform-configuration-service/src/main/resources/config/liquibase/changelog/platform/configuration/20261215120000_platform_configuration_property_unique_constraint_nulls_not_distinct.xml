@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261215120000-1" author="Ivica Cardic" dbms="postgresql">
+        <sql>
+            DELETE FROM property WHERE id NOT IN (
+                SELECT MIN(id) FROM property GROUP BY key, scope, scope_id, environment
+            )
+        </sql>
+    </changeSet>
+    <changeSet id="20261215120000-2" author="Ivica Cardic" dbms="postgresql">
+        <dropUniqueConstraint constraintName="uk_property_key_scope_scope_id_environment" tableName="property"/>
+    </changeSet>
+    <changeSet id="20261215120000-3" author="Ivica Cardic" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) WHERE current_setting('server_version_num')::integer &gt;= 150000
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE property ADD CONSTRAINT uk_property_key_scope_scope_id_environment
+            UNIQUE NULLS NOT DISTINCT (key, scope, scope_id, environment)
+        </sql>
+    </changeSet>
+    <changeSet id="20261215120000-4" author="Ivica Cardic" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) WHERE current_setting('server_version_num')::integer &lt; 150000
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE UNIQUE INDEX uk_property_key_scope_scope_id_environment
+            ON property (key, scope, COALESCE(scope_id, -1), COALESCE(environment, -1))
+        </sql>
+    </changeSet>
+</databaseChangeLog>
