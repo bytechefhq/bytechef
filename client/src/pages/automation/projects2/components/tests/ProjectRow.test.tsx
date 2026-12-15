@@ -128,6 +128,28 @@ describe('ProjectRow', () => {
         expect(screen.queryByText(/data sync/)).not.toBeInTheDocument();
     });
 
+    it('leaves out the workflow count when the project only has agents or data syncs', () => {
+        const rowProject = {...project, developmentDeploymentCount: 0, projectWorkflowIds: []};
+
+        const {unmount} = renderRow(undefined, 1, {rowProject});
+
+        expect(screen.getByText('1 agent · 0 deployments')).toBeInTheDocument();
+
+        unmount();
+
+        renderRow(undefined, 0, {dataSyncCount: 1, rowProject});
+
+        expect(screen.getByText('1 data sync · 0 deployments')).toBeInTheDocument();
+    });
+
+    it('keeps the workflow count of an empty project', () => {
+        renderRow(undefined, 0, {
+            rowProject: {...project, developmentDeploymentCount: 0, projectWorkflowIds: []},
+        });
+
+        expect(screen.getByText('0 workflows · 0 deployments')).toBeInTheDocument();
+    });
+
     it('offers the data syncs tab even without data syncs', () => {
         renderRow('workflows');
 

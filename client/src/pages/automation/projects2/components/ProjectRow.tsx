@@ -20,6 +20,7 @@ import {Link} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import {getProjectPublishState} from '../utils/projectStatus';
+import TruncatedText from './TruncatedText';
 import {PROJECT_ROW_AREA_CLASS_NAMES, PROJECT_ROW_GRID_CLASS_NAME} from './projectRowGrid';
 
 const INTERACTIVE_SELECTORS = [...ROW_INTERACTIVE_SELECTORS, '[role="menu"]', 'textarea', '[role="dialog"]'];
@@ -50,10 +51,7 @@ interface ProjectRowProps {
     workflowsContent: ReactNode;
 }
 
-const NON_BREAKING_SPACE = '\u00a0';
-
-const pluralize = (count: number, singular: string) =>
-    `${count} ${singular}${count === 1 ? '' : 's'}`.replaceAll(' ', NON_BREAKING_SPACE);
+const pluralize = (count: number, singular: string) => `${count} ${singular}${count === 1 ? '' : 's'}`;
 
 const ProjectRow = ({
     activeTab,
@@ -85,6 +83,15 @@ const ProjectRow = ({
     const publishState = getProjectPublishState(project);
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const deploymentCount = project.developmentDeploymentCount;
+    const showWorkflowCount = workflowCount > 0 || (agentCount === 0 && dataSyncCount === 0);
+
+    const contents = [
+        showWorkflowCount && pluralize(workflowCount, 'workflow'),
+        agentCount > 0 && pluralize(agentCount, 'agent'),
+        dataSyncCount > 0 && pluralize(dataSyncCount, 'data sync'),
+        deploymentCount !== undefined && pluralize(deploymentCount, 'deployment'),
+    ].filter((content) => content !== false);
+
     const javaCodeWorkflow = isJavaCodeWorkflow(project.codeWorkflow, project.codeWorkflowLanguage);
     const projectUrl =
         workflowCount > 0
@@ -168,20 +175,13 @@ const ProjectRow = ({
                             )}
                         </div>
 
-                        <div
+                        <TruncatedText
                             className={twMerge(
                                 PROJECT_ROW_AREA_CLASS_NAMES.counts,
                                 'text-sm text-content-neutral-secondary tabular-nums'
                             )}
-                        >
-                            {pluralize(workflowCount, 'workflow')}
-
-                            {agentCount > 0 && ` · ${pluralize(agentCount, 'agent')}`}
-
-                            {dataSyncCount > 0 && ` · ${pluralize(dataSyncCount, 'data sync')}`}
-
-                            {deploymentCount !== undefined && ` · ${pluralize(deploymentCount, 'deployment')}`}
-                        </div>
+                            text={contents.join(' · ')}
+                        />
 
                         <div
                             className={PROJECT_ROW_AREA_CLASS_NAMES.tags}

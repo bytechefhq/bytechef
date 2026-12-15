@@ -2,14 +2,19 @@ import Button from '@/components/Button/Button';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
 import PageLoader from '@/components/PageLoader';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import AgentsFilterLeftSidebarNav, {
+    getAgentsFilter,
+} from '@/pages/automation/agents/components/AgentsFilterLeftSidebarNav';
 import DataSyncsFilterLeftSidebarNav, {
     getDataSyncsFilter,
 } from '@/pages/automation/data-syncs/components/DataSyncsFilterLeftSidebarNav';
-import getDataSyncsFilterTitle from '@/pages/automation/data-syncs/utils/getDataSyncsFilterTitle';
 import ProjectDeploymentsEmptyState from '@/pages/automation/project-deployments/components/ProjectDeploymentsEmptyState';
+import isScheduleTrigger from '@/pages/automation/project-deployments/components/agent-deployment-channel-list/isScheduleTrigger';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
+import useAgentDeployments from '@/pages/automation/project-deployments/hooks/useAgentDeployments';
 import useDataSyncDeployments from '@/pages/automation/project-deployments/hooks/useDataSyncDeployments';
+import getContentFilterTitle from '@/pages/automation/projects/utils/getContentFilterTitle';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
@@ -107,12 +112,19 @@ const ProjectDeployments2 = () => {
     const currentProjectId = projectIdParam ? Number.parseInt(projectIdParam) : undefined;
     const currentTagId = tagIdParam ? Number.parseInt(tagIdParam) : undefined;
 
+    const agentsFilter = getAgentsFilter(searchParams);
     const dataSyncsFilter = getDataSyncsFilter(searchParams);
-    const dataSyncsFilterSearchParam = dataSyncsFilter ? `dataSyncs=${dataSyncsFilter}` : undefined;
-    const dataSyncsFilterSuffix = dataSyncsFilterSearchParam ? `&${dataSyncsFilterSearchParam}` : '';
+
+    const contentFilterSearchParam = agentsFilter
+        ? `agents=${agentsFilter}`
+        : dataSyncsFilter
+          ? `dataSyncs=${dataSyncsFilter}`
+          : undefined;
+
+    const contentFilterSuffix = contentFilterSearchParam ? `&${contentFilterSearchParam}` : '';
 
     const hasSidebarFilter =
-        currentProjectId !== undefined || currentTagId !== undefined || dataSyncsFilter !== undefined;
+        currentProjectId !== undefined || currentTagId !== undefined || contentFilterSearchParam !== undefined;
 
     const statusFilter = parseListFilter<DeploymentStatusFilterType>(
         searchParams.get('status'),
@@ -157,15 +169,34 @@ const ProjectDeployments2 = () => {
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 
+    const {agentDeployments, agentDeploymentsError, agentDeploymentsIsLoading} = useAgentDeployments();
+
     const {dataSyncDeployments, dataSyncDeploymentsError, dataSyncDeploymentsIsLoading} = useDataSyncDeployments();
 
     const listIsLoading =
         projectsIsLoading ||
         projectDeploymentsIsLoading ||
         tagsIsLoading ||
+        (!!agentsFilter && agentDeploymentsIsLoading) ||
         (!!dataSyncsFilter && dataSyncDeploymentsIsLoading);
 
     const filteredDeployments = useMemo(() => {
+        if (agentsFilter) {
+            const agentProjectDeploymentIds = new Set(
+                agentDeployments
+                    .filter(
+                        (agentDeployment) =>
+                            agentsFilter === 'all' ||
+                            agentDeployment.workflows.some((workflow) => workflow.triggers.some(isScheduleTrigger))
+                    )
+                    .map((agentDeployment) => +agentDeployment.id)
+            );
+
+            return projectDeployments?.filter((projectDeployment) =>
+                agentProjectDeploymentIds.has(projectDeployment.id!)
+            );
+        }
+
         if (!dataSyncsFilter) {
             return projectDeployments;
         }
@@ -182,7 +213,7 @@ const ProjectDeployments2 = () => {
         return projectDeployments?.filter((projectDeployment) =>
             dataSyncProjectDeploymentIds.has(projectDeployment.id!)
         );
-    }, [dataSyncDeployments, dataSyncsFilter, projectDeployments]);
+    }, [agentDeployments, agentsFilter, dataSyncDeployments, dataSyncsFilter, projectDeployments]);
 
     const maxRowCount = projectDeployments?.length ?? 0;
 
@@ -218,7 +249,7 @@ const ProjectDeployments2 = () => {
         groupByProject,
         currentProjectId,
         currentTagId,
-        dataSyncsFilter,
+        contentFilterSearchParam,
         currentEnvironmentId,
         projectDeploymentsIsFetchedAfterMount,
     ].join('|');
@@ -287,12 +318,14 @@ const ProjectDeployments2 = () => {
             filterTitle = tagName ? `Tagged “${tagName}”` : 'Tagged';
         }
 
-        if (dataSyncsFilter) {
-            return getDataSyncsFilterTitle(dataSyncsFilter, 'Deployments', filterTitle);
-        }
-
-        return filterTitle ?? 'All deployments';
-    }, [currentProjectId, currentTagId, dataSyncsFilter, projects, tags]);
+        return getContentFilterTitle({
+            agentsFilter,
+            allTitle: 'All deployments',
+            dataSyncsFilter,
+            entityTitle: 'Deployments',
+            filterTitle,
+        });
+    }, [agentsFilter, currentProjectId, currentTagId, dataSyncsFilter, projects, tags]);
 
     const handleOpenChange = (projectDeploymentId: number, open: boolean) =>
         setOpenDeploymentIds((previousOpenDeploymentIds) => {
@@ -497,16 +530,18 @@ const ProjectDeployments2 = () => {
                             current: currentProjectId === project.id,
                             id: project.id!,
                             name: project.name,
-                            toLink: `?projectId=${project.id}${dataSyncsFilterSuffix}`,
+                            toLink: `?projectId=${project.id}${contentFilterSuffix}`,
                         }))}
                         leadItem={{
                             current: !hasSidebarFilter,
                             name: 'All Projects',
-                            toLink: dataSyncsFilterSearchParam ? `?${dataSyncsFilterSearchParam}` : '',
+                            toLink: contentFilterSearchParam ? `?${contentFilterSearchParam}` : '',
                         }}
                         loading={projectsIsLoading}
                         title="Projects"
                     />
+
+                    <AgentsFilterLeftSidebarNav currentAgentsFilter={agentsFilter} />
 
                     <DataSyncsFilterLeftSidebarNav currentDataSyncsFilter={dataSyncsFilter} />
 
@@ -517,7 +552,7 @@ const ProjectDeployments2 = () => {
                             current: currentTagId === tag.id,
                             id: tag.id!,
                             name: tag.name,
-                            toLink: `?tagId=${tag.id}${dataSyncsFilterSuffix}`,
+                            toLink: `?tagId=${tag.id}${contentFilterSuffix}`,
                         }))}
                         loading={tagsIsLoading}
                         title="Tags"
@@ -530,6 +565,7 @@ const ProjectDeployments2 = () => {
         >
             <PageLoader
                 errors={[
+                    agentsFilter ? agentDeploymentsError : null,
                     dataSyncsFilter ? dataSyncDeploymentsError : null,
                     projectsError,
                     projectDeploymentsError,
