@@ -17,7 +17,7 @@ import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useButtonGroupDropdownAlign from '@/shared/hooks/useButtonGroupDropdownAlign';
 import {useHasEnabledAiProvider} from '@/shared/hooks/useHasEnabledAiProvider';
-import {Project} from '@/shared/middleware/automation/configuration';
+import {Project, Workflow} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useCreateProjectWorkflowMutation} from '@/shared/mutations/automation/workflows.mutations';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
@@ -32,11 +32,13 @@ import {toast} from 'sonner';
 
 const ProjectWorkflowList = ({
     componentDefinitions,
+    onWorkflowOpen,
     project,
     queryEnabled,
     taskDispatcherDefinitions,
 }: {
     componentDefinitions?: ComponentDefinitionBasic[];
+    onWorkflowOpen?: (workflow: Workflow) => void;
     project: Project;
     queryEnabled?: boolean;
     taskDispatcherDefinitions?: TaskDispatcherDefinition[];
@@ -141,6 +143,7 @@ const ProjectWorkflowList = ({
                                     <ProjectWorkflowListItem
                                         filteredComponentNames={filteredComponentNames}
                                         key={workflow.id}
+                                        onWorkflowOpen={onWorkflowOpen}
                                         project={project}
                                         workflow={workflow}
                                         workflowComponentDefinitions={workflowComponentDefinitions}

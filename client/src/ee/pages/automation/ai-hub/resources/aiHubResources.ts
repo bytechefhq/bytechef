@@ -5,12 +5,14 @@ import {
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
+import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
 import {type QueryClient, type QueryKey} from '@tanstack/react-query';
 import {
     ArrowLeftRightIcon,
     DatabaseIcon,
     FileTextIcon,
+    FolderIcon,
     HistoryIcon,
     Link2Icon,
     type LucideIcon,
@@ -126,6 +128,27 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         openToolName: 'openMcpServerTab',
         pluralLabel: 'MCP Servers',
         queryKeys: [['workspaceMcpServers'], ['mcpProjects'], ['mcpProjectsByServerId']],
+    },
+    project: {
+        artifactTypes: ['PROJECT'],
+        badgeClassName: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+        icon: FolderIcon,
+        idArgument: 'projectId',
+        label: 'Project',
+        mutatingToolNames: [
+            'buildWorkflow',
+            'createProject',
+            'createProjectWorkflow',
+            'deleteProject',
+            'deleteWorkflow',
+            'importWorkflow',
+            'publishProject',
+            'updateProject',
+            'updateWorkflow',
+        ],
+        openToolName: 'openProjectTab',
+        pluralLabel: 'Projects',
+        queryKeys: [ProjectKeys.projects],
     },
     projectDeployment: {
         artifactTypes: ['PROJECT_DEPLOYMENT'],

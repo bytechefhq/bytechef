@@ -5,6 +5,7 @@ import AiHubFileViewer from '@/ee/pages/automation/ai-hub/resources/AiHubFileVie
 import AiHubKnowledgeBaseViewer from '@/ee/pages/automation/ai-hub/resources/AiHubKnowledgeBaseViewer';
 import AiHubMcpServerViewer from '@/ee/pages/automation/ai-hub/resources/AiHubMcpServerViewer';
 import AiHubProjectDeploymentViewer from '@/ee/pages/automation/ai-hub/resources/AiHubProjectDeploymentViewer';
+import AiHubProjectViewer from '@/ee/pages/automation/ai-hub/resources/AiHubProjectViewer';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
 import AiHubWorkflowExecutionViewer from '@/ee/pages/automation/ai-hub/resources/AiHubWorkflowExecutionViewer';
 import {
@@ -21,6 +22,7 @@ const RESOURCE_VIEWERS: Record<AiHubResourceTabKindType, ComponentType<AiHubReso
     file: AiHubFileViewer,
     knowledgeBase: AiHubKnowledgeBaseViewer,
     mcpServer: AiHubMcpServerViewer,
+    project: AiHubProjectViewer,
     projectDeployment: AiHubProjectDeploymentViewer,
     workflowExecution: AiHubWorkflowExecutionViewer,
 };

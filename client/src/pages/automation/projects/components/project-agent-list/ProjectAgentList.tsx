@@ -1,16 +1,19 @@
 import EmptyList from '@/components/EmptyList';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
-import ProjectAgentListItem from '@/pages/automation/projects/components/project-agent-list/ProjectAgentListItem';
+import ProjectAgentListItem, {
+    ProjectAgentListItemAgentI,
+} from '@/pages/automation/projects/components/project-agent-list/ProjectAgentListItem';
 import {Project} from '@/shared/middleware/automation/configuration';
 import {BotIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
 interface ProjectAgentListProps {
+    onAgentOpen?: (agent: ProjectAgentListItemAgentI) => void;
     project: Project;
 }
 
-const ProjectAgentList = ({project}: ProjectAgentListProps) => {
+const ProjectAgentList = ({onAgentOpen, project}: ProjectAgentListProps) => {
     const {agents} = useAgents();
 
     const projectAgents = useMemo(
@@ -23,7 +26,7 @@ const ProjectAgentList = ({project}: ProjectAgentListProps) => {
             {projectAgents.length > 0 ? (
                 <ul className="divide-y divide-stroke-neutral-primary">
                     {projectAgents.map((agent) => (
-                        <ProjectAgentListItem agent={agent} key={agent.id} />
+                        <ProjectAgentListItem agent={agent} key={agent.id} onAgentOpen={onAgentOpen} />
                     ))}
                 </ul>
             ) : (

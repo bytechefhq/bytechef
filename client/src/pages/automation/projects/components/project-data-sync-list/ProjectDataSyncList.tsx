@@ -1,16 +1,19 @@
 import EmptyList from '@/components/EmptyList';
 import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import ProjectDataSyncCreationActions from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncCreationActions';
-import ProjectDataSyncListItem from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncListItem';
+import ProjectDataSyncListItem, {
+    ProjectDataSyncListItemDataSyncI,
+} from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncListItem';
 import {Project} from '@/shared/middleware/automation/configuration';
 import {ArrowLeftRightIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
 interface ProjectDataSyncListProps {
+    onDataSyncOpen?: (dataSync: ProjectDataSyncListItemDataSyncI) => void;
     project: Project;
 }
 
-const ProjectDataSyncList = ({project}: ProjectDataSyncListProps) => {
+const ProjectDataSyncList = ({onDataSyncOpen, project}: ProjectDataSyncListProps) => {
     const {dataSyncs} = useDataSyncs();
 
     const projectDataSyncs = useMemo(
@@ -23,7 +26,11 @@ const ProjectDataSyncList = ({project}: ProjectDataSyncListProps) => {
             {projectDataSyncs.length > 0 ? (
                 <ul className="divide-y divide-stroke-neutral-primary">
                     {projectDataSyncs.map((dataSync) => (
-                        <ProjectDataSyncListItem dataSync={dataSync} key={dataSync.id} />
+                        <ProjectDataSyncListItem
+                            dataSync={dataSync}
+                            key={dataSync.id}
+                            onDataSyncOpen={onDataSyncOpen}
+                        />
                     ))}
                 </ul>
             ) : (

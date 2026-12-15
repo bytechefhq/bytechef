@@ -10,6 +10,7 @@ import {
     useWorkspaceMcpServersQuery,
 } from '@/shared/middleware/graphql';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
+import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery} from '@/shared/queries/automation/workflowExecutions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 
@@ -74,6 +75,7 @@ export default function useAiHubResourcePickerItems(
         {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('projectDeployment')
     );
+    const projectsQuery = useGetWorkspaceProjectsQuery({id: workspaceId}, isKindEnabled('project'));
     const workflowExecutionsQuery = useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery(
         {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('workflowExecution')
@@ -117,6 +119,7 @@ export default function useAiHubResourcePickerItems(
             mcpServersQuery,
             toItems(mcpServersQuery.data?.workspaceMcpServers?.filter((server) => isCurrentEnvironment(server)))
         ),
+        project: toSection(projectsQuery, toItems(projectsQuery.data)),
         projectDeployment: toSection(projectDeploymentsQuery, toItems(projectDeploymentsQuery.data)),
         workflowExecution: {
             ...toSection(workflowExecutionsQuery, workflowExecutionItems),

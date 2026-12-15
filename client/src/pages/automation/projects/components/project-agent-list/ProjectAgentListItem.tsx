@@ -4,11 +4,12 @@ import AgentsLeftSidebarDropdownMenu from '@/pages/automation/agents/components/
 import {describeCadence, fromCadenceParameters} from '@/pages/automation/agents/utils/agentScheduleCron';
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
 import WorkflowDescriptionTooltip from '@/shared/components/workflow/WorkflowDescriptionTooltip';
+import openInPlace from '@/shared/util/openInPlace';
 import {CalendarClockIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import {Link} from 'react-router-dom';
 
-interface ProjectAgentListItemAgentI {
+export interface ProjectAgentListItemAgentI {
     channels?: ({channelType?: string | null; parameters?: unknown} | null)[] | null;
     description?: string | null;
     id: string;
@@ -19,9 +20,10 @@ interface ProjectAgentListItemAgentI {
 
 interface ProjectAgentListItemProps {
     agent: ProjectAgentListItemAgentI;
+    onAgentOpen?: (agent: ProjectAgentListItemAgentI) => void;
 }
 
-const ProjectAgentListItem = ({agent}: ProjectAgentListItemProps) => {
+const ProjectAgentListItem = ({agent, onAgentOpen}: ProjectAgentListItemProps) => {
     const scheduleSummary = useMemo(
         () =>
             (agent.channels ?? [])
@@ -42,6 +44,7 @@ const ProjectAgentListItem = ({agent}: ProjectAgentListItemProps) => {
                 aria-label={`Link to agent ${agent.title}`}
                 className="flex min-w-0 flex-1 items-center gap-2"
                 data-testid={`${agent.id}-link`}
+                onClick={(event) => openInPlace(event, onAgentOpen && (() => onAgentOpen(agent)))}
                 to={getAgentPath(agent)}
             >
                 <div className="flex w-80 min-w-0 shrink-0 items-center gap-2 pr-1 text-sm font-semibold">

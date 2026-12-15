@@ -191,7 +191,7 @@ describe('artifactOpen', () => {
     });
 
     it('does nothing for a type that has no tab', () => {
-        handleArtifactQuickOpen(buildArtifact({action: 'CREATED', type: 'PROJECT'}));
+        handleArtifactQuickOpen(buildArtifact({action: 'CREATED', type: 'SKILL'}));
 
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
     });
@@ -204,7 +204,7 @@ describe('artifactOpen', () => {
         expect(isArtifactClickable(buildArtifact())).toBe(true);
         expect(isArtifactClickable(buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'}))).toBe(true);
         expect(isArtifactClickable(buildArtifact({metadataJson: null}))).toBe(false);
-        expect(isArtifactClickable(buildArtifact({action: 'CREATED', type: 'PROJECT'}))).toBe(false);
+        expect(isArtifactClickable(buildArtifact({action: 'CREATED', type: 'SKILL'}))).toBe(false);
     });
 
     it('is clickable for a referenced AI_AGENT artifact', () => {

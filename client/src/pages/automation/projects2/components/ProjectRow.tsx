@@ -48,6 +48,7 @@ interface ProjectRowProps {
     project: Project;
     projectGitConfiguration?: ProjectGitConfigurationI;
     remainingTags?: Tag[];
+    titleLinked?: boolean;
     workflowsContent: ReactNode;
 }
 
@@ -70,6 +71,7 @@ const ProjectRow = ({
     project,
     projectGitConfiguration,
     remainingTags,
+    titleLinked = true,
     workflowsContent,
 }: ProjectRowProps) => {
     const {deploymentDialogOpen, dialogs, menu, tabActions, updateProjectTagsMutation} = useProjectListItemActions({
@@ -155,7 +157,7 @@ const ProjectRow = ({
                                 'flex min-w-0 items-center gap-2 text-sm font-medium'
                             )}
                         >
-                            {projectUrl ? (
+                            {titleLinked && projectUrl ? (
                                 <Link
                                     className="min-w-0 truncate underline-offset-4 hover:text-content-brand-primary hover:underline"
                                     to={projectUrl}
