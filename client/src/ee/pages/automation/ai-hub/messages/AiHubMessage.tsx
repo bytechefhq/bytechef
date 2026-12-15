@@ -1,10 +1,10 @@
 import {TooltipIconButton} from '@/components/assistant-ui/tooltip-icon-button';
 import AiHubMessageContent from '@/ee/pages/automation/ai-hub/messages/AiHubMessageContent';
 import AiHubMessageResources from '@/ee/pages/automation/ai-hub/messages/AiHubMessageResources';
-import {useIsAnalyticsEnabled} from '@/shared/hooks/useAnalytics';
+import AiChatFeedbackButtons from '@/shared/components/ai-chat/messages/AiChatFeedbackButtons';
 import {ActionBarPrimitive, ComposerPrimitive, MessagePrimitive, useAuiState} from '@assistant-ui/react';
 import {format, isToday} from 'date-fns';
-import {CheckIcon, CopyIcon, DownloadIcon, PencilIcon, RefreshCwIcon, ThumbsDownIcon, ThumbsUpIcon} from 'lucide-react';
+import {CheckIcon, CopyIcon, DownloadIcon, PencilIcon, RefreshCwIcon} from 'lucide-react';
 import {FC} from 'react';
 
 const TOOL_APPROVAL_STATUS_PREFIX = '[tool-approval #';
@@ -83,27 +83,7 @@ const AiHubUserActionBar: FC = () => (
     </ActionBarPrimitive.Root>
 );
 
-const FEEDBACK_BUTTON_CLASS_NAME = 'data-[submitted=true]:text-foreground data-[submitted=true]:[&_svg]:fill-current';
-
-const AiHubFeedbackButtons: FC = () => (
-    <>
-        <ActionBarPrimitive.FeedbackPositive asChild>
-            <TooltipIconButton className={FEEDBACK_BUTTON_CLASS_NAME} tooltip="Good response">
-                <ThumbsUpIcon />
-            </TooltipIconButton>
-        </ActionBarPrimitive.FeedbackPositive>
-
-        <ActionBarPrimitive.FeedbackNegative asChild>
-            <TooltipIconButton className={FEEDBACK_BUTTON_CLASS_NAME} tooltip="Bad response">
-                <ThumbsDownIcon />
-            </TooltipIconButton>
-        </ActionBarPrimitive.FeedbackNegative>
-    </>
-);
-
 const AiHubAssistantActionBar: FC = () => {
-    const analyticsEnabled = useIsAnalyticsEnabled();
-
     return (
         <ActionBarPrimitive.Root
             autohide="not-last"
@@ -124,7 +104,7 @@ const AiHubAssistantActionBar: FC = () => {
                 </TooltipIconButton>
             </ActionBarPrimitive.Reload>
 
-            {analyticsEnabled && <AiHubFeedbackButtons />}
+            <AiChatFeedbackButtons />
 
             <AiHubMessageTimestamp />
         </ActionBarPrimitive.Root>

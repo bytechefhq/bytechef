@@ -2,6 +2,7 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {AiHubMessageComponents} from '@/ee/pages/automation/ai-hub/messages/AiHubMessage';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {
+    AppendMessage,
     AssistantRuntimeProvider,
     type FeedbackAdapter,
     ThreadMessageLike,
@@ -21,13 +22,19 @@ const MESSAGES: ThreadMessageLike[] = [
     {content: 'It posts new issues to Slack.', id: 'assistant-1', role: 'assistant'},
 ];
 
-const Harness = ({feedback}: {feedback?: FeedbackAdapter}) => {
+const Harness = ({
+    feedback,
+    onNew = async () => {},
+}: {
+    feedback?: FeedbackAdapter;
+    onNew?: (message: AppendMessage) => Promise<void>;
+}) => {
     const runtime = useExternalStoreRuntime({
         adapters: feedback ? {feedback} : undefined,
         convertMessage: (message: ThreadMessageLike) => message,
         isRunning: false,
         messages: MESSAGES,
-        onNew: async () => {},
+        onNew,
     });
 
     return (
@@ -49,9 +56,13 @@ const setAnalyticsEnabled = (enabled: boolean) =>
         },
     });
 
+const setReportBugUrl = (reportBugUrl: string | undefined) =>
+    applicationInfoStore.setState((state) => ({docs: {...state.docs, reportBugUrl}}));
+
 describe('AI Hub message feedback', () => {
     beforeEach(() => {
         setAnalyticsEnabled(true);
+        setReportBugUrl(undefined);
     });
 
     it('submits a positive rating for the reply and marks the button pressed', async () => {
@@ -82,7 +93,35 @@ describe('AI Hub message feedback', () => {
         expect(submit).toHaveBeenCalledWith(expect.objectContaining({type: 'negative'}));
     });
 
-    it('offers no rating buttons when analytics is off', () => {
+    it('offers to report a problem after a negative rating, even when analytics is off', async () => {
+        setAnalyticsEnabled(false);
+        setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
+
+        const onNew = vi.fn();
+
+        render(<Harness feedback={{submit: vi.fn()}} onNew={onNew} />);
+
+        expect(screen.queryByRole('button', {name: 'Report a problem'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Bad response'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'Report a problem'}));
+
+        await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+
+        expect(onNew.mock.calls[0][0].content[0].text).toContain('Prepare a problem report');
+    });
+
+    it('offers no report after a positive rating', async () => {
+        setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
+
+        render(<Harness feedback={{submit: vi.fn()}} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Good response'}));
+
+        expect(screen.queryByRole('button', {name: 'Report a problem'})).not.toBeInTheDocument();
+    });
+
+    it('offers no rating buttons when analytics is off and problems cannot be reported', () => {
         setAnalyticsEnabled(false);
 
         render(<Harness />);

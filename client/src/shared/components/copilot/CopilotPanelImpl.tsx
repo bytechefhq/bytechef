@@ -5,6 +5,7 @@ import {Thread} from '@/components/assistant-ui/thread';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import BetaBadge from '@/shared/components/BetaBadge';
 import ModeSwitch from '@/shared/components/ModeSwitch/ModeSwitch';
+import AiChatFeedbackButtons from '@/shared/components/ai-chat/messages/AiChatFeedbackButtons';
 import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatDataComponents';
 import NoAiProvidersEmptyState from '@/shared/components/ai/NoAiProvidersEmptyState';
 import ModelPicker from '@/shared/components/ai/model-picker/ModelPicker';
@@ -240,6 +241,7 @@ export const CopilotPanelContent = ({
                 {!showProviderCatalogLoader && !showNoProvidersEnabled && (
                     <CopilotRuntimeProvider source={source} suggestions={suggestions}>
                         <Thread
+                            assistantMessageActions={connectedUser ? null : <AiChatFeedbackButtons />}
                             composerActions={
                                 !source ? (
                                     <ModeSwitch

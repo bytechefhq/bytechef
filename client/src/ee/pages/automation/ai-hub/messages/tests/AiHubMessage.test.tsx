@@ -21,6 +21,8 @@ vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubMessageContent', () => ({
     default: () => <div data-testid="message-content" />,
 }));
 
+vi.mock('@/shared/components/ai-chat/messages/AiChatFeedbackButtons', () => ({default: () => null}));
+
 vi.mock('@assistant-ui/react', () => ({
     ActionBarPrimitive: {
         Copy: ({children}: {children: ReactNode}) => <>{children}</>,

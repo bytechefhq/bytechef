@@ -7,6 +7,7 @@ import AskUserQuestionMessage, {
 import CreateConnectionMessage, {
     CreateConnectionDataI,
 } from '@/shared/components/ai-chat/messages/CreateConnectionMessage';
+import ProblemReportMessage, {ProblemReportDataI} from '@/shared/components/ai-chat/messages/ProblemReportMessage';
 import RunErrorMessage from '@/shared/components/ai-chat/messages/RunErrorMessage';
 import SelectConnectionMessage, {
     SelectConnectionDataI,
@@ -21,6 +22,7 @@ export const aiChatDataComponents = {
     'approval-request': (props: DataMessagePartProps<ApprovalRequestDataI>) => <ApprovalRequestMessage {...props} />,
     'ask-user-question': (props: DataMessagePartProps<AskUserQuestionDataI>) => <AskUserQuestionMessage {...props} />,
     'create-connection': (props: DataMessagePartProps<CreateConnectionDataI>) => <CreateConnectionMessage {...props} />,
+    'problem-report': (props: DataMessagePartProps<ProblemReportDataI>) => <ProblemReportMessage {...props} />,
     'run-error': (props: DataMessagePartProps<RunErrorDataI>) => <RunErrorMessage {...props} />,
     'select-connection': (props: DataMessagePartProps<SelectConnectionDataI>) => <SelectConnectionMessage {...props} />,
     'select-property-option': (props: DataMessagePartProps<SelectPropertyOptionDataI>) => (

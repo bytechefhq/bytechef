@@ -45,7 +45,7 @@ import {
 } from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {resolveRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import {
-    type AiHubMessageFeedbackRatingType,
+    type AiChatMessageFeedbackRatingType,
     type AnalyticsI,
     useAnalytics,
     useIsAnalyticsEnabled,
@@ -1330,19 +1330,19 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
 
     const feedbackAdapters = useMemo(
-        () =>
-            analyticsEnabled
-                ? {
-                      feedback: {
-                          submit: ({message, type}: {message: ThreadMessage; type: AiHubMessageFeedbackRatingType}) =>
-                              analyticsRef.current?.captureAiHubMessageFeedback(
-                                  useAiHubStore.getState().chatId,
-                                  message.id,
-                                  type
-                              ),
-                      },
-                  }
-                : undefined,
+        () => ({
+            feedback: {
+                submit: ({message, type}: {message: ThreadMessage; type: AiChatMessageFeedbackRatingType}) => {
+                    if (analyticsEnabled) {
+                        analyticsRef.current?.captureAiHubMessageFeedback(
+                            useAiHubStore.getState().chatId,
+                            message.id,
+                            type
+                        );
+                    }
+                },
+            },
+        }),
         [analyticsEnabled]
     );
 

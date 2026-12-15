@@ -6,15 +6,16 @@ import {useShallow} from 'zustand/react/shallow';
 
 export type EmptyStatePageType = 'connections' | 'deployments' | 'executions' | 'projects';
 
-export type AiHubMessageFeedbackRatingType = 'negative' | 'positive';
+export type AiChatMessageFeedbackRatingType = 'negative' | 'positive';
 
 export interface AnalyticsI {
     captureAiHubMessageFeedback(
         threadId: string | undefined,
         messageId: string,
-        rating: AiHubMessageFeedbackRatingType
+        rating: AiChatMessageFeedbackRatingType
     ): void;
     captureComponentUsed(name: string, actionName?: string, triggerName?: string): void;
+    captureCopilotMessageFeedback(source: string, messageId: string, rating: AiChatMessageFeedbackRatingType): void;
     captureEmptyStateAction(page: EmptyStatePageType, action: string, stage?: string): void;
     captureIntegrationCreated(): void;
     captureIntegrationInstanceConfigurationCreated(): void;
@@ -98,10 +99,12 @@ export const useAnalytics = (): AnalyticsI => {
         captureAiHubMessageFeedback: (
             threadId: string | undefined,
             messageId: string,
-            rating: AiHubMessageFeedbackRatingType
+            rating: AiChatMessageFeedbackRatingType
         ) => captureEvent('ai_hub_message_feedback', {messageId, rating, threadId}),
         captureComponentUsed: (componentName: string, actionName?: string, triggerName?: string) =>
             captureEvent('component_used', {actionName, componentName, triggerName}),
+        captureCopilotMessageFeedback: (source: string, messageId: string, rating: AiChatMessageFeedbackRatingType) =>
+            captureEvent('copilot_message_feedback', {messageId, rating, source}),
         captureEmptyStateAction: (page: EmptyStatePageType, action: string, stage?: string) =>
             captureEvent('empty_state_action_clicked', {action, page, stage}),
         captureIntegrationCreated: () => captureEvent('integration_created'),
