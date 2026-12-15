@@ -3,24 +3,36 @@ import {expect, mergeTests} from '@playwright/test';
 import {loginTest, projectTest, workflowDeploymentTest} from '../../fixtures';
 import {ApiConnectorsPage} from '../../pages/apiConnectorsPage';
 import {
+    API_CONNECTORS_PATH,
     deleteApiConnectorsByName,
     enableApiConnector,
     findApiConnector,
     importApiConnector,
     listApiConnectors,
+    toConnectorName,
     toPetStoreSpecification,
 } from '../../utils/apiConnectorUtils';
-import {AUTOMATION_API_PATH, DEVELOPMENT_ENVIRONMENT_ID, apiJson, graphqlData} from '../../utils/apiUtils';
+import {
+    AUTOMATION_API_PATH,
+    DEVELOPMENT_ENVIRONMENT_ID,
+    apiJson,
+    graphqlData,
+    graphqlRequest,
+} from '../../utils/apiUtils';
 import {deleteConnection} from '../../utils/deploymentUtils';
 import getRandomString from '../../utils/getRandomString';
 import {getTaskOutput} from '../../utils/jobUtils';
+import {login} from '../../utils/login';
 import {type RequestCatcherI, startRequestCatcher} from '../../utils/requestCatcher';
 
 const test = mergeTests(loginTest(), projectTest, workflowDeploymentTest);
 
-const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>';
+const NON_ADMIN_USER = {
+    email: process.env.PLAYWRIGHT_NON_ADMIN_EMAIL || 'user@localhost.com',
+    password: process.env.PLAYWRIGHT_NON_ADMIN_PASSWORD || 'user',
+};
 
-const toConnectorName = () => `pets.${getRandomString().replaceAll('-', '').slice(0, 10)}`;
+const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>';
 
 test.describe('API connectors', () => {
     let connectionIds: number[] = [];
@@ -355,5 +367,80 @@ test.describe('API connectors', () => {
         const iconResponse = await page.request.get(updatedComponent.icon);
 
         expect(await iconResponse.text()).toBe(ICON);
+    });
+
+    test('deleting a connector from its row removes it', async ({authenticatedPage: page}) => {
+        const apiConnectorsPage = new ApiConnectorsPage(page);
+        const name = toConnectorName();
+
+        connectorNames.push(name);
+
+        await importApiConnector(page, name, toPetStoreSpecification(requestCatcher.baseUrl));
+
+        await apiConnectorsPage.goto();
+
+        await apiConnectorsPage
+            .row(name)
+            .getByRole('button', {name: `More actions for ${name}`})
+            .click();
+
+        await page.getByRole('menuitem', {name: 'Delete'}).click();
+
+        await page.getByRole('alertdialog').getByRole('button', {name: 'Delete'}).click();
+
+        await expect(apiConnectorsPage.row(name)).toBeHidden();
+
+        expect(await findApiConnector(page, name)).toBeUndefined();
+    });
+
+    test('a user without the admin role can neither open nor change API connectors', async ({
+        authenticatedPage: page,
+        browser,
+    }) => {
+        const name = toConnectorName();
+
+        connectorNames.push(name);
+
+        const id = await importApiConnector(page, name, toPetStoreSpecification(requestCatcher.baseUrl));
+
+        const nonAdminContext = await browser.newContext();
+
+        try {
+            const nonAdminPage = await nonAdminContext.newPage();
+
+            await login(nonAdminPage, NON_ADMIN_USER.email, NON_ADMIN_USER.password);
+
+            const accountResponse = await nonAdminPage.request.get('/api/account');
+
+            const account = accountResponse.ok() ? await accountResponse.json() : undefined;
+
+            test.skip(
+                !account || (account.authorities ?? []).includes('ROLE_ADMIN'),
+                'Needs a non-admin user; set PLAYWRIGHT_NON_ADMIN_EMAIL and PLAYWRIGHT_NON_ADMIN_PASSWORD'
+            );
+
+            const deleteResult = await graphqlRequest(
+                nonAdminPage,
+                'mutation deleteApiConnector($id: ID!) { deleteApiConnector(id: $id) }',
+                {id}
+            );
+
+            expect(deleteResult.errors?.length).toBeGreaterThan(0);
+
+            const listResult = await graphqlRequest(nonAdminPage, 'query { apiConnectors { name } }');
+
+            expect(JSON.stringify(listResult.data ?? {})).not.toContain(name);
+
+            await nonAdminPage.goto(API_CONNECTORS_PATH);
+
+            await expect(nonAdminPage.getByText('You are not authorized to access this page.')).toBeVisible({
+                timeout: 30000,
+            });
+            await expect(nonAdminPage.getByText(name)).toHaveCount(0);
+        } finally {
+            await nonAdminContext.close();
+        }
+
+        expect(await findApiConnector(page, name)).toBeDefined();
     });
 });

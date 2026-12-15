@@ -1,6 +1,7 @@
 import {type Page} from '@playwright/test';
 
 import {graphqlData, graphqlRequest} from './apiUtils';
+import getRandomString from './getRandomString';
 
 export const API_CONNECTORS_PATH = '/automation/settings/components/api-connectors';
 
@@ -18,6 +19,8 @@ export interface ApiConnectorI {
 
 const API_CONNECTOR_FIELDS =
     'id name title icon enabled version specification definition endpoints { name path httpMethod }';
+
+export const toConnectorName = () => `pets.${getRandomString().replaceAll('-', '').slice(0, 10)}`;
 
 const toOrdersSpecification = (title: string) =>
     JSON.stringify({

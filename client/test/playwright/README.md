@@ -109,6 +109,18 @@ import {dataSyncTest} from '../fixtures';
 // Request authenticatedPage before dataSyncs, so that loginTest() signs in first
 ```
 
+### API Connectors
+
+`tests/api-connectors/` needs an Enterprise Edition server that can reach `127.0.0.1` of the machine running
+Playwright: the workflow test lets a connector call a small HTTP server inside the test.
+
+- `apiConnectors.spec.ts` covers the settings pages, a connector running in a deployed workflow, and a user without
+  the admin role.
+- `apiConnectorTools.spec.ts` covers the management MCP tools, the AI Hub tools with a scripted model, and the AI
+  wizard. The wizard reads its documentation from the test as well, so that test skips itself unless the server runs
+  with `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS=127.0.0.1`. The generation uses the AI provider of the
+  Production environment.
+
 ### AI Hub Tool Search
 
 `tests/ai-hub/aiHubToolSearch.spec.ts` skips itself unless the server runs with tool search turned on. It needs no real
