@@ -40,6 +40,7 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +48,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.context.ContextConfiguration;
 import tools.jackson.core.type.TypeReference;
 
@@ -467,6 +470,41 @@ class AiAgentWorkflowUtilsTest {
         Map<String, Object> scheduleTrigger = triggers(parsed).get(0);
 
         assertThat(scheduleTrigger.get("type")).isEqualTo("schedule/v1/cron");
+        assertThat(parameters(scheduleTrigger)).containsOnly(
+            entry("expression", "0 9 * * *"), entry("timezone", "UTC"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        ", UTC", "'', UTC", "' ', UTC", "Europe/Zagreb, Europe/Zagreb"
+    })
+    void testScheduleRunsInUtcUnlessATimeZoneIsSet(String timezone, String expectedTimezone) {
+        Map<String, Object> channelParameters = new HashMap<>();
+
+        channelParameters.put("prompt", STORED_SCHEDULE_PROMPT);
+        channelParameters.put("expression", "0 9 * * *");
+        channelParameters.put("timezone", timezone);
+
+        AiAgentChannel scheduleChannel = createChannel(AiAgentChannelType.SCHEDULE, 9L, 0, channelParameters);
+
+        Map<String, Object> parsed = generateAndParse(createAgent(), List.of(scheduleChannel));
+
+        Map<String, Object> scheduleTrigger = triggers(parsed).get(0);
+
+        assertThat(parameters(scheduleTrigger)).containsOnly(
+            entry("expression", "0 9 * * *"), entry("timezone", expectedTimezone));
+    }
+
+    @Test
+    void testScheduleRunsInUtcWithoutATimeZoneParameter() {
+        AiAgentChannel scheduleChannel = createChannel(
+            AiAgentChannelType.SCHEDULE, 9L, 0,
+            Map.of("prompt", STORED_SCHEDULE_PROMPT, "expression", "0 9 * * *"));
+
+        Map<String, Object> parsed = generateAndParse(createAgent(), List.of(scheduleChannel));
+
+        Map<String, Object> scheduleTrigger = triggers(parsed).get(0);
+
         assertThat(parameters(scheduleTrigger)).containsOnly(
             entry("expression", "0 9 * * *"), entry("timezone", "UTC"));
     }

@@ -482,15 +482,21 @@ public final class AiAgentWorkflowUtils {
         Map<String, ?> channelParameters = channel.getParameters();
 
         for (Map.Entry<String, ?> entry : channelParameters.entrySet()) {
+            String name = entry.getKey();
+            boolean unsetDefault = parameters.containsKey(name) && isUnset(entry.getValue());
 
-            if (triggerPropertyNames.contains(entry.getKey())) {
-                parameters.put(entry.getKey(), entry.getValue());
+            if (triggerPropertyNames.contains(name) && !unsetDefault) {
+                parameters.put(name, entry.getValue());
             }
         }
 
         parameters.putAll(definition.triggerParameters());
 
         return parameters;
+    }
+
+    private static boolean isUnset(@Nullable Object value) {
+        return value == null || value instanceof String string && string.isBlank();
     }
 
     private static Map<String, Object> buildBranchIn(AiAgent agent, List<ChannelNode> channelNodes) {
