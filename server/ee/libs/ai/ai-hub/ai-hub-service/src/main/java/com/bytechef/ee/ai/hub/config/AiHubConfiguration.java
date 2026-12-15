@@ -46,10 +46,12 @@ import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
+import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
+import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
@@ -175,6 +177,7 @@ public class AiHubConfiguration {
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -182,7 +185,8 @@ public class AiHubConfiguration {
         return buildAgent(
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
-            aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
+            aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -192,6 +196,7 @@ public class AiHubConfiguration {
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -199,7 +204,8 @@ public class AiHubConfiguration {
         return buildAgent(
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
-            aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
+            aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -213,6 +219,15 @@ public class AiHubConfiguration {
         return new WebhookBridgeAgent(
             webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper,
             aiHubSessionMemory, workflowChatGuard, jobFacadeProvider.getIfAvailable(), inFlightAiHubRunRegistry);
+    }
+
+    @Bean
+    AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider(
+        ObjectProvider<AiAutoMemoryService> aiAutoMemoryServiceProvider,
+        @Value("classpath:prompt_ai_hub_memory.txt") Resource promptAiHubMemoryResource) {
+
+        return new AiHubMemoryToolCallbackProvider(
+            aiAutoMemoryServiceProvider.getIfAvailable(), readSystemPrompt(promptAiHubMemoryResource));
     }
 
     @Bean
@@ -342,6 +357,7 @@ public class AiHubConfiguration {
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
 
@@ -371,6 +387,7 @@ public class AiHubConfiguration {
         }
 
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
+        builder.memoryToolCallbackProvider(aiHubMemoryToolCallbackProvider);
 
         return builder.build();
     }

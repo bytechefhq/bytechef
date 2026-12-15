@@ -40,7 +40,10 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
+import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
+import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
@@ -88,6 +91,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private static final String AWAITING_APPROVAL_KEY = "awaitingApproval";
 
     private final AiHubChatClientResolver aiHubChatClientResolver;
+    private final @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider;
     private final Mode mode;
     private final List<ToolCallback> unwrappedToolCallbacks;
     private final SecurityContextRehydrator securityContextRehydrator;
@@ -99,6 +103,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         super(builder);
 
         this.aiHubChatClientResolver = Objects.requireNonNull(builder.aiHubChatClientResolver, "chatClientResolver");
+        this.aiHubMemoryToolCallbackProvider = builder.aiHubMemoryToolCallbackProvider;
         this.mode = Objects.requireNonNull(builder.mode, "mode");
         this.unwrappedToolCallbacks = List.copyOf(builder.pendingToolCallbacks);
         this.securityContextRehydrator =
@@ -125,14 +130,27 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
     @Override
     protected List<ToolCallback> additionalToolCallbacks(RunAgentInput input) {
-        Integer environmentOrdinal = environmentOrdinal(input);
+        List<ToolCallback> additionalToolCallbacks = new ArrayList<>(super.additionalToolCallbacks(input));
 
-        if (webSearchToolCallbackProvider == null || environmentOrdinal == null) {
-            return super.additionalToolCallbacks(input);
+        Integer environmentOrdinal = environmentOrdinal(input.state());
+
+        if (webSearchToolCallbackProvider != null && environmentOrdinal != null) {
+            additionalToolCallbacks.addAll(
+                wrapToolCallbacks(webSearchToolCallbackProvider.getToolCallbacks(environmentOrdinal)));
         }
 
-        return webSearchToolCallbackProvider.getToolCallbacks(environmentOrdinal)
-            .stream()
+        AiAutoMemoryOwner memoryOwner = memoryOwner(input.state());
+
+        if (aiHubMemoryToolCallbackProvider != null && memoryOwner != null) {
+            additionalToolCallbacks.addAll(
+                wrapToolCallbacks(aiHubMemoryToolCallbackProvider.getToolCallbacks(memoryOwner)));
+        }
+
+        return additionalToolCallbacks;
+    }
+
+    private List<ToolCallback> wrapToolCallbacks(List<ToolCallback> toolCallbacks) {
+        return toolCallbacks.stream()
             .map(toolCallback -> RehydrateContextToolCallback.wrap(
                 NonEmptyToolCallback.wrap(toolCallback), securityContextRehydrator))
             .toList();
@@ -173,7 +191,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     }
 
     private void runWithEnvironment(RunAgentInput input, AgentSubscriber subscriber) {
-        Integer environmentOrdinal = environmentOrdinal(input);
+        Integer environmentOrdinal = environmentOrdinal(input.state());
 
         Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
@@ -195,9 +213,25 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
     }
 
-    private static @Nullable Integer environmentOrdinal(RunAgentInput input) {
-        State state = input.state();
+    private static @Nullable AiAutoMemoryOwner memoryOwner(@Nullable State state) {
+        Integer environmentOrdinal = environmentOrdinal(state);
 
+        if (state == null || environmentOrdinal == null) {
+            return null;
+        }
+
+        Long workspaceId = NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID));
+        Long userId = NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID));
+
+        if (workspaceId == null || workspaceId <= 0 || userId == null || userId <= 0) {
+            return null;
+        }
+
+        return new AiAutoMemoryOwner(
+            workspaceId, AiAutoMemoryPrincipalType.USER, userId, Environment.values()[environmentOrdinal]);
+    }
+
+    private static @Nullable Integer environmentOrdinal(@Nullable State state) {
         Long environmentId =
             state == null ? null : NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID));
 
@@ -230,7 +264,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             }
         }
 
-        Integer environmentOrdinal = environmentOrdinal(input);
+        Integer environmentOrdinal = environmentOrdinal(input.state());
 
         if (environmentOrdinal != null) {
             advisorParams.put(AiHubStateKeys.ENVIRONMENT_ID, environmentOrdinal.longValue());
@@ -392,6 +426,13 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         String resolvedMessage = Objects.nonNull(this.systemMessageProvider)
             ? this.systemMessageProvider.apply(this) : this.systemMessage;
 
+        if (aiHubMemoryToolCallbackProvider != null && aiHubMemoryToolCallbackProvider.isAvailable()
+            && memoryOwner(state) != null) {
+
+            resolvedMessage = resolvedMessage + System.lineSeparator() + System.lineSeparator()
+                + aiHubMemoryToolCallbackProvider.getSystemPrompt();
+        }
+
         String message = "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
             resolvedMessage, ADDITIONAL_RULES, withoutServerKeys(state), String.join("\n", contextStrings));
 
@@ -483,6 +524,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         private @Nullable AiHubChatClientResolver aiHubChatClientResolver;
         private @Nullable SecurityContextRehydrator securityContextRehydrator;
         private @Nullable AiHubApprovalGate aiHubApprovalGate;
+        private @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider;
         private @Nullable Mode mode;
         private @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider;
         private final List<ToolCallback> pendingToolCallbacks = new ArrayList<>();
@@ -514,6 +556,15 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         @SuppressFBWarnings("EI_EXPOSE_REP2")
         public Builder approvalGate(AiHubApprovalGate aiHubApprovalGate) {
             this.aiHubApprovalGate = aiHubApprovalGate;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder memoryToolCallbackProvider(
+            @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider) {
+
+            this.aiHubMemoryToolCallbackProvider = aiHubMemoryToolCallbackProvider;
 
             return this;
         }
