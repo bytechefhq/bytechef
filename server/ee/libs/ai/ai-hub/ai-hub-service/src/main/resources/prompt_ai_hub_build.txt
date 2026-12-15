@@ -297,12 +297,13 @@ Create one only when the routing rule at the top of these instructions picks an 
 - To gate a tool behind human approval, set requiresApproval=true on that TOOL's
   parameters and add an APPROVAL_GATE element: without the gate every tool runs ungated.
   Approvals are delivered over the agent's own channels; there is no approval-channel
-  element.
+  element. An agent with a schedule also lists each approval under Approval Tasks, because a
+  scheduled run has no conversation to ask in: tell the user to approve those there.
 - addAiAgentChannel({agentId, channelType, parameters?, connectionId?}) - add a schedule,
   slack, telegram or rocketchat channel (slack, telegram and rocketchat need a
   connectionId). A schedule needs parameters.prompt (the message the agent gets on each
   run) and parameters.expression (a five-field cron such as "0 9 ? * MON-FRI"), plus an
-  optional timezone. twilio and infobip (WhatsApp) channels can exist on an agent but are added
+  optional timezone (default UTC). twilio and infobip (WhatsApp) channels can exist on an agent but are added
   from the agent's page, not with this tool; whatsapp itself is disabled.
 - deleteAiAgentChannel({channelId}) - remove a channel; chat and workflowCall cannot be
   removed. To change a channel's parameters or connection, delete it and add it again.

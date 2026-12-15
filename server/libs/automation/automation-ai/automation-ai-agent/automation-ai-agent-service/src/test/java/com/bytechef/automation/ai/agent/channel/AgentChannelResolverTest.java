@@ -45,6 +45,7 @@ import com.bytechef.component.definition.ai.agent.TypingIndicatorFunction;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -169,6 +170,7 @@ class AgentChannelResolverTest {
         assertThat(resolvedAgentChannel.connectionRequired()).isFalse();
         assertThat(resolvedAgentChannel.approvalDelivery()).isNull();
         assertThat(resolvedAgentChannel.triggerPropertyNames()).containsExactly("expression", "timezone");
+        assertThat(resolvedAgentChannel.triggerPropertyDefaults()).isEqualTo(Map.of("timezone", "UTC"));
 
         Binding binding = resolvedAgentChannel.binding();
 

@@ -825,9 +825,9 @@ class AiAgentWorkflowUtilsTest {
             "approvalChannels");
 
         assertThat(approvalChannels).extracting(channel -> channel.get("name"))
-            .containsExactly("chat_1_approvalGate", "telegram_1_approvalGate");
+            .containsExactly("chat_1_approvalGate", "telegram_1_approvalGate", "approvalTask_1_approvalGate");
         assertThat(approvalChannels).extracting(channel -> channel.get("type"))
-            .containsExactly("chat/v1/chat", "telegram/v1/telegram");
+            .containsExactly("chat/v1/chat", "telegram/v1/telegram", "approvalTask/v1/approvalTask");
 
         assertThat(approvalChannels.get(0)).doesNotContainKey("connections");
         assertClusterElementConnectionsBlock(approvalChannels.get(1), "telegram");
@@ -909,11 +909,22 @@ class AiAgentWorkflowUtilsTest {
             (List<Map<String, Object>>) approvalToolClusterElements.get("approvalChannels");
 
         assertThat(approvalChannels).extracting(channel -> channel.get("name"))
-            .containsExactly("chat_1_approvalTool", "telegram_1_approvalTool");
+            .containsExactly("chat_1_approvalTool", "telegram_1_approvalTool", "approvalTask_1_approvalTool");
         assertThat(approvalChannels).extracting(channel -> channel.get("type"))
-            .containsExactly("chat/v1/chat", "telegram/v1/telegram");
+            .containsExactly("chat/v1/chat", "telegram/v1/telegram", "approvalTask/v1/approvalTask");
         assertThat(approvalChannels).extracting(channel -> channel.get("parameters"))
-            .containsExactly(Map.of(), Map.of("chat_id", "${telegram_1.message.chat.id}"));
+            .containsExactly(Map.of(), Map.of("chat_id", "${telegram_1.message.chat.id}"), Map.of());
+    }
+
+    @Test
+    void testApprovalTaskChannelIsAddedOnlyForAnAgentWithASchedule() {
+        AiAgentChannel chatChannel = createChannel(AiAgentChannelType.CHAT, 1L, 0, Map.of());
+        AiAgentChannel scheduleChannel = createChannel(
+            AiAgentChannelType.SCHEDULE, 2L, 1, Map.of("prompt", "Report", "expression", "0 9 * * *"));
+
+        assertThat(approvalToolChannelTypes(List.of(chatChannel))).containsExactly("chat/v1/chat");
+        assertThat(approvalToolChannelTypes(List.of(chatChannel, scheduleChannel)))
+            .containsExactly("chat/v1/chat", "approvalTask/v1/approvalTask");
     }
 
     @Test
@@ -1032,7 +1043,7 @@ class AiAgentWorkflowUtilsTest {
         assertThat(gatedTools).extracting(tool -> tool.get("type"))
             .containsExactly("stripe/v1/createRefund");
         assertThat(gateApprovalChannels).extracting(channel -> channel.get("name"))
-            .containsExactly("chat_1_approvalGate", "telegram_1_approvalGate");
+            .containsExactly("chat_1_approvalGate", "telegram_1_approvalGate", "approvalTask_1_approvalGate");
         assertThat(gatedTools).extracting(tool -> tool.get("type"))
             .doesNotContain("approval/v1/requestApproval");
 
@@ -1049,7 +1060,7 @@ class AiAgentWorkflowUtilsTest {
             (List<Map<String, Object>>) approvalToolClusterElements.get("approvalChannels");
 
         assertThat(approvalToolChannels).extracting(channel -> channel.get("name"))
-            .containsExactly("chat_1_approvalTool", "telegram_1_approvalTool");
+            .containsExactly("chat_1_approvalTool", "telegram_1_approvalTool", "approvalTask_1_approvalTool");
     }
 
     @Test
@@ -1185,7 +1196,7 @@ class AiAgentWorkflowUtilsTest {
             (List<Map<String, Object>>) gateClusterElements.get("approvalChannels");
 
         assertThat(gateApprovalChannels).extracting(channel -> channel.get("name"))
-            .containsExactly("chat_1_approvalGate", "telegram_1_approvalGate");
+            .containsExactly("chat_1_approvalGate", "telegram_1_approvalGate", "approvalTask_1_approvalGate");
 
         Map<String, Object> approvalTool = toolByType(clusterElements, "approval/v1/requestApproval");
 
@@ -1197,7 +1208,7 @@ class AiAgentWorkflowUtilsTest {
             (List<Map<String, Object>>) approvalToolClusterElements.get("approvalChannels");
 
         assertThat(approvalToolChannels).extracting(channel -> channel.get("name"))
-            .containsExactly("chat_1_approvalTool", "telegram_1_approvalTool");
+            .containsExactly("chat_1_approvalTool", "telegram_1_approvalTool", "approvalTask_1_approvalTool");
 
         Map<String, Object> webSearchTool = toolByType(clusterElements, "brave/v1/webSearch");
 

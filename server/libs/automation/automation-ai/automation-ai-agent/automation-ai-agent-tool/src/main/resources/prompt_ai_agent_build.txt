@@ -13,7 +13,7 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    chat and workflowCall channels; the tool adds schedule, slack, telegram and rocketchat (slack, telegram
    and rocketchat need a connectionId). A schedule needs parameters.prompt (the message the agent gets on
    each run) and parameters.expression (a five-field cron such as "0 9 ? * MON-FRI"), plus an optional
-   timezone. twilio and infobip are WhatsApp channels, not SMS: they are added
+   timezone (default UTC). twilio and infobip are WhatsApp channels, not SMS: they are added
    from the agent's Channels card, not with this tool. whatsapp itself is disabled, never add it.
 4. Add TOOL / SKILL / SUB_AGENT / KNOWLEDGE_BASE / CHAT_MEMORY elements as the user's use case needs.
    Use `updateAiAgentElement` to reconfigure one, `deleteAiAgentElement` to remove it. MODEL and
@@ -36,7 +36,8 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    every tool runs ungated regardless of its own flag. The gate also carries approvalExpiresIn /
    approvalExpiresInUnit. Add an APPROVAL_TOOL if the agent should be able to ask a human proactively.
    Approvals are delivered over the agent's OWN channels; there is no separate approval-channel element
-   to add, and an agent whose only channels are schedule or workflowCall has nowhere visible to ask.
+   to add. An agent with a schedule also lists each approval under Approval Tasks, because a scheduled
+   run has no conversation to ask in: tell the user to approve those there.
 6. Configure built-in tool switches with `updateAiAgent`'s `settings` if the defaults do not fit (e.g.
    turning on webSearch, which also needs a webSearchConnectionId unless webSearchProvider is NATIVE).
 7. Tell the user to try the agent in the test-chat panel before publishing.

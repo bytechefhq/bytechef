@@ -167,6 +167,10 @@
                 "componentVersion": 1
               }
             }
+          }, {
+            "name": "approvalTask_1_approvalGate",
+            "type": "approvalTask/v1/approvalTask",
+            "parameters": { }
           } ]
         }
       }, {
@@ -244,6 +248,10 @@
                 "componentVersion": 1
               }
             }
+          }, {
+            "name": "approvalTask_1_approvalTool",
+            "type": "approvalTask/v1/approvalTask",
+            "parameters": { }
           } ]
         }
       } ],
