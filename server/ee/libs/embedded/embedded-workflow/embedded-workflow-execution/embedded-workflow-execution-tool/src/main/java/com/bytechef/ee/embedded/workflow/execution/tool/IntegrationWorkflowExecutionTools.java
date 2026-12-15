@@ -11,6 +11,8 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.execution.domain.Job.Status;
+import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
@@ -35,6 +37,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -58,10 +61,15 @@ public class IntegrationWorkflowExecutionTools {
     private static final Logger log = LoggerFactory.getLogger(IntegrationWorkflowExecutionTools.class);
 
     private final IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade;
+    private final TaskExecutionService taskExecutionService;
 
     @SuppressFBWarnings("EI")
-    public IntegrationWorkflowExecutionTools(IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade) {
+    public IntegrationWorkflowExecutionTools(
+        IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade,
+        TaskExecutionService taskExecutionService) {
+
         this.integrationWorkflowExecutionFacade = integrationWorkflowExecutionFacade;
+        this.taskExecutionService = taskExecutionService;
     }
 
     @Tool(
@@ -69,8 +77,9 @@ public class IntegrationWorkflowExecutionTools {
             "dates, job-level error, the integration, integration instance and connected user it ran for, the " +
             "trigger execution, and every task execution with its input, output, and error. Tasks nested in loops " +
             "(iterations), branches and other flow tasks (children), and subflows (subflow) are included, so the " +
-            "deepest failed task is visible. Use this to diagnose why a specific embedded run behaved the way it " +
-            "did.")
+            "deepest failed task is visible. A task with dataUnavailable set to true has input and output that " +
+            "could not be loaded, not empty ones. Use this to diagnose why a specific embedded run behaved the " +
+            "way it did.")
     public IntegrationWorkflowExecutionDetailInfo getIntegrationWorkflowExecution(
         @ToolParam(description = "The workflow execution id") long workflowExecutionId, ToolContext toolContext) {
 
@@ -171,6 +180,7 @@ public class IntegrationWorkflowExecutionTools {
         long workflowExecutionId, TaskExecutionDTO taskExecution) {
 
         TaskExecutionDTO taskExecutionWithData = fetchTaskExecutionWithData(workflowExecutionId, taskExecution);
+        boolean dataUnavailable = taskExecutionWithData == null;
         Enum<?> status = taskExecution.status();
 
         List<IntegrationWorkflowTaskExecutionInfo> children = toTaskExecutionInfos(
@@ -185,9 +195,9 @@ public class IntegrationWorkflowExecutionTools {
 
         return new IntegrationWorkflowTaskExecutionInfo(
             taskExecution.title() == null ? taskExecution.type() : taskExecution.title(), taskExecution.type(),
-            status == null ? null : status.name(), taskExecutionWithData.input(), taskExecutionWithData.output(),
-            errorMessage(taskExecution.error()), children, iterationInfos,
-            toSubflowExecutionInfo(workflowExecutionId, taskExecution.childJob()));
+            status == null ? null : status.name(), dataUnavailable ? null : taskExecutionWithData.input(),
+            dataUnavailable ? null : taskExecutionWithData.output(), errorMessage(taskExecution.error()), children,
+            iterationInfos, toSubflowExecutionInfo(workflowExecutionId, taskExecution.childJob()), dataUnavailable);
     }
 
     private @Nullable IntegrationWorkflowSubflowExecutionInfo toSubflowExecutionInfo(
@@ -202,7 +212,9 @@ public class IntegrationWorkflowExecutionTools {
             toTaskExecutionInfos(workflowExecutionId, childJob.taskExecutions()));
     }
 
-    private TaskExecutionDTO fetchTaskExecutionWithData(long workflowExecutionId, TaskExecutionDTO taskExecution) {
+    private @Nullable TaskExecutionDTO fetchTaskExecutionWithData(
+        long workflowExecutionId, TaskExecutionDTO taskExecution) {
+
         Long taskExecutionId = taskExecution.id();
 
         if (taskExecutionId == null) {
@@ -220,7 +232,7 @@ public class IntegrationWorkflowExecutionTools {
                 "getIntegrationWorkflowExecution(): input and output of task execution {} unavailable",
                 taskExecutionId, exception);
 
-            return taskExecution;
+            return null;
         }
     }
 
@@ -259,18 +271,43 @@ public class IntegrationWorkflowExecutionTools {
         return error == null ? null : error.getMessage();
     }
 
-    private static void checkEnvironment(WorkflowExecutionDTO workflowExecution, long environmentId) {
-        IntegrationInstanceConfiguration integrationInstanceConfiguration =
-            workflowExecution.integrationInstanceConfiguration();
-
-        Environment environment = integrationInstanceConfiguration == null
-            ? null : integrationInstanceConfiguration.getEnvironment();
+    private void checkEnvironment(WorkflowExecutionDTO workflowExecution, long environmentId) {
+        Environment environment = resolveEnvironment(workflowExecution);
 
         if (environment == null || environment.ordinal() != environmentId) {
             throw new ExecutionException(
                 "Workflow execution " + workflowExecution.id() + " not found in the current environment",
                 EmbeddedWorkflowExecutionErrorType.GET_WORKFLOW_EXECUTION);
         }
+    }
+
+    private @Nullable Environment resolveEnvironment(WorkflowExecutionDTO workflowExecution) {
+        IntegrationInstanceConfiguration integrationInstanceConfiguration =
+            workflowExecution.integrationInstanceConfiguration();
+
+        if (integrationInstanceConfiguration != null) {
+            return integrationInstanceConfiguration.getEnvironment();
+        }
+
+        JobDTO job = workflowExecution.job();
+
+        Long parentTaskExecutionId = job.parentTaskExecutionId();
+
+        if (parentTaskExecutionId == null) {
+            return null;
+        }
+
+        Optional<TaskExecution> parentTaskExecutionOptional = taskExecutionService.fetchTaskExecution(
+            parentTaskExecutionId);
+
+        Long parentJobId = parentTaskExecutionOptional.map(TaskExecution::getJobId)
+            .orElse(null);
+
+        if (parentJobId == null) {
+            return null;
+        }
+
+        return resolveEnvironment(integrationWorkflowExecutionFacade.getWorkflowExecution(parentJobId, true));
     }
 
     private static long getEnvironmentId(

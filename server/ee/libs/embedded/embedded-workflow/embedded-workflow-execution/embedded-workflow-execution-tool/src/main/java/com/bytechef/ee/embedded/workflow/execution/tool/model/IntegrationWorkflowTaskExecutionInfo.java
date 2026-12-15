@@ -30,5 +30,6 @@ public record IntegrationWorkflowTaskExecutionInfo(
     @JsonProperty("error") @JsonPropertyDescription("The error message if the task failed") @Nullable String error,
     @JsonInclude(JsonInclude.Include.NON_EMPTY) @JsonProperty("children") @JsonPropertyDescription("The inner task executions of a branch, condition, fork or other flow task") List<IntegrationWorkflowTaskExecutionInfo> children,
     @JsonInclude(JsonInclude.Include.NON_EMPTY) @JsonProperty("iterations") @JsonPropertyDescription("The inner task executions of a loop, one list per iteration, or the main and error branches of an on-error task") List<List<IntegrationWorkflowTaskExecutionInfo>> iterations,
-    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("subflow") @JsonPropertyDescription("The subflow run this task started, if any") @Nullable IntegrationWorkflowSubflowExecutionInfo subflow) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("subflow") @JsonPropertyDescription("The subflow run this task started, if any") @Nullable IntegrationWorkflowSubflowExecutionInfo subflow,
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT) @JsonProperty("dataUnavailable") @JsonPropertyDescription("True when the input and output of this task could not be loaded") boolean dataUnavailable) {
 }
