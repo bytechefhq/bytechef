@@ -74,7 +74,7 @@ class ToolCallBudgetTest {
 
                         AssistantMessage output = generation.getOutput();
 
-                        assertThat(output.getText()).contains("listProjects", "same arguments 3 times");
+                        assertThat(output.getText()).contains("listProjects", "same arguments in 3 replies");
                     });
 
         verify(delegate, never()).executeToolCalls(any(), any());
@@ -280,7 +280,7 @@ class ToolCallBudgetTest {
             .call()
             .content();
 
-        assertThat(content).contains("listProjects", "same arguments 3 times");
+        assertThat(content).contains("listProjects", "same arguments in 3 replies");
         assertThat(modelCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS + 1);
         assertThat(toolCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS);
     }
