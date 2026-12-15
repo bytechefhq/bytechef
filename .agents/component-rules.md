@@ -42,7 +42,8 @@ Two more paths execute a component tool directly through `ClusterElementDefiniti
 callbacks, and each takes the same `List<ComponentRuleEnforcer>`:
 
 - AI Hub chats: `ClusterElementToolCallback` (`ai-hub-service`), one per TOOLS cluster element, built by
-  `AiHubClusterElementToolCallbacks` from `ToolSearchAdvisorConfiguration`.
+  `AiHubClusterElementToolCallbacks` from `ToolSearchAdvisorConfiguration`. Off by default:
+  `bytechef.ai.hub.component-tools.enabled`.
 - The workspace MCP server: `AutomationMcpToolFacade` (`automation-ai-mcp-server`), both for a component tool and for
   each remote tool of an MCP client entry (`toolName` is the cluster element, `toolCallName` the remote tool).
 
