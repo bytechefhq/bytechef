@@ -7,6 +7,7 @@ import fillEmptyToolInputs from '@/pages/automation/agents/utils/fillEmptyToolIn
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useMcpToolSeeding from '@/pages/platform/mcp-servers/hooks/useMcpToolSeeding';
+import {isEmptyToolValue} from '@/pages/platform/mcp-servers/utils/mcpToolAiFill';
 import notifyToolSeedingFailure from '@/pages/platform/mcp-servers/utils/notifyToolSeedingFailure';
 import ComponentConfigDialog from '@/shared/components/component-config/ComponentConfigDialog';
 import {
@@ -306,6 +307,12 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                         const toolInputs = await getToolInputs(parameters);
 
                         elementParameters.parameters = toolInputs;
+
+                        if (Array.isArray(elementParameters.modelFilledInputs)) {
+                            elementParameters.modelFilledInputs = elementParameters.modelFilledInputs.filter(
+                                (inputName: string) => isEmptyToolValue(toolInputs[inputName])
+                            );
+                        }
 
                         await updateAiAgentElementMutation.mutateAsync({
                             input: {
