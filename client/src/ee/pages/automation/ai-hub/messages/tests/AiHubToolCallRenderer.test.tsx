@@ -103,6 +103,43 @@ describe('AiHubToolCallRenderer', () => {
         expect(alertIcon).toHaveClass('text-content-destructive-primary');
     });
 
+    it.each([
+        {props: {result: {error: 'File 999 was not found. Check the id.'}}, state: 'restored with an error'},
+        {props: {isError: true, result: {error: 'boom'}}, state: 'failed live'},
+        {props: {result: {opened: false}}, state: 'refused'},
+    ])('shows an open call $state as a failed tool call, not as a link', ({props}) => {
+        const {container} = render(
+            <AiHubToolCallRenderer
+                args={{assetFileId: '999', name: 'report.md'}}
+                toolCallId="call-1"
+                toolName="openFileTab"
+                {...props}
+            />
+        );
+
+        expect(screen.getByText('openFileTab')).toBeInTheDocument();
+        expect(container.querySelector('.lucide-circle-alert')).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button'));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+    });
+
+    it('counts a failed open call in its tool group and leaves a successful one out', () => {
+        hoisted.messageContentRef.current = [
+            {args: {}, result: {error: 'missing'}, toolCallId: 'call-1', toolName: 'openFileTab', type: 'tool-call'},
+            {args: {}, result: {opened: true}, toolCallId: 'call-2', toolName: 'openFileTab', type: 'tool-call'},
+        ];
+
+        render(
+            <AiHubToolGroup endIndex={1} startIndex={0}>
+                <span />
+            </AiHubToolGroup>
+        );
+
+        expect(screen.getByText('Ran 1 tool')).toBeInTheDocument();
+    });
+
     describe('openWorkflowTab', () => {
         it('is one of the artifact-open tool names', () => {
             expect([...ARTIFACT_OPEN_TOOL_NAMES]).toEqual([

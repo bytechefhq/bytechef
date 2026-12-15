@@ -80,6 +80,33 @@ const ARTIFACT_OPEN_META: Record<string, {icon: ComponentType<{className?: strin
     ),
 };
 
+interface ArtifactOpenCallI {
+    isError?: boolean;
+    result?: unknown;
+    toolName: string;
+}
+
+export const isFailedArtifactOpen = ({isError, result, toolName}: ArtifactOpenCallI): boolean => {
+    if (!ARTIFACT_OPEN_META[toolName]) {
+        return false;
+    }
+
+    if (isError) {
+        return true;
+    }
+
+    if (typeof result !== 'object' || result === null) {
+        return false;
+    }
+
+    const {error, opened} = result as {error?: unknown; opened?: unknown};
+
+    return typeof error === 'string' || opened === false;
+};
+
+const isArtifactLink = (call: ArtifactOpenCallI): boolean =>
+    ARTIFACT_OPEN_META[call.toolName] !== undefined && !isFailedArtifactOpen(call);
+
 export const ARTIFACT_OPEN_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(ARTIFACT_OPEN_META));
 
 const openArtifactTab = (toolName: string, args: Record<string, unknown> | undefined) => {
@@ -175,7 +202,7 @@ interface AiHubToolCallRendererProps {
 const AiHubToolCallRenderer = ({args, argsText, isError, result, toolCallId, toolName}: AiHubToolCallRendererProps) => {
     const liveEntry = useAiChatToolCallStore((state) => (toolCallId ? state.toolCalls[toolCallId] : undefined));
 
-    const status: ToolCallEntryI['status'] = liveEntry
+    const callStatus: ToolCallEntryI['status'] = liveEntry
         ? liveEntry.status
         : result !== undefined
           ? isError
@@ -186,7 +213,15 @@ const AiHubToolCallRenderer = ({args, argsText, isError, result, toolCallId, too
     const mergedArgs = liveEntry?.args ?? args;
     const mergedResult = liveEntry?.result ?? result;
 
-    if (ARTIFACT_OPEN_META[toolName]) {
+    const artifactOpenFailed = isFailedArtifactOpen({
+        isError: callStatus === 'error',
+        result: mergedResult,
+        toolName,
+    });
+
+    const status = artifactOpenFailed ? 'error' : callStatus;
+
+    if (ARTIFACT_OPEN_META[toolName] && !artifactOpenFailed) {
         return <ArtifactLink args={mergedArgs} toolName={toolName} />;
     }
 
@@ -282,9 +317,7 @@ export const AiHubToolGroup = ({children, endIndex, startIndex}: PropsWithChildr
                 .slice(startIndex, endIndex + 1)
                 .filter(
                     (part) =>
-                        part.type === 'tool-call' &&
-                        !ARTIFACT_OPEN_META[part.toolName] &&
-                        !isToolApprovalArtifact(part.artifact)
+                        part.type === 'tool-call' && !isArtifactLink(part) && !isToolApprovalArtifact(part.artifact)
                 )
                 .map((part) => {
                     const toolCallPart = part as AiHubToolGroupPartI;
@@ -345,7 +378,7 @@ export const AiHubToolCallFallback = ({
         );
     }
 
-    if (!groupExpanded && !ARTIFACT_OPEN_META[toolName]) {
+    if (!groupExpanded && !isArtifactLink({isError, result, toolName})) {
         return null;
     }
 
