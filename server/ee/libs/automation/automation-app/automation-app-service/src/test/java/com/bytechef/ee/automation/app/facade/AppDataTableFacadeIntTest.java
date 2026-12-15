@@ -519,6 +519,129 @@ class AppDataTableFacadeIntTest {
             .containsExactly("requests");
     }
 
+    @Test
+    void testBindRefusesWritingTheOwnerColumnOfAnotherBindingOfTheTable() {
+        appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester"));
+
+        assertRefused(
+            () -> appDataTableFacade.bind(
+                appInstanceId,
+                new AppDataTableBindingDTO(
+                    "others", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of("Requester"),
+                    Map.of())),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+    }
+
+    @Test
+    void testBindRefusesServerSettingTheOwnerColumnOfAnotherBindingOfTheTable() {
+        appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester"));
+
+        assertRefused(
+            () -> appDataTableFacade.bind(
+                appInstanceId,
+                new AppDataTableBindingDTO(
+                    "others", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of(),
+                    Map.of("requester", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)))),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+    }
+
+    @Test
+    void testBindRefusesOwnerColumnThatAnotherBindingOfTheTableWrites() {
+        appDataTableFacade.bind(
+            appInstanceId,
+            new AppDataTableBindingDTO(
+                "others", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of("requester"),
+                Map.of()));
+
+        assertRefused(
+            () -> appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "REQUESTER")),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+    }
+
+    @Test
+    void testBindRefusesOwnerColumnThatAnotherBindingOfTheTableServerSets() {
+        appDataTableFacade.bind(
+            appInstanceId,
+            new AppDataTableBindingDTO(
+                "others", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of(),
+                Map.of("requester", new AppServerSetValue(AppServerSetValueType.CONSTANT, "someone"))));
+
+        assertRefused(
+            () -> appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester")),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+    }
+
+    @Test
+    void testBindAllowsAnotherBindingOfTheTableWithoutOwnerColumn() {
+        appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester"));
+
+        AppDataTableBindingDTO bound = appDataTableFacade.bind(
+            appInstanceId,
+            new AppDataTableBindingDTO(
+                "others", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of("title"), Map.of()));
+
+        assertThat(bound.key()).isEqualTo("others");
+        assertThat(appDataTableFacade.getBindings(appInstanceId)).hasSize(2);
+    }
+
+    @Test
+    void testBindAllowsAnotherBindingOfAnotherTableToUseTheColumnName() {
+        appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester"));
+
+        long otherTableId = createDataTable(
+            WORKSPACE_ID, getEnvironmentId(), new ColumnSpec("requester", ColumnType.STRING));
+
+        AppDataTableBindingDTO bound = appDataTableFacade.bind(
+            appInstanceId,
+            new AppDataTableBindingDTO(
+                "others", otherTableId, Set.of(AppDataTableOperation.CREATE), null, List.of("requester"), Map.of()));
+
+        assertThat(bound.writableColumns()).containsExactly("requester");
+    }
+
+    @Test
+    void testBindAllowsTheOwnerColumnOfAnotherInstanceToBeWritten() {
+        long otherInstanceId = createAppInstance("other-app", AppHostingTarget.BYTECHEF);
+
+        appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester"));
+
+        AppDataTableBindingDTO bound = appDataTableFacade.bind(
+            otherInstanceId,
+            new AppDataTableBindingDTO(
+                "others", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of("requester"),
+                Map.of()));
+
+        assertThat(bound.writableColumns()).containsExactly("requester");
+    }
+
+    @Test
+    void testRebindingTheSameKeyComparesOnlyWithTheOtherKeys() {
+        appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester"));
+
+        AppDataTableBindingDTO rebound = appDataTableFacade.bind(
+            appInstanceId,
+            new AppDataTableBindingDTO(
+                "mine", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of("requester"),
+                Map.of()));
+
+        assertThat(rebound.ownerColumn()).isNull();
+        assertThat(rebound.writableColumns()).containsExactly("requester");
+    }
+
+    @Test
+    void testRebindingTheSameKeyStillRefusesTheOwnerColumnOfAnotherKey() {
+        appDataTableFacade.bind(appInstanceId, ownerBinding("mine", "requester"));
+        appDataTableFacade.bind(appInstanceId, readBinding("others", requestsTableId));
+
+        assertRefused(
+            () -> appDataTableFacade.bind(
+                appInstanceId,
+                new AppDataTableBindingDTO(
+                    "others", requestsTableId, Set.of(AppDataTableOperation.CREATE), null, List.of("requester"),
+                    Map.of())),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+    }
+
     private static Stream<Arguments> serverSetValuesTheColumnTypeCannotHold() {
         return Stream.of(
             Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, "abc")),
@@ -534,7 +657,26 @@ class AppDataTableFacadeIntTest {
             Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)),
             Arguments.of("approved", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)),
             Arguments.of("due", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)),
-            Arguments.of("title", new AppServerSetValue(AppServerSetValueType.CALLER_ID, "7")));
+            Arguments.of("title", new AppServerSetValue(AppServerSetValueType.CALLER_ID, "7")),
+            Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, 2147483648L)),
+            Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, -2147483649L)),
+            Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, 5000000000L)),
+            Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, "5000000000")),
+            Arguments.of("amount", new AppServerSetValue(AppServerSetValueType.CONSTANT, 1e40)),
+            Arguments.of("amount", new AppServerSetValue(AppServerSetValueType.CONSTANT, "1e40")),
+            Arguments.of("amount", new AppServerSetValue(AppServerSetValueType.CONSTANT, Double.NaN)),
+            Arguments.of(
+                "amount", new AppServerSetValue(AppServerSetValueType.CONSTANT, "100000000000000000000000000000")),
+            Arguments.of(
+                "amount", new AppServerSetValue(AppServerSetValueType.CONSTANT, "-100000000000000000000000000000")),
+            Arguments.of(
+                "amount",
+                new AppServerSetValue(AppServerSetValueType.CONSTANT, "99999999999999999999999999999.9999999999")),
+            Arguments.of("due", new AppServerSetValue(AppServerSetValueType.CONSTANT, "253402300800000")),
+            Arguments.of("due", new AppServerSetValue(AppServerSetValueType.CONSTANT, "9223372036854775807")),
+            Arguments.of("due", new AppServerSetValue(AppServerSetValueType.CONSTANT, "-62135596800001")),
+            Arguments.of("created_at", new AppServerSetValue(AppServerSetValueType.CONSTANT, "253402300800000")),
+            Arguments.of("created_at", new AppServerSetValue(AppServerSetValueType.CONSTANT, "9223372036854775807")));
     }
 
     private static Stream<Arguments> serverSetValuesTheColumnTypeCanHold() {
@@ -548,7 +690,19 @@ class AppDataTableFacadeIntTest {
             Arguments.of("due", new AppServerSetValue(AppServerSetValueType.NOW, null)),
             Arguments.of("created_at", new AppServerSetValue(AppServerSetValueType.NOW, null)),
             Arguments.of("title", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)),
-            Arguments.of("amount", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)));
+            Arguments.of("amount", new AppServerSetValue(AppServerSetValueType.CALLER_ID, null)),
+            Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, 2147483647)),
+            Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, -2147483648)),
+            Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, "2147483647")),
+            Arguments.of(
+                "amount",
+                new AppServerSetValue(AppServerSetValueType.CONSTANT, "99999999999999999999999999999.999999999")),
+            Arguments.of(
+                "amount",
+                new AppServerSetValue(AppServerSetValueType.CONSTANT, "-99999999999999999999999999999.999999999")),
+            Arguments.of("due", new AppServerSetValue(AppServerSetValueType.CONSTANT, "9999-12-31")),
+            Arguments.of(
+                "created_at", new AppServerSetValue(AppServerSetValueType.CONSTANT, "9999-12-31T23:59:59Z")));
     }
 
     private static void assertRefused(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
@@ -556,6 +710,11 @@ class AppDataTableFacadeIntTest {
             .isInstanceOf(ConfigurationException.class)
             .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
             .isEqualTo(appErrorType.getErrorKey());
+    }
+
+    private AppDataTableBindingDTO ownerBinding(String key, String ownerColumn) {
+        return new AppDataTableBindingDTO(
+            key, requestsTableId, Set.of(AppDataTableOperation.READ), ownerColumn, List.of(), Map.of());
     }
 
     private static AppDataTableBindingDTO readBinding(String key, long dataTableId) {
