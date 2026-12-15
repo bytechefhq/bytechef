@@ -1,10 +1,11 @@
+import {useDataSyncSaveStateStore} from '@/pages/automation/data-syncs/stores/useDataSyncSaveStateStore';
 import {DataSyncElementKind} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {createElement} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
-import useDataSyncMapping from '../useDataSyncMapping';
+import useDataSyncMapping, {type FieldMappingI} from '../useDataSyncMapping';
 
 const {getOptionsMock, setElementMock, updateElementMock} = vi.hoisted(() => ({
     getOptionsMock: vi.fn(),
@@ -262,5 +263,127 @@ describe('useDataSyncMapping', () => {
             },
             {interval: 20, timeout: 3000}
         );
+    });
+
+    describe('when the stored mapping changes outside the step', () => {
+        const emailMapping = {destinationField: 'email_address', sourceField: 'email'};
+        const nameMapping = {defaultValue: 'Unknown', destinationField: 'full_name', sourceField: 'name'};
+
+        const renderStoredMapping = (initialMappings: FieldMappingI[]) => {
+            getOptionsMock.mockResolvedValue([]);
+            updateElementMock.mockReset();
+
+            useDataSyncSaveStateStore.getState().clearDataSyncSaveTargets();
+
+            const queryClient = new QueryClient();
+
+            const {rerender, result} = renderHook(
+                ({storedMappings}: {storedMappings: FieldMappingI[]}) =>
+                    useDataSyncMapping({
+                        dataSync: {
+                            draftWorkflowId: 'wf',
+                            elements: [source, destination, {...processor, parameters: {mappings: storedMappings}}],
+                            id: '10',
+                        } as never,
+                    }),
+                {
+                    initialProps: {storedMappings: initialMappings},
+                    wrapper: ({children}: {children: React.ReactNode}) =>
+                        createElement(QueryClientProvider, {client: queryClient}, children),
+                }
+            );
+
+            return {changeStoredMappings: (storedMappings: FieldMappingI[]) => rerender({storedMappings}), result};
+        };
+
+        it('shows the new rows and does not save them again', async () => {
+            const {changeStoredMappings, result} = renderStoredMapping([emailMapping]);
+
+            changeStoredMappings([emailMapping, nameMapping]);
+
+            expect(result.current.mappings).toEqual([emailMapping, nameMapping]);
+
+            await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+
+            expect(updateElementMock).not.toHaveBeenCalled();
+        });
+
+        it('saves the next edit on top of the new rows', async () => {
+            const {changeStoredMappings, result} = renderStoredMapping([emailMapping]);
+
+            changeStoredMappings([emailMapping, nameMapping]);
+
+            act(() => result.current.handleMappingChange(0, {destinationField: 'email'}));
+
+            await waitFor(
+                () =>
+                    expect(updateElementMock).toHaveBeenLastCalledWith({
+                        input: {
+                            connectionId: null,
+                            id: '3',
+                            parameters: {
+                                mappings: [{destinationField: 'email', sourceField: 'email'}, nameMapping],
+                            },
+                        },
+                    }),
+                {timeout: 3000}
+            );
+        });
+
+        it('keeps an edit that is not saved yet', () => {
+            const {changeStoredMappings, result} = renderStoredMapping([emailMapping]);
+
+            act(() => result.current.handleMappingChange(0, {destinationField: 'email'}));
+
+            changeStoredMappings([nameMapping]);
+
+            expect(result.current.mappings).toEqual([{destinationField: 'email', sourceField: 'email'}]);
+        });
+
+        it('keeps a row that is not complete yet below the new rows', () => {
+            const {changeStoredMappings, result} = renderStoredMapping([emailMapping]);
+
+            act(() => result.current.handleAddMapping());
+            act(() => result.current.handleMappingChange(1, {sourceField: 'phone'}));
+
+            changeStoredMappings([emailMapping, nameMapping]);
+
+            expect(result.current.mappings).toEqual([
+                emailMapping,
+                nameMapping,
+                {destinationField: '', sourceField: 'phone'},
+            ]);
+        });
+
+        it('keeps an incomplete row after its own save', async () => {
+            const {changeStoredMappings, result} = renderStoredMapping([emailMapping]);
+
+            act(() => result.current.handleAddMapping());
+            act(() => result.current.handleMappingChange(0, {destinationField: 'email'}));
+
+            await waitFor(() => expect(updateElementMock).toHaveBeenCalled(), {timeout: 3000});
+
+            changeStoredMappings([{destinationField: 'email', sourceField: 'email'}]);
+
+            expect(result.current.mappings).toEqual([
+                {destinationField: 'email', sourceField: 'email'},
+                {destinationField: '', sourceField: ''},
+            ]);
+        });
+
+        it('ignores an older stored mapping while its own save is running', async () => {
+            const {changeStoredMappings, result} = renderStoredMapping([emailMapping]);
+
+            updateElementMock.mockImplementation(() => new Promise(() => {}));
+
+            act(() => result.current.handleRemoveMapping(0));
+
+            await waitFor(() => expect(updateElementMock).toHaveBeenCalled(), {timeout: 3000});
+
+            changeStoredMappings([]);
+            changeStoredMappings([emailMapping]);
+
+            expect(result.current.mappings).toEqual([]);
+        });
     });
 });

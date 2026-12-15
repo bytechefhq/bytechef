@@ -1,3 +1,4 @@
+import useReloadOnStoredChange from '@/pages/automation/data-syncs/hooks/useReloadOnStoredChange';
 import {useDataSyncSaveStateStore} from '@/pages/automation/data-syncs/stores/useDataSyncSaveStateStore';
 import {
     DATA_SYNC_TASK_NODE_NAME,
@@ -44,6 +45,11 @@ function toFieldMappings(parameters: unknown): FieldMappingI[] {
     }));
 }
 
+const isCompleteMapping = (mapping: FieldMappingI) => !!mapping.sourceField && !!mapping.destinationField;
+
+const serializeMappings = (parameters: unknown) =>
+    JSON.stringify(toFieldMappings(parameters).filter(isCompleteMapping));
+
 interface UseDataSyncMappingProps {
     dataSync: Pick<DataSync, 'draftWorkflowId' | 'elements' | 'id'>;
 }
@@ -61,6 +67,7 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
 
     const processorCreationRequestedRef = useRef(false);
     const lastProcessorIdRef = useRef(processor?.id);
+    const reloadedMappingsRef = useRef<string | null>(null);
 
     if (processor?.id !== lastProcessorIdRef.current) {
         lastProcessorIdRef.current = processor?.id;
@@ -71,6 +78,23 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
             setOptionsLoading(true);
         }
     }
+
+    const storedMappings = serializeMappings(processor?.parameters);
+
+    useReloadOnStoredChange({
+        dataSyncId: dataSync.id,
+        formValue: serializeMappings({mappings}),
+        onReload: () => {
+            setMappings((current) => [
+                ...toFieldMappings(processor?.parameters).filter(isCompleteMapping),
+                ...current.filter((mapping) => !isCompleteMapping(mapping)),
+            ]);
+
+            reloadedMappingsRef.current = storedMappings;
+        },
+        storedValue: storedMappings,
+        target: 'mapping',
+    });
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -171,7 +195,7 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
                       connectionId: null,
                       id: processor.id,
                       parameters: {
-                          mappings: mappings.filter((mapping) => mapping.sourceField && mapping.destinationField),
+                          mappings: mappings.filter(isCompleteMapping),
                       },
                   }
                 : null,
@@ -180,6 +204,12 @@ export default function useDataSyncMapping({dataSync}: UseDataSyncMappingProps) 
 
     useDebouncedSave(valuesToSave, (values) => {
         if (values) {
+            if (serializeMappings(values.parameters) === reloadedMappingsRef.current) {
+                return;
+            }
+
+            reloadedMappingsRef.current = null;
+
             updateCachedDataSyncElement(queryClient, dataSync.id, values.id, {
                 connectionId: values.connectionId,
                 parameters: values.parameters,

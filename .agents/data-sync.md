@@ -301,7 +301,10 @@ an older value back, and the record survives leaving the step. `invalid` has its
 correcting a form keeps a refused save retryable. The server reuses the element row when its operation changes, so a pick
 flushes a waiting edit, then replaces the step's record (`replaceDataSyncSave`) and forgets the mapping's when it drops it. The header shows "Not saved" for a refused save (with
 Retry) or an invalid schedule. Each step also writes what it saves into the cached `dataSync` query, so leaving and
-reopening a step mid-save never reloads old values. Publish and the Test step first call
+reopening a step mid-save never reloads old values. An open Trigger or Mapping step reloads when its stored value changes
+outside it, such as through an assistant's tool (`useReloadOnStoredChange`). It waits while the step holds an unsaved edit
+or a save that is running or refused, does not save the reloaded value again, and keeps incomplete mapping rows below the
+reloaded ones. An edit waiting to be saved wins over the outside change. Publish and the Test step first call
 `savePendingDataSyncChanges`, which sends any waiting edit, retries refused saves and waits for every save in flight;
 if one fails, or a step is invalid, nothing is published or run. A git pull calls `discardPendingSaves` and clears the
 store, so a waiting edit cannot overwrite what was pulled. Picking a component only resets local picker state; picking an *operation* is what
