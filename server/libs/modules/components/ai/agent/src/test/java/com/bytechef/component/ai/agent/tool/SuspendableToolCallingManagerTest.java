@@ -40,6 +40,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
@@ -615,10 +616,16 @@ class SuspendableToolCallingManagerTest {
                 .inputSchema("{}")
                 .build());
 
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
+
         ApprovalGateToolCallback approvalGateToolCallback = new ApprovalGateToolCallback(
             slackToolCallback,
             new ClusterElement(null, null, Map.of(), null, "slack/v1/sendMessage", Map.of(), "slack_1"),
-            "Outbound messages", List.of(), Map.of(), mock(ClusterElementDefinitionService.class), context, null);
+            "Outbound messages", List.of(), Map.of(), clusterElementDefinitionService, context, null);
 
         ToolCallingManager delegate = mock(ToolCallingManager.class);
 

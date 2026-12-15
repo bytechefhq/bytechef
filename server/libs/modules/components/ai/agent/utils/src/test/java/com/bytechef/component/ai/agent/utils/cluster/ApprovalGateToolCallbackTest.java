@@ -30,7 +30,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -93,6 +92,11 @@ class ApprovalGateToolCallbackTest {
                 .description("Send a Slack message")
                 .inputSchema("{}")
                 .build());
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
     }
 
     @Test
@@ -182,7 +186,8 @@ class ApprovalGateToolCallbackTest {
         assertThat(result)
             .isEqualTo(ApprovalGateToolCallback.EDITOR_ENVIRONMENT_RESULT.formatted("SLACK_SEND_MESSAGE"));
 
-        verifyNoInteractions(clusterElementDefinitionService);
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
         verify(actionContext, never()).suspend(any());
         verify(delegate, never()).call(any(), any());
     }
@@ -207,7 +212,8 @@ class ApprovalGateToolCallbackTest {
 
         assertThat(ToolSuspension.isDeferredToolResult(result)).isTrue();
 
-        verifyNoInteractions(clusterElementDefinitionService);
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
         verify(actionContext, never()).suspend(any());
         verify(delegate, never()).call(any(), any());
     }

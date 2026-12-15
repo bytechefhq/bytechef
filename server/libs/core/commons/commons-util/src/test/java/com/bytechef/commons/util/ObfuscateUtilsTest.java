@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +45,15 @@ public class ObfuscateUtilsTest {
 
         assertThat(ObfuscateUtils.obfuscate("12345678", 10, 15))
             .isEqualTo("..........12345678");
+    }
+
+    @Test
+    public void testIsSensitiveKey() {
+        assertThat(List.of("password", "client_secret", "accessToken", "X-Api-Key", "privateKey", "PASSPHRASE"))
+            .allMatch(ObfuscateUtils::isSensitiveKey);
+
+        assertThat(List.of("channel", "tokenUrl", "publicKey", "secretary", "key"))
+            .noneMatch(ObfuscateUtils::isSensitiveKey);
     }
 
     @Test

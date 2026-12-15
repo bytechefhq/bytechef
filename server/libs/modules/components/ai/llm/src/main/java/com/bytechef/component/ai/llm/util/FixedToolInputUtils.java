@@ -16,54 +16,101 @@
 
 package com.bytechef.component.ai.llm.util;
 
+import com.bytechef.commons.util.ConvertUtils;
+import com.bytechef.commons.util.ObfuscateUtils;
 import com.bytechef.component.definition.Property.ControlType;
+import com.bytechef.platform.ai.tool.FromAiResult;
+import com.bytechef.platform.ai.tool.util.ToolPropertyUtils;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.ValueProperty;
 import com.bytechef.platform.configuration.domain.ClusterElement;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
+ * Describes the inputs a user has set on an agent's tool, for the model and for the person who approves a call.
+ *
  * @author Ivica Cardic
  */
 public final class FixedToolInputUtils {
 
     private static final int MAX_VALUE_LENGTH = 200;
+    private static final String NOT_SHOWN = "(set, not shown)";
+    private static final Pattern URL_QUERY_PATTERN = Pattern.compile("(?i)(https?://[^?\\s]*)\\?\\S*");
+    private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile("(?i)(https?://)[^/?#\\s]*@");
 
     private FixedToolInputUtils() {
     }
 
+    /**
+     * Lists every input that has a value the model does not choose, one per line. A secret, code or nested value is
+     * named without its value.
+     */
     public static @Nullable String describeFixedInputs(
-        ClusterElement clusterElement, @Nullable ClusterElementDefinition clusterElementDefinition) {
+        ClusterElement clusterElement, ClusterElementDefinition clusterElementDefinition) {
 
-        if (clusterElementDefinition == null || clusterElementDefinition.isToolsProvider()) {
+        if (clusterElementDefinition.isToolsProvider()) {
             return null;
         }
 
+        List<? extends Property> properties = ToolPropertyUtils.withoutToolOverrideProperties(
+            clusterElementDefinition.getProperties());
+
+        Set<String> sensitiveNames = properties.stream()
+            .filter(FixedToolInputUtils::isSensitive)
+            .map(Property::getName)
+            .collect(Collectors.toSet());
+
         Map<String, ?> parameters = clusterElement.getParameters();
 
-        List<String> fixedInputs = new ArrayList<>();
+        Map<String, String> fixedInputs = new LinkedHashMap<>();
 
-        for (Property property : clusterElementDefinition.getProperties()) {
-            if (property.getHidden() || isSensitive(property)) {
-                continue;
-            }
+        for (Property property : properties) {
+            String name = property.getName();
+            Object value = parameters.get(name);
 
-            String value = toText(parameters.get(property.getName()));
-
-            if (value != null) {
-                fixedInputs.add(property.getName() + ": " + value);
+            if (!property.getHidden() && isFixed(value)) {
+                fixedInputs.put(name, sensitiveNames.contains(name) ? NOT_SHOWN : toText(value));
             }
         }
 
-        return fixedInputs.isEmpty() ? null : String.join("\n", fixedInputs);
+        if (fixedInputs.isEmpty()) {
+            return null;
+        }
+
+        return fixedInputs.entrySet()
+            .stream()
+            .map(entry -> entry.getKey() + ": " + entry.getValue())
+            .collect(Collectors.joining("\n"));
+    }
+
+    private static boolean isFixed(@Nullable Object value) {
+        return switch (value) {
+            case null -> false;
+            case FromAiResult ignored -> false;
+            case String string -> !string.isBlank() && !string.contains("fromAi(");
+            case List<?> list -> list.stream()
+                .anyMatch(FixedToolInputUtils::isFixed);
+            case Map<?, ?> map -> !ConvertUtils.canConvert(map, FromAiResult.class) && map.values()
+                .stream()
+                .anyMatch(FixedToolInputUtils::isFixed);
+            default -> true;
+        };
     }
 
     private static boolean isSensitive(Property property) {
+        if (ObfuscateUtils.isSensitiveKey(property.getName())) {
+            return true;
+        }
+
         if (!(property instanceof ValueProperty<?> valueProperty)) {
             return false;
         }
@@ -73,15 +120,38 @@ public final class FixedToolInputUtils {
         return controlType == ControlType.PASSWORD || controlType == ControlType.CODE_EDITOR;
     }
 
-    private static @Nullable String toText(@Nullable Object value) {
-        if (value instanceof Boolean || value instanceof Number) {
-            return value.toString();
+    private static String toText(Object value) {
+        if (value instanceof Map<?, ?>) {
+            return NOT_SHOWN;
         }
 
-        if (!(value instanceof String string) || string.isBlank() || string.contains("fromAi(")) {
-            return null;
+        if (!(value instanceof List<?> list)) {
+            return toText(String.valueOf(value));
         }
 
-        return StringUtils.abbreviate(StringUtils.normalizeSpace(string), MAX_VALUE_LENGTH);
+        List<?> fixedItems = list.stream()
+            .filter(FixedToolInputUtils::isFixed)
+            .toList();
+
+        if (fixedItems.stream()
+            .anyMatch(item -> item instanceof Map<?, ?> || item instanceof List<?>)) {
+
+            return NOT_SHOWN;
+        }
+
+        return toText(
+            fixedItems.stream()
+                .map(String::valueOf)
+                .collect(Collectors.joining(", ")));
+    }
+
+    private static String toText(String value) {
+        Matcher urlUserInfoMatcher = URL_USER_INFO_PATTERN.matcher(value);
+
+        Matcher urlQueryMatcher = URL_QUERY_PATTERN.matcher(urlUserInfoMatcher.replaceAll("$1"));
+
+        String text = urlQueryMatcher.replaceAll("$1?(not shown)");
+
+        return StringUtils.abbreviate(StringUtils.normalizeSpace(text), MAX_VALUE_LENGTH);
     }
 }

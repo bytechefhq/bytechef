@@ -3195,6 +3195,12 @@ class AbstractAiAgentChatActionTest {
                     null, null);
             });
 
+            com.bytechef.platform.component.domain.ClusterElementDefinition gatedToolDefinition = mock(
+                com.bytechef.platform.component.domain.ClusterElementDefinition.class);
+
+            when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), anyInt(), anyString()))
+                .thenReturn(gatedToolDefinition);
+
             AiAgentUtilsApprovalGate approvalGate = new AiAgentUtilsApprovalGate(
                 new ClusterElementToolCallbacks(
                     aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer)),

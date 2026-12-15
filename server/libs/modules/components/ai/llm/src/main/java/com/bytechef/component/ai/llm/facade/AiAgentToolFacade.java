@@ -81,17 +81,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             .inputType(Map.class)
             .inputSchema(FromAiInputSchemaUtils.generateInputSchema(fromAiResults));
 
-        String toolDescription = getToolDescription(toolParameters, clusterElement.getExtensions());
-
-        if (toolDescription == null) {
-            toolDescription = clusterElementDefinition.getDescription();
-        }
-
-        String fixedInputs = FixedToolInputUtils.describeFixedInputs(clusterElement, clusterElementDefinition);
-
-        if (fixedInputs != null) {
-            toolDescription = StringUtils.defaultString(toolDescription) + FIXED_INPUTS_NOTE + fixedInputs;
-        }
+        String toolDescription = getToolDescription(clusterElement, clusterElementDefinition);
 
         if (toolDescription != null) {
             builder.description(toolDescription);
@@ -123,11 +113,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             .inputType(Map.class)
             .inputSchema(FromAiInputSchemaUtils.generateInputSchema(fromAiResults));
 
-        String toolDescription = getToolDescription(toolParameters, clusterElement.getExtensions());
-
-        if (toolDescription == null) {
-            toolDescription = clusterElementDefinition.getDescription();
-        }
+        String toolDescription = getToolDescription(clusterElement, clusterElementDefinition);
 
         if (toolDescription != null) {
             builder.description(toolDescription);
@@ -146,6 +132,24 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         }
 
         return MapUtils.concat(modelRequest, resolvedParameters);
+    }
+
+    private static @Nullable String getToolDescription(
+        ClusterElement clusterElement, ClusterElementDefinition clusterElementDefinition) {
+
+        String toolDescription = getToolDescription(clusterElement.getParameters(), clusterElement.getExtensions());
+
+        if (toolDescription == null) {
+            toolDescription = clusterElementDefinition.getDescription();
+        }
+
+        String fixedInputs = FixedToolInputUtils.describeFixedInputs(clusterElement, clusterElementDefinition);
+
+        if (fixedInputs == null) {
+            return toolDescription;
+        }
+
+        return StringUtils.defaultString(toolDescription) + FIXED_INPUTS_NOTE + fixedInputs;
     }
 
     private Function<Map<String, Object>, Object> getFromAiToolCallbackFunction(
