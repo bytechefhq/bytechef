@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.domain;
 
 import java.time.Instant;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.relational.core.mapping.Column;
@@ -38,6 +39,9 @@ public class AppWorkflowRun {
 
     @Column("run_id")
     private String runId;
+
+    @Column("user_id")
+    private @Nullable Long userId;
 
     @Column("workflow_key")
     private String workflowKey;
@@ -83,6 +87,14 @@ public class AppWorkflowRun {
 
     public void setRunId(String runId) {
         this.runId = runId;
+    }
+
+    public @Nullable Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(@Nullable Long userId) {
+        this.userId = userId;
     }
 
     public String getWorkflowKey() {
