@@ -56,6 +56,7 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParameter;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.core.NestedExceptionUtils;
 
 public class DataStreamStreamActionDefinition extends AbstractActionDefinitionWrapper {
 
@@ -154,14 +155,23 @@ public class DataStreamStreamActionDefinition extends AbstractActionDefinitionWr
         if (!failureExceptions.isEmpty()) {
             throw new ProviderException(
                 failureExceptions.stream()
-                    .map(Throwable::getMessage)
-                    .collect(Collectors.joining(",")));
+                    .map(DataStreamStreamActionDefinition::getFailureMessage)
+                    .distinct()
+                    .collect(Collectors.joining(", ")));
         }
 
         return Map.of(
             "endTime", Objects.requireNonNull(jobExecution.getEndTime()),
             "status", jobExecution.getStatus(),
             "startTime", Objects.requireNonNull(jobExecution.getStartTime()));
+    }
+
+    private static String getFailureMessage(Throwable failureException) {
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(failureException);
+
+        String message = cause.getMessage();
+
+        return message == null ? cause.toString() : message;
     }
 
     private static @NonNull Map<String, Object> getValue(

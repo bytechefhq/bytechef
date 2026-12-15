@@ -19,6 +19,7 @@ package com.bytechef.component.datastream;
 import static com.bytechef.component.definition.datastream.ItemReader.SOURCE;
 import static com.bytechef.component.definition.datastream.ItemWriter.DESTINATION;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -31,6 +32,7 @@ import com.bytechef.component.datastream.listener.DataStreamJobExecutionListener
 import com.bytechef.component.definition.ActionDefinition.BasePerformFunction;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.postgresql.PostgreSQLJdbcComponentHandler;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.context.ContextFactory;
@@ -121,8 +123,57 @@ class JdbcDataStreamIntTest {
             .containsExactly(22, 24);
     }
 
-    @SuppressWarnings("removal")
+    @Test
+    void testStreamCopiesUuidTimeAndJsonValues() throws Exception {
+        jdbcTemplate.execute("DROP TABLE IF EXISTS typed_source");
+        jdbcTemplate.execute("DROP TABLE IF EXISTS typed_destination");
+        jdbcTemplate.execute(
+            "CREATE TABLE typed_source AS SELECT gen_random_uuid() AS id, TIME '10:11:12' AS starts_at, " +
+                "'{\"a\": 1}'::jsonb AS document, now() AS seen_at");
+        jdbcTemplate.execute("CREATE TABLE typed_destination (LIKE typed_source)");
+
+        stream(
+            Map.of("schema", "public", "table", "typed_source"),
+            Map.of(
+                "schema", "public", "table", "typed_destination", "columns",
+                List.of(
+                    Map.of("name", "id", "type", "STRING"), Map.of("name", "starts_at", "type", "TIME"),
+                    Map.of("name", "document", "type", "OBJECT"), Map.of("name", "seen_at", "type", "DATE_TIME"))));
+
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM typed_destination"))
+            .isEqualTo(jdbcTemplate.queryForList("SELECT * FROM typed_source"));
+    }
+
+    @Test
+    void testStreamWithoutColumnsWritesEveryField() throws Exception {
+        stream(
+            Map.of("schema", "public", "table", "contact_source"),
+            Map.of("schema", "public", "table", "contact_destination"));
+
+        assertThat(getDestinationRows())
+            .isEqualTo(jdbcTemplate.queryForList("SELECT * FROM contact_source ORDER BY id"));
+    }
+
+    @Test
+    void testStreamFailureReportsDatabaseError() {
+        assertThatThrownBy(() -> stream(Map.of("schema", "public", "table", "missing_source")))
+            .isInstanceOf(ProviderException.class)
+            .hasMessageContaining("relation \"public.missing_source\" does not exist")
+            .hasMessageNotContaining("tenant")
+            .hasMessageNotContaining("delegate");
+    }
+
     private void stream(Map<String, ?> sourceParameters) throws Exception {
+        List<Map<String, String>> columns = List.of(
+            Map.of("name", "id", "type", "INTEGER"), Map.of("name", "name", "type", "STRING"),
+            Map.of("name", "amount", "type", "NUMBER"), Map.of("name", "active", "type", "BOOLEAN"),
+            Map.of("name", "created_at", "type", "DATE_TIME"));
+
+        stream(sourceParameters, Map.of("schema", "public", "table", "contact_destination", "columns", columns));
+    }
+
+    @SuppressWarnings("removal")
+    private void stream(Map<String, ?> sourceParameters, Map<String, ?> destinationParameters) throws Exception {
         InMemoryBatchJobFactory inMemoryBatchJobFactory = new InMemoryBatchJobFactory(
             clusterElementDefinitionService, mock(ContextFactory.class), new DataStreamJobExecutionListener());
 
@@ -133,18 +184,12 @@ class JdbcDataStreamIntTest {
 
         when(actionContext.isEditorEnvironment()).thenReturn(true);
 
-        List<Map<String, String>> columns = List.of(
-            Map.of("name", "id", "type", "INTEGER"), Map.of("name", "name", "type", "STRING"),
-            Map.of("name", "amount", "type", "NUMBER"), Map.of("name", "active", "type", "BOOLEAN"),
-            Map.of("name", "created_at", "type", "DATE_TIME"));
-
         Map<String, Object> clusterElements = Map.of(
             SOURCE.key(),
             Map.of("name", "source_1", "type", "postgresql/v1/reader", "parameters", sourceParameters),
             DESTINATION.key(),
             Map.of(
-                "name", "destination_1", "type", "postgresql/v1/writer", "parameters",
-                Map.of("schema", "public", "table", "contact_destination", "columns", columns)));
+                "name", "destination_1", "type", "postgresql/v1/writer", "parameters", destinationParameters));
 
         ComponentConnection componentConnection = new ComponentConnection(
             "postgresql", 1, 1,

@@ -117,7 +117,7 @@ public class JdbcItemReader implements ItemReader {
                 preparedStatement.close();
             }
 
-            if (connection != null && !connection.getAutoCommit()) {
+            if (connection != null && !connection.isClosed() && !connection.getAutoCommit()) {
                 connection.rollback();
             }
         } catch (SQLException sqlException) {
