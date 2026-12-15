@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import LoadingDots from '@/components/LoadingDots';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
 import AiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/AiHubArtifactsCard';
@@ -40,7 +41,7 @@ const AiHubPanel = () => {
     );
 
     const {data: defaultModelData} = useAiDefaultModelQuery({environment: String(currentEnvironmentId)});
-    const {data: providerCatalogData} = useAiProviderCatalogQuery(
+    const {data: providerCatalogData, isPending: isProviderCatalogPending} = useAiProviderCatalogQuery(
         {environment: String(currentEnvironmentId)},
         {enabled: currentEnvironmentId >= 0}
     );
@@ -56,6 +57,8 @@ const AiHubPanel = () => {
     const isWorkflowChat = isWebhookBridgedChat(currentChat?.kind);
 
     const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
+
+    const showProviderCatalogLoader = !isWorkflowChat && isProviderCatalogPending;
 
     const showNoProvidersEnabled =
         !isWorkflowChat && aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
@@ -130,7 +133,7 @@ const AiHubPanel = () => {
                 <div className="min-h-0 flex-1">
                     <AiHubThread
                         contentInsetRight={artifactsCardVisible}
-                        showSuggestions={!isWorkflowChat && !showNoProvidersEnabled}
+                        showSuggestions={!isWorkflowChat && !showProviderCatalogLoader && !showNoProvidersEnabled}
                     />
                 </div>
 
@@ -140,11 +143,19 @@ const AiHubPanel = () => {
                         artifactsCardVisible && 'pr-68'
                     )}
                 >
-                    {showNoProvidersEnabled ? (
+                    {showProviderCatalogLoader && (
+                        <div className="flex justify-center px-4 py-6">
+                            <LoadingDots />
+                        </div>
+                    )}
+
+                    {showNoProvidersEnabled && (
                         <div className="flex justify-center px-4 py-6">
                             <NoAiProvidersEmptyState description="Basil needs a model from an AI provider, such as OpenAI or Anthropic, to answer questions and build workflows. Set one up for this environment before you continue this chat." />
                         </div>
-                    ) : (
+                    )}
+
+                    {!showProviderCatalogLoader && !showNoProvidersEnabled && (
                         <AiHubChatComposer
                             modelPicker={
                                 !isWorkflowChat && currentChatId != null && currentWorkspaceId != null ? (
