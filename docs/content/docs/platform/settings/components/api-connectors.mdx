@@ -109,7 +109,7 @@ The document must:
 - give every operation an `operationId`, because it names the connector's action
 - be complete: a `$ref` to another file or address is refused
 
-An import upserts **by name**: importing under a name that already exists replaces that connector's specification rather than creating a second one.
+Each connector needs its own name. Importing under a name that already exists is refused. To replace a connector's specification, [edit that connector](#editing-a-connector).
 
 ### Route 3 - Create from documentation URL (AI-assisted)
 
