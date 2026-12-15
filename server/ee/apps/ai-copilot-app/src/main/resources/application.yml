@@ -43,7 +43,7 @@ bytechef:
       anthropic:
         chat:
           options:
-            model: claude-sonnet-4-5
+            model: claude-sonnet-4-6
             temperature: 0.5
       chat:
         provider: openai

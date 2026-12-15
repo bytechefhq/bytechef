@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.component.ai.llm.constant.LLMConstants;
+import com.bytechef.component.definition.Option;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -52,5 +54,16 @@ class AnthropicConstantsTest {
         assertEquals(Optional.of(16000L), MAX_TOKENS_PROPERTY.getDefaultValue());
         assertEquals(Optional.of(1L), MAX_TOKENS_PROPERTY.getMinValue());
         assertEquals(Optional.of(128000L), MAX_TOKENS_PROPERTY.getMaxValue());
+    }
+
+    @Test
+    void testModelsLeaveOutDeprecatedModels() {
+        List<String> models = AnthropicConstants.MODELS.stream()
+            .map(Option::getValue)
+            .toList();
+
+        assertTrue(models.contains("claude-sonnet-5-5"));
+        assertFalse(models.contains("claude-sonnet-4-5"));
+        assertFalse(models.contains("claude-sonnet-4-5-20250929"));
     }
 }
