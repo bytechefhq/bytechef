@@ -27,7 +27,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -102,14 +101,13 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
 
         String formTitle = gateName == null || gateName.isBlank()
             ? "Approve tool call: " + toolName : gateName + ": approve tool call " + toolName;
-        Supplier<String> formDescriptionSupplier = () -> ToolApprovalRequestUtils.describeToolCall(
+        String formDescription = ToolApprovalRequestUtils.describeToolCall(
             toolName, toolInput, gatedClusterElement, clusterElementDefinitionService);
 
         return ToolApprovalRequestUtils.raise(
             new ToolApprovalRequestUtils.Request(
-                toolName, toolInput, formTitle, formDescriptionSupplier, expiresAt, null, getApprovalChannels(),
-                Map.of(),
-                clusterElementDefinitionService, actionContext));
+                toolName, toolInput, formTitle, formDescription, expiresAt, null, getApprovalChannels(),
+                Map.of(), clusterElementDefinitionService, actionContext));
     }
 
     private List<ApprovalChannel> getApprovalChannels() {

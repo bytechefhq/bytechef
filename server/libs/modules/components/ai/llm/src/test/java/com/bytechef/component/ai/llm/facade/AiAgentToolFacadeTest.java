@@ -153,6 +153,29 @@ class AiAgentToolFacadeTest {
     }
 
     @Test
+    void testToolDescriptionNamesTheInputsThatAreAlreadySetForAMultipleConnectionsTool() {
+        ClusterElement clusterElement = createClusterElement(
+            Map.of("to", "support@example.com", "toolDescription", "Mails support"));
+
+        ClusterElementDefinition clusterElementDefinition =
+            clusterElementDefinitionService.getClusterElementDefinition("googleMail", 1, "sendEmail");
+
+        List<Property> properties = List.of(Property.toProperty(string("to")), Property.toProperty(string("subject")));
+
+        doReturn(properties).when(clusterElementDefinition)
+            .getProperties();
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, mock(ActionContext.class));
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertEquals(
+            "Mails support\n\nThese inputs are already set and cannot be changed:\nto: support@example.com",
+            toolDefinition.description());
+    }
+
+    @Test
     void testModelSuppliedSubagentConversationIdNeverReachesTheTool() {
         Map<String, Object> toolParameters = callTool(Map.of());
 

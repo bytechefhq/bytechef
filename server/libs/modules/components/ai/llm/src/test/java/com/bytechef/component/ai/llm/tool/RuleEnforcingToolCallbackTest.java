@@ -120,6 +120,11 @@ class RuleEnforcingToolCallbackTest {
                 .description("Send a Slack message")
                 .inputSchema("{}")
                 .build());
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
     }
 
     @Test

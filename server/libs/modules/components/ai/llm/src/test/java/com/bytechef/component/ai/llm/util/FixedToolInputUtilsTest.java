@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.llm.util;
 
+import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.object;
@@ -30,13 +31,16 @@ import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class FixedToolInputUtilsTest {
 
     private final ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
@@ -47,8 +51,7 @@ class FixedToolInputUtilsTest {
 
         String fixedInputs = getFixedInputs(
             Map.of(
-                "asUser", true, "channel", "C012345", "limit", 5, "text", "=fromAi('text', 'STRING')", "thread", " ",
-                "toolName", "postMessage"));
+                "asUser", true, "channel", "C012345", "limit", 5, "text", "=fromAi('text', 'STRING')", "thread", " "));
 
         assertThat(fixedInputs).isEqualTo("channel: C012345\nlimit: 5\nasUser: true");
     }
@@ -63,15 +66,97 @@ class FixedToolInputUtilsTest {
     }
 
     @Test
-    void testPasswordsCodeAndNestedValuesAreNotListed() {
+    void testPasswordsCodeAndNestedValuesAreNamedWithoutTheirValue() {
         setProperties(
-            string("token").controlType(ControlType.PASSWORD), string("script").controlType(ControlType.CODE_EDITOR),
-            object("headers"));
+            string("pin").controlType(ControlType.PASSWORD), string("script").controlType(ControlType.CODE_EDITOR),
+            object("headers"), array("rows"));
 
         Map<String, ?> parameters = Map.of(
-            "headers", Map.of("Authorization", "secret-header"), "script", "return 1", "token", "secret-token");
+            "headers", Map.of("Authorization", "secret-header"), "pin", "1234", "rows", List.of(Map.of("id", 1)),
+            "script", "return 1");
+
+        assertThat(getFixedInputs(parameters)).isEqualTo(
+            "pin: (set, not shown)\nscript: (set, not shown)\nheaders: (set, not shown)\nrows: (set, not shown)");
+    }
+
+    @Test
+    void testAnInputNamedLikeASecretIsNamedWithoutItsValueWhateverItsControlType() {
+        setProperties(
+            string("secret"), string("privateKey").controlType(ControlType.TEXT_AREA), string("passphrase"),
+            string("password"), string("api_key"), string("accessToken"));
+
+        Map<String, ?> parameters = Map.of(
+            "accessToken", "value-1", "api_key", "value-2", "passphrase", "value-3", "password", "value-4",
+            "privateKey", "value-5", "secret", "value-6");
+
+        assertThat(getFixedInputs(parameters))
+            .doesNotContain("value-")
+            .contains("secret: (set, not shown)", "api_key: (set, not shown)");
+    }
+
+    @Test
+    void testAListShowsItsFixedItems() {
+        setProperties(array("to"), array("cc"));
+
+        String fixedInputs = getFixedInputs(
+            Map.of(
+                "cc", List.of("=fromAi('cc', 'STRING')"),
+                "to", List.of("a@example.com", "=fromAi('to', 'STRING')", "b@example.com")));
+
+        assertThat(fixedInputs).isEqualTo("to: a@example.com, b@example.com");
+    }
+
+    @Test
+    void testANestedValueTheModelFillsIsNotListed() {
+        setProperties(object("event"), object("person"));
+
+        Map<String, ?> parameters = Map.of(
+            "event", Map.of("title", "=fromAi('title', 'STRING')"),
+            "person", Map.of("name", new FromAiResult("name", "STRING", null, null, null, true)));
 
         assertThat(getFixedInputs(parameters)).isNull();
+    }
+
+    @Test
+    void testTheCredentialsOfAUrlAreNotShown() {
+        setProperties(string("uri"));
+
+        String fixedInputs = getFixedInputs(
+            Map.of("uri", "https://user:pass@api.example.com/v1/items?key=value-1&page=2"));
+
+        assertThat(fixedInputs).isEqualTo("uri: https://api.example.com/v1/items?(not shown)");
+    }
+
+    @Test
+    void testInputsThatShareANameAreListedOnce() {
+        setProperties(string("body").controlType(ControlType.TEXT_AREA),
+            string("body").controlType(ControlType.RICH_TEXT));
+
+        assertThat(getFixedInputs(Map.of("body", "Hello"))).isEqualTo("body: Hello");
+    }
+
+    @Test
+    void testInputsThatShareANameAreHiddenWhenOneOfThemIsSensitive() {
+        setProperties(string("value"), string("value").controlType(ControlType.PASSWORD));
+
+        assertThat(getFixedInputs(Map.of("value", "value-1"))).isEqualTo("value: (set, not shown)");
+    }
+
+    @Test
+    void testTheNameAndDescriptionOfTheToolAreNotListed() {
+        setProperties(string("toolName"), string("toolDescription"), string("channel"));
+
+        String fixedInputs = getFixedInputs(
+            Map.of("channel", "C012345", "toolDescription", "Posts to support", "toolName", "postMessage"));
+
+        assertThat(fixedInputs).isEqualTo("channel: C012345");
+    }
+
+    @Test
+    void testAHiddenInputIsNotListed() {
+        setProperties(string("internal").hidden(true));
+
+        assertThat(getFixedInputs(Map.of("internal", "value-1"))).isNull();
     }
 
     @Test
