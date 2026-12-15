@@ -22,6 +22,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +95,18 @@ public class AppDataTableFacadeImpl implements AppDataTableFacade {
 
         AppDataTableBindingDTO normalizedBinding = AppDataTableBindingRules.normalize(dataTableInfo, binding);
 
+        List<AppDataTableBindingDTO> otherBindingsOfTable = new ArrayList<>();
+
+        for (AppDataTable otherBinding : appDataTableService.getBindings(appInstanceId)) {
+            String otherKey = otherBinding.getKey();
+
+            if (!otherKey.equals(key) && Objects.equals(otherBinding.getDataTableId(), dataTableId)) {
+                otherBindingsOfTable.add(AppDataTableBindingDTO.of(otherBinding));
+            }
+        }
+
+        AppDataTableBindingRules.checkOwnerColumnConflicts(normalizedBinding, otherBindingsOfTable);
+
         Optional<AppDataTable> existingBinding = appDataTableService.fetchBinding(appInstanceId, key);
 
         AppDataTable appDataTable = appDataTableService.bind(appInstanceId, normalizedBinding);
@@ -143,8 +156,11 @@ public class AppDataTableFacadeImpl implements AppDataTableFacade {
         boolean collides = appDataTableService.getBindings(appInstanceId)
             .stream()
             .map(AppDataTable::getKey)
-            .anyMatch(existingKey -> !existingKey.equals(key) && AppBindingKeys.toFlatKey(existingKey)
-                .equals(flatKey));
+            .anyMatch(existingKey -> {
+                String existingFlatKey = AppBindingKeys.toFlatKey(existingKey);
+
+                return !existingKey.equals(key) && existingFlatKey.equals(flatKey);
+            });
 
         if (collides) {
             throw new ConfigurationException(
