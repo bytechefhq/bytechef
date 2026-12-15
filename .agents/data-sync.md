@@ -123,8 +123,7 @@ because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves 
 - `setDataSyncMapping` saves first, then compares the mapped names with the fields each side lists and returns
   `unknownSourceFields` / `unknownDestinationFields`. A side that cannot be read is not checked.
 - `listDataSyncFields` returns an empty list when a side cannot describe its fields. A JDBC destination lists only the
-  columns of its `columns` parameter, not those of the table. JDBC components register no source
-  (`JdbcItemReader` is not among their cluster elements), so a database can only be a destination.
+  columns of its `columns` parameter, not those of the table; a JDBC source lists the columns of its table.
 - A connector failure is reported without its message, which can hold connection details. The advice follows the HTTP
   status: wait (429, 503), reconnect (401, 403), check the parameters (404).
 - The factory is created only where a `DataSyncFacade` bean exists and both contributors read it through an

@@ -27,18 +27,10 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.datastream.ExecutionContext;
 import com.bytechef.component.definition.datastream.FieldDefinition;
 import com.bytechef.platform.component.definition.ParametersFactory;
-import com.bytechef.platform.component.jdbc.JdbcExecutor;
 import com.bytechef.platform.component.jdbc.constant.JdbcConstants;
 import com.bytechef.platform.component.jdbc.operation.config.JdbcOperationIntTestConfiguration;
 import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-import java.sql.Types;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -48,7 +40,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
  * @author Ivica Cardic
@@ -65,6 +56,7 @@ public class JdbcItemReaderIntTest {
     @Autowired
     private JdbcConnectionDetails jdbcConnectionDetails;
 
+    private Parameters connectionParameters;
     private Parameters inputParameters;
     private ClusterElementContext clusterContext;
     private Context context;
@@ -88,6 +80,11 @@ public class JdbcItemReaderIntTest {
                     INSERT INTO test_reader VALUES(2, 'name2', 200.75, false, '2024-01-02 11:00:00');
                 """);
 
+        connectionParameters = ParametersFactory.create(
+            Map.of(
+                JdbcConstants.HOST, "", JdbcConstants.DATABASE, "",
+                JdbcConstants.USERNAME, jdbcConnectionDetails.getUsername(),
+                JdbcConstants.PASSWORD, jdbcConnectionDetails.getPassword()));
         inputParameters = mock(Parameters.class);
         clusterContext = mock(ClusterElementContext.class);
         context = mock(Context.class);
@@ -98,10 +95,10 @@ public class JdbcItemReaderIntTest {
     }
 
     @Test
-    public void testGetFieldsReturnsColumnMetadata() throws SQLException {
-        TestableJdbcItemReader reader = new TestableJdbcItemReader(dataSource);
+    public void testGetFieldsReturnsColumnMetadata() {
+        JdbcItemReader reader = createItemReader();
 
-        List<FieldDefinition> fields = reader.getFields(inputParameters, null, clusterContext);
+        List<FieldDefinition> fields = reader.getFields(inputParameters, connectionParameters, clusterContext);
 
         assertThat(fields).hasSize(5);
 
@@ -142,14 +139,26 @@ public class JdbcItemReaderIntTest {
     }
 
     @Test
-    public void testReadReturnsRowData() throws SQLException {
-        TestableJdbcItemReader reader = new TestableJdbcItemReader(dataSource);
+    public void testGetFieldsResolvesTableNameLikeTheQueryDoes() {
+        JdbcItemReader reader = createItemReader();
+
+        List<FieldDefinition> fields = reader.getFields(
+            ParametersFactory.create(Map.of(JdbcConstants.TABLE, "TEST_READER")), connectionParameters,
+            clusterContext);
+
+        assertThat(fields).extracting(FieldDefinition::name)
+            .containsExactly("id", "name", "amount", "active", "created_at");
+    }
+
+    @Test
+    public void testReadReturnsRowData() {
+        JdbcItemReader reader = createItemReader();
 
         when(inputParameters.getString(eq("condition"))).thenReturn(null);
         when(inputParameters.getString(eq("orderBy"))).thenReturn("id");
         when(inputParameters.getString(eq("orderDirection"), eq("ASC"))).thenReturn("ASC");
 
-        reader.open(inputParameters, null, context, executionContext);
+        reader.open(inputParameters, connectionParameters, context, executionContext);
 
         Map<String, Object> row1 = reader.read();
 
@@ -171,14 +180,14 @@ public class JdbcItemReaderIntTest {
     }
 
     @Test
-    public void testReadWithCondition() throws SQLException {
-        TestableJdbcItemReader reader = new TestableJdbcItemReader(dataSource);
+    public void testReadWithCondition() {
+        JdbcItemReader reader = createItemReader();
 
         when(inputParameters.getString(eq("condition"))).thenReturn("id = 2");
         when(inputParameters.getString(eq("orderBy"))).thenReturn(null);
         when(inputParameters.getString(eq("orderDirection"), eq("ASC"))).thenReturn("ASC");
 
-        reader.open(inputParameters, null, context, executionContext);
+        reader.open(inputParameters, connectionParameters, context, executionContext);
 
         Map<String, Object> row = reader.read();
 
@@ -192,14 +201,14 @@ public class JdbcItemReaderIntTest {
     }
 
     @Test
-    public void testReadWithOrderByDescending() throws SQLException {
-        TestableJdbcItemReader reader = new TestableJdbcItemReader(dataSource);
+    public void testReadWithOrderByDescending() {
+        JdbcItemReader reader = createItemReader();
 
         when(inputParameters.getString(eq("condition"))).thenReturn(null);
         when(inputParameters.getString(eq("orderBy"))).thenReturn("id");
         when(inputParameters.getString(eq("orderDirection"), eq("ASC"))).thenReturn("DESC");
 
-        reader.open(inputParameters, null, context, executionContext);
+        reader.open(inputParameters, connectionParameters, context, executionContext);
 
         Map<String, Object> row1 = reader.read();
 
@@ -221,15 +230,10 @@ public class JdbcItemReaderIntTest {
                 (2 * JdbcItemReader.FETCH_SIZE) + " THEN 0 ELSE 1 END) AS one FROM generate_series(1, " +
                 (3 * JdbcItemReader.FETCH_SIZE) + ") AS i");
 
-        JdbcItemReader reader = new JdbcItemReader(jdbcConnectionDetails.getJdbcUrl(), "org.postgresql.Driver");
+        JdbcItemReader reader = createItemReader();
 
         reader.open(
-            ParametersFactory.create(Map.of(JdbcConstants.TABLE, "test_reader_stream")),
-            ParametersFactory.create(
-                Map.of(
-                    JdbcConstants.HOST, "", JdbcConstants.DATABASE, "",
-                    JdbcConstants.USERNAME, jdbcConnectionDetails.getUsername(),
-                    JdbcConstants.PASSWORD, jdbcConnectionDetails.getPassword())),
+            ParametersFactory.create(Map.of(JdbcConstants.TABLE, "test_reader_stream")), connectionParameters,
             context, executionContext);
 
         try {
@@ -243,169 +247,7 @@ public class JdbcItemReaderIntTest {
         }
     }
 
-    /**
-     * A testable version of JdbcItemReader that uses an injected DataSource instead of creating one from connection
-     * parameters.
-     */
-    private static class TestableJdbcItemReader {
-
-        private final DataSource testDataSource;
-        private SingleConnectionDataSource dataSource;
-        private Iterator<Map<String, Object>> iterator;
-
-        TestableJdbcItemReader(DataSource testDataSource) {
-            this.testDataSource = testDataSource;
-        }
-
-        public List<FieldDefinition> getFields(
-            Parameters inputParameters, Parameters connectionParameters, ClusterElementContext context)
-            throws SQLException {
-
-            List<FieldDefinition> fieldDefinitions = new ArrayList<>();
-
-            try (SingleConnectionDataSource singleConnectionDataSource =
-                new SingleConnectionDataSource(testDataSource.getConnection(), false)) {
-
-                String schema = inputParameters.getString("schema", "public");
-                String table = inputParameters.getRequiredString("table");
-
-                String query = "SELECT * FROM %s.%s WHERE 1=0".formatted(schema, table);
-
-                JdbcExecutor.query(
-                    query, Map.of(), (ResultSet resultSet, int rowNum) -> {
-                        try {
-                            ResultSetMetaData metaData = resultSet.getMetaData();
-                            int columnCount = metaData.getColumnCount();
-
-                            for (int i = 1; i <= columnCount; i++) {
-                                String columnName = metaData.getColumnName(i);
-                                int columnType = metaData.getColumnType(i);
-                                Class<?> javaType = getJavaType(columnType);
-
-                                fieldDefinitions.add(new FieldDefinition(columnName, columnName, javaType));
-                            }
-                        } catch (SQLException exception) {
-                            throw new RuntimeException(exception);
-                        }
-
-                        return null;
-                    }, singleConnectionDataSource);
-
-                if (fieldDefinitions.isEmpty()) {
-                    try (var connection = singleConnectionDataSource.getConnection();
-                        var columnsResultSet = connection.getMetaData()
-                            .getColumns(null, schema, table, null)) {
-
-                        while (columnsResultSet.next()) {
-                            String columnName = columnsResultSet.getString("COLUMN_NAME");
-                            int columnType = columnsResultSet.getInt("DATA_TYPE");
-                            Class<?> javaType = getJavaType(columnType);
-
-                            fieldDefinitions.add(new FieldDefinition(columnName, columnName, javaType));
-                        }
-                    }
-                }
-            }
-
-            return fieldDefinitions;
-        }
-
-        public void open(
-            Parameters inputParameters, Parameters connectionParameters, Context context,
-            ExecutionContext executionContext) throws SQLException {
-
-            this.dataSource = new SingleConnectionDataSource(testDataSource.getConnection(), false);
-
-            String query = buildSelectQuery(inputParameters);
-
-            List<Map<String, Object>> rows = JdbcExecutor.query(
-                query, Map.of(), (ResultSet resultSet, int rowNum) -> {
-                    Map<String, Object> row = new HashMap<>();
-
-                    try {
-                        ResultSetMetaData metaData = resultSet.getMetaData();
-                        int columnCount = metaData.getColumnCount();
-
-                        for (int i = 1; i <= columnCount; i++) {
-                            String columnName = metaData.getColumnName(i);
-
-                            row.put(columnName, resultSet.getObject(i));
-                        }
-                    } catch (SQLException exception) {
-                        throw new RuntimeException(exception);
-                    }
-
-                    return row;
-                }, dataSource);
-
-            this.iterator = rows.iterator();
-        }
-
-        public Map<String, Object> read() {
-            if (iterator != null && iterator.hasNext()) {
-                return iterator.next();
-            }
-
-            return null;
-        }
-
-        public void close() {
-            if (dataSource != null) {
-                try {
-                    dataSource.close();
-                } catch (Exception exception) {
-                    throw new RuntimeException(exception);
-                }
-            }
-        }
-
-        private String buildSelectQuery(Parameters inputParameters) {
-            String schema = inputParameters.getString("schema", "public");
-            String table = inputParameters.getRequiredString("table");
-            String condition = inputParameters.getString("condition");
-            String orderBy = inputParameters.getString("orderBy");
-            String orderDirection = inputParameters.getString("orderDirection", "ASC");
-
-            StringBuilder queryBuilder = new StringBuilder();
-
-            queryBuilder.append("SELECT * FROM ")
-                .append(schema)
-                .append(".")
-                .append(table);
-
-            if (condition != null && !condition.isBlank()) {
-                queryBuilder.append(" WHERE ")
-                    .append(condition);
-            }
-
-            if (orderBy != null && !orderBy.isBlank()) {
-                queryBuilder.append(" ORDER BY ")
-                    .append(orderBy)
-                    .append(" ")
-                    .append(orderDirection);
-            }
-
-            return queryBuilder.toString();
-        }
-
-        private Class<?> getJavaType(int sqlType) {
-            return switch (sqlType) {
-                case Types.BIGINT -> Long.class;
-                case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY -> byte[].class;
-                case Types.BIT, Types.BOOLEAN -> Boolean.class;
-                case Types.CHAR, Types.VARCHAR, Types.LONGVARCHAR, Types.NCHAR, Types.NVARCHAR, Types.LONGNVARCHAR ->
-                    String.class;
-                case Types.DATE -> java.time.LocalDate.class;
-                case Types.DECIMAL, Types.NUMERIC -> BigDecimal.class;
-                case Types.DOUBLE, Types.FLOAT -> Double.class;
-                case Types.INTEGER -> Integer.class;
-                case Types.REAL -> Float.class;
-                case Types.SMALLINT -> Short.class;
-                case Types.TIME, Types.TIME_WITH_TIMEZONE -> java.time.LocalTime.class;
-                case Types.TIMESTAMP, Types.TIMESTAMP_WITH_TIMEZONE -> LocalDateTime.class;
-                case Types.TINYINT -> Byte.class;
-                default -> Object.class;
-            };
-        }
+    private JdbcItemReader createItemReader() {
+        return new JdbcItemReader(jdbcConnectionDetails.getJdbcUrl(), "org.postgresql.Driver");
     }
 }
