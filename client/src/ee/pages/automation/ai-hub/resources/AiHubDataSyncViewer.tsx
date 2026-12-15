@@ -19,13 +19,15 @@ import {useLayoutEffect} from 'react';
 const AiHubDataSyncViewer = ({onClose, resourceId}: AiHubResourceViewerProps) => {
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
-    const {data: dataSyncData, dataUpdatedAt, error, isLoading} = useDataSyncQuery({id: resourceId});
+    const {data: dataSyncData, dataUpdatedAt, error, failureReason, isLoading} = useDataSyncQuery({id: resourceId});
+
+    const loadError = failureReason ?? error;
 
     const {
         data: dataSyncsData,
         isFetching: dataSyncsFetching,
         isLoading: dataSyncsLoading,
-    } = useDataSyncsQuery({workspaceId: String(workspaceId)}, {enabled: error != null && workspaceId != null});
+    } = useDataSyncsQuery({workspaceId: String(workspaceId)}, {enabled: loadError != null && workspaceId != null});
 
     const dataSync = dataSyncData?.dataSync;
 
@@ -36,7 +38,7 @@ const AiHubDataSyncViewer = ({onClose, resourceId}: AiHubResourceViewerProps) =>
     const isListed = dataSyncsData?.dataSyncs?.some((item) => item?.id === resourceId);
 
     const loadState = getAiHubResourceLoadState({
-        error,
+        error: loadError,
         isListFetching: dataSyncsFetching,
         isListLoading: dataSyncsLoading,
         isListed,

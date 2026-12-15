@@ -9,10 +9,12 @@ const WORKFLOW_EXECUTION_NOT_FOUND_STATUSES = [400, 404];
 const AiHubWorkflowExecutionViewer = ({resourceId}: AiHubResourceViewerProps) => {
     const workflowExecutionId = Number(resourceId);
 
-    const {error} = useGetProjectWorkflowExecutionQuery({id: workflowExecutionId, lazy: true});
+    const {error, failureReason} = useGetProjectWorkflowExecutionQuery({id: workflowExecutionId, lazy: true});
+
+    const loadError = failureReason ?? error;
 
     const isWorkflowExecutionMissing =
-        error instanceof ResponseError && WORKFLOW_EXECUTION_NOT_FOUND_STATUSES.includes(error.response.status);
+        loadError instanceof ResponseError && WORKFLOW_EXECUTION_NOT_FOUND_STATUSES.includes(loadError.response.status);
 
     if (isWorkflowExecutionMissing) {
         return <AiHubViewerMessage message="This workflow execution no longer exists. It may have been deleted." />;

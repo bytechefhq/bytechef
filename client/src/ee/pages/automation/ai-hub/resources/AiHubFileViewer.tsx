@@ -11,7 +11,9 @@ const AiHubFileViewer = ({resourceId}: AiHubResourceViewerProps) => {
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
-    const {data: fileData, error, isLoading} = useGetAssetFileQuery({id: resourceId});
+    const {data: fileData, error, failureReason, isLoading} = useGetAssetFileQuery({id: resourceId});
+
+    const loadError = failureReason ?? error;
 
     const {
         data: filesData,
@@ -19,7 +21,7 @@ const AiHubFileViewer = ({resourceId}: AiHubResourceViewerProps) => {
         isLoading: filesLoading,
     } = useGetAssetFilesQuery(
         {environment: currentEnvironmentId, workspaceId: String(workspaceId)},
-        {enabled: error != null && workspaceId != null}
+        {enabled: loadError != null && workspaceId != null}
     );
 
     const file = fileData?.assetFile;
@@ -30,7 +32,7 @@ const AiHubFileViewer = ({resourceId}: AiHubResourceViewerProps) => {
             : filesData?.assetFiles?.some((item) => item?.id === resourceId);
 
     const loadState = getAiHubResourceLoadState({
-        error,
+        error: loadError,
         isListFetching: filesFetching,
         isListLoading: filesLoading,
         isListed,

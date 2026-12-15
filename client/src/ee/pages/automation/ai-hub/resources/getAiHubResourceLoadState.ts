@@ -17,13 +17,17 @@ export default function getAiHubResourceLoadState({
     isLoading,
     isResourceLoaded,
 }: AiHubResourceLoadI): AiHubResourceLoadStateType {
+    if (error && isListed === false && !isListFetching) {
+        return 'missing';
+    }
+
     if (isResourceLoaded) {
-        return error && isListed === false && !isListFetching ? 'missing' : 'loaded';
+        return 'loaded';
     }
 
     if (isLoading || isListLoading) {
         return 'loading';
     }
 
-    return error && isListed !== false ? 'failed' : 'missing';
+    return error ? 'failed' : 'missing';
 }
