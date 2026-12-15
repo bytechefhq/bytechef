@@ -51,6 +51,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,6 +85,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class IntegrationWorkflowExecutionToolsIntTest {
 
     private static final String LOOP_TYPE = "loop/v1";
+    private static final Instant START_DATE = Instant.parse("2026-12-01T10:00:00Z");
     private static final String TASK_TYPE = "myComponent/v1/myAction";
 
     @MockitoBean
@@ -177,6 +179,7 @@ class IntegrationWorkflowExecutionToolsIntTest {
             .satisfies(taskExecutionInfo -> {
                 assertThat(taskExecutionInfo.input()).isEqualTo(Map.of("greeting", "Hello Ada"));
                 assertThat(taskExecutionInfo.output()).isEqualTo("output-value");
+                assertThat(taskExecutionInfo.startDate()).isEqualTo(START_DATE);
             });
     }
 
@@ -447,6 +450,7 @@ class IntegrationWorkflowExecutionToolsIntTest {
                 .jobId(jobId)
                 .output(outputFileEntry)
                 .parentId(parentId)
+                .startDate(START_DATE)
                 .status(error == null ? TaskExecution.Status.COMPLETED : TaskExecution.Status.FAILED)
                 .taskNumber(taskNumber)
                 .workflowTask(
