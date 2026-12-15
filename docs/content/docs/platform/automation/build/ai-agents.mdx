@@ -34,8 +34,8 @@ runs.
 ## Tune it on the Settings tab
 
 - **Stream response** sends the reply word by word instead of all at once.
-- **Chat memory** keeps the conversation, so the agent remembers earlier turns. **Auto memory** lets it remember
-  facts across conversations.
+- **Chat memory** keeps the last 10 turns of the conversation, so the agent remembers what was said and which tools it
+  called. **Auto memory** lets it remember facts across conversations.
 - **Ask user question** lets the agent stop and ask you something mid-conversation. It works in chats. In a run
   nobody is watching, such as a scheduled one, the agent decides itself or tells you what was missing.
 - **Skill management** lets the agent create and update skills.
@@ -43,7 +43,8 @@ runs.
 - **Thinking**, **Reasoning effort** and **Max tool calls** control how much work the model does per request.
 - **Tool approval** pauses every tool marked **Requires approval** until a person approves it, and **Approval
   expires after (days)** sets how long a request waits. **Agent may request approval** gives the agent its own tool to
-  ask a person mid-conversation. Approval requests reach people over the agent's own channels.
+  ask a person mid-conversation. Approval requests reach people over the agent's own channels. An agent with a
+  schedule also lists them under **Approval Tasks**, because a scheduled run has no conversation to ask in.
 
 ## Test it
 
