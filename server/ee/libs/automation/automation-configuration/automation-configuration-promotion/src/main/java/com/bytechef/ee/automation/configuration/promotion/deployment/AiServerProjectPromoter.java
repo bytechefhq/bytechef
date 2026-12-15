@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongFunction;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -50,7 +49,7 @@ public class AiServerProjectPromoter {
         this.projectWorkflowMappingReconciler = projectWorkflowMappingReconciler;
     }
 
-    public List<Long> promoteProject(
+    public SyncResult promoteProject(
         SourceProjectView sourceProject, long targetServerId,
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId, Map<Long, Long> requestedMappings,
         Map<Long, Long> suggestedMappings, AiServerProjectStore aiServerProjectStore) {
@@ -65,9 +64,7 @@ public class AiServerProjectPromoter {
 
         if (existingTargetProject == null) {
             targetProject = aiServerProjectStore.createTargetProject(
-                targetServerId, projectId, sourceProjectDeployment.getProjectVersion(),
-                sourceProject.workflowIds()
-                    .get());
+                targetServerId, projectId, sourceProjectDeployment.getProjectVersion());
         } else {
             targetProject = existingTargetProject;
         }
@@ -90,7 +87,7 @@ public class AiServerProjectPromoter {
                 aiServerProjectId, projectDeploymentWorkflowId),
             aiServerProjectStore::updateMappingParameters);
 
-        return syncResult.unresolvedConnectionIds();
+        return syncResult;
     }
 
     public List<PromotionChange> predictProjectChanges(
@@ -231,12 +228,6 @@ public class AiServerProjectPromoter {
         return targetProjects == null ? null : targetProjects.pollFirst();
     }
 
-    public static void putAllIfAbsent(Map<Long, Long> target, Map<Long, Long> source) {
-        for (Map.Entry<Long, Long> entry : source.entrySet()) {
-            target.putIfAbsent(entry.getKey(), entry.getValue());
-        }
-    }
-
     public static void addAmbiguousSourceProjectWarnings(
         List<String> warnings, List<ProjectDeployment> sourceProjectDeployments, String serverKind) {
 
@@ -277,14 +268,12 @@ public class AiServerProjectPromoter {
 
     @SuppressFBWarnings("EI")
     public record SourceProjectView(
-        ProjectDeployment projectDeployment, Map<Long, Map<String, ?>> parameters,
-        Supplier<List<String>> workflowIds) {
+        ProjectDeployment projectDeployment, Map<Long, Map<String, ?>> parameters) {
     }
 
     public interface AiServerProjectStore {
 
-        TargetProject createTargetProject(
-            long targetServerId, long projectId, int projectVersion, List<String> workflowIds);
+        TargetProject createTargetProject(long targetServerId, long projectId, int projectVersion);
 
         List<Mapping> mappings(long aiServerProjectId);
 

@@ -55,6 +55,7 @@ import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionServi
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -851,6 +852,9 @@ class A2aServerPromotionContributorIntTest {
 
         bindConnection(sourceProjectDeploymentId(sourceA2aServerId), githubConnectionId, "github", "github_1");
 
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenReturn(List.of(new ComponentConnection("github", CONNECTION_VERSION, "github_1", "github", true)));
+
         EnvironmentPromotionResult result = a2aServerPromotionContributor.promote(
             sourceA2aServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
 
@@ -865,6 +869,10 @@ class A2aServerPromotionContributorIntTest {
                     targetA2aProjectWorkflow.getProjectDeploymentWorkflowId(), "projectDeploymentWorkflowId"));
 
         assertThat(targetProjectDeploymentWorkflow.getConnections()).isEmpty();
+        assertThat(targetProjectDeploymentWorkflow.isEnabled()).isFalse();
+        assertThat(result.warnings())
+            .containsExactly(
+                "Workflow Test Workflow needs a connection for github in the target and was added disabled");
     }
 
     @Test

@@ -116,7 +116,7 @@ class AiServerProjectPromoterIntTest {
             List.of(new TargetProject(TARGET_SERVER_PROJECT_ID, targetProjectDeployment)));
 
         return aiServerProjectPromoter.predictProjectChanges(
-            List.of(new SourceProjectView(sourceProjectDeployment, Map.of(), List::of)), targetProjectsByProjectId,
+            List.of(new SourceProjectView(sourceProjectDeployment, Map.of())), targetProjectsByProjectId,
             PROJECT_ASSET_TYPE, curProjectId -> PROJECT_NAME, aiServerProjectStore);
     }
 }

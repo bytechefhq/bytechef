@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.promotion.config;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
+import com.bytechef.ee.automation.configuration.promotion.deployment.RequiredConnectionFinder;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestConfiguration;
 import com.bytechef.ee.embedded.configuration.config.EmbeddedOwnerContributorConfiguration;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -41,7 +42,9 @@ import org.springframework.core.task.SyncTaskExecutor;
     excludeFilters = @Filter(
         type = FilterType.ASSIGNABLE_TYPE, classes = EmbeddedOwnerContributorConfiguration.class))
 @EnableAutoConfiguration
-@Import(AutomationMethodSecurityConfiguration.class)
+@Import({
+    AutomationMethodSecurityConfiguration.class, RequiredConnectionFinder.class
+})
 @Configuration
 public class EmbeddedConfigurationPromotionIntTestConfiguration {
 

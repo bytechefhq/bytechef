@@ -16,6 +16,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.configuration.promotion.connection.PromotionConnectionScope;
 import com.bytechef.ee.automation.configuration.promotion.connection.WorkspaceConnectionEnvironmentMapper;
+import com.bytechef.ee.automation.configuration.promotion.deployment.ExistingTargetConnections;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SyncResult;
@@ -111,13 +112,13 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
         List<PromotionChange> changes = predictChanges(source, existingTarget.orElse(null), project.getName());
         List<SourceBinding> sourceBindings = projectDeploymentPromoter.collectSourceBindings(source);
 
-        Map<Long, Long> existingTargetBindings = Map.of();
+        ExistingTargetConnections existingTargetConnections = new ExistingTargetConnections();
         List<String> warnings = new ArrayList<>();
 
         if (existingTarget.isPresent()) {
             ProjectDeployment target = existingTarget.get();
 
-            existingTargetBindings = projectDeploymentPromoter.existingTargetBindings(source, target);
+            existingTargetConnections = projectDeploymentPromoter.existingTargetConnections(source, target);
         } else {
             warnings.add("The promoted deployment is created disabled; enable it after reviewing its connections.");
         }
@@ -132,7 +133,7 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
             existingTarget.map(ProjectDeployment::getName)
                 .orElse(null),
             PromotionPreviews.connectionMappings(
-                sourceBindings, existingTargetBindings, connectionService,
+                sourceBindings, existingTargetConnections, connectionService,
                 workspaceConnectionEnvironmentMapper.candidatesLookup(project.getWorkspaceId(), targetEnvironment)),
             warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes));
     }
@@ -177,7 +178,8 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
 
         long targetId = Objects.requireNonNull(target.getId(), "id");
 
-        return new EnvironmentPromotionResult(targetId, created, null, syncResult.unresolvedConnectionIds());
+        return new EnvironmentPromotionResult(
+            targetId, created, null, syncResult.unresolvedConnectionIds(), syncResult.warnings());
     }
 
     private List<PromotionChange> predictChanges(

@@ -22,6 +22,11 @@ type PromotionConnectionMapping {
     componentName: String!
     connectionVersion: Int!
     suggestedTargetConnectionId: ID
+    """
+    The distinct target connections the steps using the source connection have now. With more than one, omit the source
+    connection from the mappings of `promoteToEnvironment` to let every step keep its own.
+    """
+    existingTargetConnectionIds: [ID!]!
     targetCandidates: [PromotionConnectionCandidate!]!
     usedBy: [String!]!
 }
@@ -95,6 +100,10 @@ type EnvironmentPromotionResult {
     created: Boolean!
     targetUrl: String
     unresolvedConnectionIds: [ID!]!
+    """
+    What the promotion did differently than asked, such as a workflow added disabled.
+    """
+    warnings: [String!]!
 }
 
 extend type Query {

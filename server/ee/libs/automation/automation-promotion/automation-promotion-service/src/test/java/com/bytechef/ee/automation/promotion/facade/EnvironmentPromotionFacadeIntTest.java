@@ -138,7 +138,7 @@ class EnvironmentPromotionFacadeIntTest {
         @Test
         void testPromoteRecordsCreatedOutcome() {
             when(contributor.promote(9L, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null))
-                .thenReturn(new EnvironmentPromotionResult(77L, true, null, List.of()));
+                .thenReturn(new EnvironmentPromotionResult(77L, true, null, List.of(), List.of()));
 
             facade.promote("TEST_RESOURCE", 9L, Environment.DEVELOPMENT.ordinal(), Environment.STAGING.ordinal(),
                 Map.of(), null);
@@ -152,7 +152,7 @@ class EnvironmentPromotionFacadeIntTest {
         @Test
         void testPromoteRecordsUpdatedOutcome() {
             when(contributor.promote(9L, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null))
-                .thenReturn(new EnvironmentPromotionResult(77L, false, null, List.of()));
+                .thenReturn(new EnvironmentPromotionResult(77L, false, null, List.of(), List.of()));
 
             facade.promote("TEST_RESOURCE", 9L, Environment.DEVELOPMENT.ordinal(), Environment.STAGING.ordinal(),
                 Map.of(), null);

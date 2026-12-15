@@ -33,16 +33,17 @@ public final class PromotionPreviews {
     }
 
     public static List<PromotionConnectionMapping> connectionMappings(
-        List<SourceBinding> sourceBindings, Map<Long, Long> existingTargetBindings, ConnectionService connectionService,
+        List<SourceBinding> sourceBindings, ExistingTargetConnections existingTargetConnections,
+        ConnectionService connectionService,
         Function<Connection, List<PromotionConnectionCandidate>> targetCandidatesLookup) {
 
         return connectionMappings(
-            sourceBindings, existingTargetBindings, Map.of(), connectionService, targetCandidatesLookup);
+            sourceBindings, existingTargetConnections, Map.of(), connectionService, targetCandidatesLookup);
     }
 
     public static List<PromotionConnectionMapping> connectionMappings(
-        List<SourceBinding> sourceBindings, Map<Long, Long> existingTargetBindings, Map<Long, List<String>> extraUsages,
-        ConnectionService connectionService,
+        List<SourceBinding> sourceBindings, ExistingTargetConnections existingTargetConnections,
+        Map<Long, List<String>> extraUsages, ConnectionService connectionService,
         Function<Connection, List<PromotionConnectionCandidate>> targetCandidatesLookup) {
 
         Map<Long, Set<String>> usagesByConnectionId = new LinkedHashMap<>();
@@ -77,14 +78,19 @@ public final class PromotionPreviews {
             Collection<String> usedBy = usagesByConnectionId.getOrDefault(connectionId, Set.of());
             List<PromotionConnectionCandidate> targetCandidates = targetCandidatesLookup.apply(connection);
 
+            Long suggestedTargetConnectionId = existingTargetConnections.findFirstTargetConnectionId(connectionId);
+
+            if (suggestedTargetConnectionId == null) {
+                suggestedTargetConnectionId = PromotionConnectionCandidates.suggestByName(
+                    connection.getName(), targetCandidates);
+            }
+
             promotionConnectionMappings.add(
                 new PromotionConnectionMapping(
                     connectionId, connection.getName(), connection.getComponentName(),
-                    connection.getConnectionVersion(),
-                    existingTargetBindings.getOrDefault(
-                        connectionId,
-                        PromotionConnectionCandidates.suggestByName(connection.getName(), targetCandidates)),
-                    List.copyOf(usedBy), targetCandidates));
+                    connection.getConnectionVersion(), suggestedTargetConnectionId,
+                    existingTargetConnections.getTargetConnectionIds(connectionId), List.copyOf(usedBy),
+                    targetCandidates));
         }
 
         return promotionConnectionMappings;

@@ -16,7 +16,6 @@ import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
-import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -27,8 +26,10 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerPro
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.AiServerProjectStore;
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.SourceProjectView;
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.TargetProject;
+import com.bytechef.ee.automation.configuration.promotion.deployment.ExistingTargetConnections;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
+import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SyncResult;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectWorkflowMappingReconciler.Mapping;
 import com.bytechef.ee.automation.configuration.promotion.deployment.PromotionPreviews;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
@@ -179,7 +180,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         }
 
         List<SourceBinding> sourceBindings = new ArrayList<>();
-        Map<Long, Long> existingTargetBindings = new LinkedHashMap<>();
+        ExistingTargetConnections existingTargetConnections = new ExistingTargetConnections();
 
         for (SourceProject sourceProject : sourceProjects) {
             ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
@@ -194,9 +195,8 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             if (targetProject != null) {
                 ProjectDeployment targetProjectDeployment = targetProject.projectDeployment();
 
-                AiServerProjectPromoter.putAllIfAbsent(
-                    existingTargetBindings,
-                    projectDeploymentPromoter.existingTargetBindings(
+                existingTargetConnections.addAll(
+                    projectDeploymentPromoter.existingTargetConnections(
                         sourceProjectDeployment, targetProjectDeployment));
             }
         }
@@ -224,7 +224,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
 
             if (targetMcpComponent != null && targetMcpComponent.getConnectionId() != null) {
-                existingTargetBindings.putIfAbsent(sourceConnectionId, targetMcpComponent.getConnectionId());
+                existingTargetConnections.add(sourceConnectionId, targetMcpComponent.getConnectionId());
             }
         }
 
@@ -235,7 +235,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             existingMcpServer.map(McpServer::getName)
                 .orElse(null),
             PromotionPreviews.connectionMappings(
-                sourceBindings, existingTargetBindings, componentUsages, connectionService,
+                sourceBindings, existingTargetConnections, componentUsages, connectionService,
                 workspaceConnectionEnvironmentMapper.candidatesLookup(workspaceId, targetEnvironment)),
             warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes));
     }
@@ -289,12 +289,15 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId =
             created ? new LinkedHashMap<>() : targetProjects(target);
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
+        List<String> warnings = new ArrayList<>();
 
         for (SourceProject sourceProject : sourceProjects) {
-            unresolvedConnectionIds.addAll(
-                aiServerProjectPromoter.promoteProject(
-                    sourceProjectView(sourceProject), targetId, targetProjectsByProjectId, requestedMappings,
-                    suggestedMappings, aiServerProjectStore()));
+            SyncResult syncResult = aiServerProjectPromoter.promoteProject(
+                sourceProjectView(sourceProject), targetId, targetProjectsByProjectId, requestedMappings,
+                suggestedMappings, aiServerProjectStore());
+
+            unresolvedConnectionIds.addAll(syncResult.unresolvedConnectionIds());
+            warnings.addAll(syncResult.warnings());
         }
 
         for (Deque<TargetProject> staleTargetProjects : targetProjectsByProjectId.values()) {
@@ -307,7 +310,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             reconcileComponents(componentMatching, targetId, requestedMappings, suggestedMappings));
 
         return new EnvironmentPromotionResult(
-            targetId, created, getTargetUrl(targetId), List.copyOf(unresolvedConnectionIds));
+            targetId, created, getTargetUrl(targetId), List.copyOf(unresolvedConnectionIds), warnings);
     }
 
     private List<PromotionChange> predictChanges(
@@ -693,18 +696,17 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
     private SourceProjectView sourceProjectView(SourceProject sourceProject) {
         return new SourceProjectView(
-            sourceProject.projectDeployment(), sourceParameters(sourceProject), () -> workflowIds(sourceProject));
+            sourceProject.projectDeployment(), sourceParameters(sourceProject));
     }
 
     private AiServerProjectStore aiServerProjectStore() {
         return new AiServerProjectStore() {
 
             @Override
-            public TargetProject createTargetProject(
-                long targetServerId, long projectId, int projectVersion, List<String> workflowIds) {
+            public TargetProject createTargetProject(long targetServerId, long projectId, int projectVersion) {
 
                 McpProject createdMcpProject =
-                    mcpProjectFacade.createMcpProject(targetServerId, projectId, projectVersion, workflowIds);
+                    mcpProjectFacade.createMcpProject(targetServerId, projectId, projectVersion, List.of());
 
                 return new TargetProject(
                     Objects.requireNonNull(createdMcpProject.getId(), "id"),
@@ -776,33 +778,6 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         mcpProjects.sort(Comparator.comparing(McpProject::getId));
 
         return mcpProjects;
-    }
-
-    private List<String> workflowIds(SourceProject sourceProject) {
-        Map<Long, String> workflowIdsByProjectDeploymentWorkflowId = new LinkedHashMap<>();
-
-        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows =
-            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(
-                Objects.requireNonNull(sourceProject.projectDeployment()
-                    .getId(), "id"));
-
-        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
-            workflowIdsByProjectDeploymentWorkflowId.put(
-                projectDeploymentWorkflow.getId(), projectDeploymentWorkflow.getWorkflowId());
-        }
-
-        List<String> workflowIds = new ArrayList<>();
-
-        for (McpProjectWorkflow mcpProjectWorkflow : sourceProject.mcpProjectWorkflows()) {
-            String workflowId =
-                workflowIdsByProjectDeploymentWorkflowId.get(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
-
-            if (workflowId != null && !workflowIds.contains(workflowId)) {
-                workflowIds.add(workflowId);
-            }
-        }
-
-        return workflowIds;
     }
 
     private long createMapping(long mcpProjectId, long projectDeploymentWorkflowId) {

@@ -55,6 +55,7 @@ import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionServi
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -861,9 +862,10 @@ class McpServerPromotionContributorIntTest {
             .containsExactly(
                 new PromotionConnectionMapping(
                     developmentConnectionId, CONNECTION_NAME, COMPONENT_NAME, CONNECTION_VERSION, stagingConnectionId,
-                    List.of("Test Workflow 1 › " + WORKFLOW_NODE_NAME), List.of(stagingCandidate)),
+                    List.of(), List.of("Test Workflow 1 › " + WORKFLOW_NODE_NAME), List.of(stagingCandidate)),
                 new PromotionConnectionMapping(
                     componentOnlyConnectionId, "slack-api", COMPONENT_NAME, CONNECTION_VERSION, null, List.of(),
+                    List.of(),
                     List.of(stagingCandidate)));
     }
 
@@ -1185,6 +1187,62 @@ class McpServerPromotionContributorIntTest {
         assertThat(targetProjectDeployment.getEnvironment()).isEqualTo(Environment.STAGING);
         assertThat(targetProjectDeployment.getProjectVersion()).isEqualTo(1);
         assertThat(projectDeploymentWorkflowIds(targetProjectDeploymentId)).containsExactly(projectWorkflowId(1));
+    }
+
+    @Test
+    void testPromoteCollectsTheWarningsOfEveryProject() {
+        McpServer sourceMcpServer = createMcpServer("missing-connection-mcp", Environment.DEVELOPMENT);
+
+        long sourceMcpServerId = Objects.requireNonNull(sourceMcpServer.getId(), "id");
+        long otherProjectId = createPublishedProject("Other Project", 1);
+
+        mcpProjectFacade.createMcpProject(sourceMcpServerId, projectId, 1, List.of(projectWorkflowId(1)));
+        mcpProjectFacade.createMcpProject(
+            sourceMcpServerId, otherProjectId, 1, List.of(projectWorkflowId(otherProjectId, 1)));
+
+        requireWorkflowConnection();
+
+        EnvironmentPromotionResult result = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        String warning = "Workflow Test Workflow 1 needs a connection for " + COMPONENT_NAME +
+            " in the target and was added disabled";
+
+        assertThat(result.warnings()).containsExactly(warning, warning);
+    }
+
+    @Test
+    void testPromoteCreatesTheTargetProjectWithTheMappedConnection() {
+        McpServer sourceMcpServer = createMcpServer("mapped-connection-mcp", Environment.DEVELOPMENT);
+
+        long sourceMcpServerId = Objects.requireNonNull(sourceMcpServer.getId(), "id");
+
+        mcpProjectFacade.createMcpProject(sourceMcpServerId, projectId, 1, List.of(projectWorkflowId(1)));
+
+        bindConnection(mcpProjectDeploymentId(singleMcpProjectId(sourceMcpServerId)), developmentConnectionId);
+
+        long mappedStagingConnectionId = createConnection(Environment.STAGING, "mapped-slack");
+
+        requireWorkflowConnection();
+
+        EnvironmentPromotionResult result = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING,
+            Map.of(developmentConnectionId, mappedStagingConnectionId), null);
+
+        assertThat(result.warnings()).isEmpty();
+
+        long targetMcpProjectId = singleMcpProjectId(result.targetId());
+
+        assertThat(
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(mcpProjectDeploymentId(targetMcpProjectId)))
+                .singleElement()
+                .satisfies(projectDeploymentWorkflow -> {
+                    assertThat(projectDeploymentWorkflow.isEnabled()).isTrue();
+                    assertThat(projectDeploymentWorkflow.getConnections())
+                        .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
+                        .containsExactly(mappedStagingConnectionId);
+                });
+        assertThat(singleMcpProjectWorkflowId(targetMcpProjectId)).isPositive();
     }
 
     @Test
@@ -1539,6 +1597,14 @@ class McpServerPromotionContributorIntTest {
         }
 
         return toolNames;
+    }
+
+    private void requireWorkflowConnection() {
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            .thenReturn(
+                List.of(
+                    new ComponentConnection(
+                        COMPONENT_NAME, CONNECTION_VERSION, WORKFLOW_NODE_NAME, WORKFLOW_CONNECTION_KEY, true)));
     }
 
     private void bindConnection(long projectDeploymentId, long connectionId) {
