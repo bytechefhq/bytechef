@@ -9,12 +9,15 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.commons.util.DateUtils;
 import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
+import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppServerSetValue;
 import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.ColumnValues;
@@ -29,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -50,7 +54,27 @@ final class AppDataTableBindingRules {
     private AppDataTableBindingRules() {
     }
 
-    static void checkNoLinkColumns(DataTableInfo dataTableInfo) {
+    static DataTableInfo getBindableDataTableInfo(
+        AppInstance appInstance, DataTableService dataTableService, long dataTableId) {
+
+        DataTableInfo dataTableInfo = dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId())
+            .filter(info -> Objects.equals(info.workspaceId(), appInstance.getWorkspaceId()))
+            .orElseThrow(() -> newNotFoundException(dataTableId));
+
+        checkNoLinkColumns(dataTableInfo);
+
+        List<DataTableLinkColumn> linksToDataTable =
+            dataTableService.getLinksTo(dataTableId, appInstance.getEnvironmentId());
+
+        if (!linksToDataTable.isEmpty()) {
+            throw newInvalidException(
+                "Data table '%s' is the target of a link column and cannot be bound".formatted(dataTableInfo.name()));
+        }
+
+        return dataTableInfo;
+    }
+
+    private static void checkNoLinkColumns(DataTableInfo dataTableInfo) {
         for (ColumnSpec columnSpec : dataTableInfo.columns()) {
             if (columnSpec.type() == ColumnType.LINK) {
                 throw newInvalidException(
@@ -60,7 +84,13 @@ final class AppDataTableBindingRules {
         }
     }
 
-    static ConfigurationException newInvalidException(String message) {
+    static ConfigurationException newNotFoundException(long dataTableId) {
+        return new ConfigurationException(
+            "Data table %s was not found in the workspace and environment of the app instance".formatted(dataTableId),
+            AppErrorType.APP_DATA_TABLE_NOT_FOUND);
+    }
+
+    private static ConfigurationException newInvalidException(String message) {
         return new ConfigurationException(message, AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
     }
 
@@ -304,7 +334,7 @@ final class AppDataTableBindingRules {
         return columnSpec.name();
     }
 
-    private static String toColumnKey(String columnName) {
+    static String toColumnKey(String columnName) {
         return columnName.toLowerCase(Locale.ROOT);
     }
 }
