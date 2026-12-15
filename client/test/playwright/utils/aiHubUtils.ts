@@ -280,6 +280,37 @@ export async function readHubWorkflow(
     return {name: workflow.label, projectId, projectWorkflowId, workflowId: workflow.id};
 }
 
+export async function updateTaskThroughApi(
+    page: Page,
+    {task, workflowId}: {task: {metadata?: object; name: string; parameters: object}; workflowId: string}
+): Promise<string> {
+    const workflowPath = `${WORKFLOWS_API_PATH}/${workflowId}`;
+
+    const workflowResponse = await page.request.get(workflowPath);
+
+    expect(workflowResponse.ok(), `reading workflow ${workflowId} answered ${workflowResponse.status()}`).toBe(true);
+
+    const workflow = (await workflowResponse.json()) as {__version: number; definition: string};
+
+    const workflowDefinition = JSON.parse(workflow.definition) as {tasks: Array<{name: string}>};
+
+    const definition = JSON.stringify({
+        ...workflowDefinition,
+        tasks: workflowDefinition.tasks.map((definitionTask) =>
+            definitionTask.name === task.name ? {...definitionTask, ...task} : definitionTask
+        ),
+    });
+
+    const updateResponse = await page.request.put(workflowPath, {
+        data: {__version: workflow.__version, definition},
+        headers: {'X-XSRF-TOKEN': await readXsrfToken(page)},
+    });
+
+    expect(updateResponse.ok(), `updating workflow ${workflowId} answered ${updateResponse.status()}`).toBe(true);
+
+    return definition;
+}
+
 export async function deleteWorkflowThroughApi(page: Page, workflowId: string): Promise<void> {
     const response = await page.request.delete(`${WORKFLOWS_API_PATH}/${workflowId}`, {
         headers: {'X-XSRF-TOKEN': await readXsrfToken(page)},
