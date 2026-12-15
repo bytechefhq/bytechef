@@ -2,12 +2,25 @@ import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const hoisted = vi.hoisted(() => ({append: vi.fn(), isRunning: false}));
+const hoisted = vi.hoisted(() => {
+    const listeners = new Set<() => void>();
+
+    const aui = {
+        subscribe: (listener: () => void) => {
+            listeners.add(listener);
+
+            return () => listeners.delete(listener);
+        },
+        thread: {append: vi.fn(), getState: () => ({isRunning: state.isRunning})},
+    };
+
+    const state = {append: aui.thread.append, aui, isRunning: false, listeners};
+
+    return state;
+});
 
 vi.mock('@assistant-ui/react', () => ({
-    useAui: vi.fn(() => ({
-        thread: {append: hoisted.append, getState: () => ({isRunning: hoisted.isRunning})},
-    })),
+    useAui: vi.fn(() => hoisted.aui),
 }));
 
 vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
@@ -54,13 +67,23 @@ vi.mock('@tanstack/react-query', async () => {
 
 // Mock the dialog so we can trigger onConnectionCreate from a test-only button.
 vi.mock('@/shared/components/connection/ConnectionDialog', () => ({
-    default: ({onClose, onConnectionCreate}: {onClose?: () => void; onConnectionCreate?: (id: number) => void}) => (
+    default: ({
+        connection,
+        onClose,
+        onConnectionCreate,
+    }: {
+        connection?: {name?: string};
+        onClose?: () => void;
+        onConnectionCreate?: (id: number, name: string) => void;
+    }) => (
         <div data-testid="connection-dialog">
+            <span>{`Name: ${connection?.name}`}</span>
+
             <button onClick={onClose} type="button">
                 Close
             </button>
 
-            <button onClick={() => onConnectionCreate?.(42)} type="button">
+            <button onClick={() => onConnectionCreate?.(42, 'Team Slack')} type="button">
                 Simulate Create
             </button>
         </div>
@@ -89,10 +112,17 @@ const renderMessage = async (data = DEFAULT_DATA) => {
     );
 };
 
+const notifyThreadListeners = () => {
+    for (const listener of [...hoisted.listeners]) {
+        listener();
+    }
+};
+
 describe('CreateConnectionMessage', () => {
     beforeEach(() => {
         hoisted.append.mockReset();
         hoisted.isRunning = false;
+        hoisted.listeners.clear();
 
         mockUseGetComponentDefinitionsQuery.mockReturnValue({
             data: COMPONENT_DEFINITIONS_FIXTURE,
@@ -123,6 +153,14 @@ describe('CreateConnectionMessage', () => {
         await waitFor(() => {
             expect(screen.getByTestId('connection-dialog')).toBeInTheDocument();
         });
+    });
+
+    it('fills in the connection name the assistant suggested', async () => {
+        await renderMessage({...DEFAULT_DATA, suggestedName: 'Support Slack'} as never);
+
+        await userEvent.click(screen.getByRole('button', {name: /connect slack/i}));
+
+        expect(await screen.findByText('Name: Support Slack')).toBeInTheDocument();
     });
 
     it('closes the ConnectionDialog when onClose is called', async () => {
@@ -186,7 +224,7 @@ describe('CreateConnectionMessage', () => {
 
         await waitFor(() => {
             expect(screen.getByText(/connection ready/i)).toBeInTheDocument();
-            expect(screen.getByText(/slack connection/i)).toBeInTheDocument();
+            expect(screen.getByText('Team Slack')).toBeInTheDocument();
         });
 
         // The Connect button is replaced by the confirmation.
@@ -204,13 +242,13 @@ describe('CreateConnectionMessage', () => {
 
         await waitFor(() => {
             expect(hoisted.append).toHaveBeenCalledExactlyOnceWith({
-                content: [{text: 'User connected: Slack connection (ID: 42)', type: 'text'}],
+                content: [{text: 'User connected: Team Slack (ID: 42)', type: 'text'}],
                 role: 'system',
             });
         });
     });
 
-    it('does not interrupt a reply that is still running when the connection is created', async () => {
+    it('waits for a reply that is still running before it tells the assistant about the connection', async () => {
         hoisted.isRunning = true;
 
         await renderMessage();
@@ -219,6 +257,38 @@ describe('CreateConnectionMessage', () => {
         await userEvent.click(await screen.findByRole('button', {name: /simulate create/i}));
 
         expect(await screen.findByText(/connection ready/i)).toBeInTheDocument();
+
+        notifyThreadListeners();
+
+        expect(hoisted.append).not.toHaveBeenCalled();
+
+        hoisted.isRunning = false;
+
+        notifyThreadListeners();
+        notifyThreadListeners();
+
+        expect(hoisted.append).toHaveBeenCalledExactlyOnceWith({
+            content: [{text: 'User connected: Team Slack (ID: 42)', type: 'text'}],
+            role: 'system',
+        });
+    });
+
+    it('stays silent when the chat is closed before the running reply ends', async () => {
+        hoisted.isRunning = true;
+
+        const {unmount} = await renderMessage();
+
+        await userEvent.click(screen.getByRole('button', {name: /connect slack/i}));
+        await userEvent.click(await screen.findByRole('button', {name: /simulate create/i}));
+
+        expect(await screen.findByText(/connection ready/i)).toBeInTheDocument();
+
+        unmount();
+
+        hoisted.isRunning = false;
+
+        notifyThreadListeners();
+
         expect(hoisted.append).not.toHaveBeenCalled();
     });
 });

@@ -9,7 +9,7 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {DataMessagePartProps, useAui} from '@assistant-ui/react';
 import {useQueryClient} from '@tanstack/react-query';
 import {CheckIcon} from 'lucide-react';
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 export interface CreateConnectionDataI {
     componentLabel: string;
@@ -23,11 +23,14 @@ export interface CreateConnectionDataI {
  * the ConnectionDialog. Companion to {@code SelectConnectionMessage} (the "pick an existing connection"
  * intent): splitting the two intents across separate tools keeps each UI unambiguous — this one only
  * creates, never offers a picker. Once the connection exists, its name and id are dispatched as a system message, so
- * the agent's next turn starts without the user having to write that they are done.
+ * the agent's next turn starts without the user having to write that they are done. While a reply is still running, the
+ * message waits for it to end.
  */
 const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDataI>) => {
     const [createdConnection, setCreatedConnection] = useState<{id: number; name: string} | undefined>();
     const [dialogOpen, setDialogOpen] = useState(false);
+
+    const connectionAnnouncedRef = useRef(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -52,20 +55,36 @@ const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDa
         Boolean(data.componentName)
     );
 
-    const handleConnectionCreate = async (newConnectionId: number) => {
+    const handleConnectionCreate = async (connectionId: number, connectionName: string) => {
         await queryClient.invalidateQueries({queryKey: ConnectionKeys.connections});
 
-        const fallbackName = data.suggestedName || `${data.componentLabel} connection`;
+        setCreatedConnection({id: connectionId, name: connectionName});
+    };
 
-        setCreatedConnection({id: newConnectionId, name: fallbackName});
+    useEffect(() => {
+        if (!createdConnection) {
+            return;
+        }
 
-        if (!aui.thread.getState().isRunning) {
+        const announceConnection = () => {
+            if (connectionAnnouncedRef.current || aui.thread.getState().isRunning) {
+                return;
+            }
+
+            connectionAnnouncedRef.current = true;
+
             aui.thread.append({
-                content: [{text: `User connected: ${fallbackName} (ID: ${newConnectionId})`, type: 'text'}],
+                content: [
+                    {text: `User connected: ${createdConnection.name} (ID: ${createdConnection.id})`, type: 'text'},
+                ],
                 role: 'system',
             });
-        }
-    };
+        };
+
+        announceConnection();
+
+        return aui.subscribe(announceConnection);
+    }, [aui, createdConnection]);
 
     if (componentDefinitionsLoading) {
         return null;
@@ -106,7 +125,7 @@ const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDa
                 <ConnectionDialog
                     componentDefinition={targetComponentDefinition}
                     componentDefinitions={componentDefinitions}
-                    connection={{environmentId: currentEnvironmentId} as Connection}
+                    connection={{environmentId: currentEnvironmentId, name: data.suggestedName} as Connection}
                     connectionTagsQueryKey={ConnectionKeys.connectionTags}
                     connectionsQueryKey={ConnectionKeys.connections}
                     onClose={() => setDialogOpen(false)}
