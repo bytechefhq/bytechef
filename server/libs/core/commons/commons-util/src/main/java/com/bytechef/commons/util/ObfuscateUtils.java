@@ -59,13 +59,6 @@ public class ObfuscateUtils {
     private ObfuscateUtils() {
     }
 
-    /**
-     * Tells by its name whether a key holds a secret, such as {@code client_secret}, {@code accessToken} or
-     * {@code x-api-key}.
-     *
-     * @param key the name of the key
-     * @return true if values stored under the key must not be shown
-     */
     public static boolean isSensitiveKey(String key) {
         String lowerCaseKey = key.toLowerCase(Locale.ROOT);
         String withoutUnderscores = lowerCaseKey.replace("_", "");
