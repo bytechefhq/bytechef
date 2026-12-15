@@ -1,0 +1,8 @@
+mutation updateAiHubToolEnabled($workspaceId: ID!, $componentName: String!, $toolName: String, $enabled: Boolean!) {
+    updateAiHubToolEnabled(
+        workspaceId: $workspaceId
+        componentName: $componentName
+        toolName: $toolName
+        enabled: $enabled
+    )
+}
