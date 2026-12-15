@@ -175,7 +175,7 @@ describe('AgentApprovalSettings', () => {
         ).toBeInTheDocument();
     });
 
-    it('does not mention Approval Tasks for an agent without a schedule', () => {
+    it('names Approval Tasks as the fallback for an agent without a schedule', () => {
         wrap(
             <AgentApprovalSettings
                 agentId="agent-1"
@@ -184,7 +184,9 @@ describe('AgentApprovalSettings', () => {
             />
         );
 
-        expect(screen.queryByText(/Approval Tasks/)).not.toBeInTheDocument();
+        expect(
+            screen.getByText(/channels: Chat, Slack\. If no channel can ask, .* is listed under Approval Tasks/)
+        ).toBeInTheDocument();
     });
 
     it('warns when the agent has no channel that can carry an approval', () => {
