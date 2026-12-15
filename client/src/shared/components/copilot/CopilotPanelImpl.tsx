@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import LoadingDots from '@/components/LoadingDots';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Thread} from '@/components/assistant-ui/thread';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -57,6 +58,7 @@ export const CopilotPanelContent = ({
         composerPlaceholder,
         context,
         generateConversationId,
+        hasMessages,
         resetMessages,
         selectedLlmModel,
         selectedLlmProvider,
@@ -68,6 +70,7 @@ export const CopilotPanelContent = ({
             composerPlaceholder: state.composerPlaceholder,
             context: state.context,
             generateConversationId: state.generateConversationId,
+            hasMessages: state.messages.length > 0,
             resetMessages: state.resetMessages,
             selectedLlmModel: state.selectedLlmModel,
             selectedLlmProvider: state.selectedLlmProvider,
@@ -90,12 +93,14 @@ export const CopilotPanelContent = ({
         {environment: String(catalogEnvironment)},
         {enabled: !connectedUser}
     );
-    const {data: providerCatalogData} = useAiProviderCatalogQuery(
+    const {data: providerCatalogData, isLoading: isProviderCatalogLoading} = useAiProviderCatalogQuery(
         {environment: String(catalogEnvironment)},
         {enabled: !connectedUser && catalogEnvironment >= 0}
     );
 
     const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
+
+    const showProviderCatalogLoader = isProviderCatalogLoading && !hasMessages;
 
     const showNoProvidersEnabled =
         !connectedUser && aiProviderCatalog != null && !aiProviderCatalog.some((provider) => provider.enabled);
@@ -219,12 +224,20 @@ export const CopilotPanelContent = ({
             )}
 
             <div className={twMerge('absolute inset-x-0 -bottom-3 -mx-1', hideHeader ? 'top-0' : 'top-16')}>
-                {showNoProvidersEnabled ? (
+                {showProviderCatalogLoader && (
+                    <div className="flex h-full items-center justify-center">
+                        <LoadingDots />
+                    </div>
+                )}
+
+                {showNoProvidersEnabled && (
                     <NoAiProvidersEmptyState
                         className="h-full overflow-y-auto px-6"
                         description="The AI Copilot needs a model from an AI provider, such as OpenAI or Anthropic. Set one up for this environment before you start chatting."
                     />
-                ) : (
+                )}
+
+                {!showProviderCatalogLoader && !showNoProvidersEnabled && (
                     <CopilotRuntimeProvider source={source} suggestions={suggestions}>
                         <Thread
                             composerActions={

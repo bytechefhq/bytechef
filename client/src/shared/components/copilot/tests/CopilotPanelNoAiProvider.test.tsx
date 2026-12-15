@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {CopilotPanelContent} from '@/shared/components/copilot/CopilotPanelImpl';
+import {useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AUTHORITIES} from '@/shared/constants';
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, screen} from '@testing-library/react';
@@ -9,7 +10,12 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const {catalogQueryRef, navigateMock} = vi.hoisted(() => ({
-    catalogQueryRef: {current: {data: undefined} as {data: {aiProviderCatalog: unknown[]} | undefined}},
+    catalogQueryRef: {
+        current: {data: undefined} as {
+            data: {aiProviderCatalog: unknown[]} | undefined;
+            isLoading?: boolean;
+        },
+    },
     navigateMock: vi.fn(),
 }));
 
@@ -67,6 +73,7 @@ describe('CopilotPanelContent AI provider state', () => {
     beforeEach(() => {
         authenticationStore.getState().reset();
         navigateMock.mockReset();
+        useCopilotStore.setState({messages: []});
 
         catalogQueryRef.current = {data: providerCatalog(false)};
     });
@@ -109,8 +116,27 @@ describe('CopilotPanelContent AI provider state', () => {
         expect(screen.queryByText('No AI provider set up')).toBeNull();
     });
 
-    it('shows the composer while the catalog is loading', () => {
-        catalogQueryRef.current = {data: undefined};
+    it('shows neither the composer nor the no AI provider state while the catalog is loading', () => {
+        catalogQueryRef.current = {data: undefined, isLoading: true};
+
+        renderPanel();
+
+        expect(screen.queryByTestId('copilot-composer')).toBeNull();
+        expect(screen.queryByText('No AI provider set up')).toBeNull();
+    });
+
+    it('keeps an ongoing conversation open while the catalog of another environment is loading', () => {
+        catalogQueryRef.current = {data: undefined, isLoading: true};
+
+        useCopilotStore.setState({messages: [{content: 'Hello', role: 'user'}]});
+
+        renderPanel();
+
+        expect(screen.getByTestId('copilot-composer')).toBeInTheDocument();
+    });
+
+    it('shows the composer when the catalog fails to load', () => {
+        catalogQueryRef.current = {data: undefined, isLoading: false};
 
         renderPanel();
 
