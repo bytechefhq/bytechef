@@ -86,13 +86,14 @@ class WorkflowExecutionToolsTest {
 
         TaskExecution taskExecution = TaskExecution.builder()
             .id(11L)
-            .workflowTask(new WorkflowTask(Map.of("name", "getUser", "type", "httpClient/v1/get")))
+            .workflowTask(new WorkflowTask(
+                Map.of("label", "Get user", "name", "getUser", "type", "httpClient/v1/get")))
             .status(TaskExecution.Status.FAILED)
             .error(new ExecutionError("boom", List.of("at x", "at y")))
             .build();
 
         TaskExecutionDTO taskExecutionDTO = new TaskExecutionDTO(
-            taskExecution, "Get user", "icon", Map.of("url", "https://x"), null, null);
+            taskExecution, "HTTP Client", "icon", Map.of("url", "https://x"), null, null);
 
         JobDTO jobDTO = new JobDTO(job, Map.of(), List.of(taskExecutionDTO));
 
@@ -117,6 +118,9 @@ class WorkflowExecutionToolsTest {
         assertThat(result.taskExecutions()
             .get(0)
             .error()).isEqualTo("boom");
+        assertThat(result.taskExecutions()
+            .get(0)
+            .name()).isEqualTo("Get user");
         assertThat(result.taskExecutions()
             .get(0)
             .type()).isEqualTo("httpClient/v1/get");

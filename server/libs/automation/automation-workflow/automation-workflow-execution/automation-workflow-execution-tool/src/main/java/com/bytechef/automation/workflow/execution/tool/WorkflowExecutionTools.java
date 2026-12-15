@@ -258,7 +258,7 @@ public class WorkflowExecutionTools {
 
     private static TaskExecutionInfo toTaskExecutionInfo(TaskExecutionDTO taskExecution) {
         return new TaskExecutionInfo(
-            taskExecution.title() != null ? taskExecution.title() : taskExecution.type(),
+            taskExecution.label(),
             taskExecution.type(),
             taskExecution.status() == null ? null : taskExecution.status()
                 .name(),

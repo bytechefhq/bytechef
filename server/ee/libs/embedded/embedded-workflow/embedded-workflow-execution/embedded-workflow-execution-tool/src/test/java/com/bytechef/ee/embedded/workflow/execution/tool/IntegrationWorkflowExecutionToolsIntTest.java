@@ -177,6 +177,7 @@ class IntegrationWorkflowExecutionToolsIntTest {
         assertThat(detailInfo.taskExecutions())
             .singleElement()
             .satisfies(taskExecutionInfo -> {
+                assertThat(taskExecutionInfo.name()).isEqualTo("Greet the user");
                 assertThat(taskExecutionInfo.input()).isEqualTo(Map.of("greeting", "Hello Ada"));
                 assertThat(taskExecutionInfo.output()).isEqualTo("output-value");
                 assertThat(taskExecutionInfo.startDate()).isEqualTo(START_DATE);
@@ -456,7 +457,7 @@ class IntegrationWorkflowExecutionToolsIntTest {
                 .workflowTask(
                     new WorkflowTask(
                         Map.of(
-                            "name", "myAction_1", "type", type, "parameters",
+                            "label", "Greet the user", "name", "myAction_1", "type", type, "parameters",
                             Map.of("greeting", "='Hello ' + name"))))
                 .build());
 
