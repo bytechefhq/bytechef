@@ -35,6 +35,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ProjectDeploymentFacade {
 
+    List<AddedWorkflow> changeProjectDeploymentVersion(long projectDeploymentId, int projectVersion);
+
     long createProjectDeployment(ProjectDeploymentDTO projectDeploymentDTO);
 
     long createProjectDeployment(
@@ -89,6 +91,13 @@ public interface ProjectDeploymentFacade {
     void saveProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
 
     void updateProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
+
+    record AddedWorkflow(String workflowId, String workflow, List<String> missing) {
+
+        public AddedWorkflow {
+            missing = List.copyOf(missing);
+        }
+    }
 
     record ChatWorkflow(
         long projectDeploymentId, long projectId, String projectName, long projectWorkflowId,

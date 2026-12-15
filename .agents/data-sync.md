@@ -132,7 +132,8 @@ because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves 
 - `createProjectDeployment` creates no `project_deployment_workflow` row for the sync, so `runDataSyncDeployment` fails
   with `DEPLOYMENT_DISABLED` until `updateProjectDeploymentWorkflow` (a project deployment tool, the workflowId comes
   from `getProjectDeployment`) sets its connections and switches it on, and `toggleProjectDeployment` enables the
-  deployment. `rollbackProjectDeployment` moves an existing deployment to a newer version too. The MCP instructions name
+  deployment. `rollbackProjectDeployment` moves an existing deployment to a newer version too, and adds what is new in
+  that version through `ProjectDeploymentFacade.changeProjectDeploymentVersion`. The MCP instructions name
   these tools only when all of them are served, and the Deployments page otherwise.
 
 ## Publish

@@ -18,7 +18,6 @@ package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -34,16 +33,13 @@ public class DeploymentToolCallbacksFactory {
 
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectFacade projectFacade;
-    private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public DeploymentToolCallbacksFactory(
-        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade,
-        ProjectWorkflowService projectWorkflowService) {
+        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade) {
 
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectFacade = projectFacade;
-        this.projectWorkflowService = projectWorkflowService;
     }
 
     public List<ToolCallback> readToolCallbacks() {
@@ -61,7 +57,7 @@ public class DeploymentToolCallbacksFactory {
         toolCallbacks.add(new CreateProjectDeploymentToolCallback(projectDeploymentFacade, projectFacade));
         toolCallbacks.add(new UpdateProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new DeleteProjectDeploymentToolCallback(projectDeploymentFacade));
-        toolCallbacks.add(new RollbackProjectDeploymentToolCallback(projectDeploymentFacade, projectWorkflowService));
+        toolCallbacks.add(new RollbackProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new ToggleProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new UpdateProjectDeploymentWorkflowToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new PromoteWorkflowToolCallback(projectDeploymentFacade));

@@ -41,7 +41,6 @@ import com.bytechef.automation.configuration.facade.ProjectTagFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
@@ -416,7 +415,7 @@ public final class AiHubAgentFixtures {
 
         when(provider.getIfAvailable()).thenReturn(
             new DeploymentToolCallbacksFactory(
-                projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)));
+                projectDeploymentFacade, mock(ProjectFacade.class)));
 
         return provider;
     }

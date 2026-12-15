@@ -19,6 +19,7 @@ package com.bytechef.automation.configuration.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -61,6 +62,8 @@ import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
+import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.AddedWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedWorkflow;
@@ -1525,6 +1528,113 @@ public class ProjectDeploymentFacadeIntTest {
             () -> projectDeploymentFacade.deployProject(projectId, 9, Environment.DEVELOPMENT, null, null))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessage("Project %s has no workflows in version 9".formatted(projectId));
+    }
+
+    @Test
+    public void testChangeProjectDeploymentVersionAddsTheWorkflowsThatAreNewInTheVersion() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1220L, Environment.DEVELOPMENT);
+        long projectId = projectWorkflow.getProjectId();
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectId, 1, Environment.DEVELOPMENT, "My deployment", null);
+
+        long projectDeploymentId = deployedProject.projectDeploymentId();
+
+        String readyWorkflowId = addDraftWorkflow(projectId, "Ready Workflow");
+
+        workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
+            readyWorkflowId, "trigger_1", "connection", 1220L, true, Environment.DEVELOPMENT.ordinal());
+
+        addDraftWorkflow(projectId, "Unfinished Workflow");
+
+        projectFacade.publishProject(projectId, "Published v2 for test", false);
+
+        List<AddedWorkflow> addedWorkflows = projectDeploymentFacade.changeProjectDeploymentVersion(
+            projectDeploymentId, 2);
+
+        assertThat(addedWorkflows)
+            .extracting(AddedWorkflow::workflow, AddedWorkflow::missing)
+            .containsExactlyInAnyOrder(
+                tuple("Ready Workflow", List.of()),
+                tuple(
+                    "Unfinished Workflow",
+                    List.of("schedule connection of trigger_1 (none selected for DEVELOPMENT)")));
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+        assertThat(projectDeployment.name()).isEqualTo("My deployment");
+        assertThat(projectDeployment.projectVersion()).isEqualTo(2);
+
+        List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflows = projectDeployment.projectDeploymentWorkflows();
+        ProjectDeploymentWorkflowConnection connection = new ProjectDeploymentWorkflowConnection(
+            1220L, "connection", "trigger_1");
+
+        assertThat(projectDeploymentWorkflows).hasSize(3);
+        assertThat(projectDeploymentWorkflows)
+            .filteredOn(ProjectDeploymentWorkflowDTO::enabled)
+            .singleElement()
+            .satisfies(projectDeploymentWorkflow -> {
+                assertThat(projectDeploymentWorkflow.workflowUuid()).isEqualTo(projectWorkflow.getUuidAsString());
+                assertThat(projectDeploymentWorkflow.connections()).containsExactly(connection);
+            });
+        assertThat(projectDeploymentWorkflows)
+            .filteredOn(projectDeploymentWorkflow -> !projectDeploymentWorkflow.enabled())
+            .extracting(ProjectDeploymentWorkflowDTO::workflowId, ProjectDeploymentWorkflowDTO::connections)
+            .containsExactlyInAnyOrder(
+                tuple(getAddedWorkflowId(addedWorkflows, "Ready Workflow"), List.of(connection)),
+                tuple(getAddedWorkflowId(addedWorkflows, "Unfinished Workflow"), List.of()));
+    }
+
+    @Test
+    public void testChangeProjectDeploymentVersionLeavesOutAWorkflowTheDeploymentAlreadyLeftOut() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1221L, Environment.DEVELOPMENT);
+        long projectId = projectWorkflow.getProjectId();
+
+        long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(
+            ProjectDeploymentDTO.builder()
+                .projectId(projectId)
+                .name("Without workflows")
+                .environment(Environment.DEVELOPMENT)
+                .projectVersion(1)
+                .projectDeploymentWorkflows(List.of())
+                .build());
+
+        projectFacade.publishProject(projectId, "Published v2 for test", false);
+
+        assertThat(projectDeploymentFacade.changeProjectDeploymentVersion(projectDeploymentId, 2)).isEmpty();
+        assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)).isEmpty();
+    }
+
+    @Test
+    public void testChangeProjectDeploymentVersionRejectsAVersionWithoutWorkflows() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1222L, Environment.DEVELOPMENT);
+        long projectId = projectWorkflow.getProjectId();
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectId, 1, Environment.DEVELOPMENT, null, null);
+
+        long projectDeploymentId = deployedProject.projectDeploymentId();
+
+        assertThatThrownBy(() -> projectDeploymentFacade.changeProjectDeploymentVersion(projectDeploymentId, 9))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Project %s has no workflows in version 9".formatted(projectId));
+
+        assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)).hasSize(1);
+    }
+
+    private String addDraftWorkflow(long projectId, String label) {
+        ProjectWorkflowDTO projectWorkflowDTO = projectDeploymentFacadeHelper.addTestWorkflow(
+            projectFacade.getProject(projectId), SCHEDULE_WORKFLOW_DEFINITION.replace("Schedule Workflow", label));
+
+        return projectWorkflowDTO.getId();
+    }
+
+    private static String getAddedWorkflowId(List<AddedWorkflow> addedWorkflows, String label) {
+        return addedWorkflows.stream()
+            .filter(addedWorkflow -> label.equals(addedWorkflow.workflow()))
+            .map(AddedWorkflow::workflowId)
+            .findFirst()
+            .orElseThrow();
     }
 
     @Test
@@ -3382,6 +3492,9 @@ public class ProjectDeploymentFacadeIntTest {
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, true));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.changeProjectDeploymentVersion(PROJECT_DEPLOYMENT_ID, 2));
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow));
