@@ -91,11 +91,7 @@ const WorkflowExecutionSheet = () => {
                     />
                 </div>
 
-                <CopilotPanel
-                    className="h-full rounded-r-md border-l border-l-border/50"
-                    onClose={handleCopilotClose}
-                    open={copilotPanelOpen}
-                />
+                <CopilotPanel className="h-full rounded-r-md" onClose={handleCopilotClose} open={copilotPanelOpen} />
             </SheetContent>
         </Sheet>
     );

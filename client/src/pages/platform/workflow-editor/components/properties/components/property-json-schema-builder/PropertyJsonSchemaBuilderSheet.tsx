@@ -226,7 +226,7 @@ const PropertyJsonSchemaBuilderSheet = ({
 
                 {copilotAvailable && (
                     <CopilotPanel
-                        className="h-full rounded-r-md border-l border-stroke-neutral-primary"
+                        className="h-full rounded-r-md"
                         onClose={handleCopilotClose}
                         open={copilotPanelOpen}
                     />
