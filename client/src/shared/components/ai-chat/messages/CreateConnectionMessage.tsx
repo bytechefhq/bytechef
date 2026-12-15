@@ -6,7 +6,7 @@ import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/compo
 import {ConnectionKeys, useGetConnectionTagsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {DataMessagePartProps} from '@assistant-ui/react';
+import {DataMessagePartProps, useAui} from '@assistant-ui/react';
 import {useQueryClient} from '@tanstack/react-query';
 import {CheckIcon} from 'lucide-react';
 import {useState} from 'react';
@@ -22,13 +22,16 @@ export interface CreateConnectionDataI {
  * Renders the LLM's createConnection tool result as a single "Connect &lt;Component&gt;" button that opens
  * the ConnectionDialog. Companion to {@code SelectConnectionMessage} (the "pick an existing connection"
  * intent): splitting the two intents across separate tools keeps each UI unambiguous — this one only
- * creates, never offers a picker.
+ * creates, never offers a picker. Once the connection exists, its name and id are dispatched as a system message, so
+ * the agent's next turn starts without the user having to write that they are done.
  */
 const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDataI>) => {
     const [createdConnection, setCreatedConnection] = useState<{id: number; name: string} | undefined>();
     const [dialogOpen, setDialogOpen] = useState(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    const aui = useAui();
 
     const connectionTagsQueryResult = useGetConnectionTagsQuery();
 
@@ -55,6 +58,13 @@ const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDa
         const fallbackName = data.suggestedName || `${data.componentLabel} connection`;
 
         setCreatedConnection({id: newConnectionId, name: fallbackName});
+
+        if (!aui.thread.getState().isRunning) {
+            aui.thread.append({
+                content: [{text: `User connected: ${fallbackName} (ID: ${newConnectionId})`, type: 'text'}],
+                role: 'system',
+            });
+        }
     };
 
     if (componentDefinitionsLoading) {

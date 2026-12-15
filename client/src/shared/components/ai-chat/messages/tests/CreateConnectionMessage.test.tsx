@@ -2,6 +2,14 @@ import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+const hoisted = vi.hoisted(() => ({append: vi.fn(), isRunning: false}));
+
+vi.mock('@assistant-ui/react', () => ({
+    useAui: vi.fn(() => ({
+        thread: {append: hoisted.append, getState: () => ({isRunning: hoisted.isRunning})},
+    })),
+}));
+
 vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
     useGetComponentDefinitionsQuery: vi.fn(),
 }));
@@ -83,6 +91,9 @@ const renderMessage = async (data = DEFAULT_DATA) => {
 
 describe('CreateConnectionMessage', () => {
     beforeEach(() => {
+        hoisted.append.mockReset();
+        hoisted.isRunning = false;
+
         mockUseGetComponentDefinitionsQuery.mockReturnValue({
             data: COMPONENT_DEFINITIONS_FIXTURE,
             isLoading: false,
@@ -180,5 +191,34 @@ describe('CreateConnectionMessage', () => {
 
         // The Connect button is replaced by the confirmation.
         expect(screen.queryByRole('button', {name: /connect slack/i})).not.toBeInTheDocument();
+    });
+
+    it('tells the assistant about the new connection, so the chat continues on its own', async () => {
+        await renderMessage();
+
+        await userEvent.click(screen.getByRole('button', {name: /connect slack/i}));
+
+        expect(hoisted.append).not.toHaveBeenCalled();
+
+        await userEvent.click(await screen.findByRole('button', {name: /simulate create/i}));
+
+        await waitFor(() => {
+            expect(hoisted.append).toHaveBeenCalledExactlyOnceWith({
+                content: [{text: 'User connected: Slack connection (ID: 42)', type: 'text'}],
+                role: 'system',
+            });
+        });
+    });
+
+    it('does not interrupt a reply that is still running when the connection is created', async () => {
+        hoisted.isRunning = true;
+
+        await renderMessage();
+
+        await userEvent.click(screen.getByRole('button', {name: /connect slack/i}));
+        await userEvent.click(await screen.findByRole('button', {name: /simulate create/i}));
+
+        expect(await screen.findByText(/connection ready/i)).toBeInTheDocument();
+        expect(hoisted.append).not.toHaveBeenCalled();
     });
 });
