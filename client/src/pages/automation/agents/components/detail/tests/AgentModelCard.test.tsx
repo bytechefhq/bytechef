@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import AgentModelCard from './AgentModelCard';
+import AgentModelCard from '../AgentModelCard';
 
 const {
     addAgentElementMutate,
@@ -24,10 +24,24 @@ const {
 }));
 
 vi.mock('@/pages/automation/agents/components/detail/AgentModelSummary', () => ({
-    default: ({disabled, onClick}: {disabled?: boolean; onClick: () => void}) => (
-        <button disabled={disabled} onClick={onClick} type="button">
-            Configure model
-        </button>
+    default: ({
+        disabled,
+        model,
+        onClick,
+        provider,
+    }: {
+        disabled?: boolean;
+        model: string;
+        onClick: () => void;
+        provider: string;
+    }) => (
+        <div>
+            <span>{`${provider}/${model}`}</span>
+
+            <button disabled={disabled} onClick={onClick} type="button">
+                Configure model
+            </button>
+        </div>
     ),
 }));
 
@@ -111,7 +125,7 @@ const OPEN_AI_ELEMENT = {
     connectionId: 'conn-1',
     id: 'model-element-1',
     kind: 'MODEL',
-    parameters: {model: 'gpt-4o', provider: 'openAi'},
+    parameters: {model: 'gpt-4o', parameters: {temperature: 0.5}, provider: 'openAi'},
     position: 0,
     referenceId: null,
 };
@@ -219,17 +233,20 @@ describe('AgentModelCard', () => {
         );
     });
 
-    it('adds a new MODEL element on the next save when the replacing add failed after the delete', async () => {
+    it('puts the previous model back when the model that replaces it is rejected', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
         deleteAgentElementMutate.mockImplementation((_variables, options) => {
             options?.onSuccess?.();
         });
         addAgentElementMutate.mockImplementationOnce((_variables, options) => {
-            const error = new Error('add failed');
+            const error = new Error('Unknown model provider');
 
             mutationOptions.add.onError(error);
             options?.onError?.(error);
+        });
+        addAgentElementMutate.mockImplementationOnce((_variables, options) => {
+            options?.onSuccess?.({addAiAgentElement: {id: 'model-element-2'}});
         });
 
         wrap(<AgentModelCard agentId="agent-1" elements={[OPEN_AI_ELEMENT]} />);
@@ -237,14 +254,75 @@ describe('AgentModelCard', () => {
         await openDialog(user);
         await user.click(await screen.findByRole('button', {name: 'save-anthropic'}));
 
-        expect(addAgentElementMutate).toHaveBeenCalledTimes(1);
+        expect(toastErrorMock).toHaveBeenCalledWith('Unknown model provider');
+        expect(addAgentElementMutate).toHaveBeenLastCalledWith(
+            {
+                input: {
+                    agentId: 'agent-1',
+                    connectionId: 'conn-1',
+                    kind: 'MODEL',
+                    parameters: {model: 'gpt-4o', parameters: {temperature: 0.5}, provider: 'openAi'},
+                },
+            },
+            expect.anything()
+        );
+        expect(screen.getByText('openAi/gpt-4o')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Configure model'})).toBeEnabled();
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-openai-with-connection'}));
+
+        expect(updateAgentElementMutate).toHaveBeenCalledWith(
+            {input: expect.objectContaining({id: 'model-element-2'})},
+            expect.anything()
+        );
+    });
+
+    it('shows the saved model again when a change to it is rejected', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        updateAgentElementMutate.mockImplementation((_variables, options) => {
+            options?.onError?.(new Error('no such model'));
+        });
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[OPEN_AI_ELEMENT]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-openai-with-connection'}));
+
+        expect(screen.getByText('openAi/gpt-4o')).toBeInTheDocument();
+    });
+
+    it('adds a new MODEL element on the next save when the previous model could not be put back either', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        deleteAgentElementMutate.mockImplementation((_variables, options) => {
+            options?.onSuccess?.();
+        });
+
+        const failAdd = (_variables: unknown, options?: {onError?: (error: Error) => void}) => {
+            const error = new Error('add failed');
+
+            mutationOptions.add.onError(error);
+            options?.onError?.(error);
+        };
+
+        addAgentElementMutate.mockImplementationOnce(failAdd);
+        addAgentElementMutate.mockImplementationOnce(failAdd);
+
+        wrap(<AgentModelCard agentId="agent-1" elements={[OPEN_AI_ELEMENT]} />);
+
+        await openDialog(user);
+        await user.click(await screen.findByRole('button', {name: 'save-anthropic'}));
+
+        expect(addAgentElementMutate).toHaveBeenCalledTimes(2);
 
         await openDialog(user);
         await user.click(await screen.findByRole('button', {name: 'save-openai-without-connection'}));
 
         expect(updateAgentElementMutate).not.toHaveBeenCalled();
         expect(deleteAgentElementMutate).toHaveBeenCalledTimes(1);
-        expect(addAgentElementMutate).toHaveBeenCalledTimes(2);
+        expect(addAgentElementMutate).toHaveBeenCalledTimes(3);
     });
 
     it('locks the model picker while the new element saves and keeps its id for the next save', async () => {
