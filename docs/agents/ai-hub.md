@@ -151,6 +151,16 @@ workflow. The workflow sees the conversation id `workflow-chat:<threadId>`: its 
 differs from the thread id the hub session uses because both can live in the same session store. BUILD finds chat
 workflows with `listChatWorkflows`, creates a chat with `createWorkflowChat`, and opens it with `openWorkflowChatTab`.
 
+Workflow chat approvals: an `approval_request` event of the run becomes a card in the chat and marks the chat paused.
+`WorkflowChatHistory` keeps the request, and later its decision, as tool call and result pairs
+(`requestWorkflowApproval`, `decideWorkflowApproval`) in the hub session, so `useSwitchChat` restores the card, open or
+decided. The resume link stays on the server: the card sends only the `resumeId`, and the
+`decideAiHubWorkflowChatApproval` mutation looks the link up in the chat's own history. It needs `WORKFLOW_VIEW` and
+ownership of the chat, is refused while a turn runs, and waits up to 15 seconds for the resume endpoint to refuse the
+decision before it returns the run id, to which the client attaches for the answer. The component rules on reviewers
+apply unchanged. An approval decided anywhere else (Slack, the inbox, the form) does not bring the answer into the
+chat; its card stays open and says so when it is used.
+
 ## Model resolution
 
 The Hub does not resolve models itself. `AiHubChatClientResolver` (a concrete bean, not an
