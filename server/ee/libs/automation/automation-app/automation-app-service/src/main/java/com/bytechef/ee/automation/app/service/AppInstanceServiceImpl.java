@@ -74,7 +74,8 @@ public class AppInstanceServiceImpl implements AppInstanceService {
         checkUrl(appInstance.getUrl());
         checkNameAvailable(appInstance);
 
-        AppSecretKeys.GeneratedKey generatedKey = AppSecretKeys.generate();
+        AppSecretKeys.GeneratedKey generatedKey =
+            appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF ? null : AppSecretKeys.generate();
 
         appInstance.setUuid(String.valueOf(UUID.randomUUID()));
 
@@ -82,11 +83,15 @@ public class AppInstanceServiceImpl implements AppInstanceService {
             appInstance.setLineageUuid(UUID.randomUUID());
         }
 
-        appInstance.setSecretKeyHash(generatedKey.hash());
-        appInstance.setSecretKeyHint(generatedKey.hint());
+        if (generatedKey != null) {
+            appInstance.setSecretKeyHash(generatedKey.hash());
+            appInstance.setSecretKeyHint(generatedKey.hint());
+        }
+
         appInstance.setStatus(AppInstanceStatus.ACTIVE);
 
-        return new CreatedAppInstance(saveTranslatingNameConflict(appInstance), generatedKey.key());
+        return new CreatedAppInstance(
+            saveTranslatingNameConflict(appInstance), generatedKey == null ? null : generatedKey.key());
     }
 
     @Override
