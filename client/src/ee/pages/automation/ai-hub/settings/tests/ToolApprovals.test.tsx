@@ -203,3 +203,28 @@ describe('ToolApprovals', () => {
         expect(getApprovalSwitch('sendEmail')).toBeDisabled();
     });
 });
+
+describe('ToolApprovals without rules', () => {
+    beforeEach(() => {
+        hoisted.rules = [];
+    });
+
+    it.each([
+        {addRuleButtons: 1, isTenantAdmin: true},
+        {addRuleButtons: 0, isTenantAdmin: false},
+    ])('shows an empty card, admin: $isTenantAdmin', async ({addRuleButtons, isTenantAdmin}) => {
+        hoisted.isTenantAdmin = isTenantAdmin;
+
+        render(
+            <MemoryRouter>
+                <ToolApprovals />
+            </MemoryRouter>
+        );
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Rules'}));
+
+        expect(screen.getByRole('heading', {name: 'No rules yet'})).toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+        expect(screen.queryAllByRole('button', {name: 'Add rule'})).toHaveLength(addRuleButtons);
+    });
+});

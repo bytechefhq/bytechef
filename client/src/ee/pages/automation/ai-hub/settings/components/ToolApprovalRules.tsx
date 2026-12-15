@@ -27,15 +27,6 @@ const ToolApprovalRules = ({canManage, disabled, onDeleteRule, rules}: ToolAppro
             </TableHeader>
 
             <TableBody>
-                {rules.length === 0 && (
-                    <TableRow>
-                        <TableCell className="px-4 text-content-neutral-secondary" colSpan={canManage ? 3 : 2}>
-                            No rules yet. Add one to change the approval of a tool that is not built in, such as a
-                            component tool.
-                        </TableCell>
-                    </TableRow>
-                )}
-
                 {rules.map((rule) => (
                     <TableRow key={rule.id}>
                         <TableCell className="px-4 font-mono">{rule.toolName}</TableCell>

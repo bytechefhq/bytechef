@@ -1,10 +1,10 @@
 import Switch from '@/components/Switch/Switch';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import ToolComponentIcon from '@/ee/pages/automation/ai-hub/components/ToolComponentIcon';
 import {type ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
-import {ChevronRightIcon, PlugIcon} from 'lucide-react';
+import {ChevronRightIcon} from 'lucide-react';
 import {useState} from 'react';
-import InlineSVG from 'react-inlinesvg';
 
 interface ToolComponentItemProps {
     component: ComponentDefinitionBasic;
@@ -35,11 +35,7 @@ const ToolComponentItem = ({component, disabledToolNames, enabled, onEnabledChan
                     <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-3 text-left">
                         <ChevronRightIcon className="size-4 shrink-0 text-content-neutral-secondary transition-transform group-data-[state=open]:rotate-90" />
 
-                        {component.icon ? (
-                            <InlineSVG className="size-5 shrink-0" src={component.icon} />
-                        ) : (
-                            <PlugIcon className="size-5 shrink-0 text-content-neutral-secondary" />
-                        )}
+                        <ToolComponentIcon className="size-5" icon={component.icon} />
 
                         <span className="truncate text-sm font-medium">{title}</span>
 
