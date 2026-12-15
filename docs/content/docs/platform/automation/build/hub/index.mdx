@@ -100,7 +100,8 @@ authors workflow content only through `buildWorkflow` and `importWorkflow`, the 
 the management MCP server use. Build also creates and changes
 [AI Agents](/platform/automation/build/ai-agents#sample-prompts), and opens the agent it worked on in the resource
 panel. It can change [A2A servers](/platform/automation/deploy/a2a-servers#copilot) too. Tools that change your workspace can require your approval first (see the **Tool Approvals** tab of the AI Hub
-settings).
+settings). In the Enterprise Edition an admin can also ask Build to create or change an agent rule of the workspace; each
+such change waits for approval by default.
 
 Both agents always have a small set of core tools, such as finding projects and workflows, checking a workflow and asking
 you a question. The rest sit in a searchable catalog: the assistant looks up the tool it needs, then calls it. The

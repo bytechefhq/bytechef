@@ -313,7 +313,11 @@ condition, so it sits on the read list and the Ask agent can answer "how would I
 switch. The list, create and update tools go through `ComponentRuleFacade`, never `ComponentRuleService`, so a tool
 call gets the same `@PreAuthorize(ADMIN)` check and `COMPONENT_RULE_CHANGED` audit event as the settings page. No tool
 deletes a rule, changes the rule settings or chooses approval channels; `updateComponentRule` drops a rule's channels
-when its action stops being `REQUIRE_APPROVAL`.
+when its action stops being `REQUIRE_APPROVAL`. The list, create and update tools return `observeMode` of the chat's level, so
+the model can say that a `BLOCK` or `REQUIRE_APPROVAL` rule is only recorded for now. In AI Hub chats
+`createComponentRule` and `updateComponentRule` ask for an approval by default (`APPROVAL_REQUIRED_TOOL_NAMES` in
+`ComponentRuleAgentToolCallbackContributorConfiguration`); the rule Copilot and the management MCP server do not use
+that gate.
 
 `ComponentRuleAgentConfiguration` (same module, `tool/config/`) registers the factory and the `component_rule_ask` /
 `component_rule_build` Copilot agents. It is gated on `@ConditionalOnEEVersion` plus Copilot OR AI Hub enabled, since
