@@ -48,6 +48,8 @@ describe('aiHubResources', () => {
             'updateDataSyncElement',
         ].map((toolName): [string, string[][]] => [toolName, [['dataSyncs'], ['dataSync'], ['dataSyncDeployments']]]),
         ['createProjectWorkflow', [['projects']]],
+        ['saveWorkflowTestConnection', [['projects']]],
+        ['updateScriptComponentCode', [['projects']]],
         ['publishProject', [['dataSyncs'], ['dataSync'], ['dataSyncDeployments'], ['projects'], ['projectVersions']]],
         ['buildCodeWorkflow', [['projects']]],
         ...['createProjectDeployment', 'deleteProjectDeployment', 'promoteWorkflow'].map(

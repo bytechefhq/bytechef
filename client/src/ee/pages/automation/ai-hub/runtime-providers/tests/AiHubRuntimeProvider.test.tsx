@@ -1,4 +1,5 @@
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {invalidateAiHubResourceQueries} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
@@ -8,7 +9,7 @@ import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useA
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {readLastUsedModel, writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
-import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
+import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {EventType} from '@ag-ui/core';
@@ -632,7 +633,7 @@ describe('buildAiHubSubscriber', () => {
     });
 
     describe('workflow-mutating tools', () => {
-        it('notifies onWorkflowMutated with the tool result for buildWorkflow and importWorkflow', () => {
+        it('notifies onWorkflowMutated for buildWorkflow and importWorkflow', () => {
             const onWorkflowMutated = vi.fn();
             const subscriber = createSubscriber({onWorkflowMutated});
 
@@ -641,7 +642,6 @@ describe('buildAiHubSubscriber', () => {
             deliverToolResult(subscriber, 'call-other', 'listProjects', '[]');
 
             expect(onWorkflowMutated).toHaveBeenCalledTimes(2);
-            expect(onWorkflowMutated).toHaveBeenNthCalledWith(1, 'Workflow updated.');
         });
 
         it.each(['updateScriptComponentCode', 'updateWorkflow'])(
@@ -651,7 +651,7 @@ describe('buildAiHubSubscriber', () => {
 
                 deliverToolResult(createSubscriber({onWorkflowMutated}), 'call-update', toolName, '{"id":"wf-1"}');
 
-                expect(onWorkflowMutated).toHaveBeenCalledWith('{"id":"wf-1"}');
+                expect(onWorkflowMutated).toHaveBeenCalledOnce();
             }
         );
 
@@ -737,26 +737,21 @@ describe('buildAiHubSubscriber', () => {
             });
         });
 
-        it('invalidates ProjectWorkflowKeys for the project of the built workflow', () => {
+        it('refreshes the projects and the test configurations once after a built workflow', () => {
             const queryClient = new QueryClient();
             const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-            aiHubTabsStore
-                .getState()
-                .openWorkflowTab({name: 'Leads', projectId: '7', projectWorkflowId: 3, workflowId: 'wf-7'});
-
             const subscriber = createSubscriber({
-                onWorkflowMutated: (toolResultContent) =>
-                    invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
+                onResourceMutated: (toolName) => invalidateAiHubResourceQueries(queryClient, toolName),
+                onWorkflowMutated: () => invalidateAiHubWorkflowQueries(queryClient),
             });
 
             deliverToolResult(subscriber, 'call-build', 'buildWorkflow', 'Workflow updated.');
 
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.projectWorkflows(7)});
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.workflows});
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({
-                queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations,
-            });
+            expect(invalidateQueriesSpy.mock.calls).toEqual([
+                [{queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations}],
+                [{queryKey: ProjectKeys.projects}],
+            ]);
         });
 
         it('notifies onWorkflowMutated for every workflow-mutating hub tool', () => {
@@ -781,13 +776,9 @@ describe('buildAiHubSubscriber', () => {
             const queryClient = new QueryClient();
             const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-            aiHubTabsStore
-                .getState()
-                .openWorkflowTab({name: 'Leads', projectId: '7', projectWorkflowId: 3, workflowId: 'wf-7'});
-
             const subscriber = createSubscriber({
-                onWorkflowMutated: (toolResultContent) =>
-                    invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
+                onResourceMutated: (toolName) => invalidateAiHubResourceQueries(queryClient, toolName),
+                onWorkflowMutated: () => invalidateAiHubWorkflowQueries(queryClient),
             });
 
             deliverToolResult(
@@ -800,7 +791,7 @@ describe('buildAiHubSubscriber', () => {
             expect(invalidateQueriesSpy).toHaveBeenCalledWith({
                 queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations,
             });
-            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectWorkflowKeys.projectWorkflows(7)});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ProjectKeys.projects});
         });
 
         it('does not invalidate anything when saveWorkflowTestConnection returns an error envelope', () => {
@@ -808,8 +799,8 @@ describe('buildAiHubSubscriber', () => {
             const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
             const subscriber = createSubscriber({
-                onWorkflowMutated: (toolResultContent) =>
-                    invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
+                onResourceMutated: (toolName) => invalidateAiHubResourceQueries(queryClient, toolName),
+                onWorkflowMutated: () => invalidateAiHubWorkflowQueries(queryClient),
             });
 
             deliverToolResult(
