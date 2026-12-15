@@ -12,7 +12,12 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const {catalogQueryRef, defaultModelQueryRef, launchersRef, modelPickerPropsRef, navigateMock} = vi.hoisted(() => ({
-    catalogQueryRef: {current: {data: undefined} as {data: {aiProviderCatalog: unknown[]} | undefined}},
+    catalogQueryRef: {
+        current: {data: undefined, isPending: false} as {
+            data: {aiProviderCatalog: unknown[]} | undefined;
+            isPending?: boolean;
+        },
+    },
     defaultModelQueryRef: {
         current: {data: undefined, isPending: false} as {
             data: {aiDefaultModel: {model: string; provider: string} | null} | undefined;
@@ -162,6 +167,29 @@ describe('AiHubHomePanel', () => {
         expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
     });
 
+    it('shows neither the composer nor the empty state until the catalog has loaded', () => {
+        catalogQueryRef.current = {data: undefined, isPending: true};
+
+        const {rerender} = renderHome();
+
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+        expect(screen.queryByTestId('suggestion-chips')).toBeNull();
+        expect(screen.queryByText('No AI provider set up')).toBeNull();
+
+        catalogQueryRef.current = {data: {aiProviderCatalog: DISABLED_CATALOG}, isPending: false};
+
+        rerender(
+            <MemoryRouter>
+                <TooltipProvider>
+                    <AiHubHomePanel />
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        expect(screen.getByText('No AI provider set up')).toBeInTheDocument();
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+    });
+
     it('treats an empty catalog as no provider set up', () => {
         catalogQueryRef.current = {data: {aiProviderCatalog: []}};
 
@@ -227,8 +255,8 @@ describe('AiHubHomePanel', () => {
             expect(modelPickerPropsRef.current).toMatchObject({selectedModel: null, selectedProvider: null});
         });
 
-        it('shows the default until the catalog has loaded', () => {
-            catalogQueryRef.current = {data: undefined};
+        it('shows the default when the catalog fails to load', () => {
+            catalogQueryRef.current = {data: undefined, isPending: false};
 
             writeLastUsedModel(1, 'ai.provider.anthropic', 'claude-sonnet-4-6');
 
