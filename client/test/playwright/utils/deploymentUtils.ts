@@ -187,6 +187,7 @@ export interface DeployedProjectI {
 
 interface DeployProjectProps {
     connectionIdResolver: (componentName: ConnectionComponentNameType) => Promise<number>;
+    connectionIds?: Record<string, number>;
     enabledWorkflowLabels?: string[];
     page: Page;
     projectId: string;
@@ -194,6 +195,7 @@ interface DeployProjectProps {
 
 export async function deployProject({
     connectionIdResolver,
+    connectionIds = {},
     enabledWorkflowLabels,
     page,
     projectId,
@@ -212,7 +214,15 @@ export async function deployProject({
         const connections = [];
 
         for (const workflowConnection of workflowConnections) {
-            if (isConnectionComponentName(workflowConnection.componentName)) {
+            const givenConnectionId = connectionIds[workflowConnection.componentName];
+
+            if (givenConnectionId !== undefined) {
+                connections.push({
+                    connectionId: givenConnectionId,
+                    workflowConnectionKey: workflowConnection.key,
+                    workflowNodeName: workflowConnection.workflowNodeName,
+                });
+            } else if (isConnectionComponentName(workflowConnection.componentName)) {
                 connections.push({
                     connectionId: await connectionIdResolver(workflowConnection.componentName),
                     workflowConnectionKey: workflowConnection.key,
