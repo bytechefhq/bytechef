@@ -29,8 +29,7 @@ public interface AppWorkflowService {
     AppWorkflow bind(AppInstance appInstance, String workflowKey, long projectDeploymentId, String workflowUuid);
 
     /**
-     * Records a workflow run started for the instance, and for {@code userId} when a signed-in user started it, under a
-     * fresh public run id.
+     * Records a workflow run started for the instance under a fresh public run id.
      */
     AppWorkflowRun createRun(long appInstanceId, String workflowKey, long jobId, @Nullable Long userId);
 
@@ -56,9 +55,6 @@ public interface AppWorkflowService {
      */
     Optional<AppWorkflowRun> fetchRun(long appInstanceId, String runId);
 
-    /**
-     * Returns the run of the instance with the public run id {@code runId} that {@code userId} started, if any.
-     */
     Optional<AppWorkflowRun> fetchRun(long appInstanceId, String runId, long userId);
 
     /**

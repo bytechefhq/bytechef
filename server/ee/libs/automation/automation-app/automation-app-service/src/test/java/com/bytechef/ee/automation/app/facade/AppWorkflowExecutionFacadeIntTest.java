@@ -710,8 +710,9 @@ class AppWorkflowExecutionFacadeIntTest {
 
         authenticateAsUser(appInstanceId, USER_ID);
 
-        assertThat(appWorkflowExecutionFacade.getWorkflowRun(started.runId())
-            .status()).isEqualTo(AppWorkflowRunStatus.RUNNING);
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(started.runId());
+
+        assertThat(polled.status()).isEqualTo(AppWorkflowRunStatus.RUNNING);
     }
 
     @Test
@@ -750,8 +751,9 @@ class AppWorkflowExecutionFacadeIntTest {
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
 
-        assertThat(appWorkflowExecutionFacade.getWorkflowRun(appWorkflowRunDTO.runId())
-            .approvalFormUrl()).isNull();
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(appWorkflowRunDTO.runId());
+
+        assertThat(polled.approvalFormUrl()).isNull();
         assertThat(captureRecordedEvent().status()).isEqualTo(ExternalInvocationStatus.APPROVAL_REQUIRED);
     }
 
@@ -776,8 +778,9 @@ class AppWorkflowExecutionFacadeIntTest {
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job(Job.Status.FAILED)));
 
-        assertThat(appWorkflowExecutionFacade.getWorkflowRun(appWorkflowRunDTO.runId())
-            .errorMessage()).isEqualTo("The workflow failed. Run id: " + fetchRunId());
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(appWorkflowRunDTO.runId());
+
+        assertThat(polled.errorMessage()).isEqualTo("The workflow failed. Run id: " + fetchRunId());
 
         ExternalInvocationEvent event = captureRecordedEvent();
 
@@ -798,8 +801,9 @@ class AppWorkflowExecutionFacadeIntTest {
         when(taskExecutionService.fetchLastJobTaskExecution(JOB_ID)).thenReturn(Optional.of(taskExecution));
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job(Job.Status.FAILED)));
 
-        assertThat(appWorkflowExecutionFacade.getWorkflowRun(fetchRunId())
-            .errorMessage()).isEqualTo("Refund service is down");
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(fetchRunId());
+
+        assertThat(polled.errorMessage()).isEqualTo("Refund service is down");
     }
 
     private static void assertConfigurationError(ThrowingCallable callable, AppErrorType errorType) {
@@ -868,9 +872,10 @@ class AppWorkflowExecutionFacadeIntTest {
     private long createByteChefAppInstance(String name) {
         long appId = createApp(name, AppHostingTarget.BYTECHEF);
 
-        return Objects.requireNonNull(appInstanceService.getAppInstances(appId)
-            .getFirst()
-            .getId());
+        List<AppInstance> appInstances = appInstanceService.getAppInstances(appId);
+        AppInstance appInstance = appInstances.getFirst();
+
+        return Objects.requireNonNull(appInstance.getId());
     }
 
     private ExternalInvocationEvent captureRecordedEvent() {
