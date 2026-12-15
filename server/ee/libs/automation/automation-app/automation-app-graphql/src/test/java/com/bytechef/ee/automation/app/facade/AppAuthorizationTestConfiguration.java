@@ -39,6 +39,7 @@ import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
@@ -111,8 +112,8 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
 @EnableMethodSecurity
 @Import({
     AppApiCollectionFacadeImpl.class, AppBindableApiCollectionsImpl.class, AppConnectionUsabilityImpl.class,
-    AppDeploymentFacadeImpl.class, AppDeploymentSynchronizerImpl.class, AppFacadeImpl.class,
-    AppInstanceClientAccessChecker.class,
+    AppDataTableFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentSynchronizerImpl.class,
+    AppFacadeImpl.class, AppInstanceClientAccessChecker.class,
     AppInstanceEnvironmentResolver.class,
     AppInstanceFacadeImpl.class, AppInstanceInvocationLogAccess.class, AppInstanceOwnershipResolver.class,
     AppInstanceViewability.class,
@@ -167,6 +168,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     AppConnectionService appConnectionService() {
         return resettingMock(AppConnectionService.class);
+    }
+
+    @Bean
+    AppDataTableService appDataTableService() {
+        return resettingMock(AppDataTableService.class);
     }
 
     @Bean

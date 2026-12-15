@@ -23,5 +23,7 @@ public interface AppDataTableRepository extends ListCrudRepository<AppDataTable,
 
     List<AppDataTable> findAllByAppInstanceId(long appInstanceId);
 
+    List<AppDataTable> findAllByAppInstanceIdOrderByKey(long appInstanceId);
+
     Optional<AppDataTable> findByAppInstanceIdAndKey(long appInstanceId, String key);
 }
