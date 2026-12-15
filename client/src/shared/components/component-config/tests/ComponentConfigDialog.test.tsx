@@ -6,7 +6,7 @@ import {ReactNode} from 'react';
 import {Control} from 'react-hook-form';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import ComponentConfigDialog, {ComponentConfigDialogTargetI} from './ComponentConfigDialog';
+import ComponentConfigDialog, {ComponentConfigDialogTargetI} from '../ComponentConfigDialog';
 
 beforeAll(() => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
@@ -143,7 +143,7 @@ describe('ComponentConfigDialog', () => {
     });
 
     it('carries the target definition connectionRequired into the cluster element context', async () => {
-        mutable.componentDefinitionResult = {data: {connectionRequired: true}, isLoading: false};
+        mutable.componentDefinitionResult = {data: {connection: {}, connectionRequired: true}, isLoading: false};
 
         const user = userEvent.setup({pointerEventsCheck: 0});
 
@@ -153,6 +153,16 @@ describe('ComponentConfigDialog', () => {
 
         expect(mutable.clusterElementContextValue.connectionRequired).toBe(true);
         expect(mutable.clusterElementContextValue.connectionId).toBeUndefined();
+    });
+
+    it('shows only the properties of a component that defines no connection', () => {
+        mutable.componentDefinitionResult = {data: {name: 'mathHelper'}, isLoading: false};
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />);
+
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Create new connection'})).not.toBeInTheDocument();
+        expect(screen.getByText('property:temperature')).toBeInTheDocument();
     });
 
     it('renders every property of the target by default', async () => {
@@ -239,6 +249,56 @@ describe('ComponentConfigDialog', () => {
             parameters: {model: 'gpt-3.5-turbo-0125', temperature: '0.9'},
         });
     });
+
+    it('keeps the edited values and the picked connection when the initial values arrive late', async () => {
+        mutable.connectionsResult = {
+            data: [
+                {id: 5, name: 'Personal'},
+                {id: 6, name: 'Work'},
+            ],
+            isLoading: false,
+        };
+
+        const user = userEvent.setup({pointerEventsCheck: 0});
+        const onSubmit = vi.fn();
+
+        const getDialog = (parameters: Record<string, unknown>) => (
+            <QueryClientProvider client={new QueryClient()}>
+                <TooltipProvider>
+                    <ComponentConfigDialog
+                        initialValues={{parameters}}
+                        onClose={vi.fn()}
+                        onSubmit={onSubmit}
+                        open
+                        target={TARGET}
+                        workspaceId={7}
+                    />
+                </TooltipProvider>
+            </QueryClientProvider>
+        );
+
+        const {rerender} = render(getDialog({}));
+
+        await user.click(screen.getByRole('combobox'));
+        await user.click(await screen.findByRole('option', {name: 'Work'}));
+
+        await user.click(screen.getByRole('tab', {name: 'Properties'}));
+
+        const temperatureInput = screen.getByLabelText('temperature');
+
+        await user.clear(temperatureInput);
+        await user.type(temperatureInput, '0.9');
+
+        rerender(getDialog({prompt: "=fromAi('prompt')", temperature: "=fromAi('temperature')"}));
+
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(onSubmit).toHaveBeenCalledWith({
+            connectionId: '6',
+            parameters: {model: 'gpt-3.5-turbo-0125', prompt: "=fromAi('prompt')", temperature: '0.9'},
+        });
+    });
+
     it('closes when the dialog is dismissed with Escape', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
         const onClose = vi.fn();
@@ -264,7 +324,7 @@ describe('ComponentConfigDialog', () => {
 
         wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={onSubmit} open target={TARGET} workspaceId={7} />);
 
-        expect(screen.getByText('Pick the connection the agent will use when invoking this tool.')).toBeInTheDocument();
+        expect(screen.getByText('Pick the openAi connection to use.')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
 
         await user.click(screen.getByRole('combobox'));
@@ -281,14 +341,17 @@ describe('ComponentConfigDialog', () => {
     });
 
     it('binds a newly created connection and hides the connection dialog', async () => {
-        mutable.componentDefinitionResult = {data: {connectionRequired: true, name: 'openAi'}, isLoading: false};
+        mutable.componentDefinitionResult = {
+            data: {connection: {}, connectionRequired: true, name: 'openAi', title: 'OpenAI'},
+            isLoading: false,
+        };
 
         const user = userEvent.setup({pointerEventsCheck: 0});
         const onSubmit = vi.fn();
 
         wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={onSubmit} open target={TARGET} workspaceId={7} />);
 
-        expect(screen.getByText(/No connections for openAi/)).toBeInTheDocument();
+        expect(screen.getByText('No OpenAI connections yet. Create one to use it here.')).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', {name: 'Create new connection'}));
 
@@ -304,7 +367,7 @@ describe('ComponentConfigDialog', () => {
     });
 
     it('hides the connection dialog without binding anything when it is dismissed', async () => {
-        mutable.componentDefinitionResult = {data: {name: 'openAi'}, isLoading: false};
+        mutable.componentDefinitionResult = {data: {connection: {}, name: 'openAi'}, isLoading: false};
 
         const user = userEvent.setup({pointerEventsCheck: 0});
         const onSubmit = vi.fn();

@@ -26,6 +26,8 @@ import {PlusIcon} from 'lucide-react';
 import {type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
 
+import keepEditedValues from './utils/keepEditedValues';
+
 export interface ComponentConfigDialogTargetI {
     clusterElementName: string;
     componentName: string;
@@ -100,6 +102,9 @@ const ComponentConfigDialog = ({
 
     const formValues = form.watch();
 
+    const connectionDefined = !targetComponentDefinition || !!targetComponentDefinition.connection;
+    const targetComponentTitle = targetComponentDefinition?.title || target?.componentName || 'this component';
+
     const {displayConditions: formDisplayConditions} = useFormDisplayConditions({
         componentName: target?.componentName,
         componentVersion: target?.componentVersion,
@@ -118,6 +123,37 @@ const ComponentConfigDialog = ({
         'Configure a connection and default parameters. The agent can override per call.';
     const resolvedSubmitLabel = submitLabel ?? 'Save';
     const submitInProgressLabel = `${resolvedSubmitLabel.replace(/e?$/, '')}ing…`;
+
+    const propertiesPanel = propertiesLoading ? (
+        <p className="text-sm text-muted-foreground">Loading properties…</p>
+    ) : properties.length > 0 ? (
+        <fieldset className="space-y-4 border-0 p-0">
+            {target && (
+                <ClusterElementProvider
+                    value={{
+                        clusterElementName: target.clusterElementName,
+                        componentName: target.componentName,
+                        componentVersion: target.componentVersion,
+                        connectionId: formValues.connectionId != null ? Number(formValues.connectionId) : undefined,
+                        connectionRequired: targetComponentDefinition?.connectionRequired,
+                        inputParameters: (formValues.parameters as Record<string, unknown>) ?? {},
+                        mcpComponentId: '',
+                    }}
+                >
+                    <Properties
+                        control={form.control}
+                        controlPath="parameters"
+                        formDisplayConditions={formDisplayConditions}
+                        formState={form.formState}
+                        properties={properties}
+                        toolsMode
+                    />
+                </ClusterElementProvider>
+            )}
+        </fieldset>
+    ) : (
+        <p className="text-sm text-muted-foreground">No configurable parameters.</p>
+    );
 
     return (
         <WorkflowMockProvider>
@@ -138,6 +174,10 @@ const ComponentConfigDialog = ({
                                         <p className="text-sm text-muted-foreground">
                                             Make a selection above to set its connection and properties.
                                         </p>
+                                    ) : !connectionDefined ? (
+                                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+                                            {propertiesPanel}
+                                        </div>
                                     ) : (
                                         <Tabs
                                             className="flex min-h-0 flex-1 flex-col"
@@ -222,10 +262,10 @@ const ComponentConfigDialog = ({
 
                                                             <p className="text-xs text-muted-foreground">
                                                                 {connections.length === 0
-                                                                    ? `No connections for ${target?.componentName ?? 'this component'}. Create one to pre-bind this tool to a specific account.`
+                                                                    ? `No ${targetComponentTitle} connections yet. Create one to use it here.`
                                                                     : connections.length === 1
                                                                       ? 'Pre-selected; only one connection available for this component.'
-                                                                      : 'Pick the connection the agent will use when invoking this tool.'}
+                                                                      : `Pick the ${targetComponentTitle} connection to use.`}
                                                             </p>
                                                         </FormItem>
                                                     )}
@@ -255,46 +295,7 @@ const ComponentConfigDialog = ({
                                                 className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"
                                                 value="properties"
                                             >
-                                                {propertiesLoading ? (
-                                                    <p className="text-sm text-muted-foreground">Loading properties…</p>
-                                                ) : properties.length > 0 ? (
-                                                    <fieldset className="space-y-4 border-0 p-0">
-                                                        {target && (
-                                                            <ClusterElementProvider
-                                                                value={{
-                                                                    clusterElementName: target.clusterElementName,
-                                                                    componentName: target.componentName,
-                                                                    componentVersion: target.componentVersion,
-                                                                    connectionId:
-                                                                        formValues.connectionId != null
-                                                                            ? Number(formValues.connectionId)
-                                                                            : undefined,
-                                                                    connectionRequired:
-                                                                        targetComponentDefinition?.connectionRequired,
-                                                                    inputParameters:
-                                                                        (formValues.parameters as Record<
-                                                                            string,
-                                                                            unknown
-                                                                        >) ?? {},
-                                                                    mcpComponentId: '',
-                                                                }}
-                                                            >
-                                                                <Properties
-                                                                    control={form.control}
-                                                                    controlPath="parameters"
-                                                                    formDisplayConditions={formDisplayConditions}
-                                                                    formState={form.formState}
-                                                                    properties={properties}
-                                                                    toolsMode
-                                                                />
-                                                            </ClusterElementProvider>
-                                                        )}
-                                                    </fieldset>
-                                                ) : (
-                                                    <p className="text-sm text-muted-foreground">
-                                                        No configurable parameters.
-                                                    </p>
-                                                )}
+                                                {propertiesPanel}
                                             </TabsContent>
                                         </Tabs>
                                     )}
@@ -335,7 +336,9 @@ function useComponentConfigForm({
     target,
     workspaceId,
 }: UseComponentConfigFormPropsI) {
+    const lastDefaultsRef = useRef<{connectionId?: string; parameters: Record<string, unknown>}>({parameters: {}});
     const lastResetKeyRef = useRef<string | undefined>(undefined);
+    const lastTargetKeyRef = useRef<string | null>(null);
 
     const environmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -447,27 +450,43 @@ function useComponentConfigForm({
         },
     });
 
-    const resetKey = JSON.stringify([
+    const targetKey = JSON.stringify([
         target?.kind,
         target?.componentName,
         target?.componentVersion,
         target?.clusterElementName,
         propertiesLoading,
-        initialValues ?? null,
     ]);
+
+    const resetKey = JSON.stringify([targetKey, initialValues ?? null]);
 
     useEffect(() => {
         if (lastResetKeyRef.current === resetKey) {
             return;
         }
 
+        const previousDefaults = lastDefaultsRef.current;
+        const isSameTarget = lastTargetKeyRef.current === targetKey;
+
+        lastDefaultsRef.current = {connectionId: defaultConnectionId, parameters: mergedDefaultParameters};
         lastResetKeyRef.current = resetKey;
+        lastTargetKeyRef.current = targetKey;
+
+        const {connectionId, parameters} = form.getValues();
+
+        const isConnectionEdited = isSameTarget && !!connectionId && connectionId !== previousDefaults.connectionId;
 
         form.reset({
-            connectionId: defaultConnectionId,
-            parameters: mergedDefaultParameters,
+            connectionId: isConnectionEdited ? connectionId : defaultConnectionId,
+            parameters: isSameTarget
+                ? keepEditedValues({
+                      currentValues: parameters ?? {},
+                      nextDefaults: mergedDefaultParameters,
+                      previousDefaults: previousDefaults.parameters,
+                  })
+                : mergedDefaultParameters,
         });
-    }, [defaultConnectionId, form, mergedDefaultParameters, resetKey]);
+    }, [defaultConnectionId, form, mergedDefaultParameters, resetKey, targetKey]);
 
     useEffect(() => {
         if (defaultConnectionId === undefined || form.getValues('connectionId')) {
