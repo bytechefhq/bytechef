@@ -441,6 +441,77 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testAddToolWithAConnectionOfAnotherComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(() -> addSlackTool(agent, 42L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "Connection 42 is a 'openai' connection, but this TOOL element needs a 'slack' connection. Use a " +
+                    "connection to 'slack'; find one with listConnections (listConnectionsForComponent in the " +
+                    "Copilot) or create it first.")
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.CONNECTION_COMPONENT_MISMATCH.getErrorKey()));
+        assertThat(agentElementRepository.findAllByAgentIdOrderByPositionAsc(agent.getId()))
+            .extracting(AiAgentElement::getKind)
+            .doesNotContain(AiAgentElement.KIND_TOOL);
+    }
+
+    @Test
+    void testAddModelWithAConnectionOfAnotherComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openai", "model", "gpt-4"), 77L))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageStartingWith(
+                        "Connection 77 is a 'slack' connection, but this MODEL element needs a 'openai' connection.");
+    }
+
+    @Test
+    void testUpdateToolToAConnectionOfAnotherComponentThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = addSlackTool(agent, 77L);
+
+        long toolId = tool.getId();
+
+        assertThatThrownBy(() -> agentFacade.updateAgentElement(toolId, null, 88L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageStartingWith(
+                "Connection 88 is a 'gmail' connection, but this TOOL element needs a 'slack' connection.");
+        assertThat(agentElementRepository.findById(toolId))
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(77L));
+    }
+
+    @Test
+    void testUpdateToolToAnotherComponentThatItsConnectionDoesNotFitThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = addSlackTool(agent, 77L);
+
+        long toolId = tool.getId();
+
+        Map<String, Object> gmailTool = Map.of(
+            "componentName", "gmail", "componentVersion", 1, "actionName", "sendEmail");
+
+        assertThatThrownBy(() -> agentFacade.updateAgentElement(toolId, gmailTool, null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageStartingWith(
+                "Connection 77 is a 'slack' connection, but this TOOL element needs a 'gmail' connection.");
+
+        agentFacade.updateAgentElement(toolId, gmailTool, 88L);
+
+        assertThat(agentElementRepository.findById(toolId))
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(88L));
+    }
+
+    @Test
     void testUpdateToolToOneTheComponentDoesNotHaveThrows() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
@@ -589,7 +660,7 @@ class AiAgentFacadeIntTest {
     void testDeletingAToolKeepsTheNodeNamesOfTheOthers() {
         AiAgent agent = createAgent();
 
-        AiAgentElement firstTool = addSlackTool(agent, 42L);
+        AiAgentElement firstTool = addSlackTool(agent, 55L);
 
         addSlackTool(agent, 77L);
 
@@ -669,7 +740,7 @@ class AiAgentFacadeIntTest {
         agentFacade.addAgentChannel(agent.getId(), "telegram", Map.of(), 77L);
         agentFacade.deleteAgentChannel(firstChannel.getId());
 
-        AiAgentElement firstTool = addSlackTool(agent, 42L);
+        AiAgentElement firstTool = addSlackTool(agent, 55L);
         AiAgentElement secondTool = addSlackTool(agent, 77L);
 
         agentFacade.deleteAgentElement(firstTool.getId());
@@ -680,7 +751,7 @@ class AiAgentFacadeIntTest {
 
         agentFacade.deleteAgentElement(secondTool.getId());
 
-        addSlackTool(agent, 99L);
+        addSlackTool(agent, 56L);
 
         agentFacade.restoreProjectAgents(agentDTO.projectId(), 1);
 
@@ -690,7 +761,7 @@ class AiAgentFacadeIntTest {
                 WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
                 WorkflowTestConfigurationConnection::getConnectionId)
             .contains(org.assertj.core.groups.Tuple.tuple("slack_2", 77L))
-            .doesNotContain(org.assertj.core.groups.Tuple.tuple("slack_1", 99L));
+            .doesNotContain(org.assertj.core.groups.Tuple.tuple("slack_1", 56L));
     }
 
     @Test
@@ -1303,9 +1374,9 @@ class AiAgentFacadeIntTest {
             "componentName", "gmail", "componentVersion", 1, "actionName", "sendEmail");
 
         AiAgentElement slackElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_TOOL, null, slackTool, 42L);
+            agent.getId(), AiAgentElement.KIND_TOOL, null, slackTool, 55L);
         AiAgentElement gmailElement = agentFacade.addAgentElement(
-            agent.getId(), AiAgentElement.KIND_TOOL, null, gmailTool, 77L);
+            agent.getId(), AiAgentElement.KIND_TOOL, null, gmailTool, 88L);
 
         String json = JsonUtils.write(
             Map.of(
@@ -1317,9 +1388,9 @@ class AiAgentFacadeIntTest {
         agentFacade.updateAgentFromExport(agent.getId(), json);
 
         assertThat(agentElementRepository.findById(slackElement.getId()))
-            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(42L));
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(55L));
         assertThat(agentElementRepository.findById(gmailElement.getId()))
-            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(77L));
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isEqualTo(88L));
     }
 
     @Test
@@ -1329,7 +1400,7 @@ class AiAgentFacadeIntTest {
 
         AiAgentElement slackElement = agentFacade.addAgentElement(
             agent.getId(), AiAgentElement.KIND_TOOL, null,
-            Map.of("componentName", "slack", "componentVersion", 1, "actionName", "sendMessage"), 42L);
+            Map.of("componentName", "slack", "componentVersion", 1, "actionName", "sendMessage"), 55L);
 
         String json = JsonUtils.write(
             Map.of(

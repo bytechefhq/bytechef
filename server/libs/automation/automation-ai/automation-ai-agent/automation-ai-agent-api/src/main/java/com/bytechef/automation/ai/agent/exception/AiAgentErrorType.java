@@ -64,6 +64,8 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType TOOL_CONNECTION_NOT_NEEDED = new AiAgentErrorType(122);
 
+    public static final AiAgentErrorType CONNECTION_COMPONENT_MISMATCH = new AiAgentErrorType(123);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }
