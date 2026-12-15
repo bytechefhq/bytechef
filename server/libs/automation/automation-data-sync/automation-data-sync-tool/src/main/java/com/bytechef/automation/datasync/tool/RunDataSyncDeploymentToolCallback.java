@@ -43,10 +43,8 @@ class RunDataSyncDeploymentToolCallback
     private static final String DESCRIPTION = """
         Run a deployed Data Sync now. It moves real records into the destination of that deployment's environment,
         so confirm the Data Sync and the environment with the user first. Find the projectDeploymentId with
-        listProjectDeployments and the Data Sync's projectId. The deployment and the Data Sync inside it must both
-        be enabled. createProjectDeployment leaves the Data Sync without connections and switched off: ask the user
-        to open the Deployments page, choose Change Project Version in the deployment's menu, keep the version, and
-        in the Workflows step switch the Data Sync on, then set its connections. The run continues in the
+        listProjectDeployments and the Data Sync's projectId. The deployment (toggleProjectDeployment) and the
+        Data Sync inside it (updateProjectDeploymentWorkflow) must both be enabled. The run continues in the
         background: read its result later with getWorkflowExecution, passing the returned jobId as the execution
         id.""";
 

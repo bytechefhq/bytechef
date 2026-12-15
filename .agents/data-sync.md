@@ -131,8 +131,10 @@ because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves 
   `ObjectProvider`, so an app without the Data Sync modules, such as the distributed configuration-app, starts without
   the tools.
 - `createProjectDeployment` creates no `project_deployment_workflow` row for the sync, so `runDataSyncDeployment` fails
-  with `DEPLOYMENT_DISABLED` until the sync is switched on and given its connections through **Change Project
-  Version** on the Deployments page (the connections show only once it is on), and the deployment itself is enabled.
+  with `DEPLOYMENT_DISABLED` until `updateProjectDeploymentWorkflow` (a project deployment tool, the workflowId comes
+  from `getProjectDeployment`) sets its connections and switches it on, and `toggleProjectDeployment` enables the
+  deployment. `rollbackProjectDeployment` moves an existing deployment to a newer version too. The MCP instructions name
+  these tools only when all of them are served, and the Deployments page otherwise.
 
 ## Publish
 

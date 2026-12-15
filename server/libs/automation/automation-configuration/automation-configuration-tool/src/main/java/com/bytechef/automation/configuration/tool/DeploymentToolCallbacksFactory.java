@@ -47,6 +47,7 @@ public class DeploymentToolCallbacksFactory {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         toolCallbacks.add(new ListProjectDeploymentsToolCallback(projectDeploymentFacade));
+        toolCallbacks.add(new GetProjectDeploymentToolCallback(projectDeploymentFacade));
 
         return toolCallbacks;
     }
@@ -59,6 +60,7 @@ public class DeploymentToolCallbacksFactory {
         toolCallbacks.add(new DeleteProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new RollbackProjectDeploymentToolCallback(projectDeploymentFacade, projectWorkflowService));
         toolCallbacks.add(new ToggleProjectDeploymentToolCallback(projectDeploymentFacade));
+        toolCallbacks.add(new UpdateProjectDeploymentWorkflowToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new PromoteWorkflowToolCallback(projectDeploymentFacade));
 
         return toolCallbacks;

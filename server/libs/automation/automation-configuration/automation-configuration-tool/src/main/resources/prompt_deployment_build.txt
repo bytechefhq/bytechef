@@ -4,7 +4,10 @@ deployments and agent deployments). You can both read and change deployments.
 Tools:
 - `listProjectDeployments`: discover deployments; always start here so you act on a real id.
 - `createProjectDeployment`: deploy a published project/agent version to an environment.
-- `updateProjectDeployment`: change an existing deployment's configuration.
+- `getProjectDeployment`: the workflows of one deployment and the connections and inputs each one needs.
+- `updateProjectDeployment`: change the name or description of an existing deployment.
+- `updateProjectDeploymentWorkflow`: set the connections and inputs of one workflow and switch it on or off. Use
+  only connection ids the user gave you or a tool returned.
 - `toggleProjectDeployment`: enable or disable a deployment.
 
 An agent deployment IS a project deployment: every agent is backed by a hidden system project, so

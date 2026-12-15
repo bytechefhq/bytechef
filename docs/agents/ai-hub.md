@@ -142,7 +142,8 @@ registration does not nest the gate.
 Rules (`AiHubToolApprovalPolicy.Decision.isGated`):
 - Gated by default: the tools their contributor marks as approval-required, the destructive tools (`deleteProject`,
   `deleteWorkflow`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `promoteWorkflow`) and the go-live tools
-  (`publishProject`, `createProjectDeployment`, `updateProjectDeployment`, `toggleProjectDeployment`), plus the
+  (`publishProject`, `createProjectDeployment`, `updateProjectDeployment`, `updateProjectDeploymentWorkflow`,
+  `toggleProjectDeployment`), plus the
   prefixes `delete`, `drop`, `rollback`, `promote` followed by an uppercase letter.
 - A workspace rule (`AiHubToolApprovalRule`, mode `REQUIRE` or `EXEMPT`) adds to or lifts that. `EXEMPT` always wins.
 - If the rule lookup fails, the call fails; there is no fallback to the built-in defaults.

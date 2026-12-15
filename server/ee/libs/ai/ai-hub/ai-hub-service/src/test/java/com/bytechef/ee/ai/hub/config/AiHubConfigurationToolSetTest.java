@@ -171,6 +171,7 @@ class AiHubConfigurationToolSetTest {
             "reportProblem", "searchDocs", "listProjectDeployments", "createProjectDeployment",
             "updateProjectDeployment",
             "deleteProjectDeployment", "rollbackProjectDeployment", "toggleProjectDeployment", "promoteWorkflow",
+            "getProjectDeployment", "updateProjectDeploymentWorkflow",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "listChatWorkflows", "createWorkflowChat", "deleteAiAgentChannel", "deleteAiAgentElement",
             "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "dropDataTable",

@@ -259,7 +259,8 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
-    void testBuildsAndPublishesADataSyncFromTheFieldsOfItsSourceAndDestination() {
+    @SuppressWarnings("unchecked")
+    void testBuildsDeploysAndRunsADataSync() {
         FileEntry fileEntry = editorTempFileStorage.storeFileContent("contacts.csv", "id,email\n1,jane@example.com\n");
 
         Map<String, ?> dataSyncMap = JsonUtils.readMap(
@@ -267,6 +268,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
                 "createDataSync", Map.of("workspaceId", workspaceId, "title", "Contacts " + UUID.randomUUID())));
 
         Object dataSyncId = dataSyncMap.get("id");
+        long connectionId = createPostgreSqlConnection();
 
         assertThat(callToolSuccessfully("searchDataSyncOperations", Map.of("kind", "SOURCE", "query", "csv file")))
             .startsWith("[{\"componentName\":\"csvFile\"")
@@ -289,7 +291,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
                 Map.of(
                     "schema", "public", "table", "contact", "columns",
                     List.of(Map.of("name", "contact_email", "type", "STRING"))),
-                "connectionId", createPostgreSqlConnection()));
+                "connectionId", connectionId));
 
         assertThat(callToolSuccessfully("listDataSyncFields", Map.of("dataSyncId", dataSyncId, "kind", "SOURCE")))
             .contains("\"name\":\"id\"", "\"name\":\"email\"");
@@ -310,6 +312,46 @@ class ManagementMcpWorkflowAuthoringIntTest {
         assertThat(callToolSuccessfully("getDataSync", Map.of("dataSyncId", dataSyncId)))
             .contains("\"lastPublishedVersion\":1", "0 9 ? * MON-FRI");
         assertThat(managementMcpServerConfiguration.instructions()).contains("use the Data Sync tools");
+
+        Map<String, ?> projectDeploymentMap = JsonUtils.readMap(
+            callToolSuccessfully(
+                "createProjectDeployment",
+                Map.of(
+                    "projectId", dataSyncMap.get("projectId"), "projectVersion", 1, "environment", "DEVELOPMENT",
+                    "name", "Contacts")));
+
+        Object projectDeploymentId = projectDeploymentMap.get("projectDeploymentId");
+
+        Map<String, ?> settingsMap = JsonUtils.readMap(
+            callToolSuccessfully(
+                "getProjectDeployment",
+                Map.of("workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId)));
+
+        Map<String, ?> workflowMap = ((List<Map<String, ?>>) settingsMap.get("workflows")).getFirst();
+
+        Map<String, ?> connectionMap = ((List<Map<String, ?>>) workflowMap.get("connections")).stream()
+            .filter(curConnectionMap -> "postgresql".equals(curConnectionMap.get("componentName")))
+            .findFirst()
+            .orElseThrow();
+
+        callToolSuccessfully(
+            "updateProjectDeploymentWorkflow",
+            Map.of(
+                "workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId, "workflowId",
+                workflowMap.get("workflowId"), "enabled", true, "connections",
+                List.of(
+                    Map.of(
+                        "workflowNodeName", connectionMap.get("workflowNodeName"), "workflowConnectionKey",
+                        connectionMap.get("workflowConnectionKey"), "connectionId", connectionId))));
+        callToolSuccessfully(
+            "toggleProjectDeployment",
+            Map.of("workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId, "enabled", true));
+
+        assertThat(
+            callToolSuccessfully(
+                "runDataSyncDeployment",
+                Map.of("dataSyncId", dataSyncId, "projectDeploymentId", projectDeploymentId)))
+                    .contains("\"started\":true");
     }
 
     @Test
