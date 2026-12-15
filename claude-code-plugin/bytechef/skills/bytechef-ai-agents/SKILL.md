@@ -50,7 +50,8 @@ there are unpublished changes. Use the ids it returns for every later update or 
 An agent tool is a component's tool element, not one of its actions, and only components that
 declare one can be added. Call `searchAiAgentTools` with a few words describing what the agent should
 be able to do, such as "send slack message" or "current date". Each match has a `componentName`,
-`componentVersion` and `actionName`; keep all three exactly as returned.
+`componentVersion` and `actionName`; keep all three exactly as returned. Its `requiredInputs` are the
+inputs you must decide before adding it.
 
 For a skill or a knowledge base, call `searchAiAgentReferences` with the workspace id, `kind`
 `SKILL` or `KNOWLEDGE_BASE`, and the name the user gave as `query` (omit it to list them all). Keep
@@ -71,8 +72,13 @@ the `kind`:
   as `STAGING` or `PRODUCTION`. If none exists, ask the user to create one in the ByteChef UI and
   list again when they are done.
 - **TOOL**: `parameters` holds the `componentName`, `componentVersion` and `actionName` from the tool
-  search, an optional `parameters` object of fixed inputs and an optional `requiresApproval`. When the
-  tool's component needs a connection, find it with `listConnections` the same way.
+  search, an optional `parameters` object of fixed inputs, an optional `modelFilledInputs` list and an
+  optional `requiresApproval`. Decide every input in the tool's `requiredInputs`: put a value the user
+  gave, such as a Slack channel, in `parameters.parameters`; list an input the agent's model should
+  choose on every call, such as the message text, in `parameters.modelFilledInputs`; ask the user for
+  any other value, such as where the tool posts or whom it emails, instead of guessing it. An input
+  with `modelCanFill` false takes only a fixed value. An undecided input is rejected.
+  When the tool's component needs a connection, find it with `listConnections` the same way.
 - **SKILL** and **KNOWLEDGE_BASE**: `referenceId` from the reference search. Repeat for each one.
 - **SUB_AGENT**: `referenceId` is another agent's id from the workspace's agent list; cycles are
   rejected.
@@ -132,7 +138,8 @@ changed, when the user asks or agrees. It versions every workflow and agent in t
 `buildAiAgent` hands a plain-language request to an AI agent running on the ByteChef server, which
 configures the agent for you. Use it only when the user asks for it, or when a large build would fill
 your context. Pass the workspace id, the instruction, and either a `projectId` for a new agent or an
-`aiAgentId` to change an existing one. It needs an AI provider configured on the ByteChef server. If
+`aiAgentId` to change an existing one. Unless you are connected with a workspace API key, also pass the
+`environment` the user wants to work in (`DEVELOPMENT`, `STAGING` or `PRODUCTION`). It needs an AI provider configured on the ByteChef server. If
 it reports that no provider is available, do not retry; build the agent yourself with the agent
 tools. Each call is independent and re-reads the current agent, so restate the context it needs with
 every call. When it answers with a question, call it again with the original instruction plus the
