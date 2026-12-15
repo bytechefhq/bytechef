@@ -38,8 +38,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * @author Ivica Cardic
  */
-public final class FixedToolInputUtils {
+public final class ToolInputDescriptionUtils {
 
+    private static final Set<String> INTERNAL_NAMES = Set.of("agentUuid", "workflowUuid");
     private static final int MAX_VALUE_LENGTH = 200;
     private static final String NOT_SHOWN = "(set, not shown)";
     private static final Pattern URL_QUERY_PATTERN = Pattern.compile(
@@ -47,36 +48,13 @@ public final class FixedToolInputUtils {
     private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile(
         "(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*+://)[^/?#\\s]*@");
 
-    private FixedToolInputUtils() {
+    private ToolInputDescriptionUtils() {
     }
 
     public static @Nullable String describeFixedInputs(
         ClusterElement clusterElement, ClusterElementDefinition clusterElementDefinition) {
 
-        if (clusterElementDefinition.isToolsProvider()) {
-            return null;
-        }
-
-        List<? extends Property> properties = ToolPropertyUtils.withoutToolOverrideProperties(
-            clusterElementDefinition.getProperties());
-
-        Set<String> sensitiveNames = properties.stream()
-            .filter(FixedToolInputUtils::isSensitive)
-            .map(Property::getName)
-            .collect(Collectors.toSet());
-
-        Map<String, ?> parameters = clusterElement.getParameters();
-
-        Map<String, String> fixedInputs = new LinkedHashMap<>();
-
-        for (Property property : properties) {
-            String name = property.getName();
-            Object value = parameters.get(name);
-
-            if (!property.getHidden() && isFixed(value)) {
-                fixedInputs.put(name, sensitiveNames.contains(name) ? NOT_SHOWN : toText(value));
-            }
-        }
+        Map<String, String> fixedInputs = getFixedInputs(clusterElement, clusterElementDefinition);
 
         if (fixedInputs.isEmpty()) {
             return null;
@@ -88,16 +66,73 @@ public final class FixedToolInputUtils {
             .collect(Collectors.joining("\n"));
     }
 
+    public static List<String> getFixedInputNames(
+        ClusterElement clusterElement, ClusterElementDefinition clusterElementDefinition) {
+
+        Map<String, ?> parameters = clusterElement.getParameters();
+        Map<String, String> fixedInputs = getFixedInputs(clusterElement, clusterElementDefinition);
+
+        return fixedInputs.keySet()
+            .stream()
+            .filter(name -> !isFilledByModel(parameters.get(name)))
+            .toList();
+    }
+
+    private static Map<String, String> getFixedInputs(
+        ClusterElement clusterElement, ClusterElementDefinition clusterElementDefinition) {
+
+        if (clusterElementDefinition.isToolsProvider()) {
+            return Map.of();
+        }
+
+        List<? extends Property> properties = ToolPropertyUtils.withoutToolOverrideProperties(
+            clusterElementDefinition.getProperties());
+
+        Set<String> sensitiveNames = properties.stream()
+            .filter(ToolInputDescriptionUtils::isSensitive)
+            .map(Property::getName)
+            .collect(Collectors.toSet());
+
+        Map<String, ?> parameters = clusterElement.getParameters();
+
+        Map<String, String> fixedInputs = new LinkedHashMap<>();
+
+        for (Property property : properties) {
+            String name = property.getName();
+            Object value = parameters.get(name);
+
+            if (!property.getHidden() && !INTERNAL_NAMES.contains(name) && isFixed(value)) {
+                fixedInputs.put(name, sensitiveNames.contains(name) ? NOT_SHOWN : toText(value));
+            }
+        }
+
+        return fixedInputs;
+    }
+
+    private static boolean isFilledByModel(@Nullable Object value) {
+        return switch (value) {
+            case null -> false;
+            case FromAiResult ignored -> true;
+            case String string -> string.contains("fromAi(");
+            case List<?> list -> list.stream()
+                .anyMatch(ToolInputDescriptionUtils::isFilledByModel);
+            case Map<?, ?> map -> ConvertUtils.canConvert(map, FromAiResult.class) || map.values()
+                .stream()
+                .anyMatch(ToolInputDescriptionUtils::isFilledByModel);
+            default -> false;
+        };
+    }
+
     private static boolean isFixed(@Nullable Object value) {
         return switch (value) {
             case null -> false;
             case FromAiResult ignored -> false;
             case String string -> !string.isBlank() && !string.contains("fromAi(");
             case List<?> list -> list.stream()
-                .anyMatch(FixedToolInputUtils::isFixed);
+                .anyMatch(ToolInputDescriptionUtils::isFixed);
             case Map<?, ?> map -> !ConvertUtils.canConvert(map, FromAiResult.class) && map.values()
                 .stream()
-                .anyMatch(FixedToolInputUtils::isFixed);
+                .anyMatch(ToolInputDescriptionUtils::isFixed);
             default -> true;
         };
     }
@@ -126,7 +161,7 @@ public final class FixedToolInputUtils {
         }
 
         List<?> fixedItems = list.stream()
-            .filter(FixedToolInputUtils::isFixed)
+            .filter(ToolInputDescriptionUtils::isFixed)
             .toList();
 
         if (fixedItems.stream()
