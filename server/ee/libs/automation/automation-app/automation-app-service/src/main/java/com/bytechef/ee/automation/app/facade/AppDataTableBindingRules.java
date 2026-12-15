@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.commons.util.DateUtils;
 import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
 import com.bytechef.ee.automation.app.domain.AppServerSetValue;
 import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
@@ -18,6 +19,9 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.ColumnValues;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,6 +41,11 @@ final class AppDataTableBindingRules {
 
     private static final Set<ColumnType> CALLER_ID_COLUMN_TYPES = Set.of(ColumnType.NUMBER, ColumnType.STRING);
     private static final Set<ColumnType> NOW_COLUMN_TYPES = Set.of(ColumnType.DATE, ColumnType.DATE_TIME);
+
+    private static final int NUMBER_PRECISION = 38;
+    private static final int NUMBER_SCALE = 9;
+    private static final long MIN_EPOCH_MILLIS = -62135596800000L;
+    private static final long MAX_EPOCH_MILLIS = 253402300799999L;
 
     private AppDataTableBindingRules() {
     }
@@ -74,7 +83,9 @@ final class AppDataTableBindingRules {
         List<String> writableColumns = new ArrayList<>();
 
         for (String writableColumn : binding.writableColumns()) {
-            String columnName = getColumnSpec(columnSpecs, writableColumn, "Writable column").name();
+            ColumnSpec writableColumnSpec = getColumnSpec(columnSpecs, writableColumn, "Writable column");
+
+            String columnName = writableColumnSpec.name();
 
             if (!writableColumnKeys.add(toColumnKey(columnName))) {
                 throw newInvalidException("Writable column '%s' is listed more than once".formatted(columnName));
@@ -127,7 +138,8 @@ final class AppDataTableBindingRules {
         ColumnType columnType = columnSpec.type();
 
         boolean valid = switch (type) {
-            case CONSTANT -> isScalar(value) && ColumnValues.isCoercible(columnType, value);
+            case CONSTANT ->
+                isScalar(value) && ColumnValues.isCoercible(columnType, value) && fitsColumn(columnType, value);
             case NOW -> value == null && NOW_COLUMN_TYPES.contains(columnType);
             case CALLER_ID -> value == null && CALLER_ID_COLUMN_TYPES.contains(columnType);
         };
@@ -137,6 +149,123 @@ final class AppDataTableBindingRules {
                 "Column '%s' of type %s cannot hold the server-set value %s"
                     .formatted(columnSpec.name(), columnType, type));
         }
+    }
+
+    static void checkOwnerColumnConflicts(
+        AppDataTableBindingDTO binding, List<AppDataTableBindingDTO> otherBindingsOfTable) {
+
+        Set<String> ownColumnKeys = new HashSet<>();
+
+        for (String writableColumn : binding.writableColumns()) {
+            ownColumnKeys.add(toColumnKey(writableColumn));
+        }
+
+        Set<String> ownServerSetColumns = binding.serverSetValues()
+            .keySet();
+
+        for (String serverSetColumn : ownServerSetColumns) {
+            ownColumnKeys.add(toColumnKey(serverSetColumn));
+        }
+
+        String ownerColumn = binding.ownerColumn();
+
+        for (AppDataTableBindingDTO other : otherBindingsOfTable) {
+            String otherOwnerColumn = other.ownerColumn();
+
+            if (otherOwnerColumn != null && ownColumnKeys.contains(toColumnKey(otherOwnerColumn))) {
+                throw newInvalidException(
+                    "Column '%s' is the owner column of the binding '%s' and cannot be written or server-set"
+                        .formatted(otherOwnerColumn, other.key()));
+            }
+
+            if (ownerColumn != null && writesColumn(other, toColumnKey(ownerColumn))) {
+                throw newInvalidException(
+                    "The owner column '%s' is written or server-set by the binding '%s'"
+                        .formatted(ownerColumn, other.key()));
+            }
+        }
+    }
+
+    private static boolean writesColumn(AppDataTableBindingDTO binding, String columnKey) {
+        for (String writableColumn : binding.writableColumns()) {
+            if (toColumnKey(writableColumn).equals(columnKey)) {
+                return true;
+            }
+        }
+
+        Set<String> serverSetColumns = binding.serverSetValues()
+            .keySet();
+
+        for (String serverSetColumn : serverSetColumns) {
+            if (toColumnKey(serverSetColumn).equals(columnKey)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean fitsColumn(ColumnType columnType, @Nullable Object value) {
+        return switch (columnType) {
+            case INTEGER -> fitsInteger(value);
+            case NUMBER -> fitsNumber(value);
+            case DATE, DATE_TIME -> fitsDateRange(columnType, value);
+            default -> true;
+        };
+    }
+
+    private static boolean fitsInteger(@Nullable Object value) {
+        long longValue;
+
+        if (value instanceof Number number) {
+            longValue = number.longValue();
+        } else {
+            String text = String.valueOf(value);
+
+            longValue = Long.parseLong(text.trim());
+        }
+
+        return longValue >= Integer.MIN_VALUE && longValue <= Integer.MAX_VALUE;
+    }
+
+    private static boolean fitsNumber(@Nullable Object value) {
+        BigDecimal decimal;
+
+        try {
+            String text = String.valueOf(value);
+
+            if (value instanceof Number number) {
+                text = number.toString();
+            }
+
+            decimal = new BigDecimal(text.trim());
+        } catch (NumberFormatException numberFormatException) {
+            return false;
+        }
+
+        BigDecimal rounded = decimal.setScale(NUMBER_SCALE, RoundingMode.HALF_UP);
+
+        return rounded.precision() <= NUMBER_PRECISION;
+    }
+
+    private static boolean fitsDateRange(ColumnType columnType, @Nullable Object value) {
+        if (!(value instanceof String text)) {
+            return true;
+        }
+
+        long epochMillis;
+
+        if (columnType == ColumnType.DATE) {
+            java.sql.Date date = DateUtils.parseSqlDate(text);
+
+            epochMillis = date.getTime();
+        } else {
+            Timestamp timestamp = DateUtils.parseSqlTimestamp(text);
+
+            epochMillis = timestamp.getTime();
+        }
+
+        return epochMillis >= MIN_EPOCH_MILLIS && epochMillis <= MAX_EPOCH_MILLIS;
     }
 
     private static ColumnSpec getColumnSpec(Map<String, ColumnSpec> columnSpecs, String columnName, String role) {
