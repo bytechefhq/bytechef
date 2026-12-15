@@ -26,6 +26,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,9 +139,11 @@ public class CreateConnectionToolCallback implements ToolCallback {
 
             String componentLabel = resolveComponentLabel(componentDefinition.get(), componentName);
 
+            UUID cardId = UUID.randomUUID();
+
             return JsonUtils.write(
                 new CreateConnectionOutput(
-                    "create-connection", componentName, componentLabel, resolvedFromComponentName,
+                    "create-connection", cardId.toString(), componentName, componentLabel, resolvedFromComponentName,
                     input.suggestedName(), true));
         } catch (JacksonException exception) {
             log.warn(
@@ -169,7 +172,7 @@ public class CreateConnectionToolCallback implements ToolCallback {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record CreateConnectionOutput(String kind, String componentName, String componentLabel,
+    public record CreateConnectionOutput(String kind, String cardId, String componentName, String componentLabel,
         @Nullable String resolvedFromComponentName, @Nullable String suggestedName, boolean awaitingAnswer) {
     }
 }
