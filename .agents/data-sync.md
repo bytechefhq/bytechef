@@ -129,12 +129,14 @@ because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves 
 - The factory is created only where a `DataSyncFacade` bean exists and both contributors read it through an
   `ObjectProvider`, so an app without the Data Sync modules, such as the distributed configuration-app, starts without
   the tools.
-- `createProjectDeployment` creates no `project_deployment_workflow` row for the sync, so `runDataSyncDeployment` fails
-  with `DEPLOYMENT_DISABLED` until `updateProjectDeploymentWorkflow` (a project deployment tool, the workflowId comes
-  from `getProjectDeployment`) sets its connections and switches it on, and `toggleProjectDeployment` enables the
-  deployment. `rollbackProjectDeployment` moves an existing deployment to a newer version too, and adds what is new in
-  that version through `ProjectDeploymentFacade.changeProjectDeploymentVersion`. The MCP instructions name
-  these tools only when all of them are served, and the Deployments page otherwise.
+- `createProjectDeployment` adds the sync with the connections of that environment and switches it on when nothing is
+  missing. Otherwise the sync is added switched off and `missing` in the result says what it needs;
+  `updateProjectDeploymentWorkflow` (a project deployment tool, the workflowId comes from `getProjectDeployment`) sets
+  it and switches the sync on. The deployment itself starts disabled and `toggleProjectDeployment` enables it.
+  `runDataSyncDeployment` fails with `DEPLOYMENT_DISABLED` while the sync or the deployment is off.
+  `rollbackProjectDeployment` moves an existing deployment to a newer version too, and adds what is new in that version
+  through `ProjectDeploymentFacade.changeProjectDeploymentVersion`. The MCP instructions name these tools only when all
+  of them are served, and the Deployments page otherwise.
 
 ## Publish
 
