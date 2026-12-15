@@ -34,6 +34,7 @@ public final class AppWorkflowSchemas {
 
     public static final String CALLER_PROPERTY = "__caller";
 
+    private static final String SUPPORTED_DIALECT = "https://json-schema.org/draft/2020-12/schema";
     private static final Set<String> PRIMITIVE_TYPES = Set.of("boolean", "integer", "null", "number", "string");
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder()
         .build();
@@ -108,6 +109,10 @@ public final class AppWorkflowSchemas {
         }
 
         if (!(node instanceof Map<?, ?> schema)) {
+            throw notClosed(pointer);
+        }
+
+        if (schema.containsKey("$schema") && !SUPPORTED_DIALECT.equals(schema.get("$schema"))) {
             throw notClosed(pointer);
         }
 

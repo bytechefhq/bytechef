@@ -231,8 +231,9 @@ class AppWorkflowServiceTest {
         when(appWorkflowRunRepository.save(any(AppWorkflowRun.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThat(appWorkflowService.createRun(1L, "approve_refund", 99L, 7L)
-            .getUserId()).isEqualTo(7L);
+        AppWorkflowRun appWorkflowRun = appWorkflowService.createRun(1L, "approve_refund", 99L, 7L);
+
+        assertThat(appWorkflowRun.getUserId()).isEqualTo(7L);
     }
 
     @Test
