@@ -31,10 +31,12 @@ const ParameterList = ({onChange, parameters}: ParameterListProps) => {
         handleAddDialog,
         handleDialogOpen,
         handleEditDialog,
+        handleLocationChange,
         handleRemoveParameter,
         handleSaveParameter,
         handleSubmit,
         isDialogOpen,
+        isPathParameter,
     } = useParameterList({onChange, parameters});
 
     const handleKeyDown = useCallback(
@@ -112,7 +114,14 @@ const ParameterList = ({onChange, parameters}: ParameterListProps) => {
             <Dialog onOpenChange={handleDialogOpen} open={isDialogOpen}>
                 <DialogContent>
                     <DialogMain>
-                        <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit(handleSaveParameter)}>
+                        <form
+                            className="flex min-h-0 flex-1 flex-col"
+                            onSubmit={(event) => {
+                                event.stopPropagation();
+
+                                void handleSubmit(handleSaveParameter)(event);
+                            }}
+                        >
                             <DialogHeader title={`${editingParameter ? 'Edit' : 'Add'} Parameter`} />
 
                             <DialogBody>
@@ -141,7 +150,7 @@ const ParameterList = ({onChange, parameters}: ParameterListProps) => {
                                             <FormItem>
                                                 <FormLabel>Location</FormLabel>
 
-                                                <Select onValueChange={field.onChange} value={field.value}>
+                                                <Select onValueChange={handleLocationChange} value={field.value}>
                                                     <FormControl>
                                                         <SelectTrigger>
                                                             <SelectValue />
@@ -237,7 +246,11 @@ const ParameterList = ({onChange, parameters}: ParameterListProps) => {
                                     render={({field}) => (
                                         <FormItem className="flex items-center gap-2 space-y-0">
                                             <FormControl>
-                                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                <Checkbox
+                                                    checked={field.value}
+                                                    disabled={isPathParameter}
+                                                    onCheckedChange={field.onChange}
+                                                />
                                             </FormControl>
 
                                             <FormLabel className="font-normal">Required</FormLabel>

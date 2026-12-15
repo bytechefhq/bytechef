@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {getLocationLabel, getStatusCodeColor} from '../endpointEditor-utils';
+import {getDefaultResponseSchema, getLocationLabel, getStatusCodeColor} from '../endpointEditor-utils';
 
 describe('getLocationLabel', () => {
     it.each([
@@ -29,5 +29,13 @@ describe('getStatusCodeColor', () => {
 
         expect(getStatusCodeColor('100')).toBe(neutralClasses);
         expect(getStatusCodeColor('default')).toBe(neutralClasses);
+    });
+});
+
+describe('getDefaultResponseSchema', () => {
+    it('describes a text response as a string and any other response as an object', () => {
+        expect(getDefaultResponseSchema('text/plain')).toEqual({type: 'string'});
+        expect(getDefaultResponseSchema('application/json')).toEqual({type: 'object'});
+        expect(getDefaultResponseSchema('application/xml')).toEqual({type: 'object'});
     });
 });

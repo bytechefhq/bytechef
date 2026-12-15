@@ -120,7 +120,9 @@ describe('useEndpointForm', () => {
             });
             expect(result.current.parameters).toEqual([]);
             expect(result.current.requestBody).toBeUndefined();
-            expect(result.current.responses).toEqual([{description: 'Successful response', statusCode: '200'}]);
+            expect(result.current.responses).toEqual([
+                {contentType: 'application/json', description: 'Successful response', statusCode: '200'},
+            ]);
             expect(result.current.editorMode).toBe('form');
         });
 
@@ -164,7 +166,9 @@ describe('useEndpointForm', () => {
 
             rerender({endpoint: undefined, open: true});
 
-            expect(result.current.responses).toEqual([{description: 'Successful response', statusCode: '200'}]);
+            expect(result.current.responses).toEqual([
+                {contentType: 'application/json', description: 'Successful response', statusCode: '200'},
+            ]);
         });
 
         it('returns to the form view when the dialog is reopened', () => {
@@ -243,7 +247,12 @@ describe('useEndpointForm', () => {
                     '/health': {
                         delete: {
                             operationId: 'deleteHealth',
-                            responses: {200: {description: 'Successful response'}},
+                            responses: {
+                                200: {
+                                    content: {'application/json': {schema: {type: 'object'}}},
+                                    description: 'Successful response',
+                                },
+                            },
                         },
                     },
                 },

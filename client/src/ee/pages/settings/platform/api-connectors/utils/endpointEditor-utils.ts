@@ -40,3 +40,6 @@ export const getStatusCodeColor = (statusCode: string): string => {
 
     return 'bg-surface-neutral-secondary text-content-neutral-primary';
 };
+
+export const getDefaultResponseSchema = (contentType: string): Record<string, string> =>
+    contentType.startsWith('text/') ? {type: 'string'} : {type: 'object'};
