@@ -105,7 +105,7 @@ A step without channels sends no notification. The request can then be resolved 
 
 - **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel fails at the approval, because there is no chat to ask in; add another channel, such as **Approval Task**. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
 - **WhatsApp** free-form messages are delivered only inside an open 24-hour customer service window. Add another channel for recipients who have not messaged you recently.
-- **Approval Task** sets the task's **Due Date** to the request's expiry.
+- **Approval Task** sets the task's **Due Date** to the request's expiry. With **Only as Fallback** on, it creates a task only when no other channel of the step could deliver the request.
 
 ### Resolving in place
 
