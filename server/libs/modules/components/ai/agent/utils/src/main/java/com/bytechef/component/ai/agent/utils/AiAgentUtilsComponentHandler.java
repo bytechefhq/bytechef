@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ai.agent.SubagentFunction.SUBAGE
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.component.ComponentHandler;
@@ -89,6 +90,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AiAgentToolFacade aiAgentToolFacade, AiSkillFacade aiSkillFacade, ApplicationProperties applicationProperties,
         List<AiAgentUtilsClusterElementContributor> clusterElementContributors,
         ClusterElementDefinitionService clusterElementDefinitionService, AiAutoMemoryService aiAutoMemoryService,
+        JobService jobService,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
         List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
@@ -110,7 +112,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
 
         List<ClusterElementDefinition<?>> clusterElements = new ArrayList<>(List.of(
             agentUtilsApprovalGate.clusterElementDefinition,
-            AiAgentUtilsAskUserQuestionTool.CLUSTER_ELEMENT_DEFINITION));
+            AiAgentUtilsAskUserQuestionTool.of(jobService)));
 
         ApplicationProperties.Ai.AgentUtils.FileSystem fileSystem = agentUtils.getFileSystem();
 

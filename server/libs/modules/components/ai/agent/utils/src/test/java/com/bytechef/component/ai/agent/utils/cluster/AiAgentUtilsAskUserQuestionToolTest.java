@@ -34,9 +34,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler.SseEmitter;
+import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
@@ -44,6 +47,8 @@ import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,6 +58,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -62,8 +68,10 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentUtilsAskUserQuestionToolTest {
 
+    private static final long JOB_ID = 17L;
     private static final String RESUME_URL = "https://example.com/api/job/resume/abc";
 
     private static final String TOOL_INPUT = """
@@ -92,6 +100,8 @@ class AiAgentUtilsAskUserQuestionToolTest {
             "question", "Which library should we use?"));
 
     private ActionContext actionContext;
+    private Job job;
+    private JobService jobService;
     private final AtomicReference<Suspend> suspendReference = new AtomicReference<>();
     private ToolCallback toolCallback;
 
@@ -108,8 +118,19 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
         when(((ActionContextAware) actionContext).getSuspend()).thenAnswer(invocation -> suspendReference.get());
 
-        ToolCallbackProvider toolCallbackProvider = AiAgentUtilsAskUserQuestionTool.CLUSTER_ELEMENT_DEFINITION
-            .getElement()
+        job = new Job();
+
+        job.setMetadata(Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+        jobService = mock(JobService.class);
+
+        when(jobService.getJob(JOB_ID)).thenReturn(job);
+        when(((ActionContextAware) actionContext).getJobId()).thenReturn(JOB_ID);
+
+        ClusterElementDefinition<ToolCallbackProviderFunction> clusterElementDefinition =
+            AiAgentUtilsAskUserQuestionTool.of(jobService);
+
+        ToolCallbackProvider toolCallbackProvider = clusterElementDefinition.getElement()
             .apply(mock(Parameters.class), mock(Parameters.class), mock(Context.class));
 
         toolCallback = toolCallbackProvider.getToolCallbacks()[0];
@@ -168,7 +189,49 @@ class AiAgentUtilsAskUserQuestionToolTest {
     }
 
     @Test
+    void testCallInARunNotStartedFromAChatTellsTheModelThatNobodyCanAnswer() {
+        job.setMetadata(Map.of());
+
+        when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(RESUME_URL);
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        assertEquals(AiAgentUtilsAskUserQuestionTool.NO_CHAT_RESULT, result);
+        assertTrue(getBufferedEvents(sseTransport).isEmpty());
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testCallInAChatRunResumedAfterAnApprovalStillAsks() {
+        job.setMetadata(
+            Map.of(MetadataConstants.STREAMED_EXECUTION, true, MetadataConstants.STREAMING_RESUME, false));
+
+        when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(RESUME_URL);
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(new SseTransport()));
+
+        assertTrue(ToolSuspension.isSuspendedToolResult(result, suspendReference.get()));
+    }
+
+    @Test
+    void testCallWithoutAJobStillShowsTheQuestion() {
+        when(((ActionContextAware) actionContext).getJobId()).thenReturn(null);
+        when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(null);
+
+        SseTransport sseTransport = new SseTransport();
+
+        String result = toolCallback.call(TOOL_INPUT, createStreamingToolContext(sseTransport));
+
+        assertEquals(AiAgentUtilsAskUserQuestionTool.NO_RESUME_URL_RESULT, result);
+        assertEquals(1, getBufferedEvents(sseTransport).size());
+    }
+
+    @Test
     void testCallInEditorEnvironmentSendsQuestionWithoutResumeUrlAndDoesNotSuspend() {
+        job.setMetadata(Map.of());
+
         when(((ActionContextAware) actionContext).isEditorEnvironment()).thenReturn(true);
         when(((ActionContextAware) actionContext).getResumeUrl()).thenReturn(RESUME_URL);
 
@@ -273,7 +336,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
     @Test
     void testReturnsSuspendedToolResultWhenSuspendObservedOnActionContext() {
         ToolCallback delegate = mock(ToolCallback.class);
-        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+        ActionContextAware actionContextAware = createChatActionContext();
 
         when(delegate.getToolDefinition()).thenReturn(createToolDefinition());
         AtomicReference<Suspend> currentSuspend = new AtomicReference<>();
@@ -289,7 +352,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
             new AiAgentToolContext(actionContextAware, new SseTransport()).toMap());
 
         AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
-            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate, jobService);
 
         String result = callback.call("input", toolContext);
 
@@ -308,7 +371,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
     @Test
     void testPassesThroughDelegateResultWhenNoSuspendObserved() {
         ToolCallback delegate = mock(ToolCallback.class);
-        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+        ActionContextAware actionContextAware = createChatActionContext();
 
         when(delegate.getToolDefinition()).thenReturn(createToolDefinition());
         when(delegate.call(eq("input"), any(ToolContext.class))).thenReturn("real-delegate-result");
@@ -318,7 +381,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
             new AiAgentToolContext(actionContextAware, new SseTransport()).toMap());
 
         AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
-            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate, jobService);
 
         String result = callback.call("input", toolContext);
 
@@ -329,7 +392,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
     @Test
     void testDefersWhileASubflowBatchIsOpen() {
         ToolCallback delegate = mock(ToolCallback.class);
-        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+        ActionContextAware actionContextAware = createChatActionContext();
 
         when(delegate.getToolDefinition()).thenReturn(createToolDefinition());
         when(actionContextAware.getSuspend())
@@ -344,7 +407,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
             new AiAgentToolContext(actionContextAware, new SseTransport()).toMap());
 
         AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
-            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate, jobService);
 
         String result = callback.call("input", toolContext);
 
@@ -356,7 +419,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
     @Test
     void testReturnsTheDelegateResultWhenTheDelegateDidNotSuspend() {
         ToolCallback delegate = mock(ToolCallback.class);
-        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+        ActionContextAware actionContextAware = createChatActionContext();
 
         when(delegate.getToolDefinition()).thenReturn(createToolDefinition());
         when(delegate.call(eq("input"), any(ToolContext.class))).thenReturn("real-delegate-result");
@@ -370,7 +433,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
             new AiAgentToolContext(actionContextAware, new SseTransport()).toMap());
 
         AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
-            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate, jobService);
 
         String result = callback.call("input", toolContext);
 
@@ -390,7 +453,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
                 .toMap());
 
         AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
-            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate, jobService);
 
         String result = callback.call("input", toolContext);
 
@@ -406,9 +469,17 @@ class AiAgentUtilsAskUserQuestionToolTest {
         when(delegate.getToolDefinition()).thenReturn(toolDefinition);
 
         AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
-            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate, jobService);
 
         assertEquals(toolDefinition, callback.getToolDefinition());
+    }
+
+    private static ActionContextAware createChatActionContext() {
+        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+
+        when(actionContextAware.getJobId()).thenReturn(JOB_ID);
+
+        return actionContextAware;
     }
 
     private ToolContext createStreamingToolContext(SseTransport sseTransport) {
