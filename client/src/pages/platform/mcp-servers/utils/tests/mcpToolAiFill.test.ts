@@ -118,8 +118,12 @@ describe('computeAiFillValues', () => {
         expect(result).toEqual({});
     });
 
-    it('skips tool name and description', async () => {
-        const result = await compute([stringProperty({name: 'toolName'}), stringProperty({name: 'toolDescription'})]);
+    it('skips the inputs that say what the tool is and what it runs', async () => {
+        const result = await compute(
+            ['agentUuid', 'toolDescription', 'toolName', 'workflowUuid'].map((name) =>
+                stringProperty({name, required: true})
+            )
+        );
 
         expect(result).toEqual({});
     });

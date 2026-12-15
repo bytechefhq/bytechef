@@ -3,8 +3,11 @@ import ComboBox from '@/components/ComboBox/ComboBox';
 import {Label} from '@/components/ui/label';
 import AgentSection from '@/pages/automation/agents/components/detail/AgentSection';
 import AgentToolRow from '@/pages/automation/agents/components/detail/AgentToolRow';
+import fillEmptyToolInputs from '@/pages/automation/agents/utils/fillEmptyToolInputs';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import useMcpToolSeeding from '@/pages/platform/mcp-servers/hooks/useMcpToolSeeding';
+import notifyToolSeedingFailure from '@/pages/platform/mcp-servers/utils/notifyToolSeedingFailure';
 import ComponentConfigDialog from '@/shared/components/component-config/ComponentConfigDialog';
 import {
     AiAgentElement,
@@ -31,6 +34,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
     const [componentName, setComponentName] = useState('');
     const [actionName, setActionName] = useState('');
     const [configuredElement, setConfiguredElement] = useState<AiAgentElement | null>(null);
+    const [isAwaitingSeeding, setIsAwaitingSeeding] = useState(false);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
@@ -40,7 +44,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
     const {data: agentTools = []} = useGetRootComponentClusterElementDefinitions(
         {clusterElementType: 'tools', rootComponentName: 'aiAgent', rootComponentVersion: 1},
-        open
+        open || configuredElement != null
     );
 
     const toolComponentNames = useMemo(() => new Set(agentTools.map((tool) => tool.componentName)), [agentTools]);
@@ -53,8 +57,14 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
     const selectedComponent = toolComponents.find((component) => component.name === componentName);
 
     const selectableTools = useMemo(
-        () => agentTools.filter((tool) => tool.componentName === componentName && tool.name !== SKILLS_TOOL_NAME),
-        [agentTools, componentName]
+        () =>
+            agentTools.filter(
+                (tool) =>
+                    tool.componentName === componentName &&
+                    tool.componentVersion === selectedComponent?.version &&
+                    tool.name !== SKILLS_TOOL_NAME
+            ),
+        [agentTools, componentName, selectedComponent?.version]
     );
 
     const componentItems = useMemo(
@@ -76,6 +86,26 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
             })),
         [selectableTools]
     );
+
+    const editedComponentName = open ? componentName : String(configuredElement?.parameters?.componentName ?? '');
+    const editedComponentVersion = open
+        ? selectedComponent?.version
+        : Number(configuredElement?.parameters?.componentVersion ?? 1);
+    const editedToolName = open ? actionName : String(configuredElement?.parameters?.actionName ?? '');
+
+    const editedTool = agentTools.find(
+        (tool) =>
+            tool.componentName === editedComponentName &&
+            tool.componentVersion === editedComponentVersion &&
+            tool.name === editedToolName
+    );
+
+    const {aiValuesByTool, getFailedSeedKeys, waitForSeeding} = useMcpToolSeeding({
+        componentName: editedComponentName,
+        componentVersion: editedTool?.componentVersion ?? 1,
+        newToolNames: editedTool && !editedTool.toolsProvider ? [editedToolName] : [],
+        seedOptionsInputs: true,
+    });
 
     const queryClient = useQueryClient();
 
@@ -99,6 +129,28 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
         onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to update the tool.'),
         onSuccess: () => invalidateAgentQueries(queryClient),
     });
+
+    const getToolInputs = async (inputs: Record<string, unknown>): Promise<Record<string, unknown>> => {
+        const isSeeded = !!aiValuesByTool[editedToolName];
+
+        setIsAwaitingSeeding(true);
+
+        let seededValuesByTool: Record<string, Record<string, string>>;
+
+        try {
+            seededValuesByTool = await waitForSeeding();
+        } finally {
+            setIsAwaitingSeeding(false);
+        }
+
+        notifyToolSeedingFailure({
+            failedCount: getFailedSeedKeys().length,
+            failedNames: getFailedSeedKeys().map(() => editedTool?.title || editedToolName),
+            toolLabel: 'tool',
+        });
+
+        return isSeeded ? inputs : fillEmptyToolInputs(inputs, seededValuesByTool[editedToolName]);
+    };
 
     const isBusy = updateAiAgentElementMutation.isPending;
 
@@ -125,7 +177,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
         setActionName('');
     };
 
-    const handleSave = ({
+    const handleSave = async ({
         connectionId,
         parameters,
     }: {
@@ -136,6 +188,8 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
             return;
         }
 
+        const toolInputs = await getToolInputs(parameters);
+
         addAiAgentElementMutation.mutate({
             input: {
                 agentId,
@@ -145,7 +199,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                     actionName,
                     componentName: selectedComponent.name,
                     componentVersion: selectedComponent.version,
-                    parameters,
+                    parameters: toolInputs,
                 },
             },
         });
@@ -184,10 +238,11 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
             {open && currentWorkspaceId != null && (
                 <ComponentConfigDialog
                     description="Choose a component and tool, then set the connection and properties it uses."
+                    initialValues={{parameters: fillEmptyToolInputs({}, aiValuesByTool[actionName])}}
                     onClose={closeAddDialog}
                     onSubmit={handleSave}
                     open
-                    pending={addAiAgentElementMutation.isPending}
+                    pending={addAiAgentElementMutation.isPending || isAwaitingSeeding}
                     picker={
                         <>
                             <div className="space-y-1">
@@ -239,13 +294,18 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                 <ComponentConfigDialog
                     initialValues={{
                         connectionId: configuredElement.connectionId ?? null,
-                        parameters: (configuredElement.parameters?.parameters ?? {}) as Record<string, unknown>,
+                        parameters: fillEmptyToolInputs(
+                            (configuredElement.parameters?.parameters ?? {}) as Record<string, unknown>,
+                            aiValuesByTool[editedToolName]
+                        ),
                     }}
                     onClose={() => setConfiguredElement(null)}
                     onSubmit={async ({connectionId: nextConnectionId, parameters}) => {
                         const elementParameters = {...(configuredElement.parameters ?? {})} as Record<string, unknown>;
 
-                        elementParameters.parameters = parameters;
+                        const toolInputs = await getToolInputs(parameters);
+
+                        elementParameters.parameters = toolInputs;
 
                         await updateAiAgentElementMutation.mutateAsync({
                             input: {
@@ -258,11 +318,12 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
                         setConfiguredElement(null);
                     }}
                     open
-                    pending={updateAiAgentElementMutation.isPending}
+                    pending={updateAiAgentElementMutation.isPending || isAwaitingSeeding}
                     target={{
                         clusterElementName: String(configuredElement.parameters?.actionName ?? ''),
                         componentName: String(configuredElement.parameters?.componentName ?? ''),
                         componentVersion: Number(configuredElement.parameters?.componentVersion ?? 1),
+                        title: editedTool?.title,
                     }}
                     workspaceId={Number(currentWorkspaceId)}
                 />

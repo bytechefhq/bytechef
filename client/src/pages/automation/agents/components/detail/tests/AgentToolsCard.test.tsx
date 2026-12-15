@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import AgentToolsCard from './AgentToolsCard';
+import AgentToolsCard from '../AgentToolsCard';
 
 beforeAll(() => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
@@ -23,6 +23,8 @@ const {
     invalidateAgentQueriesMock,
     mutationOptions,
     toastErrorMock,
+    toastWarningMock,
+    toolSeeding,
     updateAgentElementMutate,
     updateAgentElementMutateAsync,
 } = vi.hoisted(() => ({
@@ -35,6 +37,8 @@ const {
     invalidateAgentQueriesMock: vi.fn(),
     mutationOptions: {} as Record<string, {onError: (error: unknown) => void; onSuccess: () => void}>,
     toastErrorMock: vi.fn(),
+    toastWarningMock: vi.fn(),
+    toolSeeding: vi.fn(),
     updateAgentElementMutate: vi.fn(),
     updateAgentElementMutateAsync: vi.fn(),
 }));
@@ -49,18 +53,20 @@ vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
         target,
         title,
     }: {
-        initialValues?: {connectionId: number | null; parameters: object};
+        initialValues?: {connectionId?: number | null; parameters: object};
         onClose: () => void;
         onSubmit: (values: {connectionId: number | null; parameters: object}) => void;
         picker?: ReactNode;
         submitLabel?: string;
-        target?: {clusterElementName: string; componentName: string; componentVersion: number} | null;
+        target?: {clusterElementName: string; componentName: string; componentVersion: number; title?: string} | null;
         title?: string;
     }) => (
         <div aria-label={title ?? 'Configure'} data-testid="component-config-dialog" role="dialog">
             {picker}
 
             {target && <span>{`${target.componentName}:${target.componentVersion}:${target.clusterElementName}`}</span>}
+
+            {target?.title && <span>{`title:${target.title}`}</span>}
 
             {initialValues && <span>{JSON.stringify(initialValues)}</span>}
 
@@ -83,6 +89,8 @@ vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
         </div>
     ),
 }));
+
+vi.mock('@/pages/platform/mcp-servers/hooks/useMcpToolSeeding', () => ({default: toolSeeding}));
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: vi.fn((selector) => selector({currentWorkspaceId: 7})),
@@ -128,7 +136,7 @@ vi.mock('@/shared/middleware/graphql', () => ({
 
 vi.mock('@/pages/automation/agents/utils/invalidateAgentQueries', () => ({default: invalidateAgentQueriesMock}));
 
-vi.mock('sonner', () => ({toast: {error: toastErrorMock}}));
+vi.mock('sonner', () => ({toast: {error: toastErrorMock, warning: toastWarningMock}}));
 
 const wrap = (ui: ReactNode) => {
     const queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
@@ -139,6 +147,12 @@ const wrap = (ui: ReactNode) => {
         </QueryClientProvider>
     );
 };
+
+const seeding = (
+    aiValuesByTool: Record<string, Record<string, string>> = {},
+    waitForSeeding: () => Promise<Record<string, Record<string, string>>> = async () => aiValuesByTool,
+    failedSeedKeys: string[] = []
+) => ({aiValuesByTool, getFailedSeedKeys: () => failedSeedKeys, waitForSeeding});
 
 const toolElement = {
     connectionId: null,
@@ -156,6 +170,8 @@ beforeEach(() => {
     updateAgentElementMutateAsync.mockReset().mockResolvedValue({});
     invalidateAgentQueriesMock.mockReset();
     toastErrorMock.mockReset();
+    toastWarningMock.mockReset();
+    toolSeeding.mockReset().mockReturnValue(seeding());
     getComponentDefinitionQuery.mockReset().mockReturnValue({data: undefined});
     getComponentDefinitionsQuery.mockReset().mockReturnValue({data: []});
     getRootComponentClusterElementDefinitions.mockReset().mockReturnValue({data: []});
@@ -358,6 +374,113 @@ describe('AgentToolsCard', () => {
         wrap(<AgentToolsCard agentId="agent-1" elements={[]} />);
 
         expect(screen.getByText('No tools added yet.')).toBeInTheDocument();
+    });
+
+    it('lets the model supply the empty required inputs of a tool it calls', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        toolSeeding.mockReturnValue(seeding({createRefund: {amount: "=fromAi('amount')"}}));
+
+        await openPicker(user);
+
+        await user.click(screen.getByRole('combobox', {name: /component/i}));
+        await user.click(await screen.findByText('Stripe'));
+
+        await user.click(screen.getByRole('combobox', {name: /tool/i}));
+        await user.click(await screen.findByText('Create Refund'));
+
+        expect(toolSeeding).toHaveBeenLastCalledWith({
+            componentName: 'stripe',
+            componentVersion: 1,
+            newToolNames: ['createRefund'],
+            seedOptionsInputs: true,
+        });
+        expect(screen.getByText(`{"parameters":{"amount":"=fromAi('amount')"}}`)).toBeInTheDocument();
+    });
+
+    const addRefundTool = async (user: ReturnType<typeof userEvent.setup>) => {
+        await openPicker(user);
+
+        await user.click(screen.getByRole('combobox', {name: /component/i}));
+        await user.click(await screen.findByText('Stripe'));
+
+        await user.click(screen.getByRole('combobox', {name: /tool/i}));
+        await user.click(await screen.findByText('Create Refund'));
+
+        await user.click(screen.getByRole('button', {name: 'Add'}));
+    };
+
+    it('waits for the inputs of the model when the tool is added before they are loaded', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        toolSeeding.mockReturnValue(seeding({}, async () => ({createRefund: {amount: "=fromAi('amount')"}})));
+
+        await addRefundTool(user);
+
+        await waitFor(() => {
+            expect(addAgentElementMutate).toHaveBeenCalledWith({
+                input: expect.objectContaining({
+                    parameters: expect.objectContaining({parameters: {amount: "=fromAi('amount')"}}),
+                }),
+            });
+        });
+        expect(toastWarningMock).not.toHaveBeenCalled();
+    });
+
+    it('says so when the inputs of the model could not be loaded', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        toolSeeding.mockReturnValue(seeding({}, async () => ({}), ['createRefund']));
+
+        await addRefundTool(user);
+
+        await waitFor(() => {
+            expect(toastWarningMock).toHaveBeenCalledWith(
+                "Couldn't load the settings of Create Refund",
+                expect.anything()
+            );
+        });
+        expect(addAgentElementMutate).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the model supply the empty required inputs of a tool that is configured', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        getRootComponentClusterElementDefinitions.mockImplementation((_parameters, enabled = true) => ({
+            data: enabled ? agentTools : undefined,
+        }));
+
+        wrap(<AgentToolsCard agentId="agent-1" elements={[toolElement]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Configure tool'}));
+
+        expect(toolSeeding).toHaveBeenLastCalledWith(expect.objectContaining({newToolNames: ['createRefund']}));
+    });
+
+    it('leaves the settings of a tools provider to the user', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        getRootComponentClusterElementDefinitions.mockReturnValue({data: [{...agentTools[0], toolsProvider: true}]});
+
+        wrap(<AgentToolsCard agentId="agent-1" elements={[toolElement]} />);
+
+        getComponentDefinitionQuery.mockReturnValue({data: {clusterRoot: false, name: 'stripe', version: 1}});
+
+        await user.click(screen.getByRole('button', {name: 'Configure tool'}));
+
+        expect(toolSeeding).toHaveBeenLastCalledWith(expect.objectContaining({newToolNames: []}));
+    });
+
+    it('titles the configure dialog with the tool title', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        getRootComponentClusterElementDefinitions.mockReturnValue({data: agentTools});
+
+        wrap(<AgentToolsCard agentId="agent-1" elements={[toolElement]} />);
+
+        await user.click(screen.getByRole('button', {name: 'Configure tool'}));
+
+        expect(screen.getByText('title:Create Refund')).toBeInTheDocument();
     });
 
     it('closes the add dialog without adding anything when it is cancelled', async () => {

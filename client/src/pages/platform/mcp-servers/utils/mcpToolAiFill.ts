@@ -27,7 +27,7 @@ interface AiFillCandidateI {
     property: PropertyAllType;
 }
 
-const EXCLUDED_PROPERTY_NAMES = new Set(['toolDescription', 'toolName']);
+const EXCLUDED_PROPERTY_NAMES = new Set(['agentUuid', 'toolDescription', 'toolName', 'workflowUuid']);
 
 const INPUT_CONTROL_TYPES = new Set([
     'DATE',
@@ -277,6 +277,7 @@ export async function computeAiFillValues({
         result[path] = buildFromAiExpression({
             defaultValue: resolveDefaultValue(property),
             description: property.description,
+            itemType: property.items?.[0]?.type,
             name: path.replaceAll('.', '_'),
             options,
             required: property.required,

@@ -413,12 +413,13 @@ export const useProperty = ({
                 arrayName,
                 defaultValue,
                 description,
+                itemType: property.items?.[0]?.type,
                 name: String(name),
                 options: formattedOptions,
                 required,
                 type,
             }),
-        [arrayName, defaultValue, description, formattedOptions, name, required, type]
+        [arrayName, defaultValue, description, formattedOptions, name, property.items, required, type]
     );
 
     const isValidControlType = useMemo(
