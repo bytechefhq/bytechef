@@ -3,18 +3,8 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 
 const AiHubSettings = () => (
-    <LayoutContainer
-        header={
-            <Header
-                centerTitle
-                description="Configure how the AI Hub works in this workspace."
-                position="main"
-                title="AI Hub"
-            />
-        }
-        leftSidebarOpen={false}
-    >
-        <div className="flex w-full flex-col gap-8 self-start px-4 py-6 3xl:mx-auto 3xl:w-4/5">
+    <LayoutContainer header={<Header centerTitle position="main" title="AI Hub" />} leftSidebarOpen={false}>
+        <div className="flex w-full flex-col gap-8 self-start px-4 pt-2 pb-6 3xl:mx-auto 3xl:w-4/5">
             <ToolApprovals />
         </div>
     </LayoutContainer>
