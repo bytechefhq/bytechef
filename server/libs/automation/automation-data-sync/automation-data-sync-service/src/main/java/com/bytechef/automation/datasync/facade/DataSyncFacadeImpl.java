@@ -76,6 +76,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.scheduler.TriggerScheduler;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -493,6 +494,11 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
             .filter(element -> element.getKind() == kind)
             .findFirst();
 
+        checkChangedConnectionEnvironment(
+            existing.map(DataSyncElement::getConnectionId)
+                .orElse(null),
+            connectionId);
+
         boolean sideComponentChanged = kind != Kind.PROCESSOR && existing
             .map(element -> !Objects.equals(element.getComponentName(), componentName)
                 || element.getComponentVersion() != componentVersion
@@ -554,6 +560,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         DataSyncElement element = dataSyncElementService.getDataSyncElement(elementId);
 
         validateElementConnection(dataSync, element.getComponentName(), connectionId);
+        checkChangedConnectionEnvironment(element.getConnectionId(), connectionId);
 
         element.setParameters(parameters);
         element.setConnectionId(connectionId);
@@ -575,6 +582,12 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         DataSyncElement element = getSideElement(
             "Data Sync '" + dataSync.getTitle() + "'", dataSyncElementService.getByDataSyncId(id), kind);
 
+        Long connectionId = element.getConnectionId();
+
+        if (connectionId != null) {
+            checkConnectionEnvironment(connectionId);
+        }
+
         Project project = projectService.getProject(dataSyncService.getProjectId(dataSync));
 
         ProjectWorkflow draftProjectWorkflow = draftProjectWorkflow(dataSync, project);
@@ -586,7 +599,6 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         WorkflowTask workflowTask = workflow.getTask(DataSyncWorkflowUtils.TASK_NODE_NAME);
 
         String nodeName = DataSyncWorkflowUtils.nodeName(kind);
-        Long connectionId = element.getConnectionId();
 
         List<Option> options = clusterElementDefinitionFacade.executeOptions(
             DataSyncElement.PROCESSOR_COMPONENT_NAME, DataSyncElement.PROCESSOR_COMPONENT_VERSION,
@@ -1021,6 +1033,32 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
                         environment.ordinal());
                 }
             }
+        }
+    }
+
+    private void checkChangedConnectionEnvironment(@Nullable Long currentConnectionId, @Nullable Long connectionId) {
+        if (connectionId != null && !connectionId.equals(currentConnectionId)) {
+            checkConnectionEnvironment(connectionId);
+        }
+    }
+
+    private void checkConnectionEnvironment(long connectionId) {
+        Optional<Environment> apiKeyEnvironment = ApiKeyBoundPrincipal.fetchCurrentEnvironment();
+
+        if (apiKeyEnvironment.isEmpty()) {
+            return;
+        }
+
+        Environment environment = apiKeyEnvironment.get();
+
+        Connection connection = connectionService.getConnection(connectionId);
+
+        int connectionEnvironmentId = (int) connection.getEnvironmentId();
+
+        if (connectionEnvironmentId != environment.ordinal()) {
+            throw new AccessDeniedException(
+                "Connection %d belongs to the %s environment, but this API key belongs to %s".formatted(
+                    connectionId, Environment.values()[connectionEnvironmentId], environment));
         }
     }
 

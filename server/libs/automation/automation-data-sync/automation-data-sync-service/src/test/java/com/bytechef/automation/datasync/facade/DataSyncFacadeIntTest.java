@@ -80,6 +80,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.Serializable;
@@ -212,6 +213,8 @@ class DataSyncFacadeIntTest {
 
     @AfterEach
     void afterEach() {
+        SecurityContextHolder.clearContext();
+
         Mockito.reset(clusterElementDefinitionFacade, componentDefinitionService, projectDeploymentFacade);
 
         projectDeploymentWorkflowRepository.deleteAll();
@@ -633,6 +636,88 @@ class DataSyncFacadeIntTest {
                 Mockito.eq("mappings[0].destinationField"), Mockito.anyMap(), Mockito.anyMap(), Mockito.anyList(),
                 Mockito.any(), Mockito.any(), Mockito.eq(Map.of("destination_1", 2L)), Mockito.anyMap(),
                 Mockito.anyString());
+    }
+
+    @Test
+    void testAnApiKeyCannotReadFieldsThroughAConnectionOfAnotherEnvironment() {
+        long id = createStagingSource();
+
+        mockFieldOptions(List.of(new Option(ComponentDsl.option("Order id", "order_id"))));
+        authenticateApiKey(Environment.DEVELOPMENT);
+
+        assertThatThrownBy(() -> dataSyncFacade.getDataSyncElementFields(id, Kind.SOURCE))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessageContaining("STAGING")
+            .hasMessageContaining("DEVELOPMENT");
+
+        Mockito.verify(clusterElementDefinitionFacade, Mockito.never())
+            .executeOptions(
+                Mockito.anyString(), Mockito.anyInt(), Mockito.anyString(), Mockito.anyString(), Mockito.anyMap(),
+                Mockito.anyMap(), Mockito.anyList(), Mockito.any(), Mockito.any(), Mockito.anyMap(), Mockito.anyMap(),
+                Mockito.anyString());
+
+        authenticateApiKey(Environment.STAGING);
+
+        assertThat(dataSyncFacade.getDataSyncElementFields(id, Kind.SOURCE))
+            .containsExactly(new DataSyncFieldDTO("order_id", "Order id"));
+    }
+
+    @Test
+    void testAnApiKeyCannotAttachAConnectionOfAnotherEnvironment() {
+        long id = createFullyConfigured();
+
+        long sourceId = elementOf(id, Kind.SOURCE).getId();
+
+        authenticateApiKey(Environment.DEVELOPMENT);
+
+        assertThatThrownBy(
+            () -> dataSyncFacade.setDataSyncElement(
+                id, Kind.SOURCE, "csvFile", 1, "read", Map.of(),
+                AutomationDataSyncIntTestConfiguration.STAGING_CONNECTION_ID))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessageContaining("STAGING");
+        assertThatThrownBy(
+            () -> dataSyncFacade.updateDataSyncElement(
+                sourceId, Map.of(), AutomationDataSyncIntTestConfiguration.STAGING_CONNECTION_ID))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessageContaining("STAGING");
+
+        assertThat(elementOf(id, Kind.SOURCE).getConnectionId()).isEqualTo(1L);
+    }
+
+    @Test
+    void testAnApiKeyKeepsAConnectionOfAnotherEnvironmentThatIsAlreadySet() {
+        long id = createStagingSource();
+
+        long sourceId = elementOf(id, Kind.SOURCE).getId();
+
+        authenticateApiKey(Environment.DEVELOPMENT);
+
+        dataSyncFacade.updateDataSyncElement(
+            sourceId, Map.of("delimiter", ";"), AutomationDataSyncIntTestConfiguration.STAGING_CONNECTION_ID);
+
+        Map<String, ?> parameters = elementOf(id, Kind.SOURCE).getParameters();
+
+        assertThat(parameters.get("delimiter")).isEqualTo(";");
+    }
+
+    private void authenticateApiKey(Environment environment) {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(environment, workspaceId));
+    }
+
+    private long createStagingSource() {
+        long id = dataSyncFacade.createDataSync("Staging", null, workspaceId, null)
+            .dataSync()
+            .getId();
+
+        dataSyncFacade.setDataSyncElement(
+            id, Kind.SOURCE, "csvFile", 1, "read", Map.of(),
+            AutomationDataSyncIntTestConfiguration.STAGING_CONNECTION_ID);
+
+        return id;
     }
 
     @Test
