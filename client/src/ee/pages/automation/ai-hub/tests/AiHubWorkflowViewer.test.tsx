@@ -1,7 +1,10 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {ResponseError} from '@/shared/middleware/automation/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor} from '@testing-library/react';
+import {ReactNode} from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubWorkflowViewer from '../AiHubWorkflowViewer';
@@ -9,8 +12,19 @@ import AiHubWorkflowViewer from '../AiHubWorkflowViewer';
 const hoisted = vi.hoisted(() => ({getProjectWorkflow: vi.fn()}));
 
 vi.mock('@/pages/platform/workflow-editor/EmbeddableWorkflowEditor', () => ({
-    default: (props: {projectId: number; projectWorkflowId: number}) => (
-        <div data-testid="embedded-editor">{JSON.stringify(props)}</div>
+    default: ({
+        headerTrailingAction,
+        ...props
+    }: {
+        headerTrailingAction: ReactNode;
+        projectId: number;
+        projectWorkflowId: number;
+    }) => (
+        <>
+            {headerTrailingAction}
+
+            <div data-testid="embedded-editor">{JSON.stringify(props)}</div>
+        </>
     ),
 }));
 
@@ -30,7 +44,11 @@ let queryClient: QueryClient;
 const renderViewer = (projectWorkflowId: number) =>
     render(
         <QueryClientProvider client={queryClient}>
-            <AiHubWorkflowViewer projectId="5" projectWorkflowId={projectWorkflowId} />
+            <MemoryRouter>
+                <TooltipProvider>
+                    <AiHubWorkflowViewer projectId="5" projectWorkflowId={projectWorkflowId} />
+                </TooltipProvider>
+            </MemoryRouter>
         </QueryClientProvider>
     );
 
@@ -61,6 +79,10 @@ describe('AiHubWorkflowViewer', () => {
             projectWorkflowId: 12,
         });
         expect(hoisted.getProjectWorkflow).toHaveBeenCalledWith({projectWorkflowId: 12});
+        expect(screen.getByRole('link', {name: 'Open in full view'})).toHaveAttribute(
+            'href',
+            '/automation/projects/5/project-workflows/12'
+        );
     });
 
     it('explains a reference without a project workflow id', () => {

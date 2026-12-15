@@ -1,11 +1,15 @@
 import Button from '@/components/Button/Button';
+import AiHubOpenInFullViewLink from '@/ee/pages/automation/ai-hub/AiHubOpenInFullViewLink';
 import AgentDetailContent from '@/pages/automation/agents/AgentDetailContent';
 import AgentTestChatPanel from '@/pages/automation/agents/components/detail/AgentTestChatPanel';
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
+import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
+import ProjectReadOnlyBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectReadOnlyBreadcrumb';
+import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
+import SavingIndicator from '@/shared/components/SavingIndicator';
 import {useAiAgentQuery} from '@/shared/middleware/graphql';
-import {ExternalLinkIcon, PlayIcon} from 'lucide-react';
+import {PlayIcon} from 'lucide-react';
 import {useState} from 'react';
-import {Link} from 'react-router-dom';
 
 interface AiHubAiAgentViewerPropsI {
     aiAgentId: string;
@@ -15,39 +19,37 @@ interface AiHubAiAgentViewerPropsI {
 const AiHubAiAgentViewer = ({aiAgentId, name}: AiHubAiAgentViewerPropsI) => {
     const [testPanelOpen, setTestPanelOpen] = useState(false);
 
-    const {data} = useAiAgentQuery({id: aiAgentId}, {enabled: !!aiAgentId});
+    const {data, dataUpdatedAt} = useAiAgentQuery({id: aiAgentId}, {enabled: !!aiAgentId});
 
     const agent = data?.aiAgent;
+
+    const project = useProjectOfItem({itemUpdatedAt: dataUpdatedAt, projectId: agent?.projectId});
 
     const testPanelVisible = testPanelOpen && !!agent?.draftWorkflowId;
 
     return (
         <div className="flex size-full flex-col">
-            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stroke-neutral-secondary px-4 py-3">
-                <span className="truncate text-sm font-semibold text-content-neutral-primary">{name}</span>
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stroke-neutral-secondary px-3 py-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <ProjectReadOnlyBreadcrumb itemLabel={agent?.title || name} project={project} />
+
+                    <SavingIndicator />
+                </div>
 
                 {agent && (
-                    <div className="flex shrink-0 items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-1">
                         {agent.draftWorkflowId && (
                             <Button
                                 aria-label={testPanelVisible ? 'Hide Test Agent panel' : 'Test Agent'}
                                 icon={<PlayIcon />}
                                 label="Test"
                                 onClick={() => setTestPanelOpen((open) => !open)}
-                                size="sm"
-                                variant={testPanelVisible ? 'secondary' : 'default'}
                             />
                         )}
 
-                        <Link
-                            className="flex items-center gap-1 text-xs text-content-brand-primary hover:underline"
-                            rel="noreferrer"
-                            target="_blank"
-                            to={getAgentPath(agent)}
-                        >
-                            Open in full view
-                            <ExternalLinkIcon className="size-3" />
-                        </Link>
+                        {project && <ProjectPublishDeployButtons project={project} />}
+
+                        <AiHubOpenInFullViewLink to={getAgentPath(agent)} />
                     </div>
                 )}
             </header>

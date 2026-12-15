@@ -4,6 +4,7 @@ import AgentTestChatPanel from '@/pages/automation/agents/components/detail/Agen
 import ProjectBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectBreadcrumb';
 import ProjectItemSelect from '@/pages/automation/project/components/project-header/components/ProjectItemSelect';
 import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar';
+import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
 import useProjectsLeftSidebarStore from '@/pages/automation/project/stores/useProjectsLeftSidebarStore';
 import useOpenCopilot from '@/shared/components/copilot/hooks/useOpenCopilot';
 import {MODE, Source} from '@/shared/components/copilot/stores/useCopilotStore';
@@ -11,7 +12,6 @@ import useElementWidth from '@/shared/hooks/useElementWidth';
 import LeftSidebarButton from '@/shared/layout/LeftSidebarButton';
 import {useAiAgentQuery} from '@/shared/middleware/graphql';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
-import {useGetProjectQuery} from '@/shared/queries/automation/projects.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useRef, useState} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
@@ -67,11 +67,11 @@ const ProjectAgent = () => {
     const navigate = useNavigate();
     const {agentId, projectId} = useParams<{agentId: string; projectId: string}>();
 
-    const {data} = useAiAgentQuery({id: agentId ?? ''}, {enabled: !!agentId});
+    const {data, dataUpdatedAt} = useAiAgentQuery({id: agentId ?? ''}, {enabled: !!agentId});
 
     const agent = data?.aiAgent;
 
-    const {data: project} = useGetProjectQuery(+(agent?.projectId ?? 0), undefined, !!agent);
+    const project = useProjectOfItem({itemUpdatedAt: dataUpdatedAt, projectId: agent?.projectId});
 
     const {data: projectWorkflows} = useGetProjectWorkflowsQuery(+(agent?.projectId ?? 0), !!agent);
 
@@ -136,7 +136,6 @@ const ProjectAgent = () => {
                         }
                         onToggleTestPanel={handleToggleTestPanel}
                         project={project}
-                        projectId={agent.projectId}
                         testPanelOpen={testPanelVisible}
                         title={agent.title}
                     />

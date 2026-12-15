@@ -160,7 +160,7 @@ afterEach(() => {
     onlineManager.setOnline(true);
 });
 
-it('orders the header actions Test, Publish, Deploy, Output, Settings', () => {
+it('orders the header actions Output, Test, Publish, Deploy, Settings', () => {
     renderProjectHeader();
 
     const actionLabels = screen
@@ -168,7 +168,7 @@ it('orders the header actions Test, Publish, Deploy, Output, Settings', () => {
         .map((button) => button.textContent)
         .filter((label) => ['Deploy', 'Output', 'Publish', 'Settings', 'Test'].includes(label ?? ''));
 
-    expect(actionLabels).toEqual(['Test', 'Publish', 'Deploy', 'Output', 'Settings']);
+    expect(actionLabels).toEqual(['Output', 'Test', 'Publish', 'Deploy', 'Settings']);
 });
 
 it('shows the current workflow in the breadcrumb switcher', () => {
@@ -290,11 +290,13 @@ it('shows the sidebar toggle, breadcrumb, Publish, Deploy and Settings on the pr
     expect(screen.getByRole('button', {name: 'Settings'})).toBeInTheDocument();
 });
 
-it('hides the sidebar toggle, breadcrumb, workflow select and Settings but keeps Publish and Deploy when embedded', () => {
+it('shows where the workflow belongs without links or selects and keeps Publish and Deploy when embedded', () => {
+    useWorkflowDataStore.setState({workflow: {label: 'Hello World Logger', nodeNames: []}});
+
     renderProjectHeader({embedded: true});
 
     expect(screen.queryByRole('button', {name: 'See projects'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', {name: 'breadcrumb'})).toHaveTextContent(/Brokers.*Hello World Logger/);
     expect(screen.queryByLabelText('Project item select')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Settings'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Publish'})).toBeInTheDocument();

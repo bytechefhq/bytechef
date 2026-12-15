@@ -1,3 +1,4 @@
+import {DropdownMenu, DropdownMenuContent} from '@/components/DropdownMenu/DropdownMenu';
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
@@ -12,7 +13,6 @@ const {
     deleteDataSyncOptions,
     navigateMock,
     projectWorkflowsState,
-    publishProjectMutate,
     savePendingDataSyncChangesMock,
     toastErrorMock,
 } = vi.hoisted(() => ({
@@ -20,7 +20,6 @@ const {
     deleteDataSyncOptions: {value: {onSuccess: () => {}}},
     navigateMock: vi.fn(),
     projectWorkflowsState: {value: [] as {projectWorkflowId: number}[]},
-    publishProjectMutate: vi.fn(),
     savePendingDataSyncChangesMock: vi.fn(),
     toastErrorMock: vi.fn(),
 }));
@@ -30,9 +29,6 @@ vi.mock('@/pages/automation/data-syncs/utils/savePendingDataSyncChanges', () => 
     default: savePendingDataSyncChangesMock,
 }));
 vi.mock('@/pages/automation/data-syncs/components/DataSyncDialog', () => ({default: () => null}));
-vi.mock('@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog', () => ({
-    default: () => null,
-}));
 vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () => ({
     default: ({projectVersions, title}: {projectVersions: {version: number}[]; title: string}) => (
         <div data-testid="version-history-sheet">
@@ -40,14 +36,10 @@ vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () =
         </div>
     ),
 }));
-vi.mock('@/shared/components/PublishPopover', () => ({
-    default: ({
-        onPublishSubmit,
-        title,
-    }: {
-        onPublishSubmit: ({description, onSuccess}: {description?: string; onSuccess: () => void}) => void;
-        title: string;
-    }) => <button onClick={() => onPublishSubmit({description: 'First release', onSuccess: () => {}})}>{title}</button>,
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
+    default: ({onBeforePublish, project}: {onBeforePublish?: () => Promise<boolean>; project: {name: string}}) => (
+        <button onClick={() => void onBeforePublish?.()}>{`Publish and deploy ${project.name}`}</button>
+    ),
 }));
 
 const mockSettingsMenu = vi.fn();
@@ -56,7 +48,7 @@ vi.mock('@/pages/automation/project/components/project-header/components/setting
     default: (props: {
         firstTab?: {
             ariaLabel: string;
-            content: (onCloseDropdownMenu: () => void) => ReactNode;
+            content: () => ReactNode;
             label: string;
             value: string;
         };
@@ -66,10 +58,6 @@ vi.mock('@/pages/automation/project/components/project-header/components/setting
 
         return <div data-testid="settings-menu" />;
     },
-}));
-
-vi.mock('@/shared/stores/useEnvironmentStore', () => ({
-    useEnvironmentStore: vi.fn((selector) => selector({currentEnvironmentId: 123})),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -86,10 +74,6 @@ vi.mock('@/shared/middleware/graphql', () => ({
 
         return {isPending: false, mutate: deleteDataSyncMutate};
     },
-}));
-
-vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
-    usePublishProjectMutation: () => ({isPending: false, mutate: publishProjectMutate}),
 }));
 
 vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
@@ -114,44 +98,39 @@ const wrap = (ui: ReactNode) => {
     );
 };
 
-const renderHeader = (lastPublishedVersion: number, project?: {id: number; name: string; workspaceId: number}) =>
-    wrap(
-        <DataSyncDetailHeader
-            id="10"
-            lastPublishedVersion={lastPublishedVersion}
-            project={project}
-            projectId="7"
-            title="CRM to DB"
-        />
-    );
+const renderHeader = (project?: {id: number; name: string; workspaceId: number}) =>
+    wrap(<DataSyncDetailHeader id="10" project={project} projectId="7" title="CRM to DB" />);
 
 const openDataSyncTab = () => {
     const {firstTab} = mockSettingsMenu.mock.calls.at(-1)![0] as {
-        firstTab: {content: (onCloseDropdownMenu: () => void) => ReactNode};
+        firstTab: {content: () => ReactNode};
     };
 
-    wrap(firstTab.content(vi.fn()));
+    wrap(
+        <DropdownMenu open>
+            <DropdownMenuContent>{firstTab.content()}</DropdownMenuContent>
+        </DropdownMenu>
+    );
 };
 
 describe('DataSyncDetailHeader', () => {
     beforeEach(() => {
         deleteDataSyncMutate.mockClear();
         navigateMock.mockClear();
-        publishProjectMutate.mockClear();
         savePendingDataSyncChangesMock.mockReset().mockResolvedValue(true);
         toastErrorMock.mockClear();
         projectWorkflowsState.value = [];
     });
 
     it('does not render a data-sync-only version badge', () => {
-        renderHeader(3);
+        renderHeader();
 
         expect(screen.queryByText('DRAFT')).not.toBeInTheDocument();
         expect(screen.queryByText('V4')).not.toBeInTheDocument();
     });
 
     it('shows a settings menu with a Data Sync tab once the project has loaded', () => {
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         expect(screen.getByTestId('settings-menu')).toBeInTheDocument();
         expect(mockSettingsMenu).toHaveBeenCalledWith(
@@ -166,39 +145,48 @@ describe('DataSyncDetailHeader', () => {
         );
     });
 
+    it('puts the settings menu after the Deploy button', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
+
+        const deployButton = screen.getByRole('button', {name: 'Publish and deploy Support Project'});
+        const position = deployButton.compareDocumentPosition(screen.getByTestId('settings-menu'));
+
+        expect(position).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
     it('does not render the settings menu before the project has loaded', () => {
-        renderHeader(0);
+        renderHeader();
 
         expect(screen.queryByTestId('settings-menu')).not.toBeInTheDocument();
     });
 
     it('no longer renders its own data sync menu', () => {
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         expect(screen.queryByLabelText('Data Sync menu')).not.toBeInTheDocument();
     });
 
     it('renders no Run now control', () => {
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         expect(screen.queryByRole('button', {name: /run now/i})).not.toBeInTheDocument();
     });
 
     it('offers Edit and Delete in the settings menu Data Sync tab', () => {
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         openDataSyncTab();
 
-        expect(screen.getByRole('button', {name: 'Edit'})).toBeInTheDocument();
-        expect(screen.getByRole('button', {name: 'Delete'})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
     });
 
     it('wires the settings menu Data Sync tab to delete the data sync, guarded by a confirmation dialog', () => {
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         openDataSyncTab();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Delete'}));
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
 
         expect(deleteDataSyncMutate).not.toHaveBeenCalled();
         expect(screen.getByText(/This will permanently delete the data sync CRM to DB/)).toBeInTheDocument();
@@ -211,7 +199,7 @@ describe('DataSyncDetailHeader', () => {
     it('navigates to the project first workflow after the deleted sync page is gone', () => {
         projectWorkflowsState.value = [{projectWorkflowId: 41}, {projectWorkflowId: 42}];
 
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         deleteDataSyncOptions.value.onSuccess();
 
@@ -221,7 +209,7 @@ describe('DataSyncDetailHeader', () => {
     it('navigates to the projects list when the project has no workflow left', () => {
         projectWorkflowsState.value = [];
 
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         deleteDataSyncOptions.value.onSuccess();
 
@@ -229,66 +217,34 @@ describe('DataSyncDetailHeader', () => {
     });
 
     it('opens the data sync history sheet from the Data Sync tab, filled from the sync versions', () => {
-        renderHeader(0, {id: 7, name: 'Support Project', workspaceId: 1});
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         openDataSyncTab();
 
         expect(screen.queryByTestId('version-history-sheet')).not.toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', {name: 'Data Sync History'}));
+        fireEvent.click(screen.getByRole('menuitem', {name: 'Data Sync History'}));
 
         expect(screen.getByTestId('version-history-sheet')).toHaveTextContent('Data Sync History: V1, V2');
     });
 
-    it('publishes the data sync project only after pending edits are saved', async () => {
-        let finishSaving: (saved: boolean) => void = () => {};
+    it.each([
+        [true, 0],
+        [false, 1],
+    ])('saves pending edits before publishing and reports when that fails (saved: %s)', async (saved, errorCount) => {
+        savePendingDataSyncChangesMock.mockResolvedValue(saved);
 
-        savePendingDataSyncChangesMock.mockReturnValue(
-            new Promise<boolean>((resolve) => {
-                finishSaving = resolve;
-            })
-        );
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
-        renderHeader(0);
+        fireEvent.click(screen.getByRole('button', {name: 'Publish and deploy Support Project'}));
 
-        fireEvent.click(screen.getByRole('button', {name: 'Publish Project'}));
-
-        expect(savePendingDataSyncChangesMock).toHaveBeenCalledTimes(1);
-        expect(publishProjectMutate).not.toHaveBeenCalled();
-
-        finishSaving(true);
-
-        await waitFor(() => {
-            expect(publishProjectMutate).toHaveBeenCalledWith(
-                {id: 7, publishProjectRequest: {description: 'First release'}},
-                expect.objectContaining({onSuccess: expect.any(Function)})
-            );
-        });
+        await waitFor(() => expect(savePendingDataSyncChangesMock).toHaveBeenCalledWith(expect.anything(), '10'));
+        await waitFor(() => expect(toastErrorMock).toHaveBeenCalledTimes(errorCount));
     });
 
-    it('does not publish when a pending edit could not be saved', async () => {
-        savePendingDataSyncChangesMock.mockResolvedValue(false);
+    it('shows no indicator while nothing is being saved', () => {
+        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
-        renderHeader(0);
-
-        fireEvent.click(screen.getByRole('button', {name: 'Publish Project'}));
-
-        await waitFor(() => {
-            expect(toastErrorMock).toHaveBeenCalledWith(
-                "Your latest changes couldn't be saved, so the project wasn't published."
-            );
-        });
-
-        expect(publishProjectMutate).not.toHaveBeenCalled();
-    });
-
-    it('enables Deploy only once the project has a published version', () => {
-        renderHeader(0);
-
-        expect(screen.getByRole('button', {name: 'Deploy'})).toBeDisabled();
-
-        renderHeader(2);
-
-        expect(screen.getAllByRole('button', {name: 'Deploy'}).at(-1)).toBeEnabled();
+        expect(screen.queryByLabelText('Loading indicator')).not.toBeInTheDocument();
     });
 });

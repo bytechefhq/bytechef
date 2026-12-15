@@ -1,4 +1,4 @@
-import Badge from '@/components/Badge/Badge';
+import ProjectVersionBadge from '@/pages/automation/project/components/project-header/components/ProjectVersionBadge';
 import BreadcrumbTitleSelect, {getPublishedVersion} from '@/shared/components/BreadcrumbTitleSelect';
 import {Project, ProjectStatus} from '@/shared/middleware/automation/configuration';
 import {useMemo} from 'react';
@@ -25,27 +25,10 @@ const ProjectTitle = ({onProjectValueChange, project, projects}: ProjectTitlePro
         [projects]
     );
 
-    const showPublishedVersion =
-        !!(project.lastPublishedDate && project.lastProjectVersion) && project.unpublishedChanges === false;
-
     return (
         <BreadcrumbTitleSelect
             ariaLabel="Project select"
-            badge={
-                <Badge
-                    className="flex shrink-0 space-x-1 border-transparent"
-                    styleType={
-                        showPublishedVersion || project.lastStatus === ProjectStatus.Published
-                            ? 'success-outline'
-                            : 'secondary-filled'
-                    }
-                    weight="semibold"
-                >
-                    <span>V{showPublishedVersion ? project.lastProjectVersion! - 1 : project.lastProjectVersion}</span>
-
-                    <span>{showPublishedVersion ? ProjectStatus.Published : project.lastStatus}</span>
-                </Badge>
-            }
+            badge={<ProjectVersionBadge project={project} />}
             currentId={project.id !== undefined ? String(project.id) : undefined}
             items={items}
             menuLabel="Projects"
