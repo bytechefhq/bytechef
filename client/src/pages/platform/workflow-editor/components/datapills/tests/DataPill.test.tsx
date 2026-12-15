@@ -73,6 +73,11 @@ const renderDataPill = (props: Partial<ComponentProps<typeof DataPill>> = {}) =>
 
 const getPill = (label: string) => screen.getByText(label, {selector: 'span'}).parentElement as HTMLElement;
 
+const mockTextWidths = (scrollWidth: number, clientWidth: number) => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth);
+};
+
 const getSampleValueOf = (label: string) => getPill(label).parentElement!.parentElement!.lastElementChild;
 
 beforeEach(() => {
@@ -81,6 +86,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
+
     useWorkflowNodeDetailsPanelStore.setState({pillTarget: null});
 });
 
@@ -237,6 +244,58 @@ describe('DataPill', () => {
             await waitFor(() => {
                 expect(document.body.contains(dragImage)).toBe(false);
             });
+        });
+    });
+
+    describe('names that do not fit', () => {
+        it('shows the full property name on hover when it is cut off', async () => {
+            mockTextWidths(400, 120);
+
+            renderDataPill();
+
+            await userEvent.hover(getPill('first-name'));
+
+            expect(await screen.findByRole('tooltip')).toHaveTextContent(/^first-name$/);
+        });
+
+        it('shows the full property name above its description when it is cut off', async () => {
+            mockTextWidths(400, 120);
+
+            renderDataPill();
+
+            await userEvent.hover(getPill('email'));
+
+            expect(await screen.findByRole('tooltip')).toHaveTextContent(/^emailThe primary e-mail address$/);
+        });
+
+        it('shows the full name of a root pill on hover when it is cut off', async () => {
+            mockTextWidths(400, 120);
+
+            renderDataPill({property: {type: 'OBJECT'} as PropertyAllType, root: true});
+
+            await userEvent.hover(getPill('node_1'));
+
+            expect(await screen.findByRole('tooltip')).toHaveTextContent(/^node_1$/);
+        });
+
+        it('shows no tooltip on hover when the name fits', async () => {
+            mockTextWidths(120, 120);
+
+            renderDataPill();
+
+            await userEvent.hover(getPill('first-name'));
+
+            expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+        });
+
+        it('shows only the description on hover when the name fits', async () => {
+            mockTextWidths(120, 120);
+
+            renderDataPill();
+
+            await userEvent.hover(getPill('email'));
+
+            expect(await screen.findByRole('tooltip')).toHaveTextContent(/^The primary e-mail address$/);
         });
     });
 
