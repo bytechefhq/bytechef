@@ -930,7 +930,6 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
                 throw new ConfigurationException(
                     dataSyncLabel + " cannot be scheduled (cron expression '" + expression + "'): " +
                         exception.getMessage(),
-                    exception,
                     DataSyncErrorType.SCHEDULE_EXPRESSION_INVALID);
             }
         }
