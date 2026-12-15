@@ -18,7 +18,6 @@ import {
 import {useQueryClient} from '@tanstack/react-query';
 import {PlusIcon, SettingsIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
-import {toast} from 'sonner';
 
 const CHANNEL_TYPE = 'schedule';
 
@@ -33,22 +32,15 @@ const AgentScheduleCard = ({agentId, channels}: AgentScheduleCardProps) => {
 
     const queryClient = useQueryClient();
 
-    const onError = (error: unknown) => {
-        toast.error(error instanceof Error ? error.message : 'Failed to save the schedule.');
-    };
-
     const addAgentChannelMutation = useAddAiAgentChannelMutation({
-        onError,
         onSuccess: () => invalidateAgentQueries(queryClient),
     });
 
     const updateAgentChannelMutation = useUpdateAiAgentChannelMutation({
-        onError,
         onSuccess: () => invalidateAgentQueries(queryClient),
     });
 
     const deleteAgentChannelMutation = useDeleteAiAgentChannelMutation({
-        onError,
         onSuccess: () => invalidateAgentQueries(queryClient),
     });
 
@@ -61,14 +53,16 @@ const AgentScheduleCard = ({agentId, channels}: AgentScheduleCardProps) => {
 
     const handleSubmit = (values: AgentSchedulePropertiesI) => {
         if (editingChannel) {
-            updateAgentChannelMutation.mutate({input: {id: editingChannel.id, parameters: values}});
+            updateAgentChannelMutation.mutate(
+                {input: {id: editingChannel.id, parameters: values}},
+                {onSuccess: closeDialog}
+            );
         } else {
-            addAgentChannelMutation.mutate({
-                input: {agentId, channelType: CHANNEL_TYPE, parameters: values},
-            });
+            addAgentChannelMutation.mutate(
+                {input: {agentId, channelType: CHANNEL_TYPE, parameters: values}},
+                {onSuccess: closeDialog}
+            );
         }
-
-        closeDialog();
     };
 
     const toScheduleProperties = (channel: AiAgentChannel): AgentSchedulePropertiesI => {

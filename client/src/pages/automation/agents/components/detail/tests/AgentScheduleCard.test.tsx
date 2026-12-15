@@ -1,10 +1,9 @@
+import AgentScheduleCard from '@/pages/automation/agents/components/detail/AgentScheduleCard';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-
-import AgentScheduleCard from './AgentScheduleCard';
 
 const {addAgentChannelMutate, deleteAgentChannelMutate, updateAgentChannelMutate} = vi.hoisted(() => ({
     addAgentChannelMutate: vi.fn(),
@@ -64,20 +63,23 @@ describe('AgentScheduleCard', () => {
         fireEvent.change(screen.getByLabelText('Prompt'), {target: {value: 'Summarise yesterday'}});
         await userEvent.click(screen.getByRole('button', {name: 'Add'}));
 
-        expect(addAgentChannelMutate).toHaveBeenCalledWith({
-            input: {
-                agentId: 'agent-1',
-                channelType: 'schedule',
-                parameters: {
-                    expression: '0 9 * * ?',
-                    frequencyKind: 'DAILY',
-                    name: 'Daily digest',
-                    prompt: 'Summarise yesterday',
-                    timeOfDay: '09:00',
-                    timezone: 'UTC',
+        expect(addAgentChannelMutate).toHaveBeenCalledWith(
+            {
+                input: {
+                    agentId: 'agent-1',
+                    channelType: 'schedule',
+                    parameters: {
+                        expression: '0 9 * * ?',
+                        frequencyKind: 'DAILY',
+                        name: 'Daily digest',
+                        prompt: 'Summarise yesterday',
+                        timeOfDay: '09:00',
+                        timezone: 'UTC',
+                    },
                 },
             },
-        });
+            {onSuccess: expect.any(Function)}
+        );
     });
 
     it('refuses to save a schedule with a blank prompt', async () => {
@@ -94,6 +96,24 @@ describe('AgentScheduleCard', () => {
         expect(addAgentChannelMutate).not.toHaveBeenCalled();
     });
 
+    it('keeps the dialog with the entered prompt open until the schedule is saved', async () => {
+        wrap(<AgentScheduleCard agentId="agent-1" channels={[]} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add schedule'}));
+
+        fireEvent.change(screen.getByLabelText('Time'), {target: {value: '09:00'}});
+        fireEvent.change(screen.getByLabelText('Prompt'), {target: {value: 'Summarise yesterday'}});
+        await userEvent.click(screen.getByRole('button', {name: 'Add'}));
+
+        expect(screen.getByLabelText('Prompt')).toHaveValue('Summarise yesterday');
+
+        const [, {onSuccess}] = addAgentChannelMutate.mock.calls[0];
+
+        act(() => onSuccess());
+
+        expect(screen.queryByLabelText('Prompt')).not.toBeInTheDocument();
+    });
+
     it('preserves the other parameters when one field is edited', async () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         wrap(<AgentScheduleCard agentId="agent-1" channels={[scheduleChannel] as any} />);
@@ -103,19 +123,22 @@ describe('AgentScheduleCard', () => {
         fireEvent.change(screen.getByLabelText('Cron expression'), {target: {value: '0 8 * * ?'}});
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-        expect(updateAgentChannelMutate).toHaveBeenCalledWith({
-            input: {
-                id: 'schedule-1',
-                parameters: {
-                    cronExpression: '0 8 * * ?',
-                    expression: '0 8 * * ?',
-                    frequencyKind: 'CUSTOM_CRON',
-                    name: '',
-                    prompt: 'Summarize yesterday',
-                    timezone: 'UTC',
+        expect(updateAgentChannelMutate).toHaveBeenCalledWith(
+            {
+                input: {
+                    id: 'schedule-1',
+                    parameters: {
+                        cronExpression: '0 8 * * ?',
+                        expression: '0 8 * * ?',
+                        frequencyKind: 'CUSTOM_CRON',
+                        name: '',
+                        prompt: 'Summarize yesterday',
+                        timezone: 'UTC',
+                    },
                 },
             },
-        });
+            {onSuccess: expect.any(Function)}
+        );
     });
 
     it('refuses a cron expression the scheduler cannot run and explains it while it is typed', async () => {
