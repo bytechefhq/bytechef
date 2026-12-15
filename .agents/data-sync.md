@@ -113,7 +113,8 @@ because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves 
   unseen. The mapping has its own tool, which accepts field pairs with an optional default value.
 - A tool that takes a `dataSyncId` refuses a Data Sync of another workspace than the chat's (`requireDataSyncId`). Over
   MCP an API key is bound to its workspace by the permission checks, and `runDataSyncDeployment` also refuses a
-  deployment outside the key's environment.
+  deployment outside the key's environment. The facade refuses such a key a connection of another environment, both when
+  it is attached (an unchanged one passes) and when `getDataSyncElementFields` would use it.
 - `setDataSyncTrigger` takes five-field Quartz expressions only (`DataSyncCronExpressionUtils`) and refuses numeric
   days of the week, because Quartz counts from 1 = Sunday. Then, like publish, it asks the configured scheduler
   (`TriggerScheduler.validateScheduleTrigger`), so `L` passes on Quartz and is refused on JobRunr. Publish has no rules
