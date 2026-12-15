@@ -1,10 +1,8 @@
-import Button from '@/components/Button/Button';
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
 import {Skeleton} from '@/components/ui/skeleton';
-import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
+import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
-import {SparklesIcon, WorkflowIcon} from 'lucide-react';
+import {WorkflowIcon} from 'lucide-react';
 import {VisuallyHidden} from 'radix-ui';
 
 import WorkflowExecutionDetail from './WorkflowExecutionDetail';
@@ -58,27 +56,11 @@ const WorkflowExecutionSheet = () => {
 
                         <div className="flex items-center gap-1">
                             {copilotEnabled && (
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button
-                                            aria-label="Open Copilot panel"
-                                            className="relative [&_svg]:size-5"
-                                            disabled={workflowExecutionLoading || copilotPanelOpen}
-                                            icon={
-                                                <>
-                                                    <SparklesIcon />
-
-                                                    <CopilotBetaTag />
-                                                </>
-                                            }
-                                            onClick={handleCopilotClick}
-                                            size="icon"
-                                            variant="ghost"
-                                        />
-                                    </TooltipTrigger>
-
-                                    <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
-                                </Tooltip>
+                                <CopilotIconButton
+                                    ariaLabel="Open Copilot panel"
+                                    disabled={workflowExecutionLoading || copilotPanelOpen}
+                                    onClick={handleCopilotClick}
+                                />
                             )}
 
                             <SheetCloseButton />
