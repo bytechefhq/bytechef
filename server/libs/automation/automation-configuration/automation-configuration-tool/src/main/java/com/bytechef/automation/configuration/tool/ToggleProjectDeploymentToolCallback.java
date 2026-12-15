@@ -131,8 +131,8 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
             if (input.enabled() && enabledWorkflowCount == 0) {
                 return toolError(
                     "Project deployment " + projectDeploymentId + " has no enabled workflow, so nothing would run. " +
-                        "The user must first set what is missing and switch on a workflow with Edit in the menu of " +
-                        "the deployment on the Deployments page.");
+                        "Call getProjectDeployment to see what is missing, then set it and switch on a workflow with " +
+                        "updateProjectDeploymentWorkflow.");
             }
 
             try {
