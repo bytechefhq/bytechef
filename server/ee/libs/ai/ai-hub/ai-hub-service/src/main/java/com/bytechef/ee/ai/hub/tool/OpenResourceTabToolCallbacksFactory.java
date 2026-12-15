@@ -24,6 +24,10 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallback.ResourceTab;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
+import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
@@ -49,7 +53,9 @@ public final class OpenResourceTabToolCallbacksFactory {
     public OpenResourceTabToolCallbacksFactory(
         ObjectProvider<A2aServerFacade> a2aServerFacadeProvider,
         ObjectProvider<ApiCollectionFacade> apiCollectionFacadeProvider,
+        ObjectProvider<ApiConnectorFacade> apiConnectorFacadeProvider,
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
+        ObjectProvider<ComponentRuleFacade> componentRuleFacadeProvider,
         ObjectProvider<DataSyncFacade> dataSyncFacadeProvider,
         ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
         ObjectProvider<ProjectFacade> projectFacadeProvider,
@@ -67,6 +73,9 @@ public final class OpenResourceTabToolCallbacksFactory {
                     projectDeploymentFacadeProvider, OpenResourceTabToolCallbacksFactory::projectDeploymentResourceTab),
                 resourceTab(
                     apiCollectionFacadeProvider, OpenResourceTabToolCallbacksFactory::apiCollectionResourceTab),
+                resourceTab(apiConnectorFacadeProvider, OpenResourceTabToolCallbacksFactory::apiConnectorResourceTab),
+                resourceTab(
+                    componentRuleFacadeProvider, OpenResourceTabToolCallbacksFactory::componentRuleResourceTab),
                 resourceTab(a2aServerFacadeProvider, OpenResourceTabToolCallbacksFactory::a2aServerResourceTab),
                 resourceTab(
                     workspaceMcpServerFacadeProvider, OpenResourceTabToolCallbacksFactory::mcpServerResourceTab),
@@ -116,6 +125,33 @@ public final class OpenResourceTabToolCallbacksFactory {
 
                 return isInWorkspace(apiCollection.project(), workspaceId);
             });
+    }
+
+    private static ResourceTab apiConnectorResourceTab(ApiConnectorFacade apiConnectorFacade) {
+        return new ResourceTab(
+            "openApiConnectorTab", "apiConnectorId", "API connector",
+            """
+                Open an API connector in the AI Hub resource panel so the user can see its endpoints and switch it on
+                or off. Only an administrator can open one. Use the id returned from createApiConnector or
+                listApiConnectors - never invent ids.""",
+            AiHubChatArtifactType.API_CONNECTOR,
+            (id, workspaceId, environmentId) -> SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN) &&
+                apiConnectorFacade.getApiConnectors()
+                    .stream()
+                    .anyMatch(apiConnector -> Objects.equals(apiConnector.id(), id)));
+    }
+
+    private static ResourceTab componentRuleResourceTab(ComponentRuleFacade componentRuleFacade) {
+        return new ResourceTab(
+            "openComponentRuleTab", "componentRuleId", "Agent rule",
+            """
+                Open an agent rule in the AI Hub resource panel so the user can see its condition and action, and edit
+                it. Only an administrator can open one. Use the id returned from createComponentRule or
+                listComponentRules - never invent ids.""",
+            AiHubChatArtifactType.COMPONENT_RULE,
+            (id, workspaceId, environmentId) -> componentRuleFacade.getComponentRules(null, workspaceId)
+                .stream()
+                .anyMatch(componentRule -> Objects.equals(componentRule.getId(), id)));
     }
 
     private static ResourceTab dataSyncResourceTab(DataSyncFacade dataSyncFacade) {

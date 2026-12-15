@@ -28,5 +28,7 @@ public enum AiHubChatArtifactType {
     A2A_SERVER,
     KNOWLEDGE_BASE,
     DATA_SYNC,
-    PROJECT
+    PROJECT,
+    API_CONNECTOR,
+    COMPONENT_RULE
 }

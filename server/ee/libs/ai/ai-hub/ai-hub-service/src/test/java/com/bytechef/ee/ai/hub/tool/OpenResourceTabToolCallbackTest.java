@@ -38,11 +38,17 @@ import com.bytechef.automation.workflow.execution.exception.ProjectWorkflowExecu
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.platform.apiconnector.configuration.dto.ApiConnectorDTO;
+import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFacade;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
+import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.mcp.domain.McpServer;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import java.util.List;
 import java.util.NoSuchElementException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,6 +59,9 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -74,8 +83,10 @@ final class OpenResourceTabToolCallbackTest {
 
     private final A2aServerFacade a2aServerFacade = mock(A2aServerFacade.class);
     private final ApiCollectionFacade apiCollectionFacade = mock(ApiCollectionFacade.class);
+    private final ApiConnectorFacade apiConnectorFacade = mock(ApiConnectorFacade.class);
     private final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
     private final AssetFileFacade assetFileFacade = mock(AssetFileFacade.class);
+    private final ComponentRuleFacade componentRuleFacade = mock(ComponentRuleFacade.class);
     private final DataSyncFacade dataSyncFacade = mock(DataSyncFacade.class);
     private final JsonMapper jsonMapper = new JsonMapper();
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
@@ -89,7 +100,9 @@ final class OpenResourceTabToolCallbackTest {
         new OpenResourceTabToolCallbacksFactory(
             provider(A2aServerFacade.class, a2aServerFacade),
             provider(ApiCollectionFacade.class, apiCollectionFacade),
+            provider(ApiConnectorFacade.class, apiConnectorFacade),
             provider(AssetFileFacade.class, assetFileFacade),
+            provider(ComponentRuleFacade.class, componentRuleFacade),
             provider(DataSyncFacade.class, dataSyncFacade),
             provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
             provider(ProjectFacade.class, projectFacade),
@@ -102,6 +115,8 @@ final class OpenResourceTabToolCallbackTest {
         A2aServer a2aServer = mock(A2aServer.class);
         ApiCollectionDTO apiCollection = apiCollection(WORKSPACE_ID);
         ApiCollectionDTO otherWorkspaceApiCollection = apiCollection(8L);
+        ApiConnectorDTO apiConnector = mock(ApiConnectorDTO.class);
+        ComponentRule componentRule = mock(ComponentRule.class);
         DataSync dataSync = mock(DataSync.class);
         DataSyncDTO dataSyncDTO = mock(DataSyncDTO.class);
         KnowledgeBase knowledgeBase = mock(KnowledgeBase.class);
@@ -110,6 +125,8 @@ final class OpenResourceTabToolCallbackTest {
         ProjectDeploymentDTO otherWorkspaceProjectDeployment = projectDeployment(8L);
 
         when(a2aServer.getId()).thenReturn(12L);
+        when(apiConnector.id()).thenReturn(12L);
+        when(componentRule.getId()).thenReturn(12L);
         when(dataSync.getId()).thenReturn(12L);
         when(dataSyncDTO.dataSync()).thenReturn(dataSync);
         when(knowledgeBase.getId()).thenReturn(12L);
@@ -119,10 +136,12 @@ final class OpenResourceTabToolCallbackTest {
         when(apiCollectionFacade.getApiCollection(12L)).thenReturn(apiCollection);
         when(apiCollectionFacade.getApiCollection(13L)).thenReturn(otherWorkspaceApiCollection);
         when(apiCollectionFacade.getApiCollection(14L)).thenThrow(new NoSuchElementException("missing"));
+        when(apiConnectorFacade.getApiConnectors()).thenReturn(List.of(apiConnector));
         when(assetFileFacade.findByIdInWorkspace(12L, WORKSPACE_ID)).thenReturn(mock(AssetFile.class));
         when(assetFileFacade.findByIdInWorkspace(13L, WORKSPACE_ID)).thenThrow(new AccessDeniedException("denied"));
         when(assetFileFacade.findByIdInWorkspace(14L, WORKSPACE_ID)).thenThrow(
             new AssetFileNotFoundException("missing"));
+        when(componentRuleFacade.getComponentRules(null, WORKSPACE_ID)).thenReturn(List.of(componentRule));
         when(dataSyncFacade.getDataSyncs(WORKSPACE_ID)).thenReturn(List.of(dataSyncDTO));
         when(projectDeploymentFacade.getProjectDeployment(12L)).thenReturn(projectDeployment);
         when(projectDeploymentFacade.getProjectDeployment(13L)).thenReturn(otherWorkspaceProjectDeployment);
@@ -137,12 +156,21 @@ final class OpenResourceTabToolCallbackTest {
         when(workspaceKnowledgeBaseFacade.getWorkspaceKnowledgeBases(WORKSPACE_ID, ENVIRONMENT_ID))
             .thenReturn(List.of(knowledgeBase));
         when(workspaceMcpServerFacade.getWorkspaceMcpServers(WORKSPACE_ID)).thenReturn(List.of(mcpServer));
+
+        authenticate(AuthorityConstants.ADMIN);
+    }
+
+    @AfterEach
+    void afterEach() {
+        SecurityContextHolder.clearContext();
     }
 
     @ParameterizedTest
     @CsvSource({
         "openA2aServerTab, a2aServerId, A2A_SERVER",
         "openApiCollectionTab, apiCollectionId, API_COLLECTION",
+        "openApiConnectorTab, apiConnectorId, API_CONNECTOR",
+        "openComponentRuleTab, componentRuleId, COMPONENT_RULE",
         "openDataSyncTab, dataSyncId, DATA_SYNC",
         "openFileTab, assetFileId, FILE",
         "openKnowledgeBaseTab, knowledgeBaseId, KNOWLEDGE_BASE",
@@ -165,7 +193,8 @@ final class OpenResourceTabToolCallbackTest {
 
     @ParameterizedTest
     @CsvSource({
-        "openA2aServerTab, a2aServerId", "openApiCollectionTab, apiCollectionId", "openFileTab, assetFileId",
+        "openA2aServerTab, a2aServerId", "openApiCollectionTab, apiCollectionId",
+        "openApiConnectorTab, apiConnectorId", "openComponentRuleTab, componentRuleId", "openFileTab, assetFileId",
         "openKnowledgeBaseTab, knowledgeBaseId", "openProjectDeploymentTab, projectDeploymentId",
         "openWorkflowExecutionTab, workflowExecutionId"
     })
@@ -179,6 +208,22 @@ final class OpenResourceTabToolCallbackTest {
         assertErrorWithoutRecord(toolName, "{\"name\":\"No id\"}", idName + " is required");
         assertErrorWithoutRecord(toolName, "{\"%s\":\"12\"}".formatted(idName), "name is required");
         assertErrorWithoutRecord(toolName, "not-json", "");
+    }
+
+    @Test
+    void testCallRefusesAnApiConnectorForAUserWhoIsNotAnAdministrator() {
+        authenticate(AuthorityConstants.USER);
+
+        assertErrorWithoutRecord(
+            "openApiConnectorTab", "{\"apiConnectorId\":\"12\",\"name\":\"Orders\"}", "12 was not found");
+    }
+
+    @Test
+    void testCallRefusesAnAgentRuleTheUserMayNotRead() {
+        when(componentRuleFacade.getComponentRules(null, WORKSPACE_ID)).thenThrow(new AccessDeniedException("denied"));
+
+        assertErrorWithoutRecord(
+            "openComponentRuleTab", "{\"componentRuleId\":\"12\",\"name\":\"Slack\"}", "12 was not found");
     }
 
     @Test
@@ -275,7 +320,8 @@ final class OpenResourceTabToolCallbackTest {
     void testToolsAreOfferedOnlyForAvailableFacades() {
         OpenResourceTabToolCallbacksFactory onlyDeploymentsFactory = new OpenResourceTabToolCallbacksFactory(
             provider(A2aServerFacade.class, null), provider(ApiCollectionFacade.class, null),
-            provider(AssetFileFacade.class, null), provider(DataSyncFacade.class, null),
+            provider(ApiConnectorFacade.class, null), provider(AssetFileFacade.class, null),
+            provider(ComponentRuleFacade.class, null), provider(DataSyncFacade.class, null),
             provider(ProjectDeploymentFacade.class, projectDeploymentFacade),
             provider(ProjectFacade.class, null), provider(ProjectWorkflowExecutionFacade.class, null),
             provider(WorkspaceKnowledgeBaseFacade.class, null), provider(WorkspaceMcpServerFacade.class, null));
@@ -302,6 +348,14 @@ final class OpenResourceTabToolCallbackTest {
         assertThat(resultJsonNode.has("opened")).isFalse();
 
         verify(artifactRecorder, never()).recordReference(anyString(), any(), anyString(), anyString(), anyString());
+    }
+
+    private static void authenticate(String authority) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(new TestingAuthenticationToken("login", "", authority));
+
+        SecurityContextHolder.setContext(securityContext);
     }
 
     private JsonNode call(String toolName, String toolInput) {
