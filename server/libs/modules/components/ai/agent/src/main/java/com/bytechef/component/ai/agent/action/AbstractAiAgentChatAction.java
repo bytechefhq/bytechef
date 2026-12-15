@@ -176,13 +176,22 @@ public abstract class AbstractAiAgentChatAction {
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
         ClusterElementMap clusterElementMap, ActionContext context) {
 
-        ClusterElement modelClusterElement = clusterElementMap.getClusterElement(MODEL);
+        Optional<ClusterElement> modelClusterElementOptional = clusterElementMap.fetchClusterElement(MODEL);
+
+        ClusterElement modelClusterElement = modelClusterElementOptional.orElseThrow(
+            () -> new IllegalStateException("The AI agent has no model. Select a model and try again."));
 
         ModelFunction modelFunction = clusterElementDefinitionService.getClusterElement(
             modelClusterElement.getComponentName(), modelClusterElement.getComponentVersion(),
             modelClusterElement.getClusterElementName());
 
         ComponentConnection modelConnection = connectionParameters.get(modelClusterElement.getWorkflowNodeName());
+
+        if (modelConnection == null) {
+            throw new IllegalStateException(
+                "The AI agent's model '" + modelClusterElement.getComponentName() +
+                    "' has no connection. Select a connection for the model and try again.");
+        }
 
         Map<String, Object> concatenatedInputParameters = MapUtils.concat(
             new HashMap<>(inputParameters.toMap()), new HashMap<>(modelClusterElement.getParameters()));
