@@ -21,8 +21,6 @@ import {useMemo, useState} from 'react';
 
 type ToolApprovalsTabType = 'built-in' | 'rules';
 
-const DESCRIPTION = 'Choose which AI Hub tools ask for approval before they run in this workspace.';
-
 const ToolApprovals = () => {
     const [activeTab, setActiveTab] = useState<ToolApprovalsTabType>('built-in');
     const [dialogOpen, setDialogOpen] = useState(false);
@@ -92,21 +90,11 @@ const ToolApprovals = () => {
     };
 
     return (
-        <section aria-labelledby="tool-approvals-heading" className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-                <h2 className="text-base font-semibold" id="tool-approvals-heading">
-                    Tool Approvals
-                </h2>
-
-                <p className="text-sm text-content-neutral-secondary">
-                    {tenantAdmin ? DESCRIPTION : `${DESCRIPTION} Only admins can change this.`}
-                </p>
-            </div>
-
+        <>
             <PageLoader errors={[rulesError, defaultToolNamesError]} loading={rulesLoading || defaultToolNamesLoading}>
                 <Tabs onValueChange={(value) => setActiveTab(value as ToolApprovalsTabType)} value={activeTab}>
                     <div className="flex min-h-9 items-center justify-between gap-4">
-                        <TabsList>
+                        <TabsList variant="line">
                             <TabsTrigger value="built-in">Built-in</TabsTrigger>
 
                             <TabsTrigger value="rules">Rules</TabsTrigger>
@@ -146,7 +134,7 @@ const ToolApprovals = () => {
                     open
                 />
             )}
-        </section>
+        </>
     );
 };
 
