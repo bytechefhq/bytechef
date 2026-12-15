@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.automation.configuration.promotion.deployment;
+package com.bytechef.ee.automation.promotion.util;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public final class ExistingTargetConnections {
+public final class ExistingTargetConnectionMap {
 
     private final Map<Long, List<Long>> targetConnectionIdsBySourceConnectionId = new HashMap<>();
 
@@ -31,9 +31,9 @@ public final class ExistingTargetConnections {
         }
     }
 
-    public void addAll(ExistingTargetConnections existingTargetConnections) {
+    public void addAll(ExistingTargetConnectionMap existingTargetConnectionMap) {
         Map<Long, List<Long>> addedTargetConnectionIds =
-            existingTargetConnections.targetConnectionIdsBySourceConnectionId;
+            existingTargetConnectionMap.targetConnectionIdsBySourceConnectionId;
 
         for (Map.Entry<Long, List<Long>> entry : addedTargetConnectionIds.entrySet()) {
             for (Long targetConnectionId : entry.getValue()) {

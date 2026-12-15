@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
@@ -28,6 +29,7 @@ import com.bytechef.ee.automation.configuration.promotion.config.ProjectDeployme
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SyncResult;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -292,12 +294,12 @@ class ProjectDeploymentPromoterIntTest {
                         new ProjectDeploymentWorkflowConnection(secondStagingConnectionId, "slack",
                             "sendMessage_9")))));
 
-        ExistingTargetConnections existingTargetConnections = projectDeploymentPromoter.existingTargetConnections(
+        ExistingTargetConnectionMap existingTargetConnectionMap = projectDeploymentPromoter.existingTargetConnectionMap(
             source, target);
 
-        assertThat(existingTargetConnections.getTargetConnectionIds(firstDevelopmentConnectionId))
+        assertThat(existingTargetConnectionMap.getTargetConnectionIds(firstDevelopmentConnectionId))
             .containsExactly(firstStagingConnectionId);
-        assertThat(existingTargetConnections.getTargetConnectionIds(secondDevelopmentConnectionId)).isEmpty();
+        assertThat(existingTargetConnectionMap.getTargetConnectionIds(secondDevelopmentConnectionId)).isEmpty();
     }
 
     @Test
@@ -432,12 +434,12 @@ class ProjectDeploymentPromoterIntTest {
                     targetWorkflowId, targetEnabled, Map.of(),
                     dataSyncConnections(stagingOldSourceConnectionId, stagingDestinationConnectionId))));
 
-        ExistingTargetConnections existingTargetConnections = projectDeploymentPromoter.existingTargetConnections(
+        ExistingTargetConnectionMap existingTargetConnectionMap = projectDeploymentPromoter.existingTargetConnectionMap(
             source, target);
 
-        assertThat(existingTargetConnections.getTargetConnectionIds(developmentDestinationConnectionId))
+        assertThat(existingTargetConnectionMap.getTargetConnectionIds(developmentDestinationConnectionId))
             .containsExactly(stagingDestinationConnectionId);
-        assertThat(existingTargetConnections.getTargetConnectionIds(developmentSourceConnectionId))
+        assertThat(existingTargetConnectionMap.getTargetConnectionIds(developmentSourceConnectionId))
             .isEqualTo(kept ? List.of(stagingOldSourceConnectionId) : List.of());
 
         SyncResult syncResult = projectDeploymentPromoter.sync(
@@ -692,6 +694,8 @@ class ProjectDeploymentPromoterIntTest {
     }
 
     private void mockSendMessageConnection(boolean required) {
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "sendMessage_1", "slack", required)));
     }

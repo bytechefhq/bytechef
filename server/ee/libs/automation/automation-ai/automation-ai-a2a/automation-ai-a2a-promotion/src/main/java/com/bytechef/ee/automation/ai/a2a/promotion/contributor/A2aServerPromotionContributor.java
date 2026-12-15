@@ -27,7 +27,6 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerPro
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.AiServerProjectStore;
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.SourceProjectView;
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter.TargetProject;
-import com.bytechef.ee.automation.configuration.promotion.deployment.ExistingTargetConnections;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SourceBinding;
 import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectDeploymentPromoter.SyncResult;
@@ -38,6 +37,7 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.ee.automation.promotion.util.ExistingTargetConnectionMap;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -154,7 +154,7 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
         }
 
         List<SourceBinding> sourceBindings = new ArrayList<>();
-        ExistingTargetConnections existingTargetConnections = new ExistingTargetConnections();
+        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
 
         for (SourceProject sourceProject : sourceProjects) {
             ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
@@ -169,8 +169,8 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
             if (targetProject != null) {
                 ProjectDeployment targetProjectDeployment = targetProject.projectDeployment();
 
-                existingTargetConnections.addAll(
-                    projectDeploymentPromoter.existingTargetConnections(
+                existingTargetConnectionMap.addAll(
+                    projectDeploymentPromoter.existingTargetConnectionMap(
                         sourceProjectDeployment, targetProjectDeployment));
             }
         }
@@ -182,7 +182,7 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
             existingA2aServer.map(A2aServer::getName)
                 .orElse(null),
             PromotionPreviews.connectionMappings(
-                sourceBindings, existingTargetConnections, connectionService,
+                sourceBindings, existingTargetConnectionMap, connectionService,
                 workspaceConnectionEnvironmentMapper.candidatesLookup(workspaceId, targetEnvironment)),
             warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes));
     }

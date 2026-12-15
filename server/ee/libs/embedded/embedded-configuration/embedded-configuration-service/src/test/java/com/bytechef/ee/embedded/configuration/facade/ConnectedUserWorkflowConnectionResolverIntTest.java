@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -355,6 +356,8 @@ class ConnectedUserWorkflowConnectionResolverIntTest {
         Map<String, ComponentConnection> slotsByWorkflowNodeName = Stream.of(workflowNodes)
             .collect(Collectors.toMap(WorkflowNode::name, WorkflowNode::slot));
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
                 WorkflowTask workflowTask = invocation.getArgument(0);

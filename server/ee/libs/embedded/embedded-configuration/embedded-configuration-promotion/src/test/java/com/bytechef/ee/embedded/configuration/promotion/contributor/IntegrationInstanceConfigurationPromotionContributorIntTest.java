@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -533,6 +534,8 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
 
         integrationInstanceConfigurationService.updateEnabled(targetId, configurationEnabled);
 
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
             .thenReturn(
                 List.of(new ComponentConnection(requiredComponentName, 1, "summarize_1", requiredComponentName, true)));
