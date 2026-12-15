@@ -370,3 +370,6 @@ the failure. The error of a failed run is the one of the database, not its wrapp
 
 `client/test/playwright/tests/data-syncs` covers the wizard, runs and deployments against tables of a Postgres schema
 made for each test. It needs `psql`; see the Data Sync fixture in `client/test/playwright/README.md`.
+`dataSyncChatEdits` changes a sync from a stubbed AI Hub chat while its steps are open, `dataSyncManagementMcp` takes one
+from creation to deletion over the management MCP server, and `tests/ai-hub/aiHubDataSync.spec.ts` does so through the
+real AI Hub with a scripted model.

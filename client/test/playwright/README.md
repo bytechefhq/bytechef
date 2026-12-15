@@ -419,7 +419,7 @@ The AI Hub specs live in `tests/ai-hub/`. Like the Copilot specs, they come in a
 
 ### Deterministic specs
 
-Every file except `aiHubLive.spec.ts` runs against any local server with the hub turned on, with no AI model
+Every file except `aiHubLive.spec.ts` and `aiHubDataSync.spec.ts` runs against any local server with the hub turned on, with no AI model
 configured. The hub's turns never reach a model:
 
 - **`utils/agUiStreamStub.ts`** serves the hub's turn endpoint (`AI_HUB_CHAT_URL`,
@@ -439,6 +439,13 @@ configured. The hub's turns never reach a model:
   real chat, created beforehand, into the workflow chat the picker opens.
 - **`pages/aiHubPage.ts`** is the hub page object (composer, Build switch, messages, edit and refresh, chats sidebar,
   workflow tabs, toasts).
+
+`aiHubDataSync.spec.ts` is the exception: its turns run on the real server. `utils/scriptedHubModel.ts` starts a small
+Ollama-compatible server inside the test that answers with the tool calls the test queued, and `pointOllamaAt` sets it
+as the URL of the Ollama provider and puts the old setting back afterwards. It needs a server that has the hub enabled
+and can reach `127.0.0.1` of the machine running Playwright, and a workspace without approval rules of its own. The
+provider setting is shared by the whole environment, so run it with one worker when you use `--repeat-each`. If the run
+is killed before it cleans up, set the Ollama URL again under Settings → AI Providers.
 
 `aiHubWorkflowChats.spec.ts` covers workflow chats: the "Workflow chats" cascade and its search, creating a workflow
 chat and the composer without the model picker, resources and `@` mentions, and Stop sending one cancel.
