@@ -9,7 +9,7 @@
     //         {type: "BEARER_TOKEN"}
     //     ],
     //     properties: [
-    //         {name: "accessToken", type: "STRING", label: "Access Token", required: true}
+    //         {name: "token", type: "STRING", label: "Token", required: true}
     //     ]
     // },
     actions: [
@@ -26,7 +26,7 @@
                 // const response = context.http({
                 //     method: "GET",
                 //     url: "https://api.example.com/items",
-                //     headers: {"Authorization": "Bearer " + connection.accessToken}
+                //     configuration: {responseType: "JSON"}
                 // });
                 //
                 // return response.body;
