@@ -53,7 +53,7 @@ const ChatToolsBranch = ({onClose, search, workspaceId}: ChatToolsBranchProps) =
     const handleManageTools = () => {
         onClose();
 
-        navigate(AI_HUB_TOOLS_SETTINGS_PATH);
+        void navigate(AI_HUB_TOOLS_SETTINGS_PATH);
     };
 
     return (
