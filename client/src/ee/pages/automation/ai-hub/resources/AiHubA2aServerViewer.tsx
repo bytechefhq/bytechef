@@ -15,7 +15,7 @@ const AiHubA2aServerViewer = ({resourceId}: AiHubResourceViewerProps) => {
 
     const a2aServer = data?.a2aServers?.find((server) => server?.id === resourceId);
 
-    if (error) {
+    if (error && !data) {
         return <AiHubViewerMessage message="Failed to load the A2A server." />;
     }
 

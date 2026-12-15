@@ -272,6 +272,7 @@ const AiHubResourcePanel = () => {
                     onCancel={() => setUnsavedTabIdToClose(undefined)}
                     onClose={handleUnsavedTabDiscard}
                     open={unsavedTabToClose !== undefined}
+                    title={unsavedTabToClose?.kind === 'file' ? 'Discard file changes?' : undefined}
                 />
 
                 {!activeTab && (

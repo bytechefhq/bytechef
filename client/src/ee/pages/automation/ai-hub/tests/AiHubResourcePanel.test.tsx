@@ -375,6 +375,26 @@ describe('AiHubResourcePanel', () => {
         expect(useSourceDraftStore.getState().drafts).toEqual({});
     });
 
+    it('asks before closing a file tab with unsaved text', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-file',
+            openTabs: [{id: 'tab-file', kind: 'file', name: 'report.md', resourceId: '3'}],
+        });
+        useSourceDraftStore.getState().setDraft('assetFile:3', {baseSource: 'saved', content: 'unsaved'});
+
+        renderPanel();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close report.md'}));
+
+        expect(screen.getByText('Discard file changes?')).toBeInTheDocument();
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Close & discard'}));
+
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        expect(useSourceDraftStore.getState().drafts).toEqual({});
+    });
+
     it('closes a code tab without asking when nothing is unsaved', () => {
         aiHubTabsStore.setState({
             activeTabId: 'tab-cw',

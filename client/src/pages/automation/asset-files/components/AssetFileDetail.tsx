@@ -4,12 +4,14 @@ import {formatBytes, formatDate} from '@/pages/automation/asset-files/utils/asse
 import AssetFileViewer, {type AssetFileViewerModeType} from '@/shared/components/asset-file-viewer/AssetFileViewer';
 import {
     type GetAssetFileQuery,
+    type GetAssetFileTextContentQuery,
     useGetAssetFileTextContentQuery,
     useGetAssetFileVersionsQuery,
     useRestoreAssetFileVersionMutation,
     useUpdateAssetFileTextContentMutation,
 } from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {getAssetFileDraftKey, useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {FileTextIcon, HistoryIcon, SaveIcon} from 'lucide-react';
 import {ReactNode, useEffect, useState} from 'react';
@@ -18,6 +20,7 @@ import {toast} from 'sonner';
 interface AssetFileDetailProps {
     actions?: ReactNode;
     file: NonNullable<GetAssetFileQuery['assetFile']>;
+    keepUnsavedDraft?: boolean;
 }
 
 const environmentLabel = (environmentId: number): string => {
@@ -49,14 +52,16 @@ const hasRenderedPreview = (fileName: string, mimeType: string): boolean => {
     );
 };
 
-const AssetFileDetail = ({actions, file}: AssetFileDetailProps) => {
-    const [editorValue, setEditorValue] = useState<string>('');
+const AssetFileDetail = ({actions, file, keepUnsavedDraft}: AssetFileDetailProps) => {
     const [showVersions, setShowVersions] = useState(false);
     const [viewMode, setViewMode] = useState<AssetFileViewerModeType>(() =>
         isTextMime(file.mimeType) && !hasRenderedPreview(file.name, file.mimeType) ? 'editor' : 'preview'
     );
 
+    const draftKey = keepUnsavedDraft ? getAssetFileDraftKey(file.id) : `assetFileSheet:${file.id}`;
+
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const draft = useSourceDraftStore((state) => state.drafts[draftKey]);
 
     const queryClient = useQueryClient();
 
@@ -78,7 +83,21 @@ const AssetFileDetail = ({actions, file}: AssetFileDetailProps) => {
     };
 
     const updateTextContentMutation = useUpdateAssetFileTextContentMutation({
-        onSuccess: () => {
+        onSuccess: (_data, {content, id}) => {
+            const {clearDraft, drafts, setDraft} = useSourceDraftStore.getState();
+
+            const currentDraft = drafts[draftKey];
+
+            queryClient.setQueryData<GetAssetFileTextContentQuery>(['GetAssetFileTextContent', {id}], {
+                assetFileTextContent: content,
+            });
+
+            if (currentDraft?.content === content) {
+                clearDraft(draftKey);
+            } else if (currentDraft) {
+                setDraft(draftKey, {...currentDraft, baseSource: content});
+            }
+
             invalidateFileQueries();
 
             toast.success('File saved');
@@ -95,9 +114,37 @@ const AssetFileDetail = ({actions, file}: AssetFileDetailProps) => {
 
     const versions = versionsData?.assetFileVersions ?? [];
 
-    const isTextContentLoaded = isText && textContentData?.assetFileTextContent != null;
+    const savedContent = textContentData?.assetFileTextContent ?? undefined;
+
+    const isTextContentLoaded = isText && savedContent !== undefined;
+
+    const editorValue = draft?.content ?? savedContent ?? '';
+
+    const isChangedSinceDraft = isTextContentLoaded && draft !== undefined && draft.baseSource !== savedContent;
 
     const contentRevision = file.lastModifiedDate != null ? String(file.lastModifiedDate) : undefined;
+
+    const handleEditorContentChange = (content: string) => {
+        const {clearDraft, drafts, setDraft} = useSourceDraftStore.getState();
+
+        if (content === savedContent) {
+            clearDraft(draftKey);
+
+            return;
+        }
+
+        const currentDraft = drafts[draftKey];
+
+        setDraft(draftKey, {baseSource: currentDraft ? currentDraft.baseSource : savedContent, content});
+    };
+
+    const handleKeepDraftClick = () => {
+        useSourceDraftStore.getState().setDraft(draftKey, {baseSource: savedContent, content: editorValue});
+    };
+
+    const handleReloadClick = () => {
+        useSourceDraftStore.getState().clearDraft(draftKey);
+    };
 
     const handleSaveClick = () => {
         if (!isTextContentLoaded) {
@@ -112,10 +159,12 @@ const AssetFileDetail = ({actions, file}: AssetFileDetailProps) => {
     };
 
     useEffect(() => {
-        if (textContentData?.assetFileTextContent != null) {
-            setEditorValue(textContentData.assetFileTextContent);
+        if (keepUnsavedDraft) {
+            return;
         }
-    }, [textContentData?.assetFileTextContent]);
+
+        return () => useSourceDraftStore.getState().clearDraft(draftKey);
+    }, [draftKey, keepUnsavedDraft]);
 
     return (
         <>
@@ -217,6 +266,22 @@ const AssetFileDetail = ({actions, file}: AssetFileDetailProps) => {
                 </div>
             )}
 
+            {isChangedSinceDraft && (
+                <div
+                    className="flex shrink-0 items-center justify-between gap-3 border-b border-b-border/50 bg-surface-warning-secondary p-3 text-xs text-content-warning-primary"
+                    data-testid="asset-file-changed-since-draft"
+                    role="alert"
+                >
+                    <span>This file changed after you started editing. Your unsaved text is still in the editor.</span>
+
+                    <span className="flex shrink-0 items-center gap-2">
+                        <Button label="Keep mine" onClick={handleKeepDraftClick} size="sm" variant="outline" />
+
+                        <Button label="Load new version" onClick={handleReloadClick} size="sm" variant="outline" />
+                    </span>
+                </div>
+            )}
+
             {showVersions && (
                 <div
                     className="max-h-48 shrink-0 overflow-auto border-b border-b-border/50 bg-surface-neutral-primary"
@@ -269,7 +334,7 @@ const AssetFileDetail = ({actions, file}: AssetFileDetailProps) => {
                         editorContent={isTextContentLoaded ? editorValue : undefined}
                         fileId={file.id}
                         name={file.name}
-                        onEditorContentChange={isTextContentLoaded ? setEditorValue : undefined}
+                        onEditorContentChange={isTextContentLoaded ? handleEditorContentChange : undefined}
                         viewMode={viewMode}
                     />
                 </div>

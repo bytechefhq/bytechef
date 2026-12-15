@@ -4,9 +4,15 @@ interface UnsavedChangesAlertDialogPropsI {
     onCancel: () => void;
     onClose: () => void;
     open: boolean;
+    title?: string;
 }
 
-const UnsavedChangesAlertDialog = ({onCancel, onClose, open}: UnsavedChangesAlertDialogPropsI) => (
+const UnsavedChangesAlertDialog = ({
+    onCancel,
+    onClose,
+    open,
+    title = 'Discard code changes?',
+}: UnsavedChangesAlertDialogPropsI) => (
     <AlertDialog
         cancelLabel="Keep editing"
         confirmButtonVariant="destructiveGhost"
@@ -16,7 +22,7 @@ const UnsavedChangesAlertDialog = ({onCancel, onClose, open}: UnsavedChangesAler
         onCancel={onCancel}
         onConfirm={onClose}
         open={open}
-        title="Discard code changes?"
+        title={title}
     />
 );
 

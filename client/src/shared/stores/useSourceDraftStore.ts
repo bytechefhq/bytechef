@@ -13,6 +13,8 @@ interface SourceDraftStateI {
     setDraft: (draftKey: string, draft: SourceDraftI) => void;
 }
 
+export const getAssetFileDraftKey = (assetFileId: string) => `assetFile:${assetFileId}`;
+
 export const getCodeWorkflowDraftKey = (projectId: string) => `codeWorkflow:${projectId}`;
 
 export const getCustomComponentDraftKey = (customComponentId: string) => `customComponent:${customComponentId}`;

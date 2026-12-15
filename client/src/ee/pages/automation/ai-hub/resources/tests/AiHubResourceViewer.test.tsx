@@ -1,5 +1,6 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {ResponseError} from '@/shared/middleware/automation/workflow/execution';
+import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -132,7 +133,7 @@ const renderViewer = (kind: AiHubResourceTabKindType) => {
 
     aiHubTabsStore.setState({activeTabId: tab.id, openTabs: [tab]});
 
-    render(
+    return render(
         <MemoryRouter>
             <AiHubResourceViewer tab={tab} />
         </MemoryRouter>
@@ -189,7 +190,7 @@ const BY_ID_KINDS = [
         query: hoisted.useDataSyncQuery,
     },
     {
-        foundData: {assetFile: {id: '9', name: 'Orders'}},
+        foundData: {assetFile: {environmentId: '0', id: '9', name: 'Orders'}},
         kind: 'file' as const,
         listQuery: hoisted.useGetAssetFilesQuery,
         listedData: {assetFiles: [{id: '9'}]},
@@ -217,12 +218,21 @@ describe('AiHubResourceViewer', () => {
     beforeEach(() => {
         Object.values(hoisted).forEach((query) => query.mockReset());
 
+        environmentStore.setState({currentEnvironmentId: 0});
         useWorkspaceStore.setState({currentWorkspaceId: 3});
     });
 
     describe.each(LISTED_KINDS)('$kind', ({body, emptyData, foundData, kind, noun, query}) => {
         it('shows the resource', () => {
             query.mockReturnValue(loaded(foundData));
+
+            renderViewer(kind);
+
+            expect(screen.getByText(body)).toBeInTheDocument();
+        });
+
+        it('keeps showing the resource when a refetch fails', () => {
+            query.mockReturnValue({data: foundData, error: new Error('boom'), isLoading: false});
 
             renderViewer(kind);
 
@@ -273,6 +283,29 @@ describe('AiHubResourceViewer', () => {
             expect(screen.getByText(`This ${noun} no longer exists. It may have been deleted.`)).toBeInTheDocument();
         });
 
+        it('keeps showing the resource when a refetch fails, unless it is gone from the list', () => {
+            const missingMessage = `This ${noun} no longer exists. It may have been deleted.`;
+
+            query.mockReturnValue({data: foundData, error: new Error('boom'), isLoading: false});
+
+            for (const list of [loading, failed, loaded(listedData), {...loaded(missingData), isFetching: true}]) {
+                listQuery.mockReturnValue(list);
+
+                const {unmount} = renderViewer(kind);
+
+                expect(screen.queryByText(missingMessage)).not.toBeInTheDocument();
+                expect(screen.getAllByText(/Orders/)).not.toHaveLength(0);
+
+                unmount();
+            }
+
+            listQuery.mockReturnValue(loaded(missingData));
+
+            renderViewer(kind);
+
+            expect(screen.getByText(missingMessage)).toBeInTheDocument();
+        });
+
         it('does not read the list while the resource itself loads fine', () => {
             listQuery.mockReturnValue(loaded(undefined));
             query.mockReturnValue(loaded(foundData));
@@ -298,6 +331,19 @@ describe('AiHubResourceViewer', () => {
     it('shows a file without the Copilot and close buttons of the sheet', () => {
         hoisted.useGetAssetFileQuery.mockReturnValue(loaded({assetFile: {id: '9', name: 'report.md'}}));
         hoisted.useGetAssetFilesQuery.mockReturnValue(loaded(undefined));
+
+        renderViewer('file');
+
+        expect(screen.getByText('content of report.md')).toBeInTheDocument();
+    });
+
+    it('keeps a loaded file of another environment when a refetch fails', () => {
+        hoisted.useGetAssetFileQuery.mockReturnValue({
+            data: {assetFile: {environmentId: '2', id: '9', name: 'report.md'}},
+            error: new Error('boom'),
+            isLoading: false,
+        });
+        hoisted.useGetAssetFilesQuery.mockReturnValue(loaded({assetFiles: []}));
 
         renderViewer('file');
 

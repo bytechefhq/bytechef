@@ -328,14 +328,16 @@ describe('AssetFileDetailSheet actions', () => {
 
     it('saves the edited text content and refreshes the file', async () => {
         const mutate = vi.fn();
-        let onSuccess: () => void = () => {};
+        let onSuccess: (data: unknown, variables: {content: string; id: string}) => void = () => {};
 
         hoisted.mockUseGetAssetFileQuery.mockReturnValue({data: {assetFile: {...baseFile}}});
-        hoisted.mockUseUpdateAssetFileTextContentMutation.mockImplementation((options: {onSuccess: () => void}) => {
-            onSuccess = options.onSuccess;
+        hoisted.mockUseUpdateAssetFileTextContentMutation.mockImplementation(
+            (options: {onSuccess: typeof onSuccess}) => {
+                onSuccess = options.onSuccess;
 
-            return {isPending: false, mutate};
-        });
+                return {isPending: false, mutate};
+            }
+        );
 
         render(<AssetFileDetailSheet />);
 
@@ -352,7 +354,7 @@ describe('AssetFileDetailSheet actions', () => {
 
         expect(mutate).toHaveBeenCalledWith({content: '# Hello', id: '1'});
 
-        act(() => onSuccess());
+        act(() => onSuccess({}, {content: '# Hello', id: '1'}));
 
         expect(hoisted.toast.success).toHaveBeenCalledWith('File saved');
     });
