@@ -39,7 +39,7 @@ public interface ApiConnectorFacade {
     List<ApiConnectorDTO> getApiConnectors();
 
     ApiConnector importOpenApiSpecification(
-        String componentName, String specification, @Nullable Integer version);
+        String componentName, @Nullable String icon, String specification, @Nullable Integer version);
 
     ApiConnectorGenerationJob startGenerateFromDocumentationPreview(
         String documentationUrl, @Nullable String userPrompt);
