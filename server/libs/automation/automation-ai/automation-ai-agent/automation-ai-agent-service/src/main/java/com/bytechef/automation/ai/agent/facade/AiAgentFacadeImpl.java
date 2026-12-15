@@ -40,6 +40,7 @@ import com.bytechef.automation.ai.agent.service.AiAgentChannelService;
 import com.bytechef.automation.ai.agent.service.AiAgentElementService;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.ai.agent.service.AiAgentVersionService;
+import com.bytechef.automation.ai.agent.util.AiAgentScheduleUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentToolInputUtils;
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
@@ -138,10 +139,6 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static final String MANUAL_TRIGGER_NAME = "manual";
 
     private static final String DEFAULT_NAME = "agent";
-
-    private static final String DEFAULT_TIMEZONE = "UTC";
-    private static final String SCHEDULE_EXPRESSION_PARAMETER = "expression";
-    private static final String SCHEDULE_TIMEZONE_PARAMETER = "timezone";
 
     private static final Set<String> CUSTOM_MODEL_NAME_PROVIDERS = Set.of("liteLlm");
 
@@ -1984,25 +1981,12 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     }
 
     private void validateSchedule(AiAgent agent, String channelType, @Nullable Map<String, ?> parameters) {
-        if (parameters == null || !AiAgentChannelType.SCHEDULE.equals(channelType)) {
-            return;
-        }
+        validateSchedule(getAgentLabel(agent), channelType, parameters);
+    }
 
-        String expression = MapUtils.getString(parameters, SCHEDULE_EXPRESSION_PARAMETER, "");
-
-        if (expression.isBlank()) {
-            return;
-        }
-
-        String timezone = MapUtils.getString(parameters, SCHEDULE_TIMEZONE_PARAMETER, DEFAULT_TIMEZONE);
-
-        try {
-            triggerScheduler.validateScheduleTrigger("0 " + expression, timezone);
-        } catch (IllegalArgumentException exception) {
-            throw new ConfigurationException(
-                "Agent '" + getAgentLabel(agent) + "' cannot be scheduled (cron expression '" + expression + "'): " +
-                    exception.getMessage(),
-                AiAgentErrorType.SCHEDULE_EXPRESSION_INVALID);
+    private void validateSchedule(String agentLabel, String channelType, @Nullable Map<String, ?> parameters) {
+        if (parameters != null && AiAgentChannelType.SCHEDULE.equals(channelType)) {
+            AiAgentScheduleUtils.validateSchedule(agentLabel, parameters, triggerScheduler);
         }
     }
 
