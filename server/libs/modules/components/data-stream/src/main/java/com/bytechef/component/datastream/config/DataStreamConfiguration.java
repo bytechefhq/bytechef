@@ -39,6 +39,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.support.ConfigurableConversionService;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.annotation.Isolation;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -63,6 +64,12 @@ public class DataStreamConfiguration extends JdbcDefaultBatchConfiguration {
         conversionService.addConverter(new StringToMapConverter(objectMapper));
 
         return conversionService;
+    }
+
+    @Override
+    @NonNull
+    protected Isolation getIsolationLevelForCreate() {
+        return Isolation.READ_COMMITTED;
     }
 
     @Bean
