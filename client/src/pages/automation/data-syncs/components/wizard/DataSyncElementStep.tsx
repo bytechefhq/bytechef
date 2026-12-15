@@ -1,4 +1,5 @@
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
+import {Form} from '@/components/ui/form';
 import useDataSyncElementStep from '@/pages/automation/data-syncs/hooks/useDataSyncElementStep';
 import {ClusterElementProvider} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
 import Properties from '@/pages/platform/workflow-editor/components/properties/Properties';
@@ -116,27 +117,30 @@ export default function DataSyncElementStep({dataSync, kind}: DataSyncElementSte
             )}
 
             {element && properties.length > 0 && (
-                <WorkflowMockProvider>
-                    <ClusterElementProvider
-                        value={{
-                            clusterElementName: element.operationName,
-                            componentName: element.componentName,
-                            componentVersion: element.componentVersion,
-                            connectionId: formValues.connectionId != null ? Number(formValues.connectionId) : undefined,
-                            connectionRequired,
-                            inputParameters: formValues.parameters ?? {},
-                        }}
-                    >
-                        <Properties
-                            control={form.control}
-                            controlPath="parameters"
-                            customClassName="p-0"
-                            formDisplayConditions={formDisplayConditions}
-                            formState={form.formState}
-                            properties={properties}
-                        />
-                    </ClusterElementProvider>
-                </WorkflowMockProvider>
+                <Form {...form}>
+                    <WorkflowMockProvider>
+                        <ClusterElementProvider
+                            value={{
+                                clusterElementName: element.operationName,
+                                componentName: element.componentName,
+                                componentVersion: element.componentVersion,
+                                connectionId:
+                                    formValues.connectionId != null ? Number(formValues.connectionId) : undefined,
+                                connectionRequired,
+                                inputParameters: formValues.parameters ?? {},
+                            }}
+                        >
+                            <Properties
+                                control={form.control}
+                                controlPath="parameters"
+                                customClassName="p-0"
+                                formDisplayConditions={formDisplayConditions}
+                                formState={form.formState}
+                                properties={properties}
+                            />
+                        </ClusterElementProvider>
+                    </WorkflowMockProvider>
+                </Form>
             )}
         </div>
     );

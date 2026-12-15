@@ -2,6 +2,7 @@ import DataSyncElementStep from '@/pages/automation/data-syncs/components/wizard
 import {useClusterElementContext} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
 import {DataSyncElementKind} from '@/shared/middleware/graphql';
 import {render, screen} from '@/shared/util/test-utils';
+import {useFormContext} from 'react-hook-form';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
@@ -63,11 +64,13 @@ vi.mock('@/pages/platform/workflow-editor/providers/workflowEditorProvider', () 
 vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', () => {
     const PropertiesStub = () => {
         const clusterElementContext = useClusterElementContext();
+        const formContext = useFormContext();
 
         return (
             <div
                 data-connection-id={String(clusterElementContext?.connectionId)}
                 data-connection-required={String(clusterElementContext?.connectionRequired)}
+                data-inside-form={String(formContext !== null)}
                 data-testid="properties-renderer"
             />
         );
@@ -135,5 +138,11 @@ describe('DataSyncElementStep', () => {
 
         expect(propertiesRenderer).toHaveAttribute('data-connection-required', 'false');
         expect(propertiesRenderer).toHaveAttribute('data-connection-id', 'undefined');
+    });
+
+    it('renders the properties inside the form of the step, which list properties read', () => {
+        renderStep(airtableElement);
+
+        expect(screen.getByTestId('properties-renderer')).toHaveAttribute('data-inside-form', 'true');
     });
 });
