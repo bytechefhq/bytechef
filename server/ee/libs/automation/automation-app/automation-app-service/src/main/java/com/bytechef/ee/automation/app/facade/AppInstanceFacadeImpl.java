@@ -38,6 +38,7 @@ import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
@@ -101,6 +102,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private final AppAuditPublisher appAuditPublisher;
     private final AppConnectionService appConnectionService;
     private final AppConnectionUsability appConnectionUsability;
+    private final AppDataTableService appDataTableService;
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceClients appInstanceClients;
@@ -123,7 +125,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     public AppInstanceFacadeImpl(
         AppApiCollectionService appApiCollectionService, AppAuditPublisher appAuditPublisher,
         AppConnectionService appConnectionService, AppConnectionUsability appConnectionUsability,
-        AppInstanceClients appInstanceClients,
+        AppDataTableService appDataTableService, AppInstanceClients appInstanceClients,
         AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
         AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
         AppInstanceViewability appInstanceViewability, AppService appService, AppVersionService appVersionService,
@@ -138,6 +140,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         this.appAuditPublisher = appAuditPublisher;
         this.appConnectionService = appConnectionService;
         this.appConnectionUsability = appConnectionUsability;
+        this.appDataTableService = appDataTableService;
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceClients = appInstanceClients;
@@ -513,6 +516,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             appConnectionService.deleteBindings(id);
             appWorkflowService.deleteBindings(id);
             appApiCollectionService.deleteBindings(id);
+            appDataTableService.deleteBindings(id);
         }
 
         String registeredClientId = appInstance.getRegisteredClientId();

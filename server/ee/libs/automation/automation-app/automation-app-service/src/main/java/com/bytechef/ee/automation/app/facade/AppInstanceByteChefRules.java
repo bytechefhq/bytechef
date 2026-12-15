@@ -25,6 +25,13 @@ final class AppInstanceByteChefRules {
     private AppInstanceByteChefRules() {
     }
 
+    static void checkByteChef(AppInstance appInstance, String operation) {
+        if (appInstance.getHostingTarget() != AppHostingTarget.BYTECHEF) {
+            throw newNotAllowedException(
+                "App instance %s is not run by ByteChef and cannot have %s".formatted(appInstance.getId(), operation));
+        }
+    }
+
     static void checkHostingTargetChange(AppInstance appInstance, @Nullable AppHostingTarget hostingTarget) {
         if (hostingTarget == null || hostingTarget == appInstance.getHostingTarget()) {
             return;
