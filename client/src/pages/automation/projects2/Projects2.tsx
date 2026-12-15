@@ -4,11 +4,20 @@ import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import getProjectAgentSummaries from '@/pages/automation/agents/utils/getProjectAgentSummaries';
+import DataSyncDialog from '@/pages/automation/data-syncs/components/DataSyncDialog';
+import DataSyncsFilterLeftSidebarNav, {
+    getDataSyncsFilter,
+} from '@/pages/automation/data-syncs/components/DataSyncsFilterLeftSidebarNav';
+import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
+import getDataSyncsFilterTitle from '@/pages/automation/data-syncs/utils/getDataSyncsFilterTitle';
+import getProjectDataSyncSummaries from '@/pages/automation/data-syncs/utils/getProjectDataSyncSummaries';
 import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/automation/journey/automationJourneySteps';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import loadProject from '@/pages/automation/project/loadProject';
 import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
 import ProjectAgentList from '@/pages/automation/projects/components/project-agent-list/ProjectAgentList';
+import ProjectDataSyncCreationActions from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncCreationActions';
+import ProjectDataSyncList from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncList';
 import ProjectWorkflowList from '@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowList';
 import {FIRST_RUN_JOURNEY, useNewProjectActions} from '@/pages/automation/projects/components/useNewProjectActions';
 import {useOpenProjects} from '@/pages/automation/projects/hooks/useOpenProjects';
@@ -21,6 +30,7 @@ import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {Project} from '@/shared/middleware/automation/configuration';
+import {DataSyncTriggerType} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetProjectCategoriesQuery} from '@/shared/queries/automation/projectCategories.queries';
 import {useGetProjectTagsQuery} from '@/shared/queries/automation/projectTags.queries';
@@ -52,7 +62,10 @@ import {
 const Projects2 = () => {
     const [searchParams] = useSearchParams();
 
-    const {handleTabChange, openProjects, setOpenProjects} = useOpenProjects();
+    const dataSyncsFilter = getDataSyncsFilter(searchParams);
+    const defaultTab = dataSyncsFilter ? 'dataSyncs' : 'workflows';
+
+    const {handleTabChange, openProjects, setOpenProjects} = useOpenProjects(defaultTab);
 
     const scrollToProjectIdRef = useRef<number | undefined>(
         searchParams.get('tab') === 'deployments' ? Number(searchParams.get('projectId')) || undefined : undefined
@@ -77,7 +90,8 @@ const Projects2 = () => {
     const currentCategoryId = categoryId ? Number.parseInt(categoryId) : undefined;
     const currentTagId = tagId ? Number.parseInt(tagId) : undefined;
 
-    const hasSidebarFilter = currentCategoryId !== undefined || currentTagId !== undefined;
+    const hasSidebarFilter =
+        currentCategoryId !== undefined || currentTagId !== undefined || dataSyncsFilter !== undefined;
 
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({
         actionDefinitions: true,
@@ -97,7 +111,7 @@ const Projects2 = () => {
     } = getProjectGitApi().useWorkspaceProjectGitConfigurationsQuery(currentWorkspaceId!, ff_1039);
 
     const {
-        data: projects,
+        data: workspaceProjects,
         error: projectsError,
         isLoading: projectsIsLoading,
     } = useGetWorkspaceProjectsQuery({
@@ -117,6 +131,24 @@ const Projects2 = () => {
         }) > 0;
 
     const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetProjectTagsQuery();
+
+    const {dataSyncs, dataSyncsError, dataSyncsIsLoading} = useDataSyncs();
+
+    const projects = useMemo(() => {
+        if (!dataSyncsFilter) {
+            return workspaceProjects;
+        }
+
+        const dataSyncProjectIds = new Set(
+            dataSyncs
+                .filter(
+                    (dataSync) => dataSyncsFilter === 'all' || dataSync.triggerType === DataSyncTriggerType.Schedule
+                )
+                .map((dataSync) => +dataSync.projectId)
+        );
+
+        return workspaceProjects?.filter((project) => dataSyncProjectIds.has(project.id!));
+    }, [dataSyncs, dataSyncsFilter, workspaceProjects]);
 
     const maxRowCount = projects?.length ?? 0;
 
@@ -138,7 +170,11 @@ const Projects2 = () => {
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 
     const listIsLoading =
-        categoriesIsLoading || projectGitConfigurationsIsLoading || projectsIsLoading || tagsIsLoading;
+        categoriesIsLoading ||
+        projectGitConfigurationsIsLoading ||
+        projectsIsLoading ||
+        tagsIsLoading ||
+        (!!dataSyncsFilter && dataSyncsIsLoading);
 
     const isFirstRun = !hasSidebarFilter && projects?.length === 0;
 
@@ -159,28 +195,36 @@ const Projects2 = () => {
     );
 
     const pageTitle = useMemo(() => {
-        if (currentCategoryId !== undefined) {
-            return categories?.find((category) => category.id === currentCategoryId)?.name ?? 'Category';
-        }
+        let filterTitle: string | undefined;
 
-        if (currentTagId !== undefined) {
+        if (currentCategoryId !== undefined) {
+            filterTitle = categories?.find((category) => category.id === currentCategoryId)?.name ?? 'Category';
+        } else if (currentTagId !== undefined) {
             const tagName = tags?.find((tag) => tag.id === currentTagId)?.name;
 
-            return tagName ? `Tagged “${tagName}”` : 'Tagged';
+            filterTitle = tagName ? `Tagged “${tagName}”` : 'Tagged';
         }
 
-        return 'All projects';
-    }, [categories, currentCategoryId, currentTagId, tags]);
+        if (dataSyncsFilter) {
+            return getDataSyncsFilterTitle(dataSyncsFilter, 'Projects', filterTitle);
+        }
+
+        return filterTitle ?? 'All projects';
+    }, [categories, currentCategoryId, currentTagId, dataSyncsFilter, tags]);
 
     const {agents} = useAgents();
 
     const agentSummariesByProjectId = useMemo(() => getProjectAgentSummaries(agents), [agents]);
+
+    const dataSyncSummariesByProjectId = useMemo(() => getProjectDataSyncSummaries(dataSyncs), [dataSyncs]);
 
     const renderProjectRow = (project: Project) => {
         const openProject = openProjects.get(project.id!);
         const projectTagIds = project.tags?.map((tag) => tag.id);
         const agentSummary = agentSummariesByProjectId.get(project.id!);
         const agentCount = agentSummary?.count ?? 0;
+        const dataSyncSummary = dataSyncSummariesByProjectId.get(project.id!);
+        const dataSyncCount = dataSyncSummary?.count ?? 0;
 
         return (
             <ProjectRow
@@ -190,7 +234,15 @@ const Projects2 = () => {
                     agentCount > 0 ? <ProjectAgentCreationActions placement="tabRow" project={project} /> : undefined
                 }
                 agentsContent={<ProjectAgentList project={project} />}
+                dataSyncCount={dataSyncCount}
+                dataSyncsActions={
+                    dataSyncCount > 0 ? (
+                        <ProjectDataSyncCreationActions placement="tabRow" project={project} />
+                    ) : undefined
+                }
+                dataSyncsContent={<ProjectDataSyncList project={project} />}
                 dateKind={sort.key === 'published' ? 'published' : 'modified'}
+                defaultTab={defaultTab}
                 deploymentsContent={
                     <ProjectDeploymentsPanel
                         enabled
@@ -214,6 +266,7 @@ const Projects2 = () => {
                     />
                 }
                 firstAgentPath={agentSummary?.firstAgentPath}
+                firstDataSyncPath={dataSyncSummary?.firstDataSyncPath}
                 key={project.id}
                 onTabChange={(tab, expandedProjectDeploymentId) =>
                     handleTabChange(project.id!, tab, expandedProjectDeploymentId)
@@ -311,6 +364,9 @@ const Projects2 = () => {
                     categoriesIsLoading={categoriesIsLoading}
                     currentCategoryId={currentCategoryId}
                     currentTagId={currentTagId}
+                    middleGroups={<DataSyncsFilterLeftSidebarNav currentDataSyncsFilter={dataSyncsFilter} />}
+                    otherFilterActive={dataSyncsFilter !== undefined}
+                    preservedSearchParams={dataSyncsFilter ? `dataSyncs=${dataSyncsFilter}` : undefined}
                     tags={tags}
                     tagsClassName="mb-0"
                     tagsEmptyMessage="No defined tags."
@@ -322,7 +378,13 @@ const Projects2 = () => {
             leftSidebarWidth="64"
         >
             <PageLoader
-                errors={[categoriesError, projectGitConfigurationsError, projectsError, tagsError]}
+                errors={[
+                    categoriesError,
+                    dataSyncsFilter ? dataSyncsError : null,
+                    projectGitConfigurationsError,
+                    projectsError,
+                    tagsError,
+                ]}
                 loading={false}
             >
                 {listIsLoading ? (
@@ -370,6 +432,11 @@ const Projects2 = () => {
                     </div>
                 ) : hasSidebarFilter ? (
                     <EmptyState
+                        actions={
+                            dataSyncsFilter ? (
+                                <DataSyncDialog triggerNode={<Button label="Create Data Sync" />} />
+                            ) : undefined
+                        }
                         description="Try a different filter."
                         icon={<FilterXIcon />}
                         title="No matching projects"

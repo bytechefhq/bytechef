@@ -2,9 +2,33 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import DeploymentRow from '../DeploymentRow';
+
+const hoisted = vi.hoisted(() => ({
+    dataSyncDeployments: [] as {dataSyncId: string; id: string; workflowId: string}[],
+    dataSyncs: [] as {id: string; projectWorkflowUuid: string}[],
+}));
+
+vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({
+    default: () => ({dataSyncs: hoisted.dataSyncs, dataSyncsError: null, dataSyncsIsLoading: false}),
+}));
+
+vi.mock('@/pages/automation/project-deployments/hooks/useDataSyncDeployments', () => ({
+    default: () => ({dataSyncDeployments: hoisted.dataSyncDeployments}),
+}));
+
+vi.mock(
+    '@/pages/automation/project-deployments/components/project-deployment-data-sync-list/ProjectDeploymentDataSyncList',
+    () => ({
+        default: ({dataSyncDeployments}: {dataSyncDeployments: {dataSyncId: string}[]}) => (
+            <div data-testid="deployment-data-sync-list">
+                {dataSyncDeployments.map((dataSyncDeployment) => dataSyncDeployment.dataSyncId).join()}
+            </div>
+        ),
+    })
+);
 
 vi.mock(
     '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions',
@@ -23,8 +47,16 @@ vi.mock(
 vi.mock(
     '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowList',
     () => ({
-        default: ({hideTitle}: {hideTitle?: boolean}) => (
-            <div data-hide-title={String(!!hideTitle)} data-testid="deployment-workflow-list" />
+        default: ({
+            hideTitle,
+            projectDeploymentWorkflows,
+        }: {
+            hideTitle?: boolean;
+            projectDeploymentWorkflows: {workflowId?: string}[];
+        }) => (
+            <div data-hide-title={String(!!hideTitle)} data-testid="deployment-workflow-list">
+                {projectDeploymentWorkflows.map((workflow) => workflow.workflowId).join()}
+            </div>
         ),
     })
 );
@@ -56,6 +88,11 @@ const renderRow = (embedded: boolean, open = true, deployment: ProjectDeployment
             </TooltipProvider>
         </QueryClientProvider>
     );
+
+beforeEach(() => {
+    hoisted.dataSyncDeployments = [];
+    hoisted.dataSyncs = [];
+});
 
 describe('DeploymentRow', () => {
     it.each([false, true])('frames the open workflow list (embedded: %s)', (embedded) => {
@@ -103,6 +140,50 @@ describe('DeploymentRow', () => {
         await userEvent.hover(running);
 
         expect(await screen.findByRole('tooltip')).toHaveTextContent('Running since Dec 12, 2026 at 3:04 PM');
+    });
+
+    it('lists the data syncs apart from the workflows', () => {
+        hoisted.dataSyncDeployments = [
+            {dataSyncId: '10', id: '5', workflowId: 'sync1'},
+            {dataSyncId: '11', id: '6', workflowId: 'sync1'},
+        ];
+
+        renderRow(false, true, {
+            ...projectDeployment,
+            projectDeploymentWorkflows: [
+                {enabled: true, workflowId: 'w1'},
+                {enabled: false, workflowId: 'w2'},
+                {enabled: true, workflowId: 'sync1'},
+            ],
+        } as ProjectDeployment);
+
+        expect(screen.getByText('1 of 2 workflows')).toBeInTheDocument();
+        expect(screen.getByText('1 data sync')).toBeInTheDocument();
+        expect(screen.getByTestId('deployment-workflow-list')).toHaveTextContent('w1,w2');
+        expect(screen.getByTestId('deployment-workflow-list')).toHaveAttribute('data-hide-title', 'false');
+        expect(screen.getByRole('region', {name: 'Data Syncs'})).toHaveTextContent('10');
+        expect(screen.getByTestId('deployment-data-sync-list')).toHaveTextContent(/^10$/);
+    });
+
+    it('shows no workflow list for a deployment that only has data syncs', () => {
+        hoisted.dataSyncs = [{id: '10', projectWorkflowUuid: 'uuid-1'}];
+
+        renderRow(false, true, {
+            ...projectDeployment,
+            projectDeploymentWorkflows: [{enabled: false, workflowId: 'sync1', workflowUuid: 'uuid-1'}],
+        } as ProjectDeployment);
+
+        expect(screen.getByText('0 of 1 data sync')).toBeInTheDocument();
+        expect(screen.queryByText(/workflow/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('deployment-workflow-list')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('deployment-data-sync-list')).not.toBeInTheDocument();
+    });
+
+    it('shows no Data Syncs section for a deployment without data syncs', () => {
+        renderRow(false);
+
+        expect(screen.getByText('1 workflow')).toBeInTheDocument();
+        expect(screen.queryByRole('region', {name: 'Data Syncs'})).not.toBeInTheDocument();
     });
 
     it('offers the newer version as a yellow badge that opens the update', () => {

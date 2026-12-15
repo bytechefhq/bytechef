@@ -2,8 +2,10 @@ import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Collapsible} from '@/components/ui/collapsible';
+import ProjectDeploymentDataSyncList from '@/pages/automation/project-deployments/components/project-deployment-data-sync-list/ProjectDeploymentDataSyncList';
 import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
 import ProjectDeploymentWorkflowList from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowList';
+import useProjectDeploymentContents from '@/pages/automation/project-deployments/hooks/useProjectDeploymentContents';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
@@ -15,7 +17,13 @@ import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
 import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
-import {ProjectBasic, ProjectDeployment, Tag, WorkflowApi} from '@/shared/middleware/automation/configuration';
+import {
+    ProjectBasic,
+    ProjectDeployment,
+    ProjectDeploymentWorkflow,
+    Tag,
+    WorkflowApi,
+} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useQueryClient} from '@tanstack/react-query';
@@ -50,6 +58,14 @@ interface DeploymentRowProps {
 
 const pluralize = (count: number, singular: string) => `${count} ${singular}${count === 1 ? '' : 's'}`;
 
+const describeEnabledCount = (workflows: ProjectDeploymentWorkflow[], singular: string) => {
+    const enabledCount = workflows.filter((workflow) => workflow.enabled).length;
+
+    return workflows.length === enabledCount
+        ? pluralize(workflows.length, singular)
+        : `${enabledCount} of ${pluralize(workflows.length, singular)}`;
+};
+
 const DeploymentRow = ({
     arrived = false,
     attention,
@@ -76,11 +92,14 @@ const DeploymentRow = ({
     const {dialogs, enabledSwitch, menu, openChangeProjectVersion, openEdit, updateProjectDeploymentTagsMutation} =
         useProjectDeploymentListItemActions(projectDeployment, onChanged);
 
+    const {dataSyncDeployments, dataSyncWorkflows, workflows} = useProjectDeploymentContents(projectDeployment);
+
     const queryClient = useQueryClient();
 
     const deploymentWorkflows = projectDeployment.projectDeploymentWorkflows ?? [];
-    const enabledWorkflowCount = deploymentWorkflows.filter((deploymentWorkflow) => deploymentWorkflow.enabled).length;
     const updateAvailable = isUpdateAvailable(projectDeployment, latestPublishedVersion);
+    const hasDataSyncs = dataSyncWorkflows.length > 0;
+    const showWorkflows = workflows.length > 0 || !hasDataSyncs;
     const isExpandable = deploymentWorkflows.length > 0 && project?.id !== undefined;
 
     const projectDeploymentEnabled = projectDeploymentMap.has(projectDeployment.id!)
@@ -95,13 +114,13 @@ const DeploymentRow = ({
         const projectId = project.id;
         const projectVersion = projectDeployment.projectVersion;
 
-        const workflows = await queryClient.query({
+        const versionWorkflows = await queryClient.query({
             queryFn: () =>
                 new WorkflowApi().getProjectVersionWorkflows({id: projectId, includeAllFields: true, projectVersion}),
             queryKey: ProjectWorkflowKeys.projectVersionWorkflows(projectId, projectVersion),
         });
 
-        const failedWorkflow = workflows.find((workflow) => workflow.id === attention.workflowId);
+        const failedWorkflow = versionWorkflows.find((workflow) => workflow.id === attention.workflowId);
 
         if (!failedWorkflow) {
             onOpenChange(true);
@@ -229,12 +248,16 @@ const DeploymentRow = ({
                         <div
                             className={twMerge(
                                 DEPLOYMENT_ROW_AREA_CLASS_NAMES.workflows,
-                                'truncate text-sm text-content-neutral-secondary tabular-nums'
+                                'flex flex-col text-sm text-content-neutral-secondary tabular-nums'
                             )}
                         >
-                            {deploymentWorkflows.length === enabledWorkflowCount
-                                ? pluralize(deploymentWorkflows.length, 'workflow')
-                                : `${enabledWorkflowCount} of ${pluralize(deploymentWorkflows.length, 'workflow')}`}
+                            {showWorkflows && (
+                                <span className="truncate">{describeEnabledCount(workflows, 'workflow')}</span>
+                            )}
+
+                            {hasDataSyncs && (
+                                <span className="truncate">{describeEnabledCount(dataSyncWorkflows, 'data sync')}</span>
+                            )}
                         </div>
 
                         <div
@@ -309,18 +332,35 @@ const DeploymentRow = ({
 
                     {isExpandable && (
                         <ListRowWorkflowsPanel className="[&_li>div:last-child]:gap-x-3" embedded={embedded}>
-                            <ProjectDeploymentWorkflowList
-                                componentDefinitions={componentDefinitions}
-                                environmentId={projectDeployment.environmentId!}
-                                hideTitle
-                                projectDeploymentEnabled={projectDeploymentEnabled}
-                                projectDeploymentId={projectDeployment.id!}
-                                projectDeploymentWorkflows={deploymentWorkflows}
-                                projectId={project!.id!}
-                                projectName={project!.name}
-                                projectVersion={projectDeployment.projectVersion!}
-                                taskDispatcherDefinitions={taskDispatcherDefinitions}
-                            />
+                            {showWorkflows && (
+                                <ProjectDeploymentWorkflowList
+                                    componentDefinitions={componentDefinitions}
+                                    environmentId={projectDeployment.environmentId!}
+                                    hideTitle={!hasDataSyncs}
+                                    projectDeploymentEnabled={projectDeploymentEnabled}
+                                    projectDeploymentId={projectDeployment.id!}
+                                    projectDeploymentWorkflows={workflows}
+                                    projectId={project!.id!}
+                                    projectName={project!.name}
+                                    projectVersion={projectDeployment.projectVersion!}
+                                    taskDispatcherDefinitions={taskDispatcherDefinitions}
+                                />
+                            )}
+
+                            {hasDataSyncs && (
+                                <section aria-label="Data Syncs">
+                                    <h3 className="flex justify-start pt-3 pl-3 text-sm heading-tertiary">
+                                        Data Syncs
+                                    </h3>
+
+                                    {dataSyncDeployments.length > 0 && (
+                                        <ProjectDeploymentDataSyncList
+                                            dataSyncDeployments={dataSyncDeployments}
+                                            projectDeploymentWorkflows={deploymentWorkflows}
+                                        />
+                                    )}
+                                </section>
+                            )}
                         </ListRowWorkflowsPanel>
                     )}
                 </div>
