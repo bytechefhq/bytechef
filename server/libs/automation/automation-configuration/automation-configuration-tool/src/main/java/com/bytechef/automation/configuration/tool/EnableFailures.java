@@ -28,10 +28,6 @@ final class EnableFailures {
     private EnableFailures() {
     }
 
-    /**
-     * Says why a deployment could not be enabled. A trigger that registers a webhook fails with the answer of the
-     * provider, and one that is scheduled with the answer of the scheduler, which is what the user needs to see.
-     */
     static String getReason(RuntimeException exception) {
         if (exception instanceof ProviderException && exception.getMessage() != null) {
             return exception.getMessage();

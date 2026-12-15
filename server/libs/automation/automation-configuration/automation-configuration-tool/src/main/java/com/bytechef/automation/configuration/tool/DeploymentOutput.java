@@ -22,8 +22,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A new deployment as the deployment tools report it to the model.
- *
  * @author Ivica Cardic
  */
 public record DeploymentOutput(

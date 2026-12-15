@@ -48,13 +48,6 @@ public interface ProjectDeploymentFacade {
 
     void deleteProjectDeployment(long id);
 
-    /**
-     * Deploys a published version of a project, with every workflow and agent in it. Their connections are the ones
-     * selected for the environment in the current draft, as long as they exist there and the user may use them. A
-     * workflow that misses a connection or a required input is added switched off. The deployment is created disabled.
-     *
-     * @param name the name of the deployment, the name of the project if null
-     */
     DeployedProject deployProject(
         long projectId, int projectVersion, Environment environment, @Nullable String name,
         @Nullable String description);

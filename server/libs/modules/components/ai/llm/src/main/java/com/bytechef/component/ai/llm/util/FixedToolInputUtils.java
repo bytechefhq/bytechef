@@ -36,8 +36,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Describes the inputs a user has set on an agent's tool, for the model and for the person who approves a call.
- *
  * @author Ivica Cardic
  */
 public final class FixedToolInputUtils {
@@ -52,10 +50,6 @@ public final class FixedToolInputUtils {
     private FixedToolInputUtils() {
     }
 
-    /**
-     * Lists every input that has a value the model does not choose, one per line. A secret, code or nested value is
-     * named without its value.
-     */
     public static @Nullable String describeFixedInputs(
         ClusterElement clusterElement, ClusterElementDefinition clusterElementDefinition) {
 

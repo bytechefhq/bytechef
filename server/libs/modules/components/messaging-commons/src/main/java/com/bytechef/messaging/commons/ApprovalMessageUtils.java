@@ -34,11 +34,6 @@ public class ApprovalMessageUtils {
         return title.length() <= MAX_TITLE_LENGTH ? title : shorten(title, MAX_TITLE_LENGTH, ELLIPSIS);
     }
 
-    /**
-     * Cuts a description that would make the message longer than the messenger accepts, and tells the approver that
-     * part of it is missing and where the whole request is. The result, the notice included, has at most
-     * <code>maxLength</code> characters. A form URL that would take more than half of them is left out.
-     */
     public static String shortenDescription(String description, int maxLength, @Nullable String formUrl) {
         if (description.length() <= maxLength) {
             return description;
