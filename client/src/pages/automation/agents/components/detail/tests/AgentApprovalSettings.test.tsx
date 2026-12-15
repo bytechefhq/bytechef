@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import AgentApprovalSettings from './AgentApprovalSettings';
+import AgentApprovalSettings from '../AgentApprovalSettings';
 
 beforeAll(() => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
@@ -158,12 +158,39 @@ describe('AgentApprovalSettings', () => {
         expect(screen.getByText(/delivered to the agent's channels: Twilio \(WhatsApp\)\./)).toBeInTheDocument();
     });
 
+    it('says that a scheduled agent also gets its approvals under Approval Tasks', () => {
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={[
+                    ...approvalChannelsFixture,
+                    {channelType: 'schedule', connectionId: null, id: 'schedule-1', parameters: {}, position: 2},
+                ]}
+                elements={[approvalToolElement]}
+            />
+        );
+
+        expect(screen.getByText(/channels: Chat, Slack\. .*schedule.*Approval Tasks/)).toBeInTheDocument();
+    });
+
+    it('does not mention Approval Tasks for an agent without a schedule', () => {
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[approvalToolElement]}
+            />
+        );
+
+        expect(screen.queryByText(/Approval Tasks/)).not.toBeInTheDocument();
+    });
+
     it('warns when the agent has no channel that can carry an approval', () => {
         wrap(
             <AgentApprovalSettings
                 agentId="agent-1"
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                channels={[{channelType: 'schedule', id: 'schedule-1', parameters: {}, position: 0}] as any}
+                channels={[{channelType: 'workflowCall', id: 'wc-1', parameters: {}, position: 0}] as any}
                 elements={[approvalToolElement]}
             />
         );
@@ -248,7 +275,7 @@ describe('AgentApprovalSettings', () => {
             />
         );
 
-        expect(screen.getByLabelText('Approval expires after (days)')).toBeInTheDocument();
+        expect(screen.getByLabelText('Approval expires after (days)')).toHaveAttribute('placeholder', '60');
     });
 
     it('hides the approval channels block when both switches are off', () => {
