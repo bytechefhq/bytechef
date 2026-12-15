@@ -75,6 +75,8 @@ public interface JobResumeFacade {
      * success the resume id is consumed, so a later answer gets {@link JobResumeOutcome#GONE}. A suspend that waits for
      * an approval is never resumed: its run fails with the expiry as the reason and {@link JobResumeOutcome#JOB_FAILED}
      * is returned.
+     *
+     * @param id the resume id, or the signed token of it that a resume URL carries
      */
     JobResumeOutcome resumeExpiredJob(String id);
 
