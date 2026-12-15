@@ -50,6 +50,7 @@ import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.service.DataSyncElementService;
 import com.bytechef.automation.datasync.service.DataSyncService;
+import com.bytechef.automation.datasync.util.DataSyncCronExpressionUtils;
 import com.bytechef.automation.datasync.util.DataSyncExportUtils;
 import com.bytechef.automation.datasync.util.DataSyncExportUtils.ExportedDataSync;
 import com.bytechef.automation.datasync.util.DataSyncExportUtils.ExportedElement;
@@ -88,6 +89,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -549,6 +551,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
             Map.of(nodeName, evaluator.evaluate(element.getParameters(), Map.of())), workflowId);
 
         return options.stream()
+            .filter(option -> StringUtils.isNotBlank(Objects.toString(option.getValue(), null)))
             .map(option -> new DataSyncFieldDTO(String.valueOf(option.getValue()), option.getLabel()))
             .toList();
     }
@@ -857,6 +860,14 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
                 throw new ConfigurationException(
                     dataSyncLabel + " is scheduled but has no cron expression.",
                     DataSyncErrorType.SCHEDULE_EXPRESSION_MISSING);
+            }
+
+            try {
+                DataSyncCronExpressionUtils.validate(expression);
+            } catch (IllegalArgumentException exception) {
+                throw new ConfigurationException(
+                    dataSyncLabel + " cannot be scheduled. " + exception.getMessage(), exception,
+                    DataSyncErrorType.SCHEDULE_EXPRESSION_INVALID);
             }
         }
     }

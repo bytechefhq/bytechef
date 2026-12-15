@@ -41,6 +41,10 @@ public interface McpServerToolCallbackContributor {
         return false;
     }
 
+    default boolean isDestructive(String toolName) {
+        return false;
+    }
+
     default Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
         return Map.of();
     }

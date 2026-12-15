@@ -17,7 +17,8 @@ ordinary project.
   `NAME_ALREADY_EXISTS`).
   `trigger_type` INT ordinal (`MANUAL`=0, `SCHEDULE`=1), `trigger_parameters` JSON in the agent schedule
   channel's shape (`frequencyKind`, `timeOfDay`, …, reused from `agentScheduleCron.ts`) plus `expression` and
-  `timezone`, all written by the client.
+  `timezone`, written by the client; the `setDataSyncTrigger` tool writes only `expression` and `timezone`, which the
+  wizard shows as Custom cron.
 - `data_sync_element`: one row per `kind` (`SOURCE`=0, `DESTINATION`=1, `PROCESSOR`=2), unique on
   `(data_sync_id, kind)`; `connection_id` references `connection` (FK `fk_data_sync_element_connection`, ON DELETE
   SET NULL, in its own changeset that runs only where `connection` shares the schema: `mono`, `multitenant`, or both the `configuration` and
@@ -99,14 +100,18 @@ connection saved on the element. It is not `@Transactional`, because it can call
 
 `DataSyncAgentToolCallbackContributorConfiguration` contributes the read tools to `AI_HUB_ASK` and all of them to
 `AI_HUB`, none pinned: both prompts name them as catalog tools. `deleteDataSync` (also gated by its prefix) and
-`runDataSyncDeployment` (no gated prefix, so listed explicitly) need approval there, and the management MCP server
-gives the same two the `destructiveHint`. `DataSyncMcpContributorConfiguration` serves all of them over MCP and adds
+`runDataSyncDeployment` (no gated prefix, so listed explicitly) need approval there. The management MCP server gives
+the same two the `destructiveHint`, and `setDataSyncElement` too (`McpServerToolCallbackContributor.isDestructive`),
+because it can delete the mapping. `DataSyncMcpContributorConfiguration` serves all of them over MCP and adds
 `workspaceId` and `environment` to `listDataSyncs` and `createDataSync` only; its instructions
 (`instructions_data_sync_mcp.txt`) appear only when every tool is served. Publishing and deploying use the project tools.
 
 - `setDataSyncElement` takes `SOURCE` or `DESTINATION`, checks that the operation exists for that side, and returns
-  `mappingDeleted`; its description warns that a changed operation deletes the mapping. The mapping has its own tool,
-  which accepts only source and destination field pairs, the part the wizard keeps.
+  `mappingDeleted`. It refuses a changed operation while fields are mapped, unless `deleteMapping` is true. The mapping
+  has its own tool, which accepts field pairs with an optional default value.
+- `setDataSyncTrigger` refuses a cron the scheduler rejects (`DataSyncCronExpressionUtils`, which publish uses too) and
+  numeric days of the week, because Quartz counts from 1 = Sunday. The wizard does write such numbers, so the facade
+  accepts them.
 - `listDataSyncFields` returns an empty list when a side cannot describe its fields. A JDBC destination lists only the
   columns of its `columns` parameter, not those of the table. JDBC components register no source
   (`JdbcItemReader` is not among their cluster elements), so a database can only be a destination.
@@ -115,21 +120,21 @@ gives the same two the `destructiveHint`. `DataSyncMcpContributorConfiguration` 
   `ObjectProvider`, so an app without the Data Sync modules, such as the distributed configuration-app, starts without
   the tools.
 - `createProjectDeployment` creates no `project_deployment_workflow` row for the sync, so `runDataSyncDeployment` fails
-  with `DEPLOYMENT_DISABLED` until the sync is given its connections and switched on on the Deployments page.
+  with `DEPLOYMENT_DISABLED` until the sync is given its connections and switched on through **Change Project
+  Version** on the Deployments page, and the deployment itself is enabled.
 
 ## Publish
 
-Publishing a project publishes its syncs. `DataSyncProjectPublishPreListener implements
-ProjectPublishPreListener` (`@Lazy DataSyncFacade`) returns immediately when
-`dataSyncService.getProjectDataSyncs(projectId)` is empty (a project without syncs is never subject to the
-`DATA_SYNC_PUBLISH` gate); otherwise it calls `dataSyncFacade.prepareProjectPublish(projectId)`, which runs
-`validateForPublish` then `regenerateAndSaveWorkflow` **for each sync**. Validation messages name the sync
-by title ("Data Sync 'Orders to warehouse' has no source.", "… has no destination.", "Element SOURCE of
-Data Sync '…' needs a connection.", "Element SOURCE of Data Sync '…' uses component x/v1, which is not
-available.", "Data Sync '…' is scheduled but has no cron expression."), using the
-existing `DataSyncErrorType` codes, so the global fetch interceptor's toast names which sync blocked the
-publish regardless of which surface triggered it (project header, sync header, workflow editor, MCP
-`publishProject`).
+Publishing a project publishes its syncs. `DataSyncProjectPublishPreListener implements ProjectPublishPreListener`
+(`@Lazy DataSyncFacade`) returns immediately when `dataSyncService.getProjectDataSyncs(projectId)` is empty (a project
+without syncs is never subject to the `DATA_SYNC_PUBLISH` gate); otherwise it calls
+`dataSyncFacade.prepareProjectPublish(projectId)`, which runs `validateForPublish` then `regenerateAndSaveWorkflow`
+**for each sync**. Validation messages name the sync by title ("Data Sync 'Orders to warehouse' has no source.", "…
+has no destination.", "Element SOURCE of Data Sync '…' needs a connection.", "Element SOURCE of Data Sync '…' uses
+component x/v1, which is not available.", "Data Sync '…' is scheduled but has no cron expression.", "Data Sync '…'
+cannot be scheduled. …"). Required parameters and the mapping are not checked. The messages use the existing
+`DataSyncErrorType` codes, so the global fetch interceptor's toast names which sync blocked the publish regardless of
+which surface triggered it (project header, sync header, workflow editor, MCP `publishProject`).
 
 **Regenerate in place, never add or remove rows.** The listener runs before `ProjectService.publishProject`
 mints the new version and only rewrites the existing draft `project_workflow` row's definition;

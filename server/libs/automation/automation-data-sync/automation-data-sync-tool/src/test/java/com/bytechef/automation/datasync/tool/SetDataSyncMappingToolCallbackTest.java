@@ -59,6 +59,21 @@ class SetDataSyncMappingToolCallbackTest {
     }
 
     @Test
+    void testCallKeepsADefaultValue() {
+        when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination()));
+
+        toolCallback.call(
+            input("{\"sourceField\": \"id\", \"destinationField\": \"orderId\", \"defaultValue\": \"none\"}"));
+
+        verify(dataSyncFacade).setDataSyncElement(
+            DATA_SYNC_ID, Kind.PROCESSOR, "dataStreamProcessor", 1, "fieldMapper",
+            Map.of(
+                "mappings",
+                List.of(Map.of("sourceField", "id", "destinationField", "orderId", "defaultValue", "none"))),
+            null);
+    }
+
+    @Test
     void testCallAcceptsAnEmptyMapping() {
         when(dataSyncFacade.getDataSync(DATA_SYNC_ID)).thenReturn(dataSyncDTO(source(), destination()));
 

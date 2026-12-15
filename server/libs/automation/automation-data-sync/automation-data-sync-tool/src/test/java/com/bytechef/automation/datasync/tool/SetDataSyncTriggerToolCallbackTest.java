@@ -26,6 +26,8 @@ import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Ivica Cardic
@@ -61,6 +63,26 @@ class SetDataSyncTriggerToolCallbackTest {
         verify(dataSyncFacade).updateDataSyncTrigger(DATA_SYNC_ID, TriggerType.MANUAL, Map.of());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "0 9 * * *", "0 9 * * 1-5", "61 9 ? * *", "0 9 31 2 ?"
+    })
+    void testCallRefusesAScheduleTheSchedulerRejects(String expression) {
+        assertThat(toolCallback.call(schedule(expression))).contains("error", expression);
+
+        verifyNoInteractions(dataSyncFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "0 9 ? * 1-5", "0 9 ? * MON,3", "0 9 ? * 1"
+    })
+    void testCallRefusesNumbersAsDaysOfTheWeek(String expression) {
+        assertThat(toolCallback.call(schedule(expression))).contains("error", "MON-FRI", "1 = Sunday");
+
+        verifyNoInteractions(dataSyncFacade);
+    }
+
     @Test
     void testCallRefusesAnInvalidSchedule() {
         assertThat(toolCallback.call("{\"dataSyncId\": 42, \"triggerType\": \"SCHEDULE\"}"))
@@ -76,5 +98,9 @@ class SetDataSyncTriggerToolCallbackTest {
                         .contains("Unknown timezone 'Zagreb'");
 
         verifyNoInteractions(dataSyncFacade);
+    }
+
+    private static String schedule(String expression) {
+        return "{\"dataSyncId\": 42, \"triggerType\": \"SCHEDULE\", \"expression\": \"%s\"}".formatted(expression);
     }
 }

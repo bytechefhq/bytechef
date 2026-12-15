@@ -104,6 +104,18 @@ class SearchDataSyncOperationsToolCallbackTest {
     }
 
     @Test
+    void testCallRefusesAQueryWithoutASearchableWord() {
+        assertThat(toolCallback.call("{\"kind\": \"SOURCE\", \"query\": \"- x\"}"))
+            .contains("error", "query")
+            .doesNotContain("csvFile");
+    }
+
+    @Test
+    void testCallReturnsNothingForAQueryInAnotherScriptThatMatchesNothing() {
+        assertThat(toolCallback.call("{\"kind\": \"SOURCE\", \"query\": \"таблица\"}")).isEqualTo("[]");
+    }
+
+    @Test
     void testCallRequiresTheKind() {
         assertThat(toolCallback.call("{}")).contains("kind is required");
     }

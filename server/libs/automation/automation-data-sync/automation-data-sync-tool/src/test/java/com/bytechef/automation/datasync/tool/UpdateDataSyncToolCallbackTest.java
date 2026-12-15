@@ -42,6 +42,13 @@ class UpdateDataSyncToolCallbackTest {
     }
 
     @Test
+    void testCallChangesOnlyTheDescription() {
+        when(dataSyncFacade.updateDataSync(DATA_SYNC_ID, null, "Nightly")).thenReturn(dataSyncDTO());
+
+        assertThat(toolCallback.call("{\"dataSyncId\": 42, \"description\": \"Nightly\"}")).contains("\"id\":42");
+    }
+
+    @Test
     void testCallRequiresAChange() {
         assertThat(toolCallback.call("{\"dataSyncId\": 42}")).contains("title or description is required");
 

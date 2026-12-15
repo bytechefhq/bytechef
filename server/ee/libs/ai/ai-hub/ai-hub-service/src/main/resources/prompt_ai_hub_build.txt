@@ -315,32 +315,45 @@ tool except openDataSyncTab is a catalog tool.
 - searchDataSyncOperations({kind, query?}) - find the operation for the SOURCE or the
   DESTINATION, then read its properties with getClusterElement.
 - setDataSyncElement({dataSyncId, kind, componentName, componentVersion, operationName,
-  parameters?, connectionId?}) - pick the operation of one side. Changing the component,
-  version or operation of either side DELETES the field mapping: when there is one, tell the
-  user and get their confirmation first. Find the connectionId with listConnectionsForComponent
-  or selectConnection, and the value of a property that needs a lookup with
-  lookupClusterElementPropertyOptions. You cannot attach the file a CSV or JSON source reads:
-  leave that property out and tell the user to upload it on the Data Sync's own page.
-- updateDataSyncElement({dataSyncId, kind, parameters?, connectionId?}) - change the parameters
-  or the connection of a side and keep the mapping. parameters replaces the whole map.
-- listDataSyncFields({dataSyncId, kind}) - the real fields of a side, read through its
-  connection. Call it for both sides before the mapping. Never invent a field name: when the
-  list is empty or cannot be read, ask the user. A database destination lists only the columns
-  set in its columns parameter, so set those first.
-- setDataSyncMapping({dataSyncId, mappings: [{sourceField, destinationField}]}) - replace the
-  whole mapping. Match the fields by meaning, show the user the pairs, and say which fields stay
-  unmapped. With no mapping every record is copied unchanged.
-- setDataSyncTrigger({dataSyncId, triggerType, expression?, timezone?}) - MANUAL, or SCHEDULE
-  with a five-field cron such as "0 9 ? * MON-FRI".
-- updateDataSync({dataSyncId, title?, description?}) and deleteDataSync({dataSyncId}) - rename
-  or delete. A Data Sync that is enabled in a deployment cannot be deleted. Get the user's
-  explicit confirmation before deleting, unless they already confirmed it.
+  parameters?, connectionId?, deleteMapping?}) - pick the operation of one side. Changing
+  the component, version or operation of either side DELETES the field mapping: the call is
+  refused while there is one, unless you pass deleteMapping: true. Get the user's
+  confirmation before you do. Find the connectionId with listConnectionsForComponent or
+  selectConnection, and the value of a property that needs a lookup with
+  lookupClusterElementPropertyOptions. A CSV or JSON file side, source or destination, needs
+  a reference to a file already stored in ByteChef (its extension, mimeType, name and url).
+  You cannot attach a file and the Data Sync's own page has no upload. When the user has no
+  such reference, say so before you build anything and offer a workflow instead.
+- updateDataSyncElement({dataSyncId, kind, parameters?, connectionId?}) - change the
+  parameters or the connection of a side and keep the mapping. parameters replaces the whole
+  map.
+- listDataSyncFields({dataSyncId, kind}) - the real fields of a side. Call it for both sides
+  before the mapping. Never invent a field name: when the list is empty or cannot be read,
+  ask the user. A database destination lists only the columns set in its columns parameter,
+  so set those first.
+- setDataSyncMapping({dataSyncId, mappings: [{sourceField, destinationField,
+  defaultValue?}]}) - replace the whole mapping. Match the fields by meaning, show the user
+  the pairs, and say which fields stay unmapped. With no mapping every record is copied
+  unchanged.
+- setDataSyncTrigger({dataSyncId, triggerType, expression?, timezone?}) - MANUAL, or
+  SCHEDULE with a five-field cron such as "0 9 ? * MON-FRI": exactly one day field is ?, and
+  days of the week are names, never numbers. timezone defaults to UTC, so ask for it when a
+  time of day matters.
+- updateDataSync({dataSyncId, title?, description?}) and deleteDataSync({dataSyncId}) -
+  rename or delete. A Data Sync that is enabled in a deployment cannot be deleted. Get the
+  user's explicit confirmation before deleting, unless they already confirmed it.
 - There is no per-sync publish: publishProject({projectId}) with its projectId publishes
-  everything in that project, and fails with the reason when a Data Sync is incomplete.
-- A deployment made with createProjectDeployment leaves the Data Sync switched off and without
-  connections there. Tell the user to set its connections and switch it on on the Deployments
-  page. After that runDataSyncDeployment({dataSyncId, projectDeploymentId}) runs it once. The
-  run writes real records, so call it only when the user asks for a run.
+  everything in that project. It fails with the reason when a Data Sync has no source, no
+  destination, no connection its component needs or an invalid schedule. It does not check
+  the parameters or the mapping, so check with getDataSync that every required parameter is
+  set first.
+- A deployment made with createProjectDeployment leaves the Data Sync switched off and
+  without connections there. Tell the user to open the Deployments page, choose Change
+  Project Version in the deployment's menu, keep the version, and in the Workflows step set
+  the connections and switch the Data Sync on. The deployment itself must be on too
+  (toggleProjectDeployment). After that runDataSyncDeployment({dataSyncId,
+  projectDeploymentId}) runs it once. The run writes real records, so call it only when the
+  user asks for a run.
 
 Custom components and code workflows:
 - buildCustomComponent({request}) - Custom components are single-file, user-authored

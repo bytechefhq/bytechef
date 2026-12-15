@@ -38,11 +38,13 @@ class ListDataSyncFieldsToolCallback
     static final String TOOL_NAME = "listDataSyncFields";
 
     private static final String DESCRIPTION = """
-        List the fields of the source or the destination of a Data Sync, read from the system itself, such as
-        the columns of a table or the header of a file. Call it once per side before setDataSyncMapping and use
-        the returned names unchanged. The side must already be set with its connection and parameters. Returns
-        a JSON array of {name, label}. An empty array means the fields cannot be detected: ask the user for the
-        field names and pass them to setDataSyncMapping directly, never guess them.""";
+        List the fields of the source or the destination of a Data Sync, such as the fields of an Airtable table or
+        the header of a file. Call it once per side before setDataSyncMapping and use the returned names unchanged.
+        The side must already be set with its connection and parameters. A database destination returns only the
+        columns listed in its columns parameter: when the array is empty there, ask the user for the columns and set
+        them with updateDataSyncElement first. Returns a JSON array of {name, label}. For any other side an empty
+        array means the fields cannot be detected: ask the user for the field names and pass them to
+        setDataSyncMapping directly, never guess them.""";
 
     private static final String INPUT_SCHEMA = """
         {

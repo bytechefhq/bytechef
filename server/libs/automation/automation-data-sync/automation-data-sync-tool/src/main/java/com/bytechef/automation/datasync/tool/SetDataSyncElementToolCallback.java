@@ -18,6 +18,7 @@ package com.bytechef.automation.datasync.tool;
 
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.DATA_STREAM_COMPONENT_NAME;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.DATA_STREAM_COMPONENT_VERSION;
+import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.MAPPINGS;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.fetchElement;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireInput;
 import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireSideKind;
@@ -32,7 +33,6 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 
@@ -48,9 +48,11 @@ class SetDataSyncElementToolCallback
         Set the source or the destination of a Data Sync: the operation, its parameters and its connection.
         componentName, componentVersion and operationName come from searchDataSyncOperations. Everything about
         that side is replaced, so omitted parameters or connectionId are cleared; to change only those, use
-        updateDataSyncElement. WARNING: choosing a different operation for the source or the destination DELETES
-        the existing field mapping. Tell the user before you do it when a mapping exists, and build the mapping
-        again afterwards with listDataSyncFields and setDataSyncMapping. Returns the element and mappingDeleted.""";
+        updateDataSyncElement. WARNING: choosing a different component, version or operation DELETES the existing
+        field mapping, so it is refused while there is one unless deleteMapping is true. Get the user's confirmation
+        before you pass it, and build the mapping again afterwards with listDataSyncFields and setDataSyncMapping.
+        You cannot attach the file that a CSV or JSON file operation needs: it takes a reference to a file already
+        stored in ByteChef, so ask the user for that. Returns the operation, connectionId and mappingDeleted.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -63,7 +65,8 @@ class SetDataSyncElementToolCallback
                     "componentVersion": {"type": "integer", "description": "Component version from searchDataSyncOperations"},
                     "operationName": {"type": "string", "description": "Operation name from searchDataSyncOperations"},
                     "parameters": {"type": "object", "description": "Values of the operation's properties, keyed by property name"},
-                    "connectionId": {"type": "integer", "description": "Id of a workspace connection of the same component"}
+                    "connectionId": {"type": "integer", "description": "Id of a workspace connection of the same component"},
+                    "deleteMapping": {"type": "boolean", "description": "true only after the user agreed to lose the field mapping"}
                 },
                 "required": ["dataSyncId", "kind", "componentName", "componentVersion", "operationName"]
             }""";
@@ -91,13 +94,27 @@ class SetDataSyncElementToolCallback
 
         checkOperation(kind, componentName, componentVersion, operationName);
 
-        boolean mappingExisted = hasMapping(dataSyncId);
+        DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(dataSyncId);
+
+        int mappedFieldCount = countMappedFields(dataSyncDTO);
+
+        boolean mappingDeleted = mappedFieldCount > 0 && fetchElement(dataSyncDTO, kind)
+            .map(element -> !componentName.equals(element.getComponentName()) ||
+                componentVersion != element.getComponentVersion() ||
+                !operationName.equals(element.getOperationName()))
+            .orElse(true);
+
+        if (mappingDeleted && !Boolean.TRUE.equals(input.deleteMapping())) {
+            throw new IllegalArgumentException(
+                ("Changing the %s operation deletes the field mapping of Data Sync %d (%d mapped field(s)). Ask the " +
+                    "user first, then call setDataSyncElement again with deleteMapping true. To change only the " +
+                    "parameters or the connection, use updateDataSyncElement.").formatted(
+                        kind, dataSyncId, mappedFieldCount));
+        }
 
         DataSyncElement element = dataSyncFacade.setDataSyncElement(
             dataSyncId, kind, componentName, componentVersion, operationName, input.parameters(),
             input.connectionId());
-
-        boolean mappingDeleted = mappingExisted && !hasMapping(dataSyncId);
 
         return new SetDataSyncElementOutput(
             dataSyncId, kind, element.getComponentName(), element.getComponentVersion(), element.getOperationName(),
@@ -120,12 +137,12 @@ class SetDataSyncElementToolCallback
         }
     }
 
-    private boolean hasMapping(long dataSyncId) {
-        DataSyncDTO dataSyncDTO = dataSyncFacade.getDataSync(dataSyncId);
-
-        Optional<DataSyncElement> processor = fetchElement(dataSyncDTO, Kind.PROCESSOR);
-
-        return processor.isPresent();
+    private static int countMappedFields(DataSyncDTO dataSyncDTO) {
+        return fetchElement(dataSyncDTO, Kind.PROCESSOR)
+            .map(DataSyncElement::getParameters)
+            .map(parameters -> parameters.get(MAPPINGS))
+            .map(mappings -> mappings instanceof List<?> list ? list.size() : 0)
+            .orElse(0);
     }
 
     record SetDataSyncElementOutput(
@@ -139,6 +156,6 @@ class SetDataSyncElementToolCallback
     record SetDataSyncElementInput(
         @Nullable Long dataSyncId, @Nullable Kind kind, @Nullable String componentName,
         @Nullable Integer componentVersion, @Nullable String operationName, @Nullable Map<String, Object> parameters,
-        @Nullable Long connectionId) {
+        @Nullable Long connectionId, @Nullable Boolean deleteMapping) {
     }
 }

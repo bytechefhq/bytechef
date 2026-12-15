@@ -52,6 +52,8 @@ public class DataSyncErrorType extends AbstractErrorType {
 
     public static final DataSyncErrorType CODE_WORKFLOW_PROJECT = new DataSyncErrorType(113);
 
+    public static final DataSyncErrorType SCHEDULE_EXPRESSION_INVALID = new DataSyncErrorType(114);
+
     private DataSyncErrorType(int errorKey) {
         super(DataSyncFacade.class, errorKey);
     }

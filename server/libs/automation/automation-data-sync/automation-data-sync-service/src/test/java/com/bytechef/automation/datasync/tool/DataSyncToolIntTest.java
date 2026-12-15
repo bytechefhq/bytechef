@@ -207,8 +207,35 @@ class DataSyncToolIntTest {
                 List.of(Map.of("sourceField", "order_no", "destinationField", "number"))));
 
         assertThat(setElement(dataSyncId, "SOURCE", "csvFile", 1L)).contains("\"mappingDeleted\":false");
-        assertThat(setElement(dataSyncId, "SOURCE", "jsonFile", 3L)).contains("\"mappingDeleted\":true");
+        assertThat(
+            call(
+                "setDataSyncElement",
+                Map.of(
+                    "dataSyncId", dataSyncId, "kind", "SOURCE", "componentName", "jsonFile", "componentVersion", 1,
+                    "operationName", "jsonFileOperation", "connectionId", 3L, "deleteMapping", true)))
+                        .contains("\"mappingDeleted\":true");
         assertThat(call("getDataSync", Map.of("dataSyncId", dataSyncId))).doesNotContain("PROCESSOR");
+    }
+
+    @Test
+    void testListDataSyncsLeavesOutTheOnesOfAnotherWorkspace() {
+        call("createDataSync", Map.of("title", "Orders"));
+
+        Workspace otherWorkspace = workspaceRepository.save(new Workspace("other"));
+
+        dataSyncFacade.createDataSync("Invoices", null, otherWorkspace.getId(), null);
+
+        assertThat(call("listDataSyncs", Map.of())).contains("Orders")
+            .doesNotContain("Invoices");
+    }
+
+    @Test
+    void testUpdateDataSyncChangesOnlyTheDescription() {
+        Map<String, ?> created = JsonUtils.readMap(call("createDataSync", Map.of("title", "Orders")));
+
+        call("updateDataSync", Map.of("dataSyncId", created.get("id"), "description", "Nightly"));
+
+        assertThat(call("getDataSync", Map.of("dataSyncId", created.get("id")))).contains("Orders", "Nightly");
     }
 
     private String call(String toolName, Map<String, ?> input) {

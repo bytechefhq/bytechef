@@ -31,6 +31,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 
@@ -43,13 +44,13 @@ class SearchDataSyncOperationsToolCallback
     static final String TOOL_NAME = "searchDataSyncOperations";
 
     private static final String DESCRIPTION = """
-        Search the operations a Data Sync can read from (kind SOURCE) or write to (kind DESTINATION). Call it
-        before setDataSyncElement: only these operations work, a component's ordinary actions do not. query is a
-        few words naming the system (for example "postgresql" or "csv file"); omit it to list the first
-        operations. Returns a JSON array of matches, best first, each with componentName, componentVersion,
-        operationName, title, description and connectionRequired. Pass the first three unchanged to
-        setDataSyncElement, and read the operation's parameters with getClusterElement (componentName, and
-        operationName as clusterElementName).""";
+        Search the operations a Data Sync can read from (kind SOURCE) or write to (kind DESTINATION). Call it before
+        setDataSyncElement: only these operations work, a component's ordinary actions do not. query is a few words
+        naming the system (for example "airtable" or "csv file"); omit it to list the first operations. Returns a
+        JSON array of at most 25 matches, best first; an empty array means that no operation fits that side. Each
+        match has componentName, componentVersion, operationName, title, description and connectionRequired. Pass
+        the first three unchanged to setDataSyncElement, and read the operation's parameters with getClusterElement
+        (componentName, and operationName as clusterElementName).""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -126,15 +127,22 @@ class SearchDataSyncOperationsToolCallback
     }
 
     private static List<String> toQueryWords(@Nullable String query) {
-        if (query == null) {
+        if (StringUtils.isBlank(query)) {
             return List.of();
         }
 
         String lowerCaseQuery = query.toLowerCase(Locale.ROOT);
 
-        return Arrays.stream(lowerCaseQuery.split("[^a-z0-9]+"))
+        List<String> queryWords = Arrays.stream(lowerCaseQuery.split("[^\\p{L}\\p{N}]+"))
             .filter(word -> word.length() > 1)
             .toList();
+
+        if (queryWords.isEmpty()) {
+            throw new IllegalArgumentException(
+                "query '" + query + "' has no searchable word; name the system, or omit query to list operations");
+        }
+
+        return queryWords;
     }
 
     record DataSyncOperation(

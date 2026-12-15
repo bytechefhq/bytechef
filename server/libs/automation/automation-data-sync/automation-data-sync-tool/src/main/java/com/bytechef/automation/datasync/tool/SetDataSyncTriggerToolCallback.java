@@ -21,10 +21,13 @@ import static com.bytechef.automation.datasync.tool.DataSyncToolUtils.requireTex
 
 import com.bytechef.automation.datasync.domain.DataSync.TriggerType;
 import com.bytechef.automation.datasync.facade.DataSyncFacade;
+import com.bytechef.automation.datasync.util.DataSyncCronExpressionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -38,10 +41,11 @@ class SetDataSyncTriggerToolCallback
     static final String TOOL_NAME = "setDataSyncTrigger";
 
     private static final String DESCRIPTION = """
-        Set when a Data Sync runs. MANUAL runs it only on demand. SCHEDULE needs expression, a five-field cron
-        expression: minute hour day-of-month month day-of-week, with ? for the unused day field (for example
-        "0 9 ? * MON-FRI" for weekdays at 9:00), plus an optional IANA timezone (default UTC); ask the user for the
-        timezone when a time of day matters. The change takes effect after the project is published and deployed.""";
+        Set when a Data Sync runs. MANUAL runs it only on demand. SCHEDULE needs expression, a five-field Quartz
+        cron expression: minute hour day-of-month month day-of-week. Exactly one of the two day fields must be ?,
+        and days of the week must be names, never numbers: "0 9 ? * MON-FRI" for weekdays at 9:00, "0 2 * * ?" for
+        every day at 2:00. timezone is an optional IANA timezone (default UTC); ask the user for it when a time of
+        day matters. The change takes effect after the project is published and deployed.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -50,13 +54,13 @@ class SetDataSyncTriggerToolCallback
                 "properties": {
                     "dataSyncId": {"type": "integer", "description": "Data Sync id from listDataSyncs"},
                     "triggerType": {"type": "string", "enum": ["MANUAL", "SCHEDULE"], "description": "How the Data Sync is started"},
-                    "expression": {"type": "string", "description": "Five-field cron expression, required for SCHEDULE"},
+                    "expression": {"type": "string", "description": "Five-field Quartz cron expression with day names, required for SCHEDULE"},
                     "timezone": {"type": "string", "description": "IANA timezone such as Europe/Zagreb, default UTC"}
                 },
                 "required": ["dataSyncId", "triggerType"]
             }""";
 
-    private static final int CRON_FIELD_COUNT = 5;
+    private static final Pattern DAY_OF_WEEK_NUMBER = Pattern.compile("(^|[,-])\\d");
     private static final String DEFAULT_TIMEZONE = "UTC";
 
     private final DataSyncFacade dataSyncFacade;
@@ -85,12 +89,16 @@ class SetDataSyncTriggerToolCallback
     private static Map<String, String> toScheduleParameters(SetDataSyncTriggerInput input) {
         String expression = StringUtils.normalizeSpace(requireText(input.expression(), "expression"));
 
-        String[] fields = expression.split(" ");
+        DataSyncCronExpressionUtils.validate(expression);
 
-        if (fields.length != CRON_FIELD_COUNT) {
+        String dayOfWeek = StringUtils.substringAfterLast(expression, " ");
+
+        Matcher matcher = DAY_OF_WEEK_NUMBER.matcher(dayOfWeek);
+
+        if (matcher.find()) {
             throw new IllegalArgumentException(
-                "expression must have five fields (minute hour day-of-month month day-of-week), for example " +
-                    "\"0 9 ? * MON-FRI\"");
+                "Write the days of the week in '" + expression + "' as names, for example MON-FRI. Numbers are " +
+                    "refused because the scheduler counts from 1 = Sunday.");
         }
 
         String timezone = StringUtils.defaultIfBlank(input.timezone(), DEFAULT_TIMEZONE);
