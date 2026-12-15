@@ -8,6 +8,7 @@ extend type Query {
     appBindableWorkflows(appInstanceId: ID!): [AppBindableWorkflow!]!
     appBindings(appInstanceId: ID!): [AppBinding!]!
     appComponentOperations(componentName: String!, componentVersion: Int!): AppComponentOperations!
+    appDataTables(appInstanceId: ID!): [AppDataTableBinding!]!
     appDeployment(appInstanceId: ID!, appDeploymentId: ID!): AppDeployment!
     appDeployments(appInstanceId: ID!, limit: Int = 50): [AppDeployment!]!
     appInstance(id: ID!): AppInstance!
@@ -27,6 +28,7 @@ extend type Query {
 extend type Mutation {
     bindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): AppApiCollectionBinding!
     bindAppConnection(appInstanceId: ID!, input: AppBindingInput!): AppBinding!
+    bindAppDataTable(appInstanceId: ID!, input: AppDataTableBindingInput!): AppDataTableBinding!
     bindAppWorkflow(appInstanceId: ID!, input: AppWorkflowBindingInput!): AppWorkflowBinding!
     cancelAppDeployment(appInstanceId: ID!, appDeploymentId: ID!): AppDeployment!
     createApp(workspaceId: ID!, environmentId: ID!, input: AppInput!): AppInstanceSecretKey!
@@ -53,6 +55,7 @@ extend type Mutation {
     setAppVisibility(workspaceId: ID!, appId: ID!, visibility: ResourceVisibility!): Boolean!
     unbindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): Boolean!
     unbindAppConnection(appInstanceId: ID!, bindingKey: String!): Boolean!
+    unbindAppDataTable(appInstanceId: ID!, key: String!): Boolean!
     unbindAppWorkflow(appInstanceId: ID!, workflowKey: String!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
     unlinkAppInstancePromotionTarget(targetInstanceId: ID!): AppInstance!
@@ -82,6 +85,19 @@ enum AppHostingTarget {
     VERCEL
     SELF_HOSTED
     BYTECHEF
+}
+
+enum AppDataTableOperation {
+    READ
+    CREATE
+    UPDATE
+    DELETE
+}
+
+enum AppServerSetValueType {
+    CONSTANT
+    NOW
+    CALLER_ID
 }
 
 enum AppUserAuthMode {
@@ -295,6 +311,21 @@ type AppWorkflowBinding {
     available: Boolean!
 }
 
+type AppDataTableBinding {
+    key: String!
+    dataTableId: ID!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetValues: [AppServerSetValue!]!
+}
+
+type AppServerSetValue {
+    column: String!
+    type: AppServerSetValueType!
+    value: Any
+}
+
 type AppBindableWorkflow {
     projectDeploymentId: ID!
     projectDeploymentName: String!
@@ -386,6 +417,21 @@ input AppBindingInput {
     toolNames: [String!]!
     proxyEnabled: Boolean!
     proxyAllowedMethods: [String!]!
+}
+
+input AppDataTableBindingInput {
+    key: String!
+    dataTableId: ID!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetValues: [AppServerSetValueInput!]!
+}
+
+input AppServerSetValueInput {
+    column: String!
+    type: AppServerSetValueType!
+    value: Any
 }
 
 input AppWorkflowBindingInput {

@@ -145,6 +145,7 @@ public abstract class AbstractAppApiController {
             errorKey == AppErrorType.APP_WORKFLOW_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_WORKFLOW_RUN_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_NOT_FOUND.getErrorKey() ||
+            errorKey == AppErrorType.APP_DATA_TABLE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_API_ENDPOINT_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey() ||

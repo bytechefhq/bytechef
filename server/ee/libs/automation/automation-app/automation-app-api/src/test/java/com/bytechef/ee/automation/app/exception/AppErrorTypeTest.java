@@ -32,7 +32,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(61);
+        assertThat(constantCount).isEqualTo(63);
     }
 
     @Test
@@ -115,6 +115,14 @@ class AppErrorTypeTest {
     void testInstanceUrlInvalidContinuesTheNumbering() {
         assertThat(AppErrorType.APP_INSTANCE_URL_INVALID.getErrorKey()).isEqualTo(152);
         assertThat(AppErrorType.nameOf(152)).isEqualTo("APP_INSTANCE_URL_INVALID");
+    }
+
+    @Test
+    void testDataTableErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_DATA_TABLE_NOT_FOUND.getErrorKey()).isEqualTo(161);
+        assertThat(AppErrorType.nameOf(161)).isEqualTo("APP_DATA_TABLE_NOT_FOUND");
+        assertThat(AppErrorType.APP_DATA_TABLE_BINDING_INVALID.getErrorKey()).isEqualTo(162);
+        assertThat(AppErrorType.nameOf(162)).isEqualTo("APP_DATA_TABLE_BINDING_INVALID");
     }
 
     @Test

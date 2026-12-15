@@ -86,6 +86,8 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType BYTECHEF_HOSTING_NOT_ALLOWED = new AppErrorType(158);
     public static final AppErrorType WORKFLOW_SCHEMA_NOT_CLOSED = new AppErrorType(159);
     public static final AppErrorType WORKFLOW_SCHEMA_DECLARES_CALLER = new AppErrorType(160);
+    public static final AppErrorType APP_DATA_TABLE_NOT_FOUND = new AppErrorType(161);
+    public static final AppErrorType APP_DATA_TABLE_BINDING_INVALID = new AppErrorType(162);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -148,7 +150,9 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_PROMOTION_TARGET_INVALID.getErrorKey(), "APP_PROMOTION_TARGET_INVALID"),
         Map.entry(BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey(), "BYTECHEF_HOSTING_NOT_ALLOWED"),
         Map.entry(WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey(), "WORKFLOW_SCHEMA_NOT_CLOSED"),
-        Map.entry(WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey(), "WORKFLOW_SCHEMA_DECLARES_CALLER"));
+        Map.entry(WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey(), "WORKFLOW_SCHEMA_DECLARES_CALLER"),
+        Map.entry(APP_DATA_TABLE_NOT_FOUND.getErrorKey(), "APP_DATA_TABLE_NOT_FOUND"),
+        Map.entry(APP_DATA_TABLE_BINDING_INVALID.getErrorKey(), "APP_DATA_TABLE_BINDING_INVALID"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

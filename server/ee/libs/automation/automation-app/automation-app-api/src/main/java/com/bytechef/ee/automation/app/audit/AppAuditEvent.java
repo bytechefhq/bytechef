@@ -195,6 +195,10 @@ public enum AppAuditEvent {
      */
     APP_API_COLLECTION_UNBOUND,
 
+    APP_DATA_TABLE_BOUND,
+
+    APP_DATA_TABLE_UNBOUND,
+
     /**
      * An app's editable fields were changed. Payload: {@code changedFields}, the names of the fields whose value
      * changed among {@code name}, {@code description}, {@code icon}, {@code categoryId} and {@code portalDiscoverable};

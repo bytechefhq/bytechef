@@ -34,6 +34,7 @@ import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
@@ -81,6 +82,9 @@ class AppInstanceFacadeByteChefTest {
 
     @Mock
     private AppApiCollectionService appApiCollectionService;
+
+    @Mock
+    private AppDataTableService appDataTableService;
 
     @Mock
     private AppAuditPublisher appAuditPublisher;
@@ -142,7 +146,7 @@ class AppInstanceFacadeByteChefTest {
     void beforeEach() {
         appInstanceFacade = new AppInstanceFacadeImpl(
             appApiCollectionService, appAuditPublisher, appConnectionService,
-            new AppConnectionUsabilityImpl(appConnectionService, permissionService),
+            new AppConnectionUsabilityImpl(appConnectionService, permissionService), appDataTableService,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appDeploymentService, appDeploymentSynchronizer, appInstancePromotionService, appInstanceService,
             new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService, appVersionService,
