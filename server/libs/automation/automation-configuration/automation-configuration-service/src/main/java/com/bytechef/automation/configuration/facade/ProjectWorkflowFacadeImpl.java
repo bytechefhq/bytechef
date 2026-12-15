@@ -31,7 +31,6 @@ import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
-import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -39,6 +38,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
+import com.bytechef.automation.configuration.workflow.GeneratedProjectWorkflowUpdateGuard;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
@@ -59,6 +59,7 @@ import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacad
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplate;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateAuthor;
@@ -107,6 +108,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final EnvironmentService environmentService;
+    private final GeneratedProjectWorkflowUpdateGuard generatedProjectWorkflowUpdateGuard;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final List<ProjectContentContributor> projectContentContributors;
     private final ProjectDeploymentService projectDeploymentService;
@@ -123,12 +125,14 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     private final WorkflowService workflowService;
     private final ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final List<WorkflowUpdateGuard> workflowUpdateGuards;
     private final WorkflowValidatorFacade workflowValidatorFacade;
 
     @SuppressFBWarnings("EI")
     public ProjectWorkflowFacadeImpl(
         ComponentDefinitionHelper componentDefinitionHelper, PreBuiltTemplateService preBuiltTemplateService,
         ApplicationProperties applicationProperties, EnvironmentService environmentService,
+        GeneratedProjectWorkflowUpdateGuard generatedProjectWorkflowUpdateGuard,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectVersionWorkflowChangeFacade projectVersionWorkflowChangeFacade,
@@ -138,12 +142,14 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         WorkflowService workflowService,
         ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        WorkflowValidatorFacade workflowValidatorFacade, List<ProjectContentContributor> projectContentContributors) {
+        WorkflowValidatorFacade workflowValidatorFacade, List<ProjectContentContributor> projectContentContributors,
+        List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.componentDefinitionHelper = componentDefinitionHelper;
         this.preBuiltTemplateService = preBuiltTemplateService;
         this.projectContentContributors = projectContentContributors;
         this.environmentService = environmentService;
+        this.generatedProjectWorkflowUpdateGuard = generatedProjectWorkflowUpdateGuard;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
@@ -158,6 +164,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         this.workflowService = workflowService;
         this.workflowTestConfigurationFacadeProvider = workflowTestConfigurationFacadeProvider;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workflowUpdateGuards = workflowUpdateGuards;
         this.workflowValidatorFacade = workflowValidatorFacade;
     }
 
@@ -204,7 +211,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_DELETE')")
     public void deleteWorkflow(String workflowId) {
-        validateNotAiAgentWorkflow(workflowId);
+        generatedProjectWorkflowUpdateGuard.checkUpdatable(workflowId);
 
         Project project = projectService.getWorkflowProject(workflowId);
 
@@ -252,7 +259,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE')")
     public String duplicateWorkflow(long projectId, String workflowId) {
-        validateNotAiAgentWorkflow(workflowId);
+        generatedProjectWorkflowUpdateGuard.checkUpdatable(workflowId);
 
         Project project = projectService.getWorkflowProject(workflowId);
 
@@ -277,7 +284,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     @Override
     public void exportSharedWorkflow(String workflowId, String description) {
-        validateNotAiAgentWorkflow(workflowId);
+        generatedProjectWorkflowUpdateGuard.checkUpdatable(workflowId);
 
         try (ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
             ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
@@ -338,35 +345,10 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
             .toList();
     }
 
-    private void validateDraftWorkflow(String workflowId) {
-        Optional<ProjectWorkflow> projectWorkflowOptional = projectWorkflowService.fetchWorkflowProjectWorkflow(
-            workflowId);
-
-        if (projectWorkflowOptional.isEmpty()) {
-            return;
+    private void checkUpdatable(String workflowId) {
+        for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
+            workflowUpdateGuard.checkUpdatable(workflowId);
         }
-
-        ProjectWorkflow projectWorkflow = projectWorkflowOptional.get();
-
-        Project project = projectService.getProject(projectWorkflow.getProjectId());
-
-        int lastProjectVersion = project.getLastProjectVersion();
-
-        if (projectWorkflow.getProjectVersion() != lastProjectVersion) {
-            throw new ConfigurationException(
-                "Workflow id=%s belongs to the published project version v=%s and cannot be changed; change the workflow of the draft version v=%s instead"
-                    .formatted(workflowId, projectWorkflow.getProjectVersion(), lastProjectVersion),
-                ProjectWorkflowErrorType.PUBLISHED_WORKFLOW_READ_ONLY);
-        }
-    }
-
-    private void validateNotAiAgentWorkflow(String workflowId) {
-        projectWorkflowService.fetchWorkflowProjectWorkflow(workflowId)
-            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT)
-            .ifPresent(projectWorkflow -> {
-                throw new IllegalArgumentException(
-                    "Workflow %s is generated by an AI agent; edit it through the agent".formatted(workflowId));
-            });
     }
 
     private static boolean matchesQueryAndCategory(
@@ -685,8 +667,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     @Override
     public ProjectWorkflowDTO updateWorkflow(String workflowId, String definition, int version) {
-        validateNotAiAgentWorkflow(workflowId);
-        validateDraftWorkflow(workflowId);
+        checkUpdatable(workflowId);
 
         Workflow currentWorkflow = workflowService.getWorkflow(workflowId);
 
