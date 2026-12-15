@@ -118,7 +118,7 @@ public class SlackApprovalChannel {
 
         if (formTitle != null && !formTitle.isBlank()) {
             builder.append("*")
-                .append(escapeMrkdwn(formTitle))
+                .append(ApprovalMessageUtils.shortenTitle(escapeMrkdwn(formTitle)))
                 .append("*");
         }
 

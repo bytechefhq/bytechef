@@ -88,8 +88,9 @@ class WhatsAppApprovalChannelTest {
         perform(
             inputParameters(
                 Map.of(
-                    ApprovalChannelFunction.RESUME_ID, RESUME_ID, ApprovalChannelFunction.FORM_DESCRIPTION,
-                    "word ".repeat(1000))),
+                    ApprovalChannelFunction.RESUME_ID, RESUME_ID, ApprovalChannelFunction.FORM_TITLE,
+                    "title ".repeat(100), ApprovalChannelFunction.FORM_DESCRIPTION, "word ".repeat(1000),
+                    ApprovalChannelFunction.EXPIRES_AT, "2026-12-31T23:59:59.123456789Z")),
             "app-secret");
 
         Map<String, ?> interactive = (Map<String, ?>) bodyContent().get("interactive");

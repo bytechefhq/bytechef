@@ -49,4 +49,22 @@ class ApprovalMessageUtilsTest {
         assertThat(description).hasSizeLessThanOrEqualTo(200)
             .endsWith("word...\n\nThis request is shortened.");
     }
+
+    @Test
+    void testAFormUrlThatWouldFillTheMessageIsLeftOut() {
+        String formUrl = FORM_URL + "a".repeat(300);
+
+        String description = ApprovalMessageUtils.shortenDescription("word ".repeat(100), 200, formUrl);
+
+        assertThat(description).hasSizeLessThanOrEqualTo(200)
+            .startsWith("word word")
+            .endsWith("word...\n\nThis request is shortened.");
+    }
+
+    @Test
+    void testLongTitleIsShortened() {
+        assertThat(ApprovalMessageUtils.shortenTitle("Approve the report")).isEqualTo("Approve the report");
+        assertThat(ApprovalMessageUtils.shortenTitle("word ".repeat(100))).hasSizeLessThanOrEqualTo(150)
+            .endsWith("word...");
+    }
 }
