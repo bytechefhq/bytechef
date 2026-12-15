@@ -1475,6 +1475,311 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testSaveProjectDeploymentWorkflowCreatesTheMissingRowAndLeavesTheOtherWorkflowsAlone() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = addCronWorkflow(projectDTO, "Contacts", "[]");
+        ProjectWorkflow otherProjectWorkflow = addCronWorkflow(projectDTO, "Orders", "[]");
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
+        String otherWorkflowId = getPublishedWorkflowId(projectDTO, otherProjectWorkflow);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(
+            toProjectDeploymentWorkflow(projectDeploymentId, otherWorkflowId, List.of(), true));
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(
+            toProjectDeploymentWorkflow(projectDeploymentId, workflowId, List.of(), true));
+
+        assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId))
+            .hasSize(2)
+            .allMatch(ProjectDeploymentWorkflow::isEnabled);
+
+        verify(triggerLifecycleFacade).executeTriggerEnable(
+            eq(workflowId), any(), any(), any(), any(), any(), anyLong());
+        verify(triggerLifecycleFacade).executeTriggerEnable(
+            eq(otherWorkflowId), any(), any(), any(), any(), any(), anyLong());
+        verify(triggerLifecycleFacade, never()).executeTriggerDisable(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowStopsTheRunningJobsWhenItSwitchesTheWorkflowOff() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = addCronWorkflow(projectDTO, "Contacts", "[]");
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(
+            toProjectDeploymentWorkflow(projectDeploymentId, workflowId, List.of(), true));
+
+        when(
+            principalJobService.getJobIds(
+                eq(Job.Status.STARTED), eq(null), eq(null), eq(List.of(projectDeploymentId)),
+                eq(PlatformType.AUTOMATION), argThat(workflowIds -> workflowIds.contains(workflowId)), eq(false),
+                eq(0)))
+                    .thenReturn(new PageImpl<>(List.of(101L), PageRequest.of(0, 20), 1));
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = getProjectDeploymentWorkflow(
+            projectDeploymentId, workflowId);
+
+        projectDeploymentWorkflow.setEnabled(false);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow);
+
+        assertThat(getProjectDeploymentWorkflow(projectDeploymentId, workflowId).isEnabled()).isFalse();
+
+        verify(triggerLifecycleFacade).executeTriggerDisable(eq(workflowId), any(), any(), any(), any());
+        verify(jobFacade).stopJob(101L);
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowRefusesAConnectionOfAnotherEnvironmentWhileTheWorkflowIsOff() {
+        authenticate(AuthorityConstants.ADMIN);
+
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = addCronWorkflow(projectDTO, "Contacts", "[]");
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
+
+        stubScheduleConnection(Environment.PRODUCTION);
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.saveProjectDeploymentWorkflow(
+                toProjectDeploymentWorkflow(projectDeploymentId, workflowId, scheduleConnections(1201L), false)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("environment");
+
+        assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)).isEmpty();
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowDropsTheConnectionsOfRemovedSteps() {
+        authenticate(AuthorityConstants.ADMIN);
+
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = addCronWorkflow(projectDTO, "Contacts", "[]");
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
+
+        stubScheduleConnection(Environment.DEVELOPMENT);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(
+            toProjectDeploymentWorkflow(
+                projectDeploymentId, workflowId,
+                List.of(
+                    new ProjectDeploymentWorkflowConnection(1202L, "connection", "trigger_1"),
+                    new ProjectDeploymentWorkflowConnection(1203L, "slack", "removed_1")),
+                true));
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = getProjectDeploymentWorkflow(
+            projectDeploymentId, workflowId);
+
+        assertThat(projectDeploymentWorkflow.isEnabled()).isTrue();
+        assertThat(projectDeploymentWorkflow.getConnections())
+            .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
+            .containsExactly(1202L);
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowRefusesAWorkflowOfAnotherVersion() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = addCronWorkflow(projectDTO, "Contacts", "[]");
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String draftWorkflowId = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(projectDTO.id(), 2)
+            .stream()
+            .filter(curProjectWorkflow -> Objects.equals(curProjectWorkflow.getUuid(), projectWorkflow.getUuid()))
+            .map(ProjectWorkflow::getWorkflowId)
+            .findFirst()
+            .orElseThrow();
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.saveProjectDeploymentWorkflow(
+                toProjectDeploymentWorkflow(projectDeploymentId, draftWorkflowId, List.of(), true)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(draftWorkflowId);
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowAddsTheWorkflowsTheEnabledWorkflowCalls() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow calledProjectWorkflow = addCronWorkflow(projectDTO, "Called", "[]");
+        ProjectWorkflow projectWorkflow = addCronWorkflow(
+            projectDTO, "Caller", subflowTasks(calledProjectWorkflow.getUuidAsString()));
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String calledWorkflowId = getPublishedWorkflowId(projectDTO, calledProjectWorkflow);
+        String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(
+            toProjectDeploymentWorkflow(projectDeploymentId, workflowId, List.of(), true));
+
+        assertThat(getProjectDeploymentWorkflow(projectDeploymentId, workflowId).isEnabled()).isTrue();
+        assertThat(getProjectDeploymentWorkflow(projectDeploymentId, calledWorkflowId).isEnabled()).isFalse();
+
+        verify(triggerLifecycleFacade, never()).executeTriggerEnable(
+            eq(calledWorkflowId), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    public void testSaveProjectDeploymentWorkflowRefusesWhileACalledWorkflowMissesAConnection() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow calledProjectWorkflow = addCronWorkflow(
+            projectDTO, "Called", "[{\"name\": \"oracle_1\", \"type\": \"oracle/v1/query\", \"parameters\": {}}]");
+        ProjectWorkflow projectWorkflow = addCronWorkflow(
+            projectDTO, "Caller", subflowTasks(calledProjectWorkflow.getUuidAsString()));
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String calledWorkflowId = getPublishedWorkflowId(projectDTO, calledProjectWorkflow);
+        String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
+
+        stubOracleConnections(true);
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.saveProjectDeploymentWorkflow(
+                toProjectDeploymentWorkflow(projectDeploymentId, workflowId, List.of(), true)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining(calledWorkflowId)
+                    .hasMessageContaining("oracle_1");
+
+        assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)).isEmpty();
+    }
+
+    @Test
+    public void testEnableProjectDeploymentWorkflowIgnoresAnOptionalConnectionOfAStepWithARequiredOne() {
+        authenticate(AuthorityConstants.ADMIN);
+
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflow projectWorkflow = addCronWorkflow(
+            projectDTO, "Agent", "[{\"name\": \"oracle_1\", \"type\": \"oracle/v1/query\", \"parameters\": {}}]");
+
+        long projectDeploymentId = createEnabledProjectDeployment(projectDTO);
+
+        String workflowId = getPublishedWorkflowId(projectDTO, projectWorkflow);
+
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenReturn(
+                List.of(
+                    new ComponentConnection("oracle", 1, "oracle_1", "required", true),
+                    new ComponentConnection("oracle", 1, "oracle_1", "optional", false)));
+        when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
+            .thenReturn(new ComponentConnection("oracle", 1, "oracle_1", "required", true));
+
+        Connection connection = new Connection();
+
+        connection.setComponentName("oracle");
+        connection.setEnvironmentId(Environment.DEVELOPMENT.ordinal());
+
+        when(connectionService.getConnection(anyLong())).thenReturn(connection);
+
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(
+            toProjectDeploymentWorkflow(
+                projectDeploymentId, workflowId,
+                List.of(
+                    new ProjectDeploymentWorkflowConnection(1204L, "required", "oracle_1"),
+                    new ProjectDeploymentWorkflowConnection(1205L, "optional", "oracle_1")),
+                false));
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
+
+        assertThat(getProjectDeploymentWorkflow(projectDeploymentId, workflowId).isEnabled()).isTrue();
+    }
+
+    private ProjectWorkflow addCronWorkflow(ProjectDTO projectDTO, String label, String tasks) {
+        String definition = """
+            {
+                "label": "$label",
+                "triggers": [
+                    {
+                        "name": "trigger_1",
+                        "type": "schedule/v1/cron",
+                        "parameters": {"expression": "0 9 * * *", "timezone": "UTC"}
+                    }
+                ],
+                "tasks": $tasks
+            }""";
+
+        return projectWorkflowFacade.addWorkflow(
+            projectDTO.id(), definition.replace("$label", label)
+                .replace("$tasks", tasks));
+    }
+
+    private long createEnabledProjectDeployment(ProjectDTO projectDTO) {
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(
+            ProjectDeploymentDTO.builder()
+                .projectId(projectDTO.id())
+                .name("Saved row by row")
+                .environment(Environment.DEVELOPMENT)
+                .projectVersion(1)
+                .build());
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+        return projectDeploymentId;
+    }
+
+    private ProjectDeploymentWorkflow getProjectDeploymentWorkflow(long projectDeploymentId, String workflowId) {
+        return projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentId, workflowId);
+    }
+
+    private String getPublishedWorkflowId(ProjectDTO projectDTO, ProjectWorkflow projectWorkflow) {
+        return projectWorkflowRepository.findAllByProjectIdAndProjectVersion(projectDTO.id(), 1)
+            .stream()
+            .filter(curProjectWorkflow -> Objects.equals(curProjectWorkflow.getUuid(), projectWorkflow.getUuid()))
+            .map(ProjectWorkflow::getWorkflowId)
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private void stubOracleConnections(boolean required) {
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenAnswer(invocation -> {
+                WorkflowTask workflowTask = invocation.getArgument(0);
+
+                return Objects.equals(workflowTask.getName(), "oracle_1")
+                    ? List.of(new ComponentConnection("oracle", 1, "oracle_1", "oracle", required))
+                    : List.of();
+            });
+    }
+
+    private static String subflowTasks(String workflowUuid) {
+        return "[{\"name\": \"subflow_1\", \"type\": \"subflow/v1\", \"parameters\": {\"workflowUuid\": \"" +
+            workflowUuid + "\"}}]";
+    }
+
+    private static ProjectDeploymentWorkflow toProjectDeploymentWorkflow(
+        long projectDeploymentId, String workflowId, List<ProjectDeploymentWorkflowConnection> connections,
+        boolean enabled) {
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        projectDeploymentWorkflow.setConnections(connections);
+        projectDeploymentWorkflow.setEnabled(enabled);
+        projectDeploymentWorkflow.setProjectDeploymentId(projectDeploymentId);
+        projectDeploymentWorkflow.setWorkflowId(workflowId);
+
+        return projectDeploymentWorkflow;
+    }
+
+    @Test
     public void testUpdateProjectDeploymentTags() {
         // TODO
     }
@@ -2624,6 +2929,31 @@ public class ProjectDeploymentFacadeIntTest {
 
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "createProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "updateProjectDeployment")).isEqualTo(3);
+        }
+
+        @Test
+        void testChangingADeploymentByItsIdChecksDeploymentPush() {
+            ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+            projectDeploymentWorkflow.setProjectDeploymentId(PROJECT_DEPLOYMENT_ID);
+            projectDeploymentWorkflow.setWorkflowId(WORKFLOW_ID);
+
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.deleteProjectDeployment(PROJECT_DEPLOYMENT_ID));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, true));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow));
+        }
+
+        @Test
+        void testReadingTheWorkflowSettingsChecksWorkflowView() {
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.getProjectDeploymentWorkflowSettings(PROJECT_DEPLOYMENT_ID));
         }
 
         @Test

@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
@@ -27,12 +28,12 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ConfigurationException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -52,9 +53,11 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
         Set the connections and inputs of one workflow in a project deployment, and switch that workflow on or off
         there. Call getProjectDeployment first: it lists the workflowIds and the connections and inputs each one
         needs. A connection must belong to the environment of the deployment. What you leave out keeps its value, so
-        pass only what changes. Enabling fails while a required connection or input is missing. The workflow runs
-        only when the deployment is enabled as well (toggleProjectDeployment); in an enabled deployment the change is
-        live at once. Returns {projectDeploymentId, projectDeploymentEnabled, workflow}.""";
+        pass only what changes. Enabling fails while a required connection or input is missing. A workflow that this
+        one calls must have its own connections set first, with another call of this tool; it does not have to be
+        switched on. The workflow runs only when the deployment is enabled as well (toggleProjectDeployment); in an
+        enabled deployment the change is live at once. Switching a workflow off there stops its running executions,
+        so confirm that with the user first. Returns {projectDeploymentId, projectDeploymentEnabled, workflow}.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -156,8 +159,8 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
         ProjectDeploymentWorkflowSettingsDTO settings = getSettings(projectDeploymentId, input.workflowId());
         ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
 
-        List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflowDTOs = new ArrayList<>(
-            projectDeploymentDTO.projectDeploymentWorkflows());
+        List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflowDTOs =
+            projectDeploymentDTO.projectDeploymentWorkflows();
 
         ProjectDeploymentWorkflowDTO existingWorkflowDTO = projectDeploymentWorkflowDTOs.stream()
             .filter(projectDeploymentWorkflowDTO -> Objects.equals(
@@ -165,37 +168,15 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
             .findFirst()
             .orElse(null);
 
-        if (existingWorkflowDTO != null) {
-            projectDeploymentWorkflowDTOs.remove(existingWorkflowDTO);
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = merge(
+            projectDeploymentId, existingWorkflowDTO, input, settings);
+
+        if (projectDeploymentWorkflow.isEnabled()) {
+            checkRequiredConnections(settings, projectDeploymentWorkflow.getConnections());
+            checkRequiredInputs(settings, projectDeploymentWorkflow.getInputs());
         }
 
-        ProjectDeploymentWorkflowDTO workflowDTO = merge(existingWorkflowDTO, input, settings);
-
-        if (workflowDTO.enabled()) {
-            checkRequiredConnections(settings, workflowDTO.connections());
-            checkRequiredInputs(settings, workflowDTO.inputs());
-        }
-
-        projectDeploymentWorkflowDTOs.add(workflowDTO);
-
-        projectDeploymentFacade.updateProjectDeployment(
-            ProjectDeploymentDTO.builder()
-                .createdBy(projectDeploymentDTO.createdBy())
-                .createdDate(projectDeploymentDTO.createdDate())
-                .description(projectDeploymentDTO.description())
-                .enabled(projectDeploymentDTO.enabled())
-                .environment(projectDeploymentDTO.environment())
-                .id(projectDeploymentDTO.id())
-                .name(projectDeploymentDTO.name())
-                .lastModifiedBy(projectDeploymentDTO.lastModifiedBy())
-                .lastModifiedDate(projectDeploymentDTO.lastModifiedDate())
-                .project(projectDeploymentDTO.project())
-                .projectId(projectDeploymentDTO.projectId())
-                .projectVersion(projectDeploymentDTO.projectVersion())
-                .projectDeploymentWorkflows(projectDeploymentWorkflowDTOs)
-                .tags(projectDeploymentDTO.tags())
-                .version(projectDeploymentDTO.version())
-                .build());
+        projectDeploymentFacade.saveProjectDeploymentWorkflow(projectDeploymentWorkflow);
     }
 
     private ProjectDeploymentWorkflowSettingsDTO getSettings(long projectDeploymentId, String workflowId) {
@@ -210,9 +191,9 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
                     ". Use a workflowId from getProjectDeployment."));
     }
 
-    private static ProjectDeploymentWorkflowDTO merge(
-        @Nullable ProjectDeploymentWorkflowDTO existingWorkflowDTO, UpdateProjectDeploymentWorkflowInput input,
-        ProjectDeploymentWorkflowSettingsDTO settings) {
+    private static ProjectDeploymentWorkflow merge(
+        long projectDeploymentId, @Nullable ProjectDeploymentWorkflowDTO existingWorkflowDTO,
+        UpdateProjectDeploymentWorkflowInput input, ProjectDeploymentWorkflowSettingsDTO settings) {
 
         Map<ConnectionSlot, ProjectDeploymentWorkflowConnection> connections = new LinkedHashMap<>();
         Map<String, Object> inputs = new HashMap<>();
@@ -238,6 +219,8 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
         Map<String, Object> newInputs = input.inputs();
 
         if (newInputs != null) {
+            checkInputNames(settings, newInputs);
+
             inputs.putAll(newInputs);
         }
 
@@ -249,12 +232,40 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
             enabled = newEnabled;
         }
 
-        return new ProjectDeploymentWorkflowDTO(
-            List.copyOf(connections.values()), null, null, inputs, enabled,
-            existingWorkflowDTO == null ? null : existingWorkflowDTO.id(), null, null, null, null, null,
-            existingWorkflowDTO == null ? null : existingWorkflowDTO.projectDeploymentId(), null,
-            existingWorkflowDTO == null ? 0 : existingWorkflowDTO.version(), settings.workflowId(),
-            existingWorkflowDTO == null ? null : existingWorkflowDTO.workflowUuid());
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        if (existingWorkflowDTO != null) {
+            projectDeploymentWorkflow.setId(existingWorkflowDTO.id());
+            projectDeploymentWorkflow.setVersion(existingWorkflowDTO.version());
+        }
+
+        projectDeploymentWorkflow.setConnections(List.copyOf(connections.values()));
+        projectDeploymentWorkflow.setEnabled(enabled);
+        projectDeploymentWorkflow.setInputs(inputs);
+        projectDeploymentWorkflow.setProjectDeploymentId(projectDeploymentId);
+        projectDeploymentWorkflow.setWorkflowId(settings.workflowId());
+
+        return projectDeploymentWorkflow;
+    }
+
+    private static void checkInputNames(ProjectDeploymentWorkflowSettingsDTO settings, Map<String, Object> newInputs) {
+        List<InputSettings> inputSettings = settings.inputs();
+
+        Set<String> inputNames = inputSettings.stream()
+            .map(InputSettings::name)
+            .collect(Collectors.toSet());
+
+        String unknownInputs = newInputs.keySet()
+            .stream()
+            .filter(inputName -> !inputNames.contains(inputName))
+            .sorted()
+            .collect(Collectors.joining(", "));
+
+        if (!unknownInputs.isEmpty()) {
+            throw new IllegalArgumentException(
+                "Workflow " + settings.workflowId() + " has no input " + unknownInputs +
+                    ". Use the names getProjectDeployment returns.");
+        }
     }
 
     private static ProjectDeploymentWorkflowConnection toConnection(
@@ -314,7 +325,11 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
         String missingInputs = inputSettings.stream()
             .filter(InputSettings::required)
             .map(InputSettings::name)
-            .filter(name -> inputs.get(name) == null)
+            .filter(name -> {
+                Object value = inputs.get(name);
+
+                return value == null || (value instanceof String string && string.isBlank());
+            })
             .collect(Collectors.joining(", "));
 
         if (!missingInputs.isEmpty()) {

@@ -82,6 +82,8 @@ public interface ProjectDeploymentFacade {
 
     Optional<ChatWorkflow> findWorkspaceChatWorkflow(long workspaceId, String workflowExecutionId);
 
+    void saveProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
+
     void updateProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
 
     record ChatWorkflow(

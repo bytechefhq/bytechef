@@ -40,10 +40,10 @@ public class ListProjectDeploymentsToolCallback implements ToolCallback {
     private static final String DESCRIPTION = """
         List project deployments in the current workspace, scoped to the chat surface's current environment.
         Optionally filter by projectId (numeric, from listProjects) — omit to list deployments across every
-        project. Returns a JSON array of {projectDeploymentId, projectId, projectVersion, environment,
-        enabled, name, description, lastExecutionDate, tags}. Use this to find an existing deployment's id
-        before calling rollbackProjectDeployment, toggleProjectDeployment, updateProjectDeployment, or
-        deleteProjectDeployment.""";
+        project. Returns a JSON array of {id, projectId, projectVersion, environment, enabled, name,
+        description, lastExecutionDate, tags}. Pass that id as projectDeploymentId to getProjectDeployment,
+        updateProjectDeploymentWorkflow, rollbackProjectDeployment, toggleProjectDeployment,
+        updateProjectDeployment, or deleteProjectDeployment.""";
 
     private static final String INPUT_SCHEMA = """
         {

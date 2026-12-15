@@ -347,6 +347,21 @@ class ManagementMcpWorkflowAuthoringIntTest {
             "toggleProjectDeployment",
             Map.of("workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId, "enabled", true));
 
+        ToolResult otherEnvironmentResult = callToolAsIs(
+            "deleteProjectDeployment",
+            Map.of(
+                "workspaceId", workspaceId, "environment", "PRODUCTION", "projectDeploymentId", projectDeploymentId));
+
+        assertThat(otherEnvironmentResult.error()).isTrue();
+        assertThat(otherEnvironmentResult.text()).contains("DEVELOPMENT", "PRODUCTION");
+
+        ToolResult noEnvironmentResult = callToolAsIs(
+            "deleteProjectDeployment",
+            Map.of("workspaceId", workspaceId, "projectDeploymentId", projectDeploymentId));
+
+        assertThat(noEnvironmentResult.error()).isTrue();
+        assertThat(noEnvironmentResult.text()).contains("environment is required");
+
         assertThat(
             callToolSuccessfully(
                 "runDataSyncDeployment",

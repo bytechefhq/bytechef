@@ -53,7 +53,7 @@ public class DeploymentMcpContributorConfiguration {
 
             List<ToolCallback> toolCallbacks = new ArrayList<>();
 
-            for (ToolCallback toolCallback : deploymentToolCallbacksFactory.writeToolCallbacks()) {
+            for (ToolCallback toolCallback : deploymentToolCallbacksFactory.environmentBoundWriteToolCallbacks()) {
                 String name = toolCallback.getToolDefinition()
                     .name();
 

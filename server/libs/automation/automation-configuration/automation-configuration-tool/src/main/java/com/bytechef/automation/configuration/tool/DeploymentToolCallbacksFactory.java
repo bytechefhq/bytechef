@@ -19,10 +19,13 @@ package com.bytechef.automation.configuration.tool;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import tools.jackson.databind.JsonNode;
 
 /**
  * @author Ivica Cardic
@@ -62,6 +65,25 @@ public class DeploymentToolCallbacksFactory {
         toolCallbacks.add(new ToggleProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new UpdateProjectDeploymentWorkflowToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new PromoteWorkflowToolCallback(projectDeploymentFacade));
+
+        return toolCallbacks;
+    }
+
+    public List<ToolCallback> environmentBoundWriteToolCallbacks() {
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        for (ToolCallback toolCallback : writeToolCallbacks()) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            JsonNode inputSchemaNode = JsonUtils.readTree(toolDefinition.inputSchema());
+
+            JsonNode propertiesNode = inputSchemaNode.path("properties");
+
+            toolCallbacks.add(
+                propertiesNode.has(DeploymentEnvironmentToolCallback.PROJECT_DEPLOYMENT_ID)
+                    ? new DeploymentEnvironmentToolCallback(toolCallback, projectDeploymentFacade)
+                    : toolCallback);
+        }
 
         return toolCallbacks;
     }
