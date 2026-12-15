@@ -273,7 +273,9 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
     @Override
     public JobResumeOutcome resumeExpiredJob(String id) {
-        JobResumeId jobResumeId = parseJobResumeId(id);
+        String innerToken = unwrapSignedToken(id);
+
+        JobResumeId jobResumeId = parseJobResumeId(innerToken);
 
         if (jobResumeId == null) {
             return JobResumeOutcome.INVALID_ID;
@@ -316,7 +318,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 jobResumeId.getJobId(), MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
                 null);
 
-            applicationEventPublisher.publishEvent(new JobResumedEvent(id));
+            applicationEventPublisher.publishEvent(new JobResumedEvent(innerToken));
 
             return JobResumeOutcome.OK;
         });
@@ -816,6 +818,18 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         Optional<String> innerTokenOptional = approvalTokens.parseSignedToken(id);
 
         return innerTokenOptional.isPresent();
+    }
+
+    private String unwrapSignedToken(String id) {
+        ApprovalTokens approvalTokens = approvalTokensProvider.getIfAvailable();
+
+        if (approvalTokens == null) {
+            return id;
+        }
+
+        Optional<String> innerTokenOptional = approvalTokens.parseSignedToken(id);
+
+        return innerTokenOptional.orElse(id);
     }
 
     private Optional<String> resolveInnerToken(String id) {

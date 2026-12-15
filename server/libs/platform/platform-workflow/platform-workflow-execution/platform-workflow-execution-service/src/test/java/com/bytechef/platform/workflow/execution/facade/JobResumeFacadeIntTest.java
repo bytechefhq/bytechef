@@ -642,6 +642,21 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testResumeExpiredJobAcceptsTheSignedTokenOfTheResumeUrl() {
+        long jobId = saveJob(Job.Status.STOPPED, true, null);
+
+        String jobResumeId = getStoredJobResumeId(jobId);
+
+        String signedToken = approvalTokens.toSignedToken(jobResumeId, Duration.ofHours(1));
+
+        assertThat(jobResumeFacade.resumeExpiredJob(signedToken)).isEqualTo(JobResumeOutcome.OK);
+        assertThat(getConsumedJobResumeId(jobId)).isEqualTo(jobResumeId);
+
+        assertResumedWithTaskExecution(jobId, null);
+        assertThat(getJobResumedEvents()).containsExactly(new JobResumedEvent(jobResumeId));
+    }
+
+    @Test
     void testResumeExpiredJobResumesAJobStillWaitingOnTheSuspendAndConsumesTheResumeId() {
         long jobId = saveJob(Job.Status.STOPPED, true, null);
 
