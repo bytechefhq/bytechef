@@ -1518,11 +1518,12 @@ components:
         - "SUSPENDED"
         - "TERMINATED"
     AppHostingTarget:
-      description: "Where the app instance is hosted."
+      description: "Where the app instance is hosted. BYTECHEF is an instance run by ByteChef itself: it has no secret key and binds only workflows and data tables."
       type: "string"
       enum:
         - "VERCEL"
         - "SELF_HOSTED"
+        - "BYTECHEF"
     AppUserAuthMode:
       description: "Whether the app instance signs its users in."
       type: "string"
@@ -1692,6 +1693,7 @@ components:
         - "VERCEL"
         - "EXTERNAL"
         - "DEPLOY_HOOK"
+        - "BYTECHEF"
     AppDeploymentStatus:
       description: "The status of a deployment. READY, FAILED and CANCELED are final."
       type: "string"
