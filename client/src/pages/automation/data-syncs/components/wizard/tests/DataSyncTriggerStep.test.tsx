@@ -93,6 +93,45 @@ describe('DataSyncTriggerStep', () => {
         );
     });
 
+    it('does not save a custom cron expression the scheduler cannot run', async () => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        renderStep(DataSyncTriggerType.Schedule, {
+            cronExpression: '0 9 * * ?',
+            expression: '0 9 * * ?',
+            frequencyKind: 'CUSTOM_CRON',
+            timezone: 'UTC',
+        });
+
+        const cronExpressionInput = screen.getByLabelText('Cron expression');
+
+        await user.clear(cronExpressionInput);
+        await user.type(cronExpressionInput, '* * * * *');
+
+        expect(screen.getByText(/must be \?, for example "\* \* \* \* \?"/)).toBeInTheDocument();
+        expect(useDataSyncSaveStateStore.getState().targets['10:trigger:validity'].status).toBe('invalid');
+
+        await user.clear(cronExpressionInput);
+        await user.type(cronExpressionInput, '* * * * ?');
+
+        await waitFor(
+            () => {
+                expect(mutateMock).toHaveBeenLastCalledWith({
+                    input: {
+                        id: '10',
+                        triggerParameters: expect.objectContaining({expression: '* * * * ?'}),
+                        triggerType: DataSyncTriggerType.Schedule,
+                    },
+                });
+            },
+            {timeout: 3000}
+        );
+
+        expect(mutateMock).not.toHaveBeenCalledWith({
+            input: expect.objectContaining({triggerParameters: expect.objectContaining({expression: '* * * * *'})}),
+        });
+    });
+
     it('restores the schedule when toggled back within the debounce window', async () => {
         const user = userEvent.setup();
 

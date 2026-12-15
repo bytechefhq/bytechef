@@ -100,15 +100,15 @@ describe('AgentScheduleCard', () => {
 
         await userEvent.click(screen.getByRole('button', {name: /edit/i}));
 
-        fireEvent.change(screen.getByLabelText('Cron expression'), {target: {value: '0 8 * * *'}});
+        fireEvent.change(screen.getByLabelText('Cron expression'), {target: {value: '0 8 * * ?'}});
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         expect(updateAgentChannelMutate).toHaveBeenCalledWith({
             input: {
                 id: 'schedule-1',
                 parameters: {
-                    cronExpression: '0 8 * * *',
-                    expression: '0 8 * * *',
+                    cronExpression: '0 8 * * ?',
+                    expression: '0 8 * * ?',
                     frequencyKind: 'CUSTOM_CRON',
                     name: '',
                     prompt: 'Summarize yesterday',
@@ -116,6 +116,25 @@ describe('AgentScheduleCard', () => {
                 },
             },
         });
+    });
+
+    it('refuses a cron expression the scheduler cannot run and explains it while it is typed', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentScheduleCard agentId="agent-1" channels={[scheduleChannel] as any} />);
+
+        await userEvent.click(screen.getByRole('button', {name: /edit/i}));
+
+        fireEvent.change(screen.getByLabelText('Cron expression'), {target: {value: '* * * * *'}});
+
+        expect(screen.getByText(/must be \?, for example "\* \* \* \* \?"/)).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(updateAgentChannelMutate).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText('Cron expression'), {target: {value: '* * * * ?'}});
+
+        expect(screen.queryByText(/must be \?, for example/)).not.toBeInTheDocument();
     });
 
     it('deletes a schedule channel', async () => {
