@@ -144,7 +144,7 @@ public class DiscordApprovalChannel {
 
         if (formTitle != null && !formTitle.isBlank()) {
             builder.append("**")
-                .append(escapeMarkdown(formTitle.trim()))
+                .append(ApprovalMessageUtils.shortenTitle(escapeMarkdown(formTitle.trim())))
                 .append("**");
         }
 

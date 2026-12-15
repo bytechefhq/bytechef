@@ -23,30 +23,38 @@ import org.jspecify.annotations.Nullable;
  */
 public class ApprovalMessageUtils {
 
-    private static final String SHORTENED_NOTICE = "...\n\nThis request is shortened.";
+    private static final String ELLIPSIS = "...";
+    private static final int MAX_TITLE_LENGTH = 150;
+    private static final String SHORTENED_NOTICE = ELLIPSIS + "\n\nThis request is shortened.";
 
     private ApprovalMessageUtils() {
+    }
+
+    public static String shortenTitle(String title) {
+        return title.length() <= MAX_TITLE_LENGTH ? title : shorten(title, MAX_TITLE_LENGTH, ELLIPSIS);
     }
 
     /**
      * Cuts a description that would make the message longer than the messenger accepts, and tells the approver that
      * part of it is missing and where the whole request is. The result, the notice included, has at most
-     * <code>maxLength</code> characters.
+     * <code>maxLength</code> characters. A form URL that would take more than half of them is left out.
      */
     public static String shortenDescription(String description, int maxLength, @Nullable String formUrl) {
         if (description.length() <= maxLength) {
             return description;
         }
 
-        String notice = SHORTENED_NOTICE;
-
-        if (formUrl != null && !formUrl.isBlank()) {
-            notice += " Read all of it before you decide: " + formUrl;
+        if (formUrl == null || formUrl.isBlank() || formUrl.length() > maxLength / 2) {
+            return shorten(description, maxLength, SHORTENED_NOTICE);
         }
 
-        String shortenedDescription = description.substring(
-            0, MessageUtils.getPartEnd(description, maxLength - notice.length()));
+        return shorten(
+            description, maxLength, SHORTENED_NOTICE + " Read all of it before you decide: " + formUrl);
+    }
 
-        return shortenedDescription.stripTrailing() + notice;
+    private static String shorten(String text, int maxLength, String ending) {
+        String shortenedText = text.substring(0, MessageUtils.getPartEnd(text, maxLength - ending.length()));
+
+        return shortenedText.stripTrailing() + ending;
     }
 }

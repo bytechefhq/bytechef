@@ -119,7 +119,7 @@ public class WhatsAppApprovalChannel {
         String formTitle = inputParameters.getString(FORM_TITLE);
 
         if (formTitle != null && !formTitle.isBlank()) {
-            builder.append(formTitle.trim())
+            builder.append(ApprovalMessageUtils.shortenTitle(formTitle.trim()))
                 .append("\n");
         }
 
