@@ -558,6 +558,43 @@ describe('AgentToolsCard', () => {
         });
     });
 
+    it('keeps a model-filled input listed only while it has no value', async () => {
+        const user = userEvent.setup();
+
+        getComponentDefinitionQuery.mockReturnValue({data: {clusterRoot: false, name: 'stripe', version: 1}});
+
+        wrap(
+            <AgentToolsCard
+                agentId="agent-1"
+                elements={[
+                    {
+                        ...toolElement,
+                        parameters: {
+                            ...toolElement.parameters,
+                            modelFilledInputs: ['amount', 'reason'],
+                            parameters: {},
+                        },
+                    },
+                ]}
+            />
+        );
+
+        await user.click(screen.getByRole('button', {name: 'Configure tool'}));
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(updateAgentElementMutateAsync).toHaveBeenCalledWith({
+            input: expect.objectContaining({
+                parameters: {
+                    actionName: 'createRefund',
+                    componentName: 'stripe',
+                    componentVersion: 1,
+                    modelFilledInputs: ['reason'],
+                    parameters: {amount: 250},
+                },
+            }),
+        });
+    });
+
     it('closes the configure dialog without saving when it is cancelled', async () => {
         const user = userEvent.setup();
 
