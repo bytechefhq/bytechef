@@ -39,7 +39,7 @@ const AiHubHomePanel = () => {
             : findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
 
     return (
-        <div className="relative flex size-full flex-col bg-background">
+        <div className="relative flex size-full flex-col">
             <div className="flex items-center justify-between p-4">
                 <AiHubChatsSidebarToggle className="self-start" />
             </div>
