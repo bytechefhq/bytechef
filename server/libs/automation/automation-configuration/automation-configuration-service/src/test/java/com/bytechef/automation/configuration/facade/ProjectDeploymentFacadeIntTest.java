@@ -1529,13 +1529,7 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Test
     public void testEnableProjectDeploymentWorkflowCountsOnlyRequiredConnections() {
-        ComponentConnection requiredComponentConnection = new ComponentConnection(
-            "schedule", 1, "trigger_1", "connection", true);
-        ComponentConnection optionalComponentConnection = new ComponentConnection(
-            "httpClient", 1, "trigger_1", "httpClient_1", false);
-
         long projectDeploymentId = createTwoConnectionsProjectDeployment(
-            requiredComponentConnection, optionalComponentConnection,
             List.of(
                 new ProjectDeploymentWorkflowConnection(1211L, "connection", "trigger_1"),
                 new ProjectDeploymentWorkflowConnection(1212L, "httpClient_1", "trigger_1")));
@@ -1552,13 +1546,7 @@ public class ProjectDeploymentFacadeIntTest {
 
     @Test
     public void testEnableProjectDeploymentWorkflowNamesTheMissingConnectionWhenOnlyAnOptionalOneIsSet() {
-        ComponentConnection requiredComponentConnection = new ComponentConnection(
-            "schedule", 1, "trigger_1", "connection", true);
-        ComponentConnection optionalComponentConnection = new ComponentConnection(
-            "httpClient", 1, "trigger_1", "httpClient_1", false);
-
         long projectDeploymentId = createTwoConnectionsProjectDeployment(
-            requiredComponentConnection, optionalComponentConnection,
             List.of(new ProjectDeploymentWorkflowConnection(1212L, "httpClient_1", "trigger_1")));
 
         String workflowId = getDeployedWorkflowId(projectDeploymentId);
@@ -1569,9 +1557,11 @@ public class ProjectDeploymentFacadeIntTest {
                 .hasMessageContaining("schedule connection of trigger_1");
     }
 
-    private long createTwoConnectionsProjectDeployment(
-        ComponentConnection requiredComponentConnection, ComponentConnection optionalComponentConnection,
-        List<ProjectDeploymentWorkflowConnection> connections) {
+    private long createTwoConnectionsProjectDeployment(List<ProjectDeploymentWorkflowConnection> connections) {
+        ComponentConnection requiredComponentConnection = new ComponentConnection(
+            "schedule", 1, "trigger_1", "connection", true);
+        ComponentConnection optionalComponentConnection = new ComponentConnection(
+            "httpClient", 1, "trigger_1", "httpClient_1", false);
 
         stubConnection(1211L, "schedule", Environment.DEVELOPMENT, workspace.getId());
         stubConnection(1212L, "httpClient", Environment.DEVELOPMENT, workspace.getId());

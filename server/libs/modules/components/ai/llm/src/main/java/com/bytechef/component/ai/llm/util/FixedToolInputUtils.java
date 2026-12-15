@@ -126,7 +126,7 @@ public final class FixedToolInputUtils {
         }
 
         if (!(value instanceof List<?> list)) {
-            return toText(String.valueOf(value));
+            return toShownText(String.valueOf(value));
         }
 
         List<?> fixedItems = list.stream()
@@ -139,13 +139,13 @@ public final class FixedToolInputUtils {
             return NOT_SHOWN;
         }
 
-        return toText(
+        return toShownText(
             fixedItems.stream()
                 .map(String::valueOf)
                 .collect(Collectors.joining(", ")));
     }
 
-    private static String toText(String value) {
+    private static String toShownText(String value) {
         Matcher urlUserInfoMatcher = URL_USER_INFO_PATTERN.matcher(value);
 
         Matcher urlQueryMatcher = URL_QUERY_PATTERN.matcher(urlUserInfoMatcher.replaceAll("$1"));
