@@ -32,7 +32,6 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.CreateProjectDeploymentToolCallback;
 import com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallback;
 import com.bytechef.automation.configuration.tool.GetProjectDeploymentToolCallback;
@@ -171,7 +170,7 @@ class ManagementToolIdParameterTypeTest {
                 new DeleteProjectDeploymentToolCallback(projectDeploymentFacade), List.of("projectDeploymentId")),
             Arguments.of(
                 new RollbackProjectDeploymentToolCallback(
-                    projectDeploymentFacade, mock(ProjectWorkflowService.class)),
+                    projectDeploymentFacade),
                 List.of("projectDeploymentId")),
             Arguments.of(
                 new ToggleProjectDeploymentToolCallback(projectDeploymentFacade), List.of("projectDeploymentId")),

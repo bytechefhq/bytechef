@@ -30,7 +30,6 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
@@ -65,7 +64,7 @@ class DeploymentMcpContributorConfigurationTest {
     @Test
     void contributesTheFlatDeploymentToolsWhenFactoryPresent() {
         DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
-            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class));
 
         McpServerToolCallbackContributor contributor = configuration.deploymentFlatCrudMcpContributor(
             presentFactory(deploymentToolCallbacksFactory), workspaceFacade);
@@ -90,7 +89,7 @@ class DeploymentMcpContributorConfigurationTest {
     @Test
     void toolsThatCheckTheWorkspaceOfADeploymentAcceptWorkspaceId() {
         DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
-            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class));
 
         McpServerToolCallbackContributor contributor = configuration.deploymentFlatCrudMcpContributor(
             presentFactory(deploymentToolCallbacksFactory), workspaceFacade);
@@ -174,7 +173,7 @@ class DeploymentMcpContributorConfigurationTest {
         when(workspaceFacade.getMyWorkspaces()).thenReturn(List.of(workspace));
 
         DeploymentToolCallbacksFactory deploymentToolCallbacksFactory = new DeploymentToolCallbacksFactory(
-            projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
+            projectDeploymentFacade, mock(ProjectFacade.class));
 
         McpServerToolCallbackContributor contributor = configuration.deploymentFlatCrudMcpContributor(
             presentFactory(deploymentToolCallbacksFactory), workspaceFacade);

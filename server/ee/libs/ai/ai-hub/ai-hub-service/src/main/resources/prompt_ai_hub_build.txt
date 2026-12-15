@@ -200,7 +200,10 @@ tool below except openProjectDeploymentTab is a catalog tool.
   name or description only.
 - rollbackProjectDeployment({projectDeploymentId, projectVersion}) - point a deployment
   at a different published version, older or newer. Its workflows keep their connections,
-  inputs and switches; a workflow that is new in that version starts switched off.
+  inputs and switches. A workflow or agent that is new in that version gets the connections
+  selected in the draft and is switched on when nothing is missing. "addedWorkflows" lists
+  them: for each one with enabled false, tell the user what is in "missing" or "enableError",
+  then finish it with updateProjectDeploymentWorkflow.
 - deleteProjectDeployment({projectDeploymentId}) - remove a deployment.
 - promoteWorkflow({projectId, projectVersion, targetEnvironment, enable?}) - deploy a
   published version to another environment in one call. It returns the same list of workflows

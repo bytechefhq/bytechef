@@ -370,8 +370,7 @@ public class AiHubConfigurationContextIntTest {
             .withBean(
                 DeploymentToolCallbacksFactory.class,
                 () -> new DeploymentToolCallbacksFactory(
-                    aiHubAgentFixtures.projectDeploymentFacade, mock(ProjectFacade.class),
-                    mock(ProjectWorkflowService.class)))
+                    aiHubAgentFixtures.projectDeploymentFacade, mock(ProjectFacade.class)))
             .withBean(InteractivePickerToolCallbacks.class, () -> aiHubAgentFixtures.interactivePickerToolCallbacks)
             .withBean(AgentToolCatalog.class, () -> aiHubAgentFixtures.agentToolCatalog)
             .withBean(CustomComponentFacade.class, () -> aiHubAgentFixtures.customComponentFacade)

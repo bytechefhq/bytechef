@@ -190,6 +190,77 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
+        @AuditData(key = "projectVersion", value = "#projectVersion")
+    })
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
+    public List<AddedWorkflow> changeProjectDeploymentVersion(long projectDeploymentId, int projectVersion) {
+        ProjectDeploymentDTO projectDeployment = getProjectDeployment(projectDeploymentId);
+
+        Project project = projectService.getProject(projectDeployment.projectId());
+
+        List<ProjectWorkflow> projectWorkflows = getVersionProjectWorkflows(project.getId(), projectVersion);
+
+        Map<String, ProjectDeploymentWorkflowDTO> deployedWorkflows = projectDeployment.projectDeploymentWorkflows()
+            .stream()
+            .collect(Collectors.toMap(ProjectDeploymentWorkflowDTO::workflowUuid, Function.identity()));
+
+        Set<String> previousWorkflowUuids = projectWorkflowService
+            .getProjectWorkflows(project.getId(), projectDeployment.projectVersion())
+            .stream()
+            .map(ProjectWorkflow::getUuidAsString)
+            .collect(Collectors.toSet());
+
+        Map<String, String> draftWorkflowIds = getDraftWorkflowIds(project);
+
+        List<ProjectDeploymentWorkflowDTO> keptWorkflows = new ArrayList<>();
+        List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflows = new ArrayList<>();
+        List<AddedWorkflow> addedWorkflows = new ArrayList<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
+            String workflowUuid = projectWorkflow.getUuidAsString();
+
+            ProjectDeploymentWorkflowDTO deployedWorkflow = deployedWorkflows.get(workflowUuid);
+
+            if (deployedWorkflow != null) {
+                keptWorkflows.add(withWorkflowId(deployedWorkflow, projectWorkflow.getWorkflowId()));
+            } else if (!previousWorkflowUuids.contains(workflowUuid)) {
+                PreparedWorkflow preparedWorkflow = prepareWorkflow(
+                    projectWorkflow, draftWorkflowIds, projectDeployment.environment());
+
+                projectDeploymentWorkflows.add(preparedWorkflow.toProjectDeploymentWorkflowDTO(false));
+                addedWorkflows.add(
+                    new AddedWorkflow(
+                        preparedWorkflow.workflowId(), preparedWorkflow.label(), preparedWorkflow.missing()));
+            }
+        }
+
+        projectDeploymentWorkflows.addAll(keptWorkflows);
+
+        updateProjectDeployment(
+            ProjectDeploymentDTO.builder()
+                .createdBy(projectDeployment.createdBy())
+                .createdDate(projectDeployment.createdDate())
+                .description(projectDeployment.description())
+                .enabled(projectDeployment.enabled())
+                .environment(projectDeployment.environment())
+                .id(projectDeployment.id())
+                .name(projectDeployment.name())
+                .lastModifiedBy(projectDeployment.lastModifiedBy())
+                .lastModifiedDate(projectDeployment.lastModifiedDate())
+                .project(projectDeployment.project())
+                .projectId(projectDeployment.projectId())
+                .projectVersion(projectVersion)
+                .projectDeploymentWorkflows(projectDeploymentWorkflows)
+                .tags(projectDeployment.tags())
+                .version(projectDeployment.version())
+                .build());
+
+        return addedWorkflows;
+    }
+
+    @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_CREATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#result"),
         @AuditData(key = "projectId", value = "#projectDeploymentDTO.projectId"),
@@ -356,43 +427,19 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
         Project project = projectService.getProject(projectId);
 
-        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(projectId, projectVersion);
+        List<ProjectWorkflow> projectWorkflows = getVersionProjectWorkflows(projectId, projectVersion);
 
-        if (projectWorkflows.isEmpty()) {
-            throw new ConfigurationException(
-                "Project %s has no workflows in version %s".formatted(projectId, projectVersion),
-                ProjectDeploymentErrorType.PROJECT_VERSION_WITHOUT_WORKFLOWS);
-        }
-
-        Map<String, String> draftWorkflowIds = projectWorkflowService
-            .getProjectWorkflows(projectId, project.getLastProjectVersion())
-            .stream()
-            .collect(Collectors.toMap(ProjectWorkflow::getUuidAsString, ProjectWorkflow::getWorkflowId));
+        Map<String, String> draftWorkflowIds = getDraftWorkflowIds(project);
 
         List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflows = new ArrayList<>();
         List<DeployedWorkflow> deployedWorkflows = new ArrayList<>();
 
         for (ProjectWorkflow projectWorkflow : projectWorkflows) {
-            Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+            PreparedWorkflow preparedWorkflow = prepareWorkflow(projectWorkflow, draftWorkflowIds, environment);
+            List<String> missing = preparedWorkflow.missing();
 
-            List<ProjectDeploymentWorkflowConnection> connections = new ArrayList<>();
-            List<String> missing = new ArrayList<>(getUnavailableComponents(workflow));
-
-            collectConnections(
-                workflow, draftWorkflowIds.get(projectWorkflow.getUuidAsString()), environment, connections, missing);
-
-            for (Workflow.Input input : workflow.getInputs()) {
-                if (input.required()) {
-                    missing.add("input " + input.name());
-                }
-            }
-
-            projectDeploymentWorkflows.add(
-                new ProjectDeploymentWorkflowDTO(
-                    connections, null, null, Map.of(), missing.isEmpty(), null, null, null, null, null, null, null,
-                    null, 0, workflow.getId(), projectWorkflow.getUuidAsString()));
-            deployedWorkflows.add(
-                DeployedWorkflow.of(StringUtils.defaultIfBlank(workflow.getLabel(), workflow.getId()), missing));
+            projectDeploymentWorkflows.add(preparedWorkflow.toProjectDeploymentWorkflowDTO(missing.isEmpty()));
+            deployedWorkflows.add(DeployedWorkflow.of(preparedWorkflow.label(), missing));
         }
 
         long projectDeploymentId = createProjectDeployment(
@@ -1638,6 +1685,61 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         }
     }
 
+    private List<ProjectWorkflow> getVersionProjectWorkflows(long projectId, int projectVersion) {
+        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(projectId, projectVersion);
+
+        if (projectWorkflows.isEmpty()) {
+            throw new ConfigurationException(
+                "Project %s has no workflows in version %s".formatted(projectId, projectVersion),
+                ProjectDeploymentErrorType.PROJECT_VERSION_WITHOUT_WORKFLOWS);
+        }
+
+        return projectWorkflows;
+    }
+
+    private Map<String, String> getDraftWorkflowIds(Project project) {
+        return projectWorkflowService
+            .getProjectWorkflows(project.getId(), project.getLastProjectVersion())
+            .stream()
+            .collect(Collectors.toMap(ProjectWorkflow::getUuidAsString, ProjectWorkflow::getWorkflowId));
+    }
+
+    private PreparedWorkflow prepareWorkflow(
+        ProjectWorkflow projectWorkflow, Map<String, String> draftWorkflowIds, Environment environment) {
+
+        Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+
+        List<ProjectDeploymentWorkflowConnection> connections = new ArrayList<>();
+        List<String> missing = new ArrayList<>(getUnavailableComponents(workflow));
+
+        collectConnections(
+            workflow, draftWorkflowIds.get(projectWorkflow.getUuidAsString()), environment, connections, missing);
+
+        for (Workflow.Input input : workflow.getInputs()) {
+            if (input.required()) {
+                missing.add("input " + input.name());
+            }
+        }
+
+        return new PreparedWorkflow(
+            workflow.getId(), projectWorkflow.getUuidAsString(),
+            StringUtils.defaultIfBlank(workflow.getLabel(), workflow.getId()), connections, missing);
+    }
+
+    private static ProjectDeploymentWorkflowDTO withWorkflowId(
+        ProjectDeploymentWorkflowDTO projectDeploymentWorkflow, String workflowId) {
+
+        return new ProjectDeploymentWorkflowDTO(
+            projectDeploymentWorkflow.connections(), projectDeploymentWorkflow.createdBy(),
+            projectDeploymentWorkflow.createdDate(), projectDeploymentWorkflow.inputs(),
+            projectDeploymentWorkflow.enabled(), projectDeploymentWorkflow.id(),
+            projectDeploymentWorkflow.lastExecutionDate(), projectDeploymentWorkflow.lastExecutionStartDate(),
+            projectDeploymentWorkflow.lastExecutionStatus(), projectDeploymentWorkflow.lastModifiedBy(),
+            projectDeploymentWorkflow.lastModifiedDate(), projectDeploymentWorkflow.projectDeploymentId(),
+            projectDeploymentWorkflow.staticWebhookUrl(), projectDeploymentWorkflow.version(), workflowId,
+            projectDeploymentWorkflow.workflowUuid());
+    }
+
     private void collectConnections(
         Workflow workflow, @Nullable String draftWorkflowId, Environment environment,
         List<ProjectDeploymentWorkflowConnection> connections, List<String> missing) {
@@ -1948,6 +2050,17 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         private boolean matches(ProjectDeploymentWorkflowConnection connection) {
             return Objects.equals(workflowNodeName, connection.getWorkflowNodeName()) &&
                 Objects.equals(key, connection.getWorkflowConnectionKey());
+        }
+    }
+
+    private record PreparedWorkflow(
+        String workflowId, String workflowUuid, String label, List<ProjectDeploymentWorkflowConnection> connections,
+        List<String> missing) {
+
+        ProjectDeploymentWorkflowDTO toProjectDeploymentWorkflowDTO(boolean enabled) {
+            return new ProjectDeploymentWorkflowDTO(
+                connections, null, null, Map.of(), enabled, null, null, null, null, null, null, null, null, 0,
+                workflowId, workflowUuid);
         }
     }
 }
