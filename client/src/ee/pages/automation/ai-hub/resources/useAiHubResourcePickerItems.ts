@@ -10,7 +10,7 @@ import {
     useWorkspaceMcpServersQuery,
 } from '@/shared/middleware/graphql';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
-import {useGetWorkspaceProjectWorkflowExecutionsQuery} from '@/shared/queries/automation/workflowExecutions.queries';
+import {useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery} from '@/shared/queries/automation/workflowExecutions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 
 export interface AiHubResourcePickerItemI {
@@ -21,7 +21,9 @@ export interface AiHubResourcePickerItemI {
 export interface AiHubResourcePickerSectionI {
     isError: boolean;
     isLoading: boolean;
+    isLoadingMore?: boolean;
     items: AiHubResourcePickerItemI[];
+    onLoadMore?: () => void;
 }
 
 interface NamedResourceI {
@@ -72,8 +74,8 @@ export default function useAiHubResourcePickerItems(
         {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('projectDeployment')
     );
-    const workflowExecutionsQuery = useGetWorkspaceProjectWorkflowExecutionsQuery(
-        {environmentId: currentEnvironmentId, id: workspaceId, pageNumber: 0},
+    const workflowExecutionsQuery = useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery(
+        {environmentId: currentEnvironmentId, id: workspaceId},
         isKindEnabled('workflowExecution')
     );
 
@@ -82,9 +84,16 @@ export default function useAiHubResourcePickerItems(
         items: AiHubResourcePickerItemI[]
     ): AiHubResourcePickerSectionI => ({isError, isLoading, items});
 
-    const workflowExecutionItems = (workflowExecutionsQuery.data?.content ?? [])
+    const workflowExecutionItems = (workflowExecutionsQuery.data?.pages ?? [])
+        .flatMap((page) => page.content ?? [])
         .map((workflowExecution) => WorkflowExecutionFromJSON(workflowExecution))
-        .filter((workflowExecution) => workflowExecution.job != null)
+        .filter(
+            (workflowExecution, index, workflowExecutions) =>
+                workflowExecution.job != null &&
+                workflowExecutions.findIndex(
+                    (candidate) => candidate.job != null && candidate.id === workflowExecution.id
+                ) === index
+        )
         .map((workflowExecution) => ({
             id: String(workflowExecution.id),
             name: `${workflowExecution.job?.label || workflowExecution.workflow?.label || 'Execution'} #${workflowExecution.id}`,
@@ -109,6 +118,12 @@ export default function useAiHubResourcePickerItems(
             toItems(mcpServersQuery.data?.workspaceMcpServers?.filter((server) => isCurrentEnvironment(server)))
         ),
         projectDeployment: toSection(projectDeploymentsQuery, toItems(projectDeploymentsQuery.data)),
-        workflowExecution: toSection(workflowExecutionsQuery, workflowExecutionItems),
+        workflowExecution: {
+            ...toSection(workflowExecutionsQuery, workflowExecutionItems),
+            isLoadingMore: workflowExecutionsQuery.isFetchingNextPage,
+            onLoadMore: workflowExecutionsQuery.hasNextPage
+                ? () => void workflowExecutionsQuery.fetchNextPage()
+                : undefined,
+        },
     };
 }

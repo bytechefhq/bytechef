@@ -37,6 +37,11 @@ export const WorkflowExecutionKeys = {
         ...WorkflowExecutionKeys.workflowExecutions,
         request,
     ],
+    infiniteWorkflowExecutions: (request: Omit<GetWorkflowExecutionsPageRequest, 'pageNumber'>) => [
+        ...WorkflowExecutionKeys.workflowExecutions,
+        'infinite',
+        request,
+    ],
     workflowExecution: (id: number, kind: WorkflowExecutionKindType = 'JOB', lazy: boolean = false) => {
         const baseKey =
             kind === 'JOB'
@@ -89,6 +94,24 @@ export const useGetWorkspaceProjectWorkflowExecutionsQuery = (
             }),
         enabled: enabled === undefined ? true : enabled,
         refetchInterval: (query) => getWorkflowExecutionsRefetchInterval(query.state.data),
+    });
+
+export const useGetWorkspaceProjectWorkflowExecutionsInfiniteQuery = (
+    request: Omit<GetWorkflowExecutionsPageRequest, 'pageNumber'>,
+    enabled: boolean
+) =>
+    useInfiniteQuery({
+        getNextPageParam: ({number: pageNumber = 0, totalPages = 0}: Page) =>
+            pageNumber + 1 < totalPages ? pageNumber + 1 : undefined,
+        initialPageParam: 0,
+        queryFn: ({pageParam}) =>
+            new WorkflowExecutionApi().getWorkflowExecutionsPage({
+                ...request,
+                embedded: false,
+                pageNumber: pageParam,
+            }),
+        queryKey: WorkflowExecutionKeys.infiniteWorkflowExecutions(request),
+        enabled,
     });
 
 export const useGetEmbeddedWorkflowExecutionsQuery = (request: GetWorkflowExecutionsPageRequest, enabled?: boolean) =>

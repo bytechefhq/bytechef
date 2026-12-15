@@ -81,7 +81,15 @@ const ResourcePickerResourceSection = ({
         emptyMessage = 'Loading…';
     } else if (section.isError) {
         emptyMessage = `Failed to load ${pluralLabel}.`;
+    } else if (section.onLoadMore) {
+        emptyMessage = `No matching ${pluralLabel} so far.`;
     }
+
+    const handleLoadMore = () => {
+        section.onLoadMore?.();
+
+        onShowMore();
+    };
 
     return (
         <CommandGroup heading={pluralLabel}>
@@ -104,6 +112,19 @@ const ResourcePickerResourceSection = ({
                 <CommandItem className="cursor-pointer" onSelect={onShowMore} value={`${kind}-show-more`}>
                     <span className="text-xs text-muted-foreground">
                         {`Show ${Math.min(SECTION_EXPAND_INCREMENT, items.length - showCount)} more…`}
+                    </span>
+                </CommandItem>
+            )}
+
+            {items.length <= showCount && section.onLoadMore && (
+                <CommandItem
+                    className="cursor-pointer"
+                    disabled={section.isLoadingMore}
+                    onSelect={handleLoadMore}
+                    value={`${kind}-load-more`}
+                >
+                    <span className="text-xs text-muted-foreground">
+                        {section.isLoadingMore ? 'Loading…' : `Load older ${pluralLabel}…`}
                     </span>
                 </CommandItem>
             )}
