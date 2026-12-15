@@ -114,6 +114,9 @@ public class WorkflowCallAiAgentTool {
             String message = inputParameters.getRequiredString(MESSAGE);
             String conversationId = inputParameters.getString(CONVERSATION_ID);
 
+            String agentFailedErrorPrefix = SubflowToolSupport.agentFailedErrorPrefix(
+                inputParameters.getString(TOOL_NAME));
+
             Map<String, Object> inputs = new HashMap<>();
 
             inputs.put(ATTACHMENTS, List.of());
@@ -140,7 +143,7 @@ public class WorkflowCallAiAgentTool {
                 return SubflowToolSupport.executeSynchronously(
                     subflowSyncExecutor, resolvedAgent.workflowUuid(), inputs, true,
                     SubflowToolSupport.findCallerJobId(context, "callAiAgent"),
-                    SubflowToolSupport.findCallerEnvironmentId(context, "callAiAgent"));
+                    SubflowToolSupport.findCallerEnvironmentId(context, "callAiAgent"), agentFailedErrorPrefix);
             }
 
             ActionContextAware actionContextAware;
@@ -169,7 +172,7 @@ public class WorkflowCallAiAgentTool {
             if (SubflowToolSupport.isSyncJob(actionContextAware, subflowSyncExecutor)) {
                 return SubflowToolSupport.executeSynchronously(
                     subflowSyncExecutor, resolvedAgent.workflowUuid(), inputs, false, actionContextAware.getJobId(),
-                    actionContextAware.getEnvironmentId());
+                    actionContextAware.getEnvironmentId(), agentFailedErrorPrefix);
             }
 
             Subflow subflow;

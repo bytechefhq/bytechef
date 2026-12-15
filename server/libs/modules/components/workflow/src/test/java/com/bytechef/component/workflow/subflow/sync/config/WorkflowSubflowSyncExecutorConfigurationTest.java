@@ -50,6 +50,8 @@ import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -152,12 +154,20 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     }
 
     @Test
+    void testTheJobCarriesTheNameOfTheTriggerThatStartedIt() {
+        JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
+            "workflow-1", "trigger_1", Map.of("amount", 5), 1, false, null);
+
+        assertThat(jobParametersDTO.getInputs()).isEqualTo(
+            Map.of("trigger_1", Map.of("amount", 5), JobInputConstants.TRIGGER_NAME_INPUT, "trigger_1"));
+    }
+
+    @Test
     void testTheJobCarriesTheEnvironmentOfTheCaller() {
         JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
-            "workflow-1", "trigger_1", Map.of("amount", 5), 2, 1L);
+            "workflow-1", "trigger_1", Map.of("amount", 5), 2, false, 1L);
 
         assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("workflow-1");
-        assertThat(jobParametersDTO.getInputs()).isEqualTo(Map.of("trigger_1", Map.of("amount", 5)));
         assertThat(jobParametersDTO.getMetadata()).isEqualTo(
             Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, 2, MetadataConstants.ENVIRONMENT_ID, 1L));
     }
@@ -165,9 +175,17 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     @Test
     void testTheJobHasNoEnvironmentWhenTheCallerHasNone() {
         JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
-            "workflow-1", "trigger_1", Map.of(), 1, null);
+            "workflow-1", "trigger_1", Map.of(), 1, false, null);
 
         assertThat(jobParametersDTO.getMetadata()).isEqualTo(Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, 1));
+    }
+
+    @Test
+    void testTheJobOfAnEditorRunIsMarkedAsOne() {
+        JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
+            "workflow-1", "trigger_1", Map.of(), 1, true, null);
+
+        assertThat(jobParametersDTO.getMetadata()).containsEntry(MetadataConstants.EDITOR_ENVIRONMENT, true);
     }
 
     @Test
@@ -176,11 +194,13 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors =
             WorkflowSubflowSyncExecutorConfiguration.getTaskDispatcherPreSendProcessors(
-                jobService, List.of(taskDispatcherPreSendProcessor));
+                jobService, List.of(taskDispatcherPreSendProcessor), mock(WorkflowTestConfigurationService.class));
 
-        assertThat(taskDispatcherPreSendProcessors).hasSize(2);
+        assertThat(taskDispatcherPreSendProcessors).hasSize(3);
         assertThat(taskDispatcherPreSendProcessors.getFirst())
             .isInstanceOf(SubflowEnvironmentTaskDispatcherPreSendProcessor.class);
+        assertThat(taskDispatcherPreSendProcessors.get(1))
+            .isInstanceOf(SubflowEditorTaskDispatcherPreSendProcessor.class);
         assertThat(taskDispatcherPreSendProcessors.getLast()).isSameAs(taskDispatcherPreSendProcessor);
     }
 
@@ -211,6 +231,31 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("deployed-workflow-id");
         assertThat(jobParametersDTO.getMetadata()).containsEntry(MetadataConstants.ENVIRONMENT_ID, 2L);
+    }
+
+    @Test
+    void testExecuteInTheEditorTellsTheChildJobItRunsInTheEditor() {
+        when(subflowResolver.resolveSubflow("uuid-1", "newWorkflowCall", true))
+            .thenReturn(new Subflow("latest-workflow-id", "newWorkflowCall"));
+        when(workflowService.getWorkflow("latest-workflow-id"))
+            .thenReturn(new Workflow("latest-workflow-id", "{\"tasks\":[]}", Workflow.Format.JSON));
+        when(jobService.create(any(), any())).thenThrow(new IllegalStateException("captured"));
+
+        SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
+
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, 1L, 2L))
+            .hasMessage("captured");
+
+        ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
+            ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(jobService).create(jobParametersDTOArgumentCaptor.capture(), any());
+
+        JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
+
+        assertThat(jobParametersDTO.getMetadata())
+            .containsEntry(MetadataConstants.EDITOR_ENVIRONMENT, true)
+            .containsEntry(MetadataConstants.ENVIRONMENT_ID, 2L);
     }
 
     @Test
@@ -325,7 +370,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
             mock(ApplicationEventPublisher.class), jobService, principalJobFacadeProvider,
             sharedApplicationEventListenerProvider, mock(SubflowAiAgentDataSource.class), subflowResolver, List.of(),
             mock(TaskExecutionService.class),
-            mock(TaskHandlerRegistry.class), workflowService);
+            mock(TaskHandlerRegistry.class), workflowService, mock(WorkflowTestConfigurationService.class));
     }
 
     private static Job job(Map<String, ?> metadata) {
