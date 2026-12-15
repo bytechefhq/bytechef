@@ -495,6 +495,24 @@ class ApiConnectorFacadeIntTest {
     }
 
     @Test
+    void testStartGenerateFromDocumentationPreviewFailsWhenTheModelReturnsNoOpenApiDocument() {
+        when(apiConnectorAiService.fetchDocumentation(DOCUMENTATION_URL)).thenReturn("Pet documentation");
+        when(apiConnectorAiService.generateOpenApiSpecificationFromContent("Pet documentation", null))
+            .thenReturn("I could not find an API on this page.");
+
+        ApiConnectorGenerationJob apiConnectorGenerationJob = apiConnectorFacade.startGenerateFromDocumentationPreview(
+            DOCUMENTATION_URL, null);
+
+        ApiConnectorGenerationJob storedGenerationJob = apiConnectorFacade.fetchGenerationJob(
+            apiConnectorGenerationJob.getId())
+            .orElseThrow();
+
+        assertThat(storedGenerationJob.getStatus()).isEqualTo(ApiConnectorGenerationJob.Status.FAILED);
+        assertThat(storedGenerationJob.getErrorMessage())
+            .startsWith("The AI model did not return a usable OpenAPI document.");
+    }
+
+    @Test
     void testStartGenerateFromDocumentationPreviewStartsTheJob() {
         when(apiConnectorAiService.fetchDocumentation(DOCUMENTATION_URL)).thenReturn("Pet documentation");
         when(apiConnectorAiService.generateOpenApiSpecificationFromContent("Pet documentation", "Only pets"))

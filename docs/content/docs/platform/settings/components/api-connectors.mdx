@@ -81,9 +81,9 @@ Steps: **Basic Info → Define Endpoints → Review**.
      | **Operation ID** | A unique identifier for the endpoint, e.g. `getUserById` (required). |
      | **Summary** | Short one-line label. |
      | **Description** | Longer description. |
-     | **Parameters** | Query, path, and header parameters with type and required flag. |
+     | **Parameters** | Query, path, and header parameters with type and required flag. A path parameter is always required. |
      | **Request Body** | Content type, schema, required flag. |
-     | **Responses** | Status code, description, content type, and schema per response. |
+     | **Responses** | Status code, content type, and description per response. A JSON or XML response without a schema is returned as an object; describe its fields on the **YAML** tab. |
 
    - **YAML** - edit the same endpoint directly as OpenAPI YAML.
 4. Click **Add** (or **Update** when editing) to save the endpoint. Repeat per endpoint. Click a row to edit it, or the trash icon to remove it.
@@ -120,7 +120,6 @@ Steps: **Basic Info → Select Endpoints → Review**. This route uses AI to rea
    - **Icon** - optional `.svg` upload.
    - **Documentation URL** - the URL to analyze (required; must start with `http://` or `https://`).
    - **Endpoint Instructions (Optional)** - free-text guidance on which endpoints you need, e.g. *"Only authentication and user management endpoints"*.
-   - **Crawl linked documentation pages** - a checkbox; when ticked, ByteChef follows linked pages. Enter the maximum number of pages to crawl, between **2 and 50**.
 2. Click **Generate**. The generation job runs asynchronously behind a **Generating OpenAPI specification…** spinner. It typically takes under a minute and **times out after 5 minutes**. While it runs, the left button becomes **Cancel Generation**.
 3. When generation completes, the wizard advances to **Select Endpoints**. Discovered endpoints are grouped by resource and all start selected. Use the checkboxes, or the **Select All** / **Deselect All** buttons; the counter reads *"N of M endpoints selected"*, and at least one must stay selected.
 4. Click **Next** to reach **Review**, then **Save**. Only the selected endpoints are included.
@@ -131,7 +130,7 @@ Steps: **Basic Info → Select Endpoints → Review**. This route uses AI to rea
     The AI route generates a specification by reading the documentation you point at. Review the generated spec and endpoint list before saving - treat it as a draft to verify, not a guaranteed-correct connector.
 </Callout>
 
-If generation fails, the wizard returns to **Basic Info** and shows the reason in a **Generation failed** message. With Copilot enabled, click **Ask Copilot** in that message to open a conversation that already knows which generation failed.
+If generation fails, the AI does not return a usable OpenAPI document, or the page describes no endpoints, the wizard stays on **Basic Info** and shows the reason in a **Generation failed** message. With Copilot enabled, click **Ask Copilot** in that message to open a conversation that already knows which generation failed.
 
 ByteChef refuses a documentation URL whose host resolves to a private, loopback or link-local address. An administrator can allow specific internal hosts with [`BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-agent-utils-configuration).
 
@@ -167,6 +166,8 @@ To add, change or remove an endpoint, edit the specification file and upload it 
 Each row has an **enable/disable switch**. Only **enabled** connectors are registered as usable components - a disabled connector is stored but does not appear in the workflow editor.
 
 Once enabled, the connector behaves like any built-in component: open a workflow, add the connector, and each endpoint is available as an action with typed inputs and outputs.
+
+A connector whose document lists a server needs a [connection](/platform/automation/build/connections), even when the API has no authentication, because the server URL is part of the connection. ByteChef uses the first entry in `servers`, and it must be a full `http://` or `https://` address.
 
 ## Deleting a connector
 
