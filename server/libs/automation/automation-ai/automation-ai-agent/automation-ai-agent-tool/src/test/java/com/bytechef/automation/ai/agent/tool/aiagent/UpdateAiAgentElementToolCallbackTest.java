@@ -20,13 +20,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
+import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.exception.ConfigurationException;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,9 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Ivica Cardic
  */
 class UpdateAiAgentElementToolCallbackTest {
+
+    private static final String SLACK_TOOL_PARAMETERS =
+        "{\"componentName\": \"slack\", \"componentVersion\": 1, \"actionName\": \"send\"}";
 
     private final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     private final JsonMapper jsonMapper = new JsonMapper();
@@ -79,6 +85,38 @@ class UpdateAiAgentElementToolCallbackTest {
 
         verify(aiAgentFacade).updateAgentElement(4L, null, 9L);
         verify(aiAgentFacade, never()).getAgentElement(anyLong());
+    }
+
+    @Test
+    void testCallNamesTheToolInputsTheModelFills() {
+        AiAgentElement toolElement = new AiAgentElement(1L, AiAgentElement.KIND_TOOL);
+
+        toolElement.setParameters(
+            Map.of("parameters", Map.of("channel", "#general", "text", "=fromAi('text', 'STRING')")));
+
+        when(aiAgentFacade.getAgentElement(5L)).thenReturn(toolElement);
+
+        JsonNode result = jsonMapper.readTree(
+            callback().call("{\"elementId\": 5, \"parameters\": " + SLACK_TOOL_PARAMETERS + "}"));
+
+        assertThat(result.get("inputsTheModelFills")).isEqualTo(jsonMapper.readTree("[\"text\"]"));
+    }
+
+    @Test
+    void testCallPointsAnUnknownToolToTheToolSearch() {
+        when(aiAgentFacade.getAgentElement(5L)).thenReturn(new AiAgentElement(1L, AiAgentElement.KIND_TOOL));
+        doThrow(
+            new ConfigurationException("There is no component 'slack' version 1.", AiAgentErrorType.UNKNOWN_TOOL))
+                .when(aiAgentFacade)
+                .updateAgentElement(anyLong(), anyMap(), any());
+
+        JsonNode result = jsonMapper.readTree(
+            callback().call("{\"elementId\": 5, \"parameters\": " + SLACK_TOOL_PARAMETERS + "}"));
+
+        assertThat(result.get("error")
+            .asString()).isEqualTo(
+                "There is no component 'slack' version 1. Find the tool with searchAiAgentTools and pass the " +
+                    "componentName, componentVersion and actionName it returns.");
     }
 
     private UpdateAiAgentElementToolCallback callback() {

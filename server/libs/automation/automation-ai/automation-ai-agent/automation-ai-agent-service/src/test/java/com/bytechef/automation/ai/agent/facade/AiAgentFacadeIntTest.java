@@ -71,6 +71,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -353,6 +354,73 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testInputsFilledByTheModelAreStoredAsExpressions() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                Map.of("firstNumber", 2), "modelFilledInputs", List.of("secondNumber")),
+            null);
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(tool.getId());
+
+        Map<String, ?> storedParameters = storedTool.getParameters();
+
+        assertThat(storedParameters).containsOnlyKeys("componentName", "componentVersion", "actionName", "parameters");
+        assertThat(storedParameters.get("parameters")).isEqualTo(
+            Map.of(
+                "firstNumber", 2, "secondNumber",
+                "=fromAi('secondNumber', 'NUMBER', {'description': 'SecondNumber', 'required': true})"));
+    }
+
+    @Test
+    void testAToolWithModelFilledInputsCanBeSavedFromTheEditor() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null, MULTIPLICATION_TOOL, null);
+
+        long toolId = tool.getId();
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(toolId);
+
+        Map<String, Object> editedParameters = new HashMap<>(storedTool.getParameters());
+
+        editedParameters.put(
+            "parameters", Map.of("firstNumber", 2, "secondNumber", "=fromAi('secondNumber', 'NUMBER')"));
+
+        agentFacade.updateAgentElement(toolId, editedParameters, null);
+
+        assertThat(draftDefinition(agent))
+            .contains("\"firstNumber\":2", "\"secondNumber\":\"=fromAi('secondNumber', 'NUMBER')\"");
+    }
+
+    @Test
+    void testAnExpressionForAnInputFilledByTheModelIsKept() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                Map.of("firstNumber", 2, "secondNumber", "=fromAi('factor', 'NUMBER')"), "modelFilledInputs",
+                List.of("secondNumber")),
+            null);
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(tool.getId());
+
+        Map<String, ?> storedParameters = storedTool.getParameters();
+
+        assertThat(storedParameters.get("parameters")).isEqualTo(
+            Map.of("firstNumber", 2, "secondNumber", "=fromAi('factor', 'NUMBER')"));
+    }
+
+    @Test
     void testAddToolWithAnUndecidedRequiredInputThrows() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();
@@ -367,11 +435,10 @@ class AiAgentFacadeIntTest {
                     .isInstanceOf(ConfigurationException.class)
                     .hasMessage(
                         "The 'multiplication' tool of component 'mathHelper' needs a value or a decision for these " +
-                            "required inputs: secondNumber (SecondNumber). For each, set a fixed value in " +
-                            "parameters.parameters when the user gave one or when it must stay the same on every " +
-                            "call, such as where the tool posts or sends; list it in parameters.modelFilledInputs " +
-                            "when the agent's model should choose it on every call, such as the message text; " +
-                            "otherwise ask the user.")
+                            "required inputs: secondNumber (SecondNumber). Put the value the user gave in " +
+                            "parameters.parameters; list an input in parameters.modelFilledInputs when the agent's " +
+                            "model should choose it on every call, such as the message text; ask the user for any " +
+                            "other value, such as where the tool posts or whom it emails, instead of guessing it.")
                     .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                         .isEqualTo(AiAgentErrorType.TOOL_INPUT_NOT_DECIDED.getErrorKey()));
         assertThat(agentElementRepository.findAllByAgentIdOrderByPositionAsc(agent.getId()))
@@ -392,9 +459,98 @@ class AiAgentFacadeIntTest {
                     "firstNumber", 2, "modelFilledInputs", List.of("secondNumber")),
                 null))
                     .isInstanceOf(ConfigurationException.class)
-                    .hasMessageEndingWith(
-                        "otherwise ask the user. Ignored because they are next to componentName instead of inside " +
-                            "parameters.parameters: firstNumber.");
+                    .hasMessage(
+                        "The 'multiplication' tool of component 'mathHelper' got unknown parameters next to " +
+                            "componentName: firstNumber. Put the tool's own inputs inside parameters.parameters. " +
+                            "The parameters of a TOOL element are: componentName, componentVersion, actionName, " +
+                            "parameters, modelFilledInputs, requiresApproval")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testToolInputsOutsideTheRequiredOnesAreStoredAsTheyRun() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "weather", "componentVersion", 1, "actionName", "getForecast", "parameters",
+                Map.of("city", "Zagreb")),
+            null);
+
+        AiAgentElement storedTool = agentFacade.getAgentElement(tool.getId());
+
+        Map<String, ?> storedParameters = storedTool.getParameters();
+
+        assertThat(storedParameters.get("parameters")).isEqualTo(
+            Map.of(
+                "city", "Zagreb", "unit", "C", "hour",
+                "=fromAi('hour', 'STRING', {'description': 'Hour', 'required': false})"));
+        assertThat(draftDefinition(agent)).contains("\"unit\":\"C\"", "=fromAi('hour', 'STRING'");
+    }
+
+    @Test
+    void testAToolProviderTakesNoInputsFromTheModel() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "a2a", "componentVersion", 1, "actionName", "agentTool", "modelFilledInputs",
+                    List.of("agentUrl")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The 'agentTool' tool of component 'a2a' has no input the model can fill named agentUrl. The " +
+                            "model can fill none of its inputs.");
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "a2a", "componentVersion", 1, "actionName", "agentTool"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageEndingWith("The agent's model cannot choose agentUrl; only a fixed value works.");
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "a2a", "componentVersion", 1, "actionName", "agentTool", "parameters",
+                Map.of("agentUrl", "https://example.com/agent")),
+            null);
+
+        assertThat(draftDefinition(agent)).contains("\"agentUrl\":\"https://example.com/agent\"");
+    }
+
+    @Test
+    void testAddToolOfAnUnknownComponentVersionThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of("componentName", "mathHelper", "componentVersion", 2, "actionName", "multiplication"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("There is no component 'mathHelper' version 2.");
+    }
+
+    @Test
+    void testUpdateToolToAComponentWithoutAConnectionRemovesItsConnection() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement tool = addSlackTool(agent, 77L);
+
+        long toolId = tool.getId();
+
+        agentFacade.updateAgentElement(toolId, MULTIPLICATION_TOOL, null);
+
+        assertThat(agentElementRepository.findById(toolId))
+            .hasValueSatisfying(element -> assertThat(element.getConnectionId()).isNull());
+        assertThat(draftDefinition(agent)).contains("mathHelper/v1/multiplication");
     }
 
     @Test
@@ -433,6 +589,43 @@ class AiAgentFacadeIntTest {
                     .hasMessage(
                         "The 'multiplication' tool of component 'mathHelper' has no input named precision. Its " +
                             "inputs are: firstNumber, secondNumber")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
+    }
+
+    @Test
+    void testToolKeepsTheNameAndDescriptionGivenInTheEditor() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        Map<String, Object> inputs = Map.of(
+            "firstNumber", 2, "secondNumber", 3, "toolName", "double_it", "toolDescription", "Doubles a number.");
+
+        AiAgentElement tool = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication",
+                "parameters", inputs),
+            null);
+
+        Map<String, ?> toolParameters = tool.getParameters();
+
+        assertThat(toolParameters.get("parameters")).isEqualTo(inputs);
+    }
+
+    @Test
+    void testAToolProviderTakesNoToolName() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "a2a", "componentVersion", 1, "actionName", "agentTool",
+                    "parameters", Map.of("agentUrl", "https://agent.example.com", "toolName", "helper")),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
                     .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                         .isEqualTo(AiAgentErrorType.UNKNOWN_TOOL_INPUT.getErrorKey()));
     }

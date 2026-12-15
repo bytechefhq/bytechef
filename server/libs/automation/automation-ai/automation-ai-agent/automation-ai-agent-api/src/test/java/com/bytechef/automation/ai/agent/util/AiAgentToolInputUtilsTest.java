@@ -16,24 +16,38 @@
 
 package com.bytechef.automation.ai.agent.util;
 
+import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.number;
+import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.automation.ai.agent.constant.AiAgentConstants;
+import com.bytechef.evaluator.Evaluator;
+import com.bytechef.evaluator.SpelEvaluator;
+import com.bytechef.platform.ai.tool.FromAi;
+import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentToolInputUtilsTest {
+
+    private static final Evaluator EVALUATOR = SpelEvaluator.builder()
+        .methodExecutor("fromAi", new FromAi())
+        .build();
 
     @Test
     void testRequiredInputsWithoutValueAreFilledByTheModelForAToolWithoutDecisions() {
@@ -43,7 +57,7 @@ class AiAgentToolInputUtilsTest {
         parameters.put("second", "");
 
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 parameters, null, number("firstNumber").required(true), integer("second").required(true)))
                     .isEqualTo(
                         Map.of(
@@ -55,7 +69,7 @@ class AiAgentToolInputUtilsTest {
     @Test
     void testOnlyTheListedInputsAreFilledByTheModelForAToolWithDecisions() {
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 Map.of("channel", "#general"), List.of("text", "thread"), string("channel").required(true),
                 string("text").required(true), string("thread"), string("emoji").required(true)))
                     .isEqualTo(
@@ -66,20 +80,23 @@ class AiAgentToolInputUtilsTest {
     }
 
     @Test
-    void testInputsThatNeedNoDecisionAreStillFilledForAToolWithDecisions() {
+    void testInputsThatNeedNoDecisionUseTheirDefaultOrAreFilledByTheModel() {
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 Map.of(), List.of(), string("unit").defaultValue("C")
                     .required(true),
                 string("postAt").displayCondition("scheduled == true")
                     .required(true)))
-                        .containsOnlyKeys("unit", "postAt");
+                        .isEqualTo(
+                            Map.of(
+                                "unit", "C", "postAt",
+                                "=fromAi('postAt', 'STRING', {'description': 'PostAt', 'required': false})"));
     }
 
     @Test
     void testTheModelDoesNotPickWhatTheToolRuns() {
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 Map.of(), List.of("toolName"), string("toolName").required(true),
                 string("workflowUuid").required(true)))
                     .isEmpty();
@@ -90,7 +107,7 @@ class AiAgentToolInputUtilsTest {
         Map<String, Object> parameters = Map.of("channel", "#general", "text", "=fromAi('body')");
 
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 parameters, null, string("channel").required(true), string("text").required(true), string("thread")))
                     .isEqualTo(parameters);
     }
@@ -98,8 +115,8 @@ class AiAgentToolInputUtilsTest {
     @Test
     void testExpressionCarriesDescriptionDefaultValueAndOptions() {
         assertThat(
-            addModelFilledInputs(
-                Map.of(), null,
+            fillUnsetInputs(
+                Map.of(), List.of("unit"),
                 string("unit").description("The user's unit")
                     .defaultValue("C")
                     .options(option("Celsius", "C"), option("Fahrenheit", "F"))
@@ -113,7 +130,7 @@ class AiAgentToolInputUtilsTest {
     @Test
     void testLabelDescribesAnInputWithoutDescription() {
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 Map.of(), null, string("q").label("Query")
                     .required(true)))
                         .containsEntry(
@@ -123,7 +140,7 @@ class AiAgentToolInputUtilsTest {
     @Test
     void testConditionalInputIsNotRequiredFromTheModel() {
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 Map.of(), null, string("postAt").displayCondition("scheduled == true")
                     .required(true)))
                         .containsEntry("postAt",
@@ -133,7 +150,7 @@ class AiAgentToolInputUtilsTest {
     @Test
     void testInputsTheModelCannotFillAreSkipped() {
         assertThat(
-            addModelFilledInputs(
+            fillUnsetInputs(
                 Map.of(), List.of("attachment", "secret"), fileEntry("attachment").required(true),
                 string("secret").hidden(true)
                     .required(true)))
@@ -150,16 +167,18 @@ class AiAgentToolInputUtilsTest {
                 .required(true),
             string("format").advancedOption(true)
                 .required(true),
-            string("workflowUuid").required(true), fileEntry("attachment").required(true));
+            string("workflowUuid").required(true), string("agentUrl").expressionEnabled(false)
+                .required(true),
+            fileEntry("attachment").required(true));
 
         assertThat(AiAgentToolInputUtils.getInputsToDecide(properties))
             .extracting(Property::getName)
-            .containsExactly("channel", "text");
+            .containsExactly("channel", "text", "workflowUuid", "agentUrl");
         assertThat(AiAgentToolInputUtils.getUndecidedInputNames(Map.of("channel", "#general"), null, properties))
-            .containsExactly("text");
+            .containsExactly("text", "workflowUuid", "agentUrl");
         assertThat(
             AiAgentToolInputUtils.getUndecidedInputNames(Map.of("channel", "#general"), List.of("text"), properties))
-                .isEmpty();
+                .containsExactly("workflowUuid", "agentUrl");
         assertThat(AiAgentToolInputUtils.getModelFillableInputNames(properties))
             .containsExactly("channel", "text", "thread", "unit", "postAt", "format");
     }
@@ -172,6 +191,7 @@ class AiAgentToolInputUtilsTest {
         fixedInputs.put("text", "Hello");
         fixedInputs.put("thread", "");
         fixedInputs.put("postAt", null);
+        fixedInputs.put("format", "=fromAi('format', 'STRING')");
 
         assertThat(
             AiAgentToolInputUtils.getFixedAndModelFilledInputNames(
@@ -179,11 +199,76 @@ class AiAgentToolInputUtilsTest {
                     .containsExactly("text");
     }
 
-    private static Map<String, Object> addModelFilledInputs(
+    @Test
+    void testGeneratedExpressionsAreReadByTheEvaluator() {
+        Map<String, Object> inputs = fillUnsetInputs(
+            Map.of(), List.of("unit", "text", "recipients", "lines", "amount"),
+            string("unit").description("The user's unit")
+                .defaultValue("C")
+                .options(option("Celsius", "C"), option("Fahrenheit", "F")),
+            string("text").description("First line.\nCall client.send(text) on a new Message(text) or T(x) of ${it}."),
+            array("recipients").items(string()),
+            array("lines").items(object().properties(string("sku"))), integer("amount").defaultValue(5));
+
+        Map<String, Object> results = EVALUATOR.evaluate(inputs, Map.of());
+
+        assertThat(results.get("unit")).isEqualTo(
+            new FromAiResult("unit", "STRING", "The user's unit", "C", List.of("C", "F"), false));
+        assertThat(results.get("text")).isInstanceOfSatisfying(
+            FromAiResult.class,
+            fromAiResult -> assertThat(fromAiResult.description()).startsWith("First line. Call client.send text"));
+        assertThat(results.get("recipients")).isInstanceOfSatisfying(
+            FromAiResult.class, fromAiResult -> assertThat(fromAiResult.itemType()).isEqualTo("STRING"));
+        assertThat(results.get("lines")).isInstanceOfSatisfying(
+            FromAiResult.class, fromAiResult -> assertThat(fromAiResult.itemType()).isEqualTo("OBJECT"));
+        assertThat(results.get("amount")).isInstanceOfSatisfying(
+            FromAiResult.class, fromAiResult -> assertThat(fromAiResult.defaultValue()).isEqualTo("5"));
+    }
+
+    @Test
+    void testASubAgentMessageExpressionIsReadByTheEvaluator() {
+        Map<String, Object> results = EVALUATOR.evaluate(
+            Map.of("message", AiAgentConstants.MESSAGE_FROM_AI_EXPRESSION), Map.of());
+
+        assertThat(results.get("message")).isInstanceOfSatisfying(
+            FromAiResult.class, fromAiResult -> assertThat(fromAiResult.type()).isEqualTo("STRING"));
+    }
+
+    @Test
+    void testADefaultTheEvaluatorWouldRefuseIsLeftOutOfTheExpression() {
+        String script = "function perform(input, context) {\n    return null;\n}";
+
+        assertThat(fillUnsetInputs(Map.of(), List.of("script"), string("script").defaultValue(script)))
+            .containsEntry("script", "=fromAi('script', 'STRING', {'description': 'Script', 'required': false})");
+        assertThat(
+            fillUnsetInputs(
+                Map.of(), null, string("script").defaultValue(script)
+                    .required(true)))
+                        .containsEntry("script", script);
+    }
+
+    @Test
+    void testTheModelCannotFillInputsThatTakeNoExpressionOrListFiles() {
+        List<Property> properties = toProperties(
+            string("agentUrl").expressionEnabled(false), array("images").items(fileEntry()), array("ids"),
+            array("labels").items(string()));
+
+        assertThat(AiAgentToolInputUtils.getModelFillableInputNames(properties)).containsExactly("ids", "labels");
+    }
+
+    @Test
+    void testModelFilledInputNamesAreTheOnesWithAnExpression() {
+        assertThat(
+            AiAgentToolInputUtils.getModelFilledInputNames(
+                Map.of("text", "=fromAi('text', 'STRING')", "channel", "#general", "thread", "=channel")))
+                    .containsExactly("text");
+    }
+
+    private static Map<String, Object> fillUnsetInputs(
         Map<String, ?> parameters, List<String> modelFilledInputs,
         com.bytechef.component.definition.Property... properties) {
 
-        return AiAgentToolInputUtils.addModelFilledInputs(parameters, toProperties(properties), modelFilledInputs);
+        return AiAgentToolInputUtils.fillUnsetInputs(parameters, toProperties(properties), modelFilledInputs);
     }
 
     private static List<Property> toProperties(com.bytechef.component.definition.Property... properties) {

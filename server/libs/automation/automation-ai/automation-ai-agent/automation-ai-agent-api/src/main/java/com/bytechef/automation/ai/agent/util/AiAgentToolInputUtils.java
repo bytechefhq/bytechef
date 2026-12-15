@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.agent.util;
 
 import com.bytechef.component.definition.Property.Type;
+import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.IntegerProperty;
 import com.bytechef.platform.component.domain.NumberProperty;
 import com.bytechef.platform.component.domain.Option;
@@ -29,6 +30,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -45,10 +48,16 @@ public final class AiAgentToolInputUtils {
         Type.ARRAY, Type.BOOLEAN, Type.DATE, Type.DATE_TIME, Type.INTEGER, Type.NUMBER, Type.OBJECT, Type.STRING,
         Type.TIME);
 
+    private static final Set<Type> MODEL_FILLABLE_ITEM_TYPES = EnumSet.of(
+        Type.BOOLEAN, Type.DATE, Type.DATE_TIME, Type.INTEGER, Type.NUMBER, Type.OBJECT, Type.STRING, Type.TIME);
+
+    private static final Pattern FORBIDDEN_FORMULA_TEXT_PATTERN = Pattern.compile(
+        "\\R|\\$\\{|\\bT\\s*\\(|\\.\\s*\\w+\\s*\\(|\\bnew\\s+[\\w.]+(?:<[^>]*>)?\\s*[\\[(]");
+
     private AiAgentToolInputUtils() {
     }
 
-    public static Map<String, Object> addModelFilledInputs(
+    public static Map<String, Object> fillUnsetInputs(
         Map<String, ?> fixedInputs, List<? extends Property> properties, @Nullable List<String> modelFilledInputs) {
 
         Map<String, Object> toolParameters = new LinkedHashMap<>(fixedInputs);
@@ -56,13 +65,21 @@ public final class AiAgentToolInputUtils {
         for (Property property : properties) {
             String name = property.getName();
 
-            if (name == null || !isUnset(toolParameters.get(name)) || !isModelFillable(property)) {
+            if (name == null || !isUnset(toolParameters.get(name)) || property.getHidden()) {
                 continue;
             }
 
             boolean listed = modelFilledInputs != null && modelFilledInputs.contains(name);
 
-            if (listed || (property.getRequired() && (modelFilledInputs == null || !needsDecision(property)))) {
+            if (!listed && !property.getRequired()) {
+                continue;
+            }
+
+            if (!listed && property instanceof ValueProperty<?> valueProperty && hasDefaultValue(property)) {
+                toolParameters.put(name, valueProperty.getDefaultValue());
+            } else if (isModelFillable(property)
+                && (listed || modelFilledInputs == null || !needsDecision(property))) {
+
                 toolParameters.put(name, toFromAiExpression(name, property));
             }
         }
@@ -90,7 +107,7 @@ public final class AiAgentToolInputUtils {
         Map<String, ?> fixedInputs, List<String> modelFilledInputs) {
 
         return modelFilledInputs.stream()
-            .filter(name -> !isUnset(fixedInputs.get(name)))
+            .filter(name -> !isUnset(fixedInputs.get(name)) && !isFromAiExpression(fixedInputs.get(name)))
             .toList();
     }
 
@@ -98,6 +115,16 @@ public final class AiAgentToolInputUtils {
         return properties.stream()
             .filter(AiAgentToolInputUtils::isModelFillable)
             .map(Property::getName)
+            .toList();
+    }
+
+    public static List<String> getModelFilledInputNames(Map<String, ?> inputs) {
+        Set<? extends Map.Entry<String, ?>> entries = inputs.entrySet();
+
+        return entries.stream()
+            .filter(entry -> isFromAiExpression(entry.getValue()))
+            .map(Map.Entry::getKey)
+            .sorted()
             .toList();
     }
 
@@ -123,18 +150,45 @@ public final class AiAgentToolInputUtils {
         return options == null ? List.of() : options;
     }
 
-    private static boolean isModelFillable(Property property) {
-        return !property.getHidden() && !CONFIGURATION_INPUT_NAMES.contains(property.getName()) &&
-            MODEL_FILLABLE_TYPES.contains(property.getType());
+    public static boolean isModelFillable(Property property) {
+        return !property.getHidden() && property.getExpressionEnabled() &&
+            !CONFIGURATION_INPUT_NAMES.contains(property.getName()) &&
+            MODEL_FILLABLE_TYPES.contains(property.getType()) &&
+            (!(property instanceof ArrayProperty arrayProperty) || hasModelFillableItems(arrayProperty));
+    }
+
+    private static boolean hasModelFillableItems(ArrayProperty arrayProperty) {
+        List<? extends Property> items = arrayProperty.getItems();
+
+        return items == null || items.isEmpty() || getItemType(arrayProperty) != null;
+    }
+
+    private static @Nullable Type getItemType(ArrayProperty arrayProperty) {
+        List<? extends Property> items = arrayProperty.getItems();
+
+        if (items == null) {
+            return null;
+        }
+
+        return items.stream()
+            .map(Property::getType)
+            .filter(MODEL_FILLABLE_ITEM_TYPES::contains)
+            .findFirst()
+            .orElse(null);
     }
 
     private static boolean needsDecision(Property property) {
-        return property.getRequired() && isModelFillable(property) && !property.getAdvancedOption() &&
+        return property.getRequired() && !property.getHidden() &&
+            MODEL_FILLABLE_TYPES.contains(property.getType()) && !property.getAdvancedOption() &&
             StringUtils.isBlank(property.getDisplayCondition()) && !hasDefaultValue(property);
     }
 
     private static boolean hasDefaultValue(Property property) {
         return property instanceof ValueProperty<?> valueProperty && isScalar(valueProperty.getDefaultValue());
+    }
+
+    private static boolean isFromAiExpression(@Nullable Object value) {
+        return value instanceof String string && string.startsWith("=") && string.contains("fromAi(");
     }
 
     private static boolean isUnset(@Nullable Object value) {
@@ -147,19 +201,23 @@ public final class AiAgentToolInputUtils {
         String description = getDescription(property);
 
         if (description != null) {
-            entries.add("'description': " + toLiteral(description));
+            entries.add("'description': " + toLiteral(toFormulaText(description)));
         }
 
         Object defaultValue = property instanceof ValueProperty<?> valueProperty
             ? valueProperty.getDefaultValue() : null;
 
-        if (isScalar(defaultValue)) {
+        if (isScalar(defaultValue) && isFormulaText(defaultValue)) {
             entries.add("'defaultValue': " + toLiteral(defaultValue));
         }
 
         List<Option> options = getOptions(property);
 
-        if (!options.isEmpty()) {
+        boolean formulaOptions = options.stream()
+            .map(Option::getValue)
+            .allMatch(AiAgentToolInputUtils::isFormulaText);
+
+        if (!options.isEmpty() && formulaOptions) {
             String optionValues = options.stream()
                 .map(Option::getValue)
                 .map(AiAgentToolInputUtils::toLiteral)
@@ -168,10 +226,34 @@ public final class AiAgentToolInputUtils {
             entries.add("'options': {" + optionValues + "}");
         }
 
+        if (property instanceof ArrayProperty arrayProperty) {
+            Type itemType = getItemType(arrayProperty);
+
+            if (itemType != null) {
+                entries.add("'itemType': " + toLiteral(itemType));
+            }
+        }
+
         entries.add(
             "'required': " + (property.getRequired() && StringUtils.isBlank(property.getDisplayCondition())));
 
         return "=fromAi('%s', '%s', {%s})".formatted(name, property.getType(), String.join(", ", entries));
+    }
+
+    private static boolean isFormulaText(@Nullable Object value) {
+        Matcher matcher = FORBIDDEN_FORMULA_TEXT_PATTERN.matcher(String.valueOf(value));
+
+        return !matcher.find();
+    }
+
+    private static String toFormulaText(String text) {
+        String formulaText = StringUtils.normalizeSpace(text);
+
+        if (isFormulaText(formulaText)) {
+            return formulaText;
+        }
+
+        return StringUtils.normalizeSpace(StringUtils.replaceChars(formulaText, "()[]$", "     "));
     }
 
     private static boolean isScalar(@Nullable Object value) {

@@ -58,7 +58,8 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
         componentName, componentVersion, actionName, title, description and requiredInputs. Pass
         componentName, componentVersion and actionName unchanged as the TOOL element's parameters in
         addAiAgentElement. requiredInputs lists the inputs that need a decision before the tool can be added,
-        each with name, type, description and options when it has a fixed set of values.""";
+        each with name, type, description and options when it has a fixed set of values. An input with
+        modelCanFill false takes only a fixed value.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -151,7 +152,7 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
     private static AiAgentToolOption toToolOption(ClusterElementDefinition toolDefinition) {
         List<AiAgentToolInput> requiredInputs = AiAgentToolInputUtils.getInputsToDecide(toolDefinition.getProperties())
             .stream()
-            .map(SearchAiAgentToolsToolCallback::toToolInput)
+            .map(property -> toToolInput(property, toolDefinition))
             .toList();
 
         return new AiAgentToolOption(
@@ -159,7 +160,9 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
             toolDefinition.getTitle(), toolDefinition.getDescription(), requiredInputs);
     }
 
-    private static AiAgentToolInput toToolInput(Property property) {
+    private static AiAgentToolInput toToolInput(Property property, ClusterElementDefinition toolDefinition) {
+        boolean modelCanFill = !toolDefinition.isToolsProvider() && AiAgentToolInputUtils.isModelFillable(property);
+
         List<Object> optionValues = AiAgentToolInputUtils.getOptions(property)
             .stream()
             .map(Option::getValue)
@@ -167,7 +170,7 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
 
         return new AiAgentToolInput(
             property.getName(), String.valueOf(property.getType()), AiAgentToolInputUtils.getDescription(property),
-            optionValues.isEmpty() ? null : optionValues);
+            optionValues.isEmpty() ? null : optionValues, modelCanFill);
     }
 
     private record ScoredToolDefinition(ClusterElementDefinition toolDefinition, int score) {
@@ -186,7 +189,8 @@ public class SearchAiAgentToolsToolCallback implements ToolCallback {
         "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
     })
     public record AiAgentToolInput(
-        String name, String type, @Nullable String description, @Nullable List<Object> options) {
+        String name, String type, @Nullable String description, @Nullable List<Object> options,
+        boolean modelCanFill) {
     }
 
     public record SearchAiAgentToolsInput(@Nullable String query) {

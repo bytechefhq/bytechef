@@ -81,6 +81,7 @@ public class FromAi implements MethodExecutor {
         Object defaultValue = null;
         List<Object> options = null;
         boolean required = false;
+        String itemType = null;
 
         if (arguments.length > 2) {
             Object thirdArgument = arguments[2];
@@ -117,10 +118,20 @@ public class FromAi implements MethodExecutor {
                 if (requiredArg != null) {
                     required = (Boolean) requiredArg;
                 }
+
+                Object itemTypeArgument = parameterMap.get("itemType");
+
+                if (itemTypeArgument != null) {
+                    if (!(itemTypeArgument instanceof String itemTypeString) || !VALID_TYPES.contains(itemTypeString)) {
+                        throw new IllegalArgumentException("fromAi 'itemType' in map must be one of " + VALID_TYPES);
+                    }
+
+                    itemType = itemTypeString;
+                }
             }
         }
 
-        return new TypedValue(new FromAiResult(name, type, description, defaultValue, options, required));
+        return new TypedValue(new FromAiResult(name, type, description, defaultValue, options, required, itemType));
     }
 
     private static String sanitizeName(String name) {

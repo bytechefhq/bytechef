@@ -11,5 +11,8 @@ dependencies {
 
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter-api")
+    testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
+    testImplementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
+    testImplementation(project(":server:libs:test:test-support"))
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
 }

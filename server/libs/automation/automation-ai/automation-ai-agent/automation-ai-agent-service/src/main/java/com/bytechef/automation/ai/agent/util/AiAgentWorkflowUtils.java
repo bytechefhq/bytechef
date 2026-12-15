@@ -862,7 +862,7 @@ public final class AiAgentWorkflowUtils {
         element.put("name", nodeName);
         element.put("type", type);
         element.put(
-            "parameters", AiAgentToolInputUtils.addModelFilledInputs(Map.of(), resolvedTool.properties(), null));
+            "parameters", AiAgentToolInputUtils.fillUnsetInputs(Map.of(), resolvedTool.properties(), null));
 
         if (resolvedTool.connection()) {
             element.put(WorkflowExtConstants.CONNECTIONS, buildClusterElementConnections(type, nodeName));
@@ -908,7 +908,7 @@ public final class AiAgentWorkflowUtils {
 
         ResolvedTool resolvedTool = toolResolver.resolve(componentName, componentVersion, actionName);
 
-        Map<String, Object> toolParameters = AiAgentToolInputUtils.addModelFilledInputs(
+        Map<String, Object> toolParameters = AiAgentToolInputUtils.fillUnsetInputs(
             MapUtils.getMap(parameters, TOOL_PARAM_PARAMETERS, Map.of()), resolvedTool.properties(),
             MapUtils.getList(parameters, TOOL_PARAM_MODEL_FILLED_INPUTS, String.class));
 
