@@ -81,6 +81,7 @@ enum AppInstanceStatus {
 enum AppHostingTarget {
     VERCEL
     SELF_HOSTED
+    BYTECHEF
 }
 
 enum AppUserAuthMode {
@@ -93,6 +94,7 @@ enum AppDeploymentProviderType {
     VERCEL
     EXTERNAL
     DEPLOY_HOOK
+    BYTECHEF
 }
 
 enum AppInstancePromotionStatus {
@@ -227,7 +229,7 @@ type ForeignAppInstance {
 
 type AppInstanceSecretKey {
     appInstance: AppInstance!
-    secretKey: String!
+    secretKey: String
 }
 
 type AppBinding {

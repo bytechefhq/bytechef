@@ -166,10 +166,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
         checkVisibilitySupported(visibility);
 
-        AppUserAuthMode resolvedUserAuthMode =
-            userAuthMode == null ? appInstanceClients.getDefaultUserAuthMode() : userAuthMode;
-
-        appInstanceClients.checkAvailable(resolvedUserAuthMode);
+        AppUserAuthMode resolvedUserAuthMode = AppInstanceByteChefRules.resolveUserAuthMode(
+            hostingTarget, userAuthMode, appInstanceClients);
 
         User user = userService.getCurrentUser();
 
@@ -446,6 +444,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
         AppInstance previousAppInstance = appInstanceService.getAppInstance(id);
 
+        AppInstanceByteChefRules.checkNotByteChef(previousAppInstance, "a deployment connection");
+
         if (deploymentConnectionId == null) {
             if (!deploymentSettingsMap.isEmpty()) {
                 throw new ConfigurationException(
@@ -548,6 +548,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
                 "App instance %s is terminated".formatted(id), AppErrorType.APP_INSTANCE_TERMINATED);
         }
 
+        AppInstanceByteChefRules.checkUserAuthMode(appInstance, userAuthMode);
+
         AppUserAuthMode previousUserAuthMode = appInstance.getUserAuthMode();
 
         if (previousUserAuthMode == userAuthMode) {
@@ -584,6 +586,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @Override
     @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
     public AppSecretKeyDTO rotateSecretKey(long id) {
+        AppInstanceByteChefRules.checkNotByteChef(appInstanceService.getAppInstance(id), "a secret key");
+
         AppInstanceService.RotatedKey rotatedKey = appInstanceService.rotateSecretKey(id);
 
         AppInstance appInstance = rotatedKey.appInstance();
@@ -671,6 +675,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         AppInstance appInstance = appInstanceService.getAppInstance(id);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
+        AppInstanceByteChefRules.checkNotByteChef(appInstance, "connection bindings");
 
         Optional<AppConnection> existingBinding = appConnectionService.fetchBinding(id, bindingKey);
 
@@ -756,6 +761,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         @Nullable Map<String, ?> configurationMap) {
 
         AppInstance previousAppInstance = appInstanceService.getAppInstance(id);
+
+        AppInstanceByteChefRules.checkHostingTargetChange(previousAppInstance, hostingTarget);
 
         EditableFields previousFields = EditableFields.of(previousAppInstance);
         Map<String, ?> previousConfiguration = new HashMap<>(previousAppInstance.getConfiguration());

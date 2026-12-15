@@ -156,10 +156,8 @@ public class AppFacadeImpl implements AppFacade {
 
         checkVisibilitySupported(visibility);
 
-        AppUserAuthMode resolvedUserAuthMode =
-            userAuthMode == null ? appInstanceClients.getDefaultUserAuthMode() : userAuthMode;
-
-        appInstanceClients.checkAvailable(resolvedUserAuthMode);
+        AppUserAuthMode resolvedUserAuthMode = AppInstanceByteChefRules.resolveUserAuthMode(
+            hostingTarget, userAuthMode, appInstanceClients);
 
         Long categoryId = category == null ? null : resolveCategoryId(category);
 
