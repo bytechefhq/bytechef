@@ -2,6 +2,7 @@ import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {
     AGENTS_SETTINGS_PATH,
     AGENT_RULES_SETTINGS_PATH,
+    AI_HUB_SETTINGS_PATH,
     AI_PROVIDERS_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
     BILLING_SETTINGS_PATH,
@@ -38,7 +39,7 @@ const automationSectionNavItems: SettingsNavItemI[] = [
             },
             {
                 badge: 'Beta',
-                href: `${AUTOMATION_SETTINGS_PATH}/ai/hub`,
+                href: AI_HUB_SETTINGS_PATH,
                 title: 'Hub',
             },
         ],

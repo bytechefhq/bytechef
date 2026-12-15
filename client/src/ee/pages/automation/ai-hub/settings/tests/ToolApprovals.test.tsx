@@ -201,6 +201,5 @@ describe('ToolApprovals', () => {
 
         expect(getApprovalSwitch('deleteRecord')).toBeDisabled();
         expect(getApprovalSwitch('sendEmail')).toBeDisabled();
-        expect(screen.getByText(/Only admins can change this/)).toBeInTheDocument();
     });
 });

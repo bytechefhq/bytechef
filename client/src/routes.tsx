@@ -53,6 +53,7 @@ import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
 import LegacyAgentsRedirect from '@/shared/navigation/LegacyAgentsRedirect';
 import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettingsRedirect';
 import {
+    AI_HUB_MEMORIES_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
     AI_SKILL_COMPOSER_SETTINGS_PATH,
     API_CONNECTORS_SETTINGS_PATH,
@@ -329,17 +330,54 @@ const currentWorkspaceSettingsRoutes = {
             path: 'workspace-api-keys2',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                    <EEVersion>
-                        <AiHubEnabled>
-                            <LazyLoadWrapper>
-                                <AiHubSettings />
-                            </LazyLoadWrapper>
-                        </AiHubEnabled>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
+            children: [
+                {
+                    index: true,
+                    loader: async () => redirect(AI_HUB_MEMORIES_SETTINGS_PATH),
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <AiHubEnabled>
+                                    <LazyLoadWrapper>
+                                        <AiHubSettings tab="memories" />
+                                    </LazyLoadWrapper>
+                                </AiHubEnabled>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'memories',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <AiHubEnabled>
+                                    <LazyLoadWrapper>
+                                        <AiHubSettings tab="tool-approvals" />
+                                    </LazyLoadWrapper>
+                                </AiHubEnabled>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'tool-approvals',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <AiHubEnabled>
+                                    <LazyLoadWrapper>
+                                        <AiHubSettings tab="tools" />
+                                    </LazyLoadWrapper>
+                                </AiHubEnabled>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'tools',
+                },
+            ],
             path: 'ai/hub',
         },
         {
