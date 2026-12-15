@@ -144,14 +144,18 @@ public class WorkflowExecutionTools {
             "triggerError}, newest first. A row with a null id is a trigger that failed before a run started: its " +
             "triggerError says why, and there is no execution to read or open. Optional filters: jobStatus narrows to a "
             +
-            "single status (any value outside CREATED, STARTED, COMPLETED, FAILED, STOPPED is an error, never a silently unfiltered listing); "
+            "single status (any value outside CREATED, STARTED, COMPLETED, FAILED, STOPPED, CANCELLED, PAYMENT_REQUIRED is an "
+            +
+            "error, never a silently unfiltered listing); "
             +
             "workflowId filters to one workflow. In an embedded chat confined to one project, only that project's " +
             "executions are listed, and a workflowId of another project is an error.")
     public List<WorkflowExecutionSummary> listWorkflowExecutions(
         @ToolParam(
             required = false,
-            description = "Optional job status filter; exactly one of CREATED, STARTED, COMPLETED, FAILED, STOPPED, PAYMENT_REQUIRED") @Nullable String jobStatus,
+            description = "Optional job status filter; exactly one of CREATED, STARTED, COMPLETED, FAILED, STOPPED, CANCELLED, "
+                +
+                "PAYMENT_REQUIRED") @Nullable String jobStatus,
         @ToolParam(
             required = false,
             description = "Optional workflow id to filter a specific workflow's history") @Nullable String workflowId,

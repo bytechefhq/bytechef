@@ -17,10 +17,12 @@
 package com.bytechef.automation.workflow.execution.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
@@ -41,6 +43,8 @@ import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
+import com.bytechef.automation.workflow.execution.tool.model.WorkflowExecutionSummary;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -58,6 +62,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.data.domain.PageImpl;
 
 /**
  * @author Ivica Cardic
@@ -86,17 +91,44 @@ class WorkflowExecutionViewerMcpContributorConfigurationTest {
     }
 
     @Test
-    void testContributesOnlyGetWorkflowExecutionWorkspaceScoped() {
+    void testContributesTheListAndReadToolsWorkspaceScoped() {
         List<ToolCallback> toolCallbacks = contributor().getToolCallbacks();
 
         assertThat(toolCallbacks)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
-            .containsExactly("getWorkflowExecution");
-        assertThat(toolCallbacks.getFirst()).isInstanceOf(WorkspaceScopedFlatToolCallback.class);
-        assertThat(toolCallbacks.getFirst()
-            .getToolDefinition()
-            .inputSchema()).contains("\"workflowExecutionId\"", "\"workspaceId\"", "\"environment\"");
+            .containsExactlyInAnyOrder("listWorkflowExecutions", "getWorkflowExecution");
+        assertThat(toolCallbacks)
+            .allSatisfy(toolCallback -> {
+                assertThat(toolCallback).isInstanceOf(WorkspaceScopedFlatToolCallback.class);
+                assertThat(toolCallback.getToolDefinition()
+                    .inputSchema()).contains("\"workspaceId\"", "\"environment\"");
+            });
+    }
+
+    @Test
+    void testListWorkflowExecutionsListsTheRunsOfTheRequestedWorkspaceAndEnvironment() {
+        when(projectWorkflowExecutionFacade.getWorkflowExecutions(
+            false, 1L, null, null, null, null, null, "wf-1", null, 42L, 0)).thenReturn(
+                new PageImpl<>(List.of(workflowExecution(42L), workflowExecution(99L))));
+
+        String result = findToolCallback("listWorkflowExecutions").call(
+            "{\"workspaceId\":42,\"environment\":\"STAGING\",\"workflowId\":\"wf-1\"}");
+
+        List<WorkflowExecutionSummary> executions = JsonUtils.readList(result, WorkflowExecutionSummary.class);
+
+        assertThat(executions)
+            .extracting(WorkflowExecutionSummary::id, WorkflowExecutionSummary::workflowLabel)
+            .containsExactly(tuple(7L, "Route leads"));
+    }
+
+    @Test
+    void testListWorkflowExecutionsRefusesAWorkspaceTheCallerCannotAccess() {
+        String result = findToolCallback("listWorkflowExecutions").call("{\"workspaceId\":99}");
+
+        assertThat(result).contains("not accessible");
+
+        verifyNoInteractions(projectWorkflowExecutionFacade);
     }
 
     @Test
@@ -190,9 +222,17 @@ class WorkflowExecutionViewerMcpContributorConfigurationTest {
     }
 
     private String callGetWorkflowExecution(long workspaceId) {
+        return findToolCallback("getWorkflowExecution").call(
+            "{\"workspaceId\":" + workspaceId + ",\"environment\":\"DEVELOPMENT\",\"workflowExecutionId\":7}");
+    }
+
+    private ToolCallback findToolCallback(String name) {
         return contributor().getToolCallbacks()
-            .getFirst()
-            .call("{\"workspaceId\":" + workspaceId + ",\"environment\":\"DEVELOPMENT\",\"workflowExecutionId\":7}");
+            .stream()
+            .filter(toolCallback -> name.equals(toolCallback.getToolDefinition()
+                .name()))
+            .findFirst()
+            .orElseThrow();
     }
 
     private McpServerToolCallbackContributor contributor() {

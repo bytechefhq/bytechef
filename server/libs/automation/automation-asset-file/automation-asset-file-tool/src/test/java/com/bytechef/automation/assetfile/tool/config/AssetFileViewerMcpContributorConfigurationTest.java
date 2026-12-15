@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
@@ -55,13 +56,13 @@ class AssetFileViewerMcpContributorConfigurationTest {
     }
 
     @Test
-    void testContributesTheReadToolWorkspaceScoped() {
+    void testContributesTheListAndReadToolsWorkspaceScoped() {
         List<ToolCallback> toolCallbacks = contributor().getToolCallbacks();
 
         assertThat(toolCallbacks)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
-            .containsExactly("getAssetFileContent");
+            .containsExactly("listAssetFiles", "getAssetFileContent");
         assertThat(toolCallbacks)
             .allSatisfy(toolCallback -> {
                 assertThat(toolCallback).isInstanceOf(WorkspaceScopedFlatToolCallback.class);
@@ -78,6 +79,32 @@ class AssetFileViewerMcpContributorConfigurationTest {
 
         assertThat(contributor.getToolCallbacks()).isEmpty();
         assertThat(contributor.getMcpAppUiDescriptors()).isEmpty();
+    }
+
+    @Test
+    void testListAssetFilesListsTheFilesOfTheRequestedWorkspace() {
+        AssetFile assetFile = new AssetFile();
+
+        assetFile.setId(5L);
+        assetFile.setName("notes.txt");
+        assetFile.setMimeType("text/plain");
+        assetFile.setSizeBytes(5);
+
+        when(assetFileFacade.findAllByWorkspaceIdAndEnvironment(42L, 1, null))
+            .thenReturn(List.of(assetFile));
+
+        String result = findToolCallback("listAssetFiles").call("{\"workspaceId\":42,\"environment\":\"STAGING\"}");
+
+        assertThat(result).contains("\"id\":5", "\"name\":\"notes.txt\"");
+    }
+
+    @Test
+    void testListAssetFilesRefusesAWorkspaceTheCallerCannotAccess() {
+        String result = findToolCallback("listAssetFiles").call("{\"workspaceId\":99}");
+
+        assertThat(result).contains("not accessible");
+
+        verifyNoInteractions(assetFileFacade);
     }
 
     @Test
