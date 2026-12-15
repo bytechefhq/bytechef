@@ -56,6 +56,8 @@ class AiTextActionDefinitionTest {
             mock(PropertyService.class));
 
         Parameters inputParameters = MockParametersFactory.create(Map.of(MODEL, "model", PROVIDER, provider));
+        Parameters connectionParameters = MockParametersFactory.create(Map.of());
+        ActionContext actionContext = mock(ActionContextAware.class);
 
         OpenAIOkHttpClient.Builder mockedClientBuilder = mock(OpenAIOkHttpClient.Builder.class, RETURNS_SELF);
 
@@ -68,9 +70,7 @@ class AiTextActionDefinitionTest {
 
             assertThrows(
                 ClientConfiguredException.class,
-                () -> aiTextActionDefinition.perform(
-                    inputParameters, MockParametersFactory.create(Map.of()),
-                    (ActionContext) mock(ActionContextAware.class)));
+                () -> aiTextActionDefinition.perform(inputParameters, connectionParameters, actionContext));
         }
 
         verify(mockedClientBuilder).apiKey(apiKey);
