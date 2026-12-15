@@ -696,6 +696,59 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testAddModelThatTheProviderDoesNotListThrows() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_MODEL, null,
+                Map.of("provider", "anthropic", "model", "claude-sonnet-5.5"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The model provider 'anthropic' has no model 'claude-sonnet-5.5'. Its models are: " +
+                            "claude-sonnet-4-5, claude-sonnet-5-5")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.UNKNOWN_MODEL.getErrorKey()));
+    }
+
+    @Test
+    void testAddModelAcceptsAnyModelOfAProviderThatTakesCustomModelNames() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement element = agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null,
+            Map.of("provider", "liteLlm", "model", "my-proxy-alias"), null);
+
+        assertThat(element.getId()).isNotNull();
+    }
+
+    @Test
+    void testUpdateModelChecksOnlyAChangedModel() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        AiAgentElement retiredModelElement = new AiAgentElement(agent.getId(), AiAgentElement.KIND_MODEL);
+
+        retiredModelElement.setParameters(Map.of("provider", "anthropic", "model", "claude-retired"));
+
+        retiredModelElement.setNodeName("anthropic_1");
+
+        AiAgentElement element = agentElementRepository.save(retiredModelElement);
+
+        agentFacade.updateAgentElement(
+            element.getId(),
+            Map.of("provider", "anthropic", "model", "claude-retired", "parameters", Map.of("maxTokens", 100)), null);
+
+        assertThatThrownBy(
+            () -> agentFacade.updateAgentElement(
+                element.getId(), Map.of("provider", "anthropic", "model", "claude-sonnet-5.5"), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("has no model 'claude-sonnet-5.5'");
+    }
+
+    @Test
     void testAddToolThatTheComponentDoesNotHaveThrows() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();

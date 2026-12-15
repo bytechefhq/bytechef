@@ -48,7 +48,8 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
             Add a building-block element to an AI Agent. kind is one of:
             - MODEL: the LLM the agent runs on. Singleton, required before the agent can be published.
               parameters is {"provider": the model component's name such as "anthropic", "model": the model
-              id, "parameters": optional model settings such as maxTokens}.
+              id, "parameters": optional model settings such as maxTokens}. An id the provider does not
+              list is rejected, and the error names the ids it has: pick one of those.
               connectionId is required: the id of a connection to the provider's component (find one with
               listConnections, or listConnectionsForComponent in the Copilot, or create it first); without it
               the agent cannot run.

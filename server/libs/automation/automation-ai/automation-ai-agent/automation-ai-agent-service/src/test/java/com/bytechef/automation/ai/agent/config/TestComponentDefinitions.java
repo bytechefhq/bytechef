@@ -26,6 +26,7 @@ import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.connection;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.number;
+import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.tool;
@@ -39,6 +40,7 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinitio
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.domain.AgentChannelDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -64,7 +66,8 @@ public final class TestComponentDefinitions {
             chatComponentDefinition(), workflowComponentDefinition(), slackComponentDefinition(),
             telegramComponentDefinition(), twilioComponentDefinition(), scheduleComponentDefinition(),
             mathHelperComponentDefinition(), gmailComponentDefinition(), a2aComponentDefinition(),
-            weatherComponentDefinition())) {
+            weatherComponentDefinition(), modelComponentDefinition("anthropic"),
+            modelComponentDefinition("liteLlm"))) {
 
             componentDefinitions.put(
                 modifiableComponentDefinition.getName(), new ComponentDefinition(modifiableComponentDefinition));
@@ -262,6 +265,19 @@ public final class TestComponentDefinitions {
             .title("Math Helper")
             .actions(actionDefinition)
             .clusterElements(tool(actionDefinition));
+    }
+
+    private static ModifiableComponentDefinition modelComponentDefinition(String componentName) {
+        return component(componentName)
+            .title(componentName)
+            .clusterElements(
+                ComponentDsl.<ModelFunction>clusterElement("model")
+                    .title("Model")
+                    .type(ModelFunction.MODEL)
+                    .properties(
+                        string("model").options(
+                            option("claude-sonnet-4-5", "claude-sonnet-4-5"),
+                            option("claude-sonnet-5-5", "claude-sonnet-5-5"))));
     }
 
     @SuppressWarnings("PMD.UnusedFormalParameter")
