@@ -74,9 +74,7 @@ const ARTIFACT_OPEN_ID_ARGUMENTS: Record<string, string> = {
     openCustomComponentTab: 'customComponentId',
     openWorkflowTab: 'workflowId',
     ...Object.fromEntries(
-        Object.values(AI_HUB_RESOURCES).flatMap(({idArgument, openToolName}) =>
-            openToolName ? [[openToolName, idArgument]] : []
-        )
+        Object.values(AI_HUB_RESOURCES).map(({idArgument, openToolName}) => [openToolName, idArgument])
     ),
 };
 
@@ -448,9 +446,10 @@ function artifactToOpenToolCall(artifact: AiHubChatArtifactI): OpenToolCallI | n
     if (resourceKind) {
         const {idArgument, openToolName} = AI_HUB_RESOURCES[resourceKind];
 
-        return openToolName
-            ? {args: {[idArgument]: artifact.artifactId, name: artifact.artifactName}, toolName: openToolName}
-            : null;
+        return {
+            args: {[idArgument]: artifact.artifactId, name: artifact.artifactName},
+            toolName: openToolName,
+        };
     }
 
     if (!isWorkflowArtifactType(artifact.type)) {

@@ -1087,8 +1087,10 @@ describe('useSwitchChat', () => {
             ['A2A_SERVER', 'openA2aServerTab', 'a2aServerId'],
             ['API_COLLECTION', 'openApiCollectionTab', 'apiCollectionId'],
             ['BINARY_FILE', 'openFileTab', 'assetFileId'],
+            ['DATA_SYNC', 'openDataSyncTab', 'dataSyncId'],
             ['FILE', 'openFileTab', 'assetFileId'],
             ['KNOWLEDGE_BASE', 'openKnowledgeBaseTab', 'knowledgeBaseId'],
+            ['MCP_SERVER', 'openMcpServerTab', 'mcpServerId'],
             ['PROJECT_DEPLOYMENT', 'openProjectDeploymentTab', 'projectDeploymentId'],
             ['WORKFLOW_EXECUTION', 'openWorkflowExecutionTab', 'workflowExecutionId'],
         ])('rebuilds the card of a %s artifact', async (type, toolName, idArgument) => {
@@ -1102,17 +1104,6 @@ describe('useSwitchChat', () => {
                 expect.objectContaining({args: {[idArgument]: '9', name: 'Orders'}, toolName}),
             ]);
         });
-
-        it.each(['DATA_SYNC', 'MCP_SERVER'])(
-            'skips a %s artifact, which the chat has no open tool for',
-            async (type) => {
-                mockGetChatArtifacts.mockResolvedValue([buildArtifact({action: 'REFERENCED', type})]);
-
-                await switchTo(buildChat());
-
-                expect(aiHubStore.getState().messages).toEqual([]);
-            }
-        );
 
         it('rebuilds one card per workflow even when it was recorded twice', async () => {
             mockGetChatArtifacts.mockResolvedValue([

@@ -74,9 +74,7 @@ const ARTIFACT_OPEN_META: Record<string, {icon: ComponentType<{className?: strin
     openCustomComponentTab: {icon: BlocksIcon, kind: 'Custom Component'},
     openWorkflowTab: {icon: WorkflowIcon, kind: 'Workflow'},
     ...Object.fromEntries(
-        Object.values(AI_HUB_RESOURCES).flatMap(({icon, label, openToolName}) =>
-            openToolName ? [[openToolName, {icon, kind: label}]] : []
-        )
+        Object.values(AI_HUB_RESOURCES).map(({icon, label, openToolName}) => [openToolName, {icon, kind: label}])
     ),
 };
 
