@@ -22,9 +22,7 @@ export interface CreateConnectionDataI {
  * Renders the LLM's createConnection tool result as a single "Connect &lt;Component&gt;" button that opens
  * the ConnectionDialog. Companion to {@code SelectConnectionMessage} (the "pick an existing connection"
  * intent): splitting the two intents across separate tools keeps each UI unambiguous — this one only
- * creates, never offers a picker. Once the connection exists, its name and id are dispatched as a system message, so
- * the agent's next turn starts without the user having to write that they are done. While a reply is still running, the
- * message waits for it to end.
+ * creates, never offers a picker.
  */
 const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDataI>) => {
     const [createdConnection, setCreatedConnection] = useState<{id: number; name: string} | undefined>();
