@@ -44,6 +44,11 @@ class ComponentConnectionFacadeTest {
             "tasks": [
                 {"name": "slack_1", "type": "slack/v1/sendMessage"},
                 {"name": "http_1", "type": "http/v1/get"},
+                {
+                    "name": "loop_2",
+                    "type": "loop/v1",
+                    "parameters": {"iteratee": [{"name": "jira_1", "type": "jira/v1/createIssue"}]}
+                },
                 {"name": "gmail_1", "type": "gmail/v1/send", "disabled": true},
                 {
                     "name": "loop_1",
@@ -71,13 +76,18 @@ class ComponentConnectionFacadeTest {
                 return componentConnections(workflowTask.getName());
             });
         doCallRealMethod().when(componentConnectionFacade)
+            .getComponentConnections(any(Workflow.class));
+        doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
 
         Workflow workflow = new Workflow("orders", WORKFLOW_DEFINITION, Workflow.Format.JSON);
 
         assertThat(componentConnectionFacade.getRequiredComponentConnections(workflow))
             .extracting(ComponentConnection::workflowNodeName)
-            .containsExactly("trigger_1", "slack_1");
+            .containsExactly("trigger_1", "slack_1", "loop_2", "jira_1");
+        assertThat(componentConnectionFacade.getComponentConnections(workflow))
+            .extracting(ComponentConnection::workflowNodeName)
+            .containsExactly("trigger_1", "slack_1", "http_1", "loop_2", "jira_1");
     }
 
     private static List<ComponentConnection> componentConnections(String workflowNodeName) {

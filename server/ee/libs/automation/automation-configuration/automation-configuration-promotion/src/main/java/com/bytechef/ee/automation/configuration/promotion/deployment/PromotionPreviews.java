@@ -79,12 +79,8 @@ public final class PromotionPreviews {
             Collection<String> usedBy = usagesByConnectionId.getOrDefault(connectionId, Set.of());
             List<PromotionConnectionCandidate> targetCandidates = targetCandidatesLookup.apply(connection);
 
-            Long suggestedTargetConnectionId = existingTargetConnectionMap.findFirstTargetConnectionId(connectionId);
-
-            if (suggestedTargetConnectionId == null) {
-                suggestedTargetConnectionId = PromotionConnectionCandidates.suggestByName(
-                    connection.getName(), targetCandidates);
-            }
+            Long suggestedTargetConnectionId = existingTargetConnectionMap.findTargetConnectionId(
+                connectionId, PromotionConnectionCandidates.suggestByName(connection.getName(), targetCandidates));
 
             promotionConnectionMappings.add(
                 new PromotionConnectionMapping(

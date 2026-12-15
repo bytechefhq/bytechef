@@ -30,7 +30,10 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.a2a.config.A2aMethodSecurityIntTestConfiguration;
 import com.bytechef.automation.ai.a2a.domain.A2aProjectWorkflow;
 import com.bytechef.automation.ai.a2a.repository.A2aProjectWorkflowRepository;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -59,10 +62,18 @@ class A2aProjectWorkflowFacadeIntTest {
     @Autowired
     private PermissionService permissionService;
 
+    @Autowired
+    private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @Autowired
+    private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+
     @BeforeEach
     void beforeEach() {
         when(a2aProjectWorkflowRepository.findById(5L)).thenReturn(Optional.of(new A2aProjectWorkflow(2L, 3L)));
         when(a2aProjectWorkflowRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        stubProjectDeploymentWorkflow(true);
 
         authenticate();
     }
@@ -71,7 +82,9 @@ class A2aProjectWorkflowFacadeIntTest {
     void afterEach() {
         SecurityContextHolder.clearContext();
 
-        reset(a2aProjectWorkflowRepository, permissionService);
+        reset(
+            a2aProjectWorkflowRepository, permissionService, projectDeploymentFacade,
+            projectDeploymentWorkflowService);
     }
 
     @Test
@@ -121,6 +134,22 @@ class A2aProjectWorkflowFacadeIntTest {
         assertThat(enabledA2aProjectWorkflow.isEnabled()).isTrue();
 
         verify(a2aProjectWorkflowRepository, times(2)).save(enabledA2aProjectWorkflow);
+        verifyNoInteractions(projectDeploymentFacade);
+    }
+
+    @Test
+    void testEnablingAWorkflowEnablesItsDisabledDeploymentWorkflow() {
+        when(permissionService.hasResourceScope(5L, "A2aProjectWorkflow", "A2A_EDIT")).thenReturn(true);
+
+        stubProjectDeploymentWorkflow(false);
+
+        a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(5L, false);
+
+        verifyNoInteractions(projectDeploymentFacade);
+
+        a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(5L, true);
+
+        verify(projectDeploymentFacade).enableProjectDeploymentWorkflow(7L, "workflow1", true);
     }
 
     @Test
@@ -131,6 +160,16 @@ class A2aProjectWorkflowFacadeIntTest {
             .isThrownBy(() -> a2aProjectWorkflowFacade.getA2aProjectA2aProjectWorkflows(2L));
 
         verifyNoInteractions(permissionService);
+    }
+
+    private void stubProjectDeploymentWorkflow(boolean enabled) {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        projectDeploymentWorkflow.setEnabled(enabled);
+        projectDeploymentWorkflow.setProjectDeploymentId(7L);
+        projectDeploymentWorkflow.setWorkflowId("workflow1");
+
+        when(projectDeploymentWorkflowService.getProjectDeploymentWorkflow(3L)).thenReturn(projectDeploymentWorkflow);
     }
 
     private static void authenticate() {

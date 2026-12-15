@@ -42,20 +42,12 @@ public interface ComponentConnectionFacade {
 
     List<ComponentConnection> getComponentConnections(WorkflowTrigger workflowTrigger);
 
+    default List<ComponentConnection> getComponentConnections(Workflow workflow) {
+        return collectComponentConnections(this, workflow);
+    }
+
     default List<ComponentConnection> getRequiredComponentConnections(Workflow workflow) {
-        List<ComponentConnection> componentConnections = new ArrayList<>();
-
-        for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
-            componentConnections.addAll(getComponentConnections(workflowTrigger));
-        }
-
-        List<String> disabledTaskNames = WorkflowTaskUtils.getDisabledTaskNames(workflow.getTasks());
-
-        for (WorkflowTask workflowTask : workflow.getTasks(true)) {
-            if (!disabledTaskNames.contains(workflowTask.getName())) {
-                componentConnections.addAll(getComponentConnections(workflowTask));
-            }
-        }
+        List<ComponentConnection> componentConnections = collectComponentConnections(this, workflow);
 
         return componentConnections.stream()
             .filter(ComponentConnection::required)
@@ -63,4 +55,24 @@ public interface ComponentConnectionFacade {
     }
 
     List<ComponentConnection> getWorkflowNodeComponentConnections(String workflowId, String workflowNodeName);
+
+    private static List<ComponentConnection> collectComponentConnections(
+        ComponentConnectionFacade componentConnectionFacade, Workflow workflow) {
+
+        List<ComponentConnection> componentConnections = new ArrayList<>();
+
+        for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
+            componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTrigger));
+        }
+
+        List<String> disabledTaskNames = WorkflowTaskUtils.getDisabledTaskNames(workflow.getTasks());
+
+        for (WorkflowTask workflowTask : workflow.getTasks(true)) {
+            if (!disabledTaskNames.contains(workflowTask.getName())) {
+                componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTask));
+            }
+        }
+
+        return componentConnections;
+    }
 }

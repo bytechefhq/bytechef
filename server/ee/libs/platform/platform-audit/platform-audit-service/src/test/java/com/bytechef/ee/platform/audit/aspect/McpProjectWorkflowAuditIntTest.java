@@ -25,6 +25,7 @@ import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
@@ -75,7 +76,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     McpComponentService.class, McpProjectFacade.class, McpProjectService.class, McpProjectWorkflowService.class,
     McpServerFacade.class, McpServerService.class, McpToolService.class, ProjectDeploymentWorkflowService.class,
     ProjectWorkflowService.class, WorkflowService.class,
-    TagService.class, WorkspaceMcpServerService.class
+    ProjectDeploymentFacade.class, TagService.class, WorkspaceMcpServerService.class
 })
 class McpProjectWorkflowAuditIntTest {
 

@@ -75,6 +75,7 @@ class A2aProjectWorkflowGraphQlControllerIntTest {
 
         ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
 
+        projectDeploymentWorkflow.setEnabled(true);
         projectDeploymentWorkflow.setWorkflowId("wf-1");
 
         Workflow workflow = mock(Workflow.class);
@@ -91,12 +92,16 @@ class A2aProjectWorkflowGraphQlControllerIntTest {
                         id
                         workflowId
                         workflowLabel
+                        projectDeploymentWorkflowEnabled
                         skillName
                         skillDescription
                     }
                 }
                 """)
             .execute()
+            .path("a2aProjectWorkflowsByA2aProjectId[0].projectDeploymentWorkflowEnabled")
+            .entity(Boolean.class)
+            .isEqualTo(true)
             .path("a2aProjectWorkflowsByA2aProjectId[0].id")
             .entity(String.class)
             .isEqualTo("901")
@@ -131,10 +136,14 @@ class A2aProjectWorkflowGraphQlControllerIntTest {
                         id
                         workflowId
                         workflowLabel
+                        projectDeploymentWorkflowEnabled
                     }
                 }
                 """)
             .execute()
+            .path("a2aProjectWorkflowsByA2aProjectId[0].projectDeploymentWorkflowEnabled")
+            .entity(Boolean.class)
+            .isEqualTo(false)
             .path("a2aProjectWorkflowsByA2aProjectId[0].id")
             .entity(String.class)
             .isEqualTo("902")

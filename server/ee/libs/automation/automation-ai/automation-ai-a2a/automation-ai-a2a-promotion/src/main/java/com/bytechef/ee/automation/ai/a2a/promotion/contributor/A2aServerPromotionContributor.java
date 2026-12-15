@@ -153,27 +153,16 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
             warnings.add("A new server URL and secret key will be generated for the promoted server.");
         }
 
-        List<SourceBinding> sourceBindings = new ArrayList<>();
-        ExistingTargetConnectionMap existingTargetConnectionMap = new ExistingTargetConnectionMap();
+        List<SourceBinding> sourceBindings = sourceBindings(sourceProjects);
+        List<SourceProjectView> sourceProjectViews = sourceProjectViews(sourceProjects);
+        ExistingTargetConnectionMap existingTargetConnectionMap = aiServerProjectPromoter.existingTargetConnectionMap(
+            sourceProjectViews, targetProjectsByProjectId);
+        Map<Long, Long> suggestedMappings = workspaceConnectionEnvironmentMapper.suggest(
+            workspaceId, PromotionConnectionScope.sourceConnectionIds(sourceBindings), targetEnvironment);
 
-        for (SourceProject sourceProject : sourceProjects) {
-            ProjectDeployment sourceProjectDeployment = sourceProject.projectDeployment();
-
-            long projectId = AiServerProjectPromoter.getProjectId(sourceProjectDeployment);
-
-            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProjectDeployment));
-
-            TargetProject targetProject =
-                AiServerProjectPromoter.pollTargetProject(targetProjectsByProjectId, projectId);
-
-            if (targetProject != null) {
-                ProjectDeployment targetProjectDeployment = targetProject.projectDeployment();
-
-                existingTargetConnectionMap.addAll(
-                    projectDeploymentPromoter.existingTargetConnectionMap(
-                        sourceProjectDeployment, targetProjectDeployment));
-            }
-        }
+        warnings.addAll(
+            aiServerProjectPromoter.predictMissingConnectionWarnings(
+                sourceProjectViews, targetProjectsByProjectId, existingTargetConnectionMap, suggestedMappings));
 
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, source.getEnvironment(), targetEnvironment,
@@ -201,11 +190,7 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
 
         validatePromotable(sourceProjects);
 
-        List<SourceBinding> sourceBindings = new ArrayList<>();
-
-        for (SourceProject sourceProject : sourceProjects) {
-            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProject.projectDeployment()));
-        }
+        List<SourceBinding> sourceBindings = sourceBindings(sourceProjects);
 
         Set<Long> sourceConnectionIds = PromotionConnectionScope.sourceConnectionIds(sourceBindings);
 
@@ -229,13 +214,15 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
 
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId =
             created ? new LinkedHashMap<>() : targetProjects(target);
+        ExistingTargetConnectionMap existingTargetConnectionMap = aiServerProjectPromoter.existingTargetConnectionMap(
+            sourceProjectViews(sourceProjects), targetProjectsByProjectId);
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
         List<String> warnings = new ArrayList<>();
 
         for (SourceProject sourceProject : sourceProjects) {
             SyncResult syncResult = aiServerProjectPromoter.promoteProject(
                 sourceProjectView(sourceProject), targetId, targetProjectsByProjectId, requestedMappings,
-                suggestedMappings, aiServerProjectStore());
+                existingTargetConnectionMap, suggestedMappings, aiServerProjectStore());
 
             unresolvedConnectionIds.addAll(syncResult.unresolvedConnectionIds());
             warnings.addAll(syncResult.warnings());
@@ -264,17 +251,11 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
     private List<PromotionChange> predictChanges(
         List<SourceProject> sourceProjects, @Nullable A2aServer targetA2aServer) {
 
-        List<SourceProjectView> sourceProjectViews = new ArrayList<>();
-
-        for (SourceProject sourceProject : sourceProjects) {
-            sourceProjectViews.add(sourceProjectView(sourceProject));
-        }
-
         Map<Long, Deque<TargetProject>> targetProjectsByProjectId =
             targetA2aServer == null ? new LinkedHashMap<>() : targetProjects(targetA2aServer);
 
         return aiServerProjectPromoter.predictProjectChanges(
-            sourceProjectViews, targetProjectsByProjectId, PROJECT_ASSET_TYPE, this::getProjectName,
+            sourceProjectViews(sourceProjects), targetProjectsByProjectId, PROJECT_ASSET_TYPE, this::getProjectName,
             aiServerProjectStore());
     }
 
@@ -342,6 +323,26 @@ public class A2aServerPromotionContributor implements EnvironmentPromotionContri
             .projectDeployment()));
 
         return project.getWorkspaceId();
+    }
+
+    private List<SourceBinding> sourceBindings(List<SourceProject> sourceProjects) {
+        List<SourceBinding> sourceBindings = new ArrayList<>();
+
+        for (SourceProject sourceProject : sourceProjects) {
+            sourceBindings.addAll(projectDeploymentPromoter.collectSourceBindings(sourceProject.projectDeployment()));
+        }
+
+        return sourceBindings;
+    }
+
+    private List<SourceProjectView> sourceProjectViews(List<SourceProject> sourceProjects) {
+        List<SourceProjectView> sourceProjectViews = new ArrayList<>();
+
+        for (SourceProject sourceProject : sourceProjects) {
+            sourceProjectViews.add(sourceProjectView(sourceProject));
+        }
+
+        return sourceProjectViews;
     }
 
     private SourceProjectView sourceProjectView(SourceProject sourceProject) {

@@ -34,7 +34,9 @@ import com.bytechef.ee.embedded.configuration.util.CarriedInputUtils;
 import com.bytechef.ee.embedded.configuration.util.InternalOnlyInputUtils;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -72,6 +74,7 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
 
     private final AutomationProjectConfigurationFacade automationProjectConfigurationFacade;
     private final AutomationProjectConfigurationService automationProjectConfigurationService;
+    private final ComponentConnectionFacade componentConnectionFacade;
     private final ConnectionService connectionService;
     private final EmbeddedConnectionCandidates embeddedConnectionCandidates;
     private final ProjectWorkflowService projectWorkflowService;
@@ -81,11 +84,13 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
     public AutomationConfigurationPromotionContributor(
         AutomationProjectConfigurationFacade automationProjectConfigurationFacade,
         AutomationProjectConfigurationService automationProjectConfigurationService,
-        ConnectionService connectionService, EmbeddedConnectionCandidates embeddedConnectionCandidates,
-        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
+        ComponentConnectionFacade componentConnectionFacade, ConnectionService connectionService,
+        EmbeddedConnectionCandidates embeddedConnectionCandidates, ProjectWorkflowService projectWorkflowService,
+        WorkflowService workflowService) {
 
         this.automationProjectConfigurationFacade = automationProjectConfigurationFacade;
         this.automationProjectConfigurationService = automationProjectConfigurationService;
+        this.componentConnectionFacade = componentConnectionFacade;
         this.connectionService = connectionService;
         this.embeddedConnectionCandidates = embeddedConnectionCandidates;
         this.projectWorkflowService = projectWorkflowService;
@@ -140,7 +145,9 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
 
         warnings.addAll(
             inputWarnings(source, sourceProjectWorkflows, existingTarget.orElse(null), environmentName));
-        warnings.addAll(EmbeddedPromotionSupport.unresolvedConnectionWarnings(connectionMappings, environmentName));
+        warnings.addAll(
+            EmbeddedPromotionSupport.unresolvedConnectionWarnings(
+                connectionMappings, "use it stay without a connection", environmentName));
 
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, sourceEnvironment, targetEnvironment,
@@ -203,7 +210,9 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
             !created && previousTarget.isEnabled(), source.isAutomationHubVisible());
 
         AutomationProjectConfiguration updatedTarget = automationProjectConfigurationService.getConfiguration(targetId);
+        String environmentName = PromotionEnvironmentUtils.displayName(targetEnvironment);
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
+        List<String> warnings = new ArrayList<>();
 
         for (ProjectWorkflow projectWorkflow : sourceProjectWorkflows) {
             String workflowUuid = projectWorkflow.getUuidAsString();
@@ -227,15 +236,19 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
                 ? source.isWorkflowEnabled(projectWorkflow.getUuid())
                 : previousTarget.isWorkflowEnabled(projectWorkflow.getUuid());
 
-            if (EmbeddedPromotionSupport.isCreatedDisabled(
-                newToTarget, enabled,
-                InternalOnlyInputUtils.findMissingRequiredInternalOnlyInput(workflow, keptInputs))) {
+            String missingInternalOnlyInputName = InternalOnlyInputUtils.findMissingRequiredInternalOnlyInput(
+                workflow, keptInputs);
 
+            if (EmbeddedPromotionSupport.isCreatedDisabled(newToTarget, enabled, missingInternalOnlyInputName)) {
                 enabled = false;
+
+                warnings.add(
+                    EmbeddedPromotionSupport.createdDisabledWarning(
+                        workflow, missingInternalOnlyInputName, environmentName));
             }
 
             Map<String, Long> promotedConnections = promotedConnections(
-                sourceProvidedConnections(source, projectWorkflow), currentConnections, connectionMappings,
+                workflow, sourceProvidedConnections(source, projectWorkflow), currentConnections, connectionMappings,
                 existingTargetConnectionMap, suggestedMappings, unresolvedConnectionIds);
 
             boolean currentlyEnabled = updatedTarget.isWorkflowEnabled(projectWorkflow.getUuid());
@@ -252,8 +265,8 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
             }
         }
 
-        return new EnvironmentPromotionResult(targetId, created, null, new ArrayList<>(unresolvedConnectionIds),
-            List.of());
+        return new EnvironmentPromotionResult(
+            targetId, created, null, new ArrayList<>(unresolvedConnectionIds), warnings);
     }
 
     private AutomationProjectConfiguration createTarget(
@@ -477,12 +490,22 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
         return InternalOnlyInputUtils.retainInternalOnlyInputs(workflow, carriedInputs);
     }
 
-    private static Map<String, Long> promotedConnections(
-        Map<String, Long> sourceConnections, Map<String, Long> currentConnections, Map<Long, Long> connectionMappings,
-        ExistingTargetConnectionMap existingTargetConnectionMap, Map<Long, Long> suggestedMappings,
-        Set<Long> unresolvedConnectionIds) {
+    private Map<String, Long> promotedConnections(
+        Workflow workflow, Map<String, Long> sourceConnections, Map<String, Long> currentConnections,
+        Map<Long, Long> connectionMappings, ExistingTargetConnectionMap existingTargetConnectionMap,
+        Map<Long, Long> suggestedMappings, Set<Long> unresolvedConnectionIds) {
 
         Map<String, Long> promotedConnections = new HashMap<>();
+
+        for (ComponentConnection componentConnection : componentConnectionFacade.getComponentConnections(workflow)) {
+            String componentName = componentConnection.componentName();
+
+            Long currentConnectionId = currentConnections.get(componentName);
+
+            if (currentConnectionId != null && !sourceConnections.containsKey(componentName)) {
+                promotedConnections.put(componentName, currentConnectionId);
+            }
+        }
 
         for (Map.Entry<String, Long> sourceConnection : sourceConnections.entrySet()) {
             String componentName = sourceConnection.getKey();
@@ -494,12 +517,8 @@ public class AutomationConfigurationPromotionContributor implements EnvironmentP
             }
 
             if (targetConnectionId == null) {
-                targetConnectionId = existingTargetConnectionMap.findFirstTargetConnectionId(
-                    sourceConnection.getValue());
-            }
-
-            if (targetConnectionId == null) {
-                targetConnectionId = suggestedMappings.get(sourceConnection.getValue());
+                targetConnectionId = existingTargetConnectionMap.findTargetConnectionId(
+                    sourceConnection.getValue(), suggestedMappings.get(sourceConnection.getValue()));
             }
 
             if (targetConnectionId == null) {

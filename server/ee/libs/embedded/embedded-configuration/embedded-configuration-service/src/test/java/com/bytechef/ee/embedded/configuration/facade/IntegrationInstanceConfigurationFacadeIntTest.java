@@ -1342,6 +1342,48 @@ class IntegrationInstanceConfigurationFacadeIntTest {
     }
 
     @Test
+    void testWorkflowWithOnlyOneOfTwoRequiredConnectionsOnTheSameStepCannotBeEnabled() {
+        CronFixture cronFixture = createCronFixture(
+            List.of(
+                new IntegrationInstanceConfigurationWorkflowConnection(1001L, "source_1", "dataStream_1"),
+                new IntegrationInstanceConfigurationWorkflowConnection(1002L, "removed_1", "dataStream_1")));
+
+        authenticate(admin());
+
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow = getConfigurationWorkflow(
+            cronFixture);
+
+        String workflowId = integrationInstanceConfigurationWorkflow.getWorkflowId();
+
+        integrationInstanceConfigurationFacade.enableIntegrationInstanceConfigurationWorkflow(
+            cronFixture.integrationInstanceConfigurationId(), workflowId, false);
+
+        String definition = CRON_WORKFLOW_DEFINITION.replace(
+            "\"tasks\": []",
+            """
+                "tasks": [
+                    {"name": "dataStream_1", "type": "dataStream/v1/stream"}
+                ]""");
+
+        when(workflowService.getWorkflow(workflowId))
+            .thenReturn(new Workflow(workflowId, definition, Workflow.Format.JSON));
+        doCallRealMethod().when(componentConnectionFacade)
+            .getRequiredComponentConnections(any());
+        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            .thenReturn(
+                List.of(
+                    new ComponentConnection("airtable", 1, "dataStream_1", "source_1", true),
+                    new ComponentConnection("postgresql", 1, "dataStream_1", "destination_1", true)));
+
+        assertThatThrownBy(
+            () -> integrationInstanceConfigurationFacade.enableIntegrationInstanceConfigurationWorkflow(
+                cronFixture.integrationInstanceConfigurationId(), workflowId, true))
+                    .isInstanceOf(ConfigurationException.class);
+
+        assertThat(getConfigurationWorkflow(cronFixture).isEnabled()).isFalse();
+    }
+
+    @Test
     void testUpdatedConfigurationReachesUsersWithItsMcpServers() {
         CronFixture cronFixture = createCronFixture(List.of());
 
