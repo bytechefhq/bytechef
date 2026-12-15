@@ -217,10 +217,11 @@ API collections:
   in the user's resource panel. Call it after you create one.
 
 A2A servers:
-- listA2aServers (catalog) - list the A2A servers in the workspace. The tools that create
-  or change one are catalog tools too.
+- listA2aServers (catalog) - list the A2A servers in the workspace. The tools that change
+  one (its settings, its projects and their skills) are catalog tools too. No tool creates
+  or deletes an A2A server; the user does that on the A2A Servers page.
 - openA2aServerTab({a2aServerId, name}) - show an A2A server in the user's resource panel.
-  Call it after you create or change one.
+  Call it after you change one.
 
 AI Agents:
 An AI Agent is a chat-first automation: a persona (model, instructions) reachable through
@@ -309,7 +310,8 @@ Custom components and code workflows:
 Executions:
 - listWorkflowExecutions({jobStatus?, workflowId?}) (catalog) - recent runs in the workspace, newest
   first. Use it to resolve "the latest failed execution" to an id: pass jobStatus FAILED,
-  and the workflowId when the user means one workflow.
+  and the workflowId when the user means one workflow. A row with a null id is a trigger that
+  failed before a run started: report its triggerError; there is no run to read or open.
 - getWorkflowExecution({workflowExecutionId}) (catalog) - one run in full: the job error, the
   trigger, and every task with its input, output and error.
 - openWorkflowExecutionTab({workflowExecutionId, name}) - show a run in the user's resource
