@@ -62,8 +62,7 @@ class LiquibaseH2MigrationIntTest {
     void beforeEach() throws Exception {
         connection = DriverManager.getConnection(
             "jdbc:h2:mem:" + UUID.randomUUID() +
-                ";CASE_INSENSITIVE_IDENTIFIERS=TRUE;NON_KEYWORDS=KEY,VALUE,USER",
-            "sa", "");
+                ";CASE_INSENSITIVE_IDENTIFIERS=TRUE;NON_KEYWORDS=KEY,VALUE,USER");
 
         jdbcTemplate = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
 
