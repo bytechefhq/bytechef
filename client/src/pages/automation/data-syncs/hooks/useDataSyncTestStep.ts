@@ -1,4 +1,5 @@
 import {DATA_SYNC_TASK_NODE_NAME} from '@/pages/automation/data-syncs/utils/dataSyncElements';
+import {getDataSyncTestResult} from '@/pages/automation/data-syncs/utils/getDataSyncTestResult';
 import savePendingDataSyncChanges from '@/pages/automation/data-syncs/utils/savePendingDataSyncChanges';
 import {ResponseError} from '@/shared/middleware/platform/configuration';
 import {useSaveWorkflowNodeTestOutputMutation} from '@/shared/mutations/platform/workflowNodeTestOutputs.mutations';
@@ -85,29 +86,20 @@ export default function useDataSyncTestStep({dataSyncId, draftWorkflowId}: UseDa
         });
     }, [currentEnvironmentId, dataSyncId, draftWorkflowId, queryClient, saveWorkflowNodeTestOutputMutation]);
 
-    const {outputSchema, sampleOutput} =
-        workflowNodeOutput?.outputResponse || workflowNodeOutput?.variableOutputResponse || {};
-
-    const hasItems = useMemo(
-        () => Boolean(outputSchema && 'items' in outputSchema && outputSchema.items),
-        [outputSchema]
-    );
-
-    const hasProperties = useMemo(
-        () => Boolean(outputSchema && 'properties' in outputSchema && outputSchema.properties),
-        [outputSchema]
+    const testResult = useMemo(
+        () =>
+            getDataSyncTestResult(
+                (workflowNodeOutput?.outputResponse || workflowNodeOutput?.variableOutputResponse)?.sampleOutput
+            ),
+        [workflowNodeOutput]
     );
 
     return {
         handleTestClick,
-        hasItems,
-        hasProperties,
-        outputFetching,
-        outputSchema,
-        rootWorkflowNodeName: DATA_SYNC_TASK_NODE_NAME,
-        sampleOutput,
         testError: saveError ?? saveWorkflowNodeTestOutputMutation.error,
         testErrorMessage,
+        testResult,
+        testResultLoading: outputFetching && !testResult,
         testing: savingPendingChanges || saveWorkflowNodeTestOutputMutation.isPending,
     };
 }
