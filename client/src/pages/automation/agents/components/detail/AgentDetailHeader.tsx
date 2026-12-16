@@ -5,16 +5,14 @@ import DeleteAgentAlertDialog from '@/pages/automation/agents/components/DeleteA
 import AgentTabButtons from '@/pages/automation/agents/components/detail/AgentTabButtons';
 import useAgentActions from '@/pages/automation/agents/hooks/useAgentActions';
 import exportAgent from '@/pages/automation/agents/utils/agentImportExport';
-import ProjectVersionHistorySheet from '@/pages/automation/project/components/ProjectVersionHistorySheet';
 import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
 import SettingsMenu from '@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu';
 import SavingIndicator from '@/shared/components/SavingIndicator';
 import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import Header from '@/shared/layout/Header';
-import {Project, ProjectStatus} from '@/shared/middleware/automation/configuration';
-import {useAiAgentVersionsQuery} from '@/shared/middleware/graphql';
+import {Project} from '@/shared/middleware/automation/configuration';
 import {PlayIcon, SparklesIcon} from 'lucide-react';
-import {ReactNode, useMemo, useState} from 'react';
+import {ReactNode} from 'react';
 import {toast} from 'sonner';
 
 interface AgentDetailHeaderProps {
@@ -38,8 +36,6 @@ const AgentDetailHeader = ({
     testPanelOpen,
     title,
 }: AgentDetailHeaderProps) => {
-    const [showVersionHistorySheet, setShowVersionHistorySheet] = useState(false);
-
     const {
         deleteAgentMutation,
         handleConfirmDelete,
@@ -53,8 +49,6 @@ const AgentDetailHeader = ({
         navigateOnDelete: true,
     });
 
-    const {data: agentVersionsData} = useAiAgentVersionsQuery({id}, {enabled: showVersionHistorySheet});
-
     const handleExportClick = async () => {
         try {
             await exportAgent(id, title);
@@ -62,17 +56,6 @@ const AgentDetailHeader = ({
             toast.error(error instanceof Error ? error.message : 'Failed to export the agent.');
         }
     };
-
-    const agentVersions = useMemo(
-        () =>
-            (agentVersionsData?.aiAgentVersions ?? []).map((agentVersion) => ({
-                description: agentVersion.description ?? undefined,
-                publishedDate: agentVersion.publishedDate ? new Date(agentVersion.publishedDate) : undefined,
-                status: agentVersion.status === 'PUBLISHED' ? ProjectStatus.Published : ProjectStatus.Draft,
-                version: agentVersion.version,
-            })),
-        [agentVersionsData?.aiAgentVersions]
-    );
 
     return (
         <>
@@ -101,7 +84,6 @@ const AgentDetailHeader = ({
                                             onDeleteClick={handleDeleteClick}
                                             onExportClick={handleExportClick}
                                             onShowEditDialog={() => setShowEditDialog(true)}
-                                            onShowVersionHistorySheet={() => setShowVersionHistorySheet(true)}
                                         />
                                     ),
                                     label: 'Agent',
@@ -158,15 +140,6 @@ const AgentDetailHeader = ({
                     agentTitle={title}
                     onClose={() => setShowDeleteConfirmDialog(false)}
                     onDelete={handleConfirmDelete}
-                />
-            )}
-
-            {showVersionHistorySheet && (
-                <ProjectVersionHistorySheet
-                    onSheetOpenChange={setShowVersionHistorySheet}
-                    projectVersions={agentVersions}
-                    sheetOpen={showVersionHistorySheet}
-                    title="Agent History"
                 />
             )}
         </>

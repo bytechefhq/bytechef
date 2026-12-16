@@ -9,7 +9,6 @@ const renderAgentTabButtons = (isDeletePending = false) => {
     const onExportClick = vi.fn();
     const onOpenChange = vi.fn();
     const onShowEditDialog = vi.fn();
-    const onShowVersionHistorySheet = vi.fn();
 
     render(
         <DropdownMenu onOpenChange={onOpenChange} open>
@@ -19,19 +18,17 @@ const renderAgentTabButtons = (isDeletePending = false) => {
                     onDeleteClick={onDeleteClick}
                     onExportClick={onExportClick}
                     onShowEditDialog={onShowEditDialog}
-                    onShowVersionHistorySheet={onShowVersionHistorySheet}
                 />
             </DropdownMenuContent>
         </DropdownMenu>
     );
 
-    return {onDeleteClick, onExportClick, onOpenChange, onShowEditDialog, onShowVersionHistorySheet};
+    return {onDeleteClick, onExportClick, onOpenChange, onShowEditDialog};
 };
 
 describe('AgentTabButtons', () => {
     it.each([
         ['Edit', 'onShowEditDialog'],
-        ['Agent History', 'onShowVersionHistorySheet'],
         ['Export', 'onExportClick'],
         ['Delete', 'onDeleteClick'],
     ] as const)('runs the %s action and closes the menu', (label, handlerName) => {
@@ -41,6 +38,12 @@ describe('AgentTabButtons', () => {
 
         expect(handlers[handlerName]).toHaveBeenCalledTimes(1);
         expect(handlers.onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('leaves the version history to the Project tab', () => {
+        renderAgentTabButtons();
+
+        expect(screen.queryByRole('menuitem', {name: /history/i})).not.toBeInTheDocument();
     });
 
     it('neither deletes nor closes the menu while the delete mutation is pending', () => {
