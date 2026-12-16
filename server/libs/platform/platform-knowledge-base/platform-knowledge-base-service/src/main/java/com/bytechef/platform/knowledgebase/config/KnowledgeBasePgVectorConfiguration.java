@@ -17,7 +17,7 @@
 package com.bytechef.platform.knowledgebase.config;
 
 import com.bytechef.pgvector.util.PgVectorSchemaUtils;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseVectorStoreMetadataService;
+import com.bytechef.platform.knowledgebase.vectorstore.KnowledgeBaseVectorStoreTableName;
 import com.bytechef.tenant.annotation.ConditionalOnSingleTenant;
 import io.micrometer.observation.ObservationRegistry;
 import org.apache.commons.lang3.StringUtils;
@@ -34,7 +34,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 @ConditionalOnProperty(prefix = "bytechef.ai.knowledge-base", name = "enabled", havingValue = "true")
@@ -61,10 +60,7 @@ class KnowledgeBasePgVectorConfiguration {
     }
 
     @Bean
-    public KnowledgeBaseVectorStoreMetadataService knowledgeBaseVectorStoreMetadataService(
-        @Qualifier("pgVectorJdbcTemplate") JdbcTemplate pgVectorJdbcTemplate,
-        ObjectMapper objectMapper, PgVectorStoreProperties properties) {
-
+    KnowledgeBaseVectorStoreTableName knowledgeBaseVectorStoreTableName(PgVectorStoreProperties properties) {
         String schemaName = properties.getSchemaName();
         String tableName = "kb_" + properties.getTableName();
 
@@ -72,7 +68,7 @@ class KnowledgeBasePgVectorConfiguration {
             ? schemaName + "." + tableName
             : tableName;
 
-        return new KnowledgeBaseVectorStoreMetadataService(pgVectorJdbcTemplate, objectMapper, () -> fullTableName);
+        return () -> fullTableName;
     }
 
     private static PgVectorStore buildVectorStore(

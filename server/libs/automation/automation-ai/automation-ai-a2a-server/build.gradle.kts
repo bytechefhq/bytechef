@@ -32,9 +32,6 @@ dependencies {
     implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 
-    runtimeOnly(project(":server:libs:automation:automation-ai:automation-ai-a2a:automation-ai-a2a-service"))
-    runtimeOnly(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-service"))
-
     testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")

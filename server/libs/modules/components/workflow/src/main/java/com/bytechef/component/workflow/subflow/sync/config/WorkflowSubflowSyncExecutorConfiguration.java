@@ -26,6 +26,8 @@ import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProce
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
+import com.bytechef.atlas.execution.factory.JobFacadeFactory;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.JobService;
@@ -118,7 +120,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
     SubflowSyncExecutor subflowSyncExecutor(
         ApplicationProperties applicationProperties, ChildJobPrincipalFactory childJobPrincipalFactory,
         ContextService contextService, CounterService counterService, TaskFileStorage durableTaskFileStorage,
-        Environment environment, Evaluator evaluator, ApplicationEventPublisher eventPublisher, JobService jobService,
+        Environment environment, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
+        ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory, JobService jobService,
         ObjectProvider<PrincipalJobFacade> principalJobFacadeProvider,
         ObjectProvider<SharedApplicationEventListener> sharedApplicationEventListenerProvider,
         SubflowAiAgentDataSource subflowAiAgentDataSource, SubflowResolver subflowResolver,
@@ -138,14 +141,14 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
 
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, eventPublisher, jobService, -1, asyncMessageBroker,
+            contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, -1, asyncMessageBroker,
             getAdditionalApplicationEventListeners(
                 evaluator, coordinatorEventPublisher, jobService, sharedApplicationEventListenerProvider,
                 taskExecutionService, taskFileStorage),
             getTaskCompletionHandlerFactories(
                 contextService, coordinatorEventPublisher, counterService, evaluator, jobService, taskExecutionService,
                 taskFileStorage),
-            getTaskDispatcherAdapterFactories(evaluator),
+            getTaskDispatcherAdapterFactories(evaluator, executionServiceFactory),
             getTaskDispatcherPreSendProcessors(
                 jobService, taskDispatcherPreSendProcessors, workflowTestConfigurationService),
             getTaskDispatcherResolverFactories(
@@ -381,13 +384,16 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 counterService, taskCompletionHandler, taskExecutionService));
     }
 
-    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(Evaluator evaluator) {
+    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(
+        Evaluator evaluator, ExecutionServiceFactory executionServiceFactory) {
+
         return List.of(
             new TaskDispatcherAdapterFactory() {
 
                 @Override
                 public TaskHandler<?> create(TaskHandlerResolver taskHandlerResolver) {
-                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, taskHandlerResolver);
+                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, executionServiceFactory,
+                        taskHandlerResolver);
                 }
 
                 @Override

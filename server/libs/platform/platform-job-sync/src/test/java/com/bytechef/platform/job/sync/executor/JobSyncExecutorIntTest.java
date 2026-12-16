@@ -46,6 +46,7 @@ import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.event.JobDeletedEvent;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -179,7 +180,8 @@ class JobSyncExecutorIntTest {
             "test/v1/streamSuspend", this::handleStreamSuspendTask);
 
         jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, publishedApplicationEvents::add, recordingJobService, -1, observedMessageBroker,
+            contextService, evaluator, publishedApplicationEvents::add, new JobFacadeFactoryImpl(), recordingJobService,
+            -1, observedMessageBroker,
             List.of(), List.of(), List.of(), List.of(), List.of(), recordingTaskExecutionService, workerTaskExecutor,
             taskHandlers::get, taskFileStorage, CONFIGURED_TIMEOUT_SECONDS, workflowService);
     }

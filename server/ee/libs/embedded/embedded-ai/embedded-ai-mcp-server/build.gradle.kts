@@ -40,7 +40,6 @@ dependencies {
 
     runtimeOnly(libs.jjwt.impl)
     runtimeOnly(libs.jjwt.jackson)
-    runtimeOnly(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-service"))
 
     testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation("io.modelcontextprotocol.sdk:mcp:${libs.versions.io.modelcontextprotocol.sdk.get()}")

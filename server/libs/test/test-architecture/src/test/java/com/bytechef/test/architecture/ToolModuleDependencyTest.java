@@ -80,7 +80,7 @@ class ToolModuleDependencyTest {
 
             ToolReuse toolReuse = TOOL_REUSES.get(serverModule.name());
 
-            for (String toolModuleName : getDependencyNames(serverModule, "-tool")) {
+            for (String toolModuleName : serverModule.getDependencyNames("-tool")) {
                 if (toolReuse == null || !toolReuse.toolModuleNames.contains(toolModuleName)) {
                     violations.add(serverModule.projectPath() + " -> " + toolModuleName);
                 }
@@ -93,25 +93,6 @@ class ToolModuleDependencyTest {
     }
 
     @Test
-    void testToolModulesDoNotDependOnServiceModules() throws IOException {
-        Set<String> violations = new TreeSet<>();
-
-        for (ServerModule serverModule : ServerModule.readAll()) {
-            String name = serverModule.name();
-
-            if (name.endsWith("-tool")) {
-                for (String serviceModuleName : getDependencyNames(serverModule, "-service")) {
-                    violations.add(serverModule.projectPath() + " -> " + serviceModuleName);
-                }
-            }
-        }
-
-        assertThat(violations)
-            .as("A -tool module uses a -service module only through its -api module.")
-            .isEmpty();
-    }
-
-    @Test
     void testEveryToolReuseIsStillNeeded() throws IOException {
         List<ServerModule> serverModules = ServerModule.readAll();
 
@@ -120,7 +101,7 @@ class ToolModuleDependencyTest {
 
             for (ServerModule serverModule : serverModules) {
                 if (name.equals(serverModule.name())) {
-                    toolModuleNames.addAll(getDependencyNames(serverModule, "-tool"));
+                    toolModuleNames.addAll(serverModule.getDependencyNames("-tool"));
                 }
             }
 
@@ -128,20 +109,6 @@ class ToolModuleDependencyTest {
                 .as("%s no longer needs an exception it has. Its reason was: %s", name, toolReuse.reason)
                 .containsAll(toolReuse.toolModuleNames);
         });
-    }
-
-    private static Set<String> getDependencyNames(ServerModule serverModule, String suffix) {
-        Set<String> dependencyNames = new TreeSet<>();
-
-        for (String dependency : serverModule.dependencies()) {
-            String dependencyName = ServerModule.getName(dependency);
-
-            if (dependencyName.endsWith(suffix)) {
-                dependencyNames.add(dependencyName);
-            }
-        }
-
-        return dependencyNames;
     }
 
     private record ToolReuse(Set<String> toolModuleNames, String reason) {

@@ -61,8 +61,28 @@ record ServerModule(String projectPath, Set<String> dependencies) {
         return projectPath.substring(projectPath.lastIndexOf(':') + 1);
     }
 
+    Set<String> getDependencyNames(String suffix) {
+        Set<String> dependencyNames = new TreeSet<>();
+
+        for (String dependency : dependencies) {
+            String dependencyName = getName(dependency);
+
+            if (dependencyName.endsWith(suffix)) {
+                dependencyNames.add(dependencyName);
+            }
+        }
+
+        return dependencyNames;
+    }
+
     boolean isApp() {
         return projectPath.startsWith(":server:apps:") || projectPath.startsWith(":server:ee:apps:");
+    }
+
+    boolean isTestSupport() {
+        String name = name();
+
+        return name.endsWith("test-support") || name.endsWith("test-int-support");
     }
 
     String name() {

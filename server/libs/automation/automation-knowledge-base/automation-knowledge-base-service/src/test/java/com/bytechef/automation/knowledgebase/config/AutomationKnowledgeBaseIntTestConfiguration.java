@@ -61,7 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
         @Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class),
         @Filter(
             type = FilterType.REGEX,
-            pattern = "com\\.bytechef\\.platform\\.knowledgebase\\.config\\.KnowledgeBasePgVectorConfiguration")
+            pattern = "com\\.bytechef\\.platform\\.knowledgebase\\.config\\.KnowledgeBase(PgVector|VectorStoreMetadata)Configuration")
     })
 @EnableAutoConfiguration(excludeName = {
     "org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration",

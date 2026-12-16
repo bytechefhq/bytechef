@@ -15,12 +15,12 @@ dependencies {
     implementation(project(":server:libs:platform:platform-tag:platform-tag-api"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-promotion"))
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-api"))
-    implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-service"))
 
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter-api")
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.mockito:mockito-junit-jupiter")
+    testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-service"))
     testImplementation(project(":server:libs:test:test-support"))
     testImplementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-test-int-support"))
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
