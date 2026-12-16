@@ -1,5 +1,4 @@
 import Button from '@/components/Button/Button';
-import PageLoader from '@/components/PageLoader';
 import CreateDataTableDialog from '@/pages/automation/datatables/components/CreateDataTableDialog';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
@@ -9,13 +8,10 @@ import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useQueryClient} from '@tanstack/react-query';
 import {Plus} from 'lucide-react';
 import {useEffect} from 'react';
-import {DataGrid} from 'react-data-grid';
 import {useNavigate, useParams} from 'react-router-dom';
 
-import 'react-data-grid/lib/styles.css';
-
-import './DataTable.css';
 import AddDataTableColumnDialog from './components/AddDataTableColumnDialog';
+import DataTableGrid from './components/DataTableGrid';
 import DataTableHeader from './components/DataTableHeader';
 import DataTableLeftSidebar from './components/DataTableLeftSidebar';
 import DeleteDataTableAlertDialog from './components/DeleteDataTableAlertDialog';
@@ -24,33 +20,14 @@ import DeleteDataTableRowsDialog from './components/DeleteDataTableRowsDialog';
 import ImportDataTableCsvDialog from './components/ImportDataTableCsvDialog';
 import RenameDataTableColumnDialog from './components/RenameDataTableColumnDialog';
 import RenameDataTableDialog from './components/RenameDataTableDialog';
-import {useDataTable} from './hooks/useDataTable';
 import useDataTablesListPath from './hooks/useDataTablesListPath';
-import {useSelectedRowsStore} from './stores/useSelectedRowsStore';
 
 const DataTable = () => {
     const {id} = useParams<{id: string}>();
-    const {selectedRows} = useSelectedRowsStore();
     const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
 
     const navigate = useNavigate();
     const listPath = useDataTablesListPath();
-
-    const {
-        gridColumns,
-        gridContainerRef,
-        gridRowsWithAdd,
-        handleActivePositionChange,
-        handleCellClick,
-        handleCellKeyDown,
-        handleGridScroll,
-        handleRowsChange,
-        handleSelectedRowsChange,
-        rowsError,
-        rowsLoading,
-        tablesError,
-        tablesLoading,
-    } = useDataTable({tableId: id});
 
     useOnEnvironmentChange(() => void navigate(listPath, {replace: true}));
 
@@ -88,26 +65,7 @@ const DataTable = () => {
             }
             leftSidebarWidth="64"
         >
-            <PageLoader errors={[tablesError, rowsError]} loading={tablesLoading || rowsLoading}>
-                <div className="grid p-4 pt-0" ref={gridContainerRef}>
-                    <DataGrid
-                        aria-description="Data Table"
-                        bottomSummaryRows={[{}]}
-                        columns={gridColumns}
-                        onActivePositionChange={handleActivePositionChange}
-                        onCellClick={handleCellClick}
-                        onCellKeyDown={handleCellKeyDown}
-                        onRowsChange={handleRowsChange}
-                        onScroll={handleGridScroll}
-                        onSelectedRowsChange={handleSelectedRowsChange}
-                        rowClass={(row) => (row.id === '-1' ? 'cursor-pointer' : undefined)}
-                        rowKeyGetter={(row) => row.id}
-                        rows={gridRowsWithAdd}
-                        selectedRows={selectedRows}
-                        style={{blockSize: '100%'}}
-                    />
-                </div>
-            </PageLoader>
+            <DataTableGrid tableId={id} />
 
             <ImportDataTableCsvDialog />
 
