@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -458,6 +459,46 @@ class ByteChefAppCallApiControllerIntTest {
         assertThat(getForbiddenBody("abc")).isEqualTo(missingScopeBody.replace("/12/", "/abc/"));
 
         verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+    }
+
+    @Test
+    void testDevelopmentInstanceWithAppUseOnlyAnswersLikeAMissingScope() throws Exception {
+        when(permissionService.hasResourceScope(12L, "AppInstance", "APP_USE")).thenReturn(false);
+
+        String missingScopeBody = getForbiddenBody("12");
+
+        AppInstance developmentAppInstance = appInstance(12L, AppHostingTarget.BYTECHEF);
+
+        developmentAppInstance.setEnvironment(Environment.DEVELOPMENT);
+
+        when(permissionService.hasResourceScope(12L, "AppInstance", "APP_USE")).thenReturn(true);
+        when(appInstanceService.fetchAppInstance(12L)).thenReturn(Optional.of(developmentAppInstance));
+
+        assertThat(getForbiddenBody("12")).isEqualTo(missingScopeBody);
+
+        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+    }
+
+    @Test
+    void testDevelopmentInstanceTakesCallsWithAppManage() throws Exception {
+        AppInstance developmentAppInstance = appInstance(APP_INSTANCE_ID, AppHostingTarget.BYTECHEF);
+
+        developmentAppInstance.setEnvironment(Environment.DEVELOPMENT);
+
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(developmentAppInstance));
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE")).thenReturn(true);
+
+        call(session("viewer"), LIST_BODY).andExpect(status().isOk());
+
+        verify(byteChefAppTableExecutionFacade).list(eq("requests"), any());
+    }
+
+    @Test
+    void testProductionInstanceTakesCallsWithAppUseOnly() throws Exception {
+        call(session("viewer"), LIST_BODY).andExpect(status().isOk());
+
+        verify(byteChefAppTableExecutionFacade).list(eq("requests"), any());
+        verify(permissionService, never()).hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE");
     }
 
     @Test

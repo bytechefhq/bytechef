@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSets;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
@@ -67,6 +68,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
     private final ByteChefAppDeployer byteChefAppDeployer;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
     private final ByteChefAppSourceFiles byteChefAppSourceFiles;
+    private final PermissionService permissionService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
@@ -74,7 +76,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
         AppDeploymentService appDeploymentService, AppFileStorage appFileStorage,
         AppInstanceService appInstanceService, AppService appService, AppVersionService appVersionService,
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider, ByteChefAppBindingSets byteChefAppBindingSets,
-        ByteChefAppDeployer byteChefAppDeployer, UserService userService) {
+        ByteChefAppDeployer byteChefAppDeployer, PermissionService permissionService, UserService userService) {
 
         this.appDeploymentService = appDeploymentService;
         this.appFileStorage = appFileStorage;
@@ -85,6 +87,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
         this.byteChefAppDeployer = byteChefAppDeployer;
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
+        this.permissionService = permissionService;
         this.userService = userService;
     }
 
@@ -94,6 +97,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
     public ByteChefAppSourceDTO getPublishedSource(long appInstanceId) {
         AppInstance appInstance = appInstanceService.fetchAppInstance(appInstanceId)
             .filter(currentAppInstance -> currentAppInstance.getHostingTarget() == AppHostingTarget.BYTECHEF)
+            .filter(this::isOpenToCurrentUser)
             .orElseThrow(() -> new AccessDeniedException("Access denied"));
 
         App app = appService.getApp(appInstance.getAppId());
@@ -164,6 +168,14 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
         appVersion.setSourceHash(content.getSha256());
 
         return byteChefAppDeployer.deploy(appInstance, appVersionService.create(appVersion));
+    }
+
+    private boolean isOpenToCurrentUser(AppInstance appInstance) {
+        if (appInstance.getEnvironment() != Environment.DEVELOPMENT) {
+            return true;
+        }
+
+        return permissionService.hasResourceScope(appInstance.getId(), "AppInstance", "APP_MANAGE");
     }
 
     private Map<String, Object> getBindingSet(AppInstance appInstance) {

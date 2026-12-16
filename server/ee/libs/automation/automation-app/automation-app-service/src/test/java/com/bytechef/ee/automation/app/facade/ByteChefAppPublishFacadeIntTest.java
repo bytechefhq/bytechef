@@ -234,6 +234,7 @@ class ByteChefAppPublishFacadeIntTest {
         workspace.setId(WORKSPACE_ID);
 
         when(permissionService.hasWorkspaceScopeInEveryEnvironment(anyLong(), any())).thenReturn(true);
+        when(permissionService.hasResourceScope(anyLong(), eq("AppInstance"), eq("APP_MANAGE"))).thenReturn(true);
         when(userService.fetchCurrentUser()).thenReturn(Optional.of(user));
         when(workspaceFacade.getUserWorkspaces(USER_ID)).thenReturn(List.of(workspace));
 
@@ -634,6 +635,24 @@ class ByteChefAppPublishFacadeIntTest {
         clearSourceHashes();
 
         assertErrorType(() -> getPublishedSource(appInstanceId), AppErrorType.SOURCE_CHANGED);
+    }
+
+    @Test
+    void testPublishedSourceOfADevelopmentInstanceNeedsAppManage() {
+        AppDeploymentDTO appDeployment = publish("1.0");
+
+        long productionAppInstanceId = createAppInstance(appId, Environment.PRODUCTION, AppHostingTarget.BYTECHEF);
+
+        bindRequests(productionAppInstanceId, List.of("item", "reason"));
+        bindCreateRequest(productionAppInstanceId, PROJECT_DEPLOYMENT_ID + 1);
+        createReadyAppDeployment(productionAppInstanceId, getAppVersion(appDeployment));
+
+        when(permissionService.hasResourceScope(anyLong(), eq("AppInstance"), eq("APP_MANAGE"))).thenReturn(false);
+
+        assertThatThrownBy(() -> getPublishedSource(appInstanceId))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessage("Access denied");
+        assertThat(getPublishedSource(productionAppInstanceId).source()).isEqualTo(SOURCE);
     }
 
     @Test

@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -31,6 +33,7 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.user.service.UserService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -134,6 +137,49 @@ class ByteChefAppPublishFacadeAuthorizationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        VIEWER, EDITOR
+    })
+    void testPublishedSourceOfADevelopmentInstanceRequiresAppManage(String login) {
+        setHostingTarget(AppHostingTarget.BYTECHEF);
+        setEnvironment(Environment.DEVELOPMENT);
+
+        authenticate(login);
+
+        assertThatThrownBy(() -> byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testPublishedSourceOfASuspendedDevelopmentInstanceIsDeniedWithoutAppManage() {
+        setHostingTarget(AppHostingTarget.BYTECHEF);
+        setEnvironment(Environment.DEVELOPMENT);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(APP_INSTANCE);
+
+        appInstance.setStatus(AppInstanceStatus.SUSPENDED);
+
+        authenticate(VIEWER);
+
+        assertThatThrownBy(() -> byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        WORKSPACE_ADMIN, DEVELOPMENT_ADMIN
+    })
+    void testPublishedSourceOfADevelopmentInstanceIsReadWithAppManage(String login) {
+        setHostingTarget(AppHostingTarget.BYTECHEF);
+        setEnvironment(Environment.DEVELOPMENT);
+
+        authenticate(login);
+
+        assertErrorType(
+            () -> byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE), AppErrorType.SOURCE_NOT_PUBLISHED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
         VIEWER, OUTSIDER
     })
     void testRollbackRequiresAppDeploy(String login) {
@@ -189,6 +235,12 @@ class ByteChefAppPublishFacadeAuthorizationTest {
                 ConfigurationException.class,
                 configurationException -> assertThat(configurationException.getErrorKey())
                     .isEqualTo(appErrorType.getErrorKey()));
+    }
+
+    private void setEnvironment(Environment environment) {
+        AppInstance appInstance = appInstanceService.getAppInstance(APP_INSTANCE);
+
+        appInstance.setEnvironment(environment);
     }
 
     private void setHostingTarget(AppHostingTarget hostingTarget) {
