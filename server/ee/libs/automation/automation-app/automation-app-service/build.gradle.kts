@@ -2,6 +2,7 @@ dependencies {
     api(project(":server:ee:libs:automation:automation-app:automation-app-api"))
 
     implementation(libs.net.javacrumbs.shedlock.shedlock.spring)
+    implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("com.networknt:json-schema-validator")
     implementation("org.apache.commons:commons-lang3")
     implementation("org.slf4j:slf4j-api")

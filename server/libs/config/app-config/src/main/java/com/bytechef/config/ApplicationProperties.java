@@ -907,6 +907,8 @@ public class ApplicationProperties {
      */
     public static class App {
 
+        private BytechefHosting bytechefHosting = new BytechefHosting();
+
         /**
          * Following deployments that a hosting provider builds
          */
@@ -927,6 +929,10 @@ public class ApplicationProperties {
          */
         private WorkflowRun workflow = new WorkflowRun();
 
+        public BytechefHosting getBytechefHosting() {
+            return bytechefHosting;
+        }
+
         public Deployment getDeployment() {
             return deployment;
         }
@@ -943,6 +949,10 @@ public class ApplicationProperties {
             return workflow;
         }
 
+        public void setBytechefHosting(BytechefHosting bytechefHosting) {
+            this.bytechefHosting = bytechefHosting;
+        }
+
         public void setDeployment(Deployment deployment) {
             this.deployment = deployment;
         }
@@ -957,6 +967,19 @@ public class ApplicationProperties {
 
         public void setWorkflow(WorkflowRun workflow) {
             this.workflow = workflow;
+        }
+
+        public static class BytechefHosting {
+
+            private int callsPerMinute;
+
+            public int getCallsPerMinute() {
+                return callsPerMinute;
+            }
+
+            public void setCallsPerMinute(int callsPerMinute) {
+                this.callsPerMinute = callsPerMinute;
+            }
         }
 
         /**
