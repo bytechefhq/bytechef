@@ -468,6 +468,35 @@ class AppWorkflowExecutionFacadeIntTest {
     }
 
     @Test
+    void testUnsafeWorkflowKeyIsNotFoundUnderACleanedName() {
+        assertThatThrownBy(
+            () -> appWorkflowExecutionFacade.executeWorkflow("un\u0000known", Map.of("orderId", "o-1"), null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("No workflow is bound to the app under 'un?known'")
+                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AppErrorType.APP_WORKFLOW_NOT_FOUND.getErrorKey());
+
+        verifyNoInteractions(principalJobFacade);
+    }
+
+    @Test
+    void testFailedRunIsRecordedWithoutNulCharacters() {
+        TaskExecution taskExecution = mock(TaskExecution.class);
+
+        when(taskExecution.getStatus()).thenReturn(TaskExecution.Status.FAILED);
+        when(taskExecution.getError()).thenReturn(new ExecutionError("Order 'o\u00001' is unknown", List.of()));
+        when(taskExecutionService.fetchLastJobTaskExecution(JOB_ID)).thenReturn(Optional.of(taskExecution));
+        when(jobCompletionAwaiter.await(JOB_ID, DEFAULT_WAIT))
+            .thenReturn(CompletableFuture.completedFuture(job(Job.Status.FAILED)));
+
+        executeWorkflow(null);
+
+        ExternalInvocationEvent event = captureRecordedEvent();
+
+        assertThat(event.errorMessage()).isEqualTo("Order 'o?1' is unknown");
+    }
+
+    @Test
     void testUnresolvableBindingIsUnavailable() {
         when(projectDeploymentService.fetchProjectDeployment(DEPLOYMENT_ID)).thenReturn(Optional.empty());
 
