@@ -70,7 +70,7 @@ public final class ToolCallBudget implements ToolCallingManager {
             chatModel, ObservationRegistry.NOOP, null, null,
             ToolCallingAdvisor.builder()
                 .toolCallingManager(toolCallingManager()))
-            .defaultAdvisors(new TextGenerationFirstAdvisor());
+            .defaultAdvisors(new TextGenerationFirstAdvisor(), new SubAgentToolCallLimitAdvisor());
     }
 
     public static ToolCallingManager guard(ToolCallingManager delegate) {

@@ -25,6 +25,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.agent.tool.SubAgentToolCallLimitException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.List;
@@ -308,7 +309,7 @@ class ToolCallBudgetTest {
     }
 
     @Test
-    void testAChatClientFromTheBuilderEndsAModelThatRepeatsTheSameCall() {
+    void testAChatClientFromTheBuilderFailsWhenTheModelReachesAToolCallLimit() {
         AtomicInteger modelCalls = new AtomicInteger();
         AtomicInteger toolCalls = new AtomicInteger();
 
@@ -342,11 +343,12 @@ class ToolCallBudgetTest {
             .defaultTools(toolCallback)
             .build();
 
-        String content = chatClient.prompt("List my projects")
-            .call()
-            .content();
+        assertThatThrownBy(
+            () -> chatClient.prompt("List my projects")
+                .call()
+                .content())
+                    .isInstanceOf(SubAgentToolCallLimitException.class);
 
-        assertThat(content).contains("listProjects", "same arguments in 3 replies");
         assertThat(modelCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS + 1);
         assertThat(toolCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS);
     }
