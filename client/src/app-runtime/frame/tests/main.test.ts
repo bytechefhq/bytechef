@@ -254,6 +254,39 @@ describe('main', () => {
         expect(count).toBeLessThan(10);
     });
 
+    it.each([
+        ['with too many names', () => Object.fromEntries(Array.from({length: 100_001}, (_, index) => [index, 0]))],
+        ['with a list that is too long', () => Array(100_001).fill(0)],
+        [
+            'with an object that is there twice',
+            () => {
+                const item = Object.fromEntries(Array.from({length: 60_000}, (_, index) => [index, 0]));
+
+                return [item, item];
+            },
+        ],
+    ])('charges a call %s before it refuses it', (name, createItem) => {
+        const worker = startApp();
+
+        let count = 0;
+
+        while (count < 50 && !worker.isTerminated) {
+            worker.send({id: ++count, kind: 'call', method: 'insert', values: createItem(), version: 1});
+        }
+
+        expect(messages.at(-1)).toEqual({budget: 'callData', kind: 'budgetExceeded', version: 1});
+        expect(count).toBeLessThan(10);
+    });
+
+    it('passes up a call with the largest number of values', () => {
+        const worker = startApp();
+
+        worker.send({id: 1, kind: 'call', method: 'insert', values: Array(99_000).fill(0), version: 1});
+
+        expect(messages).toHaveLength(2);
+        expect(worker.received).toEqual([]);
+    });
+
     it('allows the data of calls that come in later', () => {
         const worker = startApp();
 

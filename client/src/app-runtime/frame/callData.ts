@@ -21,45 +21,51 @@ export function createCallCheck() {
         while (waitingValues.length > 0) {
             const {depth, value} = waitingValues.pop()!;
 
+            let isRefused = false;
+            let names: string[] = [];
             let newCharacterCount = 0;
-            let newValueCount = 0;
+            let newValueCount = depth === 0 ? 1 : 0;
 
             if (typeof value === 'string') {
                 newCharacterCount = value.length;
             } else if (Array.isArray(value) || isRecord(value)) {
-                if (readObjects.has(value) || depth > MAXIMUM_DEPTH) {
-                    return 'refused';
-                }
+                const isLong = Array.isArray(value) && value.length > MAXIMUM_VALUES;
+
+                isRefused = readObjects.has(value) || depth > MAXIMUM_DEPTH || isLong;
+                names = isRefused ? [] : Object.keys(value);
+                newValueCount += isLong ? MAXIMUM_VALUES : names.length;
 
                 readObjects.add(value);
+            } else {
+                isRefused = !isSimpleValue(value) && typeof value !== 'string';
+            }
 
-                const names = listNames(value, MAXIMUM_VALUES - valueCount);
-
-                if (!names) {
-                    return 'refused';
-                }
-
-                newCharacterCount = Array.isArray(value) ? 0 : names.reduce((sum, name) => sum + name.length, 0);
-                newValueCount = names.length;
-
-                for (const name of names) {
-                    waitingValues.push({depth: depth + 1, value: (value as Record<string, unknown>)[name]});
-                }
-            } else if (!isSimpleValue(value)) {
-                return 'refused';
+            if (!takeCallData(newCharacterCount + newValueCount * CHARACTERS_PER_VALUE)) {
+                return 'exceeded';
             }
 
             characterCount += newCharacterCount;
-            valueCount += newValueCount;
+            valueCount += names.length;
 
-            if (characterCount > MAXIMUM_CHARACTERS) {
+            if (
+                isRefused ||
+                characterCount > MAXIMUM_CHARACTERS ||
+                valueCount > MAXIMUM_VALUES ||
+                (Array.isArray(value) && names.some((name) => !isPlace(name, value.length)))
+            ) {
                 return 'refused';
             }
 
-            const amount = newCharacterCount + newValueCount * CHARACTERS_PER_VALUE;
+            for (const name of names) {
+                if (!Array.isArray(value)) {
+                    characterCount += name.length;
 
-            if (amount > 0 && !takeCallData(amount)) {
-                return 'exceeded';
+                    if (!takeCallData(name.length)) {
+                        return 'exceeded';
+                    }
+                }
+
+                waitingValues.push({depth: depth + 1, value: (value as Record<string, unknown>)[name]});
             }
         }
 
@@ -75,22 +81,4 @@ function isPlace(name: string, length: number) {
 
 function isSimpleValue(value: unknown) {
     return value === null || value instanceof Date || ['boolean', 'number', 'undefined'].includes(typeof value);
-}
-
-function listNames(value: Record<string, unknown> | unknown[], maximum: number) {
-    const names: string[] = [];
-
-    if (Array.isArray(value) && value.length > maximum) {
-        return undefined;
-    }
-
-    for (const name in value) {
-        if (names.length === maximum || (Array.isArray(value) && !isPlace(name, value.length))) {
-            return undefined;
-        }
-
-        names.push(name);
-    }
-
-    return names;
 }

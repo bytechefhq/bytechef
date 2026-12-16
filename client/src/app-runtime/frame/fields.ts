@@ -25,7 +25,7 @@ export function createFields(
     const controlledNodes = new Set<ElementNodeI>();
     const defaultValues = new Map<ElementNodeI, string | string[]>();
 
-    const writeValue = (elementNode: ElementNodeI, value: string | string[]) => {
+    const writeValue = (elementNode: ElementNodeI, value: string | string[] | undefined) => {
         const {node, tag} = elementNode;
 
         if (Array.isArray(value)) {
@@ -44,7 +44,12 @@ export function createFields(
 
         const property = dom.fieldValues.get(tag);
 
-        if (property && property.read(node) !== value && work(value.length / CHARACTERS_PER_CHANGE)) {
+        if (
+            property &&
+            value !== undefined &&
+            property.read(node) !== value &&
+            work(value.length / CHARACTERS_PER_CHANGE)
+        ) {
             property.write(node, value);
         }
     };
@@ -128,6 +133,12 @@ export function createFields(
             elementNode.wantedChecked = checked;
             elementNode.wantedValue = value;
 
+            const text = value ?? defaultValue;
+
+            if (elementNode.tag !== 'select' && typeof text === 'string') {
+                elementNode.fullValue = text;
+            }
+
             if (checked === undefined && value === undefined) {
                 controlledNodes.delete(elementNode);
             } else {
@@ -155,7 +166,7 @@ export function createFields(
                         return;
                     }
 
-                    writeValue(elementNode, value);
+                    writeValue(elementNode, elementNode.tag === 'select' ? value : elementNode.shownValue);
                 }
             }
 
@@ -171,7 +182,7 @@ export function createFields(
                 }
 
                 if (wantedValue !== undefined) {
-                    writeValue(elementNode, wantedValue);
+                    writeValue(elementNode, tag === 'select' ? wantedValue : elementNode.shownValue);
                 }
 
                 if (wantedChecked !== undefined && dom.checked.read(node) !== wantedChecked) {
