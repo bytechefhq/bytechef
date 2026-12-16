@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,12 +54,14 @@ class ByteChefAppBindingSetsTest {
                         "price": {"type": "number", "maximum": 1.50}}}""";
     private static final String OUTPUT_SCHEMA = "{\"type\": \"object\"}";
     private static final long PROJECT_DEPLOYMENT_ID = 7L;
+    private static final String PROJECT_DEPLOYMENT_UUID = "5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001";
     private static final String WORKFLOW_UUID = "7b0f0a52-5d0e-4d7e-9a55-0a6c1a3a0001";
     private static final long WORKSPACE_ID = 1L;
 
     private final AppCallableWorkflowResolver appCallableWorkflowResolver = mock(AppCallableWorkflowResolver.class);
     private final AppDataTableService appDataTableService = mock(AppDataTableService.class);
     private final AppWorkflowService appWorkflowService = mock(AppWorkflowService.class);
+    private final ProjectDeploymentService projectDeploymentService = mock(ProjectDeploymentService.class);
 
     private AppInstance appInstance;
     private ByteChefAppBindingSets byteChefAppBindingSets;
@@ -64,7 +69,7 @@ class ByteChefAppBindingSetsTest {
     @BeforeEach
     void beforeEach() {
         byteChefAppBindingSets = new ByteChefAppBindingSetsImpl(
-            appCallableWorkflowResolver, appDataTableService, appWorkflowService);
+            appCallableWorkflowResolver, appDataTableService, appWorkflowService, projectDeploymentService);
 
         appInstance = new AppInstance();
 
@@ -75,6 +80,7 @@ class ByteChefAppBindingSetsTest {
         stubDataTables(requests(List.of("reason", "item")));
         stubWorkflows("create-request");
         stubCallableWorkflow(INPUT_SCHEMA, OUTPUT_SCHEMA);
+        stubProjectDeployment(PROJECT_DEPLOYMENT_ID, PROJECT_DEPLOYMENT_UUID);
     }
 
     @Test
@@ -87,6 +93,7 @@ class ByteChefAppBindingSetsTest {
                 "workflows":{"create-request":{"inputSchema":{"additionalProperties":false,"properties":\
                 {"item":{"default":null,"maxLength":200,"type":"string"},"price":{"maximum":1.5,"type":"number"}},\
                 "required":["item"],"type":"object"},"outputSchema":{"type":"object"},\
+                "projectDeployment":"5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001",\
                 "workflowUuid":"7b0f0a52-5d0e-4d7e-9a55-0a6c1a3a0001"}}}""");
     }
 
@@ -197,18 +204,44 @@ class ByteChefAppBindingSetsTest {
     }
 
     @Test
-    void testOtherProjectDeploymentIsNoDifference() {
+    void testCounterpartOfTheProjectDeploymentIsNoDifference() {
         Map<String, Object> bindingSet = byteChefAppBindingSets.of(appInstance);
 
-        AppWorkflow appWorkflow = workflow("create-request");
-
-        appWorkflow.setProjectDeploymentId(8L);
-
-        when(appWorkflowService.getBindings(APP_INSTANCE_ID)).thenReturn(List.of(appWorkflow));
-        when(appCallableWorkflowResolver.resolve(WORKSPACE_ID, Environment.PRODUCTION, 8L, WORKFLOW_UUID))
-            .thenReturn(Optional.of(callableWorkflow(INPUT_SCHEMA, OUTPUT_SCHEMA)));
+        bindToOtherProjectDeployment(PROJECT_DEPLOYMENT_UUID);
 
         assertThat(ByteChefAppBindingSets.differences(bindingSet, byteChefAppBindingSets.of(appInstance))).isEmpty();
+    }
+
+    @Test
+    void testOtherProjectDeploymentIsADifference() {
+        Map<String, Object> bindingSet = byteChefAppBindingSets.of(appInstance);
+
+        bindToOtherProjectDeployment("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0002");
+
+        assertThat(ByteChefAppBindingSets.differences(bindingSet, byteChefAppBindingSets.of(appInstance)))
+            .containsExactly("create-request.projectDeployment");
+    }
+
+    @Test
+    void testUnknownProjectDeploymentNeverEqualsAnything() {
+        Map<String, Object> bindingSet = byteChefAppBindingSets.of(appInstance);
+
+        when(projectDeploymentService.fetchProjectDeployment(PROJECT_DEPLOYMENT_ID)).thenReturn(Optional.empty());
+
+        Map<String, Object> goneBindingSet = byteChefAppBindingSets.of(appInstance);
+
+        stubProjectDeployment(PROJECT_DEPLOYMENT_ID, null);
+
+        Map<String, Object> withoutUuidBindingSet = byteChefAppBindingSets.of(appInstance);
+
+        for (Map<String, Object> unknownBindingSet : List.of(goneBindingSet, withoutUuidBindingSet)) {
+            assertThat(ByteChefAppBindingSets.differences(bindingSet, unknownBindingSet))
+                .containsExactly("create-request.projectDeployment");
+            assertThat(ByteChefAppBindingSets.differences(unknownBindingSet, unknownBindingSet))
+                .containsExactly("create-request.projectDeployment");
+            assertThat(ByteChefAppBindingSets.getUnavailableWorkflowKeys(unknownBindingSet))
+                .containsExactly("create-request");
+        }
     }
 
     @Test
@@ -222,6 +255,17 @@ class ByteChefAppBindingSetsTest {
 
         assertThat(ByteChefAppBindingSets.getUnavailableWorkflowKeys(byteChefAppBindingSets.of(appInstance)))
             .containsExactly("create-request");
+    }
+
+    private void bindToOtherProjectDeployment(String projectDeploymentUuid) {
+        AppWorkflow appWorkflow = workflow("create-request");
+
+        appWorkflow.setProjectDeploymentId(8L);
+
+        when(appWorkflowService.getBindings(APP_INSTANCE_ID)).thenReturn(List.of(appWorkflow));
+        when(appCallableWorkflowResolver.resolve(WORKSPACE_ID, Environment.PRODUCTION, 8L, WORKFLOW_UUID))
+            .thenReturn(Optional.of(callableWorkflow(INPUT_SCHEMA, OUTPUT_SCHEMA)));
+        stubProjectDeployment(8L, projectDeploymentUuid);
     }
 
     private static CallableWorkflow callableWorkflow(String inputSchema, @Nullable String outputSchema) {
@@ -249,6 +293,15 @@ class ByteChefAppBindingSetsTest {
 
     private void stubDataTables(AppDataTable... appDataTables) {
         when(appDataTableService.getBindings(APP_INSTANCE_ID)).thenReturn(List.of(appDataTables));
+    }
+
+    private void stubProjectDeployment(long projectDeploymentId, @Nullable String projectDeploymentUuid) {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setUuid(projectDeploymentUuid == null ? null : UUID.fromString(projectDeploymentUuid));
+
+        when(projectDeploymentService.fetchProjectDeployment(projectDeploymentId))
+            .thenReturn(Optional.of(projectDeployment));
     }
 
     private void stubWorkflows(String... workflowKeys) {

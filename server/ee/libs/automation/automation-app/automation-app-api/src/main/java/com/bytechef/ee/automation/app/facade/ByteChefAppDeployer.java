@@ -18,7 +18,8 @@ import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
  */
 public interface ByteChefAppDeployer {
 
-    void checkBindingsUnchanged(AppInstance appInstance, AppVersion appVersion);
+    void checkBindingsUnchanged(
+        AppInstance appInstance, AppVersion appVersion, String appInstanceLabel, String recovery);
 
     void checkPublished(AppInstance appInstance, AppVersion appVersion);
 
