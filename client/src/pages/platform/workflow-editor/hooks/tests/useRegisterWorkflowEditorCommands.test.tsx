@@ -32,11 +32,10 @@ describe('useRegisterWorkflowEditorCommands', () => {
             showEditWorkflowDialog: false,
             showWorkflowCodeEditorSheet: false,
             showWorkflowInputsSheet: false,
-            showWorkflowOutputsSheet: false,
         });
     });
 
-    it('registers exactly the five editor commands, in the Workflow Editor group, while mounted', () => {
+    it('registers exactly the four editor commands, in the Workflow Editor group, while mounted', () => {
         const {unmount} = renderHook(() => useRegisterWorkflowEditorCommands());
 
         const commands = collectCommands(useCommandSourceRegistry.getState().sources, context);
@@ -44,7 +43,6 @@ describe('useRegisterWorkflowEditorCommands', () => {
         expect(commands.map((command) => command.id).sort()).toEqual([
             'workflowEditor.bottomPanel',
             'workflowEditor.inputs',
-            'workflowEditor.outputs',
             'workflowEditor.settings',
             'workflowEditor.source',
         ]);
@@ -69,18 +67,6 @@ describe('useRegisterWorkflowEditorCommands', () => {
         await runCallback(command.actions![0]);
 
         expect(useWorkflowEditorStore.getState().showWorkflowInputsSheet).toBe(true);
-    });
-
-    it('opens the outputs sheet when its command runs', async () => {
-        renderHook(() => useRegisterWorkflowEditorCommands());
-
-        const command = collectCommands(useCommandSourceRegistry.getState().sources, context).find(
-            (registered) => registered.id === 'workflowEditor.outputs'
-        )!;
-
-        await runCallback(command.actions![0]);
-
-        expect(useWorkflowEditorStore.getState().showWorkflowOutputsSheet).toBe(true);
     });
 
     it('opens the source editor sheet when its command runs', async () => {
