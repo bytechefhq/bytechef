@@ -1,0 +1,78 @@
+---
+title: "Data Syncs"
+description: Copy records from one system to another on demand or on a schedule, set up step by step in a wizard instead of a workflow.
+---
+
+A **Data Sync** copies records from a **source** to a **destination**, for example rows from a PostgreSQL table into Airtable, or a CSV file into MySQL. You set it up in a six-step wizard: when it runs, where the records come from, where they go, and how their fields map. A Data Sync is marked **Beta**.
+
+A Data Sync belongs to a project, next to its workflows and agents, and is published and deployed with it. Behind the scenes ByteChef generates a workflow with a single [Data Stream](/platform/automation/build/workflows/data-streams) step. That workflow is not shown among the project's workflows and cannot be edited in the workflow editor: change the Data Sync in its wizard instead. When you need more than one source, a different processor or extra steps, build a workflow with a Data Stream node yourself.
+
+## Create a Data Sync
+
+Data Syncs are created and edited in the Development environment.
+
+- On the **Projects** page, expand a project and open its **Data Syncs** tab, then click **Create Data Sync** (or **New Data Sync** when the project already has some).
+- In a project, open the **Data Syncs** tab of the left sidebar and click **New Data Sync**.
+
+Give it a **Title** and, optionally, a **Description**. When you create it outside a project you also choose the **Project**, or **New project named after this data sync**. A project defined by code cannot hold a Data Sync.
+
+A new Data Sync opens in the wizard. Changes save automatically; the header shows **Saving…** while a change is stored and **Not saved** with **Retry** if it fails.
+
+## The wizard
+
+The steps are **Trigger**, **Source**, **Destination**, **Mapping**, **Test** and **Summary**. Move with **Previous** and **Next**, or click a step in the bar at the top; a step opens once the one before it is set up, and a set-up step shows a check mark. A complete Data Sync opens on **Summary**.
+
+### Trigger
+
+Choose **Manual** to run the sync on demand from its deployment, or **Scheduled** to run it on a schedule. A schedule runs every few minutes, **Hourly**, **Daily**, **Weekly**, **Monthly**, or on a **Custom cron** expression, in the **Timezone** you pick (UTC by default).
+
+A custom cron expression has five fields: minute, hour, day of the month, month and day of the week, for example `0 9 * * ?`. Exactly one of the two day fields must be `?`. Days of the week are `1` (Sunday) to `7` (Saturday), or names such as `MON-FRI`. The wizard checks the expression as you type and does not save an invalid one.
+
+### Source and Destination
+
+Pick a **Component**, its **Operation** (when it has more than one) and a **Connection**, then fill in the operation's parameters. The components offered are those that can read or write records in bulk:
+
+| Component | As a source | As a destination |
+|---|---|---|
+| Airtable | Reads the rows of a table | Writes rows to a table |
+| CSV File | Reads the rows of a CSV file | Writes rows to a CSV file |
+| JSON File | Reads the items of a JSON file | Writes items to a JSON file |
+| MySQL, Oracle SQL, PostgreSQL | Reads the rows of a table: Schema, Table, and an optional Condition (a `WHERE` clause without the keyword) and sort order | Writes rows to a table: Schema, Table and Columns |
+
+A database destination writes the columns listed in **Columns**, and lists only those for mapping, so set them before you map the fields. Records are written in batches that are committed one by one: if a run fails, the batches written before the error stay in the destination.
+
+Choosing another component or operation for a side clears the field mapping.
+
+### Mapping
+
+Map each source field to the destination field it should fill. **Auto-map matching fields** pairs the fields whose names match on both sides and replaces the current rows with those pairs; **Add mapping** adds a row by hand.
+
+With no mapping, every source field is copied as it is. Some sources and destinations cannot describe their fields; mapping is not available for those.
+
+### Test
+
+**Run test** runs the sync once in the current environment and shows how many records were copied and how long it took. **The test copies real records to the destination.** Unsaved changes are saved first; if that fails, the test does not run.
+
+### Summary
+
+The summary shows the trigger, the source and destination with their parameters (passwords are masked), and the mapping. Click a step in the bar to change it, and **Finish** to go back to the project list.
+
+## Publish, deploy and run
+
+A Data Sync is published with its project: **Publish** in the header publishes every workflow, agent and Data Sync of the project. Publishing fails if a Data Sync has no source or destination, a side has no connection, or a schedule has no valid cron expression. Then **Deploy** the published version to an environment.
+
+On the **Deployments** page, the deployment's **Data Syncs** tab lists its syncs with their trigger, last run, a switch and **Run now**. A Data Sync runs, on its schedule or with **Run now**, only when both the deployment and the sync's own switch are on. A new deployment starts disabled, and a sync whose connections for that environment are not all set starts switched off.
+
+Changes made after publishing reach an existing deployment only after you publish again and move the deployment to the new project version.
+
+## Delete a Data Sync
+
+Use **Delete** in the Data Sync's menu, in the project sidebar or under the settings in its header. A Data Sync cannot be deleted while it is switched on in a deployment of its project, in any environment: switch it off on that deployment's **Data Syncs** tab first. Disabling the whole deployment is not enough. Deleting a Data Sync does not delete its project.
+
+## Build Data Syncs with AI
+
+When the [AI Copilot](/platform/automation/build/ai-copilot) is enabled, the **Ask Copilot** button on a Data Sync explains what it copies and when it runs, checks whether it is ready, maps fields and sets the schedule. It does not delete, run, publish or deploy. In the AI Hub and through the [management MCP server](/platform/settings/mcp-server), the assistant can create, change and run Data Syncs too. When it changes a Data Sync whose step you have open, the step reloads.
+
+## Permissions
+
+In the Enterprise Edition, Data Syncs follow the workspace roles: viewing, creating, editing, deleting and publishing each need their own permission (the `DATA_SYNC_VIEW`, `DATA_SYNC_CREATE`, `DATA_SYNC_EDIT`, `DATA_SYNC_DELETE` and `DATA_SYNC_PUBLISH` scopes).

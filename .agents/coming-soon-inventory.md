@@ -23,7 +23,7 @@ Two ways something here is hidden, and the tables below mark both:
 
 Both are reversible and neither deletes anything.
 
-**28 whole-page** (10 hidden) · **31 partial** pages (7 with a commented-out section)
+**21 whole-page** (9 hidden) · **31 partial** pages (7 with a commented-out section)
 
 ---
 
@@ -39,8 +39,6 @@ Both are reversible and neither deletes anything.
 | Testing Voice In The Editor | [`/platform/automation/build/voice/editor-testing`](/platform/automation/build/voice/editor-testing) | — | **hidden** |
 | Voice Quickstart | [`/platform/automation/build/voice/quickstart`](/platform/automation/build/voice/quickstart) | — | **hidden** |
 | Evals | [`/platform/automation/build/workflows/ai/agent/evals`](/platform/automation/build/workflows/ai/agent/evals) | CE | visible |
-| Code Workflows | [`/platform/automation/build/workflows/code-workflows`](/platform/automation/build/workflows/code-workflows) | — | visible |
-| Data Streams | [`/platform/automation/build/workflows/data-streams`](/platform/automation/build/workflows/data-streams) | CE | visible |
 | Error Workflows | [`/platform/automation/build/workflows/error-workflows`](/platform/automation/build/workflows/error-workflows) | CE | visible |
 | Asset Files | [`/platform/automation/data/asset-files`](/platform/automation/data/asset-files) | CE | visible |
 | Sources | [`/platform/automation/data/knowledge-base/sources`](/platform/automation/data/knowledge-base/sources) | CE | **hidden** |
@@ -55,21 +53,16 @@ Both are reversible and neither deletes anything.
 
 | Page | Path | Edition | Sidebar |
 |---|---|---|---|
-| Automation Code Workflows | [`/platform/embedded/build/automations/automation-code-workflows`](/platform/embedded/build/automations/automation-code-workflows) | CE | visible |
-| Code Integrations | [`/platform/embedded/build/code-integrations`](/platform/embedded/build/code-integrations) | — | **hidden** |
 | Unified API | [`/platform/embedded/build/unified-api`](/platform/embedded/build/unified-api) | — | **hidden** |
 
 ### Platform Settings
 
 | Page | Path | Edition | Sidebar |
 |---|---|---|---|
-| Admin API Keys | [`/platform/settings/admin-api-keys`](/platform/settings/admin-api-keys) | EE | visible |
 | API Connectors | [`/platform/settings/components/api-connectors`](/platform/settings/components/api-connectors) | — | visible |
 | Component Visibility | [`/platform/settings/components/component-visibility`](/platform/settings/components/component-visibility) | EE | visible |
-| Custom Components | [`/platform/settings/components/custom-components`](/platform/settings/components/custom-components) | EE | visible |
 | Identity Providers | [`/platform/settings/identity-providers`](/platform/settings/identity-providers) | — | visible |
 | License | [`/platform/settings/license`](/platform/settings/license) | EE | visible |
-| MCP Server | [`/platform/settings/mcp-server`](/platform/settings/mcp-server) | CE | visible |
 
 ### Self-Hosted
 
