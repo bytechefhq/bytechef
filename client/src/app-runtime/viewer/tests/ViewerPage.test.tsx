@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
-import {type LoadedAppI, loadApp} from '../loadApp';
+import {type LoadedAppI, type ViewerModeType, loadApp} from '../loadApp';
 
 vi.mock('../appSession', () => ({startAppSession: vi.fn()}));
 vi.mock('../compile', () => ({compileInWorker: vi.fn()}));
@@ -21,8 +21,8 @@ const APP: LoadedAppI = {
 describe('ViewerPage', () => {
     let sessions: {isStopped: boolean; options: AppSessionOptionsI}[];
 
-    const renderPage = () =>
-        render(<ViewerPage frameDocument="frame document" instanceId="7" mode="published" runtimeScript="runtime" />);
+    const renderPage = (mode: ViewerModeType = 'published') =>
+        render(<ViewerPage frameDocument="frame document" instanceId="7" mode={mode} runtimeScript="runtime" />);
 
     const waitForSession = async (count = 1) => {
         await waitFor(() => expect(sessions).toHaveLength(count));
@@ -71,6 +71,28 @@ describe('ViewerPage', () => {
             '__start({"id":1050,"login":"ana@example.com","name":"Ana Kovac"},function(require,exports,React){'
         );
         expect(localStorage).toHaveLength(1);
+    });
+
+    it('does not call the published app a preview', async () => {
+        renderPage();
+
+        await waitForSession();
+
+        expect(screen.queryByText('Preview')).not.toBeInTheDocument();
+    });
+
+    it('labels the preview of the accepted draft in the bar and in the tab title', async () => {
+        vi.mocked(loadApp).mockResolvedValue({...APP, environment: 'DEVELOPMENT'});
+
+        renderPage('preview');
+
+        await waitForSession();
+
+        expect(loadApp).toHaveBeenCalledWith('7', 'preview');
+        expect(screen.getByText('Preview')).toBeInTheDocument();
+        expect(screen.getByText('Development')).toBeInTheDocument();
+        expect(screen.getByRole('banner')).toHaveTextContent(/Preview.*Development/);
+        expect(document.title).toBe('Purchase requests (Preview) - ByteChef');
     });
 
     it('shows the line and column of a compile error', async () => {

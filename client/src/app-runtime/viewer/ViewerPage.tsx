@@ -142,8 +142,10 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     }, [abandonRequest, open]);
 
     useEffect(() => {
-        document.title = state.app ? `${state.app.appName} - ByteChef` : 'ByteChef';
-    }, [state.app]);
+        document.title = state.app
+            ? `${state.app.appName}${mode === 'preview' ? ' (Preview)' : ''} - ByteChef`
+            : 'ByteChef';
+    }, [mode, state.app]);
 
     useEffect(() => {
         if (state.type !== 'running' || !containerRef.current) {
@@ -202,6 +204,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             <ViewerBar
                 appName={state.app?.appName}
                 environment={state.app?.environment}
+                isPreview={mode === 'preview'}
                 isRunning={state.type === 'running'}
                 onStart={isStopped ? () => void open() : undefined}
                 onStop={stop}
