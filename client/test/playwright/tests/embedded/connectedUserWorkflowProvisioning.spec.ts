@@ -145,11 +145,11 @@ test.describe('Connected user workflow provisioning', () => {
 
         const provisionDialog = page.getByRole('dialog', {name: 'New Workflow'});
 
-        await provisionDialog.getByRole('combobox', {name: 'Project'}).selectOption({label: `${projectName} V1`});
+        await provisionDialog.getByRole('combobox', {name: 'Project'}).selectOption({label: projectName});
 
         await expect(provisionDialog.getByRole('combobox', {name: 'Configuration'})).toContainText(configurationName);
 
-        await provisionDialog.getByRole('checkbox', {name: 'Read Airtable record'}).click();
+        await provisionDialog.getByRole('switch', {name: 'Read Airtable record'}).click();
 
         const airtableWorkflow = provisionDialog.getByRole('group', {name: 'Read Airtable record'});
 
@@ -171,9 +171,11 @@ test.describe('Connected user workflow provisioning', () => {
         );
         await expect(provisionDialog.getByRole('button', {name: 'Save'})).toBeDisabled();
 
+        await airtableWorkflow.getByRole('tab', {name: 'Inputs'}).click();
+
         await airtableWorkflow.getByRole('textbox', {name: 'Record ID'}).fill('rec-e2e');
 
-        await provisionDialog.getByRole('checkbox', {name: 'Set greeting'}).click();
+        await provisionDialog.getByRole('switch', {name: 'Set greeting'}).click();
 
         await provisionDialog.getByRole('button', {name: 'Save'}).click();
 
