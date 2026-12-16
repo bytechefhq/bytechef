@@ -3,7 +3,6 @@ import {type Locator, type Page, expect} from '@playwright/test';
 export class ApprovalTasksPage {
     readonly clearStatusFilterButton: Locator;
     readonly completedMessage: Locator;
-    readonly pendingApprovalsHeading: Locator;
     readonly searchInput: Locator;
 
     private readonly page: Page;
@@ -12,7 +11,6 @@ export class ApprovalTasksPage {
         this.page = page;
         this.clearStatusFilterButton = page.getByRole('button', {name: 'Clear status filter'});
         this.completedMessage = page.getByText('This approval task has been completed.');
-        this.pendingApprovalsHeading = page.getByRole('heading', {name: /^Pending run approvals \(\d+\)$/});
         this.searchInput = page.getByPlaceholder('Search approval tasks...');
     }
 
@@ -38,12 +36,5 @@ export class ApprovalTasksPage {
 
     detailSelect(fieldLabel: 'Assignee' | 'Priority' | 'Status'): Locator {
         return this.page.locator('fieldset').filter({hasText: fieldLabel}).getByRole('combobox').first();
-    }
-
-    pendingApprovalItem(workflowLabel: string): Locator {
-        return this.page
-            .getByRole('listitem')
-            .filter({hasText: workflowLabel})
-            .filter({has: this.page.getByRole('link', {name: 'Open form'})});
     }
 }

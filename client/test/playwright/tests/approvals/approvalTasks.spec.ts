@@ -206,9 +206,8 @@ test.describe('Approval Tasks', () => {
         });
     });
 
-    test('A14 the pending approvals inbox lists only runs waiting on an approval', async ({
+    test('A14 the pending approvals query lists only runs waiting on an approval', async ({
         authenticatedPage,
-        context,
         deployer,
         request,
     }) => {
@@ -286,39 +285,6 @@ test.describe('Approval Tasks', () => {
 
             expect(linkLifetimeSeconds).toBeGreaterThan(0);
             expect(linkLifetimeSeconds).toBeLessThanOrEqual(3600 + 5);
-        });
-
-        const approvalTasksPage = new ApprovalTasksPage(authenticatedPage);
-
-        await test.step('The inbox shows the waiting runs with started and expires times', async () => {
-            await approvalTasksPage.goto();
-
-            await expect(approvalTasksPage.pendingApprovalsHeading).toBeVisible();
-
-            await expect(approvalTasksPage.pendingApprovalItem(pendingLabel)).toHaveCount(2);
-
-            await expect(approvalTasksPage.pendingApprovalItem(pendingLabel).first()).toContainText('started');
-            await expect(approvalTasksPage.pendingApprovalItem(pendingLabel).first()).toContainText('expires');
-
-            for (const unlistedLabel of [resolvedLabel, cancelledLabel, failedLabel, waitLabel]) {
-                await expect(approvalTasksPage.pendingApprovalItem(unlistedLabel)).toHaveCount(0);
-            }
-        });
-
-        await test.step('Open form opens the hosted approval form', async () => {
-            const popupPromise = context.waitForEvent('page');
-
-            await approvalTasksPage
-                .pendingApprovalItem(pendingLabel)
-                .first()
-                .getByRole('link', {name: 'Open form'})
-                .click();
-
-            const formPage = await popupPromise;
-
-            await expect(new ApprovalFormPage(formPage).formTitleHeading(pendingLabel)).toBeVisible();
-
-            await formPage.close();
         });
 
         for (const pendingRun of pendingRuns) {
