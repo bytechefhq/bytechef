@@ -1871,6 +1871,124 @@ describe('projectMessagesWithToolCalls', () => {
         expect(parts.map((part) => part.toolCallId)).toEqual(['call-b']);
     });
 
+    it('drops a live tool call the reloaded transcript of the running turn already holds', () => {
+        const result = projectMessagesWithToolCalls(
+            [
+                {content: 'What can you do?', role: 'user'},
+                {
+                    content: [
+                        {
+                            args: {path: 'MEMORY.md'},
+                            argsText: '{"path": "MEMORY.md"}',
+                            result: 'empty',
+                            toolCallId: 'toolu_saved',
+                            toolName: 'MemoryView',
+                            type: 'tool-call',
+                        },
+                    ],
+                    role: 'assistant',
+                },
+                {content: '', role: 'assistant'},
+            ],
+            [
+                {
+                    args: {path: 'MEMORY.md'},
+                    messageIndex: 2,
+                    progress: [],
+                    progressiveOutput: '',
+                    result: 'empty',
+                    status: 'success',
+                    toolCallId: 'live-uuid',
+                    toolName: 'MemoryView',
+                },
+            ]
+        );
+
+        const toolCallIds = result.flatMap((message) =>
+            typeof message.content === 'string'
+                ? []
+                : (message.content as ReadonlyArray<{toolCallId?: string; type: string}>)
+                      .filter((part) => part.type === 'tool-call')
+                      .map((part) => part.toolCallId)
+        );
+
+        expect(toolCallIds).toEqual(['toolu_saved']);
+    });
+
+    it('drops only as many live tool calls as the running turn has saved', () => {
+        const liveToolCall = (toolCallId: string) => ({
+            args: {query: 'leads'},
+            messageIndex: 3,
+            progress: [],
+            progressiveOutput: '',
+            status: 'success' as const,
+            toolCallId,
+            toolName: 'searchWorkflows',
+        });
+
+        const result = projectMessagesWithToolCalls(
+            [
+                {content: 'Find leads twice', role: 'user'},
+                {
+                    content: [
+                        {
+                            args: {query: 'leads'},
+                            argsText: '{"query":"leads"}',
+                            toolCallId: 'toolu_saved',
+                            toolName: 'searchWorkflows',
+                            type: 'tool-call',
+                        },
+                    ],
+                    role: 'assistant',
+                },
+                {content: 'Searching again', role: 'assistant'},
+                {content: 'Done', role: 'assistant'},
+            ],
+            [liveToolCall('live-1'), liveToolCall('live-2')]
+        );
+
+        const parts = result[3]!.content as ReadonlyArray<{toolCallId?: string; type: string}>;
+
+        expect(parts.filter((part) => part.type === 'tool-call').map((part) => part.toolCallId)).toEqual(['live-2']);
+    });
+
+    it('keeps a live tool call that matches a saved one from an earlier turn', () => {
+        const result = projectMessagesWithToolCalls(
+            [
+                {content: 'What can you do?', role: 'user'},
+                {
+                    content: [
+                        {
+                            args: {path: 'MEMORY.md'},
+                            argsText: '{"path": "MEMORY.md"}',
+                            toolCallId: 'toolu_earlier',
+                            toolName: 'MemoryView',
+                            type: 'tool-call',
+                        },
+                    ],
+                    role: 'assistant',
+                },
+                {content: 'Look again', role: 'user'},
+                {content: '', role: 'assistant'},
+            ],
+            [
+                {
+                    args: {path: 'MEMORY.md'},
+                    messageIndex: 3,
+                    progress: [],
+                    progressiveOutput: '',
+                    status: 'success',
+                    toolCallId: 'live-uuid',
+                    toolName: 'MemoryView',
+                },
+            ]
+        );
+
+        const parts = result[3]!.content as ReadonlyArray<{toolCallId?: string}>;
+
+        expect(parts.map((part) => part.toolCallId)).toEqual(['live-uuid']);
+    });
+
     it('strips leaked tool markup from assistant text', () => {
         const result = projectMessagesWithToolCalls(
             [{content: 'Done. <function_calls><invoke name="x"></invoke></function_calls>', role: 'assistant'}],
