@@ -1,4 +1,4 @@
-import {type AiAgentEvalTestsQuery} from '@/shared/middleware/graphql';
+import {type AiAgentEvalTestsQuery, AiAgentJudgeType, AiAgentScenarioType} from '@/shared/middleware/graphql';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -11,20 +11,24 @@ const hoisted = vi.hoisted(() => ({
     handleRunTest: vi.fn(),
     state: {
         isPending: false,
+        judges: [] as Array<{id: string; name: string; type: string}>,
+        scenarios: [] as Array<{id: string; name: string; type: string}>,
         selectedScenarioIds: new Set<string>(),
     },
+    toggleJudgeId: vi.fn(),
+    toggleScenarioId: vi.fn(),
 }));
 
 vi.mock('@/pages/platform/cluster-element-editor/ai-agent-evals/components/tests/hooks/useRunTestDialog', () => ({
     default: () => ({
         handleRunTest: hoisted.handleRunTest,
-        judges: [],
-        scenarios: [],
+        judges: hoisted.state.judges,
+        scenarios: hoisted.state.scenarios,
         selectedJudgeIds: new Set<string>(),
         selectedScenarioIds: hoisted.state.selectedScenarioIds,
         startRunMutation: {isPending: hoisted.state.isPending},
-        toggleJudgeId: vi.fn(),
-        toggleScenarioId: vi.fn(),
+        toggleJudgeId: hoisted.toggleJudgeId,
+        toggleScenarioId: hoisted.toggleScenarioId,
     }),
 }));
 
@@ -40,6 +44,8 @@ const defaultProps = {
 beforeEach(() => {
     windowResizeObserver();
     hoisted.state.isPending = false;
+    hoisted.state.judges = [];
+    hoisted.state.scenarios = [];
     hoisted.state.selectedScenarioIds = new Set<string>();
 });
 
@@ -89,6 +95,28 @@ describe('RunTestDialog', () => {
     });
 
     describe('interactions', () => {
+        it('should toggle a scenario and a judge through their checkboxes', async () => {
+            const user = userEvent.setup();
+
+            hoisted.state.judges = [{id: 'j1', name: 'Polite', type: AiAgentJudgeType.LlmRule}];
+            hoisted.state.scenarios = [{id: 's1', name: 'Greeting', type: AiAgentScenarioType.SingleTurn}];
+            hoisted.state.selectedScenarioIds = new Set(['s1']);
+
+            render(<RunTestDialog {...defaultProps} />);
+
+            const judgeCheckbox = screen.getByRole('checkbox', {name: /Polite/});
+            const scenarioCheckbox = screen.getByRole('checkbox', {name: /Greeting/});
+
+            expect(judgeCheckbox).not.toBeChecked();
+            expect(scenarioCheckbox).toBeChecked();
+
+            await user.click(judgeCheckbox);
+            await user.click(screen.getByText('Greeting'));
+
+            expect(hoisted.toggleJudgeId).toHaveBeenCalledExactlyOnceWith('j1');
+            expect(hoisted.toggleScenarioId).toHaveBeenCalledExactlyOnceWith('s1');
+        });
+
         it('should start the run when the action is clicked', async () => {
             const user = userEvent.setup();
 
