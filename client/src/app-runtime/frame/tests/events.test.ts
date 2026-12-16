@@ -89,7 +89,7 @@ describe('events', () => {
         expect(frame.events[2].target).toMatchObject({type: 'select-multiple', value: ['a']});
     });
 
-    it('bounds the text of an event', () => {
+    it('sends a value whole and bounds the name of a key', () => {
         const frame = createEventFrame();
 
         const area = frame.drawElement('textarea') as HTMLTextAreaElement;
@@ -99,7 +99,7 @@ describe('events', () => {
         fireEvent.input(area);
         fireEvent.keyDown(area, {key: 'k'.repeat(500)});
 
-        expect(frame.events[0].target.value).toHaveLength(100_000);
+        expect(frame.events[0].target.value).toHaveLength(300_000);
         expect(frame.events[1].key).toHaveLength(32);
     });
 
@@ -258,7 +258,7 @@ describe('events', () => {
         }
     );
 
-    it('bounds the text of every chosen option', () => {
+    it('sends the text of every chosen option whole', () => {
         const frame = createEventFrame();
 
         const select = frame.drawElement('select', {multiple: true});
@@ -274,7 +274,7 @@ describe('events', () => {
 
         fireEvent.change(select);
 
-        expect(frame.events.at(-1)?.target.value).toEqual(['x'.repeat(1000)]);
+        expect(frame.events.at(-1)?.target.value).toEqual(['x'.repeat(5000)]);
     });
 
     it('sends focus and double clicks, and nothing from outside or from removed nodes', () => {

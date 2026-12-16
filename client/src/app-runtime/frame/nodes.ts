@@ -1,25 +1,12 @@
+import {INLINE_TAGS} from './allowlist';
 import {getLayoutFactor} from './layoutCost';
 
 import type {TallyType} from './budgets';
-import type {ShownTextI} from './shownText';
-
-export interface FlowI {
-    characters: number;
-    edgeChanges: number;
-    edgeLength: number;
-}
-
-interface ShownI {
-    flow?: FlowI;
-    font: string;
-    texts: ShownTextI[];
-}
 
 interface NodeI {
     node: Node;
     nodeId: number;
     parent: ElementNodeI | null;
-    shown?: ShownI;
     textLength: number;
 }
 
@@ -28,15 +15,12 @@ export interface ElementNodeI extends NodeI {
     childHeights: number[];
     children: Set<NodeType>;
     childrenCost: number;
-    flow: FlowI;
-    fontStyle: string;
-    fullValue?: string;
     hasValues: boolean;
     height: number;
+    isInline: boolean;
     lastSequence: number;
     layoutFactor: number;
     node: HTMLElement;
-    shownValue?: string;
     style: string;
     tag: string;
     tallies: [tally: TallyType, amount: number][];
@@ -45,9 +29,9 @@ export interface ElementNodeI extends NodeI {
 }
 
 export interface TextNodeI extends NodeI {
-    fullText: string;
+    isReplaced: boolean;
     node: Text;
-    writtenText: string;
+    text: string;
 }
 
 export type NodeType = ElementNodeI | TextNodeI;
@@ -58,10 +42,9 @@ export function createElementNode(nodeId: number, node: HTMLElement, tag: string
         childHeights: [],
         children: new Set(),
         childrenCost: 0,
-        flow: {characters: 0, edgeChanges: 0, edgeLength: 0},
-        fontStyle: '',
         hasValues: false,
         height: 1,
+        isInline: INLINE_TAGS.has(tag),
         lastSequence: 0,
         layoutFactor: getLayoutFactor(tag, '', []),
         node,

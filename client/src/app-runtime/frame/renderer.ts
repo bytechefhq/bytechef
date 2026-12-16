@@ -1,13 +1,15 @@
 import {type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
-import {DATE_TYPES, FONT_CLASSES, TAGS, toAppIdentifier} from './allowlist';
+import {DATE_TYPES, INLINE_TAGS, TAGS, toAppIdentifier} from './allowlist';
 import {createAttributeCheck, getDefaultAttributes, isRecord, quoteName, translateAttributes} from './attributes';
 import {type TallyType, createBudgets} from './budgets';
 import {captureDomFunctions} from './domFunctions';
 import {createFields} from './fields';
 import {getLayoutCost, getLayoutFactor} from './layoutCost';
+import {createLongTexts} from './longTexts';
 import {
     type ElementNodeI,
     type NodeType,
+    type TextNodeI,
     createElementNode,
     findPart,
     getHeight,
@@ -18,18 +20,16 @@ import {
 } from './nodes';
 import {createReportFilter, cutText} from './reports';
 import {scrollInsideFrame} from './scrolling';
-import {createTextDisplay} from './textDisplay';
 
 import type {RendererMessageType} from './frameProtocol';
 
 const MAXIMUM_DEPTH = 64;
-const MAXIMUM_OPTION_LENGTH = 10_000;
 const MAXIMUM_REPORT_LENGTH = 300;
-const MAXIMUM_TEXT_LENGTH = 100_000;
 
 const CHARACTERS_PER_WORK = 10;
 const CREATE_WORK = 10;
 const DATE_FIELD_WORK = 200;
+const INLINE_DISPLAYS = ['contents', 'inline'];
 
 export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void) {
     const dom = captureDomFunctions();
@@ -38,11 +38,18 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     const fields = createFields(dom, (message) => report('attributes', message), budgets.work);
     const shouldReport = createReportFilter();
 
-    const elementNodes = new WeakMap<Node, ElementNodeI>();
+    const domNodes = new WeakMap<Node, NodeType>();
     const nodes = new Map<number, NodeType>();
     const rootNode = createElementNode(0, root, 'div');
 
-    const textDisplay = createTextDisplay(dom, budgets, rootNode, (message) => report('text', message));
+    const longTexts = createLongTexts(
+        dom,
+        rootNode,
+        (node) => domNodes.get(node),
+        (message) => report('text', message)
+    );
+
+    domNodes.set(root, rootNode);
 
     const handlers = new Map<string, (operation: unknown[]) => void>([
         ['append', ([, parentId, childId]) => placeNode(getParent(parentId), getNode(childId), null)],
@@ -73,6 +80,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     let checkAttributes = createAttributeCheck(budgets.work);
     let checkedAt = 0;
     let focusedNode: ElementNodeI | undefined;
+    let hasTextChanges = false;
     let scrolledNode: ElementNodeI | undefined;
 
     function apply(message: UiMessageI) {
@@ -114,7 +122,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         if (!budgets.isExceeded()) {
-            attempt('text', () => textDisplay.show(nodes));
+            showLongTexts();
             attempt('attributes', () => fields.write(acknowledgedSequence));
             attempt('focus', moveFocus);
 
@@ -141,27 +149,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             action();
         } catch (error) {
             report(operationName, error instanceof Error ? error.message : String(error));
-        }
-    }
-
-    function changeFontStyle(elementNode: ElementNodeI, declarations: [property: string, text: string][]) {
-        const {attributes, fontStyle} = elementNode;
-
-        const classNames = (attributes.get('class') || '').split(' ').filter((name) => FONT_CLASSES.has(name));
-        const fontDeclarations = declarations.filter(([property]) => property.startsWith('font-'));
-
-        elementNode.fontStyle = [...classNames, attributes.get('lang') || '', ...fontDeclarations.flat()]
-            .filter(Boolean)
-            .join(' ');
-
-        if (elementNode.fontStyle === fontStyle) {
-            textDisplay.add(elementNode);
-        } else {
-            const childNodes = listNodes(elementNode);
-
-            if (budgets.work(childNodes.length)) {
-                childNodes.forEach(textDisplay.add);
-            }
         }
     }
 
@@ -210,8 +197,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     function checkOptionLength(option: ElementNodeI, addedLength: number) {
         const optionNodes = listNodes(option);
 
-        if (budgets.work(optionNodes.length) && measureText(optionNodes) + addedLength > MAXIMUM_OPTION_LENGTH) {
-            throw new Error(`The text of an 'option' can have at most ${MAXIMUM_OPTION_LENGTH} characters.`);
+        return budgets.work(optionNodes.length) && budgets.option(measureText(optionNodes) + addedLength);
+    }
+
+    function checkText(text: unknown): asserts text is string {
+        if (typeof text !== 'string') {
+            throw new Error('The text is not valid.');
         }
     }
 
@@ -235,7 +226,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         const elementNode = createElementNode(nodeId, dom.createElement(document, allowedTag), allowedTag);
 
         nodes.set(nodeId, elementNode);
-        elementNodes.set(elementNode.node, elementNode);
+        domNodes.set(elementNode.node, elementNode);
 
         writeAttributes(elementNode, getDefaultAttributes(allowedTag));
     }
@@ -243,22 +234,28 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     function createText(nodeId: unknown, text: unknown) {
         checkNewId(nodeId);
 
-        const allowedText = toAllowedText('createText', text);
+        checkText(text);
 
-        if (!budgets.work(CREATE_WORK + allowedText.length / CHARACTERS_PER_WORK) || !budgets.reserve('textNodes', 1)) {
+        if (
+            !budgets.work(CREATE_WORK + text.length / CHARACTERS_PER_WORK) ||
+            !budgets.reserve('textNodes', 1) ||
+            !budgets.reserve('text', text.length) ||
+            !budgets.rareCharacters(text)
+        ) {
             return;
         }
 
-        if (budgets.reserve('text', allowedText.length)) {
-            nodes.set(nodeId, {
-                fullText: allowedText,
-                node: dom.createTextNode(document, ''),
-                nodeId,
-                parent: null,
-                textLength: allowedText.length,
-                writtenText: '',
-            });
-        }
+        const textNode: TextNodeI = {
+            isReplaced: false,
+            node: dom.createTextNode(document, text),
+            nodeId,
+            parent: null,
+            text,
+            textLength: text.length,
+        };
+
+        nodes.set(nodeId, textNode);
+        domNodes.set(textNode.node, textNode);
     }
 
     function detachNode(node: NodeType) {
@@ -280,9 +277,9 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         let node = target instanceof Node ? target : null;
 
         while (node) {
-            const elementNode = elementNodes.get(node);
+            const elementNode = domNodes.get(node);
 
-            if (elementNode) {
+            if (elementNode && elementNode !== rootNode && isElementNode(elementNode)) {
                 return elementNode;
             }
 
@@ -297,14 +294,13 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         changeTextLength(node, 0);
 
-        textDisplay.forget(node);
+        domNodes.delete(node.node);
 
         if (isElementNode(node)) {
             budgets.reserve('elements', -1);
 
             releaseTallies(node);
 
-            elementNodes.delete(node.node);
             fields.forget(node);
         } else {
             budgets.reserve('textNodes', -1);
@@ -333,16 +329,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
     function getParent(nodeId: unknown) {
         return nodeId === 0 ? rootNode : getElementNode(nodeId);
-    }
-
-    function isConnected(elementNode: ElementNodeI) {
-        let node = elementNode;
-
-        while (node.parent) {
-            node = node.parent;
-        }
-
-        return node === rootNode;
     }
 
     function isNodeId(value: unknown): value is number {
@@ -394,10 +380,9 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         const listParts = [findPart(parent, 'select'), option].filter((part) => part !== undefined);
 
-        const isShown = isConnected(parent);
-        const childNodes = child.parent || isShown || listParts.length > 0 ? listNodes(child) : [];
+        if (child.parent || listParts.length > 0) {
+            const childNodes = listNodes(child);
 
-        if (childNodes.length > 0) {
             if (!budgets.work(childNodes.length)) {
                 return;
             }
@@ -408,13 +393,13 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
                 }
             }
 
-            if (option && !(child.parent && findPart(child.parent, 'option') === option)) {
-                checkOptionLength(option, measureText(childNodes));
+            if (
+                option &&
+                !(child.parent && findPart(child.parent, 'option') === option) &&
+                !checkOptionLength(option, measureText(childNodes))
+            ) {
+                return;
             }
-        }
-
-        if (child.parent || isShown) {
-            childNodes.forEach(textDisplay.add);
         }
 
         detachNode(child);
@@ -432,6 +417,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         fields.compareList(parent);
 
         dom.insertBefore(parent.node, child.node, nextChild && nextChild.node);
+
+        hasTextChanges = true;
     }
 
     function readTarget(elementNode: ElementNodeI): EventTargetI {
@@ -463,6 +450,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         if (parent) {
             dom.removeChild(parent.node, node.node);
+
+            hasTextChanges = true;
         }
     }
 
@@ -496,11 +485,17 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         const wantedValues = fields.toWantedValues(elementNode, values);
 
-        const textLength = [
+        if (fields.isTooLong(elementNode, values)) {
+            attributes.set('readonly', '');
+        }
+
+        const texts = [
             ...attributes.values(),
             ...declarations.flat(),
             ...[wantedValues.defaultValue ?? [], wantedValues.value ?? []].flat(),
-        ].reduce((sum, text) => sum + text.length, 0);
+        ];
+
+        const textLength = texts.reduce((sum, text) => sum + text.length, 0);
 
         const isDateField = elementNode.tag === 'input' && DATE_TYPES.includes(attributes.get('type') || '');
 
@@ -509,6 +504,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         if (
             (isDateField && !budgets.work(DATE_FIELD_WORK)) ||
             !changeTextLength(elementNode, textLength) ||
+            !texts.every(budgets.rareCharacters) ||
             !changeLayoutFactor(elementNode, layoutFactor)
         ) {
             return;
@@ -520,8 +516,13 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         fields.update(elementNode, wantedValues);
         fields.compareList(elementNode);
 
-        changeFontStyle(elementNode, declarations);
+        const isInline =
+            INLINE_TAGS.has(elementNode.tag) ||
+            declarations.some(([property, text]) => property === 'display' && INLINE_DISPLAYS.includes(text));
 
+        hasTextChanges ||= elementNode.isInline !== isInline;
+
+        elementNode.isInline = isInline;
         elementNode.hasValues = true;
     }
 
@@ -530,26 +531,39 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             throw new Error('The node is not a text.');
         }
 
-        const allowedText = toAllowedText('setText', text);
+        checkText(text);
 
         const option = node.parent && findPart(node.parent, 'option');
 
-        if (option) {
-            checkOptionLength(option, allowedText.length - node.textLength);
-        }
-
         const previousCost = getLayoutCost(node);
 
-        if (!budgets.work(allowedText.length / CHARACTERS_PER_WORK) || !changeTextLength(node, allowedText.length)) {
+        if (
+            (option && !checkOptionLength(option, text.length - node.textLength)) ||
+            !budgets.work(text.length / CHARACTERS_PER_WORK) ||
+            !changeTextLength(node, text.length) ||
+            !budgets.rareCharacters(text) ||
+            !changeLayoutCost(node.parent, getLayoutCost(node) - previousCost)
+        ) {
             return;
         }
 
-        if (changeLayoutCost(node.parent, getLayoutCost(node) - previousCost)) {
-            fields.compareList(node.parent);
+        fields.compareList(node.parent);
 
-            node.fullText = allowedText;
+        node.isReplaced = false;
+        node.text = text;
 
-            textDisplay.add(node);
+        dom.textData.write(node.node, text);
+
+        longTexts.forget(node);
+
+        hasTextChanges = true;
+    }
+
+    function showLongTexts() {
+        if (hasTextChanges && budgets.work(nodes.size)) {
+            hasTextChanges = false;
+
+            attempt('text', () => longTexts.show(budgets.getCount('text')));
         }
     }
 
@@ -559,18 +573,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         budgets.time(now - checkedAt);
 
         checkedAt = now;
-    }
-
-    function toAllowedText(operationName: string, text: unknown) {
-        if (typeof text !== 'string') {
-            throw new Error('The text is not valid.');
-        }
-
-        if (text.length > MAXIMUM_TEXT_LENGTH) {
-            report(operationName, `A text was cut after ${MAXIMUM_TEXT_LENGTH} characters.`);
-        }
-
-        return text.slice(0, MAXIMUM_TEXT_LENGTH);
     }
 
     function writeAttributes(elementNode: ElementNodeI, attributes: ReadonlyMap<string, string>) {

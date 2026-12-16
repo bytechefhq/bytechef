@@ -13,8 +13,6 @@ export interface WantedValuesI {
 
 const CHARACTERS_PER_COMPARISON = 100;
 const CHARACTERS_PER_CHANGE = 10;
-const MAXIMUM_CHOSEN_VALUES = 1000;
-const MAXIMUM_CHOSEN_VALUE_LENGTH = 1000;
 
 export function createFields(
     dom: DomFunctionsType,
@@ -25,7 +23,7 @@ export function createFields(
     const controlledNodes = new Set<ElementNodeI>();
     const defaultValues = new Map<ElementNodeI, string | string[]>();
 
-    const writeValue = (elementNode: ElementNodeI, value: string | string[] | undefined) => {
+    const writeValue = (elementNode: ElementNodeI, value: string | string[]) => {
         const {node, tag} = elementNode;
 
         if (Array.isArray(value)) {
@@ -44,24 +42,16 @@ export function createFields(
 
         const property = dom.fieldValues.get(tag);
 
-        if (
-            property &&
-            value !== undefined &&
-            property.read(node) !== value &&
-            work(value.length / CHARACTERS_PER_CHANGE)
-        ) {
+        if (property && property.read(node) !== value && work(value.length / CHARACTERS_PER_CHANGE)) {
             property.write(node, value);
         }
     };
 
     const toFieldValue = (value: unknown, isMultiple: boolean) => {
         if (Array.isArray(value)) {
-            const texts = value
-                .slice(0, MAXIMUM_CHOSEN_VALUES)
-                .filter((item): item is string => typeof item === 'string')
-                .map((item) => item.slice(0, MAXIMUM_CHOSEN_VALUE_LENGTH));
+            const texts = value.filter((item): item is string => typeof item === 'string');
 
-            return isMultiple ? texts : texts.join(',').slice(0, MAXIMUM_FIELD_LENGTH);
+            return isMultiple ? texts : texts.join(',');
         }
 
         if (value !== null && !['boolean', 'number', 'string'].includes(typeof value)) {
@@ -72,11 +62,7 @@ export function createFields(
 
         const text = value === null ? '' : String(value);
 
-        if (text.length > MAXIMUM_FIELD_LENGTH) {
-            refuse(`The value of a field was cut after ${MAXIMUM_FIELD_LENGTH} characters.`);
-        }
-
-        return isMultiple ? [text] : text.slice(0, MAXIMUM_FIELD_LENGTH);
+        return isMultiple ? [text] : text;
     };
 
     const workOnComparison = (elementNode: ElementNodeI, value: string | string[] | undefined) =>
@@ -99,15 +85,26 @@ export function createFields(
             controlledNodes.delete(elementNode);
             defaultValues.delete(elementNode);
         },
+        isTooLong: ({tag}: ElementNodeI, values: Record<string, unknown>) => {
+            const value = values.value ?? values.defaultValue;
+
+            const isTooLong =
+                ['input', 'textarea'].includes(tag) && typeof value === 'string' && value.length > MAXIMUM_FIELD_LENGTH;
+
+            if (isTooLong) {
+                refuse(`A field with more than ${MAXIMUM_FIELD_LENGTH} characters can only be read.`);
+            }
+
+            return isTooLong;
+        },
         read: ({attributes, node, tag}: ElementNodeI) => {
             if (tag === 'select' && attributes.has('multiple')) {
                 return [...dom.querySelectorAll(node, 'option')]
                     .filter((option) => dom.optionSelected.read(option))
-                    .slice(0, MAXIMUM_CHOSEN_VALUES)
-                    .map((option) => dom.optionValue.read(option).slice(0, MAXIMUM_CHOSEN_VALUE_LENGTH));
+                    .map((option) => dom.optionValue.read(option));
             }
 
-            return dom.fieldValues.get(tag)?.read(node).slice(0, MAXIMUM_FIELD_LENGTH);
+            return dom.fieldValues.get(tag)?.read(node);
         },
         toWantedValues: ({hasValues, tag}: ElementNodeI, values: Record<string, unknown>): WantedValuesI => {
             if (!FIELD_TAGS.includes(tag)) {
@@ -132,12 +129,6 @@ export function createFields(
 
             elementNode.wantedChecked = checked;
             elementNode.wantedValue = value;
-
-            const text = value ?? defaultValue;
-
-            if (elementNode.tag !== 'select' && typeof text === 'string') {
-                elementNode.fullValue = text;
-            }
 
             if (checked === undefined && value === undefined) {
                 controlledNodes.delete(elementNode);
@@ -166,7 +157,7 @@ export function createFields(
                         return;
                     }
 
-                    writeValue(elementNode, elementNode.tag === 'select' ? value : elementNode.shownValue);
+                    writeValue(elementNode, value);
                 }
             }
 
@@ -182,7 +173,7 @@ export function createFields(
                 }
 
                 if (wantedValue !== undefined) {
-                    writeValue(elementNode, tag === 'select' ? wantedValue : elementNode.shownValue);
+                    writeValue(elementNode, wantedValue);
                 }
 
                 if (wantedChecked !== undefined && dom.checked.read(node) !== wantedChecked) {
