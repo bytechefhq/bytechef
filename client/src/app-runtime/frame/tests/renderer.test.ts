@@ -456,6 +456,42 @@ describe('renderer', () => {
             expect(input.readOnly).toBe(false);
         });
 
+        it('counts the texts inside a textarea as its value, also when they change', () => {
+            const {draw, getErrors, root} = createTestRenderer();
+
+            draw([
+                ['create', 1, 'textarea'],
+                ['attributes', 1, {}],
+                ['createText', 2, 'a'.repeat(100_000)],
+                ['createText', 3, 'b'],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            const area = root.querySelector('textarea')!;
+
+            expect(area.readOnly).toBe(false);
+
+            for (const [operation, isReadOnly] of [
+                [['append', 1, 3], true],
+                [['setText', 3, ''], false],
+                [['setText', 3, 'c'], true],
+                [['attributes', 1, {rows: 3}], true],
+                [['attributes', 1, {value: 'short'}], false],
+                [['attributes', 1, {}], true],
+                [['remove', 3], false],
+                [['attributes', 1, {readOnly: true}], true],
+                [['setText', 2, 'short'], true],
+                [['attributes', 1, {}], false],
+            ] as const) {
+                draw([operation]);
+
+                expect(area.readOnly).toBe(isReadOnly);
+            }
+
+            expect(getErrors()).toHaveLength(1);
+        });
+
         it('chooses and sends every option whole', () => {
             const frame = createTestRenderer();
 

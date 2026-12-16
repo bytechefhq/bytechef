@@ -1,5 +1,5 @@
 import {type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
-import {DATE_TYPES, INLINE_TAGS, TAGS, toAppIdentifier} from './allowlist';
+import {DATE_TYPES, MAXIMUM_FIELD_LENGTH, TAGS, toAppIdentifier} from './allowlist';
 import {createAttributeCheck, getDefaultAttributes, isRecord, quoteName, translateAttributes} from './attributes';
 import {type TallyType, createBudgets} from './budgets';
 import {captureDomFunctions} from './domFunctions';
@@ -29,7 +29,7 @@ const MAXIMUM_REPORT_LENGTH = 300;
 const CHARACTERS_PER_WORK = 10;
 const CREATE_WORK = 10;
 const DATE_FIELD_WORK = 200;
-const INLINE_DISPLAYS = ['contents', 'inline'];
+const DISPLAY_ATTRIBUTES = ['class', 'hidden'];
 
 export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void) {
     const dom = captureDomFunctions();
@@ -178,6 +178,14 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         return budgets.layout(cost) && changeLayoutCost(elementNode.parent, cost - previousCost);
     }
 
+    function changeChildText(parent: ElementNodeI, amount: number) {
+        parent.childTextLength += amount;
+
+        if (parent.tag === 'textarea' && amount !== 0) {
+            writeAttributes(parent, withLock(parent, parent.attributes));
+        }
+    }
+
     function changeTextLength(node: NodeType, textLength: number) {
         if (!budgets.reserve('text', textLength - node.textLength)) {
             return false;
@@ -265,6 +273,11 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             parent.children.delete(node);
 
             replaceChildHeight(parent, getHeight(node), 0);
+
+            if (!isElementNode(node)) {
+                changeChildText(parent, -node.textLength);
+            }
+
             changeLayoutCost(parent, -getLayoutCost(node));
 
             fields.compareList(parent);
@@ -414,6 +427,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         replaceChildHeight(parent, 0, getHeight(child));
 
+        if (!isElementNode(child)) {
+            changeChildText(parent, child.textLength);
+        }
+
         fields.compareList(parent);
 
         dom.insertBefore(parent.node, child.node, nextChild && nextChild.node);
@@ -485,10 +502,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         const wantedValues = fields.toWantedValues(elementNode, values);
 
-        if (fields.isTooLong(elementNode, values)) {
-            attributes.set('readonly', '');
-        }
-
         const texts = [
             ...attributes.values(),
             ...declarations.flat(),
@@ -510,19 +523,25 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             return;
         }
 
-        writeAttributes(elementNode, attributes);
+        const styleDisplay = declarations
+            .find(([property]) => property === 'display')?.[1]
+            .trim()
+            .toLowerCase();
+
+        hasTextChanges ||=
+            elementNode.styleDisplay !== styleDisplay ||
+            DISPLAY_ATTRIBUTES.some((name) => elementNode.attributes.get(name) !== attributes.get(name));
+
+        elementNode.isReadOnly = attributes.has('readonly');
+        elementNode.styleDisplay = styleDisplay;
+        elementNode.valueLength = fields.measureValue(values);
+
+        writeAttributes(elementNode, withLock(elementNode, attributes));
         writeStyle(elementNode, declarations);
 
         fields.update(elementNode, wantedValues);
         fields.compareList(elementNode);
 
-        const isInline =
-            INLINE_TAGS.has(elementNode.tag) ||
-            declarations.some(([property, text]) => property === 'display' && INLINE_DISPLAYS.includes(text));
-
-        hasTextChanges ||= elementNode.isInline !== isInline;
-
-        elementNode.isInline = isInline;
         elementNode.hasValues = true;
     }
 
@@ -536,6 +555,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         const option = node.parent && findPart(node.parent, 'option');
 
         const previousCost = getLayoutCost(node);
+        const previousLength = node.textLength;
 
         if (
             (option && !checkOptionLength(option, text.length - node.textLength)) ||
@@ -545,6 +565,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             !changeLayoutCost(node.parent, getLayoutCost(node) - previousCost)
         ) {
             return;
+        }
+
+        if (node.parent) {
+            changeChildText(node.parent, text.length - previousLength);
         }
 
         fields.compareList(node.parent);
@@ -567,12 +591,37 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
+    function takesInsertion(elementNode: ElementNodeI, event: InputEvent) {
+        const isTaken = fields.takesInsertion(elementNode, event);
+
+        if (!isTaken) {
+            report(
+                'input',
+                `A field can have at most ${MAXIMUM_FIELD_LENGTH} characters. The longer text was not inserted.`
+            );
+        }
+
+        return isTaken;
+    }
+
     function takeTime() {
         const now = performance.now();
 
         budgets.time(now - checkedAt);
 
         checkedAt = now;
+    }
+
+    function withLock(elementNode: ElementNodeI, attributes: ReadonlyMap<string, string>) {
+        const lockedAttributes = new Map(attributes);
+
+        if (fields.isTooLong(elementNode) || elementNode.isReadOnly) {
+            lockedAttributes.set('readonly', '');
+        } else {
+            lockedAttributes.delete('readonly');
+        }
+
+        return lockedAttributes;
     }
 
     function writeAttributes(elementNode: ElementNodeI, attributes: ReadonlyMap<string, string>) {
@@ -611,7 +660,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
-    return {apply, findElement, markEvent, readTarget};
+    return {apply, findElement, markEvent, readTarget, takesInsertion};
 }
 
 export type RendererType = ReturnType<typeof createRenderer>;

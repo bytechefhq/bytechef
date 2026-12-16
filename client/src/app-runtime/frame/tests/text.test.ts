@@ -1,5 +1,8 @@
+import {readFileSync} from 'node:fs';
+import * as path from 'node:path';
 import {afterEach, describe, expect, it} from 'vitest';
 
+import {CLASS_DISPLAYS} from '../displays';
 import {createTestRenderer} from './testRenderer';
 
 type TextOperationType = [name: string, ...values: unknown[]];
@@ -147,26 +150,246 @@ describe('the text of a frame', () => {
             expect(frame.readTexts()).toEqual([text, NOTE]);
         });
 
+        const long = 'a'.repeat(LIMIT - 1);
+
+        const drawInParent = (parentAttributes: object, style: object = {}, parentTag = 'div') => {
+            const frame = drawParts([long, long], style);
+
+            frame.draw([
+                ['create', 100, parentTag],
+                ['attributes', 100, parentAttributes],
+                ['append', 100, 2],
+                ['append', 100, 4],
+                ['append', 1, 100],
+            ]);
+
+            return {
+                ...frame,
+                readTexts: () => [...frame.root.querySelectorAll('span')].map((element) => element.textContent),
+            };
+        };
+
+        it.each(['flex', 'grid', 'inline-flex', 'inline-grid', 'GRID'])(
+            'starts again in each inline element of a parent shown as %s, also when that changes',
+            (display) => {
+                const frame = drawInParent({style: {display}});
+
+                expect(frame.readTexts()).toEqual([long, long]);
+
+                frame.draw([['attributes', 100, {}]]);
+
+                expect(frame.readTexts()).toEqual([long, NOTE]);
+
+                frame.draw([['attributes', 100, {style: {display}}]]);
+
+                expect(frame.readTexts()).toEqual([long, long]);
+            }
+        );
+
+        it.each(
+            'app-backdrop app-card app-checkbox app-columns app-dialog app-field app-page app-row app-stack app-tabs'.split(
+                ' '
+            )
+        )('starts again in each inline element of an %s, also when the class changes', (className) => {
+            const frame = drawInParent({className});
+
+            expect(frame.readTexts()).toEqual([long, long]);
+
+            frame.draw([['attributes', 100, {className: 'app-muted'}]]);
+
+            expect(frame.readTexts()).toEqual([long, NOTE]);
+
+            frame.draw([['attributes', 100, {className: `app-muted ${className}`}]]);
+
+            expect(frame.readTexts()).toEqual([long, long]);
+
+            frame.draw([['attributes', 100, {className, style: {display: 'block'}}]]);
+
+            expect(frame.readTexts()).toEqual([long, NOTE]);
+        });
+
+        it('starts again in each inline element of the header of a page, card or dialog', () => {
+            const frame = drawInParent({}, {}, 'header');
+
+            expect(frame.readTexts()).toEqual([long, NOTE]);
+
+            for (const className of ['app-page', 'app-card', 'app-dialog']) {
+                frame.draw([['attributes', 1, {className}]]);
+
+                expect(frame.readTexts()).toEqual([long, long]);
+
+                frame.draw([['attributes', 1, {className: 'app-stack'}]]);
+
+                expect(frame.readTexts()).toEqual([long, NOTE]);
+            }
+        });
+
+        it.each(['block', 'flex', 'grid', 'inline-block', 'inline-flex', 'inline-grid', 'list-item', 'table-cell'])(
+            'starts again in an inline element that is shown as %s, also when that changes',
+            (display) => {
+                const frame = drawParts([long, long], {display});
+
+                expect(frame.readTexts()).toEqual([long, long]);
+
+                frame.draw([['attributes', 4, {}]]);
+
+                expect(frame.readTexts()).toEqual([long, long]);
+
+                frame.draw([['attributes', 2, {}]]);
+
+                expect(frame.readTexts()).toEqual([long, NOTE]);
+
+                frame.draw([['attributes', 4, {className: 'app-badge'}]]);
+
+                expect(frame.readTexts()).toEqual([long, long]);
+            }
+        );
+
+        it('decides again when an element moves to another parent', () => {
+            const frame = drawInParent({className: 'app-stack'});
+
+            frame.draw([
+                ['append', 1, 2],
+                ['append', 1, 4],
+            ]);
+
+            expect(frame.readTexts()).toEqual([long, NOTE]);
+
+            frame.draw([
+                ['append', 100, 2],
+                ['append', 100, 4],
+            ]);
+
+            expect(frame.readTexts()).toEqual([long, long]);
+        });
+
+        it('looks through contents for the parent that lays out its children', () => {
+            const frame = drawInParent({style: {display: 'contents'}});
+
+            expect(frame.readTexts()).toEqual([long, NOTE]);
+
+            frame.draw([['attributes', 1, {className: 'app-row'}]]);
+
+            expect(frame.readTexts()).toEqual([long, long]);
+        });
+
+        it.each([{hidden: true}, {style: {display: 'none'}}])('counts on behind an element with %o', (attributes) => {
+            const frame = drawParts([long, 'b', long]);
+
+            for (const className of ['', 'app-stack']) {
+                frame.draw([
+                    ['attributes', 1, {className}],
+                    ['attributes', 2, {style: {display: 'contents'}}],
+                    ['attributes', 4, attributes],
+                    ['attributes', 6, {style: {display: 'contents'}}],
+                ]);
+
+                expect(frame.readTexts()).toEqual([long, 'b', NOTE]);
+            }
+        });
+
+        it.each(['flex flex', 'block list-item'])('trusts no display of several words, such as %s', (display) => {
+            expect(drawParts([long, long], {display}).readTexts()).toEqual([long, NOTE]);
+            expect(drawInParent({className: 'app-stack', style: {display}}).readTexts()).toEqual([long, NOTE]);
+        });
+
+        it('counts in details, which never lays out its children itself', () => {
+            expect(drawInParent({open: true, style: {display: 'flex'}}, {}, 'details').readTexts()).toEqual([
+                long,
+                NOTE,
+            ]);
+        });
+
+        it('knows the display of every class in the order of the stylesheet', () => {
+            const stylesheet = readFileSync(path.join(import.meta.dirname, '../frame.css'), 'utf8');
+
+            const displays = [...stylesheet.matchAll(/^\.(app-[a-z-]+) \{[^}]*?\bdisplay: ([a-z-]+)/gm)].map(
+                ([, className, display]) => [className, display]
+            );
+
+            expect(displays).toEqual(CLASS_DISPLAYS);
+            expect(stylesheet.match(/\bdisplay:/g)).toHaveLength(CLASS_DISPLAYS.length + 1);
+        });
+
+        it.each(['select', 'textarea'])('never puts the note in the value of an element %s', (tag) => {
+            const text = 'a'.repeat(9000);
+
+            const frame = drawParts(
+                [text, text, text, text],
+                {display: 'inline'},
+                tag === 'select' ? 'option' : 'span'
+            );
+
+            frame.draw([
+                ['create', 100, tag],
+                ...[2, 4, 6, 8].map((nodeId): TextOperationType => [
+                    'append',
+                    100,
+                    tag === 'select' ? nodeId : nodeId + 1,
+                ]),
+                ['append', 1, 100],
+            ]);
+
+            expect([...frame.root.querySelector(tag)!.childNodes].map((node) => node.textContent)).toEqual([
+                text,
+                text,
+                text,
+                text,
+            ]);
+        });
+
+        it('counts options outside a list as other texts', () => {
+            const text = 'a'.repeat(9000);
+
+            expect(drawParts([text, text, text, text], {display: 'inline'}, 'option').readTexts()).toEqual([
+                text,
+                text,
+                text,
+                NOTE,
+            ]);
+        });
+
+        it('shows the whole text when a replaced one moves into a field', () => {
+            const frame = drawTexts(['a'.repeat(LIMIT + 1)]);
+
+            expect(frame.readTexts()).toEqual([NOTE]);
+
+            frame.draw([
+                ['create', 10, 'textarea'],
+                ['append', 10, 2],
+                ['append', 0, 10],
+            ]);
+
+            expect(frame.root.querySelector('textarea')).toHaveValue('a'.repeat(LIMIT + 1));
+        });
+
         it('shows every text again as soon as it fits', () => {
-            const long = 'a'.repeat(LIMIT);
+            const fullText = 'a'.repeat(LIMIT);
 
             const others = Array.from({length: 900}, (_, index) => `b${index}`);
 
-            const frame = drawParts([long, long, long, long, ...others]);
+            const frame = drawParts([fullText, fullText, fullText, fullText, ...others]);
 
-            expect(frame.readTexts()).toEqual([long, NOTE, long, NOTE, ...others]);
+            expect(frame.readTexts()).toEqual([fullText, NOTE, fullText, NOTE, ...others]);
 
             frame.draw([
-                ['setText', 3, `${long} `],
-                ['setText', 5, `${long} `],
-                ['setText', 7, `${long} `],
+                ['setText', 3, `${fullText} `],
+                ['setText', 5, `${fullText} `],
+                ['setText', 7, `${fullText} `],
             ]);
 
-            expect(frame.readTexts()).toEqual([`${long} `, `${long} `, `${long} `, long, NOTE, ...others.slice(1)]);
+            expect(frame.readTexts()).toEqual([
+                `${fullText} `,
+                `${fullText} `,
+                `${fullText} `,
+                fullText,
+                NOTE,
+                ...others.slice(1),
+            ]);
 
             frame.draw([['remove', 8]]);
 
-            expect(frame.readTexts()).toEqual([`${long} `, `${long} `, `${long} `, ...others]);
+            expect(frame.readTexts()).toEqual([`${fullText} `, `${fullText} `, `${fullText} `, ...others]);
         });
 
         it('shows a text that replaces the note', () => {

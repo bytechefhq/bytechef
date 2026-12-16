@@ -155,6 +155,53 @@ export default function App() {
 }
 `;
 
+const FIELD_APP = `
+import {useState} from 'react';
+import {Button, Page, useTable} from '@bytechef/app';
+
+const LONG = 't'.repeat(40000);
+const FULL = 'f'.repeat(99999);
+
+export default function App() {
+    const {insert} = useTable('rows');
+    const [note, setNote] = useState('');
+    const [choice, setChoice] = useState('');
+    const [full, setFull] = useState(FULL);
+
+    return (
+        <Page title="Fields">
+            <textarea aria-label="Note" onChange={(event) => setNote(event.target.value)}>{LONG}</textarea>
+            <textarea aria-label="Locked">{LONG}{LONG}{LONG}</textarea>
+            <textarea aria-label="Full" value={full} onChange={(event) => setFull(event.target.value)} />
+            <select aria-label="Choice" onChange={(event) => setChoice(event.target.value)}>
+                {['a', 'b', 'c', 'd'].map((letter) =>
+                    <option key={letter} style={{display: 'inline'}}>{letter.repeat(9000)}</option>)}
+            </select>
+            <Button onClick={() => insert({choice, full, note})}>Save</Button>
+        </Page>
+    );
+}
+`;
+
+const BOXES_APP = `
+import {Badge, Card, Page, Row, Stack} from '@bytechef/app';
+
+const list = (count) => Array.from({length: count}, (_, index) => index);
+
+export default function App() {
+    return (
+        <Page title="Boxes">
+            <Stack>{list(500).map((index) => <span key={index}>{'\\u4e2d'.repeat(73)}</span>)}</Stack>
+            <Row>{list(1500).map((index) => <Badge key={index}>{'customer-order-number-' + index}</Badge>)}</Row>
+            <div>{list(800).map((index) => <Badge key={index}>{'customer-order-number-in-a-block-' + index}</Badge>)}</div>
+            <div style={{display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)'}}>
+                {list(1500).map((index) => <span key={index}>{'ana.kovac' + index + '@example.com'}</span>)}
+            </div>
+        </Page>
+    );
+}
+`;
+
 describe('the renderer with the runtime of the worker', () => {
     afterEach(stopTestRuntime);
 
@@ -297,6 +344,65 @@ describe('the renderer with the runtime of the worker', () => {
             )
         );
 
+        expect(refusals).toEqual([]);
+    }, 30_000);
+
+    it('keeps the value of long fields and saves what a person types', async () => {
+        const {getCalls, refusals, screen} = await startRuntime(FIELD_APP, ({method}) =>
+            method === 'list' ? {rows: [], total: 0} : {id: 1}
+        );
+
+        const note = (await screen.findByLabelText('Note')) as HTMLTextAreaElement;
+
+        expect(note.value === 't'.repeat(40_000)).toBe(true);
+        expect(note.readOnly).toBe(false);
+
+        const locked = screen.getByLabelText('Locked') as HTMLTextAreaElement;
+
+        expect(locked.value === 't'.repeat(120_000)).toBe(true);
+        expect(locked.readOnly).toBe(true);
+
+        const choice = screen.getByLabelText('Choice') as HTMLSelectElement;
+
+        expect([...choice.options].map(({value}) => value)).toEqual(
+            ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(9000))
+        );
+
+        fireEvent.input(note, {target: {value: `Z${note.value}`}});
+        fireEvent.change(choice, {target: {value: 'd'.repeat(9000)}});
+
+        const full = screen.getByLabelText('Full') as HTMLTextAreaElement;
+
+        fireEvent.input(full, {target: {value: `${full.value}x`}});
+
+        const insert = (data: string) =>
+            fireEvent(
+                full,
+                new InputEvent('beforeinput', {bubbles: true, cancelable: true, data, inputType: 'insertText'})
+            );
+
+        expect(insert('y')).toBe(false);
+
+        fireEvent.click(screen.getByText('Save'));
+
+        await waitFor(() => expect(getCalls().filter(({method}) => method === 'insert')).toHaveLength(1));
+
+        expect(JSON.stringify(getCalls().find(({method}) => method === 'insert'))).toContain(
+            JSON.stringify({choice: 'd'.repeat(9000), full: `${'f'.repeat(99_999)}x`, note: `Z${'t'.repeat(40_000)}`})
+        );
+        expect(full.readOnly).toBe(false);
+        expect(refusals.map((refusal) => refusal.kind === 'renderError' && refusal.op)).toEqual([
+            'attributes',
+            'input',
+        ]);
+    });
+
+    it('draws many short texts in boxes of their own', async () => {
+        const {refusals, root} = await startRuntime(BOXES_APP);
+
+        await waitFor(() => expect(root.querySelectorAll('span')).toHaveLength(4300), {timeout: 10_000});
+
+        expect(root.textContent).not.toContain('too long');
         expect(refusals).toEqual([]);
     }, 30_000);
 

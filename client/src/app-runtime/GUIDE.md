@@ -18,8 +18,14 @@ pages. Layouts inside layouts count too: each grid or `Columns` makes everything
 flex box, table, `Stack`, `Row` or `Card` about two and a half times, and sizes in percent add to it. Put at most two
 `Columns` inside each other. A `select` can't hold another one.
 
-Text is shown exactly as you send it. Only a text with more than 30,000 characters without a space or line break in one
-block is replaced by "This text is too long to show." A field with more than 100,000 characters can only be read.
+Text is shown exactly as you send it. Only a text with more than 30,000 characters without a space or line break is
+replaced by "This text is too long to show." Texts and inline elements next to each other count as one text. A block, a
+badge and each element directly inside a grid or flex box, such as `Columns`, `Row` or `Stack`, start a new one. Texts in
+a `textarea` or `select` are never replaced. An app that uses more than 5,000 different characters above U+FFFF, such as
+emoji and rare Chinese characters, is stopped.
+
+A field takes at most 100,000 characters from a person: typing, pasting or dropping more inserts nothing, and the field
+stays editable. A field that gets a longer text from the app can only be read.
 
 A grid can have 60 columns and 60 rows in its template, and a cell can span 60 columns. `gridAutoFlow` takes no `dense`.
 
