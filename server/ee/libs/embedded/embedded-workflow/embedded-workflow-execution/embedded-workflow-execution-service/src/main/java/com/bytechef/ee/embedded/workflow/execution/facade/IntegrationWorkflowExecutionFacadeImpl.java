@@ -56,7 +56,6 @@ import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionScopeDTO;
 import com.bytechef.platform.workflow.execution.facade.LazyTaskExecutionTreeBuilder;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
-import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -656,10 +655,11 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
             return new DefinitionResult(componentDefinition.getTitle(), componentDefinition.getIcon());
         }
 
-        TaskDispatcherDefinition taskDispatcherDefinition = taskDispatcherDefinitionService.getTaskDispatcherDefinition(
-            workflowNodeType.name(), workflowNodeType.version());
-
-        return new DefinitionResult(taskDispatcherDefinition.getTitle(), taskDispatcherDefinition.getIcon());
+        return taskDispatcherDefinitionService.fetchTaskDispatcherDefinition(
+            workflowNodeType.name(), workflowNodeType.version())
+            .map(taskDispatcherDefinition -> new DefinitionResult(
+                taskDispatcherDefinition.getTitle(), taskDispatcherDefinition.getIcon()))
+            .orElseGet(() -> new DefinitionResult(workflowNodeType.name(), null));
     }
 
     private List<TaskExecutionDTO> getJobTaskExecutions(long jobId, boolean includeTaskData) {
@@ -753,6 +753,6 @@ public class IntegrationWorkflowExecutionFacadeImpl implements IntegrationWorkfl
         return new JobDTO(job, outputs, getJobTaskExecutions(Objects.requireNonNull(job.getId()), includeTaskData));
     }
 
-    record DefinitionResult(String title, String icon) {
+    record DefinitionResult(String title, @Nullable String icon) {
     }
 }

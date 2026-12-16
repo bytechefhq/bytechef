@@ -18,7 +18,9 @@ import com.bytechef.platform.component.definition.ComponentDefinitionWrapper;
 import com.bytechef.platform.component.handler.DynamicComponentHandlerRegistry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -43,9 +45,18 @@ public class ApiConnectorDynamicComponentHandlerRegistry implements DynamicCompo
 
     @Override
     public List<? extends ComponentHandler> getComponentHandlers() {
+        return getComponentHandlers(ApiConnector::getEnabled);
+    }
+
+    @Override
+    public List<? extends ComponentHandler> getComponentHandlers(String name) {
+        return getComponentHandlers(apiConnector -> Objects.equals(apiConnector.getName(), name));
+    }
+
+    private List<? extends ComponentHandler> getComponentHandlers(Predicate<ApiConnector> predicate) {
         return apiConnectorService.getApiConnectors()
             .stream()
-            .filter(ApiConnector::getEnabled)
+            .filter(predicate)
             .map(this::readComponentDefinition)
             .flatMap(Optional::stream)
             .map(componentDefinition -> (ComponentHandler) () -> componentDefinition)

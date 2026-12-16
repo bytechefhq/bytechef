@@ -88,6 +88,22 @@ class ApiConnectorDynamicComponentHandlerRegistryTest {
             .hasMessage("API connector pet.store was deleted");
     }
 
+    @Test
+    void testADisabledConnectorIsNotListedButFoundByItsName() {
+        ApiConnector apiConnector = createApiConnector(1);
+
+        apiConnector.setEnabled(false);
+
+        ComponentDefinitionWrapper componentDefinition = mock(ComponentDefinitionWrapper.class);
+
+        when(apiConnectorService.getApiConnectors()).thenReturn(List.of(apiConnector));
+        when(componentDefinitionReader.readComponentDefinition(apiConnector)).thenReturn(componentDefinition);
+
+        assertThat(registry.getComponentHandlers()).isEmpty();
+        assertThat(registry.getComponentHandlers("pet.store")).hasSize(1);
+        assertThat(registry.getComponentHandlers("other")).isEmpty();
+    }
+
     private static ApiConnector createApiConnector(int version) {
         ApiConnector apiConnector = new ApiConnector();
 

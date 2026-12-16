@@ -23,7 +23,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.CacheManager;
@@ -56,10 +58,19 @@ public class CustomComponentDynamicComponentHandlerRegistry implements DynamicCo
 
     @Override
     public List<? extends ComponentHandler> getComponentHandlers() {
+        return getComponentHandlers(CustomComponent::isEnabled);
+    }
+
+    @Override
+    public List<? extends ComponentHandler> getComponentHandlers(String name) {
+        return getComponentHandlers(customComponent -> Objects.equals(customComponent.getName(), name));
+    }
+
+    private List<? extends ComponentHandler> getComponentHandlers(Predicate<CustomComponent> predicate) {
         List<ComponentHandler> componentHandlers = new ArrayList<>();
 
         for (CustomComponent customComponent : customComponentService.getCustomComponents()) {
-            if (!customComponent.isEnabled() || customComponent.getStatus() != CustomComponent.Status.PUBLISHED) {
+            if (customComponent.getStatus() != CustomComponent.Status.PUBLISHED || !predicate.test(customComponent)) {
                 continue;
             }
 
