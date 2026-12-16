@@ -7,20 +7,14 @@
 
 package com.bytechef.ee.platform.ai.usage.service;
 
-import com.bytechef.automation.configuration.domain.Project;
-import com.bytechef.automation.configuration.domain.ProjectWorkflow;
-import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
-import com.bytechef.automation.configuration.service.ProjectService;
-import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.platform.ai.usage.contributor.AiUsageAttributionContributor;
+import com.bytechef.ee.platform.ai.usage.contributor.AiUsageContributor;
 import com.bytechef.ee.platform.ai.usage.cost.AiUsageCostEstimator;
 import com.bytechef.ee.platform.ai.usage.domain.AiUsage;
 import com.bytechef.ee.platform.ai.usage.repository.AiUsageRepository;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageEvent;
-import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -47,23 +41,21 @@ public class AiUsageServiceImpl implements AiUsageService {
     private static final Logger log = LoggerFactory.getLogger(AiUsageServiceImpl.class);
 
     private final List<AiUsageAttributionContributor> aiUsageAttributionContributors;
+    private final List<AiUsageContributor> aiUsageContributors;
     private final AiUsageCostEstimator aiUsageCostEstimator;
     private final AiUsageRepository aiUsageRepository;
-    private final ProjectService projectService;
-    private final ProjectWorkflowService projectWorkflowService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public AiUsageServiceImpl(
-        List<AiUsageAttributionContributor> aiUsageAttributionContributors, AiUsageCostEstimator aiUsageCostEstimator,
-        AiUsageRepository aiUsageRepository, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, UserService userService) {
+        List<AiUsageAttributionContributor> aiUsageAttributionContributors,
+        List<AiUsageContributor> aiUsageContributors, AiUsageCostEstimator aiUsageCostEstimator,
+        AiUsageRepository aiUsageRepository, UserService userService) {
 
         this.aiUsageAttributionContributors = aiUsageAttributionContributors;
+        this.aiUsageContributors = aiUsageContributors;
         this.aiUsageCostEstimator = aiUsageCostEstimator;
         this.aiUsageRepository = aiUsageRepository;
-        this.projectService = projectService;
-        this.projectWorkflowService = projectWorkflowService;
         this.userService = userService;
     }
 
@@ -100,50 +92,21 @@ public class AiUsageServiceImpl implements AiUsageService {
             log.warn("Could not attribute the AI usage to its user", exception);
         }
 
-        try {
-            attribute(aiUsage, aiUsageContext);
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Could not attribute the AI usage of workflow {}, job {}", aiUsageContext.workflowId(),
-                aiUsageContext.jobId(), exception);
-        }
+        contribute(aiUsage, aiUsageContext);
 
         aiUsage = aiUsageRepository.save(aiUsage);
 
         contributeAttributions(aiUsage.getId(), aiUsageContext);
     }
 
-    private void attribute(AiUsage aiUsage, AiUsageContext aiUsageContext) {
-        PlatformType platformType = aiUsageContext.platformType();
-
-        if (platformType != null && platformType != PlatformType.AUTOMATION) {
-            return;
-        }
-
-        ProjectWorkflow projectWorkflow = fetchProjectWorkflow(aiUsageContext.workflowId());
-
-        if (projectWorkflow != null) {
-            aiUsage.setProjectId(projectWorkflow.getProjectId());
-            aiUsage.setWorkflowUuid(projectWorkflow.getUuidAsString());
-
-            if (aiUsageContext.source() == AiUsageSource.WORKFLOW
-                && projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT) {
-
-                aiUsage.setSource(AiUsageSource.AGENT);
-            }
-        }
-
-        if (aiUsage.getWorkspaceId() != null && aiUsage.getProjectId() != null) {
-            return;
-        }
-
-        Project project = fetchProject(aiUsage.getProjectId(), platformType, aiUsageContext.jobPrincipalId());
-
-        if (project != null) {
-            aiUsage.setProjectId(project.getId());
-
-            if (aiUsage.getWorkspaceId() == null) {
-                aiUsage.setWorkspaceId(project.getWorkspaceId());
+    private void contribute(AiUsage aiUsage, AiUsageContext aiUsageContext) {
+        for (AiUsageContributor aiUsageContributor : aiUsageContributors) {
+            try {
+                aiUsageContributor.contribute(aiUsage, aiUsageContext);
+            } catch (RuntimeException exception) {
+                log.warn(
+                    "Could not attribute the AI usage of workflow {}, job {}", aiUsageContext.workflowId(),
+                    aiUsageContext.jobId(), exception);
             }
         }
     }
@@ -179,30 +142,6 @@ public class AiUsageServiceImpl implements AiUsageService {
 
             return null;
         }
-    }
-
-    private @Nullable Project fetchProject(
-        @Nullable Long projectId, @Nullable PlatformType platformType, @Nullable Long jobPrincipalId) {
-
-        if (projectId != null) {
-            return projectService.fetchProject(projectId)
-                .orElse(null);
-        }
-
-        if (platformType == null || jobPrincipalId == null) {
-            return null;
-        }
-
-        return projectService.getProjectDeploymentProject(jobPrincipalId);
-    }
-
-    private @Nullable ProjectWorkflow fetchProjectWorkflow(@Nullable String workflowId) {
-        if (workflowId == null) {
-            return null;
-        }
-
-        return projectWorkflowService.fetchWorkflowProjectWorkflow(workflowId)
-            .orElse(null);
     }
 
     private static @Nullable String truncate(@Nullable String text) {

@@ -8,9 +8,8 @@
 package com.bytechef.ee.platform.component.rule.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.WorkspaceScopedFlatToolCallbackFactory;
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
-import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
-import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.ArrayList;
@@ -39,7 +38,7 @@ public class ComponentRuleMcpContributorConfiguration {
     @Bean
     public McpServerToolCallbackContributor componentRuleMcpContributor(
         ObjectProvider<ComponentRuleToolCallbacksFactory> componentRuleToolCallbacksFactoryProvider,
-        ObjectProvider<WorkspaceFacade> workspaceFacadeProvider) {
+        ObjectProvider<WorkspaceScopedFlatToolCallbackFactory> workspaceScopedFlatToolCallbackFactoryProvider) {
 
         return new McpServerToolCallbackContributor() {
 
@@ -56,9 +55,10 @@ public class ComponentRuleMcpContributorConfiguration {
             public List<ToolCallback> getToolCallbacks() {
                 ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory =
                     componentRuleToolCallbacksFactoryProvider.getIfAvailable();
-                WorkspaceFacade workspaceFacade = workspaceFacadeProvider.getIfAvailable();
+                WorkspaceScopedFlatToolCallbackFactory workspaceScopedFlatToolCallbackFactory =
+                    workspaceScopedFlatToolCallbackFactoryProvider.getIfAvailable();
 
-                if (componentRuleToolCallbacksFactory == null || workspaceFacade == null) {
+                if (componentRuleToolCallbacksFactory == null || workspaceScopedFlatToolCallbackFactory == null) {
                     return List.of();
                 }
 
@@ -68,7 +68,7 @@ public class ComponentRuleMcpContributorConfiguration {
                     ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
                     if (WORKSPACE_TOOL_NAMES.contains(toolDefinition.name())) {
-                        toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
+                        toolCallbacks.add(workspaceScopedFlatToolCallbackFactory.create(toolCallback));
                     } else {
                         toolCallbacks.add(toolCallback);
                     }

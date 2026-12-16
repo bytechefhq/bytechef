@@ -57,7 +57,7 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @ComponentScan(basePackages = {
-    "com.bytechef.ee.platform.component.rule", "com.bytechef.encryption"
+    "com.bytechef.ee.automation.component.rule", "com.bytechef.ee.platform.component.rule", "com.bytechef.encryption"
 })
 @EnableAutoConfiguration(
     excludeName = "org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration")

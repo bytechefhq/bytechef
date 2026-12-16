@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.WorkspaceScopedFlatToolCallbackFactory;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.ee.platform.component.rule.facade.ComponentRuleFacade;
@@ -72,15 +73,18 @@ class ComponentRuleMcpContributorConfigurationTest {
         @Nullable ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory) {
 
         ObjectProvider<ComponentRuleToolCallbacksFactory> factoryProvider = mock(ObjectProvider.class);
-        ObjectProvider<WorkspaceFacade> workspaceFacadeProvider = mock(ObjectProvider.class);
+        ObjectProvider<WorkspaceScopedFlatToolCallbackFactory> workspaceScopedFlatToolCallbackFactoryProvider =
+            mock(ObjectProvider.class);
         WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
 
         when(factoryProvider.getIfAvailable()).thenReturn(componentRuleToolCallbacksFactory);
-        when(workspaceFacadeProvider.getIfAvailable()).thenReturn(workspaceFacade);
+        when(workspaceScopedFlatToolCallbackFactoryProvider.getIfAvailable()).thenReturn(
+            toolCallback -> new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
 
         ComponentRuleMcpContributorConfiguration configuration = new ComponentRuleMcpContributorConfiguration();
 
-        return configuration.componentRuleMcpContributor(factoryProvider, workspaceFacadeProvider);
+        return configuration.componentRuleMcpContributor(
+            factoryProvider, workspaceScopedFlatToolCallbackFactoryProvider);
     }
 
     private static ComponentRuleToolCallbacksFactory createFactory() {

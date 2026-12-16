@@ -33,7 +33,6 @@ dependencies {
     implementation(libs.org.springaicommunity.spring.ai.agent.utils)
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
 
-    testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:test:test-support"))
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")

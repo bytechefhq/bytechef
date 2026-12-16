@@ -48,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @ComponentScan(
     basePackages = {
-        "com.bytechef.ee.platform.ai.agent.eval.facade", "com.bytechef.ee.platform.ai.agent.eval.security",
+        "com.bytechef.ee.automation.ai.agent.eval.security", "com.bytechef.ee.platform.ai.agent.eval.facade",
         "com.bytechef.ee.platform.ai.agent.eval.service"
     },
     excludeFilters = @Filter(type = FilterType.REGEX, pattern = {
