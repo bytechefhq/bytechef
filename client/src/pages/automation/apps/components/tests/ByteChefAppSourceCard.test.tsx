@@ -15,17 +15,22 @@ import ByteChefAppSourceCard from '../ByteChefAppSourceCard';
 const CURRENT_SHA256 = 'c'.repeat(64);
 
 const hoisted = vi.hoisted(() => ({
+    diffEditorProps: [] as Array<Record<string, unknown>>,
     sourceDiff: undefined as Record<string, unknown> | null | undefined,
 }));
 
 vi.mock('@/shared/components/MonacoDiffEditorWrapper', () => ({
-    default: ({modified, original}: {modified: string; original: string}) => (
-        <div>
-            <pre data-testid="original-source">{original}</pre>
+    default: (props: {modified: string; original: string}) => {
+        hoisted.diffEditorProps.push(props);
 
-            <pre data-testid="current-source">{modified}</pre>
-        </div>
-    ),
+        return (
+            <div>
+                <pre data-testid="original-source">{props.original}</pre>
+
+                <pre data-testid="current-source">{props.modified}</pre>
+            </div>
+        );
+    },
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
@@ -84,6 +89,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
 }));
 
 const {
+    AppInstanceStatus,
     useAcceptByteChefAppSourceMutation,
     useByteChefAppSourceDiffQuery,
     useGetAssetFilesQuery,
@@ -95,7 +101,9 @@ const acceptMutation = stubMutation(vi.mocked(useAcceptByteChefAppSourceMutation
 const publishMutation = stubMutation(vi.mocked(usePublishByteChefAppMutation));
 const setDraftMutation = stubMutation(vi.mocked(useSetByteChefAppSourceDraftMutation));
 
-const appInstance = {environmentId: '0', id: '9', workspaceId: '7'};
+const appInstance = {environmentId: '0', id: '9', status: AppInstanceStatus.Active, workspaceId: '7'};
+
+const NEWER_SHA256 = 'd'.repeat(64);
 
 const changedSourceDiff = {
     accepted: false,
@@ -118,6 +126,8 @@ describe('ByteChefAppSourceCard', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         windowResizeObserver();
+
+        hoisted.diffEditorProps.length = 0;
         mockScrollIntoView();
 
         hoisted.sourceDiff = changedSourceDiff;
@@ -226,7 +236,140 @@ describe('ByteChefAppSourceCard', () => {
         expect(currentSource).toContain('<U+2069>');
         expect(currentSource).not.toMatch(/[‮⁦⁩]/);
         expect(screen.getByTestId('original-source').textContent).toContain('<U+200B>');
-        expect(screen.getByText(/3 invisible or bidirectional characters/)).toBeInTheDocument();
+        expect(screen.getByText(/3 characters shown as <U\+code point>/)).toBeInTheDocument();
+    });
+
+    it('gives the review diff every line in full, wrapped, with whitespace-only changes', () => {
+        render(<ByteChefAppSourceCard appId="5" appInstance={appInstance} canManage />);
+
+        expect(hoisted.diffEditorProps.at(-1)).toMatchObject({
+            language: 'typescript',
+            options: {
+                diffWordWrap: 'on',
+                ignoreTrimWhitespace: false,
+                stopRenderingLineAfter: -1,
+                wordWrap: 'on',
+            },
+        });
+    });
+
+    it('says the instance is terminated instead of naming who may manage it', () => {
+        render(
+            <ByteChefAppSourceCard
+                appId="5"
+                appInstance={{...appInstance, status: AppInstanceStatus.Terminated}}
+                canManage={false}
+            />
+        );
+
+        expect(screen.getByText(/This instance is terminated/)).toBeInTheDocument();
+        expect(screen.queryByText(/Only people who can manage/)).not.toBeInTheDocument();
+    });
+
+    it('asks before replacing the current draft and its acceptance', async () => {
+        render(<ByteChefAppSourceCard appId="5" appInstance={appInstance} canManage />);
+
+        await userEvent.click(screen.getByRole('combobox', {name: 'Source file'}));
+        await userEvent.click(await screen.findByText('other-app.tsx'));
+
+        const replaceDialog = await screen.findByRole('alertdialog');
+
+        expect(replaceDialog).toHaveTextContent(/requests-app\.tsx/);
+        expect(replaceDialog).toHaveTextContent(/other-app\.tsx/);
+        expect(replaceDialog).toHaveTextContent(/acceptance/);
+        expect(setDraftMutation.mutate).not.toHaveBeenCalled();
+
+        await userEvent.click(within(replaceDialog).getByRole('button', {name: 'Replace'}));
+
+        expect(setDraftMutation.mutate).toHaveBeenCalledWith({appId: '5', assetFileId: '62'});
+    });
+
+    it('publishes the accepted text even when the query returns another current text', async () => {
+        hoisted.sourceDiff = {...acceptedSourceDiff, acceptedSource: changedSourceDiff.acceptedSource};
+
+        render(<ByteChefAppSourceCard appId="5" appInstance={appInstance} canManage />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+
+        const publishDialog = await screen.findByRole('dialog', {name: 'Publish a version'});
+
+        expect(within(publishDialog).getByText(/return <p>Old<\/p>/)).toBeInTheDocument();
+        expect(within(publishDialog).queryByText(/return <p>New<\/p>/)).not.toBeInTheDocument();
+    });
+
+    it('says the accepted text cannot be shown and does not publish when the server does not return it', async () => {
+        hoisted.sourceDiff = {...acceptedSourceDiff, acceptedSource: null, acceptedSourceAvailable: false};
+
+        render(<ByteChefAppSourceCard appId="5" appInstance={appInstance} canManage />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+
+        const publishDialog = await screen.findByRole('dialog', {name: 'Publish a version'});
+
+        expect(within(publishDialog).getByText(/did not return the accepted text/)).toBeInTheDocument();
+        expect(within(publishDialog).queryByText(/return <p>New<\/p>/)).not.toBeInTheDocument();
+
+        await userEvent.type(within(publishDialog).getByLabelText('Version name'), '1.0.0');
+
+        expect(within(publishDialog).getByRole('button', {name: 'Publish'})).toBeDisabled();
+    });
+
+    it('shows the hidden-character warning in the publish dialog', async () => {
+        hoisted.sourceDiff = {...acceptedSourceDiff, acceptedSource: 'const role = "user\u202E";\n'};
+
+        render(<ByteChefAppSourceCard appId="5" appInstance={appInstance} canManage />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+
+        const publishDialog = await screen.findByRole('dialog', {name: 'Publish a version'});
+
+        expect(within(publishDialog).getByText(/1 character shown as <U\+code point>/)).toBeInTheDocument();
+        expect(within(publishDialog).getByText(/<U\+202E>/)).toBeInTheDocument();
+    });
+
+    it.each([
+        [
+            'the draft changed and is not accepted',
+            {
+                ...acceptedSourceDiff,
+                accepted: false,
+                currentSha256: NEWER_SHA256,
+                currentSource: 'export default function App() {\n    return <p>Newer</p>;\n}\n',
+            },
+        ],
+        [
+            'another text was accepted',
+            {
+                ...acceptedSourceDiff,
+                acceptedSha256: NEWER_SHA256,
+                acceptedSource: 'export default function App() {\n    return <p>Newer</p>;\n}\n',
+                currentSha256: NEWER_SHA256,
+                currentSource: 'export default function App() {\n    return <p>Newer</p>;\n}\n',
+            },
+        ],
+    ])('keeps the text it opened with and stops publishing when %s while the dialog is open', async (_, laterDiff) => {
+        hoisted.sourceDiff = acceptedSourceDiff;
+
+        const {rerender} = render(<ByteChefAppSourceCard appId="5" appInstance={appInstance} canManage />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+
+        const publishDialog = await screen.findByRole('dialog', {name: 'Publish a version'});
+
+        await userEvent.type(within(publishDialog).getByLabelText('Version name'), '1.0.0');
+
+        expect(within(publishDialog).getByRole('button', {name: 'Publish'})).toBeEnabled();
+
+        hoisted.sourceDiff = laterDiff;
+
+        rerender(<ByteChefAppSourceCard appId="5" appInstance={appInstance} canManage />);
+
+        expect(within(publishDialog).getByText(/return <p>New<\/p>/)).toBeInTheDocument();
+        expect(within(publishDialog).queryByText(/Newer/)).not.toBeInTheDocument();
+        expect(
+            within(publishDialog).getByText(/no longer the one accepted when you opened this dialog/)
+        ).toBeInTheDocument();
+        expect(within(publishDialog).getByRole('button', {name: 'Publish'})).toBeDisabled();
     });
 
     it('asks for a source file when the app has no draft and sets the chosen one', async () => {

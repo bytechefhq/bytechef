@@ -11,7 +11,7 @@ import {
 } from '@/components/Dialog';
 import {Input} from '@/components/Input/Input';
 import {Label} from '@/components/ui/label';
-import {toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
+import {describeHiddenCharacters, toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
 import {formatAppDataTableOperations, formatAppServerSetValues} from '@/pages/automation/apps/constants';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {
@@ -30,8 +30,9 @@ const NO_APP_VERSIONS: AppDeployVersionType[] = [];
 
 export interface ByteChefAppPublicationI {
     acceptedSha256: string;
-    acceptedSource: string;
+    acceptedSource: string | null;
     environmentId: string;
+    stillAccepted: boolean;
     workspaceId: string;
 }
 
@@ -63,15 +64,27 @@ const ByteChefAppPublishBody = ({
     );
 
     const visibleSource = useMemo(
-        () => toVisibleSource(byteChefAppPublication.acceptedSource),
+        () =>
+            byteChefAppPublication.acceptedSource === null
+                ? undefined
+                : toVisibleSource(byteChefAppPublication.acceptedSource),
         [byteChefAppPublication.acceptedSource]
     );
+
+    const hiddenCharacterWarning = describeHiddenCharacters(visibleSource?.hiddenCharacterCount ?? 0);
 
     const appWorkflows = appWorkflowsData?.appWorkflows ?? [];
     const appDataTables = appDataTablesData?.appDataTables ?? [];
 
     return (
         <div className="space-y-4">
+            {!byteChefAppPublication.stillAccepted && (
+                <p className="text-sm text-content-warning-primary" role="alert">
+                    The source is no longer the one accepted when you opened this dialog. Close it, review the source
+                    and publish again.
+                </p>
+            )}
+
             <fieldset className="space-y-2 border-0 p-0">
                 <Label htmlFor="byte-chef-app-version-name">Version name</Label>
 
@@ -91,7 +104,22 @@ const ByteChefAppPublishBody = ({
                         {`SHA-256 ${byteChefAppPublication.acceptedSha256}`}
                     </p>
 
-                    <pre className="max-h-80 overflow-auto rounded-md border p-2 text-xs">{visibleSource.text}</pre>
+                    {visibleSource ? (
+                        <>
+                            {hiddenCharacterWarning && (
+                                <p className="text-sm text-content-warning-primary">{hiddenCharacterWarning}</p>
+                            )}
+
+                            <pre className="max-h-80 overflow-auto rounded-md border p-2 text-xs">
+                                {visibleSource.text}
+                            </pre>
+                        </>
+                    ) : (
+                        <p className="text-sm text-content-warning-primary">
+                            ByteChef did not return the accepted text, so it cannot be shown and this version cannot be
+                            published. Accept the source again, then publish.
+                        </p>
+                    )}
                 </section>
 
                 <section aria-label="Bindings" className="min-w-0 space-y-2">
@@ -243,7 +271,12 @@ const AppDeployDialog = ({
 
                         {byteChefAppPublication ? (
                             <Button
-                                disabled={!trimmedVersionName || publishByteChefAppMutation.isPending}
+                                disabled={
+                                    !trimmedVersionName ||
+                                    publishByteChefAppMutation.isPending ||
+                                    byteChefAppPublication.acceptedSource === null ||
+                                    !byteChefAppPublication.stillAccepted
+                                }
                                 label="Publish"
                                 onClick={() =>
                                     publishByteChefAppMutation.mutate({

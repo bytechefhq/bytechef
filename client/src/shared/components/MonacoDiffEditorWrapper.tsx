@@ -3,28 +3,36 @@ import {ensureMonacoConfigured, getMonacoInstance, isMonacoConfigured} from '@/s
 import useIsDarkMode from '@/shared/hooks/useIsDarkMode';
 import {MONACO_DARK_THEME, MONACO_LIGHT_THEME, defineMonacoDarkTheme} from '@/shared/util/monacoTheme-utils';
 import {DiffEditor, type MonacoDiffEditor} from '@monaco-editor/react';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
+
+import type {editor} from 'monaco-editor';
 
 interface MonacoDiffEditorProps {
     className?: string;
     language: string;
     modified: string;
+    options?: editor.IDiffEditorConstructionOptions;
     original: string;
 }
 
-const DIFF_EDITOR_OPTIONS = {
+const DIFF_EDITOR_OPTIONS: editor.IDiffEditorConstructionOptions = {
     minimap: {enabled: false},
     originalEditable: false,
     readOnly: true,
     renderSideBySide: true,
 };
 
-const MonacoDiffEditorWrapper = ({className, language, modified, original}: MonacoDiffEditorProps) => {
+const MonacoDiffEditorWrapper = ({className, language, modified, options, original}: MonacoDiffEditorProps) => {
     const [isReady, setIsReady] = useState(isMonacoConfigured());
 
     const diffEditorRef = useRef<MonacoDiffEditor | null>(null);
 
     const isDarkMode = useIsDarkMode();
+
+    const diffEditorOptions = useMemo(
+        () => (options ? {...DIFF_EDITOR_OPTIONS, ...options} : DIFF_EDITOR_OPTIONS),
+        [options]
+    );
 
     const handleMount = (diffEditor: MonacoDiffEditor) => {
         diffEditorRef.current = diffEditor;
@@ -79,7 +87,7 @@ const MonacoDiffEditorWrapper = ({className, language, modified, original}: Mona
             loading={<MonacoEditorLoader />}
             modified={modified}
             onMount={handleMount}
-            options={DIFF_EDITOR_OPTIONS}
+            options={diffEditorOptions}
             original={original}
             theme={isDarkMode ? MONACO_DARK_THEME : MONACO_LIGHT_THEME}
         />

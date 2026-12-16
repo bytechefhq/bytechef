@@ -13,7 +13,7 @@ import {
 import {Input} from '@/components/Input/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Checkbox} from '@/components/ui/checkbox';
-import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Label} from '@/components/ui/label';
 import {
     APP_DATA_TABLE_OPERATIONS,
@@ -25,6 +25,7 @@ import {
     AppServerSetValueInput,
     AppServerSetValueType,
     ColumnType,
+    useAppDataTablesQuery,
     useBindAppDataTableMutation,
     useDataTablesQuery,
 } from '@/shared/middleware/graphql';
@@ -176,8 +177,11 @@ const AppDataTableBindingDialog = ({
 
     const {append, fields, remove} = useFieldArray({control, name: 'serverSetValues'});
 
+    const enteredKey = useWatch({control, name: 'key'});
     const selectedDataTableId = useWatch({control, name: 'dataTableId'});
     const serverSetValues = useWatch({control, name: 'serverSetValues'});
+
+    const {data: appDataTablesData} = useAppDataTablesQuery({appInstanceId}, {enabled: isOpen});
 
     const {data: dataTablesData} = useDataTablesQuery({environmentId, workspaceId}, {enabled: isOpen});
 
@@ -188,6 +192,10 @@ const AppDataTableBindingDialog = ({
             closeDialog();
         },
     });
+
+    const keyAlreadyBound = (appDataTablesData?.appDataTables ?? []).some(
+        (appDataTable) => appDataTable.key === enteredKey
+    );
 
     const bindableDataTables = useMemo(
         () =>
@@ -281,6 +289,13 @@ const AppDataTableBindingDialog = ({
                                                 <FormControl>
                                                     <Input placeholder="requests" {...field} />
                                                 </FormControl>
+
+                                                {keyAlreadyBound && (
+                                                    <FormDescription>
+                                                        A binding with this key exists. Binding again replaces the
+                                                        current binding.
+                                                    </FormDescription>
+                                                )}
 
                                                 <FormMessage />
                                             </FormItem>

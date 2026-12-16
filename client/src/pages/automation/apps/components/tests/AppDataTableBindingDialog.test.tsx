@@ -14,6 +14,21 @@ import AppDataTableBindingDialog from '../AppDataTableBindingDialog';
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAppDataTablesQuery: vi.fn(() => ({
+        data: {
+            appDataTables: [
+                {
+                    dataTableId: '31',
+                    key: 'requests',
+                    operations: ['READ'],
+                    ownerColumn: null,
+                    serverSetValues: [],
+                    writableColumns: [],
+                },
+            ],
+        },
+        isLoading: false,
+    })),
     useBindAppDataTableMutation: vi.fn(),
     useDataTablesQuery: vi.fn(() => ({
         data: {
@@ -54,7 +69,8 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     })),
 }));
 
-const {useBindAppDataTableMutation, useDataTablesQuery} = await import('@/shared/middleware/graphql');
+const {useAppDataTablesQuery, useBindAppDataTableMutation, useDataTablesQuery} =
+    await import('@/shared/middleware/graphql');
 
 const bindMutation = stubMutation(vi.mocked(useBindAppDataTableMutation));
 
@@ -215,5 +231,18 @@ describe('AppDataTableBindingDialog', () => {
                 },
             });
         });
+    });
+
+    it('says that binding under a key already in use replaces the current binding', async () => {
+        await renderDialog();
+
+        await userEvent.type(screen.getByLabelText('Table key'), 'request');
+
+        expect(screen.queryByText(/replaces the current binding/)).not.toBeInTheDocument();
+
+        await userEvent.type(screen.getByLabelText('Table key'), 's');
+
+        expect(screen.getByText(/replaces the current binding/)).toBeInTheDocument();
+        expect(vi.mocked(useAppDataTablesQuery)).toHaveBeenLastCalledWith({appInstanceId: '9'}, {enabled: true});
     });
 });

@@ -12,6 +12,7 @@ import {
     windowResizeObserver,
 } from '@/shared/util/test-utils';
 import {QueryClient} from '@tanstack/react-query';
+import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppDialog from '../components/AppDialog';
@@ -29,6 +30,11 @@ const hoisted = vi.hoisted(() => ({
     updateAppTagsMutateAsync: vi.fn(),
     userAuthAvailabilityLoading: false,
     userAuthAvailable: true,
+}));
+
+vi.mock('sonner', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('sonner')),
+    toast: {error: vi.fn()},
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
@@ -515,6 +521,39 @@ describe('AppDialog', () => {
             'The app was created, but its icon was not uploaded: The icon is not a supported image.'
         );
         expect(screen.getByDisplayValue('abcdefghijklmnop')).toBeInTheDocument();
+    });
+
+    it('closes after creating an app without a key and reports a failed icon upload in a toast', async () => {
+        fetchMock.mockResolvedValue(
+            new Response(JSON.stringify({detail: 'The icon is not a supported image.'}), {status: 400})
+        );
+
+        const onOpenChange = vi.fn();
+
+        render(<AppDialog onOpenChange={onOpenChange} open={true} />);
+
+        await userEvent.type(screen.getByLabelText('Name'), 'requests');
+
+        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile()]}});
+
+        await userEvent.click(screen.getByRole('button', {name: 'Create App'}));
+
+        await waitFor(() => {
+            expect(createMutation.mutate).toHaveBeenCalled();
+        });
+
+        createMutation.triggerOnSuccess(
+            {createApp: {appInstance: {app: {id: '5'}, id: '11'}, secretKey: null}},
+            undefined
+        );
+
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+
+        await waitFor(() => {
+            expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
+                'The app was created, but its icon was not uploaded: The icon is not a supported image. Edit the app to upload it again.'
+            );
+        });
     });
 
     it('previews the current icon from the admin endpoint and removes it after the save', async () => {
