@@ -12,6 +12,7 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
@@ -52,6 +53,7 @@ public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer 
 
         AppInstance appInstance = appInstanceService.fetchAppInstance(appInstanceId)
             .filter(currentAppInstance -> currentAppInstance.getHostingTarget() == AppHostingTarget.BYTECHEF)
+            .filter(this::isOpenToCurrentUser)
             .orElseThrow(ByteChefAppCallAuthorizerImpl::accessDenied);
 
         User user = userService.fetchCurrentUser()
@@ -65,6 +67,14 @@ public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer 
         byteChefAppCallRateLimiter.countCall(appPrincipal);
 
         return appPrincipal;
+    }
+
+    private boolean isOpenToCurrentUser(AppInstance appInstance) {
+        if (appInstance.getEnvironment() != Environment.DEVELOPMENT) {
+            return true;
+        }
+
+        return permissionService.hasResourceScope(appInstance.getId(), "AppInstance", "APP_MANAGE");
     }
 
     private static AccessDeniedException accessDenied() {

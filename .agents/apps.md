@@ -521,8 +521,10 @@ name. `APP_API_COLLECTION_NOT_FOUND` is mapped but not thrown today.
 
 `POST /api/automation/internal/bytechef-app-instances/{id}/calls` (`ByteChefAppCallApiController`) is how the screen of
 an app with hosting target `BYTECHEF` reaches the server. It takes the ByteChef session and its CSRF token, never an app
-key. `ByteChefAppCallAuthorizer` checks `APP_USE` as the signed-in user, then the hosting target, then the rate limit;
-a missing scope, an unknown instance and one hosted elsewhere all answer the same 403. Only then is the body read. The
+key. `ByteChefAppCallAuthorizer` checks `APP_USE` as the signed-in user, then the hosting target, then `APP_MANAGE` for
+a Development instance, then the rate limit; a missing scope, an unknown instance, one hosted elsewhere and a
+Development instance without `APP_MANAGE` all answer the same 403. Development is for building only, so colleagues
+with `APP_USE` alone can't open it by its address. Only then is the body read. The
 facade call runs through `SecurityUtils.runAs` with an `AppPrincipal` in a new security context, because the session's
 own context object is shared by its parallel requests.
 
@@ -600,7 +602,7 @@ provider `BYTECHEF` and makes it current for both publish and rollback.
 - The file is stored before the row. A rolled back transaction deletes it; when the outcome of the commit is unknown the
   file is kept. Deleting an app deletes its source files after the commit. A failed deletion is logged without the
   location, because the Base64 storage puts the content in the URL.
-- `getPublishedSource` (`APP_USE`), served by `GET
+- `getPublishedSource` (`APP_USE`, and `APP_MANAGE` for a Development instance), served by `GET
   /api/automation/internal/bytechef-app-instances/{id}/published-source` as JSON with `no-store`, returns the source of
   the current `READY` deployment in every environment. Without one it is 404 `SOURCE_NOT_PUBLISHED`, for a suspended app
   or instance 409 `APP_DISABLED`, for a file that cannot be read 404 `SOURCE_FILE_NOT_FOUND` and for bytes that do not
