@@ -229,6 +229,8 @@ dependencies {
     implementation(project(":server:libs:platform:platform-component:platform-component-log:platform-component-log-service"))
     implementation(project(":server:libs:platform:platform-component:platform-component-runner:platform-component-runner-docker"))
     implementation(project(":server:libs:platform:platform-component:platform-component-service"))
+    implementation(project(":server:libs:platform:platform-connection:platform-connection-graphql"))
+    implementation(project(":server:libs:platform:platform-credential-store:platform-credential-store-service"))
     implementation(project(":server:libs:platform:platform-connection:platform-connection-service"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-graphql"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-rest:platform-configuration-rest-impl"))
@@ -409,6 +411,8 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-tool"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-rest"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-service"))
+    implementation(project(":server:ee:libs:platform:platform-credential-store:credential-store-aws-secrets-manager"))
+    implementation(project(":server:ee:libs:platform:platform-credential-store:credential-store-hashicorp-vault"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-handler"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-public-rest"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-rest"))
@@ -467,6 +471,7 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-api"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
+    testImplementation(project(":server:libs:platform:platform-credential-store:platform-credential-store-api"))
     testImplementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-api"))
     testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:libs:platform:platform-webhook:platform-webhook-api"))
@@ -478,6 +483,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("software.amazon.awssdk:secretsmanager")
+    testImplementation(libs.org.springframework.vault.spring.vault.core)
 }
 
 configure<com.gorylenko.GitPropertiesPluginExtension> {

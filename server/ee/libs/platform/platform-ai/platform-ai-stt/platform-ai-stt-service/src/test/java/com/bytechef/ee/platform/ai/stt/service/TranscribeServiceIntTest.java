@@ -33,6 +33,7 @@ import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.configuration.service.PropertyServiceImpl;
 import com.bytechef.platform.connection.aiprovider.AiProviderConnectionSource;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -186,8 +187,9 @@ class TranscribeServiceIntTest {
     @EnableAutoConfiguration(
         excludeName = "com.bytechef.automation.configuration.config.AutomationConfigurationJdbcRepositoryConfiguration")
     @Import({
-        AiProviderFacadeImpl.class, JacksonConfiguration.class, LiquibaseConfiguration.class, OllamaModelClient.class,
-        PostgreSQLContainerConfiguration.class, PropertyServiceImpl.class, TranscribeServiceImpl.class
+        AiProviderFacadeImpl.class, DatabaseCredentialStore.class, JacksonConfiguration.class,
+        LiquibaseConfiguration.class, OllamaModelClient.class, PostgreSQLContainerConfiguration.class,
+        PropertyServiceImpl.class, TranscribeServiceImpl.class
     })
     static class TranscribeServiceIntTestConfiguration {
 
