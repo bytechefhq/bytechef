@@ -1,0 +1,14 @@
+mutation bindAppDataTable($appInstanceId: ID!, $input: AppDataTableBindingInput!) {
+    bindAppDataTable(appInstanceId: $appInstanceId, input: $input) {
+        key
+        dataTableId
+        operations
+        ownerColumn
+        writableColumns
+        serverSetValues {
+            column
+            type
+            value
+        }
+    }
+}

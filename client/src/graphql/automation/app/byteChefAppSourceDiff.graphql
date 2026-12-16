@@ -1,0 +1,11 @@
+query byteChefAppSourceDiff($appId: ID!) {
+    byteChefAppSourceDiff(appId: $appId) {
+        assetFileId
+        currentSource
+        currentSha256
+        accepted
+        acceptedSha256
+        acceptedSource
+        acceptedSourceAvailable
+    }
+}
