@@ -503,6 +503,12 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 167 | `APP_CALL_INVALID` | 400 |
 | 168 | `APP_CALL_LIMIT_EXCEEDED` | 429 |
 | 169 | `APP_CALL_TOO_LARGE` | 413 |
+| 170 | `SOURCE_NOT_ACCEPTED` | 409 |
+| 171 | `SOURCE_FILE_NOT_FOUND` | 404 |
+| 172 | `SOURCE_INVALID` | 400 |
+| 173 | `SOURCE_TOO_LARGE` | 413 |
+| 174 | `SOURCE_CHANGED` | 409 |
+| 175 | `SOURCE_PUBLIC_LINK_NOT_ALLOWED` | 409 |
 
 Outside the table: 401 for an unknown, malformed or disabled key (the filter, not a controller); 422 `COMPONENT_ERROR`
 (a component's own error, message only) and `PROVIDER_ERROR` (a `ProviderException` itself or in the cause chain,
@@ -530,6 +536,28 @@ own context object is shared by its parallel requests.
   ids included, as decimal text. `rowId` accepts both forms.
 - The rate limit (`bytechef.app.bytechef-hosting.calls-per-minute`) counts per user and instance in a fixed one-minute
   window on each node, failed calls included; 429 carries `Retry-After`.
+
+## Source of apps run by ByteChef
+
+The draft is one asset file (`App.sourceAssetFileId`) of the app's workspace in Development, at most 262144 bytes of
+valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method.
+
+- `setDraft` refuses a file of another workspace like a missing one, a file outside Development and a file that has a
+  public link. Another file clears `acceptedSourceHash`; the same file keeps it and is not audited.
+- `accept(appId, sha256)` stores the lowercase hex SHA-256 only when it equals the hash of the bytes it reads itself, so
+  an edit after the review is refused with `SOURCE_CHANGED`.
+- `getDraftDiff` takes the accepted text from the asset file version with the accepted hash, comparing at most 50
+  versions within the size limit. `acceptedSourceAvailable` is false when that version is gone.
+- `getRunnableDraft`, served by `GET /api/automation/internal/bytechef-app-instances/{id}/source` as JSON with
+  `no-store`, hashes and returns the same read. A missing scope, an unknown instance and another hosting target answer the
+  same 403 as the call endpoint; outside Development, without an acceptance or after an edit it is 409
+  `SOURCE_NOT_ACCEPTED`.
+- `AssetFilePublicLinkGuard` (asset file API, CE) is asked by `AssetFileFacadeImpl.enablePublicLink`, the only place that
+  creates a link token. `ByteChefAppSourcePublicLinkGuard` refuses the draft of an app. The guard, `setDraft` and the
+  deletion listener take the same advisory lock per file, so a link and a draft cannot be set at the same time.
+- `ByteChefAppAssetFileDeletedListener` clears the draft and its hash when the file is deleted.
+  `ByteChefAppWorkspaceDeletedListener` does it for a deleted workspace, whose files go by a database cascade that
+  publishes no event.
 
 ## Admin side
 
@@ -1331,9 +1359,10 @@ Phase 8. What an operator can see about an app after the fact.
 
 ### Audit events
 
-`AppAuditEvent` (39 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`AppAuditEvent` (43 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
-`AppWorkflowFacadeImpl` and `AppApiCollectionFacadeImpl` is listed in `AuditDataContractTest` (server-app).
+`AppWorkflowFacadeImpl`, `AppApiCollectionFacadeImpl`, `AppDataTableFacadeImpl` and `ByteChefAppSourceFacadeImpl`
+is listed in `AuditDataContractTest` (server-app).
 
 | Area | Events |
 |------|--------|
@@ -1342,8 +1371,9 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ACTIVATED`, `APP_INSTANCE_SUSPENDED`, `APP_INSTANCE_TERMINATED`, `APP_INSTANCE_DELETED`, `APP_INSTANCE_LINKED`, `APP_INSTANCE_UNLINKED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
 | Promotion | `APP_PROMOTION_COMPLETED`, `APP_PROMOTION_FAILED` |
-| Bindings | `APP_CONNECTION_BOUND`, `APP_CONNECTION_UNBOUND`, `APP_OPERATIONS_CHANGED`, `APP_WORKFLOW_BOUND`, `APP_WORKFLOW_UNBOUND`, `APP_API_COLLECTION_BOUND`, `APP_API_COLLECTION_UNBOUND` |
+| Bindings | `APP_CONNECTION_BOUND`, `APP_CONNECTION_UNBOUND`, `APP_OPERATIONS_CHANGED`, `APP_WORKFLOW_BOUND`, `APP_WORKFLOW_UNBOUND`, `APP_API_COLLECTION_BOUND`, `APP_API_COLLECTION_UNBOUND`, `APP_DATA_TABLE_BOUND`, `APP_DATA_TABLE_UNBOUND` |
 | Sharing | `APP_VISIBILITY_CHANGED`, `APP_ACCESS_GRANTED`, `APP_ACCESS_REVOKED`, `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
+| Source | `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_ACCEPTED` |
 | Member removal | `APP_OWNER_LEFT`, `APP_INSTANCE_OWNER_LEFT` |
 
 - **Portal events.** `APP_PUBLISHED_TO_PORTAL` is published by `createApp` when the app is created discoverable and by
@@ -1357,6 +1387,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` and `APP_DEPLOYMENT_INITIATED` add
   `versionName`; initiated adds `rollback`). Rebinding publishes `APP_CONNECTION_BOUND` with `previousConnectionId`.
   Creating a version publishes nothing (`AuditDataContractTest` skips it as `VERSION_LABEL`).
+- **Source events** carry `assetFileId` and `sha256` of the source, never its text.
 - **No secrets.** A payload holds ids, names and field names, never a key, key hash or hint, token, connection
   parameter, configuration value or deployment setting. `AppAuditDataAssertions` (test helper in the `audit` package)
   walks every `publish(event, id, data)` call recorded on the mocked publisher, recursively, and fails on a key whose

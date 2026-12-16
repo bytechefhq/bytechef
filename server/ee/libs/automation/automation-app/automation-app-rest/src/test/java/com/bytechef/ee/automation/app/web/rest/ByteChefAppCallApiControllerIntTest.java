@@ -35,10 +35,12 @@ import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
@@ -94,6 +96,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -139,6 +142,7 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String MARKER = "leakedMarker";
     private static final int MAX_REQUEST_BYTES = 1048576;
     private static final String RUN_WORKFLOW_BODY = "{\"method\":\"runWorkflow\",\"key\":\"approve\"}";
+    private static final String SOURCE_PATH = "/api/automation/internal/bytechef-app-instances/{id}/source";
     private static final String SESSION_PRINCIPAL_PATH = "/api/automation/internal/principal";
 
     private final String appKey = String.valueOf(TenantKey.of());
@@ -169,6 +173,9 @@ class ByteChefAppCallApiControllerIntTest {
 
     @MockitoBean
     private AuthorityService authorityService;
+
+    @MockitoBean
+    private ByteChefAppSourceFacade byteChefAppSourceFacade;
 
     @MockitoBean
     private ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
@@ -800,6 +807,82 @@ class ByteChefAppCallApiControllerIntTest {
         call(session, DELETE_BODY).andExpect(status().isOk());
     }
 
+    @Test
+    void testSource() throws Exception {
+        AtomicReference<String> loginReference = new AtomicReference<>();
+
+        when(byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID)).thenAnswer(invocation -> {
+            loginReference.set(SecurityUtils.getCurrentUserLogin());
+
+            return new ByteChefAppSourceDTO("<script>alert(1)</script>", "hash");
+        });
+
+        mockMvc.perform(
+            get(SOURCE_PATH, APP_INSTANCE_ID)
+                .session(session("viewer"))
+                .accept(MediaType.TEXT_HTML, MediaType.ALL))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+            .andExpect(
+                content().json(
+                    "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\"}", JsonCompareMode.STRICT));
+
+        assertThat(loginReference).hasValue("viewer");
+    }
+
+    @Test
+    void testSourceRefusalsAnswerTheSameBodyAsTheCallEndpoint() throws Exception {
+        when(byteChefAppSourceFacade.getRunnableDraft(anyLong())).thenThrow(
+            new AccessDeniedException("Access Denied"));
+
+        for (Object appInstanceId : List.of(APP_INSTANCE_ID, 99L, "abc")) {
+            mockMvc.perform(get(SOURCE_PATH, appInstanceId).session(session("viewer")))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.detail").value("Access denied"));
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("sourceErrors")
+    void testSourceErrors(AppErrorType appErrorType, int status) throws Exception {
+        when(byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID)).thenThrow(
+            new ConfigurationException("The source is refused", appErrorType));
+
+        mockMvc.perform(get(SOURCE_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().is(status))
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value(AppErrorType.nameOf(appErrorType.getErrorKey())));
+    }
+
+    @Test
+    void testSourceFailureTellsNothingInternal() throws Exception {
+        when(byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID)).thenThrow(
+            new IllegalStateException("secret"));
+
+        MvcResult mvcResult = mockMvc.perform(get(SOURCE_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isInternalServerError())
+            .andReturn();
+
+        assertNothingInternal(mvcResult);
+    }
+
+    @Test
+    void testSourceWithoutASessionIsRefused() throws Exception {
+        mockMvc.perform(get(SOURCE_PATH, APP_INSTANCE_ID))
+            .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get(SOURCE_PATH, APP_INSTANCE_ID).header("X-App-Key", appKey))
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(byteChefAppSourceFacade);
+    }
+
     static Stream<Arguments> appErrors() {
         return Stream.of(
             Arguments.of(AppErrorType.APP_DISABLED, 409),
@@ -826,6 +909,12 @@ class ByteChefAppCallApiControllerIntTest {
         return Stream.of(
             conditionsQuery(21, 1), conditionsQuery(21, 0), conditionsQuery(1, 101), conditionsQuery(17, 6),
             sortsQuery(11), inQuery(501));
+    }
+
+    static Stream<Arguments> sourceErrors() {
+        return Stream.of(
+            Arguments.of(AppErrorType.SOURCE_NOT_ACCEPTED, 409),
+            Arguments.of(AppErrorType.SOURCE_FILE_NOT_FOUND, 404));
     }
 
     static Stream<Exception> unexpectedExceptions() {

@@ -16,8 +16,10 @@ import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
 import com.bytechef.ee.automation.app.dto.AppComponentOperationsDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppTagDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceSecretKeyResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -51,12 +53,23 @@ import org.springframework.stereotype.Controller;
 class AppGraphQlController {
 
     private final AppFacade appFacade;
+    private final ByteChefAppSourceFacade byteChefAppSourceFacade;
     private final EnvironmentService environmentService;
 
     @SuppressFBWarnings("EI")
-    AppGraphQlController(AppFacade appFacade, EnvironmentService environmentService) {
+    AppGraphQlController(
+        AppFacade appFacade, ByteChefAppSourceFacade byteChefAppSourceFacade, EnvironmentService environmentService) {
+
         this.appFacade = appFacade;
+        this.byteChefAppSourceFacade = byteChefAppSourceFacade;
         this.environmentService = environmentService;
+    }
+
+    @MutationMapping
+    public boolean acceptByteChefAppSource(@Argument long appId, @Argument String sha256) {
+        byteChefAppSourceFacade.accept(appId, sha256);
+
+        return true;
     }
 
     @QueryMapping
@@ -102,6 +115,11 @@ class AppGraphQlController {
         return new AppComponentOperationsResponse(operations.actionNames(), operations.toolNames());
     }
 
+    @QueryMapping
+    public @Nullable ByteChefAppSourceDiffDTO byteChefAppSourceDiff(@Argument long appId) {
+        return byteChefAppSourceFacade.getDraftDiff(appId);
+    }
+
     @MutationMapping
     public AppInstanceSecretKeyResponse createApp(
         @Argument long workspaceId, @Argument long environmentId, @Argument AppInput input) {
@@ -114,6 +132,13 @@ class AppGraphQlController {
                 workspaceId, environment, input.name(), input.description(), input.hostingTarget(),
                 visibility == null ? ResourceVisibility.WORKSPACE : visibility, input.userAuthMode(),
                 toCategory(input.category()), Boolean.TRUE.equals(input.portalDiscoverable())));
+    }
+
+    @MutationMapping
+    public boolean setByteChefAppSourceDraft(@Argument long appId, @Argument long assetFileId) {
+        byteChefAppSourceFacade.setDraft(appId, assetFileId);
+
+        return true;
     }
 
     @MutationMapping

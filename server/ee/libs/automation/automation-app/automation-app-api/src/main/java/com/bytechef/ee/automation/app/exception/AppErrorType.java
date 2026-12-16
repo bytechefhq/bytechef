@@ -95,6 +95,12 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_CALL_INVALID = new AppErrorType(167);
     public static final AppErrorType APP_CALL_LIMIT_EXCEEDED = new AppErrorType(168);
     public static final AppErrorType APP_CALL_TOO_LARGE = new AppErrorType(169);
+    public static final AppErrorType SOURCE_NOT_ACCEPTED = new AppErrorType(170);
+    public static final AppErrorType SOURCE_FILE_NOT_FOUND = new AppErrorType(171);
+    public static final AppErrorType SOURCE_INVALID = new AppErrorType(172);
+    public static final AppErrorType SOURCE_TOO_LARGE = new AppErrorType(173);
+    public static final AppErrorType SOURCE_CHANGED = new AppErrorType(174);
+    public static final AppErrorType SOURCE_PUBLIC_LINK_NOT_ALLOWED = new AppErrorType(175);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -166,7 +172,13 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey(), "APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED"),
         Map.entry(APP_CALL_INVALID.getErrorKey(), "APP_CALL_INVALID"),
         Map.entry(APP_CALL_LIMIT_EXCEEDED.getErrorKey(), "APP_CALL_LIMIT_EXCEEDED"),
-        Map.entry(APP_CALL_TOO_LARGE.getErrorKey(), "APP_CALL_TOO_LARGE"));
+        Map.entry(APP_CALL_TOO_LARGE.getErrorKey(), "APP_CALL_TOO_LARGE"),
+        Map.entry(SOURCE_NOT_ACCEPTED.getErrorKey(), "SOURCE_NOT_ACCEPTED"),
+        Map.entry(SOURCE_FILE_NOT_FOUND.getErrorKey(), "SOURCE_FILE_NOT_FOUND"),
+        Map.entry(SOURCE_INVALID.getErrorKey(), "SOURCE_INVALID"),
+        Map.entry(SOURCE_TOO_LARGE.getErrorKey(), "SOURCE_TOO_LARGE"),
+        Map.entry(SOURCE_CHANGED.getErrorKey(), "SOURCE_CHANGED"),
+        Map.entry(SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey(), "SOURCE_PUBLIC_LINK_NOT_ALLOWED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);
