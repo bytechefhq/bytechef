@@ -16,8 +16,8 @@
 
 package com.bytechef.platform.security.web.mcp.oauth2;
 
-import com.bytechef.platform.security.web.config.McpResourceServerProperties;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerDisabledException;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
@@ -69,7 +69,7 @@ public class TenantAwareJwtAuthenticationFilter extends OncePerRequestFilter {
     private final McpEndpointRequestMatcher mcpEndpointRequestMatcher;
     private final McpTenantProtectedResourceMetadataAuthenticationEntryPoint mcpAuthenticationEntryPoint;
     private final McpJwtIdentityMapper mcpJwtIdentityMapper;
-    private final McpResourceServerProperties mcpResourceServerProperties;
+    private final ResourceServer resourceServer;
     private final List<McpServerSecretVerifier> mcpServerSecretVerifiers;
     private final @Nullable String publicUrl;
     private final @Nullable SelfIssuedTokenRevocationChecker selfIssuedTokenRevocationChecker;
@@ -80,7 +80,7 @@ public class TenantAwareJwtAuthenticationFilter extends OncePerRequestFilter {
     @SuppressFBWarnings("EI2")
     public TenantAwareJwtAuthenticationFilter(
         McpAudienceValidator mcpAudienceValidator, McpJwtIdentityMapper mcpJwtIdentityMapper,
-        McpResourceServerProperties mcpResourceServerProperties, UserService userService,
+        ResourceServer resourceServer, UserService userService,
         AuthorityService authorityService, List<McpEndpoint> mcpEndpoints,
         List<McpServerSecretVerifier> mcpServerSecretVerifiers,
         @Nullable SelfIssuedTokenRevocationChecker selfIssuedTokenRevocationChecker, @Nullable String publicUrl) {
@@ -91,7 +91,7 @@ public class TenantAwareJwtAuthenticationFilter extends OncePerRequestFilter {
         this.mcpAuthenticationEntryPoint = new McpTenantProtectedResourceMetadataAuthenticationEntryPoint(
             mcpEndpointRequestMatcher, publicUrl);
         this.mcpJwtIdentityMapper = mcpJwtIdentityMapper;
-        this.mcpResourceServerProperties = mcpResourceServerProperties;
+        this.resourceServer = resourceServer;
         this.mcpServerSecretVerifiers = List.copyOf(mcpServerSecretVerifiers);
         this.publicUrl = publicUrl;
         this.selfIssuedTokenRevocationChecker = selfIssuedTokenRevocationChecker;
@@ -130,7 +130,7 @@ public class TenantAwareJwtAuthenticationFilter extends OncePerRequestFilter {
 
         String issuerUri = String.valueOf(jwt.getIssuer());
 
-        Optional<Issuer> staticIssuer = mcpResourceServerProperties.findIssuer(issuerUri);
+        Optional<Issuer> staticIssuer = resourceServer.findIssuer(issuerUri);
 
         String tenantId;
 

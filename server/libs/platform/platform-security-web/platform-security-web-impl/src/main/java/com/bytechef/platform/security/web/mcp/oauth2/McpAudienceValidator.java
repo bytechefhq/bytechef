@@ -16,7 +16,7 @@
 
 package com.bytechef.platform.security.web.mcp.oauth2;
 
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.security.oauth2.jwt.Jwt;

@@ -19,20 +19,18 @@ package com.bytechef.platform.security.web.config;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
  * @author Ivica Cardic
  */
-class McpResourceServerPropertiesTest {
+class McpResourceServerIssuerValidatorTest {
 
     @Test
     void testAcceptsNoIssuers() {
-        McpResourceServerProperties mcpResourceServerProperties = new McpResourceServerProperties();
-
-        assertThatCode(mcpResourceServerProperties::afterPropertiesSet).doesNotThrowAnyException();
+        assertThatCode(() -> McpResourceServerIssuerValidator.validate(List.of())).doesNotThrowAnyException();
     }
 
     @Test
@@ -40,56 +38,56 @@ class McpResourceServerPropertiesTest {
         Issuer selfIssuer = issuer("https://as.bytechef.test", true, null);
         Issuer externalIssuer = issuer("https://idp.customer.test", false, "bytechef-mcp");
 
-        McpResourceServerProperties mcpResourceServerProperties = properties(selfIssuer, externalIssuer);
+        List<Issuer> issuers = List.of(selfIssuer, externalIssuer);
 
-        assertThatCode(mcpResourceServerProperties::afterPropertiesSet).doesNotThrowAnyException();
+        assertThatCode(() -> McpResourceServerIssuerValidator.validate(issuers)).doesNotThrowAnyException();
     }
 
     @Test
     void testRejectsIssuerWithoutUri() {
-        McpResourceServerProperties mcpResourceServerProperties = properties(issuer(null, false, null));
+        List<Issuer> issuers = List.of(issuer(null, false, null));
 
         assertThatIllegalStateException()
-            .isThrownBy(mcpResourceServerProperties::afterPropertiesSet)
+            .isThrownBy(() -> McpResourceServerIssuerValidator.validate(issuers))
             .withMessageContaining("issuers[0].uri");
     }
 
     @Test
     void testRejectsIssuerWithBlankUri() {
-        McpResourceServerProperties mcpResourceServerProperties = properties(
+        List<Issuer> issuers = List.of(
             issuer("https://as.bytechef.test", true, null), issuer(" ", false, null));
 
         assertThatIllegalStateException()
-            .isThrownBy(mcpResourceServerProperties::afterPropertiesSet)
+            .isThrownBy(() -> McpResourceServerIssuerValidator.validate(issuers))
             .withMessageContaining("issuers[1].uri");
     }
 
     @Test
     void testRejectsSelfIssuerWithAudience() {
-        McpResourceServerProperties mcpResourceServerProperties = properties(
+        List<Issuer> issuers = List.of(
             issuer("https://as.bytechef.test", true, "bytechef-mcp"));
 
         assertThatIllegalStateException()
-            .isThrownBy(mcpResourceServerProperties::afterPropertiesSet)
+            .isThrownBy(() -> McpResourceServerIssuerValidator.validate(issuers))
             .withMessageContaining("issuers[0]");
     }
 
     @Test
     void testRejectsSelfIssuerWithoutTenantClaim() {
-        McpResourceServerProperties mcpResourceServerProperties = properties(
+        List<Issuer> issuers = List.of(
             issuer("https://as.bytechef.test", true, null, " "));
 
         assertThatIllegalStateException()
-            .isThrownBy(mcpResourceServerProperties::afterPropertiesSet)
+            .isThrownBy(() -> McpResourceServerIssuerValidator.validate(issuers))
             .withMessageContaining("issuers[0].tenant-claim");
     }
 
     @Test
     void testAcceptsExternalIssuerWithoutTenantClaim() {
-        McpResourceServerProperties mcpResourceServerProperties = properties(
+        List<Issuer> issuers = List.of(
             issuer("https://idp.customer.test", false, "bytechef-mcp", null));
 
-        assertThatCode(mcpResourceServerProperties::afterPropertiesSet).doesNotThrowAnyException();
+        assertThatCode(() -> McpResourceServerIssuerValidator.validate(issuers)).doesNotThrowAnyException();
     }
 
     private static Issuer issuer(String uri, boolean self, String audience) {
@@ -105,13 +103,5 @@ class McpResourceServerPropertiesTest {
         issuer.setTenantClaim(tenantClaim);
 
         return issuer;
-    }
-
-    private static McpResourceServerProperties properties(Issuer... issuers) {
-        McpResourceServerProperties mcpResourceServerProperties = new McpResourceServerProperties();
-
-        mcpResourceServerProperties.setIssuers(List.of(issuers));
-
-        return mcpResourceServerProperties;
     }
 }

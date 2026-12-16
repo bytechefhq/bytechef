@@ -17,7 +17,9 @@
 package com.bytechef.platform.security.web.config;
 
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
+import com.bytechef.config.ApplicationProperties.Oauth2;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.oauth2.IssuerLocationMcpJwtDecoderFactory;
 import com.bytechef.platform.security.web.mcp.oauth2.McpBearerTokenResolver;
@@ -37,7 +39,6 @@ import org.jspecify.annotations.Nullable;
 import org.springaicommunity.mcp.security.server.config.McpServerOAuth2Configurer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -53,7 +54,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
  * @author Ivica Cardic
  */
 @Configuration
-@EnableConfigurationProperties(McpResourceServerProperties.class)
 public class McpOAuth2ResourceServerSecurityConfigurerContributor implements SecurityConfigurerContributor {
 
     private static final String RESOURCE_NAME = "ByteChef";
@@ -61,7 +61,7 @@ public class McpOAuth2ResourceServerSecurityConfigurerContributor implements Sec
 
     private final McpJwtDecoderFactory mcpJwtDecoderFactory;
     private final ObjectProvider<McpEndpoint> mcpEndpointProvider;
-    private final McpResourceServerProperties mcpResourceServerProperties;
+    private final ResourceServer resourceServer;
     private final @Nullable String publicUrl;
     private @Nullable AuthenticationEventPublisher authenticationEventPublisher;
 
@@ -71,13 +71,19 @@ public class McpOAuth2ResourceServerSecurityConfigurerContributor implements Sec
     public McpOAuth2ResourceServerSecurityConfigurerContributor(
         ObjectProvider<McpEndpoint> mcpEndpointProvider,
         ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
-        McpResourceServerProperties mcpResourceServerProperties, ApplicationProperties applicationProperties) {
+        ApplicationProperties applicationProperties) {
+
+        Oauth2 oauth2 = applicationProperties.getOauth2();
+
+        ResourceServer resourceServer = oauth2.getResourceServer();
+
+        McpResourceServerIssuerValidator.validate(resourceServer.getIssuers());
 
         this.mcpJwtDecoderFactory = mcpJwtDecoderFactoryProvider.getIfAvailable(
-            () -> new IssuerLocationMcpJwtDecoderFactory(trustedIssuerUris(mcpResourceServerProperties)));
+            () -> new IssuerLocationMcpJwtDecoderFactory(trustedIssuerUris(resourceServer)));
         this.mcpEndpointProvider = mcpEndpointProvider;
-        this.mcpResourceServerProperties = mcpResourceServerProperties;
         this.publicUrl = applicationProperties.getPublicUrl();
+        this.resourceServer = resourceServer;
     }
 
     @Autowired(required = false)
@@ -89,7 +95,7 @@ public class McpOAuth2ResourceServerSecurityConfigurerContributor implements Sec
     @Override
     @SuppressWarnings("unchecked")
     public <T extends AbstractHttpConfigurer<T, B>, B extends HttpSecurityBuilder<B>> T getSecurityConfigurerAdapter() {
-        List<Issuer> issuers = mcpResourceServerProperties.getIssuers();
+        List<Issuer> issuers = resourceServer.getIssuers();
         List<McpEndpoint> mcpEndpoints = mcpEndpointProvider.orderedStream()
             .toList();
 
@@ -152,8 +158,8 @@ public class McpOAuth2ResourceServerSecurityConfigurerContributor implements Sec
         mcpEndpoint.ifPresent(endpoint -> claims.put("scopes_supported", List.of(endpoint.getScope())));
     }
 
-    private static List<String> trustedIssuerUris(McpResourceServerProperties mcpResourceServerProperties) {
-        return mcpResourceServerProperties.getIssuers()
+    private static List<String> trustedIssuerUris(ResourceServer resourceServer) {
+        return resourceServer.getIssuers()
             .stream()
             .map(Issuer::getUri)
             .filter(Objects::nonNull)

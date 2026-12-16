@@ -17,6 +17,9 @@
 package com.bytechef.platform.security.web.config;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.config.ApplicationProperties.Oauth2;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.platform.security.web.authentication.CredentialAuthenticationEventPublisher;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
@@ -51,7 +54,7 @@ public class McpJwtSecurityConfigurerContributor
 
     private final AuthorityService authorityService;
     private final ObjectProvider<McpEndpoint> mcpEndpointProvider;
-    private final McpResourceServerProperties mcpResourceServerProperties;
+    private final ResourceServer resourceServer;
     private final ObjectProvider<McpServerSecretVerifier> mcpServerSecretVerifierProvider;
     private final @Nullable String publicUrl;
     private final ObjectProvider<SelfIssuedTokenRevocationChecker> selfIssuedTokenRevocationCheckerProvider;
@@ -61,19 +64,21 @@ public class McpJwtSecurityConfigurerContributor
 
     @SuppressFBWarnings("EI2")
     public McpJwtSecurityConfigurerContributor(
-        McpResourceServerProperties mcpResourceServerProperties, UserService userService,
-        AuthorityService authorityService, ObjectProvider<McpEndpoint> mcpEndpointProvider,
+        UserService userService, AuthorityService authorityService, ObjectProvider<McpEndpoint> mcpEndpointProvider,
         ObjectProvider<McpServerSecretVerifier> mcpServerSecretVerifierProvider,
         ObjectProvider<SelfIssuedTokenRevocationChecker> selfIssuedTokenRevocationCheckerProvider,
         ApplicationProperties applicationProperties) {
 
         this.authorityService = authorityService;
         this.mcpEndpointProvider = mcpEndpointProvider;
-        this.mcpResourceServerProperties = mcpResourceServerProperties;
         this.mcpServerSecretVerifierProvider = mcpServerSecretVerifierProvider;
         this.publicUrl = applicationProperties.getPublicUrl();
         this.selfIssuedTokenRevocationCheckerProvider = selfIssuedTokenRevocationCheckerProvider;
         this.userService = userService;
+
+        Oauth2 oauth2 = applicationProperties.getOauth2();
+
+        this.resourceServer = oauth2.getResourceServer();
     }
 
     @Override
@@ -94,7 +99,7 @@ public class McpJwtSecurityConfigurerContributor
         List<McpEndpoint> mcpEndpoints = mcpEndpointProvider.orderedStream()
             .toList();
 
-        if (mcpEndpoints.isEmpty() || mcpResourceServerProperties.getIssuers()
+        if (mcpEndpoints.isEmpty() || resourceServer.getIssuers()
             .isEmpty()) {
 
             return (T) new DisabledMcpOAuth2ResourceServerConfigurer();
@@ -110,7 +115,7 @@ public class McpJwtSecurityConfigurerContributor
         }
 
         TenantAwareJwtAuthenticationFilter tenantAwareJwtAuthenticationFilter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties, userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer, userService,
             authorityService, mcpEndpoints,
             mcpServerSecretVerifierProvider.orderedStream()
                 .toList(),
@@ -129,9 +134,9 @@ public class McpJwtSecurityConfigurerContributor
     }
 
     private boolean hasSelfIssuer() {
-        List<McpResourceServerProperties.Issuer> issuers = mcpResourceServerProperties.getIssuers();
+        List<Issuer> issuers = resourceServer.getIssuers();
 
         return issuers.stream()
-            .anyMatch(McpResourceServerProperties.Issuer::isSelf);
+            .anyMatch(Issuer::isSelf);
     }
 }

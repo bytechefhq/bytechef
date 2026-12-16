@@ -21,7 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
+import com.bytechef.config.ApplicationProperties.Oauth2;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
 import com.bytechef.platform.security.web.mcp.SelfIssuedTokenRevocationChecker;
@@ -79,17 +81,21 @@ class McpJwtSecurityConfigurerContributorTest {
         issuer.setTenantClaim("tenant_id");
         issuer.setSelf(self);
 
-        McpResourceServerProperties mcpResourceServerProperties = new McpResourceServerProperties();
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        mcpResourceServerProperties.setIssuers(List.of(issuer));
+        Oauth2 oauth2 = applicationProperties.getOauth2();
+
+        ResourceServer resourceServer = oauth2.getResourceServer();
+
+        resourceServer.setIssuers(List.of(issuer));
 
         staticListableBeanFactory.addBean("managementMcpEndpoint", TestMcpEndpoint.management());
 
         return new McpJwtSecurityConfigurerContributor(
-            mcpResourceServerProperties, mock(UserService.class), mock(AuthorityService.class),
+            mock(UserService.class), mock(AuthorityService.class),
             staticListableBeanFactory.getBeanProvider(McpEndpoint.class),
             staticListableBeanFactory.getBeanProvider(McpServerSecretVerifier.class),
             staticListableBeanFactory.getBeanProvider(SelfIssuedTokenRevocationChecker.class),
-            new ApplicationProperties());
+            applicationProperties);
     }
 }
