@@ -21,6 +21,8 @@ import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import java.util.List;
 import java.util.Set;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,6 +36,8 @@ public class AiAgentAgentToolCallbackContributorConfiguration {
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
         "addAiAgentChannel", "addAiAgentElement", "createAiAgent", "getAiAgent", "listAiAgents",
         "searchAiAgentReferences", "searchAiAgentTools", "updateAiAgent", "updateAiAgentElement");
+
+    private static final Set<String> WORKFLOW_BUILDER_TOOL_NAMES = Set.of("listAiAgents");
 
     @Bean
     public AgentToolCallbackContributor aiAgentAgentToolCallbackContributor(
@@ -51,8 +55,25 @@ public class AiAgentAgentToolCallbackContributorConfiguration {
                     PINNED_TOOL_NAMES, Set.of());
                 case AI_HUB_ASK -> ContributedToolCallback.of(aiAgentToolCallbacksFactory.readToolCallbacks(),
                     PINNED_TOOL_NAMES, Set.of());
+                case WORKFLOW_BUILDER -> ContributedToolCallback.of(
+                    getWorkflowBuilderToolCallbacks(aiAgentToolCallbacksFactory));
                 default -> List.of();
             };
         };
+    }
+
+    private static List<ToolCallback> getWorkflowBuilderToolCallbacks(
+        AiAgentToolCallbacksFactory aiAgentToolCallbacksFactory) {
+
+        return aiAgentToolCallbacksFactory.readToolCallbacks()
+            .stream()
+            .filter(AiAgentAgentToolCallbackContributorConfiguration::isWorkflowBuilderTool)
+            .toList();
+    }
+
+    private static boolean isWorkflowBuilderTool(ToolCallback toolCallback) {
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        return WORKFLOW_BUILDER_TOOL_NAMES.contains(toolDefinition.name());
     }
 }

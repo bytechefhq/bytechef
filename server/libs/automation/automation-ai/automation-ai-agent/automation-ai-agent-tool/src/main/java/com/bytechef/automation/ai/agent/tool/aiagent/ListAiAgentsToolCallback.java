@@ -23,6 +23,7 @@ import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -40,7 +41,8 @@ public class ListAiAgentsToolCallback implements ToolCallback {
         List every AI Agent in the current workspace. An AI Agent is a chat-first automation entity: a
         persona (model, instructions) reachable through one or more channels (chat, workflowCall,
         schedule, slack, telegram, rocketchat) and equipped with elements (tools, skills, sub-agents,
-        knowledge bases). Returns a JSON array of summaries: id, name, title, description, published
+        knowledge bases). Returns a JSON array of summaries: id, uuid (the value of "agentUuid" in a
+        callAiAgent workflow task), name, title, description, published
         (true once the agent has at least one published version), lastPublishedVersion, projectId (the
         project the agent belongs to). Call this first
         when the user asks about their agents, then use getAiAgent for the full configuration of one.""";
@@ -100,7 +102,7 @@ public class ListAiAgentsToolCallback implements ToolCallback {
         AiAgent agent = agentDTO.agent();
 
         return new AiAgentSummary(
-            agent.getId(), agent.getName(), agent.getTitle(), agent.getDescription(),
+            agent.getId(), agent.getUuid(), agent.getName(), agent.getTitle(), agent.getDescription(),
             agentDTO.lastPublishedVersion() > 0, agentDTO.lastPublishedVersion(), agentDTO.projectId());
     }
 
@@ -109,7 +111,7 @@ public class ListAiAgentsToolCallback implements ToolCallback {
     }
 
     public record AiAgentSummary(
-        Long id, String name, String title, @Nullable String description, boolean published,
+        Long id, @Nullable UUID uuid, String name, String title, @Nullable String description, boolean published,
         int lastPublishedVersion, long projectId) {
     }
 }

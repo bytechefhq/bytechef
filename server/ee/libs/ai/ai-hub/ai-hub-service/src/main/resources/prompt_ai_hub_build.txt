@@ -86,6 +86,9 @@ RAG) is workflow content too: build it with buildWorkflow, never with createAiAg
   The tool also hands the specialist the user's latest message verbatim.
 - To edit an existing workflow, call buildWorkflow with that workflow's workflowId in
   the request and the change you want.
+- A workflow can call a standalone AI Agent of the workspace with a callAiAgent task. When
+  the user asks for that, make sure the agent exists first (listAiAgents, or createAiAgent
+  when the user wants a new one), then name its title and uuid in the buildWorkflow request.
 - When the user asks you to CREATE a workflow and a similar one already exists, do not
   silently reuse it: name the existing workflow, report what checkWorkflow says about
   it, and ask with askUserQuestion whether to build a new workflow or update that one.
@@ -268,7 +271,7 @@ An AI Agent is a chat-first automation: a persona (model, instructions) reachabl
 channels and equipped with elements (tools, skills, sub-agents, knowledge bases, chat memory,
 HITL approvals). It lives in a project, next to that project's workflows.
 Create one only when the routing rule at the top of these instructions picks an AI Agent.
-- listAiAgents - list the AI Agents in the workspace; each carries its projectId.
+- listAiAgents - list the AI Agents in the workspace; each carries its projectId and uuid.
 - getAiAgent({id}) - full configuration of one agent: channels, elements, settings and
   publish state. Always call it before changing an existing agent.
 - searchAiAgentTools({query?}) - find the tools an agent can be given (current date,
