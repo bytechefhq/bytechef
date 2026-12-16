@@ -11,7 +11,7 @@ import {render} from '@/shared/util/test-utils';
 import {act, fireEvent, waitFor} from '@testing-library/react';
 import {Slice} from '@tiptap/pm/model';
 import {Editor} from '@tiptap/react';
-import {ComponentProps} from 'react';
+import {ComponentProps, Fragment, StrictMode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import PropertyMentionsInput from '../PropertyMentionsInput';
@@ -39,7 +39,10 @@ beforeEach(() => {
 const pasteText = (editor: Editor, text: string) =>
     editor.view.pasteText(text, new Event('paste', {cancelable: true}) as ClipboardEvent);
 
-const renderSinglePill = (props: Partial<ComponentProps<typeof PropertyMentionsInput>> = {}) => {
+const renderSinglePill = (
+    props: Partial<ComponentProps<typeof PropertyMentionsInput>> = {},
+    Wrapper: typeof Fragment | typeof StrictMode = Fragment
+) => {
     const onValueChange = vi.fn();
     const onSinglePillAbandoned = vi.fn();
 
@@ -66,7 +69,11 @@ const renderSinglePill = (props: Partial<ComponentProps<typeof PropertyMentionsI
         </TooltipProvider>
     );
 
-    const view = render(<EditorCapture />);
+    const view = render(
+        <Wrapper>
+            <EditorCapture />
+        </Wrapper>
+    );
 
     return {getEditor: () => editor!, onSinglePillAbandoned, onValueChange, view};
 };
@@ -282,6 +289,19 @@ describe('single-pill editor', () => {
         await settle();
 
         expect(getEditor().state.doc.textContent).toBe('$');
+    });
+
+    it('keeps the suggestions of a $ typed on focus open when StrictMode mounts the editor twice', async () => {
+        useWorkflowDataStore.setState({
+            dataPills: [{id: 'textGeneration_1', value: 'textGeneration_1'}],
+        } as unknown as Partial<ReturnType<typeof useWorkflowDataStore.getState>>);
+
+        const {getEditor} = renderSinglePill({focusRequest: {initialInput: '$', token: 1}, value: ''}, StrictMode);
+
+        await settle();
+
+        expect(getEditor().state.doc.textContent).toBe('$');
+        expect(document.querySelector('.property-mentions-suggestion-menu')?.textContent).toContain('textGeneration_1');
     });
 
     it('reports an abandoned pill entry on blur when no pill was picked', async () => {
