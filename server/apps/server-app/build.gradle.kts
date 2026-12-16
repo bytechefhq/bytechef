@@ -485,7 +485,7 @@ configure<com.gorylenko.GitPropertiesPluginExtension> {
 }
 
 tasks.named<Test>("testIntegration") {
-    maxHeapSize = "1g"
+    maxHeapSize = "2g"
 }
 
 // Task to build component JARs for the fast IntelliJ startup (respects includeComponents/excludeComponents)
