@@ -14,7 +14,7 @@ export function useRunningChatIds(): ReadonlySet<number> {
     const runningThreadIds = useAiHubRunStateStore((state) =>
         Object.keys(state.runningByChat)
             .filter((threadId) => state.runningByChat[threadId])
-            .sort()
+            .sort((firstThreadId, secondThreadId) => firstThreadId.localeCompare(secondThreadId))
             .join()
     );
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
