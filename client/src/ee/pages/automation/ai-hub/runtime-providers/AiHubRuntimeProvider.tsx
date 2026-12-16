@@ -1115,19 +1115,65 @@ export const isCachedWorkflowChat = (queryClient: QueryClient, chatId: number): 
     );
 };
 
+const toolCallMatchKey = (toolName: string, args: unknown) => `${toolName}|${JSON.stringify(args ?? {})}`;
+
+const withoutRestoredToolCalls = (
+    messages: ThreadMessageLike[],
+    toolCallEntries: ToolCallEntryI[]
+): ToolCallEntryI[] => {
+    const lastUserMessageIndex = messages.findLastIndex((message) => message.role === 'user');
+    const restoredToolCallCounts = new Map<string, number>();
+
+    for (const message of messages.slice(lastUserMessageIndex + 1)) {
+        if (message.role !== 'assistant' || typeof message.content === 'string') {
+            continue;
+        }
+
+        for (const part of message.content as ReadonlyArray<{args?: unknown; toolName?: unknown; type?: string}>) {
+            if (part?.type === 'tool-call' && typeof part.toolName === 'string') {
+                const key = toolCallMatchKey(part.toolName, part.args);
+
+                restoredToolCallCounts.set(key, (restoredToolCallCounts.get(key) ?? 0) + 1);
+            }
+        }
+    }
+
+    if (restoredToolCallCounts.size === 0) {
+        return toolCallEntries;
+    }
+
+    return toolCallEntries.filter((entry) => {
+        if (entry.messageIndex <= lastUserMessageIndex) {
+            return true;
+        }
+
+        const key = toolCallMatchKey(entry.toolName, entry.args);
+        const restoredCount = restoredToolCallCounts.get(key) ?? 0;
+
+        if (restoredCount === 0) {
+            return true;
+        }
+
+        restoredToolCallCounts.set(key, restoredCount - 1);
+
+        return false;
+    });
+};
+
 export const projectMessagesWithToolCalls = (
     messages: ThreadMessageLike[],
     toolCallEntries: ToolCallEntryI[]
 ): ThreadMessageLike[] => {
     const sanitizedMessages = sanitizeAssistantMessages(messages);
+    const liveToolCallEntries = withoutRestoredToolCalls(sanitizedMessages, toolCallEntries);
 
-    if (toolCallEntries.length === 0) {
+    if (liveToolCallEntries.length === 0) {
         return sanitizedMessages;
     }
 
     const callsByMessage = new Map<number, ToolCallEntryI[]>();
 
-    for (const entry of toolCallEntries) {
+    for (const entry of liveToolCallEntries) {
         const entries = callsByMessage.get(entry.messageIndex) ?? [];
 
         entries.push(entry);
