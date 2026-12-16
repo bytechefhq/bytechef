@@ -35,6 +35,9 @@ import com.bytechef.ee.embedded.security.web.authentication.EmbeddedApiKeyAuthen
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
 import com.bytechef.platform.ai.tool.util.ToolPropertyUtils;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Property;
@@ -160,6 +163,35 @@ class ToolFacadeIntTest {
         assertThat(capturedAuthentication).hasValueSatisfying(
             connectedUserAuthentication -> assertThat(connectedUserAuthentication.connectedUserId())
                 .isEqualTo(connectedUserId));
+    }
+
+    @Test
+    void testExecuteToolAttributesItsAiUsageToTheConnectedUser() {
+        long connectedUserId = embeddedExecutionIntTestSupport.createConnectedUser("user-1", Environment.PRODUCTION);
+
+        IntegrationInstance integrationInstance = embeddedExecutionIntTestSupport.createIntegrationInstance(
+            connectedUserId, "slack", Environment.PRODUCTION, 7L);
+
+        AtomicReference<AiUsageContext> aiUsageContextReference = new AtomicReference<>();
+
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq("send"), any(), eq(7L), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenAnswer(invocation -> {
+                    aiUsageContextReference.set(AiUsageContextHolder.fetchCurrent());
+
+                    return "ok";
+                });
+
+        toolFacade.executeTool("user-1", "slack_send", Map.of(), null, Environment.PRODUCTION);
+
+        AiUsageContext aiUsageContext = aiUsageContextReference.get();
+
+        assertThat(aiUsageContext.connectedUserId()).isEqualTo(connectedUserId);
+        assertThat(aiUsageContext.environmentId()).isEqualTo(Environment.PRODUCTION.ordinal());
+        assertThat(aiUsageContext.jobPrincipalId()).isEqualTo(integrationInstance.getId());
+        assertThat(aiUsageContext.platformType()).isEqualTo(PlatformType.EMBEDDED);
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.OTHER);
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
     }
 
     @Test

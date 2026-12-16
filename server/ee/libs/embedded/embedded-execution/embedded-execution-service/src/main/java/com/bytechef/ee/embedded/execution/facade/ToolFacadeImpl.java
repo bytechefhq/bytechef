@@ -20,6 +20,7 @@ import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.execution.constant.EmbeddedToolConstants;
 import com.bytechef.ee.embedded.execution.facade.dto.ToolDTO;
+import com.bytechef.ee.embedded.execution.util.ConnectedUserAiUsageUtils;
 import com.bytechef.ee.embedded.execution.util.ConnectionIdHelper;
 import com.bytechef.ee.embedded.execution.util.ConnectionIdHelper.ConnectedUserConnection;
 import com.bytechef.platform.ai.tool.util.ToolPropertyUtils;
@@ -145,9 +146,11 @@ public class ToolFacadeImpl implements ToolFacade {
             .connectedUserId(connectedUserConnection.connectedUserId())
             .integrationInstanceId(connectedUserConnection.integrationInstanceId());
 
-        Supplier<Object> execution = () -> clusterElementDefinitionFacade.executeTool(
-            result.componentName(), result.clusterElementName(), parameters, connectionId, environment.ordinal(),
-            PlatformType.EMBEDDED);
+        Supplier<Object> execution = () -> ConnectedUserAiUsageUtils.callWith(
+            connectedUserConnection.connectedUserId(), connectedUserConnection.integrationInstanceId(), environment,
+            () -> clusterElementDefinitionFacade.executeTool(
+                result.componentName(), result.clusterElementName(), parameters, connectionId, environment.ordinal(),
+                PlatformType.EMBEDDED));
 
         if (connectionId == null && isConnectionRequired(result.componentName())) {
             externalInvocationRecorder.record(

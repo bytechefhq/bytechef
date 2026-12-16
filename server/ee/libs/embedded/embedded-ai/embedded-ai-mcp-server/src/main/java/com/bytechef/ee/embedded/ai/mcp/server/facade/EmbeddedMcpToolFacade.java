@@ -48,6 +48,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.execution.constant.EmbeddedToolConstants;
+import com.bytechef.ee.embedded.execution.util.ConnectedUserAiUsageUtils;
 import com.bytechef.ee.embedded.security.service.JwtTokenService;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
@@ -622,9 +623,11 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
 
             return externalInvocationRecorder.record(
                 eventBuilder,
-                () -> clusterElementDefinitionFacade.executeTool(
-                    componentName, componentVersion, clusterElementName, mergedParameters, connectionId,
-                    environment.ordinal(), PlatformType.EMBEDDED));
+                () -> ConnectedUserAiUsageUtils.callWith(
+                    connectedUserId, integrationInstance == null ? null : integrationInstance.getId(), environment,
+                    () -> clusterElementDefinitionFacade.executeTool(
+                        componentName, componentVersion, clusterElementName, mergedParameters, connectionId,
+                        environment.ordinal(), PlatformType.EMBEDDED)));
         };
     }
 

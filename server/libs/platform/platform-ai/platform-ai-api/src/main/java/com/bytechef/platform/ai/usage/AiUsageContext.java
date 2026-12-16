@@ -28,9 +28,9 @@ import org.jspecify.annotations.Nullable;
 public record AiUsageContext(
     AiUsageSource source, String tenantId, @Nullable Integer environmentId, @Nullable PlatformType platformType,
     @Nullable Long workspaceId, @Nullable Long userId, @Nullable String userLogin, @Nullable String agentId,
-    @Nullable String conversationId, @Nullable Long jobPrincipalId, @Nullable Long jobId,
-    @Nullable Long taskExecutionId, @Nullable String workflowId, @Nullable String componentName,
-    @Nullable String provider) {
+    @Nullable String conversationId, @Nullable Long connectedUserId, @Nullable Long jobPrincipalId,
+    @Nullable Long jobId, @Nullable Long taskExecutionId, @Nullable String workflowId,
+    @Nullable String componentName, @Nullable String provider) {
 
     public static Builder builder(AiUsageSource source) {
         return new Builder(source);
@@ -66,6 +66,7 @@ public record AiUsageContext(
         builder.userLogin = userLogin;
         builder.agentId = agentId;
         builder.conversationId = conversationId;
+        builder.connectedUserId = connectedUserId;
         builder.jobPrincipalId = jobPrincipalId;
         builder.jobId = jobId;
         builder.taskExecutionId = taskExecutionId;
@@ -87,6 +88,7 @@ public record AiUsageContext(
         private @Nullable String userLogin;
         private @Nullable String agentId;
         private @Nullable String conversationId;
+        private @Nullable Long connectedUserId;
         private @Nullable Long jobPrincipalId;
         private @Nullable Long jobId;
         private @Nullable Long taskExecutionId;
@@ -111,6 +113,12 @@ public record AiUsageContext(
 
         public Builder componentName(@Nullable String componentName) {
             this.componentName = componentName;
+
+            return this;
+        }
+
+        public Builder connectedUserId(@Nullable Long connectedUserId) {
+            this.connectedUserId = connectedUserId;
 
             return this;
         }
@@ -186,7 +194,7 @@ public record AiUsageContext(
         public AiUsageContext build() {
             return new AiUsageContext(
                 source, tenantId, environmentId, platformType, workspaceId, userId, userLogin, agentId, conversationId,
-                jobPrincipalId, jobId, taskExecutionId, workflowId, componentName, provider);
+                connectedUserId, jobPrincipalId, jobId, taskExecutionId, workflowId, componentName, provider);
         }
     }
 }

@@ -9,6 +9,8 @@ package com.bytechef.ee.platform.component.remote.client.facade;
 
 import com.bytechef.ee.platform.component.remote.client.AbstractWorkerClient;
 import com.bytechef.ee.remote.client.DefaultRestClient;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -17,6 +19,7 @@ import com.bytechef.platform.domain.OutputResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -105,7 +108,7 @@ public class RemoteActionDefinitionFacadeClient extends AbstractWorkerClient
             new PerformRequest(
                 componentName, componentVersion, actionName, type, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                 taskExecutionId, workflowId, inputParameters, connectionIds, castExtensions(extensions),
-                environmentId),
+                environmentId, AiUsageContextHolder.fetchCurrent()),
             new ParameterizedTypeReference<>() {});
     }
 
@@ -152,7 +155,7 @@ public class RemoteActionDefinitionFacadeClient extends AbstractWorkerClient
         String componentName, int componentVersion, String actionName, PlatformType type, Long jobPrincipalId,
         Long jobPrincipalWorkflowId, Long jobId, Long taskExecutionId, String workflowId,
         Map<String, ?> inputParameters, Map<String, Long> connectionIds, Map<String, Long> extensions,
-        Long environmentId) {
+        Long environmentId, @Nullable AiUsageContext aiUsageContext) {
     }
 
     private record PropertiesRequest(

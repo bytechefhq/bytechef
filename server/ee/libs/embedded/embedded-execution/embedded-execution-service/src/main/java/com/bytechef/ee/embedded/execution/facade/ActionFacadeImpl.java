@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.execution.facade;
 
+import com.bytechef.ee.embedded.execution.util.ConnectedUserAiUsageUtils;
 import com.bytechef.ee.embedded.execution.util.ConnectionIdHelper;
 import com.bytechef.ee.embedded.execution.util.ConnectionIdHelper.ConnectedUserConnection;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -74,11 +75,12 @@ public class ActionFacadeImpl implements ActionFacade {
             .connectedUserId(connectedUserConnection.connectedUserId())
             .integrationInstanceId(connectedUserConnection.integrationInstanceId());
 
-        Supplier<Object> execution = () -> actionDefinitionFacade.executePerform(
-            componentName, componentVersion, actionName, null, null, null, null, null, inputParameters,
-            connectionId == null ? Map.of() : Map.of(componentName, connectionId), Map.of(),
-            (long) environment.ordinal(), null, false,
-            null, null, null);
+        Supplier<Object> execution = () -> ConnectedUserAiUsageUtils.callWith(
+            connectedUserConnection.connectedUserId(), connectedUserConnection.integrationInstanceId(), environment,
+            () -> actionDefinitionFacade.executePerform(
+                componentName, componentVersion, actionName, null, null, null, null, null, inputParameters,
+                connectionId == null ? Map.of() : Map.of(componentName, connectionId), Map.of(),
+                (long) environment.ordinal(), null, false, null, null, null));
 
         if (connectionId == null && isConnectionRequired(componentName, componentVersion)) {
             externalInvocationRecorder.record(
