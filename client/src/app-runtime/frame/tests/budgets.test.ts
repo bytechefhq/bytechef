@@ -290,6 +290,57 @@ describe('budgets', () => {
             expect(frame.getBudgets()).toEqual(['work']);
         });
 
+        it('bounds the columns that all parts of grids span together', () => {
+            const frame = createTestRenderer();
+
+            frame.draw(
+                Array.from({length: 400}, (_, index) => [
+                    ['create', index + 1, 'div'],
+                    ['attributes', index + 1, {style: {gridColumn: 'span 60'}}],
+                    ['append', 0, index + 1],
+                ]).flat()
+            );
+
+            expect(frame.root.querySelectorAll('[style]')).toHaveLength(333);
+            expect(frame.getErrors()).toHaveLength(1);
+            expect(frame.getBudgets()).toEqual([]);
+        });
+
+        it.each([
+            ['attributes', (names: object) => names],
+            ['style', (names: object) => ({style: names})],
+        ])('walks and charges the names of shared %s once in a message', (name, createValues) => {
+            const frame = createTestRenderer();
+
+            let walkCount = 0;
+
+            const names = new Proxy(Object.fromEntries(Array.from({length: 100_000}, (_, index) => [`n${index}`, 1])), {
+                ownKeys: (target) => {
+                    walkCount++;
+
+                    return Reflect.ownKeys(target);
+                },
+            });
+
+            const values = createValues(names);
+
+            const operations = [['create', 1, 'p'], ...Array.from({length: 100}, () => ['attributes', 1, values])];
+
+            const apply = () =>
+                frame.renderer.apply({acknowledgedSequence: 0, kind: 'ui', operations, version: 1} as never);
+
+            apply();
+
+            expect(walkCount).toBe(1);
+            expect(frame.getBudgets()).toEqual([]);
+
+            for (let count = 0; count < 12; count++) {
+                apply();
+            }
+
+            expect(frame.getBudgets()).toEqual(['work']);
+        });
+
         it('bounds all text together, in nodes, attributes and fields', () => {
             const frame = createTestRenderer();
 
@@ -428,6 +479,27 @@ describe('budgets', () => {
             now.mockRestore();
 
             expect(budgets).toEqual(['time']);
+        });
+
+        it('ends an app after 4 seconds of work without a break', () => {
+            const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
+                vi.advanceTimersByTime(100);
+
+                return new DOMRect();
+            });
+
+            const frame = createTestRenderer();
+
+            let count = 0;
+
+            while (frame.getBudgets().length === 0 && count < 200) {
+                frame.draw(createElements(1, ++count));
+            }
+
+            measure.mockRestore();
+
+            expect(frame.getBudgets()).toEqual(['time']);
+            expect(count).toBe(41);
         });
 
         it('counts the time of the layout', () => {

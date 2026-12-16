@@ -1,5 +1,10 @@
 * {
     box-sizing: border-box;
+    font-kerning: none;
+}
+.app-whole-words * {
+    overflow-wrap: normal !important;
+    word-break: normal !important;
 }
 body {
     margin: 0;
@@ -20,6 +25,24 @@ h2 {
 h3 {
     font-size: 14px;
     margin: 0;
+}
+h4 {
+    font-size: 14px;
+}
+h5 {
+    font-size: 13px;
+}
+h6,
+small,
+sub,
+sup {
+    font-size: 12px;
+}
+code,
+kbd,
+pre,
+samp {
+    font-size: 13px;
 }
 p {
     margin: 0;

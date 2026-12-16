@@ -28,16 +28,47 @@ export function hasValueAttribute(tag: string, type: unknown) {
     return VALUE_ATTRIBUTE_TAGS.includes(tag) || (tag === 'input' && CHOICE_TYPES.some((choice) => choice === type));
 }
 
-export function checkAttributes(values: unknown): asserts values is Record<string, unknown> {
-    if (!isRecord(values)) {
-        throw new Error('The attributes are not valid.');
-    }
+export function createAttributeCheck(work: (amount: number) => boolean) {
+    const knownNames = new Map<object, string[]>();
 
-    checkNameCount(values);
+    const readNames = (values: Record<string, unknown>) => {
+        let names = knownNames.get(values);
 
-    if (isRecord(values.style)) {
-        checkNameCount(values.style);
-    }
+        if (!names) {
+            names = Object.keys(values);
+
+            knownNames.set(values, names.slice(0, MAXIMUM_NAMES + 1));
+
+            if (!work(names.length)) {
+                return undefined;
+            }
+        }
+
+        if (names.length > MAXIMUM_NAMES) {
+            throw new Error(`An element can have at most ${MAXIMUM_NAMES} attributes and ${MAXIMUM_NAMES} styles.`);
+        }
+
+        return names;
+    };
+
+    return (values: unknown): values is Record<string, unknown> => {
+        if (!isRecord(values)) {
+            throw new Error('The attributes are not valid.');
+        }
+
+        const names = readNames(values);
+        const styleNames = names && isRecord(values.style) ? readNames(values.style) : [];
+
+        return (
+            names !== undefined &&
+            styleNames !== undefined &&
+            work(
+                measureRecord(values, names) +
+                    (isRecord(values.style) ? measureRecord(values.style, styleNames) : 0) +
+                    measureLists(values)
+            )
+        );
+    };
 }
 
 export function getDefaultAttributes(tag: string) {
@@ -51,16 +82,6 @@ export function getDefaultAttributes(tag: string) {
     }
 
     return attributes;
-}
-
-export function measureAttributes(values: Record<string, unknown>) {
-    const lists = LIST_NAMES.map((name) => values[name]).filter(Array.isArray);
-
-    return (
-        measureRecord(values) +
-        (isRecord(values.style) ? measureRecord(values.style) : 0) +
-        lists.reduce((sum, list) => sum + measureTexts(list.slice(0, MAXIMUM_LISTED_VALUES)), 0)
-    );
 }
 
 export function translateAttributes(
@@ -118,16 +139,6 @@ export function translateAttributes(
     return {attributes, declarations: translateStyle(values.style, refuse, takeLimited)};
 }
 
-function checkNameCount(values: Record<string, unknown>) {
-    let count = 0;
-
-    for (const name in values) {
-        if (Object.hasOwn(values, name) && ++count > MAXIMUM_NAMES) {
-            throw new Error(`An element can have at most ${MAXIMUM_NAMES} attributes and ${MAXIMUM_NAMES} styles.`);
-        }
-    }
-}
-
 function isWithoutEffect(name: string, value: unknown) {
     return (
         value === null ||
@@ -139,18 +150,19 @@ function isWithoutEffect(name: string, value: unknown) {
     );
 }
 
-function measureRecord(values: Record<string, unknown>) {
-    const names = Object.keys(values);
+function measureLists(values: Record<string, unknown>) {
+    return LIST_NAMES.map((name) => values[name])
+        .filter(Array.isArray)
+        .reduce((sum, list) => sum + measureTexts(list.slice(0, MAXIMUM_LISTED_VALUES)), 0);
+}
 
+function measureRecord(values: Record<string, unknown>, names: string[]) {
     return measureTexts(names) + measureTexts(names.map((name) => values[name]));
 }
 
 function measureTexts(texts: unknown[]) {
     return texts.reduce(
-        (sum: number, text) =>
-            sum +
-            1 +
-            (typeof text === 'string' ? Math.min(text.length, MAXIMUM_FIELD_LENGTH) / CHARACTERS_PER_WORK : 0),
+        (sum: number, text) => sum + 1 + (typeof text === 'string' ? text.length / CHARACTERS_PER_WORK : 0),
         0
     );
 }
@@ -193,7 +205,7 @@ function translateStyle(
 
         if (!declaration) {
             refuse(`The style ${quoteName(name)} or its value is not available in an app.`);
-        } else if (declaration.tally === undefined || takeLimited(declaration.tally, 1)) {
+        } else if (declaration.tally === undefined || takeLimited(declaration.tally, declaration.amount ?? 1)) {
             declarations.push([declaration.property, declaration.text]);
         }
     }

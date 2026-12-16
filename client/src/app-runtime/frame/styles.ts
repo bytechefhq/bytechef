@@ -13,6 +13,7 @@ interface StyleRuleI {
 }
 
 interface StyleDeclarationI {
+    amount?: number;
     property: string;
     tally?: TallyType;
     text: string;
@@ -40,6 +41,7 @@ const MAXIMUM_FONT_SIZES = new Map([
 
 const MAXIMUM_NUMBER = 10_000;
 const MAXIMUM_STYLE_LENGTH = 200;
+const MAXIMUM_TRACKS = 60;
 
 const UNITS = toSet('% ch deg dvh dvw em fr pt px rem svh svw vh vmax vmin vw');
 
@@ -52,7 +54,8 @@ const AUTOMATIC_COLUMNS_PATTERN =
 const FONT_PATTERN =
     /^(?:[a-z][a-z\d -]*|"[a-z\d -]+"|'[a-z\d -]+')(?:,\s*(?:[a-z][a-z\d -]*|"[a-z\d -]+"|'[a-z\d -]+'))*$/i;
 
-const REPEAT_COUNT_PATTERN = /\s*(?:\d{1,2}|100)\s*,/y;
+const REPEAT_PATTERN = /repeat\(\s*(\d{1,2})\s*,([^()]*)\)/gi;
+const TRACK_FUNCTION_PATTERN = /(?:fit-content|minmax)\([^()]*\)/gi;
 
 const MINIMUM_AUTOMATIC_COLUMN_WIDTH = 40;
 
@@ -142,7 +145,7 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
     ...createRules('gridColumn gridColumnEnd gridColumnStart', {
         hasLimit: true,
         isUnitless: true,
-        maximum: 50,
+        maximum: MAXIMUM_TRACKS,
         words: 'auto span',
     }),
     ...createRules('alignContent alignItems alignSelf', {words: `baseline ${ALIGNMENTS}`}),
@@ -156,16 +159,14 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
     }),
     ...createRules('display', {
         hasLimit: true,
-        words:
-            'block contents flex grid inline inline-block inline-flex inline-grid list-item none table table-cell ' +
-            'table-row',
+        words: 'block flex grid inline-block inline-flex inline-grid list-item none table table-cell table-row',
     }),
     ...createRules('flexDirection flexWrap', {
         words: 'column column-reverse nowrap row row-reverse wrap wrap-reverse',
     }),
     ...createRules('fontStyle', {words: 'italic normal oblique'}),
     ...createRules('fontVariantNumeric', {words: 'normal tabular-nums'}),
-    ...createRules('gridAutoFlow', {words: 'column dense row'}),
+    ...createRules('gridAutoFlow', {words: 'column row'}),
     ...createRules('listStyle listStylePosition listStyleType', {
         words: 'circle decimal disc inside lower-alpha lower-roman none outside square upper-alpha upper-roman',
     }),
@@ -187,7 +188,7 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
     }),
     ...createRules('resize', {words: 'both horizontal none vertical'}),
     ...createRules('tableLayout', {words: 'auto fixed'}),
-    ...createRules('textAlign', {words: 'center end justify left right start'}),
+    ...createRules('textAlign', {words: 'center end left right start'}),
     ...createRules('textDecoration textDecorationLine', {
         functions: COLOR_FUNCTIONS,
         words: `line-through none overline solid underline ${COLOR_WORDS}`,
@@ -227,6 +228,14 @@ export function toStyleDeclaration(name: string, value: unknown): StyleDeclarati
         return undefined;
     }
 
+    if (rule.property.startsWith('grid-template-') && countTracks(text) > MAXIMUM_TRACKS) {
+        return undefined;
+    }
+
+    if (rule.property.startsWith('grid-column')) {
+        return {amount: measureSpans(text), property: rule.property, tally: 'gridSpans', text};
+    }
+
     const tallyWord = words.find((word) => rule.wordTallies.has(word));
 
     return {
@@ -246,6 +255,22 @@ function areColumnsAutomatic(text: string) {
     const minimumWidth = match[1] ?? match[2];
 
     return minimumWidth === undefined || Number(minimumWidth) >= MINIMUM_AUTOMATIC_COLUMN_WIDTH;
+}
+
+function countTracks(text: string) {
+    let trackCount = 0;
+
+    const otherTracks = text.replace(TRACK_FUNCTION_PATTERN, ' track ').replace(REPEAT_PATTERN, (_, count, tracks) => {
+        trackCount += Number(count) * countWords(tracks);
+
+        return ' ';
+    });
+
+    return /repeat/i.test(otherTracks) ? Infinity : trackCount + countWords(otherTracks);
+}
+
+function countWords(text: string) {
+    return text.split(/\s+/).filter(Boolean).length;
 }
 
 function createRules(names: string, options: RuleOptionsI): [string, StyleRuleI][] {
@@ -293,10 +318,13 @@ function isNumberAllowed(rule: StyleRuleI, number: string, unit = '') {
     return amount <= rule.maximum && (unit === '' || UNITS.has(unit));
 }
 
+function measureSpans(text: string) {
+    return (text.match(/\d+/g) || []).map(Number).reduce((sum, number) => sum + (number > 1 ? number : 0), 0);
+}
+
 function readWords(rule: StyleRuleI, text: string) {
     const words: string[] = [];
 
-    let hasRepeat = false;
     let position = 0;
 
     while (position < text.length) {
@@ -325,20 +353,8 @@ function readWords(rule: StyleRuleI, text: string) {
         }
 
         if (functionName !== undefined) {
-            const lowerCaseName = functionName.toLowerCase();
-
-            if (!rule.functions.has(lowerCaseName)) {
+            if (!rule.functions.has(functionName.toLowerCase())) {
                 return undefined;
-            }
-
-            if (lowerCaseName === 'repeat') {
-                REPEAT_COUNT_PATTERN.lastIndex = position;
-
-                if (hasRepeat || !REPEAT_COUNT_PATTERN.test(text)) {
-                    return undefined;
-                }
-
-                hasRepeat = true;
             }
         }
     }

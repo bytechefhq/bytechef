@@ -26,6 +26,16 @@ export const TAGS = toSet(
         'tbody td textarea tfoot th thead time tr u ul'
 );
 
+export const FONT_CLASSES = toSet('app-active app-badge app-button app-field app-stat app-tabs');
+
+export const FONT_TAGS = toSet(
+    'address b button cite code dfn em h1 h2 h3 h4 h5 h6 i kbd pre s samp small strong sub sup th'
+);
+
+export const INLINE_TAGS = toSet(
+    'a abbr b br cite code del em i ins kbd label mark output q s samp small span strong sub sup time u'
+);
+
 export const INPUT_TYPES = toSet(
     'checkbox color date datetime-local email month number radio range search tel text time url week'
 );
