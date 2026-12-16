@@ -8,7 +8,7 @@
   "triggers": [ {
     "name": "trigger_1",
     "label": "Manual",
-    "type": "manual/v1/trigger",
+    "type": "manual/v1/manual",
     "parameters": { }
   } ],
   "tasks": [ {

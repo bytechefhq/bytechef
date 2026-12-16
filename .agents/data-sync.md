@@ -348,7 +348,7 @@ untouched; this is a copy.
 
 ## Generated workflow
 
-`DataSyncWorkflowUtils.generate(dataSync, elements)`: `trigger_1` (`manual/v1/trigger` or
+`DataSyncWorkflowUtils.generate(dataSync, elements)`: `trigger_1` (`manual/v1/manual` or
 `schedule/v1/cron` reading `expression` + `timezone`, default timezone `UTC`) → `dataStream_1`
 (`dataStream/v1/stream`) with `clusterElements.source` / `destination` / `processor` named `source_1` /
 `destination_1` / `processor_1` (`DataSyncWorkflowUtils.nodeName(Kind)`). The cluster-element map key is
