@@ -18,6 +18,16 @@ export default defineConfig({
             name: 'chromium',
             use: {...devices['Desktop Chrome']},
         },
+        {
+            name: 'firefox',
+            testMatch: /tests\/apps\/.*\.spec\.ts/,
+            use: {...devices['Desktop Firefox']},
+        },
+        {
+            name: 'webkit',
+            testMatch: /tests\/apps\/.*\.spec\.ts/,
+            use: {...devices['Desktop Safari']},
+        },
     ],
     reporter: 'html',
     retries: process.env.CI ? 2 : 0,
