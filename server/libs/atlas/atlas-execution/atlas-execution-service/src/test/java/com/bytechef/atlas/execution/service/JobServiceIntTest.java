@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.config.AtlasExecutionServiceIntTestConfiguration;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
@@ -100,6 +101,35 @@ public class JobServiceIntTest {
         assertThat(persistedJob.getEndDate()).isNull();
         assertThat(persistedJob.getError()).isNull();
         assertThat(persistedJob.getStartDate()).isAfter(ORIGINAL_START_DATE);
+    }
+
+    @Test
+    public void testResumeToStatusStartedForgetsTheSuspendsOfAFailedJob() {
+        long jobId = saveResumableJob(Job.Status.FAILED);
+
+        saveSuspends(jobId);
+
+        jobService.resumeToStatusStarted(jobId);
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getMetadata()).containsOnlyKeys("type");
+    }
+
+    @Test
+    public void testResumeToStatusStartedKeepsTheSuspendsOfAStoppedJob() {
+        long jobId = saveResumableJob(Job.Status.STOPPED);
+
+        saveSuspends(jobId);
+
+        jobService.resumeToStatusStarted(jobId);
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getMetadata()).containsOnlyKeys(
+            SuspendedJobs.JOB_RESUME_ID, SuspendedJobs.QUEUED_SUSPENDS, SuspendedJobs.TASK_EXECUTION_RESUME_ID, "type");
     }
 
     @Test
@@ -296,6 +326,20 @@ public class JobServiceIntTest {
         job = jobRepository.save(job);
 
         return Validate.notNull(job.getId(), "id");
+    }
+
+    private void saveSuspends(long jobId) {
+        Job job = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        job.setMetadata(
+            Map.of(
+                SuspendedJobs.JOB_RESUME_ID, "resume-id",
+                SuspendedJobs.QUEUED_SUSPENDS, List.of(Map.of(SuspendedJobs.JOB_RESUME_ID, "queued-resume-id")),
+                SuspendedJobs.TASK_EXECUTION_RESUME_ID, 7L,
+                "type", "AUTOMATION"));
+
+        jobRepository.save(job);
     }
 
     private long saveTaskExecution(long jobId) {

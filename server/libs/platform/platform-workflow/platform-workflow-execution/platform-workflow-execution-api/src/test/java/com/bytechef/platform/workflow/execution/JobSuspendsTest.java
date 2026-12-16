@@ -31,8 +31,10 @@ import org.junit.jupiter.api.Test;
 class JobSuspendsTest {
 
     @Test
-    void testJobResumeIdKeyMatchesTheOneSuspendedJobsChecks() {
+    void testSuspendKeysMatchTheOnesSuspendedJobsUses() {
         assertThat(MetadataConstants.JOB_RESUME_ID).isEqualTo(SuspendedJobs.JOB_RESUME_ID);
+        assertThat(MetadataConstants.QUEUED_SUSPENDS).isEqualTo(SuspendedJobs.QUEUED_SUSPENDS);
+        assertThat(MetadataConstants.TASK_EXECUTION_RESUME_ID).isEqualTo(SuspendedJobs.TASK_EXECUTION_RESUME_ID);
     }
 
     @Test
