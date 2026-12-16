@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.web.security.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,6 +19,7 @@ import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.config.SecurityConfiguration;
+import com.bytechef.static_resources.config.StaticResourcesWebConfiguration;
 import java.net.URI;
 import java.util.List;
 import java.util.stream.Stream;
@@ -42,9 +44,11 @@ import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 /**
  * @version ee
@@ -183,6 +187,99 @@ class ByteChefAppViewerSecurityIntTest {
                 String index() {
                     return "index";
                 }
+            }
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class,
+            ByteChefAppViewerAuthorizeHttpRequestContributor.class, StaticPage.PageConfiguration.class
+        },
+        properties = {
+            "bytechef.edition=ee", "bytechef.resources.web=classpath:/static-page/",
+            "bytechef.security.content-security-policy=default-src 'self'", "bytechef.security.remember-me.key=test"
+        })
+    class StaticPage {
+
+        @MockitoBean
+        private AuthenticationFailureHandler authenticationFailureHandler;
+
+        @MockitoBean
+        private AuthenticationSuccessHandler authenticationSuccessHandler;
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @MockitoBean
+        private PasswordEncoder passwordEncoder;
+
+        @MockitoBean
+        private RememberMeServices rememberMeServices;
+
+        @Test
+        void testGetHeadAndNotModifiedAnswersHaveThePolicy() throws Exception {
+            MockHttpServletResponse getResponse = perform(get("/app-viewer.html"), 200);
+
+            assertThat(getResponse.getContentAsString()).contains("static viewer");
+
+            MockHttpServletResponse headResponse = perform(head("/app-viewer.html"), 200);
+
+            assertThat(headResponse.getContentAsString()).isEmpty();
+
+            String lastModified = getResponse.getHeader("Last-Modified");
+
+            assertThat(lastModified).isNotNull();
+
+            MockHttpServletResponse notModifiedResponse = perform(
+                get("/app-viewer.html").header("If-Modified-Since", lastModified), 304);
+
+            assertThat(notModifiedResponse.getContentAsString()).isEmpty();
+        }
+
+        private MockHttpServletResponse perform(MockHttpServletRequestBuilder requestBuilder, int status)
+            throws Exception {
+
+            MvcResult mvcResult = mockMvc.perform(requestBuilder)
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            assertThat(response.getStatus()).isEqualTo(status);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-cache");
+            assertThat(response.getHeader("X-Frame-Options")).isNull();
+            assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
+
+            return response;
+        }
+
+        @EnableWebMvc
+        @EnableWebSecurity
+        @TestConfiguration
+        static class PageConfiguration {
+
+            @Bean
+            List<SecurityConfigurerContributor> securityConfigurerContributors() {
+                return List.of();
+            }
+
+            @Bean
+            List<SpaWebFilterContributor> spaWebFilterContributors() {
+                return List.of();
+            }
+
+            @Bean
+            StaticResourcesWebConfiguration staticResourcesWebConfiguration(
+                ApplicationProperties applicationProperties) {
+
+                return new StaticResourcesWebConfiguration(applicationProperties);
             }
         }
     }
