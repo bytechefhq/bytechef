@@ -7,10 +7,18 @@
 
 package com.bytechef.ee.connection;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.List;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 
 /**
  * @version ee
@@ -21,7 +29,51 @@ import org.springframework.context.annotation.Import;
 @Import(PostgreSQLContainerConfiguration.class)
 public class ConnectionApplicationIntTest {
 
+    @Autowired
+    private List<CredentialStore> credentialStores;
+
     @Test
     void testContextLoads() {
+        assertThat(credentialStores).extracting(CredentialStore::getType)
+            .containsExactly(CredentialStoreType.DATABASE);
+    }
+
+    @Nested
+    @TestPropertySource(
+        properties = {
+            "bytechef.credential-store.cache.ttl=5m",
+            "bytechef.credential-store.external.provider=aws-secrets-manager",
+            "spring.cloud.aws.region.static=us-east-1"
+        })
+    class AwsSecretsManager {
+
+        @Autowired
+        private List<CredentialStore> credentialStores;
+
+        @Test
+        void testStoreIsRegistered() {
+            assertThat(credentialStores).extracting(CredentialStore::getType)
+                .containsExactlyInAnyOrder(CredentialStoreType.AWS_SECRETS_MANAGER, CredentialStoreType.DATABASE);
+        }
+    }
+
+    @Nested
+    @TestPropertySource(
+        properties = {
+            "bytechef.credential-store.cache.ttl=5m",
+            "bytechef.credential-store.external.provider=hashicorp-vault",
+            "bytechef.credential-store.hashicorp-vault.token=test-token",
+            "bytechef.credential-store.hashicorp-vault.uri=http://localhost:8200"
+        })
+    class HashiCorpVault {
+
+        @Autowired
+        private List<CredentialStore> credentialStores;
+
+        @Test
+        void testStoreIsRegistered() {
+            assertThat(credentialStores).extracting(CredentialStore::getType)
+                .containsExactlyInAnyOrder(CredentialStoreType.DATABASE, CredentialStoreType.HASHICORP_VAULT);
+        }
     }
 }

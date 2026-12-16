@@ -31,6 +31,7 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.configuration.service.PropertyServiceImpl;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.notification.delivery.WebhookDeliveryService;
 import com.bytechef.platform.security.service.ApiKeyService;
@@ -105,7 +106,8 @@ public class EmbeddedGettingStartedIntTestConfiguration {
     PropertyService propertyService(
         PlatformTransactionManager platformTransactionManager, PropertyRepository propertyRepository) {
 
-        return new PropertyServiceImpl(platformTransactionManager, propertyRepository);
+        return new PropertyServiceImpl(
+            List.of(new DatabaseCredentialStore()), platformTransactionManager, propertyRepository);
     }
 
     @Bean

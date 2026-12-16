@@ -22,6 +22,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -38,6 +40,10 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.credential.store.CredentialSecret;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +53,8 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -56,6 +64,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(classes = ComponentRegistryConfiguration.class)
 @ComponentRegistryConfigurationSharedMocks
 class TokenRefreshHandlerIntTest {
+
+    private static final Map<String, Object> READ_ONLY_SECRET = Map.of("access_token", "vault_access_token");
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -152,6 +162,34 @@ class TokenRefreshHandlerIntTest {
                 "Unable to mark credentials of connection " + missingConnectionId + " as invalid"));
     }
 
+    @Test
+    void testRefreshCredentialsOnReadOnlyStoreDoesNotCallTheProvider() {
+        Connection connection = createConnection();
+
+        connection.setCredentialRef("vault-ref");
+        connection.setCredentialStoreType(CredentialStoreType.HASHICORP_VAULT);
+        connection.setParameters(Map.of());
+
+        Connection readOnlyConnection = connectionRepository.save(connection);
+
+        long connectionId = readOnlyConnection.getId();
+
+        ComponentConnection refreshedComponentConnection = tokenRefreshHandler.refreshCredentials(
+            createComponentConnection(connectionId), mock(Context.class));
+
+        verify(connectionDefinitionService, never()).executeRefresh(anyString(), anyInt(), any(), any(), any());
+        verify(connectionDefinitionService, never()).executeAcquire(anyString(), anyInt(), any(), any(), any());
+
+        Connection persistedConnection = connectionRepository.findById(connectionId)
+            .orElseThrow();
+
+        assertThat(persistedConnection.getCredentialStatus()).isEqualTo(Connection.CredentialStatus.INVALID);
+
+        Map<String, Object> refreshedParameters = Map.copyOf(refreshedComponentConnection.getParameters());
+
+        assertThat(refreshedParameters).isEqualTo(READ_ONLY_SECRET);
+    }
+
     private static ComponentConnection createComponentConnection(long connectionId) {
         return new ComponentConnection(
             "testComponent", 1, connectionId,
@@ -175,5 +213,40 @@ class TokenRefreshHandlerIntTest {
             .filter(loggingEvent -> loggingEvent.getLevel() == Level.ERROR)
             .map(ILoggingEvent::getFormattedMessage)
             .toList();
+    }
+
+    @TestConfiguration
+    static class ReadOnlyCredentialStoreConfiguration {
+
+        @Bean
+        CredentialStore readOnlyCredentialStore() {
+            return new CredentialStore() {
+
+                @Override
+                public CredentialStoreType getType() {
+                    return CredentialStoreType.HASHICORP_VAULT;
+                }
+
+                @Override
+                public boolean isReadOnly() {
+                    return true;
+                }
+
+                @Override
+                public Map<String, ?> getSecret(CredentialSecret secret) {
+                    return READ_ONLY_SECRET;
+                }
+
+                @Override
+                public void storeSecret(CredentialSecret secret, Map<String, ?> payload) {
+                    throw new ReadOnlyCredentialStoreException(getType());
+                }
+
+                @Override
+                public void deleteSecret(CredentialSecret secret) {
+                    throw new ReadOnlyCredentialStoreException(getType());
+                }
+            };
+        }
     }
 }

@@ -27,6 +27,12 @@ import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.credential.store.CredentialSecretCleanup;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialStoreErrorType;
+import com.bytechef.platform.credential.store.exception.ReadOnlyCredentialStoreException;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,9 +55,14 @@ import org.springframework.util.Assert;
 public class ConnectionServiceImpl implements ConnectionService {
     private static final Logger log = LoggerFactory.getLogger(ConnectionServiceImpl.class);
 
+    private static final int MAX_CREDENTIAL_REF_LENGTH = 255;
+
+    private final List<CredentialStore> credentialStores;
     private final ConnectionRepository connectionRepository;
 
-    public ConnectionServiceImpl(ConnectionRepository connectionRepository) {
+    @SuppressFBWarnings("EI2")
+    public ConnectionServiceImpl(List<CredentialStore> credentialStores, ConnectionRepository connectionRepository) {
+        this.credentialStores = credentialStores;
         this.connectionRepository = connectionRepository;
     }
 
@@ -62,7 +73,23 @@ public class ConnectionServiceImpl implements ConnectionService {
         Assert.hasText(connection.getName(), "'name' must not be empty");
         Assert.isTrue(connection.getId() == null, "'id' must be null");
 
-        return connectionRepository.save(connection);
+        CredentialStore store = getStore(connection.getCredentialStoreType());
+
+        if (store.isReadOnly()) {
+            throw new ReadOnlyCredentialStoreException(store.getType());
+        }
+
+        Map<String, ?> parameters = connection.getParameters();
+
+        store.storeSecret(connection, parameters);
+
+        if (store.getType() != CredentialStoreType.DATABASE) {
+            CredentialSecretCleanup.deleteOnRollback(store, connection);
+        }
+
+        Connection saved = connectionRepository.save(connection);
+
+        return populateParameters(saved);
     }
 
     @Override
@@ -96,13 +123,20 @@ public class ConnectionServiceImpl implements ConnectionService {
         Connection connection = connectionRepository.findById(id)
             .orElseThrow(() -> new NoSuchElementException("Connection not found: " + id));
 
+        CredentialStore store = getStore(connection.getCredentialStoreType());
+
         connectionRepository.delete(connection);
+
+        if (connection.isCredentialOwned()) {
+            CredentialSecretCleanup.deleteAfterCommit(store, connection);
+        }
     }
 
     @Override
     @Transactional(readOnly = true)
     public Connection getConnection(long id) {
-        return OptionalUtils.get(connectionRepository.findById(id), "Connection does not exist for id=" + id);
+        return populateParameters(
+            OptionalUtils.get(connectionRepository.findById(id), "Connection does not exist for id=" + id));
     }
 
     @Override
@@ -114,15 +148,17 @@ public class ConnectionServiceImpl implements ConnectionService {
     @Override
     @Transactional(readOnly = true)
     public List<Connection> getConnections(PlatformType type) {
-        return CollectionUtils.filter(
-            connectionRepository.findAll(Sort.by("name", "id")), connection -> connection.getType() == type);
+        return populateAllForListing(
+            CollectionUtils.filter(
+                connectionRepository.findAll(Sort.by("name", "id")), connection -> connection.getType() == type));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Connection> getConnections(String componentName, int version, PlatformType type) {
-        return connectionRepository.findAllByComponentNameAndConnectionVersionAndTypeOrderByName(
-            componentName, version, type.ordinal());
+        return populateAllForListing(
+            connectionRepository.findAllByComponentNameAndConnectionVersionAndTypeOrderByName(
+                componentName, version, type.ordinal()));
     }
 
     @Override
@@ -159,12 +195,43 @@ public class ConnectionServiceImpl implements ConnectionService {
                 .toList();
         }
 
-        return CollectionUtils.toList(connections);
+        return populateAllForListing(CollectionUtils.toList(connections));
     }
 
     @Override
     public List<Connection> getConnections(List<Long> connectionIds) {
-        return connectionRepository.findAllByIdIn(connectionIds);
+        return populateAll(connectionRepository.findAllByIdIn(connectionIds));
+    }
+
+    @Override
+    public Connection registerExisting(
+        Connection connection, CredentialStoreType storeType, String credentialRef) {
+
+        Assert.notNull(connection, "'connection' must not be null");
+        Assert.notNull(storeType, "'storeType' must not be null");
+        Assert.isTrue(storeType != CredentialStoreType.DATABASE, "registerExisting requires an external store");
+        Assert.hasText(credentialRef, "'credentialRef' must not be empty");
+
+        if (credentialRef.length() > MAX_CREDENTIAL_REF_LENGTH) {
+            throw new ConfigurationException(
+                "'credentialRef' must not be longer than %d characters".formatted(MAX_CREDENTIAL_REF_LENGTH),
+                CredentialStoreErrorType.INVALID_CREDENTIAL_REF);
+        }
+
+        CredentialStore store = getStore(storeType);
+
+        connection.setCredentialOwned(false);
+        connection.setCredentialRef(credentialRef);
+        connection.setCredentialStoreType(storeType);
+        connection.setParameters(Map.of());
+
+        if (!store.hasSecret(connection)) {
+            throw new ConfigurationException(
+                "No secret found in %s for credentialRef '%s'".formatted(storeType, credentialRef),
+                CredentialStoreErrorType.CREDENTIAL_NOT_FOUND);
+        }
+
+        return connectionRepository.save(connection);
     }
 
     @Override
@@ -173,7 +240,11 @@ public class ConnectionServiceImpl implements ConnectionService {
 
         connection.setTagIds(tagIds);
 
-        return connectionRepository.save(connection);
+        if (connection.getCredentialStoreType() != CredentialStoreType.DATABASE) {
+            connection.setParameters(Map.of());
+        }
+
+        return populateParameters(connectionRepository.save(connection));
     }
 
     @Override
@@ -190,7 +261,11 @@ public class ConnectionServiceImpl implements ConnectionService {
 
         curConnection.setVersion(version);
 
-        return connectionRepository.save(curConnection);
+        if (curConnection.getCredentialStoreType() != CredentialStoreType.DATABASE) {
+            curConnection.setParameters(Map.of());
+        }
+
+        return populateParameters(connectionRepository.save(curConnection));
     }
 
     @Override
@@ -207,10 +282,9 @@ public class ConnectionServiceImpl implements ConnectionService {
             curConnection.setTagIds(tagIds);
         }
 
-        curConnection.setParameters(new HashMap<>(parameters));
         curConnection.setVersion(version);
 
-        return connectionRepository.save(curConnection);
+        return saveWithParameters(curConnection, parameters);
     }
 
     @Override
@@ -222,7 +296,11 @@ public class ConnectionServiceImpl implements ConnectionService {
         connection.setCredentialStatus(status);
         connection.setCredentialsStatusUpdated();
 
-        return connectionRepository.save(connection);
+        if (connection.getCredentialStoreType() != CredentialStoreType.DATABASE) {
+            connection.setParameters(Map.of());
+        }
+
+        return populateParameters(connectionRepository.save(connection));
     }
 
     @Override
@@ -256,12 +334,17 @@ public class ConnectionServiceImpl implements ConnectionService {
         Assert.notNull(parameters, "'parameters' must not be null");
 
         Connection connection = getConnection(connectionId);
+        CredentialStore store = getStore(connection.getCredentialStoreType());
+
+        if (store.isReadOnly()) {
+            throw new ReadOnlyCredentialStoreException(store.getType());
+        }
 
         if (log.isTraceEnabled()) {
             log.trace("New....: {}", FormatUtils.toString(parameters));
         }
 
-        Map<String, Object> curParameters = new HashMap<>(connection.getParameters());
+        Map<String, Object> curParameters = new HashMap<>(store.getSecret(connection));
 
         if (log.isTraceEnabled()) {
             log.trace("Current: {}", FormatUtils.toString(curParameters));
@@ -269,13 +352,94 @@ public class ConnectionServiceImpl implements ConnectionService {
 
         curParameters.putAll(parameters);
 
-        connection.setParameters(curParameters);
+        Connection savedConnection = saveThenStoreSecret(store, connection, curParameters);
 
         if (log.isTraceEnabled()) {
             log.trace("Saved..: {}", FormatUtils.toString(curParameters));
         }
 
-        return connectionRepository.save(connection);
+        return savedConnection;
+    }
+
+    private CredentialStore getStore(CredentialStoreType type) {
+        return credentialStores.stream()
+            .filter(store -> store.getType() == type)
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException(
+                ("No CredentialStore registered for type %s. Configure bytechef.credential-store.external.provider" +
+                    " or migrate this row to DATABASE.").formatted(type)));
+    }
+
+    private Connection populateParameters(Connection connection) {
+        CredentialStore store = getStore(connection.getCredentialStoreType());
+
+        connection.setParameters(store.getSecret(connection));
+
+        return connection;
+    }
+
+    private List<Connection> populateAll(List<Connection> connections) {
+        connections.forEach(this::populateParameters);
+
+        return connections;
+    }
+
+    private List<Connection> populateAllForListing(List<Connection> connections) {
+        for (Connection connection : connections) {
+            try {
+                populateParameters(connection);
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Failed to read the {} secret of connection id={}", connection.getCredentialStoreType(),
+                    connection.getId(), exception);
+
+                connection.setParameters(Map.of());
+            }
+        }
+
+        return connections;
+    }
+
+    private Connection saveThenStoreSecret(CredentialStore store, Connection connection, Map<String, ?> parameters) {
+        if (store.getType() == CredentialStoreType.DATABASE) {
+            store.storeSecret(connection, parameters);
+
+            return populateParameters(connectionRepository.save(connection));
+        }
+
+        connection.setParameters(Map.of());
+
+        Connection savedConnection = connectionRepository.save(connection);
+
+        store.storeSecret(savedConnection, parameters);
+
+        return populateParameters(savedConnection);
+    }
+
+    private Connection saveWithParameters(Connection connection, Map<String, ?> parameters) {
+        CredentialStore store = getStore(connection.getCredentialStoreType());
+
+        if (store.getType() == CredentialStoreType.DATABASE) {
+            connection.setParameters(new HashMap<>(parameters));
+
+            return connectionRepository.save(connection);
+        }
+
+        Map<String, ?> curParameters = connection.getParameters();
+
+        if (store.isReadOnly() && !curParameters.equals(parameters)) {
+            throw new ReadOnlyCredentialStoreException(store.getType());
+        }
+
+        connection.setParameters(Map.of());
+
+        Connection savedConnection = connectionRepository.save(connection);
+
+        if (!store.isReadOnly()) {
+            store.storeSecret(savedConnection, new HashMap<>(parameters));
+        }
+
+        return populateParameters(savedConnection);
     }
 
     @Override
@@ -283,10 +447,13 @@ public class ConnectionServiceImpl implements ConnectionService {
         Assert.notNull(parameters, "'parameters' must not be null");
 
         Connection connection = getConnection(connectionId);
+        CredentialStore store = getStore(connection.getCredentialStoreType());
 
-        connection.setParameters(new HashMap<>(parameters));
+        if (store.isReadOnly()) {
+            throw new ReadOnlyCredentialStoreException(store.getType());
+        }
 
-        return connectionRepository.save(connection);
+        return saveThenStoreSecret(store, connection, new HashMap<>(parameters));
     }
 
     @Override
@@ -295,9 +462,8 @@ public class ConnectionServiceImpl implements ConnectionService {
 
         Connection connection = getConnection(connectionId);
 
-        connection.setParameters(new HashMap<>(parameters));
         connection.setVersion(version);
 
-        return connectionRepository.save(connection);
+        return saveWithParameters(connection, parameters);
     }
 }

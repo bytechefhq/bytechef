@@ -30,6 +30,7 @@ import com.bytechef.platform.configuration.config.PlatformConfigurationIntTestCo
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
 import java.util.List;
@@ -251,15 +252,17 @@ class PropertyServiceIntTest {
             .when(racingPropertyRepository)
             .findByKeyAndScope(anyString(), anyInt());
 
-        return new PropertyServiceImpl(platformTransactionManager, racingPropertyRepository);
+        return new PropertyServiceImpl(
+            List.of(new DatabaseCredentialStore()), platformTransactionManager, racingPropertyRepository);
     }
 
     @ComponentScan(basePackages = "com.bytechef.encryption")
     @Configuration
     @EnableAutoConfiguration
     @Import({
-        JacksonConfiguration.class, LiquibaseConfiguration.class, PlatformConfigurationIntTestJdbcConfiguration.class,
-        PostgreSQLContainerConfiguration.class, PropertyServiceImpl.class
+        DatabaseCredentialStore.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
+        PlatformConfigurationIntTestJdbcConfiguration.class, PostgreSQLContainerConfiguration.class,
+        PropertyServiceImpl.class
     })
     static class PropertyServiceIntTestConfiguration {
 
