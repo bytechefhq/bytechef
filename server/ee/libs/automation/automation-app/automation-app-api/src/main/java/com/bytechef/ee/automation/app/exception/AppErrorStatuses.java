@@ -30,7 +30,8 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_API_ENDPOINT_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_DEPLOYMENT_NOT_FOUND.getErrorKey()) {
+            errorKey == AppErrorType.APP_DEPLOYMENT_NOT_FOUND.getErrorKey() ||
+            errorKey == AppErrorType.SOURCE_FILE_NOT_FOUND.getErrorKey()) {
 
             return HttpStatus.NOT_FOUND;
         }
@@ -65,7 +66,10 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_VERSION_COMMIT_MISMATCH.getErrorKey() ||
             errorKey == AppErrorType.APP_DEPLOYMENT_TERMINAL.getErrorKey() ||
             errorKey == AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey()) {
+            errorKey == AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey() ||
+            errorKey == AppErrorType.SOURCE_CHANGED.getErrorKey() ||
+            errorKey == AppErrorType.SOURCE_NOT_ACCEPTED.getErrorKey() ||
+            errorKey == AppErrorType.SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey()) {
 
             return HttpStatus.CONFLICT;
         }
@@ -76,7 +80,8 @@ public final class AppErrorStatuses {
 
         if (errorKey == AppErrorType.APP_CALL_TOO_LARGE.getErrorKey() ||
             errorKey == AppErrorType.APP_PROXY_REQUEST_TOO_LARGE.getErrorKey() ||
-            errorKey == AppErrorType.APP_INSTANCE_CONFIGURATION_TOO_LARGE.getErrorKey()) {
+            errorKey == AppErrorType.APP_INSTANCE_CONFIGURATION_TOO_LARGE.getErrorKey() ||
+            errorKey == AppErrorType.SOURCE_TOO_LARGE.getErrorKey()) {
 
             return HttpStatus.CONTENT_TOO_LARGE;
         }

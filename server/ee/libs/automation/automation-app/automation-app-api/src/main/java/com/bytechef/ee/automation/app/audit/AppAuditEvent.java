@@ -248,5 +248,9 @@ public enum AppAuditEvent {
      * The owner of a PRIVATE instance left the instance's workspace, so only a tenant admin can manage it now. Payload:
      * {@code appInstanceId}, {@code userId}, {@code workspaceId}.
      */
-    APP_INSTANCE_OWNER_LEFT
+    APP_INSTANCE_OWNER_LEFT,
+
+    APP_SOURCE_ACCEPTED,
+
+    APP_SOURCE_DRAFT_SET
 }

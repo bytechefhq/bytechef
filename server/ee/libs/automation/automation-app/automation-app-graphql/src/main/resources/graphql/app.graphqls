@@ -21,11 +21,13 @@ extend type Query {
     appVersions(appId: ID!, limit: Int = 50): [AppVersion!]!
     appWorkflows(appInstanceId: ID!): [AppWorkflowBinding!]!
     apps(workspaceId: ID!): [App!]!
+    byteChefAppSourceDiff(appId: ID!): ByteChefAppSourceDiff
     hostedAppInstances(workspaceId: ID!, environmentId: ID!): [AppInstance!]!
     portalApps(environmentId: ID!): [PortalApp!]!
 }
 
 extend type Mutation {
+    acceptByteChefAppSource(appId: ID!, sha256: String!): Boolean!
     bindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): AppApiCollectionBinding!
     bindAppConnection(appInstanceId: ID!, input: AppBindingInput!): AppBinding!
     bindAppDataTable(appInstanceId: ID!, input: AppDataTableBindingInput!): AppDataTableBinding!
@@ -53,6 +55,7 @@ extend type Mutation {
     setAppFavorite(appId: ID!, favorite: Boolean!): Boolean!
     setAppInstanceVisibility(workspaceId: ID!, appInstanceId: ID!, visibility: ResourceVisibility!): Boolean!
     setAppVisibility(workspaceId: ID!, appId: ID!, visibility: ResourceVisibility!): Boolean!
+    setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
     unbindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): Boolean!
     unbindAppConnection(appInstanceId: ID!, bindingKey: String!): Boolean!
     unbindAppDataTable(appInstanceId: ID!, key: String!): Boolean!
@@ -324,6 +327,16 @@ type AppServerSetValue {
     column: String!
     type: AppServerSetValueType!
     value: Any
+}
+
+type ByteChefAppSourceDiff {
+    assetFileId: ID!
+    currentSource: String!
+    currentSha256: String!
+    accepted: Boolean!
+    acceptedSha256: String
+    acceptedSource: String
+    acceptedSourceAvailable: Boolean!
 }
 
 type AppBindableWorkflow {

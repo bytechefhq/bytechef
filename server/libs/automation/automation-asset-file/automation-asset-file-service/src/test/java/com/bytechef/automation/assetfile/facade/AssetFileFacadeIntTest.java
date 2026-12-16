@@ -424,6 +424,57 @@ class AssetFileFacadeIntTest extends AbstractAssetFileIntTest {
     }
 
     @Test
+    void testDownloadVersionContentReadsTheVersionOnly() {
+        AssetFile created = createFile(workspaceId, "note.md", "old bytes");
+
+        assetFileFacade.updateContent(
+            created.getId(), "text/markdown", new ByteArrayInputStream("new".getBytes(StandardCharsets.UTF_8)));
+
+        List<AssetFileVersion> versions = assetFileFacade.getVersions(created.getId());
+
+        AssetFileVersion version = versions.getFirst();
+
+        assertThat(readContent(assetFileFacade.downloadVersionContent(created.getId(), version.getId())))
+            .isEqualTo("old bytes");
+        assertThat(readStoredContent(created.getId())).isEqualTo("new");
+    }
+
+    @Test
+    void testDownloadVersionContentRejectsTheVersionOfAnotherFile() {
+        AssetFile first = createFile(workspaceId, "first.md", "first");
+        AssetFile second = createFile(workspaceId, "second.md", "second");
+
+        assetFileFacade.updateContent(
+            second.getId(), "text/markdown", new ByteArrayInputStream("changed".getBytes(StandardCharsets.UTF_8)));
+
+        List<AssetFileVersion> secondVersions = assetFileFacade.getVersions(second.getId());
+
+        AssetFileVersion secondVersion = secondVersions.getFirst();
+
+        assertThatThrownBy(() -> assetFileFacade.downloadVersionContent(first.getId(), secondVersion.getId()))
+            .isInstanceOf(AssetFileNotFoundException.class);
+        assertThatThrownBy(() -> assetFileFacade.downloadVersionContent(first.getId(), Long.MAX_VALUE))
+            .isInstanceOf(AssetFileNotFoundException.class);
+    }
+
+    @Test
+    void testDownloadVersionContentRefusesAFileInAWorkspaceTheUserIsNotAMemberOf() {
+        AssetFile foreignAssetFile = createForeignAssetFile();
+
+        assetFileSystemFacade.updateContentInWorkspace(
+            foreignAssetFile.getId(), otherWorkspaceId, 0, "text/plain",
+            new ByteArrayInputStream("changed".getBytes(StandardCharsets.UTF_8)));
+
+        Long versionId = jdbcTemplate.queryForObject(
+            "SELECT id FROM asset_file_version WHERE asset_file_id = ?", Long.class, foreignAssetFile.getId());
+
+        assertThatExceptionOfType(AssetFileNotFoundException.class)
+            .isThrownBy(() -> assetFileFacade.downloadVersionContent(foreignAssetFile.getId(), versionId));
+
+        verify(assetFileFileStorage, never()).getInputStream(any());
+    }
+
+    @Test
     void testRestoreVersionRejectsForeignVersion() {
         AssetFile first = createFile(workspaceId, "first.md", "first");
         AssetFile second = createFile(workspaceId, "second.md", "second");

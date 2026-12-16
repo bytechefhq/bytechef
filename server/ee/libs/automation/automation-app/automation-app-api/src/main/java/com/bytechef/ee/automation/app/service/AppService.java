@@ -23,6 +23,10 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppService {
 
+    void clearSourceAssetFile(long assetFileId);
+
+    void clearSourceAssetFiles(long workspaceId);
+
     /**
      * Generates the uuid and starts the app as {@link AppStatus#DRAFT}; the name is unique per workspace.
      */
@@ -44,11 +48,19 @@ public interface AppService {
 
     List<App> getAppsByIds(Collection<Long> ids);
 
+    boolean isSourceAssetFile(long assetFileId);
+
+    void lockApp(long id);
+
+    void lockSourceAssetFile(long assetFileId);
+
     /**
      * Updates name and description. A {@code null} field keeps the stored value; an empty description clears it. A
      * given name must not be blank and must be unused in the app's workspace.
      */
     App update(long id, @Nullable String name, @Nullable String description);
+
+    App updateAcceptedSourceHash(long id, String acceptedSourceHash);
 
     /**
      * Sets the category of the app; {@code null} clears it. The category must exist.
@@ -66,6 +78,8 @@ public interface AppService {
     App updateIcon(long id, @Nullable FileEntry icon);
 
     App updatePortalDiscoverable(long id, boolean portalDiscoverable);
+
+    App updateSourceAssetFileId(long id, long sourceAssetFileId);
 
     App updateStatus(long id, AppStatus status);
 

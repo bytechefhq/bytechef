@@ -11,11 +11,13 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
@@ -40,6 +42,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,17 +70,19 @@ public class ByteChefAppCallApiController {
     private final AppWorkflowExecutionFacade appWorkflowExecutionFacade;
     private final ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
     private final ByteChefAppCallRequestReader byteChefAppCallRequestReader;
+    private final ByteChefAppSourceFacade byteChefAppSourceFacade;
     private final ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppCallApiController(
         ApplicationProperties applicationProperties, AppWorkflowExecutionFacade appWorkflowExecutionFacade,
-        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
+        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer, ByteChefAppSourceFacade byteChefAppSourceFacade,
         ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade, ObjectMapper objectMapper) {
 
         this.appWorkflowExecutionFacade = appWorkflowExecutionFacade;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
+        this.byteChefAppSourceFacade = byteChefAppSourceFacade;
         this.byteChefAppTableExecutionFacade = byteChefAppTableExecutionFacade;
     }
 
@@ -95,6 +100,14 @@ public class ByteChefAppCallApiController {
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.APPLICATION_JSON)
             .body(ByteChefAppCallResults.toJsonValue(result));
+    }
+
+    @GetMapping("/{id}/source")
+    public ResponseEntity<ByteChefAppSourceDTO> getSource(@PathVariable long id) {
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(byteChefAppSourceFacade.getRunnableDraft(id));
     }
 
     @ExceptionHandler
