@@ -29,6 +29,11 @@ import EnvironmentBadge from '@/shared/components/EnvironmentBadge';
 import ConnectionParameters from '@/shared/components/connection/ConnectionParameters';
 import {CodePayloadI, TokenPayloadI} from '@/shared/components/connection/oauth2/useOAuth2';
 import {
+    AuthorizationType as GraphQlAuthorizationType,
+    ConnectionCredentialStoreType,
+    useConnectionCredentialStoresQuery,
+} from '@/shared/middleware/graphql';
+import {
     Authorization,
     AuthorizationType,
     ComponentDefinition,
@@ -36,6 +41,7 @@ import {
     GetOAuth2AuthorizationParametersRequestTypeEnum,
     Tag,
 } from '@/shared/middleware/platform/configuration';
+import {useRegisterExistingConnectionMutation} from '@/shared/mutations/automation/connections.mutations';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
 import {
     useGetConnectionDefinitionQuery,
@@ -62,15 +68,19 @@ import ConnectionPrefillPicker from './connection-prefill/ConnectionPrefillPicke
 import {MCP_CLIENT_COMPONENT_NAME} from './connection-prefill/mcp-client/mcpServerCatalogPrefill';
 import {ConnectionPrefillOptionI} from './connection-prefill/types';
 import useConnectionPrefillOptions from './connection-prefill/useConnectionPrefillOptions';
+import {connectionCredentialStoreLabels} from './connectionCredentialStoreLabels';
 
 export interface ConnectionDialogFormProps {
     additionalScopes?: string;
     authorizationType?: string;
     componentName: string;
+    credentialRef?: string;
+    credentialStoreType?: ConnectionCredentialStoreType;
     environmentId: number;
     id?: number;
     name: string;
     parameters: {[key: string]: object};
+    registeringExisting?: boolean;
     selectedScopes?: {[key: string]: boolean};
     shared: boolean;
     tags: Array<Tag | {label: string; value: string}>;
@@ -181,10 +191,15 @@ const ConnectionDialog = ({
         defaultValues: {
             authorizationType: undefined,
             componentName: componentDefinition?.name || connection?.componentName,
+            credentialRef: '',
+            credentialStoreType:
+                (connection?.credentialStoreType as ConnectionCredentialStoreType | undefined) ||
+                ConnectionCredentialStoreType.Database,
             environmentId: connection?.environmentId || currentEnvironmentId,
             id: connection?.id,
             name: connection?.name || componentDefinition?.title || '',
             parameters: connectionPropertiesEditable ? {...connection?.connectionParameters} : undefined,
+            registeringExisting: false,
             shared: connection?.shared ?? false,
             tags:
                 connection?.tags?.map((tag) => ({
@@ -241,6 +256,14 @@ const ConnectionDialog = ({
 
     const queryClient = useQueryClient();
 
+    const {data: storesData} = useConnectionCredentialStoresQuery();
+
+    const isEmbedded = currentType === PlatformType.EMBEDDED;
+
+    const stores = (storesData?.connectionCredentialStores || []).filter((store) => !isEmbedded || !store.readOnly);
+
+    const showPicker = stores.length > 1;
+
     const isEdit = !!connection?.id;
 
     const selectedComponentName = selectedComponentDefinition?.name || connection?.componentName;
@@ -295,6 +318,10 @@ const ConnectionDialog = ({
         },
     });
 
+    const registerExistingMutation = useRegisterExistingConnectionMutation({
+        onSuccess: handleConnectionSuccess,
+    });
+
     const authorizationsExists = connectionDefinition && !!connectionDefinition?.authorizations?.length;
 
     const authorizationOptions = useMemo(
@@ -331,7 +358,10 @@ const ConnectionDialog = ({
 
     const isEnteringCredentials = !connection?.id || isUpdatingCredentials;
 
+    const registeringExisting = !!watch('registeringExisting');
+
     const showOAuth2AppPredefined =
+        !registeringExisting &&
         (isOAuth2AuthorizationType || isOAuth2ImplicitCodeType) &&
         isEnteringCredentials &&
         !oAuth2PropertiesLoading &&
@@ -342,11 +372,13 @@ const ConnectionDialog = ({
 
     const showConnectionProperties = !connectionDefinitionLoading && !!connectionDefinition?.properties?.length;
 
-    const showOAuth2Step = (isOAuth2AuthorizationType || isOAuth2ImplicitCodeType) && isEnteringCredentials;
+    const showOAuth2Step =
+        !registeringExisting && (isOAuth2AuthorizationType || isOAuth2ImplicitCodeType) && isEnteringCredentials;
 
     const showOAuthStepContent = wizardStep === 'oauth_step' && !oAuth2AuthorizationParametersLoading;
 
     const requiresManualOAuth2Endpoints =
+        !registeringExisting &&
         currentType === PlatformType.EMBEDDED &&
         selectedComponentName === MCP_CLIENT_COMPONENT_NAME &&
         getAuthorizationType() === 'OAUTH2_AUTHORIZATION_CODE_PKCE' &&
@@ -393,6 +425,7 @@ const ConnectionDialog = ({
         tokenUrlValue === selectedConnectionPrefill.parameters.tokenUrl;
 
     const manualOAuth2ClientIdMissing =
+        !registeringExisting &&
         !usesPredefinedAppEndpoints &&
         isOAuth2AuthorizationType &&
         isEnteringCredentials &&
@@ -407,6 +440,56 @@ const ConnectionDialog = ({
         isEnteringCredentials &&
         !usePredefinedOAuthApp &&
         oAuth2Properties?.redirectUri;
+
+    const authorizationTypeField =
+        !connection?.id && showAuthorizations ? (
+            <FormField
+                control={control}
+                name="authorizationType"
+                render={({field}) => (
+                    <FormItem>
+                        <FormLabel>Authorization</FormLabel>
+
+                        <Select
+                            onValueChange={(value) => {
+                                const selectedAuthorizationType =
+                                    value === NO_AUTHORIZATION_OPTION_VALUE ? undefined : value;
+
+                                setAuthorizationType(selectedAuthorizationType);
+                                setUsePredefinedOAuthApp(false);
+                                setValue('authorizationType', selectedAuthorizationType);
+                            }}
+                            {...field}
+                            value={
+                                field.value ||
+                                (connectionDefinition?.authorizationRequired === false
+                                    ? NO_AUTHORIZATION_OPTION_VALUE
+                                    : undefined)
+                            }
+                        >
+                            <SelectTrigger className="mt-1">
+                                <FormControl>
+                                    <SelectValue placeholder="Select..." />
+                                </FormControl>
+                            </SelectTrigger>
+
+                            <SelectContent>
+                                {authorizationOptions.map((authorizationOption) => (
+                                    <SelectItem
+                                        key={authorizationOption.value || NO_AUTHORIZATION_OPTION_VALUE}
+                                        value={authorizationOption.value || NO_AUTHORIZATION_OPTION_VALUE}
+                                    >
+                                        {authorizationOption.label!}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <FormMessage />
+                    </FormItem>
+                )}
+            />
+        ) : null;
 
     const redirectUriField =
         showRedirectUriInput && oAuth2Properties?.redirectUri ? (
@@ -501,6 +584,7 @@ const ConnectionDialog = ({
 
             connectionMutation.reset();
             credentialsMutation?.reset();
+            registerExistingMutation.reset();
 
             if (onClose) {
                 onClose();
@@ -571,12 +655,15 @@ const ConnectionDialog = ({
     }
 
     function getNewConnection(additionalParameters?: object) {
-        const {componentName, name, parameters, shared, tags} = getValues();
+        const {componentName, credentialStoreType, name, parameters, shared, tags} = getValues();
 
         return {
             authorizationType,
             componentName,
             connectionVersion,
+            ...(credentialStoreType && credentialStoreType !== ConnectionCredentialStoreType.Database
+                ? {credentialStoreType}
+                : {}),
             environmentId: currentEnvironmentId,
             name,
             parameters: {
@@ -619,6 +706,10 @@ const ConnectionDialog = ({
 
         if (credentialsMutation?.error && !credentialsMutation.isPending) {
             errors.push(credentialsMutation.error.message);
+        }
+
+        if (registerExistingMutation.error && !registerExistingMutation.isPending) {
+            errors.push(registerExistingMutation.error.message);
         }
 
         if (tagsError && !tagsLoading) {
@@ -680,6 +771,30 @@ const ConnectionDialog = ({
                 ...(showSharedOption ? {shared} : {}),
             } as ConnectionI);
         } else {
+            const {componentName, credentialRef, credentialStoreType, registeringExisting, tags} = getValues();
+
+            if (
+                !isEmbedded &&
+                registeringExisting &&
+                credentialStoreType &&
+                credentialStoreType !== ConnectionCredentialStoreType.Database
+            ) {
+                return registerExistingMutation.mutateAsync({
+                    authorizationType: authorizationType as GraphQlAuthorizationType | undefined,
+                    componentName: componentName!,
+                    connectionVersion,
+                    credentialRef: credentialRef!,
+                    credentialStoreType,
+                    environmentId: String(currentEnvironmentId),
+                    name: getValues('name')!,
+                    tags: (tags || []).map((tag) =>
+                        'name' in tag
+                            ? {id: tag.id == null ? undefined : String(tag.id), name: tag.name}
+                            : {name: tag.label}
+                    ),
+                });
+            }
+
             return connectionMutation.mutateAsync(getNewConnection(additionalParameters));
         }
     }
@@ -893,6 +1008,119 @@ const ConnectionDialog = ({
                                         rules={{required: true}}
                                     />
 
+                                    {showPicker && !isEdit && (
+                                        <FormField
+                                            control={form.control}
+                                            name="credentialStoreType"
+                                            render={({field}) => (
+                                                <FormItem>
+                                                    <FormLabel>Credential storage</FormLabel>
+
+                                                    <Select
+                                                        onValueChange={(value) => {
+                                                            field.onChange(value);
+
+                                                            const selected = stores.find(
+                                                                (store) => store.type === value
+                                                            );
+
+                                                            if (selected?.readOnly) {
+                                                                form.setValue('registeringExisting', true);
+                                                            } else if (
+                                                                value === ConnectionCredentialStoreType.Database
+                                                            ) {
+                                                                form.setValue('registeringExisting', false);
+                                                            }
+                                                        }}
+                                                        value={field.value}
+                                                    >
+                                                        <FormControl>
+                                                            <SelectTrigger>
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                        </FormControl>
+
+                                                        <SelectContent>
+                                                            {stores.map((store) => (
+                                                                <SelectItem key={store.type} value={store.type}>
+                                                                    {connectionCredentialStoreLabels[store.type]}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    )}
+
+                                    {showPicker && isEdit && (
+                                        <FormItem>
+                                            <FormLabel>Credential storage</FormLabel>
+
+                                            <Input
+                                                disabled
+                                                value={
+                                                    connectionCredentialStoreLabels[
+                                                        form.watch('credentialStoreType') ||
+                                                            ConnectionCredentialStoreType.Database
+                                                    ]
+                                                }
+                                            />
+
+                                            <p className="text-xs text-muted-foreground">
+                                                Credential storage cannot be changed after creation.
+                                            </p>
+                                        </FormItem>
+                                    )}
+
+                                    {showPicker &&
+                                        !isEdit &&
+                                        !isEmbedded &&
+                                        form.watch('credentialStoreType') !==
+                                            ConnectionCredentialStoreType.Database && (
+                                            <>
+                                                {stores.find(
+                                                    (store) => store.type === form.watch('credentialStoreType')
+                                                )?.readOnly && (
+                                                    <Alert>
+                                                        <AlertDescription>
+                                                            This credential store is configured read-only by your
+                                                            administrator. Provision the secret externally, then
+                                                            reference it here.
+                                                        </AlertDescription>
+                                                    </Alert>
+                                                )}
+
+                                                <FormField
+                                                    control={form.control}
+                                                    name="registeringExisting"
+                                                    render={({field}) => (
+                                                        <FormItem className="flex items-center gap-2">
+                                                            <FormControl>
+                                                                <Switch
+                                                                    checked={field.value}
+                                                                    disabled={
+                                                                        stores.find(
+                                                                            (store) =>
+                                                                                store.type ===
+                                                                                form.watch('credentialStoreType')
+                                                                        )?.readOnly
+                                                                    }
+                                                                    onCheckedChange={field.onChange}
+                                                                />
+                                                            </FormControl>
+
+                                                            <FormLabel className="!mt-0">
+                                                                Register existing credential
+                                                            </FormLabel>
+                                                        </FormItem>
+                                                    )}
+                                                />
+                                            </>
+                                        )}
+
                                     <FormField
                                         control={control}
                                         name="environmentId"
@@ -945,168 +1173,150 @@ const ConnectionDialog = ({
                                         />
                                     )}
 
-                                    {(!connection?.id || (canEditConnectionProperties && !isUpdatingCredentials)) &&
-                                        showConnectionProperties &&
-                                        !!connectionDefinition.properties && (
-                                            <WorkflowMockProvider>
-                                                <Properties
-                                                    control={control}
-                                                    formState={formState}
-                                                    hideFromAi={true}
-                                                    properties={connectionDefinition?.properties}
-                                                />
-                                            </WorkflowMockProvider>
-                                        )}
+                                    {registeringExisting ? (
+                                        <>
+                                            <FormField
+                                                control={form.control}
+                                                name="credentialRef"
+                                                render={({field}) => (
+                                                    <FormItem>
+                                                        <FormLabel>Credential reference</FormLabel>
 
-                                    {!connection?.id && showAuthorizations && (
-                                        <FormField
-                                            control={control}
-                                            name="authorizationType"
-                                            render={({field}) => (
-                                                <FormItem>
-                                                    <FormLabel>Authorization</FormLabel>
+                                                        <FormControl>
+                                                            <Input {...field} placeholder="salesforce-production" />
+                                                        </FormControl>
 
-                                                    <Select
-                                                        onValueChange={(value) => {
-                                                            const selectedAuthorizationType =
-                                                                value === NO_AUTHORIZATION_OPTION_VALUE
-                                                                    ? undefined
-                                                                    : value;
+                                                        <p className="text-xs text-muted-foreground">
+                                                            The key of an existing secret. It replaces {'{ref}'} in your
+                                                            operator&apos;s credential path template. Deleting this
+                                                            connection does not delete the secret.
+                                                        </p>
 
-                                                            setAuthorizationType(selectedAuthorizationType);
-                                                            setUsePredefinedOAuthApp(false);
-                                                            setValue('authorizationType', selectedAuthorizationType);
-                                                        }}
-                                                        {...field}
-                                                        value={
-                                                            field.value ||
-                                                            (connectionDefinition?.authorizationRequired === false
-                                                                ? NO_AUTHORIZATION_OPTION_VALUE
-                                                                : undefined)
-                                                        }
-                                                    >
-                                                        <SelectTrigger className="mt-1">
-                                                            <FormControl>
-                                                                <SelectValue placeholder="Select..." />
-                                                            </FormControl>
-                                                        </SelectTrigger>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                                rules={{required: true}}
+                                            />
 
-                                                        <SelectContent>
-                                                            {authorizationOptions.map((authorizationOption) => (
-                                                                <SelectItem
-                                                                    key={
-                                                                        authorizationOption.value ||
-                                                                        NO_AUTHORIZATION_OPTION_VALUE
-                                                                    }
-                                                                    value={
-                                                                        authorizationOption.value ||
-                                                                        NO_AUTHORIZATION_OPTION_VALUE
-                                                                    }
-                                                                >
-                                                                    {authorizationOption.label!}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
+                                            {authorizationTypeField}
+                                        </>
+                                    ) : (
+                                        <>
+                                            {(!connection?.id ||
+                                                (canEditConnectionProperties && !isUpdatingCredentials)) &&
+                                                showConnectionProperties &&
+                                                !!connectionDefinition.properties && (
+                                                    <WorkflowMockProvider>
+                                                        <Properties
+                                                            control={control}
+                                                            formState={formState}
+                                                            hideFromAi={true}
+                                                            properties={connectionDefinition?.properties}
+                                                        />
+                                                    </WorkflowMockProvider>
+                                                )}
 
-                                                    <FormMessage />
-                                                </FormItem>
+                                            {authorizationTypeField}
+
+                                            {!offersAutomaticSignIn && redirectUriField}
+
+                                            {isEnteringCredentials &&
+                                                showAuthorizationProperties &&
+                                                !!authorizationProperties &&
+                                                !offersAutomaticSignIn && (
+                                                    <WorkflowMockProvider>
+                                                        <Properties
+                                                            control={control}
+                                                            formState={formState}
+                                                            hideFromAi={true}
+                                                            properties={authorizationProperties}
+                                                        />
+                                                    </WorkflowMockProvider>
+                                                )}
+
+                                            {showAuthorizationProperties &&
+                                                !!authorizationProperties &&
+                                                offersAutomaticSignIn && (
+                                                    <>
+                                                        <Collapsible
+                                                            onOpenChange={setOwnOAuthAppOpen}
+                                                            open={ownOAuthAppOpen}
+                                                        >
+                                                            <fieldset className="space-y-4 border-0">
+                                                                <div className="space-y-1">
+                                                                    <CollapsibleTrigger asChild>
+                                                                        <Button
+                                                                            className="gap-1 text-sm"
+                                                                            size="inline"
+                                                                            type="button"
+                                                                            variant="link"
+                                                                        >
+                                                                            Use your own OAuth app
+                                                                            <ChevronDownIcon
+                                                                                className={twMerge(
+                                                                                    'transition-transform',
+                                                                                    ownOAuthAppOpen && 'rotate-180'
+                                                                                )}
+                                                                            />
+                                                                        </Button>
+                                                                    </CollapsibleTrigger>
+
+                                                                    <p className="text-sm text-content-neutral-secondary">
+                                                                        {automaticSignInServerLabel
+                                                                            ? `${automaticSignInServerLabel} supports automatic sign-in, so you don't need your own OAuth app.`
+                                                                            : ownOAuthAppServerLabel
+                                                                              ? `${ownOAuthAppServerLabel} needs your own OAuth app.`
+                                                                              : 'Leave these empty to sign in automatically.'}
+                                                                    </p>
+                                                                </div>
+
+                                                                <CollapsibleContent className="space-y-4">
+                                                                    {redirectUriField}
+
+                                                                    <WorkflowMockProvider>
+                                                                        <Properties
+                                                                            control={control}
+                                                                            formState={formState}
+                                                                            hideFromAi={true}
+                                                                            properties={ownOAuthAppProperties}
+                                                                        />
+                                                                    </WorkflowMockProvider>
+                                                                </CollapsibleContent>
+                                                            </fieldset>
+                                                        </Collapsible>
+                                                    </>
+                                                )}
+
+                                            {requiresManualOAuth2Endpoints && (
+                                                <Alert>
+                                                    <InfoIcon className="size-4" />
+
+                                                    <AlertTitle>
+                                                        Authorization URL and Token URL are required
+                                                    </AlertTitle>
+
+                                                    <AlertDescription>
+                                                        Automatic OAuth2 discovery isn&apos;t available for embedded
+                                                        integrations yet. Enter the Authorization URL and Token URL of
+                                                        the MCP server&apos;s OAuth app.
+                                                    </AlertDescription>
+                                                </Alert>
                                             )}
-                                        />
-                                    )}
 
-                                    {!offersAutomaticSignIn && redirectUriField}
+                                            {manualOAuth2ClientIdMissing && (
+                                                <Alert>
+                                                    <InfoIcon className="size-4" />
 
-                                    {isEnteringCredentials &&
-                                        showAuthorizationProperties &&
-                                        !!authorizationProperties &&
-                                        !offersAutomaticSignIn && (
-                                            <WorkflowMockProvider>
-                                                <Properties
-                                                    control={control}
-                                                    formState={formState}
-                                                    hideFromAi={true}
-                                                    properties={authorizationProperties}
-                                                />
-                                            </WorkflowMockProvider>
-                                        )}
+                                                    <AlertTitle>Client Id is required</AlertTitle>
 
-                                    {showAuthorizationProperties &&
-                                        !!authorizationProperties &&
-                                        offersAutomaticSignIn && (
-                                            <>
-                                                <Collapsible onOpenChange={setOwnOAuthAppOpen} open={ownOAuthAppOpen}>
-                                                    <fieldset className="space-y-4 border-0">
-                                                        <div className="space-y-1">
-                                                            <CollapsibleTrigger asChild>
-                                                                <Button
-                                                                    className="gap-1 text-sm"
-                                                                    size="inline"
-                                                                    type="button"
-                                                                    variant="link"
-                                                                >
-                                                                    Use your own OAuth app
-                                                                    <ChevronDownIcon
-                                                                        className={twMerge(
-                                                                            'transition-transform',
-                                                                            ownOAuthAppOpen && 'rotate-180'
-                                                                        )}
-                                                                    />
-                                                                </Button>
-                                                            </CollapsibleTrigger>
-
-                                                            <p className="text-sm text-content-neutral-secondary">
-                                                                {automaticSignInServerLabel
-                                                                    ? `${automaticSignInServerLabel} supports automatic sign-in, so you don't need your own OAuth app.`
-                                                                    : ownOAuthAppServerLabel
-                                                                      ? `${ownOAuthAppServerLabel} needs your own OAuth app.`
-                                                                      : 'Leave these empty to sign in automatically.'}
-                                                            </p>
-                                                        </div>
-
-                                                        <CollapsibleContent className="space-y-4">
-                                                            {redirectUriField}
-
-                                                            <WorkflowMockProvider>
-                                                                <Properties
-                                                                    control={control}
-                                                                    formState={formState}
-                                                                    hideFromAi={true}
-                                                                    properties={ownOAuthAppProperties}
-                                                                />
-                                                            </WorkflowMockProvider>
-                                                        </CollapsibleContent>
-                                                    </fieldset>
-                                                </Collapsible>
-                                            </>
-                                        )}
-
-                                    {requiresManualOAuth2Endpoints && (
-                                        <Alert>
-                                            <InfoIcon className="size-4" />
-
-                                            <AlertTitle>Authorization URL and Token URL are required</AlertTitle>
-
-                                            <AlertDescription>
-                                                Automatic OAuth2 discovery isn&apos;t available for embedded
-                                                integrations yet. Enter the Authorization URL and Token URL of the MCP
-                                                server&apos;s OAuth app.
-                                            </AlertDescription>
-                                        </Alert>
-                                    )}
-
-                                    {manualOAuth2ClientIdMissing && (
-                                        <Alert>
-                                            <InfoIcon className="size-4" />
-
-                                            <AlertTitle>Client Id is required</AlertTitle>
-
-                                            <AlertDescription>
-                                                Enter the Client Id of the OAuth app registered with the server. It is
-                                                required when the Authorization URL and Token URL are set; leave both
-                                                empty to sign in automatically.
-                                            </AlertDescription>
-                                        </Alert>
+                                                    <AlertDescription>
+                                                        Enter the Client Id of the OAuth app registered with the server.
+                                                        It is required when the Authorization URL and Token URL are set;
+                                                        leave both empty to sign in automatically.
+                                                    </AlertDescription>
+                                                </Alert>
+                                            )}
+                                        </>
                                     )}
 
                                     {showOAuth2AppPredefined && (
