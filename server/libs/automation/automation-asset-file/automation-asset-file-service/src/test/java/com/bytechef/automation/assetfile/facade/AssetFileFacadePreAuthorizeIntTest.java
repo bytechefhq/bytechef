@@ -180,6 +180,24 @@ class AssetFileFacadePreAuthorizeIntTest extends AbstractAssetFileIntTest {
     }
 
     @Test
+    void testDownloadVersionContentRequiresViewScopeOnTheFile() {
+        AssetFile assetFile = createFile(workspaceId, "version.txt", "old");
+
+        assetFileSystemFacade.updateContentInWorkspace(
+            assetFile.getId(), workspaceId, 0, "text/plain", new ByteArrayInputStream(bytes("new")));
+
+        Long versionId = jdbcTemplate.queryForObject(
+            "SELECT id FROM asset_file_version WHERE asset_file_id = ?", Long.class, assetFile.getId());
+
+        String content = readContent(
+            assertRequiresScope(
+                () -> assetFileFacade.downloadVersionContent(assetFile.getId(), versionId), assetFile.getId(),
+                ASSET_FILE, ASSET_FILE_VIEW, null));
+
+        assertThat(content).isEqualTo("old");
+    }
+
+    @Test
     void testGetVersionsRequiresViewScopeOnTheFile() {
         AssetFile assetFile = createFile(workspaceId, "versions.txt", "content");
 

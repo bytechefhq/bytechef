@@ -54,6 +54,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -78,6 +79,7 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     private final AssetFileVersionService versionService;
     private final AssetFileSystemFacade assetFileSystemFacade;
     private final AssetFileTagService assetFileTagService;
+    private final ObjectProvider<AssetFilePublicLinkGuard> publicLinkGuardProvider;
     private final AssetFileWriteSupport writeSupport;
     private final UserService userService;
     private final WorkspaceFacade workspaceFacade;
@@ -91,6 +93,7 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
         AssetFileVersionService versionService,
         AssetFileSystemFacade assetFileSystemFacade,
         AssetFileTagService assetFileTagService,
+        ObjectProvider<AssetFilePublicLinkGuard> publicLinkGuardProvider,
         AssetFileWriteSupport writeSupport,
         UserService userService,
         WorkspaceFacade workspaceFacade) {
@@ -102,6 +105,7 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
         this.versionService = versionService;
         this.assetFileSystemFacade = assetFileSystemFacade;
         this.assetFileTagService = assetFileTagService;
+        this.publicLinkGuardProvider = publicLinkGuardProvider;
         this.writeSupport = writeSupport;
         this.userService = userService;
         this.workspaceFacade = workspaceFacade;
@@ -251,6 +255,17 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
         Long workspaceId = writeSupport.resolveWorkspaceIdForFile(assetFile);
 
         return assetFileSystemFacade.downloadContentInWorkspace(id, workspaceId, (int) assetFile.getEnvironmentId());
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_VIEW')")
+    @Transactional(readOnly = true)
+    public InputStream downloadVersionContent(Long id, Long versionId) {
+        checkMembershipOfOwner(id);
+
+        AssetFileVersion version = getVersion(id, versionId);
+
+        return fileStorage.getInputStream(version.getFile());
     }
 
     @Override
@@ -409,16 +424,20 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
 
         AssetFile assetFile = service.findById(id);
 
-        AssetFileVersion version = versionService.fetchAssetFileVersion(versionId)
-            .filter(candidate -> Objects.equals(candidate.getAssetFileId(), id))
-            .orElseThrow(() -> new AssetFileNotFoundException(
-                "Asset file version %d not found for asset file %d".formatted(versionId, id)));
+        AssetFileVersion version = getVersion(id, versionId);
 
         byte[] bytes = readAllFromStorage(version.getFile());
 
         enforceSingleFileQuota(bytes.length);
 
         return updateContentInternal(assetFile, version.getMimeType(), bytes);
+    }
+
+    private AssetFileVersion getVersion(Long id, Long versionId) {
+        return versionService.fetchAssetFileVersion(versionId)
+            .filter(candidate -> Objects.equals(candidate.getAssetFileId(), id))
+            .orElseThrow(() -> new AssetFileNotFoundException(
+                "Asset file version %d not found for asset file %d".formatted(versionId, id)));
     }
 
     private AssetFile updateContentInternal(AssetFile assetFile, String mimeType, byte[] bytes) {
@@ -505,6 +524,9 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
         }
 
         checkMembershipOfOwner(id);
+
+        publicLinkGuardProvider.orderedStream()
+            .forEach(publicLinkGuard -> publicLinkGuard.checkPublicLinkAllowed(id));
 
         AssetFile assetFile = service.findById(id);
 

@@ -1050,7 +1050,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
             .standaloneSetup(
                 new ByteChefAppCallApiController(
                     callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class), id -> appPrincipal,
-                    byteChefAppTableExecutionFacade, objectMapper))
+                    Mockito.mock(ByteChefAppSourceFacade.class), byteChefAppTableExecutionFacade, objectMapper))
             .build();
 
         mockMvc.perform(
