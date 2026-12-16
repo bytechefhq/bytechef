@@ -60,8 +60,6 @@ public class TaskDispatcherTools {
         }
         """;
 
-    private static final List<String> taskDispatcherNames = List.of("branch", "condition", "loop", "map", "on-error");
-
     @SuppressFBWarnings("EI")
     public TaskDispatcherTools(TaskDispatcherDefinitionFacade taskDispatcherDefinitionFacade) {
         this.taskDispatcherDefinitionFacade = taskDispatcherDefinitionFacade;
@@ -79,8 +77,7 @@ public class TaskDispatcherTools {
             }
 
             return taskDispatcherDefinitions.stream()
-                .filter(
-                    taskDispatcherDefinition -> taskDispatcherNames.contains(taskDispatcherDefinition.getName()))
+                .filter(taskDispatcherDefinition -> !taskDispatcherDefinition.isDeprecated())
                 .map(taskDispatcherDefinition -> new TaskDispatcherMinimalInfo(
                     taskDispatcherDefinition.getName(), taskDispatcherDefinition.getDescription(),
                     taskDispatcherDefinition.getVersion()))
@@ -225,8 +222,7 @@ public class TaskDispatcherTools {
                 .trim();
 
             List<TaskDispatcherMinimalInfo> matchingTaskDispatchers = taskDispatcherDefinitions.stream()
-                .filter(
-                    taskDispatcherDefinition -> taskDispatcherNames.contains(taskDispatcherDefinition.getName()))
+                .filter(taskDispatcherDefinition -> !taskDispatcherDefinition.isDeprecated())
                 .filter(taskDispatcherDefinition -> ToolUtils.matchesQuery(
                     taskDispatcherDefinition.getName(), taskDispatcherDefinition.getDescription(), null, null,
                     lowerQuery))
@@ -349,6 +345,67 @@ public class TaskDispatcherTools {
                     There are 2 arrays with 'task' type:
                     - 'caseTrue' - tasks when the conditions evaluate to true
                     - 'caseFalse' - tasks when the conditions evaluate to false
+                    """;
+            case "callAiAgent" ->
+                """
+                    'agentUuid' is the uuid of the agent to call, as listAiAgents returns it. Never use the agent's id or name, and never invent a uuid. If you cannot get the uuid, leave it empty and say that the user must select the agent.
+                    'message' is the message sent to the agent.
+                    'conversationId' is optional. Leave it out to start a new conversation on every call. Set it only when several calls must share one memory.
+                    The agent's answer is ${taskName.message}.
+                    Use this task to call an existing AI Agent of the workspace. To build a new agent inside the workflow, use the AI Agent component instead.
+                    The agent must be published before a deployed workflow can call it. An agent in the same project is published together with the workflow.
+                    """;
+            case "each" ->
+                """
+                    'items' is an array that contains the items to iterate over. All items are processed in parallel, without a guaranteed order. Use 'loop' when the order matters.
+                    'iteratee' is ONE task object, not an array. When each item needs several tasks, use 'loop', or put a 'subflow' task there.
+                    Inside iteratee, the current item is ${taskName.item} and its position is ${taskName.index}.
+                    Example:
+                    "iteratee": { "name": "httpClient_1", "type": "httpClient/v1/get", "parameters": { "uri": "${each_1.item.url}" } }
+                    """;
+            case "fork-join" ->
+                """
+                    'branches' is an array of branches, and every branch is an array of tasks. The branches run in parallel, the tasks inside one branch run in order.
+                    A task can only use outputs of earlier tasks in its own branch, never of another branch.
+                    After the fork-join, the output of the last task of each branch is ${taskName.branch_0}, ${taskName.branch_1} and so on.
+                    Example:
+                    "branches": [ [ {task}, {task} ], [ {task} ] ]
+                    """;
+            case "graph" ->
+                """
+                    Use a graph only when tasks must jump back or be reached from several places. For simple choices use 'condition' or 'branch'.
+                    'nodes' is an array of tasks. The name of a task is its node name.
+                    'transitions' connect the nodes. 'from' and 'to' are node names.
+                    'condition' is a formula that starts with '=', for example "=counter < 2". A transition without a condition is the default one. Each node can have only one default transition.
+                    'startNode' is the name of the first node. When it is empty, the first node in 'nodes' starts.
+                    A node without a matching transition ends the graph. Every cycle needs a condition that ends it.
+                    """;
+            case "loopBreak" ->
+                """
+                    Stops the surrounding loop. It has no parameters and is only valid inside the 'iteratee' of a 'loop' task, usually in a branch of a 'condition' task.
+                    """;
+            case "on-error" ->
+                """
+                    There are 2 arrays with 'task' type:
+                    - 'main-branch' - tasks to run
+                    - 'on-error-branch' - tasks to run when a task in 'main-branch' fails
+                    Inside 'on-error-branch' the error is ${taskName.error.message} and ${taskName.error.stackTrace}.
+                    """;
+            case "parallel" ->
+                """
+                    'tasks' is an array of tasks that all start at the same time. None of them can use the output of another one.
+                    Use 'fork-join' when tasks must run in order inside a parallel branch.
+                    """;
+            case "subflow" ->
+                """
+                    'workflowUuid' is the workflow_uuid of the workflow to call, as the workflow tools return it. Never use the workflow id, and never invent a uuid. If you cannot get the uuid, leave it empty and say that the user must select the workflow.
+                    The called workflow must start with the "workflow/v1/newWorkflowCall" trigger.
+                    'inputs' is an object with the inputs that the inputSchema of that trigger defines.
+                    The output of the called workflow is the output of this task.
+                    """;
+            case "terminate" ->
+                """
+                    Stops the whole workflow run. 'message' is the reason. Put it in a branch of a 'condition' or 'branch' task, because no task after it runs.
                     """;
             case "loop", "map" ->
                 """
