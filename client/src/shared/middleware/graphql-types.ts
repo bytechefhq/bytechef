@@ -5218,6 +5218,11 @@ export type Query = {
    * they switched off in that chat only. The chat need not exist yet.
    */
   aiHubDisabledTools: Array<AiHubDisabledTool>;
+  /**
+   * Returns the ids of the caller's active chats in the given workspace and environment whose turn is in flight on any
+   * server.
+   */
+  aiHubRunningChatIds: Array<Scalars['ID']['output']>;
   aiHubToolApprovalDefaultToolNames: Array<Scalars['String']['output']>;
   aiHubToolApprovalRules: Array<AiHubToolApprovalRule>;
   aiHubToolApprovals: Array<AiHubToolApproval>;
@@ -5616,6 +5621,12 @@ export type QueryAiHubChatsArgs = {
 
 export type QueryAiHubDisabledToolsArgs = {
   threadId?: InputMaybe<Scalars['String']['input']>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAiHubRunningChatIdsArgs = {
+  environment: Scalars['Int']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 
