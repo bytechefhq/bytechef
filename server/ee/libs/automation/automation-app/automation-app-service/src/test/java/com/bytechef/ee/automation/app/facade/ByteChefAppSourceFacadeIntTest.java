@@ -11,13 +11,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.assetfile.domain.AssetFile;
+import com.bytechef.automation.assetfile.domain.AssetFileVersion;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
+import com.bytechef.automation.assetfile.service.AssetFileVersionService;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.config.ApplicationProperties;
@@ -58,16 +61,20 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.core.JdbcAggregateOperations;
@@ -76,6 +83,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -89,6 +97,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         AppIntTestConfiguration.class, ByteChefAppSourceFacadeIntTest.AssetFileConfiguration.class
     },
     properties = "bytechef.asset-file.enabled=true")
+@ExtendWith(OutputCaptureExtension.class)
 @Import(PostgreSQLContainerConfiguration.class)
 class ByteChefAppSourceFacadeIntTest {
 
@@ -121,6 +130,9 @@ class ByteChefAppSourceFacadeIntTest {
     @Autowired
     private AssetFileSystemFacade assetFileSystemFacade;
 
+    @MockitoSpyBean
+    private AssetFileVersionService assetFileVersionService;
+
     @Autowired
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
 
@@ -139,8 +151,8 @@ class ByteChefAppSourceFacadeIntTest {
     @Autowired
     private WorkspaceFacade workspaceFacade;
 
-    private long appId;
-    private long appInstanceId;
+    private volatile long appId;
+    private volatile long appInstanceId;
 
     @BeforeEach
     void beforeEach() {
@@ -176,7 +188,7 @@ class ByteChefAppSourceFacadeIntTest {
 
         jdbcTemplate.update("DELETE FROM workspace");
 
-        Mockito.reset(appAuditPublisher, userService, workspaceFacade);
+        Mockito.reset(appAuditPublisher, assetFileVersionService, userService, workspaceFacade);
     }
 
     @Test
@@ -474,6 +486,173 @@ class ByteChefAppSourceFacadeIntTest {
     }
 
     @Test
+    void testDraftDiffSkipsAVersionPrunedAfterTheListing() {
+        long assetFileId = setAcceptedDraft(SOURCE);
+
+        updateFile(assetFileId, "second");
+        updateFile(assetFileId, "third");
+
+        long secondVersionId = getVersionId(assetFileId, 0);
+
+        doReturn(Optional.empty()).when(assetFileVersionService)
+            .fetchAssetFileVersion(secondVersionId);
+
+        assertThat(getDraftDiff()).isEqualTo(
+            new ByteChefAppSourceDiffDTO(
+                assetFileId, "third", sha256("third"), false, sha256(SOURCE), SOURCE, true));
+    }
+
+    @Test
+    void testDraftDiffSkipsAVersionWithoutStoredContent(CapturedOutput capturedOutput) {
+        long assetFileId = setAcceptedDraft(SOURCE);
+
+        updateFile(assetFileId, "second");
+        updateFile(assetFileId, "third");
+
+        long secondVersionId = getVersionId(assetFileId, 0);
+
+        breakStoredContent(secondVersionId);
+
+        assertThat(getDraftDiff()).isEqualTo(
+            new ByteChefAppSourceDiffDTO(
+                assetFileId, "third", sha256("third"), false, sha256(SOURCE), SOURCE, true));
+        assertThat(capturedOutput.getAll())
+            .contains("Version %s of asset file %s cannot be read".formatted(secondVersionId, assetFileId))
+            .doesNotContain("stored-content");
+    }
+
+    @Test
+    void testDraftDiffWhenTheStoredContentOfTheAcceptedVersionIsMissing() {
+        long assetFileId = setAcceptedDraft(SOURCE);
+
+        updateFile(assetFileId, "second");
+
+        breakStoredContent(getVersionId(assetFileId, 0));
+
+        assertThat(getDraftDiff()).isEqualTo(
+            new ByteChefAppSourceDiffDTO(
+                assetFileId, "second", sha256("second"), false, sha256(SOURCE), null, false));
+    }
+
+    @Test
+    void testDraftDiffRefusesTooLargeAndInvalidContent() {
+        long assetFileId = setAcceptedDraft(SOURCE);
+
+        updateFile(assetFileId, "a".repeat(MAX_SOURCE_BYTES + 1));
+
+        assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(appId), AppErrorType.SOURCE_TOO_LARGE);
+
+        updateFile(assetFileId, new byte[] {
+            'a', (byte) 0xC3
+        });
+
+        assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(appId), AppErrorType.SOURCE_INVALID);
+    }
+
+    @Test
+    void testByteOrderMarkKeepsTheSameBytesAndHash() {
+        byte[] bytes = {
+            (byte) 0xEF, (byte) 0xBB, (byte) 0xBF, 'a'
+        };
+
+        long assetFileId = createFile(WORKSPACE_ID, DEVELOPMENT, bytes);
+
+        byteChefAppSourceFacade.setDraft(appId, assetFileId);
+        byteChefAppSourceFacade.accept(appId, sha256(bytes));
+
+        ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
+
+        String source = runnableDraft.source();
+
+        assertThat(source.getBytes(StandardCharsets.UTF_8)).isEqualTo(bytes);
+        assertThat(runnableDraft.sha256()).isEqualTo(sha256(bytes));
+    }
+
+    @Test
+    void testAcceptOfAFileDeletedBeforeItsContentIsRead() {
+        long assetFileId = setAcceptedDraft(SOURCE);
+
+        deleteFileBeforeItsContentIsRead(assetFileId);
+
+        assertErrorType(
+            () -> byteChefAppSourceFacade.accept(appId, sha256(SOURCE)), AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
+    void testDraftDiffOfAFileDeletedBeforeItsContentIsRead() {
+        long assetFileId = setAcceptedDraft(SOURCE);
+
+        deleteFileBeforeItsContentIsRead(assetFileId);
+
+        assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(appId), AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
+    void testRunnableDraftOfAFileDeletedBeforeItsContentIsRead() {
+        long assetFileId = setAcceptedDraft(SOURCE);
+
+        deleteFileBeforeItsContentIsRead(assetFileId);
+
+        assertErrorType(
+            () -> byteChefAppSourceFacade.getRunnableDraft(appInstanceId), AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
+    void testSetDraftOfAFileDeletedBeforeItsContentIsRead() {
+        long assetFileId = createFile(SOURCE);
+
+        deleteFileBeforeItsContentIsRead(assetFileId);
+
+        assertErrorType(
+            () -> byteChefAppSourceFacade.setDraft(appId, assetFileId), AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
+    void testDraftWaitsForAPublicLinkBeingEnabled() throws Exception {
+        long assetFileId = createFile(SOURCE);
+        CountDownLatch commitLatch = new CountDownLatch(1);
+        CountDownLatch publicLinkLatch = new CountDownLatch(1);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
+            Future<?> publicLinkFuture = executorService.submit(
+                () -> transactionTemplate.executeWithoutResult(transactionStatus -> {
+                    assetFileFacade.enablePublicLink(assetFileId);
+
+                    publicLinkLatch.countDown();
+
+                    await(commitLatch);
+                }));
+
+            await(publicLinkLatch);
+
+            Future<?> draftFuture = executorService.submit(
+                () -> byteChefAppSourceFacade.setDraft(appId, assetFileId));
+
+            assertThatThrownBy(() -> draftFuture.get(500, TimeUnit.MILLISECONDS))
+                .isInstanceOf(TimeoutException.class);
+
+            commitLatch.countDown();
+
+            publicLinkFuture.get(10, TimeUnit.SECONDS);
+
+            assertErrorType(
+                () -> {
+                    try {
+                        draftFuture.get(10, TimeUnit.SECONDS);
+                    } catch (ExecutionException executionException) {
+                        throw executionException.getCause();
+                    }
+                }, AppErrorType.SOURCE_PUBLIC_LINK_NOT_ALLOWED);
+        } finally {
+            commitLatch.countDown();
+        }
+
+        assertThat(getSourceAssetFileId()).isNull();
+    }
+
+    @Test
     void testPublicLinkRefusedForDraft() {
         long assetFileId = createFile(SOURCE);
 
@@ -633,6 +812,13 @@ class ByteChefAppSourceFacadeIntTest {
         }
     }
 
+    private void breakStoredContent(long assetFileVersionId) {
+        jdbcTemplate.update(
+            "UPDATE asset_file_version SET file = replace(file, 'base64://', 'missing://stored-content/') "
+                + "WHERE id = ?",
+            assetFileVersionId);
+    }
+
     private long createApp(String name, long workspaceId) {
         App app = new App();
 
@@ -675,6 +861,22 @@ class ByteChefAppSourceFacadeIntTest {
         return Objects.requireNonNull(assetFile.getId());
     }
 
+    private void deleteFileBeforeItsContentIsRead(long assetFileId) {
+        AtomicInteger membershipChecks = new AtomicInteger();
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        when(workspaceFacade.getUserWorkspaces(USER_ID)).thenAnswer(invocation -> {
+            if (membershipChecks.incrementAndGet() == 2) {
+                transactionTemplate.executeWithoutResult(
+                    transactionStatus -> jdbcTemplate.update("DELETE FROM asset_file WHERE id = ?", assetFileId));
+            }
+
+            return List.of(newWorkspace(WORKSPACE_ID));
+        });
+    }
+
     private @Nullable String getAcceptedSourceHash() {
         App app = appService.getApp(appId);
 
@@ -705,6 +907,14 @@ class ByteChefAppSourceFacadeIntTest {
         App app = appService.getApp(appId);
 
         return app.getSourceAssetFileId();
+    }
+
+    private long getVersionId(long assetFileId, int index) {
+        List<AssetFileVersion> assetFileVersions = assetFileFacade.getVersions(assetFileId);
+
+        AssetFileVersion assetFileVersion = assetFileVersions.get(index);
+
+        return Objects.requireNonNull(assetFileVersion.getId());
     }
 
     private static Workspace newWorkspace(long id) {

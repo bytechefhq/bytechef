@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.domain.AssetFileVersion;
+import com.bytechef.automation.assetfile.exception.AssetFileNotFoundException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
@@ -39,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,6 +62,7 @@ class ByteChefAppSourceFacadeTest {
     private static final long APP_ID = 10L;
     private static final long APP_INSTANCE_ID = 30L;
     private static final long ASSET_FILE_ID = 7L;
+    private static final int MAX_SOURCE_BYTES = 262144;
     private static final String SOURCE_SHA256 = "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d";
     private static final long WORKSPACE_ID = 1L;
 
@@ -198,6 +201,68 @@ class ByteChefAppSourceFacadeTest {
     }
 
     @Test
+    void testAcceptRefusesAnOversizedFileBeforeReadingIt() {
+        stubDraftFile(MAX_SOURCE_BYTES + 1, "source");
+
+        assertErrorType(() -> byteChefAppSourceFacade.accept(APP_ID, SOURCE_SHA256), AppErrorType.SOURCE_TOO_LARGE);
+
+        verify(assetFileFacade, never()).downloadContent(anyLong());
+    }
+
+    @Test
+    void testDraftDiffRefusesAnOversizedFileBeforeReadingIt() {
+        stubDraftFile(MAX_SOURCE_BYTES + 1, "source");
+
+        assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(APP_ID), AppErrorType.SOURCE_TOO_LARGE);
+
+        verify(assetFileFacade, never()).downloadContent(anyLong());
+    }
+
+    @Test
+    void testRunnableDraftRefusesAnOversizedFileBeforeReadingIt() {
+        stubDraftFile(MAX_SOURCE_BYTES + 1, "source");
+
+        assertErrorType(
+            () -> byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID), AppErrorType.SOURCE_NOT_ACCEPTED);
+
+        verify(assetFileFacade, never()).downloadContent(anyLong());
+    }
+
+    @Test
+    void testSetDraftRefusesAnOversizedFileBeforeReadingIt() {
+        stubDraftFile(MAX_SOURCE_BYTES + 1, "source");
+
+        assertErrorType(() -> byteChefAppSourceFacade.setDraft(APP_ID, ASSET_FILE_ID), AppErrorType.SOURCE_TOO_LARGE);
+
+        verify(assetFileFacade, never()).downloadContent(anyLong());
+    }
+
+    @Test
+    void testStoredBytesDecideWhenTheFileSizeIsTooSmall() {
+        stubDraftFile(6, "a".repeat(MAX_SOURCE_BYTES + 1));
+
+        assertErrorType(() -> byteChefAppSourceFacade.setDraft(APP_ID, ASSET_FILE_ID), AppErrorType.SOURCE_TOO_LARGE);
+    }
+
+    @Test
+    void testDraftDiffOfAFileDeletedBeforeItsVersionsAreListed() {
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("current"));
+        when(assetFileFacade.getVersions(ASSET_FILE_ID)).thenThrow(new AssetFileNotFoundException("missing"));
+
+        assertErrorType(() -> byteChefAppSourceFacade.getDraftDiff(APP_ID), AppErrorType.SOURCE_FILE_NOT_FOUND);
+    }
+
+    @Test
+    void testAnotherFaultIsNotReportedAsAMissingFile() {
+        IllegalArgumentException illegalArgumentException = new IllegalArgumentException("another fault");
+
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenThrow(illegalArgumentException);
+
+        assertThatThrownBy(() -> byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID))
+            .isSameAs(illegalArgumentException);
+    }
+
+    @Test
     void testDisabledAssetFilesAnswerLikeAMissingFile() {
         when(assetFileFacadeProvider.getIfAvailable()).thenReturn(null);
 
@@ -208,6 +273,13 @@ class ByteChefAppSourceFacadeTest {
                     .isEqualTo(AppErrorType.SOURCE_FILE_NOT_FOUND.getErrorKey()));
     }
 
+    private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
+        assertThatThrownBy(throwingCallable).isInstanceOfSatisfying(
+            ConfigurationException.class,
+            configurationException -> assertThat(AppErrorType.nameOf(configurationException.getErrorKey()))
+                .isEqualTo(AppErrorType.nameOf(appErrorType.getErrorKey())));
+    }
+
     private static AssetFileVersion newVersion(long id, long sizeBytes) {
         AssetFileVersion assetFileVersion = new AssetFileVersion();
 
@@ -215,6 +287,16 @@ class ByteChefAppSourceFacadeTest {
         assetFileVersion.setSizeBytes(sizeBytes);
 
         return assetFileVersion;
+    }
+
+    private void stubDraftFile(long sizeBytes, String content) {
+        AssetFile assetFile = new AssetFile();
+
+        assetFile.setEnvironment(Environment.DEVELOPMENT);
+        assetFile.setSizeBytes(sizeBytes);
+
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream(content));
+        when(assetFileFacade.findByIdInWorkspace(ASSET_FILE_ID, WORKSPACE_ID)).thenReturn(assetFile);
     }
 
     private static InputStream toInputStream(String content) {

@@ -542,12 +542,16 @@ own context object is shared by its parallel requests.
 The draft is one asset file (`App.sourceAssetFileId`) of the app's workspace in Development, at most 262144 bytes of
 valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method.
 
+- Every read of the draft refuses a file whose stored size is over the limit before opening its content, because some
+  storage providers load the whole object. The size of the bytes read still decides.
 - `setDraft` refuses a file of another workspace like a missing one, a file outside Development and a file that has a
   public link. Another file clears `acceptedSourceHash`; the same file keeps it and is not audited.
 - `accept(appId, sha256)` stores the lowercase hex SHA-256 only when it equals the hash of the bytes it reads itself, so
   an edit after the review is refused with `SOURCE_CHANGED`.
 - `getDraftDiff` takes the accepted text from the asset file version with the accepted hash, comparing at most 50
-  versions within the size limit. `acceptedSourceAvailable` is false when that version is gone.
+  versions within the size limit and skipping a version that is gone or whose stored content cannot be read. It runs
+  without a transaction, because the failed read of one version would roll back the whole query.
+  `acceptedSourceAvailable` is false when that version is gone.
 - `getRunnableDraft`, served by `GET /api/automation/internal/bytechef-app-instances/{id}/source` as JSON with
   `no-store`, hashes and returns the same read. A missing scope, an unknown instance and another hosting target answer the
   same 403 as the call endpoint; outside Development, without an acceptance or after an edit it is 409

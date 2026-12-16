@@ -251,7 +251,8 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     public InputStream downloadContent(Long id) {
         checkMembershipOfOwner(id);
 
-        AssetFile assetFile = service.findById(id);
+        AssetFile assetFile = service.fetchById(id)
+            .orElseThrow(() -> new AssetFileNotFoundException("Asset file %d not found".formatted(id)));
         Long workspaceId = writeSupport.resolveWorkspaceIdForFile(assetFile);
 
         return assetFileSystemFacade.downloadContentInWorkspace(id, workspaceId, (int) assetFile.getEnvironmentId());
