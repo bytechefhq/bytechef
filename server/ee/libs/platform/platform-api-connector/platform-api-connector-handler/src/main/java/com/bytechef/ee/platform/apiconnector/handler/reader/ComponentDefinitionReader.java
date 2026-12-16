@@ -18,9 +18,11 @@ package com.bytechef.ee.platform.apiconnector.handler.reader;
 
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.Authorization;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
+import com.bytechef.component.definition.ComponentDsl.ModifiableAuthorization;
 import com.bytechef.component.definition.ComponentDsl.ModifiableClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableConnectionDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
@@ -29,6 +31,7 @@ import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.TriggerDefinition;
 import com.bytechef.definition.BaseProperty;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnector;
+import com.bytechef.ee.platform.apiconnector.handler.reader.OpenApiConnection.OAuth2Flow;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
@@ -46,9 +49,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
-import org.yaml.snakeyaml.LoaderOptions;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 import tools.jackson.databind.JacksonModule;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
@@ -96,7 +96,7 @@ public class ComponentDefinitionReader {
             ComponentDsl.ModifiableComponentDefinition.class);
 
         applyPresentation(componentDefinition, apiConnector);
-        applyBaseUri(componentDefinition, apiConnector);
+        applyConnection(componentDefinition, apiConnector);
 
         return new ComponentDefinitionWrapper(
             componentDefinition,
@@ -107,8 +107,9 @@ public class ComponentDefinitionReader {
                 .toList());
     }
 
-    private void
-        applyBaseUri(ComponentDsl.ModifiableComponentDefinition componentDefinition, ApiConnector apiConnector) {
+    private void applyConnection(
+        ComponentDsl.ModifiableComponentDefinition componentDefinition, ApiConnector apiConnector) {
+
         FileEntry specificationFileEntry = apiConnector.getSpecification();
         Optional<ConnectionDefinition> connectionDefinitionOptional = componentDefinition.getConnection();
 
@@ -116,31 +117,56 @@ public class ComponentDefinitionReader {
             return;
         }
 
-        String baseUri = readServerUrl(apiConnectorFileStorage.readApiConnectorSpecification(specificationFileEntry));
+        ModifiableConnectionDefinition connectionDefinition =
+            (ModifiableConnectionDefinition) connectionDefinitionOptional.get();
 
-        if (baseUri != null) {
-            ModifiableConnectionDefinition connectionDefinition =
-                (ModifiableConnectionDefinition) connectionDefinitionOptional.get();
+        OpenApiConnection openApiConnection = OpenApiConnection.of(
+            apiConnectorFileStorage.readApiConnectorSpecification(specificationFileEntry));
 
-            connectionDefinition.baseUri((connectionParameters, context) -> baseUri);
+        List<String> serverUrls = openApiConnection.serverUrls();
+
+        if (!serverUrls.isEmpty()) {
+            String defaultServerUrl = serverUrls.getFirst();
+
+            if (serverUrls.size() == 1) {
+                connectionDefinition.baseUri((connectionParameters, context) -> defaultServerUrl);
+            } else {
+                connectionDefinition.baseUri(
+                    (connectionParameters, context) -> StringUtils.removeEnd(
+                        connectionParameters.getString(ConnectionDefinition.BASE_URI, defaultServerUrl), "/"));
+            }
+        }
+
+        for (Authorization authorization : connectionDefinition.getAuthorizations()) {
+            OAuth2Flow oAuth2Flow = openApiConnection.fetchOAuth2Flow(authorization.getType());
+
+            if (oAuth2Flow != null) {
+                applyOAuth2Flow((ModifiableAuthorization) authorization, oAuth2Flow);
+            }
         }
     }
 
-    private static String readServerUrl(String specification) {
-        Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(specification);
+    private static void applyOAuth2Flow(ModifiableAuthorization authorization, OAuth2Flow oAuth2Flow) {
+        String authorizationUrl = oAuth2Flow.authorizationUrl();
+        String refreshUrl = oAuth2Flow.refreshUrl();
+        Map<String, Boolean> scopes = oAuth2Flow.scopes();
+        String tokenUrl = oAuth2Flow.tokenUrl();
 
-        if (!(document instanceof Map<?, ?> documentMap) ||
-            !(documentMap.get("servers") instanceof List<?> servers) || servers.isEmpty() ||
-            !(servers.getFirst() instanceof Map<?, ?> server) || !(server.get("url") instanceof String url)) {
-
-            return null;
+        if (authorizationUrl != null) {
+            authorization.authorizationUrl((connectionParameters, context) -> authorizationUrl);
         }
 
-        if (StringUtils.startsWithAny(url, "http://", "https://")) {
-            return StringUtils.removeEnd(url, "/");
+        if (refreshUrl != null) {
+            authorization.refreshUrl((connectionParameters, context) -> refreshUrl);
         }
 
-        return null;
+        if (!scopes.isEmpty()) {
+            authorization.scopes((connectionParameters, context) -> scopes);
+        }
+
+        if (tokenUrl != null) {
+            authorization.tokenUrl((connectionParameters, context) -> tokenUrl);
+        }
     }
 
     private static void applyPresentation(

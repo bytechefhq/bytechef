@@ -1,4 +1,17 @@
+val componentLibraries by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+
 dependencies {
+    componentLibraries(project(":sdks:backend:java:component-api"))
+    componentLibraries(project(":sdks:backend:java:definition-api"))
+
     implementation("org.apache.commons:commons-lang3")
     implementation(libs.org.jsoup)
     implementation("org.springframework.ai:spring-ai-client-chat")
@@ -34,4 +47,11 @@ dependencies {
     testImplementation(project(":server:libs:config:liquibase-config"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:libs:test:test-support"))
+}
+
+tasks.processResources {
+    from(componentLibraries) {
+        into("libs")
+        rename { fileName -> fileName.replace(Regex("-[0-9.]+\\.jar$"), ".jar") }
+    }
 }
