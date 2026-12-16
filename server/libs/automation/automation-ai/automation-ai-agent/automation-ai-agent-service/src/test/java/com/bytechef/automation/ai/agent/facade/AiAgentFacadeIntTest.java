@@ -54,6 +54,7 @@ import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflo
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -74,6 +75,10 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -86,6 +91,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * @author Ivica Cardic
@@ -116,7 +122,10 @@ class AiAgentFacadeIntTest {
     @Autowired
     private ProjectService projectService;
 
-    @Autowired
+    @MockitoSpyBean
+    private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+
+    @MockitoSpyBean
     private ProjectWorkflowService projectWorkflowService;
 
     @Autowired
@@ -2923,6 +2932,110 @@ class AiAgentFacadeIntTest {
                 .isEqualTo(AiAgentErrorType.AGENT_HAS_DEPLOYMENTS.getErrorKey()));
 
         assertThat(agentRepository.findById(agent.getId())).isPresent();
+    }
+
+    @Test
+    void testGetAgentsWhileAnAgentIsBeingDeleted() {
+        AiAgentDTO deletedAgentDTO = createPublishableAgent("Deleted Bot");
+
+        long deletedId = agentId(deletedAgentDTO);
+
+        publishProject(deletedAgentDTO.agent(), "v1");
+
+        long id = agentId(createPublishableAgent("Kept Bot"));
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Mockito.doAnswer(invocation -> {
+                Object projectWorkflow = invocation.callRealMethod();
+
+                runAndWait(executorService, () -> agentFacade.deleteAgent(deletedId));
+
+                return projectWorkflow;
+            })
+                .doCallRealMethod()
+                .when(projectWorkflowService)
+                .fetchProjectWorkflow(Mockito.anyLong(), Mockito.anyInt(), Mockito.anyString());
+
+            assertThat(agentFacade.getAgents(workspaceId)).extracting(this::agentId)
+                .containsExactlyInAnyOrder(id, deletedId);
+        }
+
+        assertThat(agentFacade.getAgents(workspaceId)).extracting(this::agentId)
+            .containsExactly(id);
+    }
+
+    @Test
+    void testGetAgentDeploymentsWhileAnAgentIsBeingDeleted() {
+        AiAgent agent = createAgent();
+
+        long projectDeploymentId = deploy(agentService.getProjectId(agent), draftWorkflowId(agent), true, false);
+
+        stubNonWebhookTriggerDefinitions();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            runAfterDeploymentWorkflowsAreRead(executorService, () -> agentFacade.deleteAgent(agent.getId()));
+
+            assertThat(agentFacade.getAgentDeployments(workspaceId)).extracting(AiAgentDeploymentDTO::id)
+                .containsExactly(projectDeploymentId);
+        }
+
+        assertThat(agentFacade.getAgentDeployments(workspaceId)).isEmpty();
+    }
+
+    @Test
+    void testGetWorkspaceChatAgentsWhileAnAgentIsBeingDisabledAndDeleted() {
+        AiAgent agent = createAgent();
+
+        String workflowId = draftWorkflowId(agent);
+
+        long projectDeploymentId = deploy(agentService.getProjectId(agent), workflowId, true, true);
+
+        stubStaticWebhookChatTriggerDefinition();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            runAfterDeploymentWorkflowsAreRead(executorService, () -> {
+                for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowRepository
+                    .findAllByWorkflowId(workflowId)) {
+
+                    projectDeploymentWorkflow.setEnabled(false);
+
+                    projectDeploymentWorkflowRepository.save(projectDeploymentWorkflow);
+                }
+
+                agentFacade.deleteAgent(agent.getId());
+            });
+
+            assertThat(agentFacade.getWorkspaceChatAgents(workspaceId, Environment.DEVELOPMENT.ordinal()))
+                .extracting(ChatAgentDTO::projectDeploymentId)
+                .containsExactly(projectDeploymentId);
+        }
+
+        assertThat(agentFacade.getWorkspaceChatAgents(workspaceId, Environment.DEVELOPMENT.ordinal())).isEmpty();
+    }
+
+    private void runAfterDeploymentWorkflowsAreRead(ExecutorService executorService, Runnable runnable) {
+        Mockito.doAnswer(invocation -> {
+            Object projectDeploymentWorkflows = invocation.callRealMethod();
+
+            runAndWait(executorService, runnable);
+
+            return projectDeploymentWorkflows;
+        })
+            .doCallRealMethod()
+            .when(projectDeploymentWorkflowService)
+            .getProjectDeploymentWorkflows(Mockito.anyLong());
+    }
+
+    private void runAndWait(ExecutorService executorService, Runnable runnable) throws Exception {
+        Future<?> future = executorService.submit(runnable);
+
+        future.get(30, TimeUnit.SECONDS);
+    }
+
+    private long agentId(AiAgentDTO agentDTO) {
+        AiAgent agent = agentDTO.agent();
+
+        return agent.getId();
     }
 
     private void stubNonWebhookTriggerDefinitions() {

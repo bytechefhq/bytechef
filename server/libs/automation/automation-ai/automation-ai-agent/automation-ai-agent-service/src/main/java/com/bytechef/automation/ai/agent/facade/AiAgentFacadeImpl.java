@@ -123,6 +123,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -490,7 +491,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<AiAgentDTO> getAgents(long workspaceId) {
         return visibleAgents(workspaceId)
             .stream()
@@ -1172,7 +1173,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<AiAgentDeploymentDTO> getAgentDeployments(long workspaceId) {
         List<ProjectAgent> projectAgents = visibleAgents(workspaceId);
 
@@ -1201,7 +1202,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
     @Override
     @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'AGENT_VIEW', #environmentId)")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<ChatAgentDTO> getWorkspaceChatAgents(long workspaceId, long environmentId) {
         Environment environment = environmentService.getEnvironment(environmentId);
 
