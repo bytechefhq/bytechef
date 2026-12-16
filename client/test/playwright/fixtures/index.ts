@@ -2,6 +2,8 @@ export {agentRulesTest} from './agentRules';
 export type {AgentRulesFixturesType, AgentRulesHelperI, OrderAgentI} from './agentRules';
 export {scriptedAgentsTest} from './scriptedAgents';
 export type {ScriptedAgentsFixturesType, ScriptedAgentsHelperI} from './scriptedAgents';
+export {scriptedAssistantTest} from './scriptedAssistant';
+export type {ScriptedAssistantFixturesType} from './scriptedAssistant';
 export {aiHubChatsTest} from './aiHubChats';
 export type {AiHubChatsFixturesType} from './aiHubChats';
 export {loginTest} from './authenticated';

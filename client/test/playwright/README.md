@@ -377,6 +377,15 @@ a test its own project, a scripted model that always calls the addition tool, an
 `deploy`. It removes the deployments, projects, chats and connection afterwards. Each test adds a random number, so
 tests that run at the same time do not mistake each other's approvals for their own.
 
+`aiAgentCall.spec.ts` covers the Call AI Agent step of a workflow: an agent keeps its own memory, apart from other agents
+and from editor runs, and the editor says so when the called agent has no model. An agent made with `createListener`
+repeats every user message it was sent, so a leaked conversation shows up in its reply.
+
+`tests/copilot/copilotAgents.spec.ts`, `tests/ai-hub/aiHubAgent.spec.ts` and `tests/data-syncs/dataSyncCopilot.spec.ts` run
+the Copilots and the AI Hub on the real server with a scripted model. `fixtures/scriptedAssistant.ts`
+(`scriptedAssistantTest`) points the Ollama provider at that model and puts the old setting back afterwards. Request
+`authenticatedPage` before `scriptedAssistant`, so that `loginTest()` signs in first.
+
 ## Invitation Specs
 
 `tests/account/invitation.spec.ts` invites users, reads the claim and password reset links from Mailpit and accepts
@@ -505,7 +514,7 @@ configured. The hub's turns never reach a model:
 - **`pages/aiHubPage.ts`** is the hub page object (composer, Build switch, messages, edit and refresh, chats sidebar,
   workflow tabs, toasts).
 
-`aiHubDataSync.spec.ts`, `aiHubToolSearch.spec.ts` and `aiHubResources.spec.ts` are the exceptions: their turns run on
+`aiHubAgent.spec.ts`, `aiHubDataSync.spec.ts`, `aiHubToolSearch.spec.ts` and `aiHubResources.spec.ts` are the exceptions: their turns run on
 the real server. `utils/scriptedHubModel.ts` starts a small Ollama-compatible server inside the test that answers with
 the tool calls the test queued, and `pointOllamaAt` sets it as the URL of the Ollama provider and puts the old setting
 back afterwards. It needs a server that has the hub enabled and can reach `127.0.0.1` of the machine running Playwright,

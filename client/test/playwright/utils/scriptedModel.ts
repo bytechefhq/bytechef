@@ -6,6 +6,8 @@ export const SCRIPTED_MODEL_NAME = 'scripted';
 
 const CHAT_PATH = '/api/chat';
 
+export const heardReply = (...userMessages: string[]) => `I heard: ${userMessages.join(' | ')}`;
+
 interface ChatMessageI {
     content?: string;
     role: string;
@@ -38,7 +40,9 @@ function buildReply({messages, tools}: ChatRequestI, toolCall: ScriptedToolCallI
     const toolOffered = (tools ?? []).some((tool) => tool.function.name === toolCall.name);
 
     if (!toolOffered) {
-        return {content: `The tool ${toolCall.name} is not offered.`, role: 'assistant'};
+        const userMessages = messages.filter((message) => message.role === 'user');
+
+        return {content: heardReply(...userMessages.map((message) => message.content ?? '')), role: 'assistant'};
     }
 
     return {content: '', role: 'assistant', tool_calls: [{function: toolCall, id: `call_${randomUUID()}`}]};
