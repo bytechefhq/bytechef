@@ -37,6 +37,7 @@ import {
     aiHubTabsStore,
     getTabResourceId,
     isTabInContext,
+    isTabVisibleToAgent,
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import refreshAgentAfterExternalChange from '@/pages/automation/agents/utils/refreshAgentAfterExternalChange';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -1075,8 +1076,9 @@ export const buildStateToSend = ({
     const tabsState = aiHubTabsStore.getState();
     const chatsState = aiHubChatsStore.getState();
 
-    const contextTabs = tabsState.openTabs.filter(isTabInContext);
-    const activeTab = contextTabs.find((tab) => tab.id === tabsState.activeTabId);
+    const activeTab = tabsState.openTabs.find(
+        (tab) => tab.id === tabsState.activeTabId && isTabVisibleToAgent(tab, tabsState.rightPanelOpen)
+    );
     const chatLlmSelection =
         chatsState.currentChatId != null ? chatsState.chatLlmSelections[chatsState.currentChatId] : undefined;
     const llmSelection =
@@ -1642,9 +1644,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             recordReferencedArtifacts(turnChatId, currentWorkspaceId);
         }
 
-        const tabsState = aiHubTabsStore.getState();
-
-        tabsState.openTabs.filter(isTabInContext).forEach((tab) => tabsState.removeTabFromContext(tab.id));
+        aiHubTabsStore.getState().clearContext();
 
         addMessage(stampOptimisticTurnMarker({content: '', role: 'assistant'}, optimisticTurnMarker));
 

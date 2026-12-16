@@ -13,6 +13,7 @@ export interface AiHubAiAgentTabI {
     id: string;
     kind: 'aiAgent';
     name: string;
+    removedFromContext?: boolean;
 }
 
 export interface AiHubCodeWorkflowTabI {
@@ -22,6 +23,7 @@ export interface AiHubCodeWorkflowTabI {
     language: string;
     name: string;
     projectId: string;
+    removedFromContext?: boolean;
 }
 
 export interface AiHubCustomComponentTabI {
@@ -30,6 +32,7 @@ export interface AiHubCustomComponentTabI {
     id: string;
     kind: 'customComponent';
     name: string;
+    removedFromContext?: boolean;
 }
 
 export interface AiHubDataTableTabI {
@@ -39,6 +42,7 @@ export interface AiHubDataTableTabI {
     id: string;
     kind: 'dataTable';
     name: string;
+    removedFromContext?: boolean;
 }
 
 export type AiHubResourceTabKindType =
@@ -59,6 +63,7 @@ export interface AiHubResourceTabI {
     id: string;
     kind: AiHubResourceTabKindType;
     name: string;
+    removedFromContext?: boolean;
     resourceId: string;
 }
 
@@ -69,6 +74,7 @@ export interface AiHubWorkflowTabI {
     name: string;
     projectId: string;
     projectWorkflowId: number;
+    removedFromContext?: boolean;
     workflowId: string;
 }
 
@@ -125,6 +131,10 @@ export function isTabInContext(tab: AiHubTabType): boolean {
     return tab.excludedFromContext !== true;
 }
 
+export function isTabVisibleToAgent(tab: AiHubTabType, rightPanelOpen: boolean): boolean {
+    return isTabInContext(tab) || (rightPanelOpen && tab.removedFromContext !== true);
+}
+
 export function getTabDraftKey(tab: AiHubTabType): string | undefined {
     if (tab.kind === 'codeWorkflow') {
         return getCodeWorkflowDraftKey(tab.projectId);
@@ -169,6 +179,7 @@ interface AiHubTabsStateI {
     activeTabId: string | undefined;
     chatsSidebarCollapsed: boolean;
     chatsSidebarPeeking: boolean;
+    clearContext: () => void;
     closeTab: (tabId: string) => void;
     openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI, options?: OpenTabOptionsI) => string;
     openCodeWorkflowTab: (codeWorkflow: OpenCodeWorkflowTabArgsI, options?: OpenTabOptionsI) => string;
@@ -190,7 +201,7 @@ interface AiHubTabsStateI {
 }
 
 type AiHubTabValuesType<TabType extends AiHubTabType = AiHubTabType> = TabType extends AiHubTabType
-    ? Omit<TabType, 'excludedFromContext' | 'id'>
+    ? Omit<TabType, 'excludedFromContext' | 'id' | 'removedFromContext'>
     : never;
 
 const openTab = (
@@ -215,6 +226,7 @@ const openTab = (
                               ...tab,
                               ...tabValues,
                               excludedFromContext: addToContext ? false : tab.excludedFromContext,
+                              removedFromContext: addToContext ? false : tab.removedFromContext,
                           } as AiHubTabType)
                         : tab
                 ),
@@ -245,6 +257,11 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                 activeTabId: undefined,
                 chatsSidebarCollapsed: false,
                 chatsSidebarPeeking: false,
+                clearContext: () =>
+                    set((state) => ({
+                        ...state,
+                        openTabs: state.openTabs.map((tab) => ({...tab, excludedFromContext: true})),
+                    })),
                 closeTab: (tabId) =>
                     set((state) => {
                         const closingIndex = state.openTabs.findIndex((tab) => tab.id === tabId);
@@ -320,7 +337,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                     set((state) => ({
                         ...state,
                         openTabs: state.openTabs.map((tab) =>
-                            tab.id === tabId ? {...tab, excludedFromContext: true} : tab
+                            tab.id === tabId ? {...tab, excludedFromContext: true, removedFromContext: true} : tab
                         ),
                     })),
                 reset: () =>

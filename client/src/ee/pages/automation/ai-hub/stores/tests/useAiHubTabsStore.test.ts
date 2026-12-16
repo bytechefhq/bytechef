@@ -1,7 +1,13 @@
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it} from 'vitest';
 
-import {aiHubTabsStore, getTabResourceId, useAiHubTabsStore} from '../useAiHubTabsStore';
+import {
+    aiHubTabsStore,
+    getTabResourceId,
+    isTabInContext,
+    isTabVisibleToAgent,
+    useAiHubTabsStore,
+} from '../useAiHubTabsStore';
 
 const AI_AGENT_ONE = {aiAgentId: '42', name: 'Support Agent'};
 
@@ -354,6 +360,36 @@ describe('useAiHubTabsStore', () => {
         });
 
         expect(aiHubTabsStore.getState().openTabs.map((tab) => tab.excludedFromContext)).toEqual([true, true]);
+    });
+
+    it('keeps a tab visible to the agent after the context is cleared, while the panel is open', () => {
+        act(() => {
+            aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+            aiHubTabsStore.getState().clearContext();
+        });
+
+        const tab = aiHubTabsStore.getState().openTabs[0]!;
+
+        expect(isTabInContext(tab)).toBe(false);
+        expect(isTabVisibleToAgent(tab, true)).toBe(true);
+        expect(isTabVisibleToAgent(tab, false)).toBe(false);
+    });
+
+    it('hides a tab the user removed from the agent until it is added again', () => {
+        act(() => {
+            const tabId = aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+
+            aiHubTabsStore.getState().removeTabFromContext(tabId);
+            aiHubTabsStore.getState().clearContext();
+        });
+
+        expect(isTabVisibleToAgent(aiHubTabsStore.getState().openTabs[0]!, true)).toBe(false);
+
+        act(() => {
+            aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+        });
+
+        expect(isTabVisibleToAgent(aiHubTabsStore.getState().openTabs[0]!, true)).toBe(true);
     });
 
     describe('setActiveChatId home to chat hand-off', () => {
