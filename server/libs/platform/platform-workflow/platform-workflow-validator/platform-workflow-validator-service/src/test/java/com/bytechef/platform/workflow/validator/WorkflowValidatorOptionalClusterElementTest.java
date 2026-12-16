@@ -36,6 +36,13 @@ class WorkflowValidatorOptionalClusterElementTest {
     private static final Map<String, List<PropertyInfo>> TASK_DEFINITION_MAP = Map.of(
         "aiAgent/v1/chat", List.of(
             new PropertyInfo("userPrompt", "STRING", null, false, true, null, null)),
+        "condition/v1", List.of(
+            new PropertyInfo("rawExpression", "BOOLEAN", null, true, false, null, null),
+            new PropertyInfo("expression", "STRING", null, false, true, null, null),
+            new PropertyInfo("caseTrue", "ARRAY", null, false, true, null, List.of(
+                new PropertyInfo(null, "TASK", null, false, true, null, null))),
+            new PropertyInfo("caseFalse", "ARRAY", null, false, true, null, List.of(
+                new PropertyInfo(null, "TASK", null, false, true, null, null)))),
         "anthropic/v1/model", List.of(
             new PropertyInfo("model", "STRING", null, true, true, null, null)));
 
@@ -99,6 +106,78 @@ class WorkflowValidatorOptionalClusterElementTest {
             "[aiAgent_1] Cluster element 'widgets' is not a slot of aiAgent/v1/chat; its slots are " +
                 "chatMemory, guardrails, model, rag, tools",
             errors.toString());
+        assertEquals("", warnings.toString());
+    }
+
+    @Test
+    void validateWorkflowReportsTheRequiredClusterElementOfATaskWithoutClusterElements() {
+        String workflow = """
+            {
+                "label": "Agent",
+                "description": "",
+                "inputs": [],
+                "triggers": [],
+                "tasks": [
+                    {
+                        "label": "AI Agent",
+                        "name": "aiAgent_1",
+                        "type": "aiAgent/v1/chat",
+                        "parameters": {
+                            "userPrompt": "hello"
+                        }
+                    }
+                ]
+            }
+            """;
+
+        StringBuilder errors = new StringBuilder();
+        StringBuilder warnings = new StringBuilder();
+
+        validate(workflow, errors, warnings);
+
+        assertEquals("[aiAgent_1] Cluster element 'model' is missing from task aiAgent_1", errors.toString());
+        assertEquals("", warnings.toString());
+    }
+
+    @Test
+    void validateWorkflowReportsTheRequiredClusterElementOfANestedTaskWithoutClusterElements() {
+        String workflow = """
+            {
+                "label": "Agent",
+                "description": "",
+                "inputs": [],
+                "triggers": [],
+                "tasks": [
+                    {
+                        "label": "Condition",
+                        "name": "condition_1",
+                        "type": "condition/v1",
+                        "parameters": {
+                            "rawExpression": true,
+                            "expression": "true",
+                            "caseTrue": [
+                                {
+                                    "label": "AI Agent",
+                                    "name": "aiAgent_1",
+                                    "type": "aiAgent/v1/chat",
+                                    "parameters": {
+                                        "userPrompt": "hello"
+                                    }
+                                }
+                            ],
+                            "caseFalse": []
+                        }
+                    }
+                ]
+            }
+            """;
+
+        StringBuilder errors = new StringBuilder();
+        StringBuilder warnings = new StringBuilder();
+
+        validate(workflow, errors, warnings);
+
+        assertEquals("[aiAgent_1] Cluster element 'model' is missing from task aiAgent_1", errors.toString());
         assertEquals("", warnings.toString());
     }
 

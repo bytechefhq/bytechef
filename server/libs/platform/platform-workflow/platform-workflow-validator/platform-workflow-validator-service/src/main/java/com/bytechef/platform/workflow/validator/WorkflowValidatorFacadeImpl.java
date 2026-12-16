@@ -61,6 +61,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -1049,22 +1050,36 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
     @Nullable
     private List<String> getClusterElementTypeKeys(String taskType, boolean requiredOnly) {
-        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(taskType);
+        WorkflowNodeType workflowNodeType;
 
-        if (workflowNodeType.operation() != null) {
-            ComponentDefinition componentDefinition =
-                componentDefinitionService.getComponentDefinition(workflowNodeType.name(), workflowNodeType.version());
-
-            if (componentDefinition.isClusterElement()) {
-                return toClusterElementTypeKeys(componentDefinition.getClusterElementTypes(), requiredOnly);
-            }
-
-            if (!componentDefinition.isClusterRoot()) {
-                return List.of();
-            }
+        try {
+            workflowNodeType = WorkflowNodeType.ofType(taskType);
+        } catch (IllegalArgumentException exception) {
+            return null;
         }
 
-        return null;
+        String operation = workflowNodeType.operation();
+
+        if (operation == null) {
+            return null;
+        }
+
+        Optional<ComponentDefinition> componentDefinitionOptional = componentDefinitionService.fetchComponentDefinition(
+            workflowNodeType.name(), workflowNodeType.version());
+
+        if (componentDefinitionOptional.isEmpty()) {
+            return null;
+        }
+
+        ComponentDefinition componentDefinition = componentDefinitionOptional.get();
+
+        if (componentDefinition.isClusterElement()) {
+            return requiredOnly
+                ? toRequiredClusterElementTypeKeys(componentDefinition, operation)
+                : toClusterElementTypeKeys(componentDefinition.getClusterElementTypes(), false);
+        }
+
+        return componentDefinition.isClusterRoot() ? null : List.of();
     }
 
     private Set<String> findClusterElementSlotKeys(String clusterElementType) {
@@ -1097,6 +1112,38 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             .map(clusterElementDefinition -> clusterElementDefinition.getType()
                 .key())
             .collect(Collectors.toSet());
+    }
+
+    static List<String> toRequiredClusterElementTypeKeys(ComponentDefinition componentDefinition, String operation) {
+        List<ClusterElementDefinition.ClusterElementType> clusterElementTypes =
+            componentDefinition.getClusterElementTypes();
+        List<String> operationClusterElementTypes = getOperationClusterElementTypes(componentDefinition, operation);
+
+        if (operationClusterElementTypes == null) {
+            return toClusterElementTypeKeys(clusterElementTypes, true);
+        }
+
+        List<ClusterElementDefinition.ClusterElementType> matchingClusterElementTypes = clusterElementTypes.stream()
+            .filter(clusterElementType -> operationClusterElementTypes.contains(clusterElementType.name()) ||
+                operationClusterElementTypes.contains(clusterElementType.key()))
+            .toList();
+
+        return toClusterElementTypeKeys(matchingClusterElementTypes, true);
+    }
+
+    private static @Nullable List<String> getOperationClusterElementTypes(
+        ComponentDefinition componentDefinition, String operation) {
+
+        Map<String, List<String>> actionClusterElementTypes = componentDefinition.getActionClusterElementTypes();
+
+        if (actionClusterElementTypes != null && actionClusterElementTypes.containsKey(operation)) {
+            return actionClusterElementTypes.get(operation);
+        }
+
+        Map<String, List<String>> elementClusterElementTypes =
+            componentDefinition.getClusterElementClusterElementTypes();
+
+        return elementClusterElementTypes == null ? null : elementClusterElementTypes.get(operation);
     }
 
     static List<String> toClusterElementTypeKeys(

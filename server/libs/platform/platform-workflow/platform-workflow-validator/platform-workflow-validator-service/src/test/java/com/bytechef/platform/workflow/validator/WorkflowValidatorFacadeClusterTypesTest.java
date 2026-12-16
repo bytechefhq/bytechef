@@ -17,9 +17,13 @@
 package com.bytechef.platform.workflow.validator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,5 +48,35 @@ class WorkflowValidatorFacadeClusterTypesTest {
     void onlyRequiredClusterElementTypeKeysAreListedAsRequired() {
         assertEquals(
             List.of("model"), WorkflowValidatorFacadeImpl.toClusterElementTypeKeys(AGENT_CLUSTER_ELEMENT_TYPES, true));
+    }
+
+    @Test
+    void onlyTheClusterElementTypesOfTheActionAreListedAsRequired() {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getClusterElementTypes()).thenReturn(
+            List.of(
+                new ClusterElementType("DOCUMENT_READER", "documentReader", "Document Reader", true),
+                new ClusterElementType("EMBEDDING", "embedding", "Embedding", true)));
+        when(componentDefinition.getActionClusterElementTypes()).thenReturn(
+            Map.of(
+                "delete", List.of(), "load", List.of("DOCUMENT_READER", "EMBEDDING"), "search", List.of("EMBEDDING")));
+        when(componentDefinition.getClusterElementClusterElementTypes()).thenReturn(
+            Map.of("vectorStore", List.of("embedding")));
+
+        assertEquals(
+            List.of("documentReader", "embedding"),
+            WorkflowValidatorFacadeImpl.toRequiredClusterElementTypeKeys(componentDefinition, "load"));
+        assertEquals(
+            List.of("embedding"),
+            WorkflowValidatorFacadeImpl.toRequiredClusterElementTypeKeys(componentDefinition, "search"));
+        assertEquals(
+            List.of(), WorkflowValidatorFacadeImpl.toRequiredClusterElementTypeKeys(componentDefinition, "delete"));
+        assertEquals(
+            List.of("embedding"),
+            WorkflowValidatorFacadeImpl.toRequiredClusterElementTypeKeys(componentDefinition, "vectorStore"));
+        assertEquals(
+            List.of("documentReader", "embedding"),
+            WorkflowValidatorFacadeImpl.toRequiredClusterElementTypeKeys(componentDefinition, "other"));
     }
 }
