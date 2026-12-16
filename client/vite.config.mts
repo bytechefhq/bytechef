@@ -10,6 +10,24 @@ import {lingui} from '@lingui/vite-plugin';
 
 import {appRuntime} from './vite.app-runtime-plugin.mjs';
 
+const getVendorChunkName = (id: string) => {
+    if (id.includes('posthog-js')) {
+        return 'vendor-analytics';
+    }
+
+    if (id.includes('@tanstack/react-query')) {
+        return 'vendor-query';
+    }
+
+    if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router-dom/')) {
+        return 'vendor-react';
+    }
+
+    if (id.includes('@radix-ui/react-icons') || id.includes('lucide-react')) {
+        return 'vendor-ui';
+    }
+};
+
 // https://vitejs.dev/config/
 export default ({mode}) => {
     // Make Vite env vars available.
@@ -30,22 +48,17 @@ export default ({mode}) => {
                     workflowBuilder: resolve(__dirname, 'workflow-builder.html'),
                 },
                 output: {
-                    manualChunks(id) {
-                        if (id.includes('posthog-js')) {
-                            return 'vendor-analytics';
-                        }
-
-                        if (id.includes('@tanstack/react-query')) {
-                            return 'vendor-query';
-                        }
-
-                        if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router-dom/')) {
-                            return 'vendor-react';
-                        }
-
-                        if (id.includes('@radix-ui/react-icons') || id.includes('lucide-react')) {
-                            return 'vendor-ui';
-                        }
+                    codeSplitting: {
+                        groups: [
+                            {
+                                name: 'vendor-react-core',
+                                priority: 1,
+                                test: /node_modules\/(@radix-ui\/react-(compose-refs|slot)|react|react-dom|scheduler)\//,
+                            },
+                            {
+                                name: getVendorChunkName,
+                            },
+                        ],
                     },
                 },
             },

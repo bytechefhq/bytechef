@@ -1,4 +1,4 @@
-import {Parser} from 'acorn';
+import {Parser, type Token, tokTypes} from 'acorn';
 import jsx from 'acorn-jsx';
 import {transform} from 'sucrase';
 
@@ -14,11 +14,16 @@ export interface CompileErrorI {
 
 export type CompileResultType = CompiledI | CompileErrorI;
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyParserType = any;
+
 const FILE_PATH = 'App.tsx';
+
+const HTML_COMMENT_PATTERN = /<!--|-->/;
 
 const STACK_ERROR_NAMES = ['InternalError', 'RangeError'];
 
-const JsxParser = Parser.extend(jsx());
+const ScriptParser = Parser.extend(refuseModuleSyntax, jsx());
 
 export function compileSource(source: string): CompileResultType {
     try {
@@ -41,7 +46,7 @@ export function compileSource(source: string): CompileResultType {
             transforms: ['typescript', 'jsx', 'imports'],
         });
 
-        return {code};
+        return {code: separateHtmlComments(code)};
     } catch (error) {
         return toCompileError(error, 0);
     }
@@ -49,10 +54,48 @@ export function compileSource(source: string): CompileResultType {
 
 function findSyntaxError(code: string) {
     try {
-        JsxParser.parse(code, {ecmaVersion: 'latest', locations: true, sourceType: 'module'});
+        ScriptParser.parse(code, {ecmaVersion: 'latest', locations: true, sourceType: 'module'});
     } catch (error) {
         return toCompileError(error, 1);
     }
+}
+
+function refuseModuleSyntax(BaseParser: AnyParserType): AnyParserType {
+    return class extends BaseParser {
+        get canAwait() {
+            return super.canAwait && this.inAsync;
+        }
+
+        parseImportMeta(node: {start: number}) {
+            this.raise(node.start, "An app cannot use 'import.meta'");
+        }
+    };
+}
+
+function separateHtmlComments(code: string) {
+    if (!HTML_COMMENT_PATTERN.test(code)) {
+        return code;
+    }
+
+    const tokens: Token[] = [];
+
+    Parser.parse(code, {ecmaVersion: 'latest', locations: true, onToken: tokens, sourceType: 'module'});
+
+    let safeCode = '';
+    let copiedEnd = 0;
+
+    for (const {end, start, type} of tokens) {
+        if (
+            (type === tokTypes.relational && code.startsWith('<!--', start)) ||
+            (type === tokTypes.incDec && code.startsWith('-->', start))
+        ) {
+            safeCode += `${code.slice(copiedEnd, end)} `;
+
+            copiedEnd = end;
+        }
+    }
+
+    return safeCode + code.slice(copiedEnd);
 }
 
 function toCompileError(error: unknown, columnOffset: number): CompileErrorI {

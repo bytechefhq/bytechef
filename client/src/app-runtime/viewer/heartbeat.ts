@@ -11,9 +11,9 @@ export interface HeartbeatI {
     stop: () => void;
 }
 
+const MAXIMUM_BEAT_DELAY = 1000;
 const MAXIMUM_SILENCE = 5000;
 const PING_INTERVAL = 1000;
-const SLEEP_TIME = 60_000;
 
 export function createHeartbeat({
     getTime = () => performance.now(),
@@ -26,33 +26,40 @@ export function createHeartbeat({
     let openPing: {sentAt: number; sequence: number} | undefined;
     let sequence = 0;
 
-    const stop = () => clearInterval(intervalId);
+    const stop = () => {
+        clearInterval(intervalId);
+
+        document.removeEventListener('visibilitychange', restart);
+    };
+
+    const ping = (now: number) => {
+        openPing = {sentAt: now, sequence: ++sequence};
+
+        sendPing(sequence);
+    };
 
     const beat = () => {
         const now = getTime();
-        const pause = now - lastBeatTime;
+
+        const isLate = now - lastBeatTime > PING_INTERVAL + MAXIMUM_BEAT_DELAY;
 
         lastBeatTime = now;
 
-        if (isHidden() || pause > SLEEP_TIME) {
+        if (isHidden()) {
             openPing = undefined;
-
-            return;
-        }
-
-        if (pause - PING_INTERVAL > MAXIMUM_SILENCE || (openPing && now - openPing.sentAt > MAXIMUM_SILENCE)) {
+        } else if (!openPing || isLate) {
+            ping(now);
+        } else if (now - openPing.sentAt > MAXIMUM_SILENCE) {
             stop();
 
             onSilence();
-
-            return;
         }
+    };
 
-        if (!openPing) {
-            openPing = {sentAt: now, sequence: ++sequence};
+    const restart = () => {
+        openPing = undefined;
 
-            sendPing(sequence);
-        }
+        beat();
     };
 
     return {
@@ -65,6 +72,8 @@ export function createHeartbeat({
             lastBeatTime = getTime();
 
             intervalId = setInterval(beat, PING_INTERVAL);
+
+            document.addEventListener('visibilitychange', restart);
         },
         stop,
     };

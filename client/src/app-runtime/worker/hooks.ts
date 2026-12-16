@@ -69,7 +69,7 @@ export function useTable(key: string, options: TableOptionsI = {}) {
     const latestRequestRef = useRef(0);
     const loadRef = useRef<(() => Promise<void>) | null>(null);
 
-    const selection = JSON.stringify([key, options.filter, options.sort]);
+    const selection = JSON.stringify([key, {...options, limit: undefined, offset: undefined}]);
     const serializedOptions = JSON.stringify(options);
 
     const load = useCallback(async () => {

@@ -4,9 +4,9 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {createWorkerSource} from '../worker/workerSource';
 import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
-import {createCallSender} from './callSender';
+import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
-import {createEndMemory} from './endMemory';
+import {type EndMemoryI, createEndMemory} from './endMemory';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
 
 export interface ViewerPageProps {
@@ -24,10 +24,11 @@ interface ReportsI {
 type EndType = AppEndI | {type: 'person'};
 
 type ViewerStateType =
-    | {app: LoadedAppI; type: 'asking'}
+    | {app: LoadedAppI; endMemory: EndMemoryI; type: 'asking'}
     | {app?: LoadedAppI; message: string; type: 'failed'}
     | {app: LoadedAppI; end: EndType; type: 'ended'}
     | {app?: LoadedAppI; type: 'loading'}
+    | {app: LoadedAppI; type: 'starting'}
     | {app: LoadedAppI; type: 'running'; workerCode: string};
 
 const MAXIMUM_REPORTS = 20;
@@ -35,6 +36,7 @@ const MAXIMUM_REPORTS = 20;
 const NO_REPORTS: ReportsI = {count: 0, latest: []};
 
 export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
+    const [isSessionEnded, setIsSessionEnded] = useState(false);
     const [reports, setReports] = useState(NO_REPORTS);
     const [state, setState] = useState<ViewerStateType>({type: 'loading'});
 
@@ -72,23 +74,11 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         [runtimeScript]
     );
 
-    const open = useCallback(async () => {
+    const attempt = useCallback(async (action: (request: number) => Promise<void>) => {
         const request = ++requestRef.current;
 
-        setState(({app}) => ({app, type: 'loading'}));
-
         try {
-            const app = await loadApp(instanceId, mode);
-
-            if (request !== requestRef.current) {
-                return;
-            }
-
-            if (createEndMemory(instanceId, app.user.id).read()) {
-                setState({app, type: 'asking'});
-            } else {
-                await start(app, request);
-            }
+            await action(request);
         } catch (error) {
             if (request === requestRef.current) {
                 setState(({app}) => ({
@@ -98,23 +88,52 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 }));
             }
         }
-    }, [instanceId, mode, start]);
+    }, []);
+
+    const open = useCallback(async () => {
+        setIsSessionEnded(false);
+        setState(({app}) => ({app, type: 'loading'}));
+
+        await attempt(async (request) => {
+            const app = await loadApp(instanceId, mode);
+
+            const endMemory = createEndMemory(instanceId, app.user.id);
+
+            const hasUncleanEnd = await endMemory.hasUncleanEnd();
+
+            if (request !== requestRef.current) {
+                return;
+            }
+
+            if (hasUncleanEnd) {
+                setState({app, endMemory, type: 'asking'});
+            } else {
+                await start(app, request);
+            }
+        });
+    }, [attempt, instanceId, mode, start]);
 
     const confirm = useCallback(() => {
-        if (state.type === 'asking') {
-            void start(state.app, ++requestRef.current);
+        if (state.type !== 'asking') {
+            return;
         }
-    }, [start, state]);
+
+        const {app, endMemory} = state;
+
+        endMemory.accept();
+
+        setState({app, type: 'starting'});
+
+        void attempt((request) => start(app, request));
+    }, [attempt, start, state]);
 
     const stop = useCallback(() => {
         sessionRef.current?.stop();
 
         if (state.type === 'running') {
-            createEndMemory(instanceId, state.app.user.id).forget();
-
             setState({app: state.app, end: {type: 'person'}, type: 'ended'});
         }
-    }, [instanceId, state]);
+    }, [state]);
 
     useEffect(() => {
         void open();
@@ -133,22 +152,15 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
         const {app, workerCode} = state;
 
-        const endMemory = createEndMemory(instanceId, app.user.id);
+        const run = createEndMemory(instanceId, app.user.id).startRun();
 
-        const handlePageHide = () => endMemory.forget();
-        const handlePageShow = () => endMemory.remember('running');
-
-        endMemory.remember('running');
+        const sendCall = createCallSender(instanceId);
 
         const session = startAppSession({
             container: containerRef.current,
             frameDocument,
             onEnd: (end) => {
-                if (end.type === 'unresponsive') {
-                    endMemory.remember('unresponsive');
-                } else {
-                    endMemory.forget();
-                }
+                run.finish(end.type === 'unresponsive' ? 'unresponsive' : 'clean');
 
                 setState({app, end, type: 'ended'});
             },
@@ -157,27 +169,29 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                     count: count + 1,
                     latest: [report, ...latest].slice(0, MAXIMUM_REPORTS),
                 })),
-            sendCall: createCallSender(instanceId),
+            sendCall: async (call, signal) => {
+                try {
+                    return await sendCall(call, signal);
+                } catch (error) {
+                    if (error instanceof SessionEndedError) {
+                        setIsSessionEnded(true);
+                    }
+
+                    throw error;
+                }
+            },
             title: app.appName,
             workerCode,
         });
 
         sessionRef.current = session;
 
-        window.addEventListener('pagehide', handlePageHide);
-        window.addEventListener('pageshow', handlePageShow);
-
         return () => {
-            window.removeEventListener('pagehide', handlePageHide);
-            window.removeEventListener('pageshow', handlePageShow);
-
             session.stop();
 
             sessionRef.current = null;
 
-            if (endMemory.read() === 'running') {
-                endMemory.forget();
-            }
+            run.finish('clean');
         };
     }, [frameDocument, instanceId, state]);
 
@@ -194,6 +208,15 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 ownerName={state.app?.ownerName}
             />
 
+            {isSessionEnded && (
+                <p
+                    className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm font-semibold"
+                    role="alert"
+                >
+                    Your session has ended. Sign in to ByteChef again, then reload this page.
+                </p>
+            )}
+
             {reports.count > 0 && <Reports reports={reports} />}
 
             {state.type === 'running' ? (
@@ -202,13 +225,15 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
                     {state.type === 'loading' && <p>The app is loading.</p>}
 
+                    {state.type === 'starting' && <p>The app is starting.</p>}
+
                     {state.type === 'failed' && <p className="max-w-2xl whitespace-pre-wrap">{state.message}</p>}
 
                     {state.type === 'asking' && (
                         <>
                             <p className="max-w-2xl">
-                                This app did not end normally the last time it ran in this tab. It may have frozen the
-                                page.
+                                This app did not end normally the last time it ran in this browser. It may have frozen
+                                the page.
                             </p>
 
                             <Button label="Start anyway" onClick={confirm} />
