@@ -7,8 +7,10 @@ export const JOB_TIMEOUT = 60000;
 export type JobStatusType = 'CANCELLED' | 'COMPLETED' | 'CREATED' | 'FAILED' | 'STARTED' | 'STOPPED';
 
 export interface TaskExecutionI {
+    children?: TaskExecutionI[];
     error?: {message?: string} | null;
     id: string;
+    iterations?: TaskExecutionI[][];
     output?: unknown;
     status: string;
     workflowTask?: {name?: string};
@@ -116,10 +118,17 @@ export async function getTaskOutput<T = unknown>(page: Page, jobId: string, task
     return taskExecution.output as T;
 }
 
+function flattenTaskExecutions(taskExecutions: TaskExecutionI[]): TaskExecutionI[] {
+    return taskExecutions.flatMap((taskExecution) => [
+        taskExecution,
+        ...flattenTaskExecutions([...(taskExecution.children ?? []), ...(taskExecution.iterations ?? []).flat()]),
+    ]);
+}
+
 export async function countTaskExecutions(page: Page, jobId: string, taskName?: string): Promise<number> {
     const job = await getJob(page, jobId);
 
-    return (job.taskExecutions ?? []).filter(
+    return flattenTaskExecutions(job.taskExecutions ?? []).filter(
         (taskExecution) => !taskName || taskExecution.workflowTask?.name === taskName
     ).length;
 }
