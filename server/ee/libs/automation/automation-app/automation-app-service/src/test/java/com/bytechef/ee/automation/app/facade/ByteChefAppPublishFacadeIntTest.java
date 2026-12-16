@@ -538,11 +538,19 @@ class ByteChefAppPublishFacadeIntTest {
 
     @Test
     void testPublishedSourceSurvivesDraftEdit() {
+        User owner = new User();
+
+        owner.setFirstName("Marko");
+        owner.setLastName("Horvat");
+
+        when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(owner));
+
         publish("1.0");
 
         updateFile("changed");
 
-        assertThat(getPublishedSource(appInstanceId)).isEqualTo(new ByteChefAppSourceDTO(SOURCE, sha256(SOURCE)));
+        assertThat(getPublishedSource(appInstanceId)).isEqualTo(
+            new ByteChefAppSourceDTO(SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, "Marko Horvat"));
 
         byteChefAppSourceFacade.accept(appId, sha256("changed"));
 

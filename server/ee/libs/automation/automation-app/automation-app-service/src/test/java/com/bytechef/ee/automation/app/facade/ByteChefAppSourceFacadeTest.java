@@ -33,6 +33,8 @@ import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +46,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -64,6 +68,7 @@ class ByteChefAppSourceFacadeTest {
     private static final long ASSET_FILE_ID = 7L;
     private static final int MAX_SOURCE_BYTES = 262144;
     private static final String SOURCE_SHA256 = "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d";
+    private static final long OWNER_USER_ID = 5L;
     private static final long WORKSPACE_ID = 1L;
 
     private final App app = new App();
@@ -85,10 +90,15 @@ class ByteChefAppSourceFacadeTest {
 
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
 
+    @Mock
+    private UserService userService;
+
     @BeforeEach
     void beforeEach() {
         app.setAcceptedSourceHash(SOURCE_SHA256);
         app.setId(APP_ID);
+        app.setName("Purchase requests");
+        app.setOwnerUserId(OWNER_USER_ID);
         app.setSourceAssetFileId(ASSET_FILE_ID);
         app.setWorkspaceId(WORKSPACE_ID);
 
@@ -105,7 +115,7 @@ class ByteChefAppSourceFacadeTest {
         when(assetFileFacade.findByIdInWorkspace(ASSET_FILE_ID, WORKSPACE_ID)).thenReturn(new AssetFile());
 
         byteChefAppSourceFacade = new ByteChefAppSourceFacadeImpl(
-            appAuditPublisher, appInstanceService, appService, assetFileFacadeProvider);
+            appAuditPublisher, appInstanceService, appService, assetFileFacadeProvider, userService);
     }
 
     @Test
@@ -115,9 +125,31 @@ class ByteChefAppSourceFacadeTest {
 
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
 
-        assertThat(runnableDraft).isEqualTo(new ByteChefAppSourceDTO("source", SOURCE_SHA256));
+        assertThat(runnableDraft).isEqualTo(
+            new ByteChefAppSourceDTO(
+                "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null));
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        nullValues = "null", value = {
+            "Marko,Horvat,Marko Horvat", "null,Horvat,Horvat", "' ',null,marko"
+        })
+    void testRunnableDraftNamesTheOwnerOfTheApp(String firstName, String lastName, String ownerName) {
+        User user = new User();
+
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setLogin("marko");
+
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("source"));
+        when(userService.fetchUser(OWNER_USER_ID)).thenReturn(Optional.of(user));
+
+        ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
+
+        assertThat(runnableDraft.ownerName()).isEqualTo(ownerName);
     }
 
     @Test

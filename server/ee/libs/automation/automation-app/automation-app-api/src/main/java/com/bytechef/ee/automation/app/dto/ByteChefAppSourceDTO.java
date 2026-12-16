@@ -7,10 +7,15 @@
 
 package com.bytechef.ee.automation.app.dto;
 
+import com.bytechef.platform.configuration.domain.Environment;
+import org.jspecify.annotations.Nullable;
+
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
-public record ByteChefAppSourceDTO(String source, String sha256) {
+public record ByteChefAppSourceDTO(
+    String source, String sha256, String appName, Environment environment, @Nullable String ownerName) {
+
 }

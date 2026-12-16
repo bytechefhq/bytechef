@@ -820,7 +820,8 @@ class ByteChefAppCallApiControllerIntTest {
         when(byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE_ID)).thenAnswer(invocation -> {
             loginReference.set(SecurityUtils.getCurrentUserLogin());
 
-            return new ByteChefAppSourceDTO("<script>alert(1)</script>", "hash");
+            return new ByteChefAppSourceDTO(
+                "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat");
         });
 
         mockMvc.perform(
@@ -833,7 +834,9 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(content().contentType(MediaType.APPLICATION_JSON))
             .andExpect(
                 content().json(
-                    "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\"}", JsonCompareMode.STRICT));
+                    "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
+                        + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\"}",
+                    JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");
 
@@ -899,7 +902,8 @@ class ByteChefAppCallApiControllerIntTest {
         when(byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID)).thenAnswer(invocation -> {
             loginReference.set(SecurityUtils.getCurrentUserLogin());
 
-            return new ByteChefAppSourceDTO("<script>alert(1)</script>", "hash");
+            return new ByteChefAppSourceDTO(
+                "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat");
         });
 
         mockMvc.perform(
@@ -912,7 +916,9 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(content().contentType(MediaType.APPLICATION_JSON))
             .andExpect(
                 content().json(
-                    "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\"}", JsonCompareMode.STRICT));
+                    "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
+                        + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\"}",
+                    JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");
     }
