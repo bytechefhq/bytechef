@@ -16,10 +16,10 @@ dependencies {
     implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
     implementation(project(":server:libs:core:commons:commons-util"))
-    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
 
     testImplementation("org.assertj:assertj-core")

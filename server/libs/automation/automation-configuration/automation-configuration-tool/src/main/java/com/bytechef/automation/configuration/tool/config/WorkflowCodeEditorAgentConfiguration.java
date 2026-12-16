@@ -20,12 +20,12 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.agent.WorkflowCodeEditorSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
@@ -76,7 +76,7 @@ public class WorkflowCodeEditorAgentConfiguration {
     @Bean
     WorkflowCodeEditorSpringAIAgent workflowCodeEditorAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbacks webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
         OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 
@@ -103,7 +103,7 @@ public class WorkflowCodeEditorAgentConfiguration {
     @Bean
     WorkflowCodeEditorSpringAIAgent workflowCodeEditorBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbacks webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
         OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {
 

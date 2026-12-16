@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
@@ -40,7 +41,6 @@ import com.bytechef.automation.configuration.tool.config.ConverterAgentConfigura
 import com.bytechef.automation.configuration.tool.config.WorkflowEditorAgentConfiguration;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.connection.tool.InteractivePickerToolCallbacksImpl;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -346,7 +346,7 @@ class WorkflowAgentToolContributorConfigurationTest {
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
         ComponentTools componentTools = mock(ComponentTools.class);
         TaskTools taskTools = mock(TaskTools.class);
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+        WebSearchToolCallbacks webSearchToolCallbackProvider = mock(WebSearchToolCallbacks.class);
         Advisor questionAnswerAdvisor = mock(Advisor.class);
 
         ChatClient beanClient = workflowEditorAgentConfiguration.workflowEditorAskSubAgentChatClient(
@@ -375,7 +375,7 @@ class WorkflowAgentToolContributorConfigurationTest {
         AgentToolChatClientFactory factory =
             workflowEditorAgentConfiguration.workflowEditorBuildSubAgentChatClientFactory(
                 beanClient, chatModel, projectWorkflowTools, taskTools, scriptTools, componentTools,
-                subAgentAskRelayProvider, mock(WebSearchToolCallbackProvider.class));
+                subAgentAskRelayProvider, mock(WebSearchToolCallbacks.class));
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -392,7 +392,7 @@ class WorkflowAgentToolContributorConfigurationTest {
 
         AgentToolChatClientFactory factory = converterAgentConfiguration.converterBuildSubAgentChatClientFactory(
             beanClient, chatModel, projectWorkflowTools, taskTools, scriptTools,
-            mock(WebSearchToolCallbackProvider.class));
+            mock(WebSearchToolCallbacks.class));
 
         return new DelegateFixture(beanClient, factory);
     }

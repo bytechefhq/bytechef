@@ -11,6 +11,7 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationWorkflowTools;
 import com.bytechef.ee.embedded.workflow.execution.tool.EmbeddedWorkflowExecutionAgentType;
@@ -18,7 +19,6 @@ import com.bytechef.ee.embedded.workflow.execution.tool.IntegrationWorkflowExecu
 import com.bytechef.ee.embedded.workflow.execution.tool.agent.EmbeddedWorkflowExecutionSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
@@ -56,7 +56,7 @@ public class EmbeddedWorkflowExecutionCopilotConfiguration {
         IntegrationWorkflowExecutionTools integrationWorkflowExecutionTools,
         ReadIntegrationWorkflowTools readIntegrationWorkflowTools, ComponentTools componentTools,
         WorkflowValidatorTools workflowValidatorTools, WorkflowInstructionTools workflowInstructionTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         @Value("classpath:prompt_workflow_execution_embedded_ask.txt") Resource promptResource,
         SecurityContextRehydrator securityContextRehydrator,
         OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {

@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.embedded.configuration.facade;
 
-import com.bytechef.ai.copilot.service.CopilotWorkflowGenerator;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.exception.WorkflowErrorType;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -53,7 +52,7 @@ import com.bytechef.ee.embedded.configuration.exception.ConnectedUserProjectWork
 import com.bytechef.ee.embedded.configuration.exception.InvalidWorkflowException;
 import com.bytechef.ee.embedded.configuration.exception.MissingConnectionException;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceAttentionResolver.ReferenceState;
-import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
+import com.bytechef.ee.embedded.configuration.generator.ConnectedUserWorkflowGenerator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationService;
@@ -132,14 +131,13 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
     private final ConnectedUserProjectService connectUserProjectService;
     private final ConnectedUserWorkflowReferenceFacade connectedUserWorkflowReferenceFacade;
     private final ConnectedUserProjectWorkflowManager connectedUserProjectWorkflowManager;
-    private final ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository;
     private final ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService;
     private final ConnectedUserReferenceAttentionResolver connectedUserReferenceAttentionResolver;
     private final ConnectedUserReferenceDeploymentManager connectedUserReferenceDeploymentManager;
     private final ConnectedUserService connectedUserService;
     private final ConnectedUserWorkflowValidator connectedUserWorkflowValidator;
     private final ConnectedUserWorkflowWebhookUrlResolver connectedUserWorkflowWebhookUrlResolver;
-    private final @Nullable CopilotWorkflowGenerator copilotWorkflowGenerator;
+    private final @Nullable ConnectedUserWorkflowGenerator connectedUserWorkflowGenerator;
     private final EnvironmentService environmentService;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationService integrationService;
@@ -169,13 +167,13 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         ConnectedUserProjectService connectUserProjectService,
         ConnectedUserWorkflowReferenceFacade connectedUserWorkflowReferenceFacade,
         ConnectedUserProjectWorkflowManager connectedUserProjectWorkflowManager,
-        ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository,
         ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService,
         ConnectedUserReferenceAttentionResolver connectedUserReferenceAttentionResolver,
         ConnectedUserReferenceDeploymentManager connectedUserReferenceDeploymentManager,
         ConnectedUserService connectedUserService, ConnectedUserWorkflowValidator connectedUserWorkflowValidator,
         ConnectedUserWorkflowWebhookUrlResolver connectedUserWorkflowWebhookUrlResolver,
-        @Lazy @Nullable CopilotWorkflowGenerator copilotWorkflowGenerator, EnvironmentService environmentService,
+        @Lazy @Nullable ConnectedUserWorkflowGenerator connectedUserWorkflowGenerator,
+        EnvironmentService environmentService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationService integrationService, JobService jobService,
         PlatformTransactionManager platformTransactionManager, PrincipalJobService principalJobService,
@@ -195,14 +193,13 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         this.connectUserProjectService = connectUserProjectService;
         this.connectedUserWorkflowReferenceFacade = connectedUserWorkflowReferenceFacade;
         this.connectedUserProjectWorkflowManager = connectedUserProjectWorkflowManager;
-        this.connectedUserProjectWorkflowRepository = connectedUserProjectWorkflowRepository;
         this.connectedUserProjectWorkflowService = connectedUserProjectWorkflowService;
         this.connectedUserReferenceAttentionResolver = connectedUserReferenceAttentionResolver;
         this.connectedUserReferenceDeploymentManager = connectedUserReferenceDeploymentManager;
         this.connectedUserService = connectedUserService;
         this.connectedUserWorkflowValidator = connectedUserWorkflowValidator;
         this.connectedUserWorkflowWebhookUrlResolver = connectedUserWorkflowWebhookUrlResolver;
-        this.copilotWorkflowGenerator = copilotWorkflowGenerator;
+        this.connectedUserWorkflowGenerator = connectedUserWorkflowGenerator;
         this.environmentService = environmentService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationService = integrationService;
@@ -295,7 +292,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             throw new IllegalArgumentException("Prompt must not be blank");
         }
 
-        if (copilotWorkflowGenerator == null) {
+        if (connectedUserWorkflowGenerator == null) {
             throw new IllegalStateException(
                 "AI Copilot is not enabled. Set bytechef.ai.copilot.enabled=true to use workflow generation.");
         }
@@ -311,7 +308,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         Set<String> allowedComponentNames = resolveAllowedComponentNames(environment);
 
         try {
-            copilotWorkflowGenerator.generateWorkflow(
+            connectedUserWorkflowGenerator.generateWorkflow(
                 workflowId, projectWorkflow.getProjectId(), environment.ordinal(), prompt, systemPrompt,
                 allowedComponentNames);
         } catch (RuntimeException runtimeException) {
@@ -344,7 +341,11 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             .getConnectedUserProjectWorkflows(connectedUserProject.getId());
 
         for (ConnectedUserProjectWorkflow connectedUserProjectWorkflow : connectedUserProjectWorkflows) {
-            if (connectedUserProjectWorkflowRepository.existsById(connectedUserProjectWorkflow.getId())) {
+            Optional<ConnectedUserProjectWorkflow> existingConnectedUserProjectWorkflow =
+                connectedUserProjectWorkflowService
+                    .fetchConnectedUserProjectWorkflow(connectedUserProjectWorkflow.getId());
+
+            if (existingConnectedUserProjectWorkflow.isPresent()) {
                 deleteProjectWorkflow(connectedUserProjectWorkflow.getId());
             }
         }
@@ -414,8 +415,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         ConnectedUserProject connectedUserProject = connectedUserProjectWorkflowManager.getOrCreateConnectedUserProject(
             externalUserId, environment);
 
-        boolean isReference = connectedUserProjectWorkflowRepository
-            .findByConnectedUserProjectIdAndAutomationUuid(connectedUserProject.getId(), workflowUuid)
+        boolean isReference = connectedUserProjectWorkflowService
+            .fetchConnectedUserProjectWorkflow(connectedUserProject.getId(), workflowUuid)
             .isPresent();
 
         if (isReference) {
@@ -760,8 +761,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         ConnectedUserProject connectedUserProject = connectedUserProjectWorkflowManager.getOrCreateConnectedUserProject(
             externalUserId, environment);
 
-        Optional<ConnectedUserProjectWorkflow> reference = connectedUserProjectWorkflowRepository
-            .findByConnectedUserProjectIdAndAutomationUuid(connectedUserProject.getId(), workflowUuid);
+        Optional<ConnectedUserProjectWorkflow> reference = connectedUserProjectWorkflowService
+            .fetchConnectedUserProjectWorkflow(connectedUserProject.getId(), workflowUuid);
 
         if (reference.isPresent()) {
             connectedUserWorkflowReferenceFacade.updateReferenceInputs(
@@ -817,7 +818,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             throw new IllegalArgumentException("Prompt must not be blank");
         }
 
-        if (copilotWorkflowGenerator == null) {
+        if (connectedUserWorkflowGenerator == null) {
             throw new IllegalStateException(
                 "AI Copilot is not enabled. Set bytechef.ai.copilot.enabled=true to use workflow generation.");
         }
@@ -830,7 +831,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         Set<String> allowedComponentNames = resolveAllowedComponentNames(environment);
 
-        copilotWorkflowGenerator.generateWorkflow(
+        connectedUserWorkflowGenerator.generateWorkflow(
             projectWorkflow.getWorkflowId(), connectedUserProject.getProjectId(), environment.ordinal(), prompt,
             systemPrompt, allowedComponentNames);
 

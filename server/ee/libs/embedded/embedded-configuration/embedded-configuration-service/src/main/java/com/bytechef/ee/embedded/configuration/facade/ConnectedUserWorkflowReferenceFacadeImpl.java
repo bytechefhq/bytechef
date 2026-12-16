@@ -32,7 +32,6 @@ import com.bytechef.ee.embedded.configuration.exception.MissingConnectionExcepti
 import com.bytechef.ee.embedded.configuration.exception.MissingInputException;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceDeploymentManager.ReferenceResolution;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceDeploymentManager.RowSpec;
-import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
@@ -74,7 +73,6 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
     private final AutomationProjectService automationProjectService;
     private final ConnectedUserProjectService connectedUserProjectService;
     private final ConnectedUserProjectWorkflowManager connectedUserProjectWorkflowManager;
-    private final ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository;
     private final ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService;
     private final ConnectedUserReferenceDeploymentManager connectedUserReferenceDeploymentManager;
     private final ConnectedUserReferenceRolloutManager connectedUserReferenceRolloutManager;
@@ -91,7 +89,6 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
         AutomationProjectFacade automationProjectFacade, AutomationProjectService automationProjectService,
         ConnectedUserProjectService connectedUserProjectService,
         ConnectedUserProjectWorkflowManager connectedUserProjectWorkflowManager,
-        ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository,
         ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService,
         ConnectedUserReferenceDeploymentManager connectedUserReferenceDeploymentManager,
         ConnectedUserReferenceRolloutManager connectedUserReferenceRolloutManager,
@@ -106,7 +103,6 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
         this.automationProjectService = automationProjectService;
         this.connectedUserProjectService = connectedUserProjectService;
         this.connectedUserProjectWorkflowManager = connectedUserProjectWorkflowManager;
-        this.connectedUserProjectWorkflowRepository = connectedUserProjectWorkflowRepository;
         this.connectedUserProjectWorkflowService = connectedUserProjectWorkflowService;
         this.connectedUserReferenceDeploymentManager = connectedUserReferenceDeploymentManager;
         this.connectedUserReferenceRolloutManager = connectedUserReferenceRolloutManager;
@@ -123,7 +119,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
 
         removeRow(reference);
 
-        connectedUserProjectWorkflowRepository.deleteById(reference.getId());
+        connectedUserProjectWorkflowService.delete(reference.getId());
     }
 
     @Override
@@ -160,7 +156,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
 
     @Override
     public List<ConnectedUserProjectWorkflow> getConnectedUserWorkflows(long connectedUserId) {
-        return connectedUserProjectWorkflowRepository.findAllByConnectedUserId(connectedUserId);
+        return connectedUserProjectWorkflowService.getAllConnectedUserProjectWorkflows(connectedUserId);
     }
 
     @Override
@@ -209,8 +205,8 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
         Map<String, Long> requestedConnectionIds, @Nullable Map<String, ?> inputs, @Nullable String provisionedBy) {
         ConnectedUserProject connectedUserProject = lockConnectedUserProject(externalUserId, environment);
 
-        Optional<ConnectedUserProjectWorkflow> existingReference = connectedUserProjectWorkflowRepository
-            .findByConnectedUserProjectIdAndAutomationUuid(connectedUserProject.getId(),
+        Optional<ConnectedUserProjectWorkflow> existingReference = connectedUserProjectWorkflowService
+            .fetchConnectedUserProjectWorkflow(connectedUserProject.getId(),
                 automationUuid);
 
         if (existingReference.isPresent()) {
@@ -256,7 +252,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
         reference.setProjectDeploymentId(projectDeploymentId);
         reference.setProvisionedBy(provisionedBy);
 
-        ConnectedUserProjectWorkflow savedReference = connectedUserProjectWorkflowRepository.save(reference);
+        ConnectedUserProjectWorkflow savedReference = connectedUserProjectWorkflowService.update(reference);
 
         mcpAutomationRowFacade.addMissingRowsForReference(savedReference.getId());
 
@@ -267,9 +263,10 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
     @Override
     @Transactional(readOnly = true)
     public ConnectedUserWorkflowReferenceValuesDTO getReferenceValues(long referenceId) {
-        ConnectedUserProjectWorkflow reference = connectedUserProjectWorkflowRepository.findById(referenceId)
-            .orElseThrow(() -> new ConfigurationException(
-                "No connected user workflow: %s".formatted(referenceId), WorkflowErrorType.WORKFLOW_NOT_FOUND));
+        ConnectedUserProjectWorkflow reference =
+            connectedUserProjectWorkflowService.fetchConnectedUserProjectWorkflow(referenceId)
+                .orElseThrow(() -> new ConfigurationException(
+                    "No connected user workflow: %s".formatted(referenceId), WorkflowErrorType.WORKFLOW_NOT_FOUND));
 
         String automationUuid = reference.getAutomationUuid();
         Long projectDeploymentId = reference.getProjectDeploymentId();
@@ -356,7 +353,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
     @Transactional(readOnly = true)
     public List<ConnectedUserWorkflowReferenceDTO> getReferences(Set<String> automationUuids) {
         List<ConnectedUserProjectWorkflow> references =
-            connectedUserProjectWorkflowRepository.findAllByAutomationUuidIn(automationUuids);
+            connectedUserProjectWorkflowService.getAutomationConnectedUserProjectWorkflows(automationUuids);
 
         List<Long> connectedUserProjectIds = references.stream()
             .map(ConnectedUserProjectWorkflow::getConnectedUserProjectId)
@@ -515,7 +512,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
         reference.setEnabled(
             enable && (reference.isEnabled() || requestedEnabled || resolution.awaitingConfiguration()));
 
-        ConnectedUserProjectWorkflow savedReference = connectedUserProjectWorkflowRepository.save(reference);
+        ConnectedUserProjectWorkflow savedReference = connectedUserProjectWorkflowService.update(reference);
 
         if (enable && applyMode.throwsOnMissingConnection() && resolution.missingComponentName() != null) {
             throw new MissingConnectionException(resolution.missingComponentName());
@@ -540,7 +537,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
             return reference;
         }
 
-        return connectedUserProjectWorkflowRepository.findById(reference.getId())
+        return connectedUserProjectWorkflowService.fetchConnectedUserProjectWorkflow(reference.getId())
             .orElseThrow();
     }
 
@@ -633,8 +630,8 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
         String externalUserId, String automationUuid, Environment environment) {
         ConnectedUserProject connectedUserProject = lockConnectedUserProject(externalUserId, environment);
 
-        return connectedUserProjectWorkflowRepository
-            .findByConnectedUserProjectIdAndAutomationUuid(connectedUserProject.getId(), automationUuid)
+        return connectedUserProjectWorkflowService
+            .fetchConnectedUserProjectWorkflow(connectedUserProject.getId(), automationUuid)
             .orElseThrow(() -> new ConfigurationException(
                 "No reference to automation workflow: %s".formatted(automationUuid),
                 WorkflowErrorType.WORKFLOW_NOT_FOUND));

@@ -20,6 +20,7 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
@@ -30,7 +31,6 @@ import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
 import com.bytechef.automation.workflow.execution.tool.agent.WorkflowExecutionSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
@@ -97,7 +97,7 @@ public class WorkflowExecutionAgentConfiguration {
     WorkflowExecutionSpringAIAgent workflowExecutionAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, WorkflowExecutionTools workflowExecutionTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         @Value("classpath:prompt_workflow_execution_ask.txt") Resource promptWorkflowExecutionAskResource,
         SecurityContextRehydrator securityContextRehydrator,
         OverrideChatClientResolver overrideChatClientResolver) throws AGUIException {

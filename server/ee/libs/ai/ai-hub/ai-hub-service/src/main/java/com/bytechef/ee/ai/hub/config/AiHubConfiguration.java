@@ -13,6 +13,7 @@ import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
@@ -53,7 +54,6 @@ import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade
 import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
@@ -176,7 +176,7 @@ public class AiHubConfiguration {
         @Qualifier("aiHubAskToolCallbacks") AiHubModeToolCallbacks aiHubAskToolCallbacks,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
@@ -195,7 +195,7 @@ public class AiHubConfiguration {
         @Qualifier("aiHubBuildToolCallbacks") AiHubModeToolCallbacks aiHubBuildToolCallbacks,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
@@ -356,7 +356,7 @@ public class AiHubConfiguration {
         AiHubModeToolCallbacks aiHubModeToolCallbacks, AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {

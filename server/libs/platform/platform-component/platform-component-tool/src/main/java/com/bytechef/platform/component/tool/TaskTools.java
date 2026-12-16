@@ -27,7 +27,8 @@ import com.bytechef.platform.component.tool.ComponentTools.TriggerMinimalInfo;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools.TaskDispatcherInfo;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools.TaskDispatcherMinimalInfo;
-import com.bytechef.platform.workflow.validator.WorkflowValidator;
+import com.bytechef.platform.workflow.validator.WorkflowTaskValidator;
+import com.bytechef.platform.workflow.validator.WorkflowTaskValidator.WorkflowTaskValidationResult;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
@@ -60,11 +61,16 @@ public class TaskTools {
 
     private final ComponentTools componentTools;
     private final TaskDispatcherTools taskDispatcherTools;
+    private final WorkflowTaskValidator workflowTaskValidator;
 
     @SuppressFBWarnings("EI")
-    public TaskTools(ComponentTools componentTools, TaskDispatcherTools taskDispatcherTools) {
+    public TaskTools(
+        ComponentTools componentTools, TaskDispatcherTools taskDispatcherTools,
+        WorkflowTaskValidator workflowTaskValidator) {
+
         this.componentTools = componentTools;
         this.taskDispatcherTools = taskDispatcherTools;
+        this.workflowTaskValidator = workflowTaskValidator;
     }
 
     @Tool(
@@ -433,22 +439,11 @@ public class TaskTools {
         checkAllowedComponent(type, componentName, toolContext, ComponentErrorType.GET_PROPERTIES);
 
         try {
-            StringBuilder errors = new StringBuilder("[");
-            StringBuilder warnings = new StringBuilder("[");
+            WorkflowTaskValidationResult validationResult = workflowTaskValidator.validateTask(
+                task, (taskType, kind) -> resolveTaskProperties(type, name, componentName, version, toolContext));
 
-            // Create a task definition provider that gets the task properties for validation
-            WorkflowValidator.TaskDefinitionProvider taskDefProvider =
-                (taskType, kind) -> resolveTaskProperties(type, name, componentName, version, toolContext);
-
-            // Use the refactored WorkflowValidator for single task validation
-            WorkflowValidator.validateSingleTask(task, taskDefProvider, errors, warnings);
-
-            String errorMessages = errors.append("]")
-                .toString()
-                .trim();
-            String warningMessages = warnings.append("]")
-                .toString()
-                .trim();
+            String errorMessages = "[" + validationResult.errors() + "]";
+            String warningMessages = "[" + validationResult.warnings() + "]";
             boolean isValid = errorMessages.equals("[]");
 
             if (log.isDebugEnabled()) {

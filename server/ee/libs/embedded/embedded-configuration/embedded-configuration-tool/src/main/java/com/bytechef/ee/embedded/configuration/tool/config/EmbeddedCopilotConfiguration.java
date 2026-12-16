@@ -11,6 +11,7 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -28,7 +29,6 @@ import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.agent.EmbeddedCodeWorkflowSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
@@ -104,7 +104,7 @@ public class EmbeddedCopilotConfiguration {
     WorkflowEditorSpringAIAgent workflowEditorEmbeddedAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ReadIntegrationTools readIntegrationTools,
         ReadIntegrationWorkflowTools readIntegrationWorkflowTools, ComponentTools componentTools, TaskTools taskTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         @Qualifier("questionAnswerAdvisor") Advisor questionAnswerAdvisor, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,

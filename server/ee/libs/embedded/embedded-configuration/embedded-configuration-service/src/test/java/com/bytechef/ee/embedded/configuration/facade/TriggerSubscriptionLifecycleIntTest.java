@@ -10,7 +10,6 @@ package com.bytechef.ee.embedded.configuration.facade;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.service.CopilotWorkflowGenerator;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -24,6 +23,7 @@ import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceConfigurati
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceConfigurationWorkflowService;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceToolService;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceWorkflowService;
+import com.bytechef.ee.embedded.configuration.generator.ConnectedUserWorkflowGenerator;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.trigger.subscription.TriggerSubscriptionEventSender;
@@ -97,7 +97,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     ActionDefinitionFacade.class, ApiKeyFacade.class, ApiKeyService.class, AuthorityService.class,
     AutomationProjectConfigurationUpdatedEventListener.class, ClusterElementDefinitionService.class,
     ComponentConnectionFacade.class, ComponentDefinitionService.class, ConnectionDefinitionService.class,
-    ConnectionLifecycleFacade.class, CopilotWorkflowGenerator.class, EmbeddedPermissionEvaluator.class,
+    ConnectionLifecycleFacade.class, ConnectedUserWorkflowGenerator.class, EmbeddedPermissionEvaluator.class,
     EnvironmentService.class, GitHubProxyClient.class, JobFacade.class, JobService.class, McpAutomationRowFacade.class,
     McpComponentService.class, McpIntegrationComponentService.class, McpIntegrationInstanceConfigurationService.class,
     McpIntegrationInstanceConfigurationWorkflowService.class, McpIntegrationInstanceRowFacade.class,

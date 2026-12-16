@@ -49,7 +49,6 @@ dependencies {
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-auto-memory:platform-ai-auto-memory-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-api"))
-    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
@@ -64,8 +63,8 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-configuration:platform-api-connector-configuration-api"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-api"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
 
-    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-service"))
     testImplementation("io.projectreactor:reactor-test")
     testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-tool-api"))
@@ -118,6 +117,10 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     testImplementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-api"))
     testImplementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-api"))
+    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
+    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool-api"))
+    testImplementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
+    testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-api"))
 
     testRuntimeOnly("org.postgresql:postgresql")
 }

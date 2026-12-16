@@ -27,7 +27,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.service.CopilotWorkflowGenerator;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.facade.JobFacade;
@@ -54,6 +53,7 @@ import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowTemplateDTO;
 import com.bytechef.ee.embedded.configuration.exception.ConnectedUserWorkflowErrorType;
+import com.bytechef.ee.embedded.configuration.generator.ConnectedUserWorkflowGenerator;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.security.ConnectedUserConnectionMembership;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
@@ -221,7 +221,7 @@ class ConnectedUserWorkflowFacadeIntTest {
     private ConnectedUserService connectedUserService;
 
     @MockitoBean
-    private CopilotWorkflowGenerator copilotWorkflowGenerator;
+    private ConnectedUserWorkflowGenerator connectedUserWorkflowGenerator;
 
     @Autowired
     private EnvironmentService environmentService;
@@ -452,7 +452,7 @@ class ConnectedUserWorkflowFacadeIntTest {
     @Test
     void testFailedGenerationLeavesNoWorkflow() {
         doThrow(new IllegalStateException("The model timed out"))
-            .when(copilotWorkflowGenerator)
+            .when(connectedUserWorkflowGenerator)
             .generateWorkflow(anyString(), anyLong(), anyLong(), anyString(), any(), any());
 
         assertThatThrownBy(this::build).isInstanceOf(RuntimeException.class);
@@ -935,7 +935,7 @@ class ConnectedUserWorkflowFacadeIntTest {
             workflowService.update(workflowId, generatedDefinition, workflow.getVersion());
 
             return null;
-        }).when(copilotWorkflowGenerator)
+        }).when(connectedUserWorkflowGenerator)
             .generateWorkflow(anyString(), anyLong(), anyLong(), anyString(), any(), any());
     }
 

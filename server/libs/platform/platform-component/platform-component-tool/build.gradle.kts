@@ -18,12 +18,11 @@ dependencies {
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:core:exception:exception-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
-    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-tool"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-api"))
-    implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-service"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
 
     testImplementation("org.assertj:assertj-core")
@@ -34,4 +33,5 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:libs:test:test-support"))
     annotationProcessor(rootProject.libs.com.google.auto.service.auto.service)
+    testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-service"))
 }

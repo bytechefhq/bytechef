@@ -23,6 +23,7 @@ import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
@@ -31,7 +32,6 @@ import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.configuration.tool.agent.ConverterSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -104,7 +104,7 @@ public class ConverterAgentConfiguration {
     }
 
     private static List<ToolCallback> getCurrentWebSearchToolCallbacks(
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider) {
+        WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
         Environment environment = EnvironmentContext.fetchCurrentEnvironment();
 
@@ -166,7 +166,7 @@ public class ConverterAgentConfiguration {
     public AgentToolChatClientFactory converterBuildSubAgentChatClientFactory(
         @Qualifier("converterBuildSubAgentChatClient") ChatClient converterBuildSubAgentChatClient,
         ChatModel chatModel, ProjectWorkflowTools projectWorkflowTools, TaskTools taskTools, ScriptTools scriptTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider) {
+        WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
         return candidateChatModel -> {
             List<ToolCallback> webSearchToolCallbacks = getCurrentWebSearchToolCallbacks(

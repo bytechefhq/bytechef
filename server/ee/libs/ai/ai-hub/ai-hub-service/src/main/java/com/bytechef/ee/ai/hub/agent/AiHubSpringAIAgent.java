@@ -25,6 +25,7 @@ import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.TokenUsageLoggerAdvisor;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
@@ -46,7 +47,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -96,7 +96,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private final List<ToolCallback> unwrappedToolCallbacks;
     private final SecurityContextRehydrator securityContextRehydrator;
     private final List<ToolCallback> toolCallbacks;
-    private final @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider;
+    private final @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
 
     @SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
     protected AiHubSpringAIAgent(final Builder builder) throws AGUIException {
@@ -526,7 +526,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         private @Nullable AiHubApprovalGate aiHubApprovalGate;
         private @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider;
         private @Nullable Mode mode;
-        private @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider;
+        private @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
         private final List<ToolCallback> pendingToolCallbacks = new ArrayList<>();
         private final List<ToolCallback> wrappedToolCallbacks = new ArrayList<>();
 
@@ -539,7 +539,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
         @SuppressFBWarnings("EI_EXPOSE_REP2")
         public Builder webSearchToolCallbackProvider(
-            @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider) {
+            @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
             this.webSearchToolCallbackProvider = webSearchToolCallbackProvider;
 

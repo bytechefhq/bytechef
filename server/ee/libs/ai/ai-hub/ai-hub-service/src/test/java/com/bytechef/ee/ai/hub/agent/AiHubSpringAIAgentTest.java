@@ -21,6 +21,7 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
@@ -31,7 +32,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
@@ -97,7 +97,7 @@ class AiHubSpringAIAgentTest {
 
     @Test
     void testOffersTheWebSearchToolsOfTheVerifiedEnvironmentUnderTheirOwnNames() throws AGUIException {
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+        WebSearchToolCallbacks webSearchToolCallbackProvider = mock(WebSearchToolCallbacks.class);
         ToolCallback braveWebSearchToolCallback = mock(ToolCallback.class);
 
         when(braveWebSearchToolCallback.getToolDefinition()).thenReturn(
@@ -128,7 +128,7 @@ class AiHubSpringAIAgentTest {
 
     @Test
     void testOffersNoWebSearchToolsWithoutAVerifiedEnvironment() throws AGUIException {
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+        WebSearchToolCallbacks webSearchToolCallbackProvider = mock(WebSearchToolCallbacks.class);
 
         AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
             .webSearchToolCallbackProvider(webSearchToolCallbackProvider)
