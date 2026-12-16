@@ -793,8 +793,8 @@ describe('renderer', () => {
                 ['append', 0, 1],
             ]);
 
-            expect(frame.root.textContent).toHaveLength(100_000);
-            expect(frame.getErrors()).toHaveLength(1);
+            expect(frame.root.textContent.replaceAll('\u200b', '')).toHaveLength(25_000);
+            expect(frame.getErrors()).toHaveLength(2);
         });
 
         it('limits reports in number and length', () => {

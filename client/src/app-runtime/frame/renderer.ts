@@ -1,13 +1,6 @@
 import {type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
-import {DATE_TYPES, TAGS, toAppIdentifier} from './allowlist';
-import {
-    checkAttributes,
-    getDefaultAttributes,
-    isRecord,
-    measureAttributes,
-    quoteName,
-    translateAttributes,
-} from './attributes';
+import {DATE_TYPES, FONT_CLASSES, TAGS, toAppIdentifier} from './allowlist';
+import {createAttributeCheck, getDefaultAttributes, isRecord, quoteName, translateAttributes} from './attributes';
 import {type TallyType, createBudgets} from './budgets';
 import {captureDomFunctions} from './domFunctions';
 import {createFields} from './fields';
@@ -25,6 +18,7 @@ import {
 } from './nodes';
 import {createReportFilter, cutText} from './reports';
 import {scrollInsideFrame} from './scrolling';
+import {createTextDisplay} from './textDisplay';
 
 import type {RendererMessageType} from './frameProtocol';
 
@@ -47,6 +41,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     const elementNodes = new WeakMap<Node, ElementNodeI>();
     const nodes = new Map<number, NodeType>();
     const rootNode = createElementNode(0, root, 'div');
+
+    const textDisplay = createTextDisplay(dom, budgets, rootNode, (message) => report('text', message));
 
     const handlers = new Map<string, (operation: unknown[]) => void>([
         ['append', ([, parentId, childId]) => placeNode(getParent(parentId), getNode(childId), null)],
@@ -74,6 +70,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     ]);
 
     let acknowledgedSequence = 0;
+    let checkAttributes = createAttributeCheck(budgets.work);
     let checkedAt = 0;
     let focusedNode: ElementNodeI | undefined;
     let scrolledNode: ElementNodeI | undefined;
@@ -107,6 +104,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             ({acknowledgedSequence} = message);
         }
 
+        checkAttributes = createAttributeCheck(budgets.work);
         focusedNode = undefined;
         scrolledNode = undefined;
 
@@ -116,6 +114,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         if (!budgets.isExceeded()) {
+            attempt('text', () => textDisplay.show(nodes));
             attempt('attributes', () => fields.write(acknowledgedSequence));
             attempt('focus', moveFocus);
 
@@ -142,6 +141,27 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             action();
         } catch (error) {
             report(operationName, error instanceof Error ? error.message : String(error));
+        }
+    }
+
+    function changeFontStyle(elementNode: ElementNodeI, declarations: [property: string, text: string][]) {
+        const {attributes, fontStyle} = elementNode;
+
+        const classNames = (attributes.get('class') || '').split(' ').filter((name) => FONT_CLASSES.has(name));
+        const fontDeclarations = declarations.filter(([property]) => property.startsWith('font-'));
+
+        elementNode.fontStyle = [...classNames, attributes.get('lang') || '', ...fontDeclarations.flat()]
+            .filter(Boolean)
+            .join(' ');
+
+        if (elementNode.fontStyle === fontStyle) {
+            textDisplay.add(elementNode);
+        } else {
+            const childNodes = listNodes(elementNode);
+
+            if (budgets.work(childNodes.length)) {
+                childNodes.forEach(textDisplay.add);
+            }
         }
     }
 
@@ -230,9 +250,14 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         if (budgets.reserve('text', allowedText.length)) {
-            const node = dom.createTextNode(document, allowedText);
-
-            nodes.set(nodeId, {node, nodeId, parent: null, textLength: allowedText.length});
+            nodes.set(nodeId, {
+                fullText: allowedText,
+                node: dom.createTextNode(document, ''),
+                nodeId,
+                parent: null,
+                textLength: allowedText.length,
+                writtenText: '',
+            });
         }
     }
 
@@ -272,6 +297,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         changeTextLength(node, 0);
 
+        textDisplay.forget(node);
+
         if (isElementNode(node)) {
             budgets.reserve('elements', -1);
 
@@ -306,6 +333,16 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
     function getParent(nodeId: unknown) {
         return nodeId === 0 ? rootNode : getElementNode(nodeId);
+    }
+
+    function isConnected(elementNode: ElementNodeI) {
+        let node = elementNode;
+
+        while (node.parent) {
+            node = node.parent;
+        }
+
+        return node === rootNode;
     }
 
     function isNodeId(value: unknown): value is number {
@@ -357,9 +394,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         const listParts = [findPart(parent, 'select'), option].filter((part) => part !== undefined);
 
-        if (child.parent || listParts.length > 0) {
-            const childNodes = listNodes(child);
+        const isShown = isConnected(parent);
+        const childNodes = child.parent || isShown || listParts.length > 0 ? listNodes(child) : [];
 
+        if (childNodes.length > 0) {
             if (!budgets.work(childNodes.length)) {
                 return;
             }
@@ -373,6 +411,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             if (option && !(child.parent && findPart(child.parent, 'option') === option)) {
                 checkOptionLength(option, measureText(childNodes));
             }
+        }
+
+        if (child.parent || isShown) {
+            childNodes.forEach(textDisplay.add);
         }
 
         detachNode(child);
@@ -433,9 +475,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     }
 
     function setAttributes(elementNode: ElementNodeI, values: unknown) {
-        checkAttributes(values);
-
-        if (!budgets.work(measureAttributes(values))) {
+        if (!checkAttributes(values)) {
             return;
         }
 
@@ -480,6 +520,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         fields.update(elementNode, wantedValues);
         fields.compareList(elementNode);
 
+        changeFontStyle(elementNode, declarations);
+
         elementNode.hasValues = true;
     }
 
@@ -505,7 +547,9 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         if (changeLayoutCost(node.parent, getLayoutCost(node) - previousCost)) {
             fields.compareList(node.parent);
 
-            dom.textData.write(node.node, allowedText);
+            node.fullText = allowedText;
+
+            textDisplay.add(node);
         }
     }
 
