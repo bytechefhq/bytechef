@@ -300,7 +300,7 @@ test.describe('Copilot interactive pickers', () => {
             await expect.poll(() => copilotRun.requests.length).toBe(2);
 
             expect(lastMessageOf(await copilotRun.waitForRequest(1))).toMatchObject({
-                content: 'User picked: Engineering',
+                content: 'User picked:\n- Which team should receive the alerts? → Engineering',
                 role: 'user',
             });
 

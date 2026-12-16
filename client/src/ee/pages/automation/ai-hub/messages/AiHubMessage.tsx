@@ -174,7 +174,7 @@ const AiHubAssistantMessage: FC = () => {
                 </div>
 
                 {!continuedByAssistant && (
-                    <div className="mx-2 mt-2 -mb-6 min-h-6">
+                    <div className="mx-2 mt-2 -mb-3 min-h-6">
                         <AiHubAssistantActionBar />
                     </div>
                 )}

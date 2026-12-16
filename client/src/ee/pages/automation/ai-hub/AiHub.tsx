@@ -16,7 +16,6 @@ import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubS
 import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import BetaBadge from '@/shared/components/BetaBadge';
-import {aiChatAskedQuestionsStore} from '@/shared/components/ai-chat/stores/useAiChatAskedQuestionsStore';
 import ErrorBoundary from '@/shared/error/ErrorBoundary';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -160,10 +159,6 @@ const AiHub = () => {
     useEffect(() => {
         setActiveTabsChatId(currentChatId);
     }, [currentChatId, setActiveTabsChatId]);
-
-    useEffect(() => {
-        aiChatAskedQuestionsStore.getState().reset();
-    }, [currentChatId]);
 
     useEffect(() => {
         const panel = resourcePanelHandleRef.current;

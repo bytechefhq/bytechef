@@ -354,7 +354,7 @@ test.describe('AI Hub building a workflow', () => {
             await page.getByRole('button', {name: 'Engineering'}).click();
 
             expect(lastMessageOf(await hubRun.waitForRequest(1))).toMatchObject({
-                content: 'User picked: Engineering',
+                content: 'User picked:\n- Which team should receive the alerts? → Engineering',
                 role: 'user',
             });
 

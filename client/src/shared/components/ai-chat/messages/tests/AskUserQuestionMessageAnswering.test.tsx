@@ -1,4 +1,3 @@
-import {aiChatAskedQuestionsStore} from '@/shared/components/ai-chat/stores/useAiChatAskedQuestionsStore';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -19,6 +18,8 @@ vi.mock('@assistant-ui/react', async () => {
                 },
             },
         }),
+        useAuiState: (selector: (state: unknown) => unknown) =>
+            selector({message: {index: 0}, thread: {messages: [{role: 'assistant'}, ...appendedMessages]}}),
     };
 });
 
@@ -49,8 +50,6 @@ const appendedTexts = () => appendedMessages.map((message) => message.content[0]
 
 beforeEach(() => {
     appendedMessages.length = 0;
-
-    aiChatAskedQuestionsStore.getState().reset();
 });
 
 describe('AskUserQuestionMessage answering', () => {
@@ -68,13 +67,14 @@ describe('AskUserQuestionMessage answering', () => {
             expect(screen.getByRole('button', {name: 'slack'})).toHaveAttribute('title', 'Slack messaging');
         });
 
-        it('collapses into the picked summary once answered', async () => {
+        it('sends the question with its answer and disappears', async () => {
             renderMessage([singleQuestion()]);
 
             await userEvent.click(screen.getByRole('button', {name: 'discord'}));
 
-            expect(appendedMessages).toEqual([{content: [{text: 'User picked: discord', type: 'text'}], role: 'user'}]);
-            expect(screen.getByText('discord').parentElement).toHaveTextContent('Picked: discord');
+            expect(appendedMessages).toEqual([
+                {content: [{text: 'User picked:\n- Which messaging component? → discord', type: 'text'}], role: 'user'},
+            ]);
             expect(screen.queryByRole('button', {name: 'slack'})).not.toBeInTheDocument();
         });
     });
@@ -91,7 +91,7 @@ describe('AskUserQuestionMessage answering', () => {
 
             await userEvent.type(answerInput, '  telegram  {Enter}');
 
-            expect(appendedTexts()).toEqual(['User picked: telegram']);
+            expect(appendedTexts()).toEqual(['User picked:\n- Which messaging component? → telegram']);
         });
 
         it('refuses to submit blank text', async () => {
@@ -116,7 +116,7 @@ describe('AskUserQuestionMessage answering', () => {
             await userEvent.type(screen.getByPlaceholderText('Type your answer…'), 'teams');
             await userEvent.click(screen.getByRole('button', {name: 'Submit all'}));
 
-            expect(appendedTexts()).toEqual(['User picked: teams']);
+            expect(appendedTexts()).toEqual(['User picked:\n- Which messaging component? → teams']);
         });
 
         it('goes back to the options and forgets the text on Escape', async () => {
@@ -155,7 +155,7 @@ describe('AskUserQuestionMessage answering', () => {
             await userEvent.click(screen.getByRole('option', {name: 'Other…'}));
             await userEvent.type(screen.getByPlaceholderText('Type your answer…'), 'channel-42{Enter}');
 
-            expect(appendedTexts()).toEqual(['User picked: channel-42']);
+            expect(appendedTexts()).toEqual(['User picked:\n- Which messaging component? → channel-42']);
         });
     });
 
@@ -204,12 +204,12 @@ describe('AskUserQuestionMessage answering', () => {
             await userEvent.keyboard('{Escape}');
             await userEvent.click(screen.getByRole('button', {name: 'Submit all'}));
 
-            expect(appendedTexts()).toEqual(['User picked: scope-2, scope-5']);
+            expect(appendedTexts()).toEqual(['User picked:\n- Which capabilities? → scope-2, scope-5']);
         });
     });
 
     describe('a wizard of several questions', () => {
-        it('submits every answer as one labelled summary and keeps it on the card', async () => {
+        it('submits every answer as one labelled summary', async () => {
             renderMessage([
                 singleQuestion({
                     header: 'Channel',
@@ -238,9 +238,7 @@ describe('AskUserQuestionMessage answering', () => {
             const expectedSummary = '- Where? → #random\n- Which scopes? → write, read';
 
             expect(appendedTexts()).toEqual([`User picked:\n${expectedSummary}`]);
-            expect(screen.getByText(/Where\? → #random/)).toHaveTextContent(
-                '- Where? → #random - Which scopes? → write, read'
-            );
+            expect(screen.queryByText('Which scopes?')).not.toBeInTheDocument();
         });
 
         it('labels the free-form submit button Next before the last question', async () => {

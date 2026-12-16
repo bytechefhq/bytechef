@@ -68,7 +68,7 @@ test.describe('Copilot delegated specialist question', () => {
             expect(copilotRun.requests).toHaveLength(2);
 
             expect(lastMessageOf(await copilotRun.waitForRequest(1))).toMatchObject({
-                content: 'User picked: Every Monday',
+                content: 'User picked:\n- How often should the report run? → Every Monday',
                 role: 'user',
             });
 

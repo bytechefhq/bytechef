@@ -1,5 +1,4 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {aiChatAskedQuestionsStore} from '@/shared/components/ai-chat/stores/useAiChatAskedQuestionsStore';
 import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -40,7 +39,6 @@ export function useResetAiHubOnScopeChange(): void {
         } else {
             aiHubChatsStore.getState().reset();
             aiHubTabsStore.getState().reset();
-            aiChatAskedQuestionsStore.getState().reset();
             aiChatRetryableErrorStore.getState().clearError();
             aiChatToolCallStore.getState().reset();
         }
