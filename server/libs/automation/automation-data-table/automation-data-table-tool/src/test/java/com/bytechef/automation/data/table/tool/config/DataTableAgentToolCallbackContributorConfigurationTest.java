@@ -37,8 +37,9 @@ class DataTableAgentToolCallbackContributorConfigurationTest {
         Set.of("listDataTables", "queryDataTable", "aggregateDataTable");
 
     private static final Set<String> EXPECTED_MUTATION_NAMES = Set.of(
-        "addDataTableRow", "updateDataTableRow", "deleteDataTableRow", "addDataTableColumn", "createDataTable",
-        "createDataTableFromCsv", "cloneDataTable", "dropDataTable");
+        "addDataTableRow", "updateDataTableRow", "deleteDataTableRow", "addDataTableColumn", "renameDataTableColumn",
+        "deleteDataTableColumn", "updateDataTable", "createDataTable", "createDataTableFromCsv", "cloneDataTable",
+        "dropDataTable");
 
     @Test
     void testReadModeReturnsExactlyTheReadNames() {
@@ -73,8 +74,8 @@ class DataTableAgentToolCallbackContributorConfigurationTest {
         assertThat(agentToolCallbackContributor.getToolCallbacks(AgentToolScope.AI_HUB))
             .filteredOn(ContributedToolCallback::pinned)
             .extracting(ContributedToolCallback::name)
-            .doesNotContain("deleteDataTableRow", "dropDataTable")
-            .contains("listDataTables", "createDataTable");
+            .doesNotContain("deleteDataTableRow", "deleteDataTableColumn", "dropDataTable")
+            .contains("listDataTables", "createDataTable", "renameDataTableColumn", "updateDataTable");
     }
 
     @Test

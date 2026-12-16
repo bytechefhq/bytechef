@@ -415,11 +415,11 @@ A coding agent can author a workflow itself with these tools, without an AI mode
 | Skills (read-only; `authorSkill` creates and changes them) | `getAiSkills`, `getAiSkill`, `getAiSkillFilePaths`, `getAiSkillFileContent` |
 | MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `listMcpProjectWorkflows`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
 | Deployments | `listProjectDeployments`, `getProjectDeployment`, `createProjectDeployment`, `updateProjectDeployment`, `updateProjectDeploymentWorkflow`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
-| Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
+| Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `updateKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
 | AI Agent evaluations (the AI Agent node by `workflowId` and `workflowNodeName`, tests, scenarios, judges and runs by their id; `deleteAiAgentEvalItem` and `startAiAgentEvalRun` need approval in the AI Hub) | `getAiAgentEvalConfiguration`, `createAiAgentEvalTest`, `updateAiAgentEvalTest`, `createAiAgentEvalScenarios`, `updateAiAgentEvalScenario`, `createAiAgentEvalJudge`, `updateAiAgentEvalJudge`, `saveAiAgentEvalToolSimulation`, `deleteAiAgentEvalItem`, `startAiAgentEvalRun`, `listAiAgentEvalRuns`, `getAiAgentEvalRun`, `getAiAgentEvalTranscript`, `compareAiAgentEvalRuns` |
 | API collections (Enterprise Edition) | `listApiCollections`, `getApiCollection`, `createApiCollection` |
 | Files | `listAssetFiles`, `getAssetFileContent`, `createAssetFile`, `createBinaryAssetFile`, `createAssetFileFromUrl`, `updateAssetFileContent`, `cloneAssetFile` |
-| Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
+| Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `updateDataTable`, `dropDataTable`, `addDataTableColumn`, `renameDataTableColumn`, `deleteDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
 
 ### Viewers (MCP Apps)
 

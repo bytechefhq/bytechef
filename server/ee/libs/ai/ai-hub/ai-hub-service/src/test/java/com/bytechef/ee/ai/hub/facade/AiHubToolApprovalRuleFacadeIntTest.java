@@ -143,8 +143,8 @@ public class AiHubToolApprovalRuleFacadeIntTest {
         assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).containsExactly(
             "createComponentRule", "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement",
             "deleteAiAgentEvalItem",
-            "deleteDataSync", "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument",
-            "deleteProject",
+            "deleteDataSync", "deleteDataTableColumn", "deleteDataTableRow", "deleteKnowledgeBase",
+            "deleteKnowledgeBaseDocument", "deleteProject",
             "deleteProjectDeployment",
             "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "rollbackProjectDeployment",
             "runDataSyncDeployment", "startAiAgentEvalRun", "toggleProjectDeployment", "updateApiConnector",

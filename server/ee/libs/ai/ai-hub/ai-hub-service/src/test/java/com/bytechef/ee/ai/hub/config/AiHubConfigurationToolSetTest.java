@@ -153,13 +153,13 @@ class AiHubConfigurationToolSetTest {
             "openCustomComponentTab", "openDataSyncTab", "openFileTab", "openKnowledgeBaseTab", "openMcpServerTab",
             "openProjectDeploymentTab", "openProjectTab",
             "openWorkflowChatTab", "openWorkflowExecutionTab", "openWorkflowTab", "proposeComponentRuleCondition",
-            "queryDataTable", "queryKnowledgeBase",
+            "queryDataTable", "queryKnowledgeBase", "renameDataTableColumn",
             "saveWorkflowTestConnection",
             "searchAiAgentReferences", "searchAiAgentTools", "searchComponentTools", "searchProjects",
             "searchWorkflows",
             "selectClusterElementPropertyOption", "selectConnection", "selectPropertyOption",
             "selectTriggerPropertyOption", "updateAiAgent", "updateAiAgentElement", "updateAssetFileContent",
-            "updateComponentRule", "updateDataTableRow");
+            "updateComponentRule", "updateDataTable", "updateDataTableRow", "updateKnowledgeBase");
     }
 
     @Test
@@ -176,8 +176,8 @@ class AiHubConfigurationToolSetTest {
             "getProjectDeployment", "updateProjectDeploymentWorkflow",
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "listChatWorkflows", "createWorkflowChat", "deleteAiAgentChannel", "deleteAiAgentElement",
-            "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument", "dropDataTable",
-            "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
+            "deleteDataTableColumn", "deleteDataTableRow", "deleteKnowledgeBase", "deleteKnowledgeBaseDocument",
+            "dropDataTable", "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
             "getAiAgentEvalTranscript", "listAiAgentEvalRuns", "listMcpServers",
             "createAiAgentEvalTest", "createAiAgentEvalScenarios", "createAiAgentEvalJudge",
             "deleteAiAgentEvalItem", "startAiAgentEvalRun",

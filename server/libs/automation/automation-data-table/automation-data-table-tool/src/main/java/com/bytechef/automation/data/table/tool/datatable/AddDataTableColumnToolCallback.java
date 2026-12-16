@@ -51,10 +51,10 @@ public class AddDataTableColumnToolCallback implements ToolCallback {
         .collect(Collectors.joining(", "));
 
     private static final String DESCRIPTION = """
-        Add a new column to an existing data table (additive only — no rename or drop). Supply the
-        dataTableId (from listDataTables), a columnName, and a columnType. Supported types: %s.
-        The column is added immediately. The dataTableId must belong to the current workspace.""".formatted(
-        SUPPORTED_TYPES);
+        Add a new column to an existing data table. Supply the dataTableId (from listDataTables), a columnName,
+        and a columnType. Supported types: %s. The column is added immediately. To rename or remove a column use
+        renameDataTableColumn or deleteDataTableColumn. The dataTableId must belong to the current workspace."""
+        .formatted(SUPPORTED_TYPES);
 
     private static final String INPUT_SCHEMA =
         """

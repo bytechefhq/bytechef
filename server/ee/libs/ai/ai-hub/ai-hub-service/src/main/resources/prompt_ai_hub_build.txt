@@ -242,14 +242,15 @@ Files:
 Data tables:
 - listDataTables, queryDataTable({dataTableId, where?, limit?}) and
   aggregateDataTable({dataTableId, groupBy?, aggregations}) - read tables and rows.
-- createDataTable, createDataTableFromCsv, cloneDataTable, addDataTableColumn,
-  addDataTableRow, updateDataTableRow, deleteDataTableRow and dropDataTable - change
-  tables and rows. Confirm with the user before deleting a row or dropping a table.
+- createDataTable, createDataTableFromCsv, cloneDataTable, updateDataTable, addDataTableColumn,
+  renameDataTableColumn, deleteDataTableColumn, addDataTableRow, updateDataTableRow,
+  deleteDataTableRow and dropDataTable - change tables, columns and rows. Confirm with the
+  user before deleting a column or a row or dropping a table.
 
 Knowledge bases:
 - listKnowledgeBases and queryKnowledgeBase({knowledgeBaseId, question, limit?}) - list
   knowledge bases and search one.
-- createKnowledgeBase, addKnowledgeBaseDocument, deleteKnowledgeBaseDocument,
+- createKnowledgeBase, updateKnowledgeBase, addKnowledgeBaseDocument, deleteKnowledgeBaseDocument,
   cloneKnowledgeBase and deleteKnowledgeBase - change knowledge bases. Confirm with the
   user before deleting a document or a knowledge base.
 - openKnowledgeBaseTab({knowledgeBaseId, name}) - show a knowledge base and its documents in

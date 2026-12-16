@@ -61,8 +61,8 @@ class DataTableMcpContributorConfigurationTest {
                 .name())
             .containsExactlyInAnyOrder(
                 "listDataTables", "aggregateDataTable", "addDataTableRow", "updateDataTableRow",
-                "deleteDataTableRow", "addDataTableColumn", "createDataTable", "createDataTableFromCsv",
-                "cloneDataTable", "dropDataTable");
+                "deleteDataTableRow", "addDataTableColumn", "renameDataTableColumn", "deleteDataTableColumn",
+                "updateDataTable", "createDataTable", "createDataTableFromCsv", "cloneDataTable", "dropDataTable");
     }
 
     @Test

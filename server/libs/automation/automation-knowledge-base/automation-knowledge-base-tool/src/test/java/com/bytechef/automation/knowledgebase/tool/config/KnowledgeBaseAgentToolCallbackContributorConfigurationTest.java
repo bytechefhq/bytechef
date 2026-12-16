@@ -42,8 +42,8 @@ class KnowledgeBaseAgentToolCallbackContributorConfigurationTest {
     private static final Set<String> EXPECTED_READ_NAMES = Set.of("listKnowledgeBases", "queryKnowledgeBase");
 
     private static final Set<String> EXPECTED_MUTATION_NAMES = Set.of(
-        "createKnowledgeBase", "addKnowledgeBaseDocument", "deleteKnowledgeBaseDocument", "cloneKnowledgeBase",
-        "deleteKnowledgeBase");
+        "createKnowledgeBase", "updateKnowledgeBase", "addKnowledgeBaseDocument", "deleteKnowledgeBaseDocument",
+        "cloneKnowledgeBase", "deleteKnowledgeBase");
 
     @Test
     void testReadModeReturnsExactlyTheReadNames() {

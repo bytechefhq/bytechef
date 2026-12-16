@@ -58,6 +58,7 @@ public class KnowledgeBaseToolCallbacksFactory {
         List<ToolCallback> toolCallbacks = new ArrayList<>(readToolCallbacks());
 
         toolCallbacks.add(new CreateKnowledgeBaseToolCallback(workspaceKnowledgeBaseFacade));
+        toolCallbacks.add(new UpdateKnowledgeBaseToolCallback(workspaceKnowledgeBaseFacade));
         toolCallbacks.add(
             new AddKnowledgeBaseDocumentToolCallback(knowledgeBaseDocumentFacade, workspaceKnowledgeBaseFacade));
         toolCallbacks.add(
