@@ -9,6 +9,7 @@ import DeploymentRow from '../DeploymentRow';
 const hoisted = vi.hoisted(() => ({
     dataSyncDeployments: [] as {dataSyncId: string; id: string; workflowId: string}[],
     dataSyncs: [] as {id: string; projectWorkflowUuid: string}[],
+    openChangeProjectVersion: vi.fn(),
 }));
 
 vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({
@@ -37,7 +38,7 @@ vi.mock(
             dialogs: null,
             enabledSwitch: null,
             menu: null,
-            openChangeProjectVersion: vi.fn(),
+            openChangeProjectVersion: hoisted.openChangeProjectVersion,
             openEdit: vi.fn(),
             updateProjectDeploymentTagsMutation: {mutate: vi.fn()},
         }),
@@ -92,6 +93,7 @@ const renderRow = (embedded: boolean, open = true, deployment: ProjectDeployment
 beforeEach(() => {
     hoisted.dataSyncDeployments = [];
     hoisted.dataSyncs = [];
+    hoisted.openChangeProjectVersion.mockClear();
 });
 
 describe('DeploymentRow', () => {
@@ -186,7 +188,7 @@ describe('DeploymentRow', () => {
         expect(screen.queryByRole('region', {name: 'Data Syncs'})).not.toBeInTheDocument();
     });
 
-    it('offers the newer version as a yellow badge that opens the update', () => {
+    it('offers the newer version as a yellow badge that opens the update to that version', async () => {
         renderRow(false);
 
         const updateButton = screen.getByRole('button', {name: 'Update TextHelper 2 to V12'});
@@ -197,5 +199,9 @@ describe('DeploymentRow', () => {
             'bg-surface-warning-secondary',
             'text-content-warning-primary'
         );
+
+        await userEvent.click(updateButton);
+
+        expect(hoisted.openChangeProjectVersion).toHaveBeenCalledExactlyOnceWith(12);
     });
 });

@@ -164,6 +164,7 @@ ProjectDeploymentDialogFooter.displayName = 'ProjectDeploymentDialogFooter';
 interface ProjectDeploymentDialogProps {
     changeProjectVersion?: boolean;
     filterWorkflowUuids?: string[];
+    initialProjectVersion?: number;
     onClose?: () => void;
     onOpenChange?: (isOpen: boolean) => void;
     onSuccess?: (deploymentId: number, environmentId?: number) => void;
@@ -178,6 +179,7 @@ interface ProjectDeploymentDialogProps {
 const ProjectDeploymentDialog = ({
     changeProjectVersion = false,
     filterWorkflowUuids,
+    initialProjectVersion,
     onClose,
     onOpenChange,
     onSuccess,
@@ -221,7 +223,7 @@ const ProjectDeploymentDialog = ({
             name: projectDeployment?.name || undefined,
             projectDeploymentWorkflows: [],
             projectId: projectDeployment?.projectId || undefined,
-            projectVersion: projectDeployment?.projectVersion || undefined,
+            projectVersion: initialProjectVersion ?? (projectDeployment?.projectVersion || undefined),
             tags:
                 projectDeployment?.tags?.map((tag) => ({
                     ...tag,
