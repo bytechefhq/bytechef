@@ -150,6 +150,69 @@ describe('AI Hub message feedback', () => {
         expect(prompt).not.toContain('It sends a daily summary.');
     });
 
+    it('shortens a long earlier answer in the report prompt', async () => {
+        setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
+
+        const onNew = vi.fn();
+
+        render(
+            <Harness
+                feedback={{submit: vi.fn()}}
+                messages={[
+                    {content: 'what does this workflow do?', id: 'user-1', role: 'user'},
+                    {content: 'a'.repeat(201), id: 'assistant-1', role: 'assistant'},
+                    {content: 'and the other one?', id: 'user-2', role: 'user'},
+                    {content: 'It sends a daily summary.', id: 'assistant-2', role: 'assistant'},
+                ]}
+                onNew={onNew}
+            />
+        );
+
+        await userEvent.hover(screen.getAllByTestId('message-content')[1]);
+        await userEvent.click(screen.getAllByRole('button', {name: 'Bad response'})[0]);
+        await userEvent.click(await screen.findByRole('button', {name: 'Report a problem'}));
+
+        await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+
+        expect(onNew.mock.calls[0][0].content[0].text).toContain(`starts with "${'a'.repeat(200)}..." was not right.`);
+    });
+
+    it('offers no report on an earlier answer without text', async () => {
+        setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
+
+        render(
+            <Harness
+                feedback={{submit: vi.fn()}}
+                messages={[
+                    {content: 'list my projects', id: 'user-1', role: 'user'},
+                    {
+                        content: [
+                            {args: {}, result: '[]', toolCallId: 'call-1', toolName: 'listProjects', type: 'tool-call'},
+                        ],
+                        id: 'assistant-1',
+                        role: 'assistant',
+                    },
+                    {content: 'and the other one?', id: 'user-2', role: 'user'},
+                    {content: 'It sends a daily summary.', id: 'assistant-2', role: 'assistant'},
+                ]}
+            />
+        );
+
+        await userEvent.hover(screen.getAllByTestId('message-content')[1]);
+
+        const badResponseButtons = screen.getAllByRole('button', {name: 'Bad response'});
+
+        expect(badResponseButtons).toHaveLength(2);
+
+        await userEvent.click(badResponseButtons[0]);
+
+        await waitFor(() =>
+            expect(screen.getAllByRole('button', {name: 'Bad response'})[0]).toHaveAttribute('aria-pressed', 'true')
+        );
+
+        expect(screen.queryByRole('button', {name: 'Report a problem'})).not.toBeInTheDocument();
+    });
+
     it('offers no report after a positive rating', async () => {
         setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
 
