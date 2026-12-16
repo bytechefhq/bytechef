@@ -40,7 +40,9 @@ describe('useRemoveContextTab', () => {
 
         removeFileTab();
 
-        expect(aiHubTabsStore.getState().openTabs).toEqual([{...FILE_TAB, excludedFromContext: true}]);
+        expect(aiHubTabsStore.getState().openTabs).toEqual([
+            {...FILE_TAB, excludedFromContext: true, removedFromContext: true},
+        ]);
     });
 
     it('keeps the tab of a file with unsaved text', () => {
@@ -48,7 +50,9 @@ describe('useRemoveContextTab', () => {
 
         removeFileTab();
 
-        expect(aiHubTabsStore.getState().openTabs).toEqual([{...FILE_TAB, excludedFromContext: true}]);
+        expect(aiHubTabsStore.getState().openTabs).toEqual([
+            {...FILE_TAB, excludedFromContext: true, removedFromContext: true},
+        ]);
     });
 
     it('closes the tab of a file the chat does not list', () => {

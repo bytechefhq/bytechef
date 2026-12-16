@@ -1618,6 +1618,26 @@ describe('buildStateToSend', () => {
         expect(state.activeTab).toBeNull();
     });
 
+    it('still names the tab the user looks at once the context is cleared', () => {
+        aiHubTabsStore.getState().openCustomComponentTab({customComponentId: '2', name: 'acmeTickets'});
+        aiHubTabsStore.getState().clearContext();
+
+        const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: undefined, workspaceId: 1});
+
+        expect(state.currentTabs).toEqual([]);
+        expect(state.activeTab).toEqual({id: '2', kind: 'customComponent', name: 'acmeTickets'});
+    });
+
+    it('does not name a tab in a closed resource panel once the context is cleared', () => {
+        aiHubTabsStore.getState().openCustomComponentTab({customComponentId: '2', name: 'acmeTickets'});
+        aiHubTabsStore.getState().clearContext();
+        aiHubTabsStore.getState().setRightPanelOpen(false);
+
+        const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: undefined, workspaceId: 1});
+
+        expect(state.activeTab).toBeNull();
+    });
+
     it('includes the current chat LLM selection only when both halves are set', () => {
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubChatsStore.getState().setChatLlmSelection(5, 'anthropic', 'claude');
