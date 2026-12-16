@@ -523,7 +523,8 @@ See the `component-builder` skill for the details of each step.
 
 ### Database Changes
 - Use Liquibase for schema migrations
-- Migration files are in `server/libs/config/liquibase-config/`
+- `master.xml` is in `server/libs/config/liquibase-config/`; each module keeps its migrations in its own `src/main/resources/config/liquibase/changelog/`
+- Migrations must run on PostgreSQL 14+ and on H2, also when tables already have rows — full rules in `.claude/rules/migrations.md`
 - Database changes are applied automatically on startup
 - After renaming migration files, delete stale copies from `build/resources/` — Liquibase sees both old and new on classpath
 

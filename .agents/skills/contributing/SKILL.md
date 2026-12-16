@@ -51,7 +51,8 @@ git switch -c <issue>-<description> upstream/master
 - Multi-step changes have their own guides; use them instead of improvising:
   - new or changed component: the `component-builder` skill
   - `openapi.yaml`: `.claude/rules/openapi.md` (regenerate right after every edit)
-  - GraphQL schema or operations, Liquibase migrations, task dispatchers: the matching sections of `CLAUDE.md`
+  - Liquibase migrations: `.claude/rules/migrations.md`
+  - GraphQL schema or operations, task dispatchers: the matching sections of `CLAUDE.md`
 
 ## 4. Keep APIs and docs in step
 
