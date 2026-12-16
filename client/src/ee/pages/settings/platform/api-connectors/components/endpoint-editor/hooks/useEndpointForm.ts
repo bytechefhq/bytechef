@@ -61,6 +61,8 @@ interface ParsedYamlDataI {
 
 const HTTP_METHODS: string[] = Object.values(HttpMethod);
 
+const YAML_ERROR_TOAST_ID = 'endpoint-yaml-error';
+
 const DEFAULT_RESPONSE: ResponseDefinitionI = {
     contentType: 'application/json',
     description: 'Successful response',
@@ -175,6 +177,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             if (!parsed.paths) {
                 toast.error('Invalid OpenAPI structure', {
                     description: 'The YAML must contain a "paths" section with endpoint definitions.',
+                    id: YAML_ERROR_TOAST_ID,
                 });
 
                 return null;
@@ -185,6 +188,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             if (pathEntries.length === 0) {
                 toast.error('No endpoints found', {
                     description: 'The "paths" section is empty. Add at least one endpoint path.',
+                    id: YAML_ERROR_TOAST_ID,
                 });
 
                 return null;
@@ -198,6 +202,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             if (methodEntries.length === 0) {
                 toast.error('No methods found', {
                     description: `The path "${path}" has no HTTP methods defined. Add at least one method (get, post, etc.).`,
+                    id: YAML_ERROR_TOAST_ID,
                 });
 
                 return null;
@@ -206,6 +211,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             if (pathEntries.length > 1 || methodEntries.length > 1) {
                 toast.error('More than one endpoint', {
                     description: 'Describe one endpoint here, and add the others with Add Endpoint.',
+                    id: YAML_ERROR_TOAST_ID,
                 });
 
                 return null;
@@ -304,6 +310,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
 
             toast.error('Invalid YAML', {
                 description: 'Unable to parse the YAML. Please check that your YAML syntax is valid.',
+                id: YAML_ERROR_TOAST_ID,
             });
 
             return null;
@@ -346,6 +353,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                     toast.error('Invalid YAML', {
                         description:
                             'Fix the YAML syntax errors before switching to form view, or your changes may be lost.',
+                        id: YAML_ERROR_TOAST_ID,
                     });
 
                     return;
@@ -354,6 +362,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                 if (!parsed?.paths) {
                     toast.error('Invalid OpenAPI structure', {
                         description: 'The YAML must contain a "paths" section to switch to form view.',
+                        id: YAML_ERROR_TOAST_ID,
                     });
 
                     return;
@@ -379,6 +388,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                 if (!parsedData.operationId) {
                     toast.error('Operation ID is missing', {
                         description: `Add an "operationId" to ${parsedData.httpMethod} ${parsedData.path}.`,
+                        id: YAML_ERROR_TOAST_ID,
                     });
 
                     return;
