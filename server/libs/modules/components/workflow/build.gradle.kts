@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
     implementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
     implementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
+    implementation(project(":server:libs:atlas:atlas-execution:atlas-execution-factory-api"))
     implementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-api"))
     implementation(project(":server:libs:atlas:atlas-worker:atlas-worker-api"))
     implementation(project(":server:libs:config:app-config"))
@@ -32,4 +33,6 @@ dependencies {
     implementation(project(":server:libs:modules:task-dispatchers:map"))
     implementation(project(":server:libs:modules:task-dispatchers:parallel"))
     implementation(project(":server:libs:modules:task-dispatchers:subflow"))
+
+    testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-service"))
 }

@@ -1,5 +1,6 @@
 dependencies {
     api(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
+    api(project(":server:libs:atlas:atlas-execution:atlas-execution-factory-api"))
     api(project(":server:libs:atlas:atlas-execution:atlas-execution-repository:atlas-execution-repository-api"))
 
     implementation("org.apache.commons:commons-lang3")

@@ -24,6 +24,8 @@ import com.bytechef.atlas.coordinator.event.listener.SharedApplicationEventListe
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
+import com.bytechef.atlas.execution.factory.JobFacadeFactory;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.JobService;
@@ -117,7 +119,8 @@ public class WebhookConfiguration {
         CounterService counterService, TaskFileStorage durableTaskFileStorage, Environment environment,
         Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, PrincipalJobFacade principalJobFacade,
-        JobService jobService, List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
+        ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory, JobService jobService,
+        List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
         SseStreamBridgeRegistry sseStreamBridgeRegistry,
         ObjectProvider<SharedApplicationEventListener> sharedApplicationEventListenerProvider,
         SubflowResolver subflowResolver,
@@ -133,14 +136,14 @@ public class WebhookConfiguration {
         return new WebhookWorkflowExecutorImpl(
             cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry,
             new JobSyncExecutor(
-                contextService, evaluator, eventPublisher, jobService, -1, asyncMessageBroker,
+                contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, -1, asyncMessageBroker,
                 getAdditionalApplicationEventListeners(
                     evaluator, coordinatorEventPublisher, jobService, sharedApplicationEventListenerProvider,
                     taskExecutionService, taskFileStorage),
                 getSyncTaskCompletionHandlerFactories(
                     contextService, coordinatorEventPublisher, counterService, evaluator, jobService,
                     taskExecutionService, taskFileStorage),
-                getTaskDispatcherAdapterFactories(evaluator), taskDispatcherPreSendProcessors,
+                getTaskDispatcherAdapterFactories(evaluator, executionServiceFactory), taskDispatcherPreSendProcessors,
                 getTaskDispatcherResolverFactories(
                     subflowAiAgentDataSource, childJobPrincipalFactory, contextService, counterService,
                     coordinatorEventPublisher, evaluator, jobService, subflowResolver, taskExecutionService,
@@ -205,13 +208,16 @@ public class WebhookConfiguration {
                 counterService, taskCompletionHandler, taskExecutionService));
     }
 
-    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(Evaluator evaluator) {
+    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(
+        Evaluator evaluator, ExecutionServiceFactory executionServiceFactory) {
+
         return List.of(
             new TaskDispatcherAdapterFactory() {
 
                 @Override
                 public TaskHandler<?> create(TaskHandlerResolver taskHandlerResolver) {
-                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, taskHandlerResolver);
+                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, executionServiceFactory,
+                        taskHandlerResolver);
                 }
 
                 @Override

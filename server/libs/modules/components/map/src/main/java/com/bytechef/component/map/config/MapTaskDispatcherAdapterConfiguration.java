@@ -16,6 +16,7 @@
 
 package com.bytechef.component.map.config;
 
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
 import com.bytechef.atlas.worker.task.handler.TaskDispatcherAdapterFactory;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerResolver;
@@ -32,12 +33,14 @@ import org.springframework.context.annotation.Configuration;
 public class MapTaskDispatcherAdapterConfiguration {
 
     @Bean
-    TaskDispatcherAdapterFactory taskDispatcherAdapterFactory(Evaluator evaluator) {
+    TaskDispatcherAdapterFactory taskDispatcherAdapterFactory(
+        Evaluator evaluator, ExecutionServiceFactory executionServiceFactory) {
+
         return new TaskDispatcherAdapterFactory() {
 
             @Override
             public TaskHandler<?> create(TaskHandlerResolver taskHandlerResolver) {
-                return new MapTaskDispatcherAdapterTaskHandler(evaluator, taskHandlerResolver);
+                return new MapTaskDispatcherAdapterTaskHandler(evaluator, executionServiceFactory, taskHandlerResolver);
             }
 
             @Override

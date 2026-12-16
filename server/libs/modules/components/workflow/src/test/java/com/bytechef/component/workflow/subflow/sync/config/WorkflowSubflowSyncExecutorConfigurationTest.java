@@ -40,6 +40,8 @@ import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolver;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactoryImpl;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.JobService;
@@ -367,7 +369,8 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
         return workflowSubflowSyncExecutorConfiguration.subflowSyncExecutor(
             applicationProperties, childJobPrincipalFactory, mock(ContextService.class), mock(CounterService.class),
             mock(TaskFileStorage.class), new MockEnvironment(), mock(Evaluator.class),
-            mock(ApplicationEventPublisher.class), jobService, principalJobFacadeProvider,
+            mock(ApplicationEventPublisher.class), new ExecutionServiceFactoryImpl(), new JobFacadeFactoryImpl(),
+            jobService, principalJobFacadeProvider,
             sharedApplicationEventListenerProvider, mock(SubflowAiAgentDataSource.class), subflowResolver, List.of(),
             mock(TaskExecutionService.class),
             mock(TaskHandlerRegistry.class), workflowService, mock(WorkflowTestConfigurationService.class));

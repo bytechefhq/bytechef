@@ -29,6 +29,8 @@ import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.service.WorkflowServiceImpl;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactoryImpl;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerRegistry;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
@@ -115,8 +117,9 @@ import tools.jackson.databind.ObjectMapper;
 @EnableCaching
 @EnableConfigurationProperties(ApplicationProperties.class)
 @Import({
-    ConditionTaskDispatcherDefinitionFactory.class, LoopTaskDispatcherDefinitionFactory.class,
-    JacksonConfiguration.class, LiquibaseConfiguration.class, PostgreSQLContainerConfiguration.class,
+    ConditionTaskDispatcherDefinitionFactory.class, ExecutionServiceFactoryImpl.class, JobFacadeFactoryImpl.class,
+    LoopTaskDispatcherDefinitionFactory.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
+    PostgreSQLContainerConfiguration.class,
     TestWorkflowExecutorIntTestConfiguration.TestWorkflowExecutorIntTestJdbcConfiguration.class,
     WorkflowTestConfiguration.class
 })

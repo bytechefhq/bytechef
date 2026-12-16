@@ -25,19 +25,16 @@ import com.bytechef.atlas.coordinator.task.dispatcher.ControlTaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
-import com.bytechef.atlas.execution.facade.JobFacadeImpl;
+import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
+import com.bytechef.atlas.execution.factory.JobFacadeFactory;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryCounterRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryTaskExecutionRepository;
 import com.bytechef.atlas.execution.service.ContextService;
-import com.bytechef.atlas.execution.service.ContextServiceImpl;
 import com.bytechef.atlas.execution.service.CounterService;
-import com.bytechef.atlas.execution.service.CounterServiceImpl;
 import com.bytechef.atlas.execution.service.JobService;
-import com.bytechef.atlas.execution.service.JobServiceImpl;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
-import com.bytechef.atlas.execution.service.TaskExecutionServiceImpl;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.file.storage.TaskFileStorageImpl;
 import com.bytechef.atlas.worker.task.handler.TaskDispatcherAdapterFactory;
@@ -122,19 +119,23 @@ public class WorkflowTestConfiguration {
     TestWorkflowExecutor testWorkflowExecutor(
         SubflowAiAgentDataSource subflowAiAgentDataSource,
         ComponentDefinitionService componentDefinitionService, Environment environment, Evaluator evaluator,
-        ApplicationEventPublisher eventPublisher, ObjectMapper objectMapper, SubflowResolver subflowResolver,
+        ApplicationEventPublisher eventPublisher,
+        ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory, ObjectMapper objectMapper,
+        SubflowResolver subflowResolver,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor,
         TaskHandlerRegistry taskHandlerRegistry, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
 
-        ContextService contextService = new ContextServiceImpl(new InMemoryContextRepository());
-        CounterService counterService = new CounterServiceImpl(new InMemoryCounterRepository());
+        ContextService contextService = executionServiceFactory.createContextService(new InMemoryContextRepository());
+        CounterService counterService = executionServiceFactory.createCounterService(new InMemoryCounterRepository());
         AsyncMessageBroker asyncMessageBroker = new AsyncMessageBroker(environment);
         InMemoryTaskExecutionRepository taskExecutionRepository = new InMemoryTaskExecutionRepository();
 
-        JobService jobService = new JobServiceImpl(new InMemoryJobRepository(taskExecutionRepository, objectMapper));
-        TaskExecutionService taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
+        JobService jobService = executionServiceFactory.createJobService(
+            new InMemoryJobRepository(taskExecutionRepository, objectMapper));
+        TaskExecutionService taskExecutionService =
+            executionServiceFactory.createTaskExecutionService(taskExecutionRepository);
 
         TaskFileStorage taskFileStorage = new InMemoryTaskFileStorage(
             new TaskFileStorageImpl(new Base64FileStorageService()));
@@ -144,21 +145,21 @@ public class WorkflowTestConfiguration {
         return new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, evaluator, jobService,
             new JobSyncExecutor(
-                contextService, evaluator, eventPublisher, jobService, 1000, asyncMessageBroker,
+                contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, 1000, asyncMessageBroker,
                 getApplicationEventListeners(
                     evaluator, coordinatorEventPublisher, jobService, taskExecutionService, taskFileStorage),
                 getTaskCompletionHandlerFactories(
                     contextService, counterService, evaluator, coordinatorEventPublisher, taskExecutionService,
                     taskFileStorage),
                 getTaskDispatcherAdapterFactories(
-                    evaluator),
+                    evaluator, executionServiceFactory),
                 List.of(
                     new TestTaskDispatcherPreSendProcessor(
                         jobService, workflowNodeOutputFacade, workflowTestConfigurationService)),
                 getTaskDispatcherResolverFactories(
                     subflowAiAgentDataSource, contextService, counterService, evaluator,
-                    coordinatorEventPublisher, jobService, subflowResolver, taskExecutionService, taskFileStorage,
-                    workflowService),
+                    coordinatorEventPublisher, jobFacadeFactory, jobService, subflowResolver, taskExecutionService,
+                    taskFileStorage, workflowService),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService);
@@ -207,13 +208,16 @@ public class WorkflowTestConfiguration {
                 counterService, taskCompletionHandler, taskExecutionService));
     }
 
-    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(Evaluator evaluator) {
+    private List<TaskDispatcherAdapterFactory> getTaskDispatcherAdapterFactories(
+        Evaluator evaluator, ExecutionServiceFactory executionServiceFactory) {
+
         return List.of(
             new TaskDispatcherAdapterFactory() {
 
                 @Override
                 public TaskHandler<?> create(TaskHandlerResolver taskHandlerResolver) {
-                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, taskHandlerResolver);
+                    return new MapTaskDispatcherAdapterTaskHandler(evaluator, executionServiceFactory,
+                        taskHandlerResolver);
                 }
 
                 @Override
@@ -235,10 +239,11 @@ public class WorkflowTestConfiguration {
     List<TaskDispatcherResolverFactory> getTaskDispatcherResolverFactories(
         SubflowAiAgentDataSource subflowAiAgentDataSource, ContextService contextService,
         CounterService counterService, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
-        JobService jobService, SubflowResolver subflowResolver, TaskExecutionService taskExecutionService,
+        JobFacadeFactory jobFacadeFactory, JobService jobService, SubflowResolver subflowResolver,
+        TaskExecutionService taskExecutionService,
         TaskFileStorage taskFileStorage, WorkflowService workflowService) {
 
-        JobFacade jobFacade = new JobFacadeImpl(
+        JobFacade jobFacade = jobFacadeFactory.createJobFacade(
             eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
 
         ChildJobPrincipalFactory childJobPrincipalFactory = new ChildJobPrincipalFactory() {

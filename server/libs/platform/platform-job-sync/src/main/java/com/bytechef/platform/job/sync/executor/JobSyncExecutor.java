@@ -50,7 +50,7 @@ import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
-import com.bytechef.atlas.execution.facade.JobFacadeImpl;
+import com.bytechef.atlas.execution.factory.JobFacadeFactory;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -122,6 +122,7 @@ public class JobSyncExecutor {
     private final Cache<String, CopyOnWriteArrayList<Consumer<ErrorEvent>>> errorListeners = createCache();
     private final Map<String, CountDownLatch> jobCompletionLatches = new ConcurrentHashMap<>();
     private final JobFacade jobFacade;
+    private final JobFacadeFactory jobFacadeFactory;
     private final Cache<String, RuntimeException> jobFailures = Caffeine.newBuilder()
         .expireAfterWrite(10, TimeUnit.MINUTES)
         .maximumSize(1000)
@@ -142,14 +143,16 @@ public class JobSyncExecutor {
     private final WorkflowService workflowService;
 
     public JobSyncExecutor(
-        ContextService contextService, Evaluator evaluator, JobService jobService, int maxTaskExecutions,
+        ContextService contextService, Evaluator evaluator, JobFacadeFactory jobFacadeFactory, JobService jobService,
+        int maxTaskExecutions,
         MemoryMessageBroker memoryMessageBroker,
         List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors, TaskExecutionService taskExecutionService,
         TaskExecutor taskExecutor, TaskHandlerRegistry taskHandlerRegistry, TaskFileStorage taskFileStorage,
         long timeout, WorkflowService workflowService) {
 
         this(
-            contextService, evaluator, event -> {}, jobService, maxTaskExecutions, memoryMessageBroker, List.of(),
+            contextService, evaluator, event -> {}, jobFacadeFactory, jobService, maxTaskExecutions,
+            memoryMessageBroker, List.of(),
             List.of(), List.of(), taskDispatcherPreSendProcessors, List.of(), taskExecutionService, taskExecutor,
             taskHandlerRegistry, taskFileStorage, timeout, workflowService);
     }
@@ -157,7 +160,8 @@ public class JobSyncExecutor {
     @SuppressFBWarnings("EI")
     public JobSyncExecutor(
         ContextService contextService, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
-        JobService jobService, int maxTaskExecutions, MemoryMessageBroker memoryMessageBroker,
+        JobFacadeFactory jobFacadeFactory, JobService jobService, int maxTaskExecutions,
+        MemoryMessageBroker memoryMessageBroker,
         List<ApplicationEventListener> coordinatorApplicationEventListeners,
         List<TaskCompletionHandlerFactory> taskCompletionHandlerFactories,
         List<TaskDispatcherAdapterFactory> taskDispatcherAdapterFactories,
@@ -171,10 +175,11 @@ public class JobSyncExecutor {
         this.coordinatorEventPublisher = createCoordinatorEventPublisher(
             createEventPublisher(eventPublisher, memoryMessageBroker));
 
-        this.jobFacade = new JobFacadeImpl(
+        this.jobFacade = jobFacadeFactory.createJobFacade(
             coordinatorEventPublisher, contextService, jobService, taskExecutionService, taskFileStorage,
             workflowService);
 
+        this.jobFacadeFactory = jobFacadeFactory;
         this.jobService = jobService;
         this.taskExecutionService = taskExecutionService;
         this.taskFileStorage = taskFileStorage;
@@ -497,7 +502,7 @@ public class JobSyncExecutor {
         JobParametersDTO jobParametersDTO, JobFactoryFunction jobFactoryFunction, boolean checkForError,
         Consumer<TaskExecutionCompleteEvent> taskExecutionCompleteCallback, @Nullable Duration timeout) {
 
-        JobFacade jobFacade = new JobFacadeImpl(
+        JobFacade jobFacade = jobFacadeFactory.createJobFacade(
             coordinatorEventPublisher, contextService, new JobServiceWrapper(jobFactoryFunction),
             taskExecutionService, taskFileStorage, workflowService);
 
@@ -528,7 +533,7 @@ public class JobSyncExecutor {
      * @return the unique identifier of the created job
      */
     public long startJob(JobParametersDTO jobParametersDTO, JobFactoryFunction jobFactoryFunction) {
-        JobFacade jobFacade = new JobFacadeImpl(
+        JobFacade jobFacade = jobFacadeFactory.createJobFacade(
             coordinatorEventPublisher, contextService, new JobServiceWrapper(jobFactoryFunction),
             taskExecutionService, taskFileStorage, workflowService);
 

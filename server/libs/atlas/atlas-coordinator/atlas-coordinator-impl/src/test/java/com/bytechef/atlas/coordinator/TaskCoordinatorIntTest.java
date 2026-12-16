@@ -53,6 +53,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import com.bytechef.atlas.execution.repository.jdbc.JdbcContextRepository;
@@ -657,7 +658,8 @@ public class TaskCoordinatorIntTest {
         taskHandlerMap.put("randomHelper/v1/randomInt", taskExecution -> null);
 
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, jobService, -1, new AsyncMessageBroker(environment), List.of(),
+            contextService, evaluator, new JobFacadeFactoryImpl(), jobService, -1, new AsyncMessageBroker(environment),
+            List.of(),
             taskExecutionService,
             new TaskExecutor() {
                 private final Executor executor = Executors.newVirtualThreadPerTaskExecutor();

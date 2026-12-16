@@ -32,14 +32,14 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnEEVersion
-public class ConnectedUserConnectionMembership {
+public class ConnectedUserConnectionMembershipImpl implements ConnectedUserConnectionMembership {
 
     private final ConnectedUserConnectionService connectedUserConnectionService;
     private final ConnectionService connectionService;
     private final IntegrationInstanceService integrationInstanceService;
 
     @SuppressFBWarnings("EI")
-    public ConnectedUserConnectionMembership(
+    public ConnectedUserConnectionMembershipImpl(
         ConnectedUserConnectionService connectedUserConnectionService, ConnectionService connectionService,
         IntegrationInstanceService integrationInstanceService) {
 
@@ -48,6 +48,7 @@ public class ConnectedUserConnectionMembership {
         this.integrationInstanceService = integrationInstanceService;
     }
 
+    @Override
     @Transactional(readOnly = true)
     public Set<Long> getConnectionIds(long connectedUserId, Environment environment) {
         Set<Long> connectionIds = getUnfilteredOwnedConnectionIds(connectedUserId, environment);
@@ -61,17 +62,20 @@ public class ConnectedUserConnectionMembership {
         return filterByEnvironment(connectionIds, environment);
     }
 
+    @Override
     @Transactional(readOnly = true)
     public Set<Long> getOwnedConnectionIds(long connectedUserId, Environment environment) {
         return filterByEnvironment(getUnfilteredOwnedConnectionIds(connectedUserId, environment), environment);
     }
 
+    @Override
     @Transactional(readOnly = true)
     public boolean isOwnedByConnectedUser(long connectionId) {
         return connectedUserConnectionService.existsByConnectionId(connectionId) ||
             integrationInstanceService.existsByConnectionId(connectionId);
     }
 
+    @Override
     @Transactional(readOnly = true)
     public Set<Long> getConnectedUserOwnedConnectionIds(Set<Long> connectionIds) {
         Set<Long> ownedConnectionIds = new HashSet<>(connectedUserConnectionService.getConnectionIdsIn(connectionIds));
