@@ -89,7 +89,7 @@ record ServerModule(String projectPath, Set<String> dependencies) {
         return getName(projectPath);
     }
 
-    private static Path getRootPath() {
+    static Path getRootPath() {
         Path path = Path.of("")
             .toAbsolutePath();
 

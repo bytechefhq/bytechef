@@ -13,11 +13,11 @@ import com.bytechef.ee.platform.apiconnector.configuration.facade.ApiConnectorFa
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorGenerationJobServiceImpl;
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorServiceImpl;
 import com.bytechef.ee.platform.apiconnector.configuration.service.OpenApiSpecificationGenerator;
+import com.bytechef.ee.platform.apiconnector.file.storage.ApiConnectorFileStorage;
+import com.bytechef.ee.platform.apiconnector.file.storage.ApiConnectorFileStorageImpl;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
 import com.bytechef.file.storage.service.FileStorageService;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
-import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
-import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorageImpl;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;

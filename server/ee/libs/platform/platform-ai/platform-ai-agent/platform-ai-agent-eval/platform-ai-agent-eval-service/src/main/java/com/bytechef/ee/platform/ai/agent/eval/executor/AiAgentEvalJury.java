@@ -1,17 +1,8 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
  */
 
 package com.bytechef.ee.platform.ai.agent.eval.executor;
@@ -36,6 +27,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Votes a scenario's judges and maps the verdict to the persisted eval result. A scenario passes only when every judge
  * that reached a decision passed; any judge error makes it inconclusive.
+ *
+ * @version ee
  *
  * @author Ivica Cardic
  */

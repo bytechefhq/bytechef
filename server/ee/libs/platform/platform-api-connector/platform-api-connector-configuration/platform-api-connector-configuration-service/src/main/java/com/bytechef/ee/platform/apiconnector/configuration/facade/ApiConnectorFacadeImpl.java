@@ -24,10 +24,10 @@ import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorG
 import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorService;
 import com.bytechef.ee.platform.apiconnector.configuration.service.OpenApiSpecificationGenerator;
 import com.bytechef.ee.platform.apiconnector.configuration.util.ApiConnectorUtils;
+import com.bytechef.ee.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.security.constant.AuthorityConstants;

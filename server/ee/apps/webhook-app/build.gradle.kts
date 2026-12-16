@@ -2,7 +2,7 @@ group = "com.bytechef.WebhookApplication"
 description = ""
 
 springBoot {
-    mainClass.set("com.bytechef.webhook.WebhookApplication")
+    mainClass.set("com.bytechef.ee.webhook.WebhookApplication")
 }
 
 dependencies {

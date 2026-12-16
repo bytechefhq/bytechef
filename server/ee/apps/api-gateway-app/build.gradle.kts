@@ -2,7 +2,7 @@ group = "com.bytechef.api"
 description = ""
 
 springBoot {
-    mainClass.set("com.bytechef.api.gateway.ApiGatewayApplication")
+    mainClass.set("com.bytechef.ee.api.gateway.ApiGatewayApplication")
 }
 
 dependencies {
