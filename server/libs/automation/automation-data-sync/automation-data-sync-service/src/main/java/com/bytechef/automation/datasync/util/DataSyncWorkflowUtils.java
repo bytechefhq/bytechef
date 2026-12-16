@@ -44,7 +44,7 @@ public final class DataSyncWorkflowUtils {
 
     public static final String SCHEDULE_CRON_TRIGGER_TYPE = "schedule/v1/cron";
 
-    private static final String MANUAL_TRIGGER_TYPE = "manual/v1/trigger";
+    private static final String MANUAL_TRIGGER_TYPE = "manual/v1/manual";
     private static final String DATA_STREAM_STREAM_TYPE = "dataStream/v1/stream";
 
     private DataSyncWorkflowUtils() {
