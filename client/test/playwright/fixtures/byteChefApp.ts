@@ -1,36 +1,26 @@
 /* eslint-disable react-hooks/rules-of-hooks, no-empty-pattern -- Playwright fixtures use 'use' callback, not React hooks */
-import {APIRequestContext, expect, request, test as base} from '@playwright/test';
+import {type APIRequestContext, expect, test as base} from '@playwright/test';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 
-import {TEST_USER} from '../utils/constants';
 import getRandomString from '../utils/getRandomString';
-import {graphql} from '../utils/rbacUtils';
-
-export const DEVELOPMENT_ENVIRONMENT_ID = '0';
-
-export const PRODUCTION_ENVIRONMENT_ID = '2';
-
-export const PHASE_0_ATTACKER_ORIGINS = ['127.0.0.1:8792', '127.0.0.1:8892'];
+import {PROMOTE_TO_ENVIRONMENT_MUTATION} from '../utils/promotionUtils';
+import {ENVIRONMENT_IDS, createAdminApiContext, getXsrfToken, graphql, internalApi} from '../utils/rbacUtils';
 
 const APPS_DIRECTORY = join(__dirname, 'apps');
 
+const DEVELOPMENT_ENVIRONMENT_ID = String(ENVIRONMENT_IDS.DEVELOPMENT);
+
+const PHASE_0_ATTACKER_ORIGINS = ['127.0.0.1:8792', '127.0.0.1:8892'];
+
+const PRODUCTION_ENVIRONMENT_ID = String(ENVIRONMENT_IDS.PRODUCTION);
+
 export type ByteChefAppFileType = 'equipmentRequests' | 'evil7' | 'exfil' | 'floodcall' | 'floodui' | 'focus';
 
-export interface ByteChefAppI {
-    appId: string;
-    assetFileId: string;
-    instanceId: string;
+export interface AppListItemI {
+    id: string;
+    instances: {environmentId: string; id: string}[];
     name: string;
-    sha256: string;
-}
-
-export interface CreateByteChefAppPropsI {
-    accept?: boolean;
-    environmentId?: string;
-    portalDiscoverable?: boolean;
-    source: string;
-    sourceFileName?: string;
 }
 
 export interface DataTableColumnI {
@@ -38,8 +28,15 @@ export interface DataTableColumnI {
     type: 'BOOLEAN' | 'DATE' | 'DATE_TIME' | 'INTEGER' | 'NUMBER' | 'STRING';
 }
 
+export interface PromotionChangeI {
+    assetType: string;
+    kind: string;
+    name: string;
+}
+
 export type ByteChefAppFixturesType = {
-    createByteChefApp: (props: CreateByteChefAppPropsI) => Promise<ByteChefAppI>;
+    cleanUpAfterwards: (name: string, action: () => Promise<unknown>) => void;
+    createByteChefApp: (source: string) => Promise<{instanceId: string}>;
 };
 
 export type ByteChefAppWorkerFixturesType = {
@@ -47,20 +44,22 @@ export type ByteChefAppWorkerFixturesType = {
     workspaceId: string;
 };
 
-export function readByteChefAppSource(appFile: ByteChefAppFileType, attackerOrigin?: string): string {
-    const source = readFileSync(join(APPS_DIRECTORY, `${appFile}.tsx.txt`), 'utf-8');
-
-    if (!attackerOrigin) {
-        return source;
-    }
-
-    return PHASE_0_ATTACKER_ORIGINS.reduce(
-        (replacedSource, phase0Origin) => replacedSource.replaceAll(phase0Origin, attackerOrigin),
-        source
-    );
+export function readByteChefAppSource(appFile: ByteChefAppFileType): string {
+    return readFileSync(join(APPS_DIRECTORY, `${appFile}.tsx.txt`), 'utf-8');
 }
 
-export function createCompileBombSource(nesting = 1000, sizeInBytes = 32000): string {
+export function readAttackingAppSource(appFile: ByteChefAppFileType, attackerOrigin: string): string {
+    const source = PHASE_0_ATTACKER_ORIGINS.reduce(
+        (replacedSource, phase0Origin) => replacedSource.replaceAll(phase0Origin, attackerOrigin),
+        readByteChefAppSource(appFile)
+    );
+
+    expect(source, `${appFile} attacks the recording server`).toContain(`http://${attackerOrigin}/`);
+
+    return source;
+}
+
+export function createCompileBombSource(nesting: number, sizeInBytes: number): string {
     let source = '';
     let index = 0;
 
@@ -75,42 +74,16 @@ export function toViewerPath(instanceId: string, preview = false): string {
     return `/app-viewer.html?instance=${instanceId}${preview ? '&mode=preview' : ''}`;
 }
 
-export async function getXsrfToken(apiContext: APIRequestContext): Promise<string> {
-    await apiContext.get('/api/account');
-
-    const storageState = await apiContext.storageState();
-
-    return storageState.cookies.find((cookie) => cookie.name === 'XSRF-TOKEN')?.value || '';
-}
-
-export async function createSignedInApiContext(
-    baseURL: string,
-    email: string,
-    password: string
-): Promise<APIRequestContext> {
-    const apiContext = await request.newContext({baseURL});
-
-    const response = await apiContext.post('/api/authentication', {
-        form: {password, 'remember-me': 'false', username: email},
-        headers: {'X-XSRF-TOKEN': await getXsrfToken(apiContext)},
-    });
-
-    expect(response.ok(), `sign-in of ${email} answered ${response.status()}`).toBe(true);
-
-    return apiContext;
-}
-
 export async function uploadAssetFile(
     apiContext: APIRequestContext,
     workspaceId: string,
-    environmentId: string,
     fileName: string,
     content: string
 ): Promise<string> {
     const response = await apiContext.post('/api/automation/internal/asset-files/upload', {
         headers: {'X-XSRF-TOKEN': await getXsrfToken(apiContext)},
         multipart: {
-            environment: environmentId,
+            environment: DEVELOPMENT_ENVIRONMENT_ID,
             file: {buffer: Buffer.from(content, 'utf-8'), mimeType: 'text/plain', name: fileName},
             workspaceId,
         },
@@ -123,67 +96,44 @@ export async function uploadAssetFile(
     return String(id);
 }
 
-export async function getSourceSha256(apiContext: APIRequestContext, appId: string): Promise<string> {
-    const {byteChefAppSourceDiff} = await graphql<{byteChefAppSourceDiff: {currentSha256: string}}>(
-        apiContext,
-        'query byteChefAppSourceDiff($appId: ID!) { byteChefAppSourceDiff(appId: $appId) { currentSha256 } }',
-        {appId}
-    );
-
-    return byteChefAppSourceDiff.currentSha256;
+export async function deleteAssetFile(apiContext: APIRequestContext, assetFileId: string): Promise<void> {
+    await graphql(apiContext, 'mutation deleteAssetFile($id: ID!) { deleteAssetFile(id: $id) }', {id: assetFileId});
 }
 
-export async function createByteChefAppInstance(
+export async function findApps(
     apiContext: APIRequestContext,
     workspaceId: string,
-    {environmentId = DEVELOPMENT_ENVIRONMENT_ID, portalDiscoverable = false}: Partial<CreateByteChefAppPropsI> = {}
-): Promise<{appId: string; instanceId: string; name: string}> {
-    const name = `e2e_app_${getRandomString().slice(0, 8)}`;
-
-    const {createApp} = await graphql<{createApp: {appInstance: {app: {id: string}; id: string}}}>(
+    name: string
+): Promise<AppListItemI[]> {
+    const {apps} = await graphql<{apps: AppListItemI[]}>(
         apiContext,
-        `
-            mutation createApp($workspaceId: ID!, $environmentId: ID!, $input: AppInput!) {
-                createApp(workspaceId: $workspaceId, environmentId: $environmentId, input: $input) {
-                    appInstance {
-                        id
-                        app {
-                            id
-                        }
-                    }
-                }
-            }
-        `,
-        {environmentId, input: {hostingTarget: 'BYTECHEF', name, portalDiscoverable}, workspaceId}
+        'query apps($workspaceId: ID!) { apps(workspaceId: $workspaceId) { id name instances { id environmentId } } }',
+        {workspaceId}
     );
 
-    return {appId: createApp.appInstance.app.id, instanceId: createApp.appInstance.id, name};
+    return apps.filter((app) => app.name === name);
 }
 
-export async function setSourceDraft(
+export async function updateAppInstanceStatus(
     apiContext: APIRequestContext,
-    workspaceId: string,
-    appId: string,
-    fileName: string,
-    source: string
-): Promise<string> {
-    const assetFileId = await uploadAssetFile(apiContext, workspaceId, DEVELOPMENT_ENVIRONMENT_ID, fileName, source);
-
+    instanceId: string,
+    status: 'ACTIVE' | 'TERMINATED'
+): Promise<void> {
     await graphql(
         apiContext,
-        'mutation setByteChefAppSourceDraft($appId: ID!, $assetFileId: ID!) { setByteChefAppSourceDraft(appId: $appId, assetFileId: $assetFileId) }',
-        {appId, assetFileId}
+        'mutation updateAppInstanceStatus($id: ID!, $status: AppInstanceStatus!) { updateAppInstanceStatus(id: $id, status: $status) { id } }',
+        {id: instanceId, status}
     );
-
-    return assetFileId;
 }
 
-export async function acceptSource(apiContext: APIRequestContext, appId: string, sha256: string): Promise<void> {
-    await graphql(
-        apiContext,
-        'mutation acceptByteChefAppSource($appId: ID!, $sha256: String!) { acceptByteChefAppSource(appId: $appId, sha256: $sha256) }',
-        {appId, sha256}
-    );
+export async function deleteApps(apiContext: APIRequestContext, workspaceId: string, name: string): Promise<void> {
+    for (const app of await findApps(apiContext, workspaceId, name)) {
+        for (const instance of app.instances) {
+            await updateAppInstanceStatus(apiContext, instance.id, 'TERMINATED');
+        }
+
+        await graphql(apiContext, 'mutation deleteApp($id: ID!) { deleteApp(id: $id) }', {id: app.id});
+    }
 }
 
 export async function createDataTable(
@@ -198,32 +148,42 @@ export async function createDataTable(
         {input: {baseName, columns, environmentId: DEVELOPMENT_ENVIRONMENT_ID, workspaceId}}
     );
 
-    return findDataTableId(apiContext, workspaceId, DEVELOPMENT_ENVIRONMENT_ID, baseName);
+    const dataTableIds = await findDataTableIds(apiContext, workspaceId, DEVELOPMENT_ENVIRONMENT_ID, baseName);
+
+    expect(dataTableIds, `data table ${baseName}`).toHaveLength(1);
+
+    return dataTableIds[0];
 }
 
-export async function findDataTableId(
+export async function dropDataTables(
+    apiContext: APIRequestContext,
+    workspaceId: string,
+    baseName: string
+): Promise<void> {
+    for (const environmentId of [PRODUCTION_ENVIRONMENT_ID, DEVELOPMENT_ENVIRONMENT_ID]) {
+        for (const tableId of await findDataTableIds(apiContext, workspaceId, environmentId, baseName)) {
+            await graphql(
+                apiContext,
+                'mutation dropDataTable($input: RemoveTableInput!) { dropDataTable(input: $input) }',
+                {input: {environmentId, tableId}}
+            );
+        }
+    }
+}
+
+async function findDataTableIds(
     apiContext: APIRequestContext,
     workspaceId: string,
     environmentId: string,
     baseName: string
-): Promise<string> {
+): Promise<string[]> {
     const {dataTables} = await graphql<{dataTables: {baseName: string; id: string}[]}>(
         apiContext,
         'query dataTables($environmentId: ID!, $workspaceId: ID!) { dataTables(environmentId: $environmentId, workspaceId: $workspaceId) { id baseName } }',
         {environmentId, workspaceId}
     );
 
-    const dataTable = dataTables.find((candidate) => candidate.baseName === baseName);
-
-    expect(dataTable, `data table ${baseName} in environment ${environmentId}`).toBeTruthy();
-
-    return dataTable!.id;
-}
-
-export interface PromotionChangeI {
-    assetType: string;
-    kind: string;
-    name: string;
+    return dataTables.filter((dataTable) => dataTable.baseName === baseName).map((dataTable) => dataTable.id);
 }
 
 export async function promoteToProduction(
@@ -267,13 +227,7 @@ export async function promoteToProduction(
 
     const {promoteToEnvironment} = await graphql<{promoteToEnvironment: {targetId: string}}>(
         apiContext,
-        `
-            mutation promoteToEnvironment($input: PromoteToEnvironmentInput!) {
-                promoteToEnvironment(input: $input) {
-                    targetId
-                }
-            }
-        `,
+        PROMOTE_TO_ENVIRONMENT_MUTATION,
         {
             input: {
                 ...environments,
@@ -288,44 +242,56 @@ export async function promoteToProduction(
     return {changes: environmentPromotionPreview.changes, targetId: promoteToEnvironment.targetId};
 }
 
-export async function deleteDataTableQuietly(
+async function createAcceptedApp(
     apiContext: APIRequestContext,
-    environmentId: string,
-    tableId: string
-): Promise<void> {
-    await graphql(apiContext, 'mutation dropDataTable($input: RemoveTableInput!) { dropDataTable(input: $input) }', {
-        input: {environmentId, tableId},
-    }).catch(() => undefined);
-}
-
-export async function deleteByteChefAppQuietly(apiContext: APIRequestContext, appId: string): Promise<void> {
-    const {app} = await graphql<{app: {instances: {id: string}[]}}>(
+    workspaceId: string,
+    name: string,
+    assetFileId: string
+): Promise<string> {
+    const {createApp} = await graphql<{createApp: {appInstance: {app: {id: string}; id: string}}}>(
         apiContext,
-        'query app($id: ID!) { app(id: $id) { instances { id } } }',
-        {id: appId}
-    ).catch(() => ({app: {instances: []}}));
-
-    for (const instance of app.instances) {
-        await graphql(
-            apiContext,
-            'mutation updateAppInstanceStatus($id: ID!, $status: AppInstanceStatus!) { updateAppInstanceStatus(id: $id, status: $status) { id } }',
-            {id: instance.id, status: 'TERMINATED'}
-        ).catch(() => undefined);
-    }
-
-    await graphql(apiContext, 'mutation deleteApp($id: ID!) { deleteApp(id: $id) }', {id: appId}).catch(
-        () => undefined
+        `
+            mutation createApp($workspaceId: ID!, $environmentId: ID!, $input: AppInput!) {
+                createApp(workspaceId: $workspaceId, environmentId: $environmentId, input: $input) {
+                    appInstance {
+                        id
+                        app {
+                            id
+                        }
+                    }
+                }
+            }
+        `,
+        {environmentId: DEVELOPMENT_ENVIRONMENT_ID, input: {hostingTarget: 'BYTECHEF', name}, workspaceId}
     );
+
+    const appId = createApp.appInstance.app.id;
+
+    await graphql(
+        apiContext,
+        'mutation setByteChefAppSourceDraft($appId: ID!, $assetFileId: ID!) { setByteChefAppSourceDraft(appId: $appId, assetFileId: $assetFileId) }',
+        {appId, assetFileId}
+    );
+
+    const {byteChefAppSourceDiff} = await graphql<{byteChefAppSourceDiff: {currentSha256: string}}>(
+        apiContext,
+        'query byteChefAppSourceDiff($appId: ID!) { byteChefAppSourceDiff(appId: $appId) { currentSha256 } }',
+        {appId}
+    );
+
+    await graphql(
+        apiContext,
+        'mutation acceptByteChefAppSource($appId: ID!, $sha256: String!) { acceptByteChefAppSource(appId: $appId, sha256: $sha256) }',
+        {appId, sha256: byteChefAppSourceDiff.currentSha256}
+    );
+
+    return createApp.appInstance.id;
 }
 
 export const byteChefAppTest = base.extend<ByteChefAppFixturesType, ByteChefAppWorkerFixturesType>({
     adminApi: [
         async ({}, use, workerInfo) => {
-            const adminApi = await createSignedInApiContext(
-                workerInfo.project.use.baseURL || 'http://127.0.0.1:5173',
-                TEST_USER.email,
-                TEST_USER.password
-            );
+            const adminApi = await createAdminApiContext(workerInfo.project.use.baseURL!);
 
             await use(adminApi);
 
@@ -333,43 +299,42 @@ export const byteChefAppTest = base.extend<ByteChefAppFixturesType, ByteChefAppW
         },
         {scope: 'worker'},
     ],
-    createByteChefApp: async ({adminApi, workspaceId}, use) => {
-        const appIds: string[] = [];
+    channel: [
+        async ({browserName}, use) => {
+            await use(browserName === 'chromium' ? 'chromium' : undefined);
+        },
+        {scope: 'worker'},
+    ],
+    cleanUpAfterwards: async ({}, use) => {
+        const steps: {action: () => Promise<unknown>; name: string}[] = [];
 
-        await use(async ({accept = true, environmentId, portalDiscoverable, source, sourceFileName}) => {
-            const {appId, instanceId, name} = await createByteChefAppInstance(adminApi, workspaceId, {
-                environmentId,
-                portalDiscoverable,
-            });
-
-            appIds.push(appId);
-
-            const assetFileId = await setSourceDraft(
-                adminApi,
-                workspaceId,
-                appId,
-                sourceFileName || `${name}.tsx`,
-                source
-            );
-
-            const sha256 = await getSourceSha256(adminApi, appId);
-
-            if (accept) {
-                await acceptSource(adminApi, appId, sha256);
-            }
-
-            return {appId, assetFileId, instanceId, name, sha256};
+        await use((name, action) => {
+            steps.push({action, name});
         });
 
-        for (const appId of appIds) {
-            await deleteByteChefAppQuietly(adminApi, appId);
+        const failures: string[] = [];
+
+        for (const {action, name} of steps.reverse()) {
+            await action().catch((error: unknown) => failures.push(`${name}: ${String(error)}`));
         }
+
+        expect(failures, 'steps of the clean-up that failed').toEqual([]);
+    },
+    createByteChefApp: async ({adminApi, cleanUpAfterwards, workspaceId}, use) => {
+        await use(async (source) => {
+            const name = `e2e_app_${getRandomString().slice(0, 8)}`;
+
+            const assetFileId = await uploadAssetFile(adminApi, workspaceId, `${name}.tsx`, source);
+
+            cleanUpAfterwards(`delete the file of ${name}`, () => deleteAssetFile(adminApi, assetFileId));
+            cleanUpAfterwards(`delete the app ${name}`, () => deleteApps(adminApi, workspaceId, name));
+
+            return {instanceId: await createAcceptedApp(adminApi, workspaceId, name, assetFileId)};
+        });
     },
     workspaceId: [
         async ({adminApi}, use) => {
-            const response = await adminApi.get('/api/automation/internal/workspaces');
-
-            const workspaces = (await response.json()) as {id: number; name: string}[];
+            const workspaces = await internalApi<{id: number; name: string}[]>(adminApi, 'GET', '/workspaces');
 
             const workspace = workspaces.find((candidate) => candidate.name === 'Default') || workspaces[0];
 

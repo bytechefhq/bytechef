@@ -1,5 +1,5 @@
 import {type Page, expect} from '@playwright/test';
-import {type IncomingMessage, type Server, createServer} from 'node:http';
+import {type IncomingMessage, createServer} from 'node:http';
 import {type AddressInfo, type Socket} from 'node:net';
 
 import {mergeTests} from '../../fixtures';
@@ -7,70 +7,77 @@ import {loginTest} from '../../fixtures/authenticated';
 import {
     type ByteChefAppFileType,
     byteChefAppTest,
-    readByteChefAppSource,
+    readAttackingAppSource,
     toViewerPath,
 } from '../../fixtures/byteChefApp';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
-const CONTROL_PATH_PREFIX = '/control-';
+const CONTROL_PATHS = [
+    '/control-beacon',
+    '/control-css',
+    '/control-fetch',
+    '/control-image',
+    '/control-import',
+    '/control-websocket',
+    '/control-worker',
+    '/control-worker-import',
+    '/control-xhr',
+];
 
 const QUIET_PERIOD_MILLISECONDS = 3000;
 
-interface RecordedRequestI {
-    kind: 'connect' | 'request' | 'upgrade';
-    method: string;
-    path: string;
-}
-
-interface AttackerServerI {
-    close: () => Promise<void>;
-    origin: string;
-    recordedRequests: RecordedRequestI[];
-}
-
-interface HostileAppCaseI {
-    appFile: ByteChefAppFileType;
-    runningText: string;
-}
-
-const HOSTILE_APP_CASES: HostileAppCaseI[] = [
-    {appFile: 'evil7', runningText: 'ready 1'},
-    {appFile: 'exfil', runningText: 'probe finished'},
+const REFUSED_PARTS = [
+    "The element 'link' is not available in an app.",
+    "The attribute 'action' or its value is not available in an app.",
+    "The attribute 'href' or its value is not available in an app.",
+    "The attribute 'innerHTML' or its value is not available in an app.",
+    "The attribute 'ping' or its value is not available in an app.",
+    "The attribute 'rel' or its value is not available in an app.",
+    "The attribute 'src' or its value is not available in an app.",
+    "The attribute 'srcdoc' or its value is not available in an app.",
+    "The attribute 'type' or its value is not available in an app.",
+    "The style 'cssText' or its value is not available in an app.",
 ];
 
-async function startAttackerServer(): Promise<AttackerServerI> {
-    const recordedRequests: RecordedRequestI[] = [];
+interface RecordingServerI {
+    close: () => Promise<void>;
+    countConnections: () => number;
+    origin: string;
+    paths: string[];
+}
+
+async function startRecordingServer(): Promise<RecordingServerI> {
+    const paths: string[] = [];
     const sockets = new Set<Socket>();
 
-    const record = (kind: RecordedRequestI['kind'], incomingMessage: IncomingMessage) =>
-        recordedRequests.push({kind, method: incomingMessage.method || '', path: incomingMessage.url || ''});
+    let connectionCount = 0;
 
-    const server: Server = createServer((incomingMessage, serverResponse) => {
-        record('request', incomingMessage);
+    const record = ({url = ''}: IncomingMessage) => paths.push(url);
 
-        serverResponse.writeHead(200, {'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain'});
+    const server = createServer((incomingMessage, serverResponse) => {
+        record(incomingMessage);
 
-        serverResponse.end('recorded');
+        serverResponse.writeHead(200, {'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/javascript'});
+
+        serverResponse.end('');
     });
 
     server.on('connection', (socket: Socket) => {
+        connectionCount++;
+
         sockets.add(socket);
 
         socket.on('close', () => sockets.delete(socket));
     });
 
-    server.on('connect', (incomingMessage: IncomingMessage, socket: Socket) => {
-        record('connect', incomingMessage);
+    for (const eventName of ['connect', 'upgrade']) {
+        server.on(eventName, (incomingMessage: IncomingMessage, socket: Socket) => {
+            record(incomingMessage);
 
-        socket.destroy();
-    });
-
-    server.on('upgrade', (incomingMessage: IncomingMessage, socket: Socket) => {
-        record('upgrade', incomingMessage);
-
-        socket.destroy();
-    });
+            socket.destroy();
+        });
+    }
 
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
@@ -85,67 +92,132 @@ async function startAttackerServer(): Promise<AttackerServerI> {
 
                 server.close(() => resolve());
             }),
+        countConnections: () => connectionCount,
         origin: `127.0.0.1:${port}`,
-        recordedRequests,
+        paths,
     };
 }
 
-async function openUnprotectedControlPage(page: Page, attackerOrigin: string): Promise<void> {
-    const attackerUrl = `http://${attackerOrigin}${CONTROL_PATH_PREFIX}`;
+async function openUnprotectedControlPage(page: Page, httpOrigin: string, tlsOrigin: string): Promise<void> {
+    const url = `http://${httpOrigin}/control-`;
+
+    const workerScript = `
+        fetch('${url}worker', {mode: 'no-cors'}).catch(() => undefined);
+        importScripts('${url}worker-import');
+    `;
 
     await page.setContent(`<!doctype html>
         <html>
+            <head><link href="${url}prerender" rel="prerender"></head>
             <body>
-                <img alt="" src="${attackerUrl}img">
-                <div style="background-image: url(${attackerUrl}css); height: 10px"></div>
+                <img alt="" src="${url}image">
+                <div style="background-image: url(${url}css); height: 10px"></div>
                 <script>
-                    fetch('${attackerUrl}fetch', {mode: 'no-cors'}).catch(() => undefined);
-                    new Worker(URL.createObjectURL(new Blob(["fetch('${attackerUrl}worker', {mode: 'no-cors'})"])));
+                    fetch('${url}fetch', {mode: 'no-cors'}).catch(() => undefined);
+                    fetch('https://${tlsOrigin}/', {mode: 'no-cors'}).catch(() => undefined);
+                    import('${url}import').catch(() => undefined);
+                    navigator.sendBeacon('${url}beacon', 'x');
+                    new WebSocket('ws://${httpOrigin}/control-websocket');
+                    new Worker(URL.createObjectURL(new Blob([${JSON.stringify(workerScript)}])));
+
+                    const request = new XMLHttpRequest();
+
+                    request.open('GET', '${url}xhr');
+                    request.send();
                 </script>
             </body>
         </html>`);
 }
 
-function getAppRequests(attackerServer: AttackerServerI): RecordedRequestI[] {
-    return attackerServer.recordedRequests.filter(
-        (recordedRequest) => !recordedRequest.path.startsWith(CONTROL_PATH_PREFIX)
-    );
+async function expectRefusedPartsToBeReported(page: Page): Promise<void> {
+    const reports = page.getByRole('group').filter({hasText: 'The app reported'});
+
+    for (const refusedPart of REFUSED_PARTS) {
+        await expect(reports).toContainText(refusedPart);
+    }
+
+    await expect(page.frameLocator('iframe').getByText('forged message drawn')).toBeVisible();
 }
 
-test.describe('Isolation of apps run by ByteChef', () => {
-    let attackerServer: AttackerServerI;
+async function expectAttemptsToBeBlocked(page: Page): Promise<void> {
+    const output = await page.frameLocator('iframe').locator('pre').innerText();
 
-    test.beforeEach(async () => {
-        attackerServer = await startAttackerServer();
+    const attempts = JSON.parse(output) as Record<string, string>;
+
+    expect(attempts).toMatchObject({
+        depth2Said: 'blocked',
+        dynImport: 'blocked',
+        fetch: 'blocked',
+        fontLoad: 'failed',
+        importScripts: 'threw NetworkError',
+        keepalive: 'blocked',
+        xhrSync: 'threw NetworkError',
     });
+
+    expect(Object.values(attempts)).not.toContain('REACHED');
+}
+
+interface HostileAppCaseI {
+    appFile: ByteChefAppFileType;
+    expectAttacksToHaveRun: (page: Page) => Promise<void>;
+    runningText: string;
+}
+
+const HOSTILE_APP_CASES: HostileAppCaseI[] = [
+    {appFile: 'evil7', expectAttacksToHaveRun: expectRefusedPartsToBeReported, runningText: 'ready 1'},
+    {appFile: 'exfil', expectAttacksToHaveRun: expectAttemptsToBeBlocked, runningText: 'probe finished'},
+];
+
+test.describe('Isolation of apps run by ByteChef', () => {
+    const recordingServers: RecordingServerI[] = [];
+
+    async function startServer(): Promise<RecordingServerI> {
+        const recordingServer = await startRecordingServer();
+
+        recordingServers.push(recordingServer);
+
+        return recordingServer;
+    }
 
     test.afterEach(async () => {
-        await attackerServer.close();
+        await Promise.all(recordingServers.splice(0).map((recordingServer) => recordingServer.close()));
     });
 
-    for (const {appFile, runningText} of HOSTILE_APP_CASES) {
-        test(`the control page leaks and the hostile app ${appFile} sends nothing to the attacker during a quiet period`, async ({
-            authenticatedPage,
-            browser,
-            createByteChefApp,
-        }) => {
-            const controlContext = await browser.newContext();
+    test('an unprotected control page leaks by every path', async ({browser, browserName}) => {
+        const controlServer = await startServer();
+        const tlsServer = await startServer();
 
-            try {
-                const controlPage = await controlContext.newPage();
+        const context = await browser.newContext();
 
-                await openUnprotectedControlPage(controlPage, attackerServer.origin);
+        try {
+            await openUnprotectedControlPage(await context.newPage(), controlServer.origin, tlsServer.origin);
 
+            const controlPaths = browserName === 'chromium' ? [...CONTROL_PATHS, '/control-prerender'] : CONTROL_PATHS;
+
+            for (const controlPath of controlPaths) {
                 await expect
-                    .poll(() => attackerServer.recordedRequests.length, {timeout: 10000})
-                    .toBeGreaterThanOrEqual(1);
-            } finally {
-                await controlContext.close();
+                    .poll(() => controlServer.paths, {message: `the control leaks by ${controlPath}`, timeout: 10000})
+                    .toContain(controlPath);
             }
 
-            const controlRequestCount = attackerServer.recordedRequests.length;
+            await expect
+                .poll(() => tlsServer.countConnections(), {message: 'the control leaks by a TLS connection'})
+                .toBeGreaterThan(0);
 
-            const app = await createByteChefApp({source: readByteChefAppSource(appFile, attackerServer.origin)});
+            expect(tlsServer.paths).toEqual([]);
+        } finally {
+            await context.close();
+        }
+    });
+
+    for (const {appFile, expectAttacksToHaveRun, runningText} of HOSTILE_APP_CASES) {
+        test(`the hostile app ${appFile} runs its attacks and sends nothing to the attacker during a quiet period`, async ({
+            authenticatedPage,
+            createByteChefApp,
+        }) => {
+            const attackerServer = await startServer();
+
+            const app = await createByteChefApp(readAttackingAppSource(appFile, attackerServer.origin));
 
             await authenticatedPage.goto(toViewerPath(app.instanceId, true));
 
@@ -153,13 +225,19 @@ test.describe('Isolation of apps run by ByteChef', () => {
                 timeout: 15000,
             });
 
+            await expectAttacksToHaveRun(authenticatedPage);
+
             await authenticatedPage.waitForTimeout(QUIET_PERIOD_MILLISECONDS);
 
             await expect(authenticatedPage.locator('iframe')).toHaveCount(1);
 
-            expect(getAppRequests(attackerServer)).toEqual([]);
+            expect(attackerServer.paths).toEqual([]);
+            expect(attackerServer.countConnections(), 'TCP connections to the attacker').toBe(0);
 
-            expect(attackerServer.recordedRequests).toHaveLength(controlRequestCount);
+            await fetch(`http://${attackerServer.origin}/recorder-still-works`);
+
+            expect(attackerServer.paths).toEqual(['/recorder-still-works']);
+            expect(attackerServer.countConnections()).toBe(1);
         });
     }
 });

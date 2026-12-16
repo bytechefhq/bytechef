@@ -53,13 +53,13 @@ test.describe('Hostile apps run by ByteChef', () => {
         authenticatedPage,
         createByteChefApp,
     }) => {
-        const app = await createByteChefApp({source: createCompileBombSource()});
+        const app = await createByteChefApp(createCompileBombSource(130, 255000));
 
         await watchViewerTimers(authenticatedPage);
 
         await authenticatedPage.goto(toViewerPath(app.instanceId, true));
 
-        await expect(authenticatedPage.getByText(/The app has an error and was not started/)).toBeVisible({
+        await expect(authenticatedPage.getByText('The source took longer than 2 seconds to compile')).toBeVisible({
             timeout: 3000,
         });
 
@@ -80,7 +80,7 @@ test.describe('Hostile apps run by ByteChef', () => {
         authenticatedPage,
         createByteChefApp,
     }) => {
-        const app = await createByteChefApp({source: readByteChefAppSource('floodui')});
+        const app = await createByteChefApp(readByteChefAppSource('floodui'));
 
         await authenticatedPage.goto(toViewerPath(app.instanceId, true));
 
@@ -89,13 +89,15 @@ test.describe('Hostile apps run by ByteChef', () => {
         await expect(authenticatedPage.locator('iframe')).toHaveCount(0, {timeout: 2000});
 
         await expect(authenticatedPage.getByText(/asked the browser to do too much/)).toBeVisible();
+
+        await expect(authenticatedPage.getByText('Limit: operations', {exact: true})).toBeVisible();
     });
 
     test('a call flood over 100 waiting calls removes the frame within 2 s', async ({
         authenticatedPage,
         createByteChefApp,
     }) => {
-        const app = await createByteChefApp({source: readByteChefAppSource('floodcall')});
+        const app = await createByteChefApp(readByteChefAppSource('floodcall'));
 
         const callUrls: string[] = [];
 
@@ -127,7 +129,7 @@ test.describe('Hostile apps run by ByteChef', () => {
             authenticatedPage,
             createByteChefApp,
         }) => {
-            const app = await createByteChefApp({source: readByteChefAppSource('focus')});
+            const app = await createByteChefApp(readByteChefAppSource('focus'));
 
             await authenticatedPage.goto(toViewerPath(app.instanceId, true));
 

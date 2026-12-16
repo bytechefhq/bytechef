@@ -34,7 +34,7 @@ export default function App() {
 
     const requests = useTable('requests', {
         filter: statusFilter ? {status: statusFilter} : {},
-        sort: {column: 'createdAt', direction: 'desc'},
+        sort: {column: 'createdat', direction: 'desc'},
     });
 
     async function handleSubmit() {
@@ -128,9 +128,9 @@ export default function App() {
                                         render: (row: any) => <Badge tone={tone(row.status)}>{row.status}</Badge>,
                                     },
                                     {
-                                        key: 'createdAt',
+                                        key: 'createdat',
                                         title: 'Requested',
-                                        render: (row: any) => formatDate(row.createdAt),
+                                        render: (row: any) => formatDate(row.createdat),
                                     },
                                 ]}
                                 rows={requests.rows}
