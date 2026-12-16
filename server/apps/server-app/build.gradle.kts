@@ -443,6 +443,7 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation(libs.io.swagger.parser.v3.swagger.parser)
+    testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     testImplementation(project(":sdks:backend:java:component-api"))
     testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
