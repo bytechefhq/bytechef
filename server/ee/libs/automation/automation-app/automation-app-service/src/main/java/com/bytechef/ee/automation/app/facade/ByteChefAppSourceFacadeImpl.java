@@ -57,7 +57,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     private final AppAuditPublisher appAuditPublisher;
     private final AppInstanceService appInstanceService;
     private final AppService appService;
-    private final ObjectProvider<AssetFileFacade> assetFileFacadeProvider;
+    private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppSourceFacadeImpl(
@@ -67,7 +67,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         this.appAuditPublisher = appAuditPublisher;
         this.appInstanceService = appInstanceService;
         this.appService = appService;
-        this.assetFileFacadeProvider = assetFileFacadeProvider;
+        this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
     }
 
     @Override
@@ -84,7 +84,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
                 "App %s has no source draft".formatted(appId), AppErrorType.SOURCE_FILE_NOT_FOUND);
         }
 
-        ByteChefAppSourceContent content = readContent(app, assetFileId);
+        ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readContent(app, assetFileId);
 
         content.checkValid();
 
@@ -111,7 +111,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
             return null;
         }
 
-        ByteChefAppSourceContent content = readContent(app, assetFileId);
+        ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readContent(app, assetFileId);
 
         String currentSource = content.toText();
         String acceptedSha256 = app.getAcceptedSourceHash();
@@ -140,29 +140,13 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
             .orElseThrow(() -> new AccessDeniedException("Access denied"));
 
         if (appInstance.getEnvironment() != Environment.DEVELOPMENT) {
-            throw newNotAcceptedException("The source draft of an app runs only in the Development environment");
+            throw ByteChefAppSourceDraftReader
+                .newNotAcceptedException("The source draft of an app runs only in the Development environment");
         }
 
         App app = appService.getApp(appInstance.getAppId());
 
-        Long assetFileId = app.getSourceAssetFileId();
-        String acceptedSha256 = app.getAcceptedSourceHash();
-
-        if (assetFileId == null || acceptedSha256 == null) {
-            throw newNotAcceptedException("App %s has no accepted source".formatted(app.getId()));
-        }
-
-        AssetFile assetFile = getAssetFile(app, assetFileId);
-
-        if (ByteChefAppSourceContent.isTooLarge(assetFile.getSizeBytes())) {
-            throw newChangedSinceAcceptedException(app);
-        }
-
-        ByteChefAppSourceContent content = readContent(assetFile, assetFileId);
-
-        if (!content.hasSha256(acceptedSha256)) {
-            throw newChangedSinceAcceptedException(app);
-        }
+        ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readAcceptedContent(app);
 
         return new ByteChefAppSourceDTO(content.toText(), content.getSha256());
     }
@@ -174,7 +158,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         appService.lockApp(appId);
 
         App app = appService.getApp(appId);
-        AssetFile assetFile = getAssetFile(app, assetFileId);
+        AssetFile assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
 
         if (assetFile.getEnvironment() != Environment.DEVELOPMENT) {
             throw new ConfigurationException(
@@ -188,7 +172,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
                 AppErrorType.SOURCE_PUBLIC_LINK_NOT_ALLOWED);
         }
 
-        ByteChefAppSourceContent content = readContent(assetFile, assetFileId);
+        ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readContent(assetFile, assetFileId);
 
         content.checkValid();
 
@@ -220,7 +204,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     }
 
     private @Nullable ByteChefAppSourceContent fetchVersionContent(long assetFileId, long versionId) {
-        AssetFileFacade assetFileFacade = getAssetFileFacade(assetFileId);
+        AssetFileFacade assetFileFacade = byteChefAppSourceDraftReader.getAssetFileFacade(assetFileId);
 
         try {
             return ByteChefAppSourceContent.read(assetFileFacade.downloadVersionContent(assetFileId, versionId));
@@ -236,48 +220,14 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         }
     }
 
-    private AssetFile getAssetFile(App app, long assetFileId) {
-        AssetFileFacade assetFileFacade = getAssetFileFacade(assetFileId);
-
-        try {
-            return assetFileFacade.findByIdInWorkspace(assetFileId, app.getWorkspaceId());
-        } catch (AssetFileNotFoundException assetFileNotFoundException) {
-            throw newFileNotFoundException(assetFileId);
-        }
-    }
-
-    private AssetFileFacade getAssetFileFacade(long assetFileId) {
-        AssetFileFacade assetFileFacade = assetFileFacadeProvider.getIfAvailable();
-
-        if (assetFileFacade == null) {
-            throw newFileNotFoundException(assetFileId);
-        }
-
-        return assetFileFacade;
-    }
-
     private List<AssetFileVersion> getVersions(long assetFileId) {
-        AssetFileFacade assetFileFacade = getAssetFileFacade(assetFileId);
+        AssetFileFacade assetFileFacade = byteChefAppSourceDraftReader.getAssetFileFacade(assetFileId);
 
         try {
             return assetFileFacade.getVersions(assetFileId);
         } catch (AssetFileNotFoundException assetFileNotFoundException) {
-            throw newFileNotFoundException(assetFileId);
+            throw ByteChefAppSourceDraftReader.newFileNotFoundException(assetFileId);
         }
-    }
-
-    private static ConfigurationException newChangedSinceAcceptedException(App app) {
-        return newNotAcceptedException(
-            "The source draft of app %s changed since it was accepted".formatted(app.getId()));
-    }
-
-    private static ConfigurationException newFileNotFoundException(long assetFileId) {
-        return new ConfigurationException(
-            "Asset file %s not found".formatted(assetFileId), AppErrorType.SOURCE_FILE_NOT_FOUND);
-    }
-
-    private static ConfigurationException newNotAcceptedException(String message) {
-        return new ConfigurationException(message, AppErrorType.SOURCE_NOT_ACCEPTED);
     }
 
     private void publish(
@@ -285,21 +235,5 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         appAuditPublisher.publish(
             appAuditEvent, appId, Map.of("assetFileId", assetFileId, "sha256", content.getSha256()));
-    }
-
-    private ByteChefAppSourceContent readContent(App app, long assetFileId) {
-        return readContent(getAssetFile(app, assetFileId), assetFileId);
-    }
-
-    private ByteChefAppSourceContent readContent(AssetFile assetFile, long assetFileId) {
-        ByteChefAppSourceContent.checkSize(assetFile.getSizeBytes());
-
-        AssetFileFacade assetFileFacade = getAssetFileFacade(assetFileId);
-
-        try {
-            return ByteChefAppSourceContent.read(assetFileFacade.downloadContent(assetFileId));
-        } catch (AssetFileNotFoundException assetFileNotFoundException) {
-            throw newFileNotFoundException(assetFileId);
-        }
     }
 }

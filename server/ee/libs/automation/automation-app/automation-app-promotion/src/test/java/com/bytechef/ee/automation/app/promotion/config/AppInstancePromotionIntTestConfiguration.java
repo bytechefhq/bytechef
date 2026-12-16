@@ -16,7 +16,9 @@ import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTabl
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisherImpl;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
+import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSetsImpl;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacadeImpl;
+import com.bytechef.ee.automation.app.facade.ByteChefAppDeployer;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
@@ -56,7 +58,8 @@ import org.springframework.context.annotation.Import;
     AppApiCollectionResolver.class, AppAuditPublisherImpl.class, AppBindableApiCollectionsImpl.class,
     AppCallableWorkflowResolverImpl.class, AppConnectionUsabilityImpl.class, AppDeploymentFacadeImpl.class,
     AppDeploymentSynchronizerImpl.class, AppInstanceClients.class, AppProjectVisibilityImpl.class,
-    AutomationMethodSecurityConfiguration.class, WorkspaceConnectionEnvironmentMapper.class
+    AutomationMethodSecurityConfiguration.class, ByteChefAppBindingSetsImpl.class, ByteChefAppDeployer.class,
+    WorkspaceConnectionEnvironmentMapper.class
 })
 @Configuration
 public class AppInstancePromotionIntTestConfiguration {

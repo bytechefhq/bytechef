@@ -37,6 +37,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class AppFileStorageTest {
 
     private static final String APP_ICONS_DIR = "app_icons";
+    private static final String APP_SOURCES_DIR = "app_sources";
 
     @Mock
     private FileStorageService fileStorageService;
@@ -141,6 +142,39 @@ class AppFileStorageTest {
 
         assertThat(storedFiles).hasSize(1);
         assertThat(nameKeepingAppFileStorage.readIcon(otherIcon)).isEqualTo(otherContent);
+    }
+
+    @Test
+    void testStoreSourceWritesUnderAGeneratedNameIntoTheAppSourcesDirectory() {
+        byte[] content = {
+            1, 2, 3
+        };
+        FileEntry fileEntry = new FileEntry("app.jsx", "base64:///app_sources/app.jsx");
+
+        when(fileStorageService.storeFileContent(APP_SOURCES_DIR, "app.jsx", content, true)).thenReturn(fileEntry);
+
+        assertThat(appFileStorage.storeSource(content)).isSameAs(fileEntry);
+    }
+
+    @Test
+    void testReadSourceReadsFromTheAppSourcesDirectory() {
+        byte[] content = {
+            4, 5, 6
+        };
+        FileEntry fileEntry = new FileEntry("app.jsx", "base64:///app_sources/app.jsx");
+
+        when(fileStorageService.readFileToBytes(APP_SOURCES_DIR, fileEntry)).thenReturn(content);
+
+        assertThat(appFileStorage.readSource(fileEntry)).isEqualTo(content);
+    }
+
+    @Test
+    void testDeleteSourceDeletesFromTheAppSourcesDirectory() {
+        FileEntry fileEntry = new FileEntry("app.jsx", "base64:///app_sources/app.jsx");
+
+        appFileStorage.deleteSource(fileEntry);
+
+        verify(fileStorageService).deleteFile(APP_SOURCES_DIR, fileEntry);
     }
 
     private static FileStorageService nameKeepingFileStorageService(Map<String, byte[]> storedFiles) {

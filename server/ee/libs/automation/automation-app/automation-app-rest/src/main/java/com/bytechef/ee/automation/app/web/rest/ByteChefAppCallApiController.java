@@ -17,6 +17,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
@@ -70,18 +71,21 @@ public class ByteChefAppCallApiController {
     private final AppWorkflowExecutionFacade appWorkflowExecutionFacade;
     private final ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
     private final ByteChefAppCallRequestReader byteChefAppCallRequestReader;
+    private final ByteChefAppPublishFacade byteChefAppPublishFacade;
     private final ByteChefAppSourceFacade byteChefAppSourceFacade;
     private final ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppCallApiController(
         ApplicationProperties applicationProperties, AppWorkflowExecutionFacade appWorkflowExecutionFacade,
-        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer, ByteChefAppSourceFacade byteChefAppSourceFacade,
+        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer, ByteChefAppPublishFacade byteChefAppPublishFacade,
+        ByteChefAppSourceFacade byteChefAppSourceFacade,
         ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade, ObjectMapper objectMapper) {
 
         this.appWorkflowExecutionFacade = appWorkflowExecutionFacade;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
+        this.byteChefAppPublishFacade = byteChefAppPublishFacade;
         this.byteChefAppSourceFacade = byteChefAppSourceFacade;
         this.byteChefAppTableExecutionFacade = byteChefAppTableExecutionFacade;
     }
@@ -102,12 +106,14 @@ public class ByteChefAppCallApiController {
             .body(ByteChefAppCallResults.toJsonValue(result));
     }
 
+    @GetMapping("/{id}/published-source")
+    public ResponseEntity<ByteChefAppSourceDTO> getPublishedSource(@PathVariable long id) {
+        return toSourceResponse(byteChefAppPublishFacade.getPublishedSource(id));
+    }
+
     @GetMapping("/{id}/source")
     public ResponseEntity<ByteChefAppSourceDTO> getSource(@PathVariable long id) {
-        return ResponseEntity.ok()
-            .cacheControl(CacheControl.noStore())
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(byteChefAppSourceFacade.getRunnableDraft(id));
+        return toSourceResponse(byteChefAppSourceFacade.getRunnableDraft(id));
     }
 
     @ExceptionHandler
@@ -216,6 +222,15 @@ public class ByteChefAppCallApiController {
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.APPLICATION_PROBLEM_JSON)
             .body(problemDetail);
+    }
+
+    private static ResponseEntity<ByteChefAppSourceDTO> toSourceResponse(
+        ByteChefAppSourceDTO byteChefAppSourceDTO) {
+
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(byteChefAppSourceDTO);
     }
 
     private static Map<String, @Nullable Object> toRun(AppWorkflowRunDTO appWorkflowRunDTO) {
