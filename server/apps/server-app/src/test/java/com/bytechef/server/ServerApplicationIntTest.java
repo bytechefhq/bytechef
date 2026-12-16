@@ -68,7 +68,11 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import javax.sql.DataSource;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.quartz.Scheduler;
@@ -282,7 +286,8 @@ class ServerApplicationIntTest {
 
     @Nested
     @TestPropertySource(properties = {
-        "bytechef.ai.copilot.enabled=true", "spring.quartz.scheduler-name=defaultAiSurfacesScheduler"
+        "bytechef.ai.copilot.enabled=true", "bytechef.ai.mcp.server.enabled=true",
+        "spring.quartz.scheduler-name=defaultAiSurfacesScheduler"
     })
     class DefaultAiSurfaces {
 
@@ -295,6 +300,47 @@ class ServerApplicationIntTest {
                 .isNotEmpty();
             assertThat(defaultAiSurfacesApplicationContext.getBeanNamesForType(AiHubApiController.class))
                 .isNotEmpty();
+        }
+
+        @Test
+        void testTheAiHubAndTheManagementMcpServerHaveTheToolsOfEveryCopilot() {
+            CopilotToolCoverage copilotToolCoverage = CopilotToolCoverage.of(defaultAiSurfacesApplicationContext);
+
+            assertThat(copilotToolCoverage.copilotToolNames()).isNotEmpty();
+
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(copilotToolCoverage.copilotsWithoutTools())
+                    .as("Copilots without tools")
+                    .containsExactlyInAnyOrderElementsOf(CopilotToolCoverage.COPILOTS_WITHOUT_TOOLS);
+                assertToolsCovered(
+                    softly, "AI Hub in Ask mode", copilotToolCoverage.missingFromAiHubAsk(),
+                    copilotToolCoverage.aiHubAskToolNames(), CopilotToolCoverage.ONLY_IN_COPILOTS_ASK,
+                    CopilotToolCoverage.AI_HUB_ASK_REPLACEMENTS);
+                assertToolsCovered(
+                    softly, "AI Hub in Build mode", copilotToolCoverage.missingFromAiHubBuild(),
+                    copilotToolCoverage.aiHubBuildToolNames(), CopilotToolCoverage.ONLY_IN_COPILOTS_BUILD,
+                    CopilotToolCoverage.AI_HUB_BUILD_REPLACEMENTS);
+                assertToolsCovered(
+                    softly, "management MCP server", copilotToolCoverage.missingFromManagementMcp(),
+                    copilotToolCoverage.managementMcpToolNames(), CopilotToolCoverage.ONLY_IN_BYTECHEF_UI,
+                    CopilotToolCoverage.MANAGEMENT_MCP_REPLACEMENTS);
+            });
+        }
+
+        private static void assertToolsCovered(
+            SoftAssertions softly, String surface, Map<String, Set<String>> copilotNamesByMissingToolName,
+            Set<String> surfaceToolNames, Set<String> intentionallyMissingToolNames, Map<String, String> replacements) {
+
+            Set<String> expectedToolNames = new TreeSet<>(intentionallyMissingToolNames);
+
+            expectedToolNames.addAll(replacements.keySet());
+
+            softly.assertThat(copilotNamesByMissingToolName.keySet())
+                .as("Tools missing from the %s, by Copilot: %s", surface, copilotNamesByMissingToolName)
+                .containsExactlyInAnyOrderElementsOf(expectedToolNames);
+            softly.assertThat(surfaceToolNames)
+                .as("Tools of the %s that replace missing ones", surface)
+                .containsAll(replacements.values());
         }
     }
 
