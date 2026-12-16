@@ -22,6 +22,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.component.domain.ActionDefinition;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.exception.ComponentErrorType;
@@ -71,6 +72,8 @@ public class ComponentTools {
     private static final String TRIGGER_NOT_FOUND = "Trigger '%s' not found in component '%s'";
     private static final String ACTION_NOT_FOUND = "Action '%s' not found in component '%s'";
     private static final String OPERATION_NOT_FOUND = "Operation '%s' not found in component '%s'";
+    private static final String CLUSTER_ELEMENT_TYPE_NOT_FOUND =
+        "Cluster element type '%s' does not exist. The types are: %s";
     private static final String FAILED_TO_LIST_COMPONENTS = "Failed to list components";
     private static final String FAILED_TO_GET_COMPONENT = "Failed to get component";
     private static final String FAILED_TO_SEARCH_COMPONENTS = "Failed to search components";
@@ -547,10 +550,14 @@ public class ComponentTools {
                     null,
                     component.getClusterElements()
                         .stream()
-                        .map(com.bytechef.platform.component.domain.ClusterElementDefinition::getName)
+                        .map(ClusterElementDefinition::getName)
                         .toList(),
                     null))
                 .toList();
+
+            if (matchingComponents.isEmpty()) {
+                checkClusterElementType(clusterElementType, componentDefinitions);
+            }
 
             if (log.isDebugEnabled()) {
                 log.debug("searchClusterElements({}, {}): Found {} components matching cluster element type '{}'",
@@ -558,6 +565,8 @@ public class ComponentTools {
             }
 
             return matchingComponents;
+        } catch (ExecutionException e) {
+            throw e;
         } catch (Exception e) {
             log.error("searchClusterElements({}, {}): Failed to search cluster elements with type '{}'",
                 clusterElementType, componentName, clusterElementType, e);
@@ -897,6 +906,42 @@ public class ComponentTools {
 
             throw new ExecutionException(FAILED_TO_GET_PROPERTIES, e, ComponentErrorType.GET_PROPERTIES);
         }
+    }
+
+    private static void checkClusterElementType(
+        String clusterElementType, List<ComponentDefinition> componentDefinitions) {
+
+        List<ClusterElementDefinition> clusterElementDefinitions =
+            componentDefinitions.stream()
+                .flatMap(componentDefinition -> componentDefinition.getClusterElements()
+                    .stream())
+                .toList();
+
+        boolean known = clusterElementDefinitions.stream()
+            .anyMatch(clusterElementDefinition -> {
+                ClusterElementType curClusterElementType = clusterElementDefinition.getType();
+                String curClusterElementTypeName = curClusterElementType.name();
+
+                return Objects.equals(clusterElementDefinition.getName(), clusterElementType) ||
+                    Objects.equals(curClusterElementType.key(), clusterElementType) ||
+                    Objects.equals(curClusterElementTypeName.toLowerCase(), clusterElementType);
+            });
+
+        if (known) {
+            return;
+        }
+
+        String clusterElementTypeNames = clusterElementDefinitions.stream()
+            .map(ClusterElementDefinition::getType)
+            .map(curClusterElementType -> curClusterElementType.name()
+                .toLowerCase())
+            .distinct()
+            .sorted()
+            .collect(Collectors.joining(", "));
+
+        throw new ExecutionException(
+            CLUSTER_ELEMENT_TYPE_NOT_FOUND.formatted(clusterElementType, clusterElementTypeNames),
+            ComponentErrorType.SEARCH_ACTIONS);
     }
 
     private static void checkAllowedComponent(
