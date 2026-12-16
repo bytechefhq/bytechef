@@ -36,9 +36,9 @@ test.describe('Global search command palette', () => {
     }) => {
         const commandPalette = await openCommandPalette(page);
 
-        await expect(commandPalette.getByPlaceholder('Search projects, workflows, connections...')).toBeFocused();
+        await expect(commandPalette.getByPlaceholder('Type a command or search...')).toBeFocused();
         await expect(commandPalette.getByRole('button', {name: 'Close'})).toBeVisible();
-        await expect(commandPalette.getByText('Type at least 2 characters to search...')).toBeVisible();
+        await expect(commandPalette.getByRole('option', {name: 'Open project'})).toBeVisible();
     });
 
     test('should close from its close button', async ({authenticatedPage: page}) => {
