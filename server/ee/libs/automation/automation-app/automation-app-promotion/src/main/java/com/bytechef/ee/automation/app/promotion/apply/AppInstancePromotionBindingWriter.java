@@ -9,18 +9,22 @@ package com.bytechef.ee.automation.app.promotion.apply;
 
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppConnection;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppOperationType;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
+import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPlanner;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService.BindResult;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange.Kind;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,16 +60,46 @@ public class AppInstancePromotionBindingWriter {
 
     private final AppApiCollectionService appApiCollectionService;
     private final AppConnectionService appConnectionService;
+    private final AppDataTableService appDataTableService;
     private final AppWorkflowService appWorkflowService;
 
     @SuppressFBWarnings("EI")
     public AppInstancePromotionBindingWriter(
         AppApiCollectionService appApiCollectionService, AppConnectionService appConnectionService,
-        AppWorkflowService appWorkflowService) {
+        AppDataTableService appDataTableService, AppWorkflowService appWorkflowService) {
 
         this.appApiCollectionService = appApiCollectionService;
         this.appConnectionService = appConnectionService;
+        this.appDataTableService = appDataTableService;
         this.appWorkflowService = appWorkflowService;
+    }
+
+    public List<RecordedChange> applyByteChefChanges(
+        AppInstance target, List<RecordedChange> changes, List<AppDataTableBindingDTO> dataTableBindings) {
+
+        Map<String, AppDataTableBindingDTO> dataTableBindingsByKey = new HashMap<>();
+
+        for (AppDataTableBindingDTO dataTableBinding : dataTableBindings) {
+            dataTableBindingsByKey.put(dataTableBinding.key(), dataTableBinding);
+        }
+
+        List<RecordedChange> appliedChanges = new ArrayList<>();
+
+        for (RecordedChange change : changes) {
+            if (change.kind() == Kind.DELETE) {
+                unbindByteChefBinding(target.getId(), change);
+
+                appliedChanges.add(change);
+            }
+        }
+
+        for (RecordedChange change : changes) {
+            if (change.kind() != Kind.DELETE) {
+                appliedChanges.add(bindByteChefBinding(target, change, dataTableBindingsByKey));
+            }
+        }
+
+        return appliedChanges;
     }
 
     public List<RecordedChange> applyWidenings(AppInstance target, List<RecordedChange> widenings) {
@@ -223,6 +257,49 @@ public class AppInstancePromotionBindingWriter {
                 appApiCollectionService.unbind(targetId, getLong(applyData, TARGET_API_COLLECTION_ID));
             }
         }
+    }
+
+    private RecordedChange bindByteChefBinding(
+        AppInstance target, RecordedChange change, Map<String, AppDataTableBindingDTO> dataTableBindingsByKey) {
+
+        String assetType = change.assetType();
+        String key = change.key();
+
+        if (assetType.equals(AppInstancePromotionPlanner.APP_DATA_TABLE)) {
+            AppDataTable binding = appDataTableService.bind(
+                target.getId(), Objects.requireNonNull(dataTableBindingsByKey.get(key), key));
+
+            return change.withBinding(binding.getId(), binding.getVersion());
+        }
+
+        if (assetType.equals(AppInstancePromotionPlanner.APP_WORKFLOW)) {
+            Map<String, ?> applyData = change.applyData();
+
+            AppWorkflow binding = appWorkflowService.bind(
+                target, key, getLong(applyData, TARGET_PROJECT_DEPLOYMENT_ID), getString(applyData, WORKFLOW_UUID));
+
+            return change.withBinding(binding.getId(), binding.getVersion());
+        }
+
+        throw newUnexpectedChangeException(target.getId(), change);
+    }
+
+    private void unbindByteChefBinding(long targetId, RecordedChange change) {
+        String assetType = change.assetType();
+
+        if (assetType.equals(AppInstancePromotionPlanner.APP_DATA_TABLE)) {
+            appDataTableService.unbind(targetId, change.key());
+        } else if (assetType.equals(AppInstancePromotionPlanner.APP_WORKFLOW)) {
+            appWorkflowService.unbind(targetId, change.key());
+        } else {
+            throw newUnexpectedChangeException(targetId, change);
+        }
+    }
+
+    private static IllegalStateException newUnexpectedChangeException(long targetId, RecordedChange change) {
+        return new IllegalStateException(
+            "App instance %s is run by ByteChef and cannot take a change of %s".formatted(
+                targetId, change.assetType()));
     }
 
     private AppConnection widenConnectionBinding(AppInstance target, String bindingKey, List<RecordedChange> changes) {

@@ -131,9 +131,6 @@ class ByteChefAppTableExecutionFacadeIntTest {
     private static final long WORKSPACE_ID = 1L;
 
     @Autowired
-    private AppDataTableFacade appDataTableFacade;
-
-    @Autowired
     private AppDataTableService appDataTableService;
 
     @Autowired
@@ -283,7 +280,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
             WORKSPACE_ID, new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("owner_id", ColumnType.NUMBER),
             new ColumnSpec("created_by", ColumnType.NUMBER), new ColumnSpec("created_on", ColumnType.DATE));
 
-        appDataTableFacade.bind(
+        appDataTableService.bind(
             appInstanceId,
             new AppDataTableBindingDTO(
                 "numbers", dataTableId, Set.of(AppDataTableOperation.values()), "owner_id", List.of("title"),
@@ -613,7 +610,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @Test
     void testWithoutOwnerColumnTheIdAloneDecides() {
-        appDataTableFacade.bind(
+        appDataTableService.bind(
             appInstanceId,
             new AppDataTableBindingDTO(
                 KEY, requestsTableId, Set.of(AppDataTableOperation.values()), null, List.of("title"), Map.of()));
@@ -1006,7 +1003,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     void testListRefusesTheExternalId(String columnName) {
         dataTableRowService.insertRow(requestsTableId, Map.of("title", "Laptop"), "external-1", ENVIRONMENT_ID);
 
-        appDataTableFacade.bind(
+        appDataTableService.bind(
             appInstanceId,
             new AppDataTableBindingDTO(
                 KEY, requestsTableId, Set.of(AppDataTableOperation.READ), null, List.of(), Map.of()));
@@ -1140,7 +1137,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     }
 
     private void bind(AppDataTableOperation... operations) {
-        appDataTableFacade.bind(appInstanceId, newBinding(operations));
+        appDataTableService.bind(appInstanceId, newBinding(operations));
     }
 
     private void beforeInsertRow(Runnable runnable) {

@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppServerSetValue;
 import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
+import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
@@ -108,6 +109,28 @@ class ByteChefAppBindingSetsTest {
 
         assertThat(ByteChefAppBindingSets.differences(readBindingSet, bindingSet)).isEmpty();
         assertThat(ByteChefAppBindingSets.differences(bindingSet, readBindingSet)).isEmpty();
+    }
+
+    @Test
+    void testDataTableBindingsOfAStoredBindingSetAreTheBoundOnes() {
+        Map<String, ?> readBindingSet = JsonUtils.readMap(JsonUtils.write(byteChefAppBindingSets.of(appInstance)));
+
+        List<AppDataTableBindingDTO> dataTableBindings = ByteChefAppBindingSets.getDataTableBindings(readBindingSet);
+
+        assertThat(dataTableBindings).singleElement()
+            .satisfies(binding -> {
+                assertThat(binding.key()).isEqualTo("requests");
+                assertThat(binding.dataTableId()).isEqualTo(1050L);
+                assertThat(binding.operations())
+                    .containsExactlyInAnyOrder(AppDataTableOperation.READ, AppDataTableOperation.CREATE);
+                assertThat(binding.ownerColumn()).isEqualTo("requester");
+                assertThat(binding.writableColumns()).containsExactly("item", "reason");
+                assertThat(binding.serverSetValues()).isEqualTo(
+                    Map.of(
+                        "priority", new AppServerSetValue(AppServerSetValueType.CONSTANT, 3),
+                        "submitted", new AppServerSetValue(AppServerSetValueType.NOW, null)));
+            });
+        assertThat(ByteChefAppBindingSets.getDataTableBindings(Map.of())).isEmpty();
     }
 
     @Test
