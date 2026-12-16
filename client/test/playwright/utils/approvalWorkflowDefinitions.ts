@@ -24,6 +24,8 @@ export interface ApprovalFormInputI {
     required?: boolean;
 }
 
+const MAILPIT_SMTP_PORT = Number(process.env.MAILPIT_SMTP_PORT || 1025);
+
 export const TEXT_INPUT_FIELD_TYPE = 6;
 
 export const NUMBER_INPUT_FIELD_TYPE = 9;
@@ -38,7 +40,7 @@ export function buildApprovalChannel(
         discord: {channelId: '2', guildId: '1'},
         email: {
             from: 'bot@example.com',
-            port: 1025,
+            port: MAILPIT_SMTP_PORT,
             subject: mailSubject ?? 'Approval request',
             to: [recipient ?? 'approver@example.com'],
         },
