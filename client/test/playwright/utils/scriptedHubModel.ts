@@ -63,6 +63,7 @@ export interface ScriptedHubModelI {
     baseUrl: string;
     callTools: (...toolCalls: ScriptedToolCallI[]) => void;
     close: () => Promise<void>;
+    holdAnswer: (userMessage: string) => () => void;
     lastMessage: () => string;
     offeredToolNames: () => string[];
     plainRequests: () => string[];
@@ -75,6 +76,7 @@ const toRequestContent = (chatRequest: ChatRequestI) =>
 
 export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     const chatRequests: ChatRequestI[] = [];
+    const heldAnswers = new Map<string, Promise<void>>();
     const pendingAnswers: PendingAnswerI[] = [];
     const pendingToolCalls: ScriptedToolCallI[] = [];
     const plainRequests: string[] = [];
@@ -89,10 +91,18 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
 
     let embeddingAvailable = true;
 
-    const answerChat = (chatRequest: ChatRequestI, serverResponse: ServerResponse) => {
+    const answerChat = async (chatRequest: ChatRequestI, serverResponse: ServerResponse) => {
         const agentRequest = (chatRequest.tools ?? []).length > 0;
 
         const requestContent = toRequestContent(chatRequest);
+
+        const lastUserMessage = chatRequest.messages.findLast((message) => message.role === 'user')?.content ?? '';
+
+        const heldAnswer = [...heldAnswers].find(([userMessage]) => lastUserMessage.includes(userMessage))?.[1];
+
+        if (agentRequest && heldAnswer) {
+            await heldAnswer;
+        }
 
         if (agentRequest) {
             chatRequests.push(chatRequest);
@@ -139,7 +149,7 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
 
         incomingMessage.on('end', () => {
             if (incomingMessage.url === '/api/chat') {
-                answerChat(JSON.parse(Buffer.concat(bodyChunks).toString('utf8')) as ChatRequestI, serverResponse);
+                void answerChat(JSON.parse(Buffer.concat(bodyChunks).toString('utf8')) as ChatRequestI, serverResponse);
 
                 return;
             }
@@ -194,6 +204,18 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
 
                 server.closeAllConnections();
             }),
+        holdAnswer: (userMessage) => {
+            let releaseAnswer: () => void = () => undefined;
+
+            heldAnswers.set(
+                userMessage,
+                new Promise<void>((resolve) => {
+                    releaseAnswer = resolve;
+                })
+            );
+
+            return () => releaseAnswer();
+        },
         lastMessage: () => chatRequests.at(-1)?.messages.at(-1)?.content ?? '',
         offeredToolNames: () => (chatRequests.at(-1)?.tools ?? []).map((tool) => tool.function.name),
         plainRequests: () => [...plainRequests],
