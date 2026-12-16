@@ -1,4 +1,3 @@
-import {INLINE_TAGS} from './allowlist';
 import {getLayoutFactor} from './layoutCost';
 
 import type {TallyType} from './budgets';
@@ -13,17 +12,20 @@ interface NodeI {
 export interface ElementNodeI extends NodeI {
     attributes: ReadonlyMap<string, string>;
     childHeights: number[];
+    childTextLength: number;
     children: Set<NodeType>;
     childrenCost: number;
     hasValues: boolean;
     height: number;
-    isInline: boolean;
+    isReadOnly: boolean;
     lastSequence: number;
     layoutFactor: number;
     node: HTMLElement;
     style: string;
+    styleDisplay?: string;
     tag: string;
     tallies: [tally: TallyType, amount: number][];
+    valueLength?: number;
     wantedChecked?: boolean;
     wantedValue?: string | string[];
 }
@@ -40,11 +42,12 @@ export function createElementNode(nodeId: number, node: HTMLElement, tag: string
     return {
         attributes: new Map(),
         childHeights: [],
+        childTextLength: 0,
         children: new Set(),
         childrenCost: 0,
         hasValues: false,
         height: 1,
-        isInline: INLINE_TAGS.has(tag),
+        isReadOnly: false,
         lastSequence: 0,
         layoutFactor: getLayoutFactor(tag, '', []),
         node,

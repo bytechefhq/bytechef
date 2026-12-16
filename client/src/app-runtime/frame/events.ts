@@ -54,6 +54,14 @@ export function listenToEvents(root: HTMLElement, renderer: RendererType, send: 
         listen(type, (elementNode) => sendEvent(type, elementNode));
     }
 
+    dom.addEventListener(root, 'beforeinput', (event) => {
+        const elementNode = event.cancelable && renderer.findElement(event.target);
+
+        if (elementNode && !renderer.takesInsertion(elementNode, event as InputEvent)) {
+            event.preventDefault();
+        }
+    });
+
     dom.addEventListener(root, 'submit', (event) => event.preventDefault(), {capture: true});
 
     function isChoice({attributes, tag}: ElementNodeI) {
