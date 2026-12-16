@@ -44,6 +44,8 @@ import com.bytechef.ee.automation.knowledgebase.promotion.contributor.KnowledgeB
 import com.bytechef.ee.tenant.multi.pgvector.MultiTenantPgVectorStore;
 import com.bytechef.platform.component.log.JdbcLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentChunkFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentLoader;
@@ -97,10 +99,12 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.vault.core.VaultTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
 
 /**
  * @author Ivica Cardic
@@ -205,6 +209,15 @@ class ServerApplicationIntTest {
         assertThat(applicationContext.getBeanNamesForType(KnowledgeBaseDocumentChunkFacade.class)).isEmpty();
         assertThat(applicationContext.getBeanNamesForType(WorkspaceKnowledgeBaseFacade.class)).isEmpty();
         assertThat(applicationContext.getBeanNamesForType(KnowledgeBasePromotionContributor.class)).isEmpty();
+    }
+
+    @Test
+    void testExternalCredentialStoresNotPresentByDefault() {
+        assertThat(applicationContext.getBeansOfType(CredentialStore.class)
+            .values()).extracting(CredentialStore::getType)
+                .containsExactly(CredentialStoreType.DATABASE);
+        assertThat(applicationContext.getBeanNamesForType(SecretsManagerClient.class)).isEmpty();
+        assertThat(applicationContext.getBeanNamesForType(VaultTemplate.class)).isEmpty();
     }
 
     @Test

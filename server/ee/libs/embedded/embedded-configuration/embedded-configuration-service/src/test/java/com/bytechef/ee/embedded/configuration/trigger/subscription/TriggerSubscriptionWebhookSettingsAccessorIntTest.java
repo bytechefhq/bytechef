@@ -22,7 +22,9 @@ import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.repository.PropertyRepository;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.configuration.service.PropertyServiceImpl;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,7 +84,7 @@ class TriggerSubscriptionWebhookSettingsAccessorIntTest {
         propertyRepository.deleteAll();
 
         PropertyService delegatePropertyService = new PropertyServiceImpl(
-            platformTransactionManager, propertyRepository);
+            List.of(new DatabaseCredentialStore()), platformTransactionManager, propertyRepository);
 
         PropertyService propertyService = mock(PropertyService.class, delegatesTo(delegatePropertyService));
 
@@ -156,7 +158,8 @@ class TriggerSubscriptionWebhookSettingsAccessorIntTest {
     }
 
     private String fetchStoredSigningSecret() {
-        PropertyService propertyService = new PropertyServiceImpl(platformTransactionManager, propertyRepository);
+        PropertyService propertyService = new PropertyServiceImpl(
+            List.of(new DatabaseCredentialStore()), platformTransactionManager, propertyRepository);
 
         Optional<Property> propertyOptional = propertyService.fetchProperty(
             SIGNING_SECRET_KEY, Property.Scope.EMBEDDED, null, (long) ENVIRONMENT.ordinal());

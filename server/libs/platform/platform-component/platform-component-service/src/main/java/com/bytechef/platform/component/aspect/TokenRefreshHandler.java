@@ -20,6 +20,7 @@ import static com.bytechef.component.definition.Authorization.ACCESS_TOKEN;
 import static com.bytechef.component.definition.Authorization.EXPIRES_IN;
 import static com.bytechef.component.definition.Authorization.REFRESH_TOKEN;
 
+import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.component.definition.Authorization.RefreshTokenResponse;
 import com.bytechef.component.definition.Context;
 import com.bytechef.platform.component.ComponentConnection;
@@ -27,6 +28,8 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.util.RefreshCredentialsUtils;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
@@ -56,15 +59,17 @@ public class TokenRefreshHandler {
 
     private final CacheManager cacheManager;
     private final ConnectionDefinitionService connectionDefinitionService;
+    private final List<CredentialStore> credentialStores;
     private final ConnectionService connectionService;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public TokenRefreshHandler(
         CacheManager cacheManager, ConnectionDefinitionService connectionDefinitionService,
-        ConnectionService connectionService) {
+        List<CredentialStore> credentialStores, ConnectionService connectionService) {
 
         this.cacheManager = cacheManager;
         this.connectionDefinitionService = connectionDefinitionService;
+        this.credentialStores = credentialStores;
         this.connectionService = connectionService;
     }
 
@@ -108,6 +113,25 @@ public class TokenRefreshHandler {
         Map<String, ?> parameters;
 
         try {
+            Connection storedConnection = OptionalUtils.orElse(
+                connectionService.fetchConnection(componentConnection.connectionId()), null);
+
+            if (storedConnection != null && isReadOnlyStore(storedConnection.getCredentialStoreType())) {
+                log.warn(
+                    "Cannot refresh token for connection {} — credential store {} is read-only",
+                    componentConnection.connectionId(), storedConnection.getCredentialStoreType());
+
+                connectionService.updateConnectionCredentialStatus(
+                    componentConnection.connectionId(), Connection.CredentialStatus.INVALID);
+
+                Connection readOnlyConnection = connectionService.getConnection(componentConnection.connectionId());
+
+                return new ComponentConnection(
+                    componentConnection.componentName(), readOnlyConnection.getConnectionVersion(),
+                    componentConnection.connectionId(), readOnlyConnection.getParameters(),
+                    readOnlyConnection.getAuthorizationType());
+            }
+
             if (log.isTraceEnabled()) {
                 log.trace(
                     "Getting refreshed credentials with oAuth2AuthorizationCode set to {}",
@@ -193,5 +217,10 @@ public class TokenRefreshHandler {
         } catch (RuntimeException exception) {
             log.error("Unable to mark credentials of connection {} as invalid", connectionId, exception);
         }
+    }
+
+    private boolean isReadOnlyStore(CredentialStoreType credentialStoreType) {
+        return credentialStores.stream()
+            .anyMatch(store -> store.getType() == credentialStoreType && store.isReadOnly());
     }
 }

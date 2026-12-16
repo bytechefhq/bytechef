@@ -20,11 +20,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -58,6 +60,7 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.credential.store.CredentialStoreType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.repository.TagRepository;
@@ -72,6 +75,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -549,6 +553,43 @@ public class WorkspaceConnectionFacadeIntTest {
         when(connectionService.getConnections(List.of(30L))).thenReturn(List.of(embeddedConnection));
 
         assertThat(workspaceConnectionFacade.getConnectionTags(workspace.getId())).isEmpty();
+    }
+
+    @Test
+    public void testRegisterExistingSavesNewTags() {
+        Connection registered = createConnection(ConnectionStatus.ACTIVE, 0);
+
+        registered.setId(30L);
+
+        when(connectionService.registerExisting(
+            any(Connection.class),
+            eq(CredentialStoreType.HASHICORP_VAULT), anyString()))
+                .thenReturn(registered);
+
+        ConnectionDTO connectionDTO = ConnectionDTO.builder()
+            .componentName("componentName")
+            .name("registered")
+            .tags(List.of(new Tag("new-register-tag")))
+            .build();
+
+        long connectionId = workspaceConnectionFacade.registerExisting(
+            workspace.getId(), connectionDTO, CredentialStoreType.HASHICORP_VAULT, "vault-ref");
+
+        assertThat(connectionId).isEqualTo(30L);
+
+        ArgumentCaptor<Connection> connectionCaptor = ArgumentCaptor.forClass(Connection.class);
+
+        verify(connectionService).registerExisting(
+            connectionCaptor.capture(), eq(CredentialStoreType.HASHICORP_VAULT),
+            eq("vault-ref"));
+
+        Tag savedTag = tagRepository.findByName("new-register-tag")
+            .orElseThrow();
+
+        Connection connection = connectionCaptor.getValue();
+
+        assertThat(connection.getTagIds()).containsExactly(savedTag.getId());
+        assertThat(connection.getType()).isEqualTo(PlatformType.AUTOMATION);
     }
 
     @Test

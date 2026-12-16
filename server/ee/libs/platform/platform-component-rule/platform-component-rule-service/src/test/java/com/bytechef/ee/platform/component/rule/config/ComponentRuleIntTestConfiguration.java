@@ -39,6 +39,8 @@ import com.bytechef.platform.configuration.service.PropertyServiceImpl;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
@@ -62,7 +64,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableAutoConfiguration(
     excludeName = "org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration")
 @Import({
-    JacksonConfiguration.class, LiquibaseConfiguration.class, ProjectCallback.class,
+    DatabaseCredentialStore.class, JacksonConfiguration.class, LiquibaseConfiguration.class, ProjectCallback.class,
     ProjectDeploymentServiceImpl.class, ProjectServiceImpl.class, PropertyServiceImpl.class
 })
 @Configuration
@@ -96,8 +98,10 @@ public class ComponentRuleIntTestConfiguration {
     }
 
     @Bean
-    ConnectionService connectionService(ConnectionRepository connectionRepository) {
-        return new ConnectionServiceImpl(connectionRepository);
+    ConnectionService connectionService(
+        List<CredentialStore> credentialStores, ConnectionRepository connectionRepository) {
+
+        return new ConnectionServiceImpl(credentialStores, connectionRepository);
     }
 
     @Bean
