@@ -56,6 +56,7 @@ interface CreateAdderOptionsI {
 export interface ScriptedAgentsHelperI {
     connection: {id: number; name: string};
     createAdder: (options: CreateAdderOptionsI) => Promise<AiAgentI>;
+    createListener: (title: string) => Promise<AiAgentI>;
     createProject: () => Promise<TestProjectI>;
     deploy: (projectId?: string) => Promise<DeployedProjectI>;
     project: TestProjectI;
@@ -105,6 +106,14 @@ export const scriptedAgentsTest = base.extend<ScriptedAgentsFixturesType>({
 
         expect(connection, `the Ollama connection ${connectionId} is listed`).toBeDefined();
 
+        const addModel = (aiAgentId: string, modelConnectionId?: number) =>
+            addAiAgentElementThroughApi(page, {
+                aiAgentId,
+                connectionId: modelConnectionId,
+                kind: 'MODEL',
+                parameters: {model: ADDER_MODEL_NAME, provider: 'ollama'},
+            });
+
         await use({
             connection: connection!,
             createAdder: async ({
@@ -116,12 +125,7 @@ export const scriptedAgentsTest = base.extend<ScriptedAgentsFixturesType>({
             }) => {
                 const aiAgentId = await createAiAgentThroughApi(page, {projectId, title, workspaceId});
 
-                await addAiAgentElementThroughApi(page, {
-                    aiAgentId,
-                    connectionId: connected ? connectionId : undefined,
-                    kind: 'MODEL',
-                    parameters: {model: ADDER_MODEL_NAME, provider: 'ollama'},
-                });
+                await addModel(aiAgentId, connected ? connectionId : undefined);
 
                 await addAiAgentElementThroughApi(page, {
                     aiAgentId,
@@ -145,6 +149,13 @@ export const scriptedAgentsTest = base.extend<ScriptedAgentsFixturesType>({
                         },
                     });
                 }
+
+                return readAiAgent(page, aiAgentId);
+            },
+            createListener: async (title) => {
+                const aiAgentId = await createAiAgentThroughApi(page, {projectId: project.id, title, workspaceId});
+
+                await addModel(aiAgentId, connectionId);
 
                 return readAiAgent(page, aiAgentId);
             },

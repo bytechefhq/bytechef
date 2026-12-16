@@ -153,6 +153,18 @@ export async function getProjectWorkflows(page: Page, projectId: string): Promis
     });
 }
 
+export async function getProjectWorkflow(page: Page, projectId: string, label: string): Promise<ProjectWorkflowI> {
+    const projectWorkflows = await getProjectWorkflows(page, projectId);
+
+    const projectWorkflow = projectWorkflows.find((workflow) => workflow.label === label);
+
+    if (!projectWorkflow) {
+        throw new Error(`Project ${projectId} has no workflow ${label}`);
+    }
+
+    return projectWorkflow;
+}
+
 export async function publishProject(page: Page, projectId: string): Promise<number> {
     await apiJson({
         body: {description: 'Published by Playwright'},
