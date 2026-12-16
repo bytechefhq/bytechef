@@ -1,0 +1,7 @@
+mutation publishByteChefApp($appInstanceId: ID!, $versionName: String!, $acceptedSha256: String!) {
+    publishByteChefApp(appInstanceId: $appInstanceId, versionName: $versionName, acceptedSha256: $acceptedSha256) {
+        id
+        appInstanceId
+        status
+    }
+}
