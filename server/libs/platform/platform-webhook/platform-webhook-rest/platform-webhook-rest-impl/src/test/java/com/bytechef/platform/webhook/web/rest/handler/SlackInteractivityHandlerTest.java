@@ -31,11 +31,15 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup.Resolution;
+import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
@@ -46,6 +50,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
@@ -238,6 +243,81 @@ class SlackInteractivityHandlerTest {
             Resolution.UNAVAILABLE, ":warning: This approval is no longer available.");
     }
 
+    @Test
+    void testApproveOfAQueuedApprovalKeepsTheMessageAndRepliesEphemerally() throws Exception {
+        assertRefusedDecisionPosts(rawBody(SlackInteractivityHandler.ACTION_APPROVE), true, queuedApprovalReply());
+    }
+
+    @Test
+    void testDiscardOfAQueuedApprovalKeepsTheMessageAndRepliesEphemerally() throws Exception {
+        assertRefusedDecisionPosts(rawBody(SlackInteractivityHandler.ACTION_DISCARD), true, queuedApprovalReply());
+    }
+
+    @Test
+    void testDiscardWithCommentOfAQueuedApprovalKeepsTheMessageAndRepliesEphemerally() throws Exception {
+        assertRefusedDecisionPosts(
+            viewSubmissionBody(SlackInteractivityHandler.CALLBACK_DISCARD_COMMENT, "looks risky"), true,
+            queuedApprovalReply());
+    }
+
+    @Test
+    void testInvalidIdOfAnApprovalThatIsNotQueuedRewritesTheMessage() throws Exception {
+        assertRefusedDecisionPosts(
+            rawBody(SlackInteractivityHandler.ACTION_APPROVE), false,
+            Map.of("replace_original", true, "text", ":warning: This approval is no longer available."));
+    }
+
+    private void assertRefusedDecisionPosts(String rawBody, boolean queued, Map<String, Object> expectedBody)
+        throws Exception {
+
+        Job job = new Job(42L);
+
+        String activeJobResumeId = String.valueOf(JobResumeId.of("public", 42L));
+
+        job.setStatus(Job.Status.STOPPED);
+        job.setMetadata(
+            queued
+                ? Map.of(
+                    MetadataConstants.JOB_RESUME_ID, activeJobResumeId, MetadataConstants.QUEUED_SUSPENDS,
+                    List.of(Map.of(MetadataConstants.JOB_RESUME_ID, defaultResumeId())))
+                : Map.of(MetadataConstants.JOB_RESUME_ID, activeJobResumeId));
+
+        JobService jobService = mock(JobService.class);
+
+        when(jobService.fetchJob(42L)).thenReturn(Optional.of(job));
+        when(jobResumeFacade.resumeJob(anyString(), any(), eq("@jane"))).thenReturn(JobResumeOutcome.INVALID_ID);
+
+        RestClient.Builder restClientBuilder = RestClient.builder();
+
+        MockRestServiceServer mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
+            .build();
+
+        SlackInteractivityHandler handler = new SlackInteractivityHandler(
+            new ApprovalResolutionLookup(jobService, null), connectionService, jobResumeFacade, null,
+            restClientBuilder.build());
+
+        mockRestServiceServer.expect(requestTo("https://hooks.slack.invalid/actions/x"))
+            .andExpect(content().json(JsonUtils.write(expectedBody), JsonCompareMode.STRICT))
+            .andRespond(withSuccess());
+
+        String timestamp = String.valueOf(Instant.now()
+            .getEpochSecond());
+
+        SlackInteractivityHandler.Result result = handler.handle(
+            rawBody, timestamp, sign(timestamp, rawBody, SIGNING_SECRET));
+
+        assertEquals(SlackInteractivityHandler.Result.HANDLED, result);
+
+        mockRestServiceServer.verify();
+    }
+
+    private static Map<String, Object> queuedApprovalReply() {
+        return Map.of(
+            "response_type", "ephemeral", "replace_original", false, "text",
+            "This approval is still open, but the run is waiting for another step first. "
+                + "Try again once that step is done.");
+    }
+
     private void assertGoneClickRewritesTheMessageWith(Resolution resolution, String expectedText)
         throws Exception {
 
@@ -309,7 +389,7 @@ class SlackInteractivityHandlerTest {
 
         ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
 
-        when(approvalTokens.resolveInnerToken(signedValue)).thenReturn(java.util.Optional.of(innerToken));
+        when(approvalTokens.resolveInnerToken(signedValue)).thenReturn(Optional.of(innerToken));
 
         SlackInteractivityHandler handler = new SlackInteractivityHandler(
             approvalResolutionLookup, connectionService, jobResumeFacade, approvalTokens,
@@ -339,7 +419,7 @@ class SlackInteractivityHandlerTest {
 
         ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
 
-        when(approvalTokens.resolveInnerToken(tamperedValue)).thenReturn(java.util.Optional.empty());
+        when(approvalTokens.resolveInnerToken(tamperedValue)).thenReturn(Optional.empty());
 
         SlackInteractivityHandler handler = new SlackInteractivityHandler(
             approvalResolutionLookup, connectionService, jobResumeFacade, approvalTokens,

@@ -58,6 +58,9 @@ public class SlackInteractivityHandler {
         "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
     private static final long TIMESTAMP_TOLERANCE_SECONDS = 300;
     private static final String VIEWS_OPEN_URL = "https://slack.com/api/views.open";
+    private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
+        "This approval is still open, but the run is waiting for another step first. "
+            + "Try again once that step is done.";
 
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityHandler.class);
 
@@ -491,6 +494,15 @@ public class SlackInteractivityHandler {
         @Nullable String userName) {
 
         if (responseUrl == null || responseUrl.isBlank()) {
+            return;
+        }
+
+        if (outcome == JobResumeOutcome.INVALID_ID && approvalResolutionLookup.isQueued(resumeId)) {
+            postToResponseUrl(
+                responseUrl,
+                Map.of(
+                    "response_type", "ephemeral", "replace_original", false, "text", WAITING_FOR_ANOTHER_STEP_TEXT));
+
             return;
         }
 

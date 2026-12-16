@@ -48,6 +48,9 @@ public class MattermostInteractivityController {
     private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
     private static final String REVIEWER_REQUIRED_TEXT =
         "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
+    private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
+        "This approval is still open, but the run is waiting for another step first. "
+            + "Try again once that step is done.";
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
     private final JobResumeFacade jobResumeFacade;
@@ -93,6 +96,10 @@ public class MattermostInteractivityController {
 
         JobResumeOutcome outcome = TenantContext.callWithTenantId(
             tenantId, () -> jobResumeFacade.resumeJob(resumeId, Map.of("approved", approved)));
+
+        if (outcome == JobResumeOutcome.INVALID_ID && approvalResolutionLookup.isQueued(resumeId)) {
+            return ResponseEntity.ok(Map.of("ephemeral_text", WAITING_FOR_ANOTHER_STEP_TEXT));
+        }
 
         if (outcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
             return ResponseEntity.ok(Map.of("ephemeral_text", NOT_YET_SUSPENDED_TEXT));

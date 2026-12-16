@@ -196,6 +196,30 @@ class DiscordInteractivityHandlerTest {
     }
 
     @Test
+    void testQueuedApprovalRepliesEphemerallyAndKeepsTheMessage() throws Exception {
+        String rawBody = buttonClickBody(SHORT_ID + ":a");
+
+        when(approvalResolutionLookup.isQueued(RESUME_ID)).thenReturn(true);
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("@jane")))
+            .thenReturn(JobResumeOutcome.INVALID_ID);
+
+        DiscordInteractivityHandler interactivityHandler = handler(publicKeyHex);
+
+        DiscordInteractivityHandler.Response response = interactivityHandler.handle(
+            rawBody, sign(rawBody), TIMESTAMP);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(
+            Map.of(
+                "type", 4, "data",
+                Map.of(
+                    "content",
+                    "This approval is still open, but the run is waiting for another step first. "
+                        + "Try again once that step is done.",
+                    "flags", 64)));
+    }
+
+    @Test
     void testBadSignatureIsRejectedWithoutResuming() throws Exception {
         String rawBody = buttonClickBody(SHORT_ID + ":a");
 
