@@ -419,25 +419,31 @@ describe('pill target inside an object or array builder', () => {
 
         const editorElement = container.querySelector('.ProseMirror') as HTMLElement & {editor: Editor};
 
-        act(() => {
-            editorElement.editor.commands.insertContent('hello');
-        });
+        vi.useFakeTimers({toFake: ['Date', 'setTimeout', 'clearTimeout']});
 
-        (saveProperty as unknown as Mock).mockClear();
+        try {
+            act(() => {
+                editorElement.editor.commands.insertContent('hello');
+            });
 
-        fireEvent.click(screen.getAllByRole('switch', {name: 'Formula'})[0]);
+            (saveProperty as unknown as Mock).mockClear();
 
-        await settle();
+            fireEvent.click(screen.getAllByRole('switch', {name: 'Formula'})[0]);
 
-        fireEvent.click(screen.getByRole('button', {name: 'Replace'}));
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(100);
+            });
 
-        await settle();
+            fireEvent.click(screen.getByRole('button', {name: 'Replace'}));
 
-        await act(async () => {
-            await new Promise<void>((resolve) => setTimeout(resolve, 700));
-        });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1000);
+            });
 
-        expect(savedPaths()).toEqual(['settings']);
+            expect(savedPaths()).toEqual(['settings']);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('a non-empty array keeps its value when a pill is clicked or dropped after its add item button', async () => {

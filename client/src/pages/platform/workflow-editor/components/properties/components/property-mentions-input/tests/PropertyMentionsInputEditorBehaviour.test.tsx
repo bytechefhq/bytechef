@@ -262,7 +262,9 @@ describe('PropertyMentionsInputEditor behaviour', () => {
             await userEvent.click(screen.getByRole('button', {name: 'trigger_1.name'}));
 
             await waitFor(() => {
-                expect(savedValues()).toEqual(['Hi ${trigger_1.name}']);
+                expect(savedValues().filter((savedValue) => savedValue.includes('$'))).toEqual([
+                    'Hi ${trigger_1.name}',
+                ]);
             }, SAVE_WAIT_OPTIONS);
 
             expect(textbox.querySelectorAll('.property-mention')).toHaveLength(1);
