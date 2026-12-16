@@ -1,5 +1,7 @@
 import {Page, expect} from '@playwright/test';
 
+const LOGIN_STEP_TIMEOUT = 2000;
+
 export async function login(page: Page, email: string, password: string, rememberMe = false): Promise<void> {
     await page.goto('/login');
 
@@ -17,18 +19,18 @@ export async function login(page: Page, email: string, password: string, remembe
             return;
         }
 
-        await emailInput.fill(email);
+        await emailInput.fill(email, {timeout: LOGIN_STEP_TIMEOUT});
 
-        await passwordInput.fill(password);
+        await passwordInput.fill(password, {timeout: LOGIN_STEP_TIMEOUT});
 
         if (rememberMe) {
-            await page.getByLabel('Stay logged in').check();
+            await page.getByLabel('Stay logged in').check({timeout: LOGIN_STEP_TIMEOUT});
         }
 
         await expect(emailInput).toHaveValue(email, {timeout: 1000});
         await expect(passwordInput).toHaveValue(password, {timeout: 1000});
 
-        await page.getByRole('button', {name: /log in/i}).click();
+        await page.getByRole('button', {name: /log in/i}).click({timeout: LOGIN_STEP_TIMEOUT});
 
         await page.waitForURL((url) => url.pathname !== '/login', {timeout: 5000});
     }).toPass({timeout: 30000});
