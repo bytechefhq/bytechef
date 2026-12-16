@@ -62,6 +62,7 @@ export interface ScriptedHubModelI {
     answerWith: (text: string, requestText?: string) => void;
     baseUrl: string;
     callTools: (...toolCalls: ScriptedToolCallI[]) => void;
+    callToolsTogether: (...toolCalls: ScriptedToolCallI[]) => void;
     close: () => Promise<void>;
     holdAnswer: (userMessage: string) => () => void;
     lastMessage: () => string;
@@ -78,7 +79,7 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     const chatRequests: ChatRequestI[] = [];
     const heldAnswers = new Map<string, Promise<void>>();
     const pendingAnswers: PendingAnswerI[] = [];
-    const pendingToolCalls: ScriptedToolCallI[] = [];
+    const pendingToolCalls: ScriptedToolCallI[][] = [];
     const plainRequests: string[] = [];
 
     const takeAnswer = (requestContent: string) => {
@@ -110,7 +111,7 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
             plainRequests.push(requestContent);
         }
 
-        const toolCall = agentRequest ? pendingToolCalls.shift() : undefined;
+        const toolCalls = agentRequest ? pendingToolCalls.shift() : undefined;
         const answerText = (agentRequest ? undefined : takeAnswer(requestContent)) ?? 'Done.';
 
         const answer = {
@@ -120,8 +121,8 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
             eval_count: 1,
             eval_duration: 1,
             load_duration: 1,
-            message: toolCall
-                ? {content: '', role: 'assistant', tool_calls: [{function: toolCall}]}
+            message: toolCalls
+                ? {content: '', role: 'assistant', tool_calls: toolCalls.map((toolCall) => ({function: toolCall}))}
                 : {content: answerText, role: 'assistant'},
             model: SCRIPTED_MODEL_NAME,
             prompt_eval_count: 1,
@@ -197,7 +198,8 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
         agentRequests: () => chatRequests.map((chatRequest) => toRequestContent(chatRequest)),
         answerWith: (text, requestText) => pendingAnswers.push({requestText, text}),
         baseUrl: `http://127.0.0.1:${port}`,
-        callTools: (...toolCalls) => pendingToolCalls.push(...toolCalls),
+        callTools: (...toolCalls) => pendingToolCalls.push(...toolCalls.map((toolCall) => [toolCall])),
+        callToolsTogether: (...toolCalls) => pendingToolCalls.push(toolCalls),
         close: () =>
             new Promise<void>((resolve) => {
                 server.close(() => resolve());

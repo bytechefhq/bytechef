@@ -394,6 +394,10 @@ the Copilots and the AI Hub on the real server with a scripted model. `fixtures/
 (`scriptedAssistantTest`) points the Ollama provider at that model and puts the old setting back afterwards. Request
 `authenticatedPage` before `scriptedAssistant`, so that `loginTest()` signs in first.
 
+`tests/copilot/unavailableTools.spec.ts` uses the same fixture for a model that calls tools the chat does not have: a batch
+with such a tool changes nothing, a turn that keeps calling one stops with a readable message, and a specialist of the
+AI Hub goes on. `callToolsTogether` of the scripted model puts several calls into one answer.
+
 ## Invitation Specs
 
 `tests/account/invitation.spec.ts` invites users, reads the claim and password reset links from Mailpit and accepts
