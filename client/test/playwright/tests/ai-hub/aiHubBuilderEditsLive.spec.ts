@@ -296,6 +296,7 @@ test.describe('@live Builder edits of existing workflows', () => {
                 await mcpClient.initialize();
 
                 const buildResult = await buildWorkflowAnsweringQuestions(mcpClient, {
+                    environment: 'DEVELOPMENT',
                     request: `Update the existing workflow with workflowId ${seededWorkflow.workflowId}. ${editCase.instruction}`,
                     workspaceId,
                 });

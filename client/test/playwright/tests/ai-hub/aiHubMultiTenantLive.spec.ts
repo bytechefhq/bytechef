@@ -213,6 +213,7 @@ async function buildThroughMcp(
     );
 
     const buildResult = await buildWorkflowAnsweringQuestions(mcpClient, {
+        environment: 'DEVELOPMENT',
         request: `Create a new workflow in project ${mcpProject.id} that, ${BUILD_INSTRUCTION}`,
         workspaceId: tenant.workspaceId,
     });

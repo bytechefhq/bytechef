@@ -948,11 +948,16 @@ export async function listConnections(
 }
 
 const CARD_CHROME_BUTTON_NAMES = new Set([
+    'Bad response',
     'Copy',
     'Dismiss',
+    'Download as Markdown',
+    'Good response',
     'More',
     'Next',
+    'Open GitHub issue',
     'Other…',
+    'Previous',
     'Refresh',
     'Retry',
     'Submit all',

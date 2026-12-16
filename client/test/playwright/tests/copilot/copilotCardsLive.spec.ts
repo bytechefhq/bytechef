@@ -123,20 +123,21 @@ test.describe('@live Copilot cards', () => {
         await liveTurn(
             liveCopilot,
             'Build a workflow: when a webhook receives a new signup (name, email, plan), post a message about it to ' +
-                'Slack. I have not decided which Slack channel yet, so ask me which channel to use.'
+                'our team chat. I have not decided between Slack and Discord yet, so ask me which of the two to use.'
         );
 
         const answers = await answerCards(page, liveCopilot);
-        const pickedChannel = answers.find((cardAnswer) => /channel/i.test(cardAnswer.cardText))?.answer;
+        const pickedService = answers.find((cardAnswer) => /^(slack|discord)/i.test(cardAnswer.answer))?.answer;
 
-        expect(pickedChannel, 'the Copilot asked for the channel').toBeDefined();
+        expect(pickedService, 'the Copilot asked for the chat service').toBeDefined();
 
         const {nodes} = await readEditorWorkflowNodes(page, workflow);
-        const slackNode = nodes.find((workflowNode) => workflowNode.type.startsWith('slack/v1/'));
+        const pickedComponentName = /^slack/i.test(pickedService!) ? 'slack' : 'discord';
 
-        expect(slackNode, 'the workflow posts to Slack').toBeDefined();
-
-        expect(JSON.stringify(slackNode!.parameters)).toContain(pickedChannel!.replace(/^#/, ''));
+        expect(
+            nodes.some((workflowNode) => workflowNode.type.startsWith(`${pickedComponentName}/v1/`)),
+            `the workflow posts to ${pickedComponentName}`
+        ).toBe(true);
     });
 
     test('Connect creates a connection from the card and the Copilot binds it to the model inside the agent', async ({
