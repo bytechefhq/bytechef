@@ -674,7 +674,7 @@ include("server:ee:libs:automation:automation-api-platform:automation-api-platfo
 include("server:ee:libs:automation:automation-api-platform:automation-api-platform-handler:automation-api-platform-handler-rest")
 include("server:ee:libs:automation:automation-api-platform:automation-api-platform-promotion")
 include("server:ee:libs:automation:automation-code-workflow-loader")
-include("server:ee:libs:automation:automation-component-rule:automation-component-rule-enforcer")
+include("server:ee:libs:automation:automation-component-rule:automation-component-rule-workspace")
 include("server:ee:libs:automation:automation-configuration:automation-configuration-api")
 include("server:ee:libs:automation:automation-configuration:automation-configuration-graphql")
 include("server:ee:libs:automation:automation-configuration:automation-configuration-promotion")
