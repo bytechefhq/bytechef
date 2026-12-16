@@ -168,7 +168,9 @@ describe('main', () => {
 
     it.each([
         ['too much text', 'a'.repeat(5_000_001)],
-        ['too many values', Array(1_000_001).fill(0)],
+        ['too many values', Array(100_001).fill(0)],
+        ['a list with other names', Object.assign(['a'], {hidden: 'x'})],
+        ['a list with far more places than values', Object.assign([], {length: 4_000_000_000})],
         ['binary data', new ArrayBuffer(8)],
         ['a map', new Map()],
         ['a big number', 5n],
@@ -194,6 +196,75 @@ describe('main', () => {
 
         expect(messages).toHaveLength(1);
         expect(worker.received).toHaveLength(1);
+    });
+
+    it('refuses an object that appears twice in a call and passes up dates that do', () => {
+        const worker = startApp();
+
+        const date = new Date(0);
+        const item = {name: 'x'};
+
+        worker.send({id: 1, kind: 'call', method: 'insert', values: {created: date, updated: date}, version: 1});
+
+        expect(messages).toHaveLength(2);
+
+        worker.send({id: 2, kind: 'call', method: 'insert', values: {first: item, second: [item]}, version: 1});
+
+        expect(messages).toHaveLength(2);
+        expect(worker.received).toEqual([{error: expect.any(String), id: 2, kind: 'result', version: 1}]);
+    });
+
+    it('stops reading a call whose lists are shared', () => {
+        const worker = startApp();
+
+        let readCount = 0;
+
+        const countReads = <ItemType extends object>(list: ItemType) =>
+            new Proxy(list, {
+                get: (target, name) => {
+                    readCount++;
+
+                    return Reflect.get(target, name);
+                },
+            });
+
+        const row = countReads(Array(990).fill(0));
+
+        worker.send({id: 1, kind: 'call', method: 'list', query: Array(990).fill(row), version: 1});
+
+        expect(messages).toHaveLength(1);
+        expect(worker.received).toHaveLength(1);
+        expect(readCount).toBeLessThan(10_000);
+    });
+
+    it.each([
+        ['values', () => Array(60_000).fill(0)],
+        ['characters', () => 'a'.repeat(3_000_000)],
+        ['refused values', () => [new Map(), ...Array(60_000).fill(0)]],
+    ])('ends an app whose calls together have too many %s', (name, createItem) => {
+        const worker = startApp();
+
+        let count = 0;
+
+        while (count < 50 && !worker.isTerminated) {
+            worker.send({id: ++count, kind: 'call', method: 'insert', values: {item: createItem()}, version: 1});
+        }
+
+        expect(messages.at(-1)).toEqual({budget: 'callData', kind: 'budgetExceeded', version: 1});
+        expect(count).toBeLessThan(10);
+    });
+
+    it('allows the data of calls that come in later', () => {
+        const worker = startApp();
+
+        for (let count = 0; count < 10; count++) {
+            worker.send({id: count, kind: 'call', method: 'insert', values: Array(60_000).fill(0), version: 1});
+
+            vi.advanceTimersByTime(1001);
+        }
+
+        expect(messages).toHaveLength(11);
+        expect(worker.isTerminated).toBe(false);
     });
 
     it('passes up the known fields of errors, in limited length and number', () => {
@@ -223,6 +294,50 @@ describe('main', () => {
 
         expect(event.defaultPrevented).toBe(true);
         expect(messages[1]).toEqual({kind: 'error', message: 'SyntaxError: x', version: 1, where: 'script'});
+    });
+
+    it('reports a worker that cannot be created', () => {
+        vi.stubGlobal(
+            'Worker',
+            class {
+                constructor() {
+                    throw new Error('Refused to create a worker');
+                }
+            }
+        );
+
+        startApp();
+
+        expect(messages.slice(1)).toEqual([
+            {kind: 'error', message: 'Refused to create a worker', version: 1, where: 'script'},
+        ]);
+    });
+
+    it('says nothing about an error of the worker after the app has ended', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: Array(5001).fill([]), version: 1});
+
+        const event = new ErrorEvent('error', {cancelable: true, message: 'Late'});
+
+        worker.onerror!(event);
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(messages.slice(1)).toEqual([{budget: 'operations', kind: 'budgetExceeded', version: 1}]);
+    });
+
+    it('takes the messages of an app that was held up for a while', () => {
+        const worker = startApp();
+
+        for (let count = 0; count < 300; count++) {
+            worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [], version: 1});
+        }
+
+        expect(messages).toHaveLength(1);
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [], version: 1});
+
+        expect(messages.slice(1)).toEqual([{budget: 'messages', kind: 'budgetExceeded', version: 1}]);
     });
 
     it('ends the worker when a budget is exceeded and then stays silent', () => {

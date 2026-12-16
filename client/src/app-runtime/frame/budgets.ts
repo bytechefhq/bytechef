@@ -5,12 +5,15 @@ export type CountType = 'elements' | 'text' | 'textNodes';
 export type TallyType = 'groups' | 'layers' | 'mergedCells';
 
 export const MAXIMUMS: Record<BudgetType, number> = {
+    callData: 10_000_000,
     calls: 200,
     elements: 5000,
-    messages: 60,
+    layout: 1_000_000,
+    messages: 300,
     operations: 5000,
     text: 500_000,
     textNodes: 10_000,
+    time: 4000,
     work: 1_000_000,
 };
 
@@ -20,7 +23,29 @@ const TALLY_MAXIMUMS: Record<TallyType, number> = {
     mergedCells: 20_000,
 };
 
+const MESSAGES_PER_SECOND = 60;
+const TIME_PER_SECOND = 500;
 const WINDOW_LENGTH = 1000;
+
+export function createAllowance(amountPerSecond: number, maximum: number) {
+    let available = maximum;
+    let updatedAt = performance.now();
+
+    return (amount = 1) => {
+        const now = performance.now();
+
+        available = Math.min(maximum, available + ((now - updatedAt) * amountPerSecond) / 1000);
+        updatedAt = now;
+
+        if (amount > available) {
+            return false;
+        }
+
+        available -= amount;
+
+        return true;
+    };
+}
 
 export function createRateLimit(maximum: number, windowLength = WINDOW_LENGTH) {
     const entries: {amount: number; time: number}[] = [];
@@ -56,7 +81,8 @@ export function createBudgets(onExceeded: (budget: BudgetType) => void) {
     const counts: Record<CountType, number> = {elements: 0, text: 0, textNodes: 0};
     const tallies: Record<TallyType, number> = {groups: 0, layers: 0, mergedCells: 0};
 
-    const takeMessage = createRateLimit(MAXIMUMS.messages);
+    const takeMessage = createAllowance(MESSAGES_PER_SECOND, MAXIMUMS.messages);
+    const takeTime = createAllowance(TIME_PER_SECOND, MAXIMUMS.time);
     const takeWork = createRateLimit(MAXIMUMS.work);
 
     let isExceeded = false;
@@ -71,8 +97,11 @@ export function createBudgets(onExceeded: (budget: BudgetType) => void) {
         return isWithinBudget;
     };
 
+    const work = (amount: number) => check('work', takeWork(amount));
+
     return {
         isExceeded: () => isExceeded,
+        layout: (cost: number) => check('layout', cost <= MAXIMUMS.layout),
         release: (tally: TallyType, amount: number) => {
             tallies[tally] -= amount;
         },
@@ -95,8 +124,10 @@ export function createBudgets(onExceeded: (budget: BudgetType) => void) {
 
             return true;
         },
-        takeOperations: (operationCount: number) => check('operations', operationCount <= MAXIMUMS.operations),
-        work: (amount: number) => check('work', takeWork(amount)),
+        takeOperations: (operationCount: number) =>
+            check('operations', operationCount <= MAXIMUMS.operations) && work(operationCount),
+        time: (duration: number) => check('time', takeTime(duration)),
+        work,
     };
 }
 

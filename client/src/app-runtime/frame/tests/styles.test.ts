@@ -243,6 +243,66 @@ describe('styles', () => {
         expect(countStyled() - 1).toBe(maximum);
     });
 
+    it.each(
+        ['inherit', 'initial', 'unset', 'revert', 'revert-layer', 'INHERIT'].flatMap((word) =>
+            [
+                'border',
+                'borderStyle',
+                'borderTop',
+                'display',
+                'flex',
+                'flexBasis',
+                'gridColumn',
+                'gridTemplateColumns',
+                'gridTemplateRows',
+                'height',
+                'maxHeight',
+                'maxWidth',
+                'minHeight',
+                'minWidth',
+                'opacity',
+                'outline',
+                'overflow',
+                'overflowX',
+                'position',
+                'width',
+            ].map((name) => [name, word])
+        )
+    )('refuses %s %j, which has a limit', (name, value) => {
+        const {errors, style} = drawStyle({[name]: value});
+
+        expect(style).toBeNull();
+        expect(errors).toHaveLength(1);
+    });
+
+    it.each([
+        ['color', 'inherit'],
+        ['fontSize', 'inherit'],
+        ['margin', 'initial'],
+        ['textAlign', 'unset'],
+    ])('draws %s %j, which has no limit', (name, value) => {
+        const {errors, style} = drawStyle({[name]: value});
+
+        expect(style).toContain(value);
+        expect(errors).toEqual([]);
+    });
+
+    it.each([
+        ['aspectRatio', 2],
+        ['justifyItems', 'baseline'],
+        ['justifySelf', 'baseline'],
+        ['placeItems', 'baseline'],
+        ['margin', '1%'],
+        ['marginTop', 'calc(1% + 2px)'],
+        ['padding', '4px 5%'],
+        ['paddingLeft', '50%'],
+    ])('refuses %s %j, which makes nested parts slow to draw', (name, value) => {
+        const {errors, style} = drawStyle({[name]: value});
+
+        expect(style).toBeNull();
+        expect(errors).toHaveLength(1);
+    });
+
     it('limits the classes that make layers', () => {
         const frame = createTestRenderer();
 
