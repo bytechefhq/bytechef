@@ -1029,12 +1029,22 @@ public class ApplicationProperties implements InitializingBean {
 
             private int callsPerMinute;
 
+            private long maxRequestBytes;
+
             public int getCallsPerMinute() {
                 return callsPerMinute;
             }
 
+            public long getMaxRequestBytes() {
+                return maxRequestBytes;
+            }
+
             public void setCallsPerMinute(int callsPerMinute) {
                 this.callsPerMinute = callsPerMinute;
+            }
+
+            public void setMaxRequestBytes(long maxRequestBytes) {
+                this.maxRequestBytes = maxRequestBytes;
             }
         }
 

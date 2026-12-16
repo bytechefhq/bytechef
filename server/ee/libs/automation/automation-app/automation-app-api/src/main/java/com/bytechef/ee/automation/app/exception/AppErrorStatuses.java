@@ -74,7 +74,8 @@ public final class AppErrorStatuses {
             return HttpStatus.GATEWAY_TIMEOUT;
         }
 
-        if (errorKey == AppErrorType.APP_PROXY_REQUEST_TOO_LARGE.getErrorKey() ||
+        if (errorKey == AppErrorType.APP_CALL_TOO_LARGE.getErrorKey() ||
+            errorKey == AppErrorType.APP_PROXY_REQUEST_TOO_LARGE.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_CONFIGURATION_TOO_LARGE.getErrorKey()) {
 
             return HttpStatus.CONTENT_TOO_LARGE;
