@@ -35,6 +35,7 @@ import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
@@ -107,6 +108,8 @@ public class AppFacadeImpl implements AppFacade {
     private final AppInstanceService appInstanceService;
     private final AppInstanceViewability appInstanceViewability;
     private final AppService appService;
+    private final AppVersionService appVersionService;
+    private final ByteChefAppSourceFiles byteChefAppSourceFiles;
     private final CategoryService categoryService;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final PermissionService permissionService;
@@ -122,7 +125,8 @@ public class AppFacadeImpl implements AppFacade {
         ActionDefinitionService actionDefinitionService, AppAuditPublisher appAuditPublisher,
         AppConnectionUsability appConnectionUsability, AppFileStorage appFileStorage,
         AppInstanceClients appInstanceClients, AppInstanceService appInstanceService,
-        AppInstanceViewability appInstanceViewability, AppService appService, CategoryService categoryService,
+        AppInstanceViewability appInstanceViewability, AppService appService, AppVersionService appVersionService,
+        CategoryService categoryService,
         ClusterElementDefinitionService clusterElementDefinitionService, PermissionService permissionService,
         ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
         ResourceVisibilityResolver resourceVisibilityResolver, TagService tagService, UserService userService,
@@ -136,6 +140,8 @@ public class AppFacadeImpl implements AppFacade {
         this.appInstanceService = appInstanceService;
         this.appInstanceViewability = appInstanceViewability;
         this.appService = appService;
+        this.appVersionService = appVersionService;
+        this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
         this.categoryService = categoryService;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.permissionService = permissionService;
@@ -223,7 +229,10 @@ public class AppFacadeImpl implements AppFacade {
 
         checkManageInEveryEnvironment(app);
 
+        appService.lockApp(id);
+
         List<AppInstance> appInstances = appInstanceService.getAppInstances(id);
+        List<FileEntry> sourceFiles = appVersionService.getSourceFiles(id);
 
         for (AppInstance appInstance : appInstances) {
             String registeredClientId = appInstance.getRegisteredClientId();
@@ -246,6 +255,8 @@ public class AppFacadeImpl implements AppFacade {
         if (icon != null) {
             deleteIconFile(icon);
         }
+
+        byteChefAppSourceFiles.deleteAfterCommit(id, sourceFiles);
 
         appAuditPublisher.publish(AppAuditEvent.APP_DELETED, id);
     }

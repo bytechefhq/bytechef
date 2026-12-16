@@ -61,6 +61,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,6 +117,9 @@ class AppDeploymentFacadeTest {
     @Mock
     private AppVersionService appVersionService;
 
+    @Mock
+    private ByteChefAppDeployer byteChefAppDeployer;
+
     private AppDeploymentFacade appDeploymentFacade;
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
@@ -143,12 +147,59 @@ class AppDeploymentFacadeTest {
 
         appDeploymentFacade = new AppDeploymentFacadeImpl(
             appAuditPublisher, appDeploymentService, appDeploymentSynchronizer, appInstanceService, appService,
-            appVersionService);
+            appVersionService, byteChefAppDeployer);
     }
 
     @AfterEach
     void afterEach() {
         AppAuditDataAssertions.assertNoSecrets(appAuditPublisher, PROVIDER_SECRET, "prj_1");
+    }
+
+    @Test
+    void testDeployOfAByteChefInstanceIsRefused() {
+        stubDeployableInstance(AppHostingTarget.BYTECHEF, null);
+
+        assertByteChefHostingNotAllowed(() -> appDeploymentFacade.deploy(APP_INSTANCE_ID, APP_VERSION_ID));
+
+        verify(appDeploymentService, never()).create(any());
+    }
+
+    @Test
+    void testRecordDeploymentOfAByteChefInstanceIsRefused() {
+        stubDeployableInstance(AppHostingTarget.BYTECHEF, null);
+
+        assertByteChefHostingNotAllowed(
+            () -> appDeploymentFacade.recordDeployment(APP_INSTANCE_ID, "1.1", URL, null));
+
+        verify(appDeploymentService, never()).create(any());
+        verify(appVersionService, never()).create(any());
+    }
+
+    @Test
+    void testCreateVersionOfAnAppRunOnlyByByteChefIsRefused() {
+        AppInstance appInstance = new AppInstance();
+
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+
+        when(appInstanceService.getAppInstances(APP_ID)).thenReturn(List.of(appInstance));
+
+        assertByteChefHostingNotAllowed(
+            () -> appDeploymentFacade.createVersion(APP_ID, "1.1", "main", null, null));
+
+        verify(appVersionService, never()).create(any());
+    }
+
+    @Test
+    void testRollbackOfAByteChefInstanceNeverAsksAProvider() {
+        AppDeploymentDTO appDeployment = mock(AppDeploymentDTO.class);
+
+        stubDeployableInstance(AppHostingTarget.BYTECHEF, null);
+
+        when(byteChefAppDeployer.rollback(APP_INSTANCE_ID, APP_VERSION_ID)).thenReturn(appDeployment);
+
+        assertThat(appDeploymentFacade.rollback(APP_INSTANCE_ID, APP_VERSION_ID)).isSameAs(appDeployment);
+
+        verify(appDeploymentService, never()).create(any());
     }
 
     @Test
@@ -723,7 +774,7 @@ class AppDeploymentFacadeTest {
 
         AppDeploymentFacade appDeploymentFacadeWithoutProviders = new AppDeploymentFacadeImpl(
             appAuditPublisher, appDeploymentService, appDeploymentSynchronizerWithoutProviders, appInstanceService,
-            appService, appVersionService);
+            appService, appVersionService, byteChefAppDeployer);
 
         AppDeploymentDTO appDeploymentDTO = appDeploymentFacadeWithoutProviders.cancel(
             APP_INSTANCE_ID, APP_DEPLOYMENT_ID);
@@ -814,7 +865,7 @@ class AppDeploymentFacadeTest {
 
         AppDeploymentFacade appDeploymentFacadeWithoutProviders = new AppDeploymentFacadeImpl(
             appAuditPublisher, appDeploymentService, appDeploymentSynchronizer, appInstanceService, appService,
-            appVersionService);
+            appVersionService, byteChefAppDeployer);
 
         assertThat(appDeploymentFacadeWithoutProviders.isDeploymentProviderAvailable(AppHostingTarget.VERCEL))
             .isFalse();
@@ -2029,6 +2080,14 @@ class AppDeploymentFacadeTest {
 
             canceledRefs.add(ref);
         }
+    }
+
+    private static void assertByteChefHostingNotAllowed(ThrowingCallable throwingCallable) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey()));
     }
 
     private static String guardOf(String methodName, Class<?>... parameterTypes) throws NoSuchMethodException {

@@ -40,7 +40,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,12 +76,13 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     private final AppInstanceService appInstanceService;
     private final AppService appService;
     private final AppVersionService appVersionService;
+    private final ByteChefAppDeployer byteChefAppDeployer;
 
     @SuppressFBWarnings("EI")
     public AppDeploymentFacadeImpl(
         AppAuditPublisher appAuditPublisher, AppDeploymentService appDeploymentService,
         AppDeploymentSynchronizer appDeploymentSynchronizer, AppInstanceService appInstanceService,
-        AppService appService, AppVersionService appVersionService) {
+        AppService appService, AppVersionService appVersionService, ByteChefAppDeployer byteChefAppDeployer) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appDeploymentService = appDeploymentService;
@@ -90,6 +90,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
         this.appInstanceService = appInstanceService;
         this.appService = appService;
         this.appVersionService = appVersionService;
+        this.byteChefAppDeployer = byteChefAppDeployer;
     }
 
     @Override
@@ -148,6 +149,8 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     public AppDeploymentDTO deploy(long appInstanceId, long appVersionId) {
         AppInstance appInstance = getDeployableAppInstance(appInstanceId);
 
+        AppInstanceByteChefRules.checkNotByteChef(appInstance, "deployments other than its published source");
+
         checkProviderAvailable(appInstance);
 
         AppVersion appVersion = getAppVersion(appInstance, appVersionId);
@@ -160,6 +163,10 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AppDeploymentDTO rollback(long appInstanceId, long appVersionId) {
         AppInstance appInstance = getDeployableAppInstance(appInstanceId);
+
+        if (appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF) {
+            return byteChefAppDeployer.rollback(appInstanceId, appVersionId);
+        }
 
         checkProviderAvailable(appInstance);
 
@@ -180,9 +187,11 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
         long appId, String name, @Nullable String gitRef, @Nullable String gitCommitSha,
         @Nullable String description) {
 
-        String versionName = normalizeVersionName(name);
+        String versionName = AppVersionNames.normalize(name);
 
         appService.getApp(appId);
+
+        AppInstanceByteChefRules.checkVersionCreation(appId, appInstanceService.getAppInstances(appId));
 
         AppVersion appVersion = new AppVersion();
 
@@ -199,7 +208,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     @PreAuthorize("hasPermission(#appId, 'App', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public Optional<AppVersionDTO> fetchVersion(long appId, String name) {
-        String versionName = normalizeVersionName(name);
+        String versionName = AppVersionNames.normalize(name);
 
         return appVersionService.fetchAppVersion(appId, versionName)
             .map(AppVersionDTO::of);
@@ -209,7 +218,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public Optional<AppVersionDTO> fetchVersionForInstance(long appInstanceId, String name) {
-        String versionName = normalizeVersionName(name);
+        String versionName = AppVersionNames.normalize(name);
 
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
@@ -337,11 +346,13 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     public AppDeploymentDTO recordDeployment(
         long appInstanceId, String versionName, @Nullable String url, @Nullable String gitCommitSha) {
 
-        String normalizedVersionName = normalizeVersionName(versionName);
+        String normalizedVersionName = AppVersionNames.normalize(versionName);
         String deploymentUrl = validateUrl(StringUtils.trimToNull(url));
         String normalizedGitCommitSha = StringUtils.trimToNull(gitCommitSha);
 
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppInstanceByteChefRules.checkNotByteChef(appInstance, "deployments other than its published source");
 
         checkNotTerminated(appInstance);
 
@@ -600,20 +611,6 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     private static AppDeploymentDTO toDeploymentDTO(AppDeployment appDeployment, AppVersion appVersion) {
         return AppDeploymentDTO.of(
             appDeployment, AppVersionDTO.of(appVersion), appDeployment.getStatus() == AppDeploymentStatus.READY);
-    }
-
-    private static String normalizeVersionName(String versionName) {
-        Validate.notBlank(versionName, "versionName");
-
-        String normalizedVersionName = versionName.trim();
-
-        for (int index = 0; index < normalizedVersionName.length(); index++) {
-            if (Character.isISOControl(normalizedVersionName.charAt(index))) {
-                throw new IllegalArgumentException("The version name must not contain control characters");
-            }
-        }
-
-        return normalizedVersionName;
     }
 
     private static void validateLimit(int limit) {

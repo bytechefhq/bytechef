@@ -63,6 +63,10 @@ final class ByteChefAppSourceContent {
         toText();
     }
 
+    byte[] getBytes() {
+        return bytes.clone();
+    }
+
     String getSha256() {
         return sha256;
     }

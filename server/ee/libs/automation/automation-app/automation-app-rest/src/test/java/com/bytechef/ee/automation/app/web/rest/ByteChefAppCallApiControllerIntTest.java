@@ -40,6 +40,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
@@ -141,6 +142,8 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String LIST_BODY = "{\"method\":\"list\",\"key\":\"requests\"}";
     private static final String MARKER = "leakedMarker";
     private static final int MAX_REQUEST_BYTES = 1048576;
+    private static final String PUBLISHED_SOURCE_PATH =
+        "/api/automation/internal/bytechef-app-instances/{id}/published-source";
     private static final String RUN_WORKFLOW_BODY = "{\"method\":\"runWorkflow\",\"key\":\"approve\"}";
     private static final String SOURCE_PATH = "/api/automation/internal/bytechef-app-instances/{id}/source";
     private static final String SESSION_PRINCIPAL_PATH = "/api/automation/internal/principal";
@@ -173,6 +176,9 @@ class ByteChefAppCallApiControllerIntTest {
 
     @MockitoBean
     private AuthorityService authorityService;
+
+    @MockitoBean
+    private ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @MockitoBean
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
@@ -808,6 +814,85 @@ class ByteChefAppCallApiControllerIntTest {
     }
 
     @Test
+    void testPublishedSource() throws Exception {
+        AtomicReference<String> loginReference = new AtomicReference<>();
+
+        when(byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE_ID)).thenAnswer(invocation -> {
+            loginReference.set(SecurityUtils.getCurrentUserLogin());
+
+            return new ByteChefAppSourceDTO("<script>alert(1)</script>", "hash");
+        });
+
+        mockMvc.perform(
+            get(PUBLISHED_SOURCE_PATH, APP_INSTANCE_ID)
+                .session(session("viewer"))
+                .accept(MediaType.TEXT_HTML, MediaType.ALL))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+            .andExpect(
+                content().json(
+                    "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\"}", JsonCompareMode.STRICT));
+
+        assertThat(loginReference).hasValue("viewer");
+
+        verifyNoInteractions(byteChefAppSourceFacade);
+    }
+
+    @Test
+    void testPublishedSourceRefusalsAnswerTheSameBodyAsTheCallEndpoint() throws Exception {
+        when(byteChefAppPublishFacade.getPublishedSource(anyLong())).thenThrow(
+            new AccessDeniedException("Access Denied"));
+
+        for (Object appInstanceId : List.of(APP_INSTANCE_ID, 99L, "abc")) {
+            mockMvc.perform(get(PUBLISHED_SOURCE_PATH, appInstanceId).session(session("viewer")))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.detail").value("Access denied"));
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("publishedSourceErrors")
+    void testPublishedSourceErrors(AppErrorType appErrorType, int status) throws Exception {
+        when(byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE_ID)).thenThrow(
+            new ConfigurationException("The source is refused", appErrorType));
+
+        mockMvc.perform(get(PUBLISHED_SOURCE_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().is(status))
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value(AppErrorType.nameOf(appErrorType.getErrorKey())));
+    }
+
+    @Test
+    void testPublishedSourceFailureTellsNothingInternal() throws Exception {
+        when(byteChefAppPublishFacade.getPublishedSource(APP_INSTANCE_ID)).thenThrow(
+            new IllegalStateException("secret"));
+
+        MvcResult mvcResult = mockMvc.perform(
+            get(PUBLISHED_SOURCE_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isInternalServerError())
+            .andReturn();
+
+        assertNothingInternal(mvcResult);
+    }
+
+    @Test
+    void testPublishedSourceWithoutASessionIsRefused() throws Exception {
+        mockMvc.perform(get(PUBLISHED_SOURCE_PATH, APP_INSTANCE_ID))
+            .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get(PUBLISHED_SOURCE_PATH, APP_INSTANCE_ID).header("X-App-Key", appKey))
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(byteChefAppPublishFacade);
+    }
+
+    @Test
     void testSource() throws Exception {
         AtomicReference<String> loginReference = new AtomicReference<>();
 
@@ -909,6 +994,14 @@ class ByteChefAppCallApiControllerIntTest {
         return Stream.of(
             conditionsQuery(21, 1), conditionsQuery(21, 0), conditionsQuery(1, 101), conditionsQuery(17, 6),
             sortsQuery(11), inQuery(501));
+    }
+
+    static Stream<Arguments> publishedSourceErrors() {
+        return Stream.of(
+            Arguments.of(AppErrorType.APP_DISABLED, 409),
+            Arguments.of(AppErrorType.SOURCE_CHANGED, 409),
+            Arguments.of(AppErrorType.SOURCE_FILE_NOT_FOUND, 404),
+            Arguments.of(AppErrorType.SOURCE_NOT_PUBLISHED, 404));
     }
 
     static Stream<Arguments> sourceErrors() {

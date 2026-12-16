@@ -56,6 +56,7 @@ import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.util.AppSecretKeys;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
@@ -153,6 +154,9 @@ class AppFacadeTest {
     private AppService appService;
 
     @Mock
+    private AppVersionService appVersionService;
+
+    @Mock
     private CategoryService categoryService;
 
     @Mock
@@ -191,7 +195,7 @@ class AppFacadeTest {
             new AppConnectionUsabilityImpl(appConnectionService, permissionService), appFileStorage,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appInstanceService, new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
-            categoryService,
+            appVersionService, categoryService,
             clusterElementDefinitionService, permissionService, resourceGrantService,
             new ResourceVisibilityPolicyRegistry(List.of(new AppVisibilityPolicy())), resourceVisibilityResolver,
             tagService, userService, workspaceConnectionFacade);

@@ -23,8 +23,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * A named label for code of an app that ByteChef does not hold, unique per app.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -66,6 +64,9 @@ public class AppVersion {
 
     @Column("source_file")
     private @Nullable FileEntry sourceFile;
+
+    @Column("source_hash")
+    private @Nullable String sourceHash;
 
     @Version
     private int version;
@@ -159,6 +160,14 @@ public class AppVersion {
 
     public void setSourceFile(@Nullable FileEntry sourceFile) {
         this.sourceFile = sourceFile;
+    }
+
+    public @Nullable String getSourceHash() {
+        return sourceHash;
+    }
+
+    public void setSourceHash(@Nullable String sourceHash) {
+        this.sourceHash = sourceHash;
     }
 
     public int getVersion() {

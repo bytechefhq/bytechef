@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppVersionRepository;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collection;
@@ -104,6 +105,15 @@ public class AppVersionServiceImpl implements AppVersionService {
         }
 
         return appVersionRepository.findAllById(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FileEntry> getSourceFiles(long appId) {
+        return appVersionRepository.findAllByAppIdAndSourceFileIsNotNull(appId)
+            .stream()
+            .map(AppVersion::getSourceFile)
+            .toList();
     }
 
     private static void checkLength(String fieldName, @Nullable String value, int maxLength) {

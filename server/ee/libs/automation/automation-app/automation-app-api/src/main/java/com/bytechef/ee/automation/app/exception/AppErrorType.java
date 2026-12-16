@@ -101,6 +101,8 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType SOURCE_TOO_LARGE = new AppErrorType(173);
     public static final AppErrorType SOURCE_CHANGED = new AppErrorType(174);
     public static final AppErrorType SOURCE_PUBLIC_LINK_NOT_ALLOWED = new AppErrorType(175);
+    public static final AppErrorType SOURCE_NOT_PUBLISHED = new AppErrorType(176);
+    public static final AppErrorType APP_BINDINGS_CHANGED = new AppErrorType(177);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -178,7 +180,9 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(SOURCE_INVALID.getErrorKey(), "SOURCE_INVALID"),
         Map.entry(SOURCE_TOO_LARGE.getErrorKey(), "SOURCE_TOO_LARGE"),
         Map.entry(SOURCE_CHANGED.getErrorKey(), "SOURCE_CHANGED"),
-        Map.entry(SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey(), "SOURCE_PUBLIC_LINK_NOT_ALLOWED"));
+        Map.entry(SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey(), "SOURCE_PUBLIC_LINK_NOT_ALLOWED"),
+        Map.entry(SOURCE_NOT_PUBLISHED.getErrorKey(), "SOURCE_NOT_PUBLISHED"),
+        Map.entry(APP_BINDINGS_CHANGED.getErrorKey(), "APP_BINDINGS_CHANGED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);
