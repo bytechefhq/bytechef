@@ -16,8 +16,11 @@ export class CopilotPanel {
     readonly updateEditedMessageButton: Locator;
     readonly userMessages: Locator;
 
-    constructor(page: Page) {
-        this.root = page.locator('aside').filter({has: page.getByRole('heading', {name: 'AI Copilot'})});
+    constructor(
+        page: Page,
+        root = page.locator('aside').filter({has: page.getByRole('heading', {name: 'AI Copilot'})})
+    ) {
+        this.root = root;
         this.assistantMessages = this.root.locator('[data-role="assistant"]');
         this.buildModeSwitch = this.root.getByRole('switch', {name: /^Build mode/});
         this.closeButton = this.root.getByRole('button', {name: 'Close Copilot panel'});
