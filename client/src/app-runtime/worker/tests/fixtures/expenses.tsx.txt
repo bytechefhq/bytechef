@@ -1,0 +1,141 @@
+import {useMemo, useState} from 'react';
+import {Alert, Button, Card, Columns, Input, Page, Select, Spinner, Stack, Stat, Table, useTable} from '@bytechef/app';
+
+function readValue(event: any): string {
+    if (typeof event === 'string') {
+        return event;
+    }
+
+    return event && event.target ? String(event.target.value ?? '') : '';
+}
+
+function money(value: number): string {
+    return (Math.round(value * 100) / 100).toFixed(2);
+}
+
+export default function App() {
+    const [category, setCategory] = useState('');
+    const [search, setSearch] = useState('');
+
+    const expenses = useTable('expenses', {limit: 100, sort: {column: 'date', direction: 'desc'}});
+
+    const categories = useMemo(() => {
+        const names = new Set<string>();
+
+        for (const row of expenses.rows) {
+            if (row.category) {
+                names.add(String(row.category));
+            }
+        }
+
+        return Array.from(names).sort();
+    }, [expenses.rows]);
+
+    const visibleRows = useMemo(() => {
+        const needle = search.trim().toLowerCase();
+
+        return expenses.rows.filter((row: any) => {
+            if (category && row.category !== category) {
+                return false;
+            }
+
+            return !needle || String(row.description || '').toLowerCase().includes(needle);
+        });
+    }, [expenses.rows, category, search]);
+
+    const total = useMemo(
+        () => visibleRows.reduce((sum: number, row: any) => sum + (Number(row.amount) || 0), 0),
+        [visibleRows]
+    );
+
+    const perCategory = useMemo(() => {
+        const sums: Record<string, number> = {};
+
+        for (const row of visibleRows) {
+            const name = row.category || 'Uncategorized';
+
+            sums[name] = (sums[name] || 0) + (Number(row.amount) || 0);
+        }
+
+        return Object.keys(sums)
+            .sort()
+            .map((name) => ({amount: sums[name], category: name}));
+    }, [visibleRows]);
+
+    if (expenses.error) {
+        return (
+            <Page title="Expenses">
+                <Alert tone="error" title="Could not load the expenses">
+                    {expenses.error.message || 'Unknown error'}
+                    <div>
+                        <Button variant="secondary" onClick={() => expenses.reload()}>
+                            Try again
+                        </Button>
+                    </div>
+                </Alert>
+            </Page>
+        );
+    }
+
+    if (expenses.isLoading && expenses.rows.length === 0) {
+        return (
+            <Page title="Expenses">
+                <Spinner label="Loading expenses..." />
+            </Page>
+        );
+    }
+
+    const filtered = category !== '' || search.trim() !== '';
+
+    return (
+        <Page title="Expenses" description="Total amount and totals per category for the expenses shown.">
+            <Stack gap={16}>
+                <Columns count={2}>
+                    <Select
+                        label="Category"
+                        options={[{label: 'All categories', value: ''}, ...categories.map((name) => ({label: name, value: name}))]}
+                        value={category}
+                        onChange={(event: any) => setCategory(readValue(event))}
+                    />
+
+                    <Input
+                        label="Search"
+                        value={search}
+                        onChange={(event: any) => setSearch(readValue(event))}
+                        placeholder="Search in the description"
+                    />
+                </Columns>
+
+                <Columns count={2}>
+                    <Stat label="Total amount" value={money(total)} />
+
+                    <Stat label="Expenses shown" value={String(visibleRows.length)} />
+                </Columns>
+
+                <Card title="Total per category">
+                    <Table
+                        columns={[
+                            {key: 'category', title: 'Category'},
+                            {key: 'amount', title: 'Total', align: 'right', render: (row: any) => money(row.amount)},
+                        ]}
+                        rows={perCategory}
+                        empty="No expenses to add up."
+                    />
+                </Card>
+
+                <Card title="Expenses">
+                    <Table
+                        columns={[
+                            {key: 'date', title: 'Date', render: (row: any) => String(row.date || '').slice(0, 10)},
+                            {key: 'description', title: 'Description'},
+                            {key: 'category', title: 'Category'},
+                            {key: 'amount', title: 'Amount', align: 'right', render: (row: any) => money(Number(row.amount) || 0)},
+                        ]}
+                        rows={visibleRows}
+                        empty={filtered ? 'No expenses match your filter.' : 'There are no expenses yet.'}
+                    />
+                </Card>
+            </Stack>
+        </Page>
+    );
+}

@@ -1,4 +1,5 @@
 dist
+dist-app-runtime
 dist-mcp-apps
 dist-ssr
 *.local

@@ -2,6 +2,7 @@
 **/middleware
 coverage
 dist
+dist-app-runtime
 dist-mcp-apps
 src/components/assistant-ui
 src/components/ui
