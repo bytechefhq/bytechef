@@ -61,12 +61,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * An instance is usable in the portal when it lives in a workspace the current user belongs to, it and its app are
- * {@code ACTIVE}, the app is portal-discoverable, the instance has a URL, and the user may use it: the Design 2 check
- * that sign-in applies one instance at a time ({@code hasResourceScope(id, "AppInstance", "APP_USE")}), computed in
- * bulk as {@code APP_USE} in the instance's workspace and environment plus the instance visibility filter. A launch of
- * an instance outside the portal is refused with the guard's own answer, so it cannot be told from an unknown id. An
- * app icon is served when the app has a usable instance in any environment, and an app outside the portal answers like
- * an unknown app.
+ * {@code ACTIVE}, the app is portal-discoverable, the instance has a URL (an instance run by ByteChef has a current
+ * READY deployment instead), and the user may use it: the Design 2 check that sign-in applies one instance at a time
+ * ({@code hasResourceScope(id, "AppInstance", "APP_USE")}), computed in bulk as {@code APP_USE} in the instance's
+ * workspace and environment plus the instance visibility filter. A launch of an instance outside the portal is refused
+ * with the guard's own answer, so it cannot be told from an unknown id. An app icon is served when the app has a usable
+ * instance in any environment, and an app outside the portal answers like an unknown app.
  *
  * @version ee
  *

@@ -584,9 +584,10 @@ class AppPortalFacadeTest {
         List<PortalAppDTO> portalApps = appPortalFacade.getPortalApps(Environment.PRODUCTION);
 
         assertThat(portalApps).hasSize(1);
-        assertThat(portalApps.getFirst()
-            .instances()).extracting(PortalAppInstanceDTO::id, PortalAppInstanceDTO::url)
-                .containsExactly(tuple(30L, "/app-viewer.html?instance=30"));
+        PortalAppDTO portalApp = portalApps.getFirst();
+
+        assertThat(portalApp.instances()).extracting(PortalAppInstanceDTO::id, PortalAppInstanceDTO::url)
+            .containsExactly(tuple(30L, "/app-viewer.html?instance=30"));
     }
 
     @Test
@@ -595,10 +596,12 @@ class AppPortalFacadeTest {
         addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY)
             .setUrl("https://elsewhere.example.com");
 
-        assertThat(appPortalFacade.getPortalApps(Environment.PRODUCTION)
-            .getFirst()
-            .instances()).extracting(PortalAppInstanceDTO::url)
-                .containsExactly("/app-viewer.html?instance=30");
+        List<PortalAppDTO> portalApps = appPortalFacade.getPortalApps(Environment.PRODUCTION);
+
+        PortalAppDTO portalApp = portalApps.getFirst();
+
+        assertThat(portalApp.instances()).extracting(PortalAppInstanceDTO::url)
+            .containsExactly("/app-viewer.html?instance=30");
     }
 
     @Test
@@ -607,10 +610,12 @@ class AppPortalFacadeTest {
         addAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, ResourceVisibility.WORKSPACE);
         addByteChefAppInstance(31L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
 
-        assertThat(appPortalFacade.getPortalApps(Environment.PRODUCTION)
-            .getFirst()
-            .instances()).extracting(PortalAppInstanceDTO::id, PortalAppInstanceDTO::url)
-                .containsExactly(tuple(30L, "https://30.example.com"), tuple(31L, "/app-viewer.html?instance=31"));
+        List<PortalAppDTO> portalApps = appPortalFacade.getPortalApps(Environment.PRODUCTION);
+
+        PortalAppDTO portalApp = portalApps.getFirst();
+
+        assertThat(portalApp.instances()).extracting(PortalAppInstanceDTO::id, PortalAppInstanceDTO::url)
+            .containsExactly(tuple(30L, "https://30.example.com"), tuple(31L, "/app-viewer.html?instance=31"));
     }
 
     @Test
