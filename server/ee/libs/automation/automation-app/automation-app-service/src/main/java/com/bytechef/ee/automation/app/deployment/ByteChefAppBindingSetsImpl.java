@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.automation.app.deployment;
 
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -39,15 +41,17 @@ public class ByteChefAppBindingSetsImpl implements ByteChefAppBindingSets {
     private final AppCallableWorkflowResolver appCallableWorkflowResolver;
     private final AppDataTableService appDataTableService;
     private final AppWorkflowService appWorkflowService;
+    private final ProjectDeploymentService projectDeploymentService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppBindingSetsImpl(
         AppCallableWorkflowResolver appCallableWorkflowResolver, AppDataTableService appDataTableService,
-        AppWorkflowService appWorkflowService) {
+        AppWorkflowService appWorkflowService, ProjectDeploymentService projectDeploymentService) {
 
         this.appCallableWorkflowResolver = appCallableWorkflowResolver;
         this.appDataTableService = appDataTableService;
         this.appWorkflowService = appWorkflowService;
+        this.projectDeploymentService = projectDeploymentService;
     }
 
     @Override
@@ -107,6 +111,12 @@ public class ByteChefAppBindingSetsImpl implements ByteChefAppBindingSets {
         Map<String, Object> workflow = new TreeMap<>();
 
         workflow.put("workflowUuid", appWorkflow.getWorkflowUuid());
+
+        Optional<ProjectDeployment> projectDeployment = projectDeploymentService.fetchProjectDeployment(
+            appWorkflow.getProjectDeploymentId());
+
+        projectDeployment.map(ProjectDeployment::getUuid)
+            .ifPresent(projectDeploymentUuid -> workflow.put(PROJECT_DEPLOYMENT, projectDeploymentUuid.toString()));
 
         Optional<CallableWorkflow> callableWorkflow = appCallableWorkflowResolver.resolve(
             appInstance.getWorkspaceId(), appInstance.getEnvironment(), appWorkflow.getProjectDeploymentId(),

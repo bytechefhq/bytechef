@@ -28,9 +28,11 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
+import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSets;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppConnection;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
@@ -60,6 +62,8 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacadeImpl;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.promotion.config.AppInstancePromotionIntTestConfiguration;
 import com.bytechef.ee.automation.app.promotion.config.StubAppDeploymentProvider;
+import com.bytechef.ee.automation.app.promotion.plan.AppBindingReferenceTranslator;
+import com.bytechef.ee.automation.app.promotion.plan.ByteChefAppPromotionPreconditions;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -97,6 +101,7 @@ import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -111,6 +116,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -118,9 +129,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -161,6 +174,9 @@ class AppInstancePromotionApplierByteChefIntTest {
 
     @MockitoSpyBean
     private AppAuditPublisher appAuditPublisher;
+
+    @Autowired
+    private AppBindingReferenceTranslator appBindingReferenceTranslator;
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
@@ -207,6 +223,9 @@ class AppInstancePromotionApplierByteChefIntTest {
     @MockitoBean
     private AssetFileFacade assetFileFacade;
 
+    @Autowired
+    private ByteChefAppBindingSets byteChefAppBindingSets;
+
     @MockitoSpyBean
     private ByteChefAppDeployer byteChefAppDeployer;
 
@@ -240,11 +259,11 @@ class AppInstancePromotionApplierByteChefIntTest {
     private final Map<String, DataTableInfo> dataTableInfos = new HashMap<>();
     private final Map<Long, String> inputSchemas = new HashMap<>();
 
-    private long appId;
-    private long sourceDeploymentId;
-    private long sourceId;
-    private long targetDeploymentId;
-    private long workspaceId;
+    private volatile long appId;
+    private volatile long sourceDeploymentId;
+    private volatile long sourceId;
+    private volatile long targetDeploymentId;
+    private volatile long workspaceId;
 
     @BeforeEach
     void beforeEach() {
@@ -526,11 +545,11 @@ class AppInstancePromotionApplierByteChefIntTest {
     void testPromoteRefusesTableOfOtherWorkspaceLikeMissingOne() {
         dataTableInfos.remove(REQUESTS_TABLE_ID + "@" + Environment.STAGING.ordinal());
 
-        String missingMessage = getRefusal(this::preview).getMessage();
+        ConfigurationException missingException = getRefusal(this::preview);
 
         putDataTable(REQUESTS_TABLE_ID, "foreign_table", Environment.STAGING, workspaceId + 1, requestsColumns());
 
-        assertPromotionRefused(AppErrorType.APP_DATA_TABLE_NOT_FOUND, missingMessage);
+        assertPromotionRefused(AppErrorType.APP_DATA_TABLE_NOT_FOUND, missingException.getMessage());
     }
 
     @Test
@@ -586,14 +605,116 @@ class AppInstancePromotionApplierByteChefIntTest {
 
         putDataTable(REQUESTS_TABLE_ID, "requests_table", Environment.STAGING, workspaceId, columnSpecs);
 
-        assertThat(previewAndPromote().created()).isTrue();
+        EnvironmentPromotionResult environmentPromotionResult = previewAndPromote();
+
+        assertThat(environmentPromotionResult.created()).isTrue();
     }
 
     @Test
     void testPromoteRefusedWhenSourceBindingChangedSincePublish() {
         appDataTableFacade.bind(sourceId, requestsBinding(List.of("title")));
 
-        assertPromotionRefused(AppErrorType.APP_BINDINGS_CHANGED, "requests.writableColumns");
+        assertPromotionRefused(
+            AppErrorType.APP_BINDINGS_CHANGED, "requests.writableColumns", "Restore the bindings in Development",
+            "promote again");
+    }
+
+    @Test
+    void testPromoteRefusedWhenWorkflowPointsAtAnotherProjectDeploymentSincePublish() {
+        ProjectDeployments otherProjectDeployments = createOtherProjectDeployments();
+
+        appWorkflowFacade.bindWorkflow(
+            sourceId, APPROVE_KEY, otherProjectDeployments.sourceDeploymentId(), WORKFLOW_UUID);
+
+        assertPromotionRefused(AppErrorType.APP_BINDINGS_CHANGED, ": approve.projectDeployment. ");
+    }
+
+    @Test
+    void testPromoteRefusedWhenSourceProjectDeploymentIsGone() {
+        jdbcTemplate.update("DELETE FROM project_deployment WHERE id = ?", sourceDeploymentId);
+
+        assertPromotionRefused(AppErrorType.APP_BINDINGS_CHANGED, "approve.projectDeployment");
+    }
+
+    @Test
+    void testPromoteRefusedWhenVersionHasNoBindingSet() {
+        appDataTableFacade.unbind(sourceId, REQUESTS_KEY);
+        appWorkflowFacade.unbindWorkflow(sourceId, APPROVE_KEY);
+        jdbcTemplate.update("UPDATE app_version SET binding_set = NULL WHERE app_id = ?", appId);
+
+        assertPromotionRefused(
+            AppErrorType.APP_BINDINGS_CHANGED, "'1.0'", "no recorded bindings", "Development");
+    }
+
+    @Test
+    void testPromoteRefusedWhenOwnerColumnIsWrittenByAnotherBindingOfTheTable() {
+        appDataTableService.bind(
+            sourceId,
+            new AppDataTableBindingDTO(
+                "all-requests", REQUESTS_TABLE_ID, Set.of(AppDataTableOperation.CREATE), null, List.of("requester"),
+                Map.of()));
+
+        publish("2.0");
+
+        assertPromotionRefused(
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID, "'all-requests'", "'requests'", "'requester'",
+            "requests_table", "Staging");
+    }
+
+    @Test
+    void testPromoteRefusedWithoutDataTableService() {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        ByteChefAppPromotionPreconditions byteChefAppPromotionPreconditions = new ByteChefAppPromotionPreconditions(
+            appApiCollectionService, appBindingReferenceTranslator, appConnectionService, appInstanceService,
+            appWorkflowService, byteChefAppBindingSets, byteChefAppDeployer,
+            beanFactory.getBeanProvider(DataTableService.class));
+
+        AppInstance source = appInstanceService.getAppInstance(sourceId);
+        AppVersion appVersion = appVersionService.getAppVersion(getVersionId("1.0"));
+
+        assertRefused(
+            () -> byteChefAppPromotionPreconditions.check(source, null, Environment.STAGING, appVersion),
+            AppErrorType.APP_DATA_TABLE_NOT_FOUND, "'requests'");
+    }
+
+    @Test
+    void testSourceBindWaitsForTheRunningPromotion() throws Exception {
+        ProjectDeployments otherProjectDeployments = createOtherProjectDeployments();
+
+        String destructiveChangesHash = previewHash();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            AtomicReference<Future<?>> bindFutureReference = new AtomicReference<>();
+
+            Runnable bindRunnable = new DelegatingSecurityContextRunnable(
+                () -> appWorkflowFacade.bindWorkflow(
+                    sourceId, APPROVE_KEY, otherProjectDeployments.sourceDeploymentId(), WORKFLOW_UUID));
+
+            doAnswer(invocation -> {
+                Future<?> bindFuture = executorService.submit(bindRunnable);
+
+                bindFutureReference.set(bindFuture);
+
+                assertThatThrownBy(() -> bindFuture.get(500, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+
+                return invocation.callRealMethod();
+            }).when(byteChefAppDeployer)
+                .deploy(any(), any());
+
+            EnvironmentPromotionResult environmentPromotionResult = promote(destructiveChangesHash);
+
+            Future<?> bindFuture = bindFutureReference.get();
+
+            bindFuture.get(10, TimeUnit.SECONDS);
+
+            assertThat(getWorkflowDeploymentId(environmentPromotionResult.targetId())).isEqualTo(targetDeploymentId);
+        }
+
+        assertThat(getWorkflowDeploymentId(sourceId)).isEqualTo(otherProjectDeployments.sourceDeploymentId());
+
+        assertPromotionRefused(AppErrorType.APP_BINDINGS_CHANGED, ": approve.projectDeployment. ");
     }
 
     @Test
@@ -738,7 +859,7 @@ class AppInstancePromotionApplierByteChefIntTest {
 
     @Test
     void testFailureAfterTheBindingsAreWrittenCreatesNoTarget() {
-        String destructiveChangesHash = preview().destructiveChangesHash();
+        String destructiveChangesHash = previewHash();
 
         doThrow(new IllegalStateException("deployment failed")).when(byteChefAppDeployer)
             .deploy(any(), any());
@@ -760,7 +881,7 @@ class AppInstancePromotionApplierByteChefIntTest {
 
         publish("2.0");
 
-        String destructiveChangesHash = preview().destructiveChangesHash();
+        String destructiveChangesHash = previewHash();
 
         doThrow(new IllegalStateException("deployment failed")).when(byteChefAppDeployer)
             .deploy(any(), any());
@@ -772,28 +893,45 @@ class AppInstancePromotionApplierByteChefIntTest {
 
     @Test
     void testPromoteRollsBackWhenTheWrittenBindingsDifferFromTheVersion() {
-        String destructiveChangesHash = preview().destructiveChangesHash();
+        String destructiveChangesHash = previewHash();
 
-        doAnswer(invocation -> {
-            long projectDeploymentId = invocation.getArgument(2);
-
-            boolean written = countRows("app_workflow", "project_deployment_id", targetDeploymentId) > 0;
-
-            return Optional.of(
-                callableWorkflow(
-                    written && projectDeploymentId == targetDeploymentId ? OTHER_INPUT_SCHEMA : CLOSED_INPUT_SCHEMA));
-        }).when(appCallableWorkflowResolver)
-            .resolve(anyLong(), any(), anyLong(), anyString());
+        changeTargetSchemaOnceBound();
 
         assertRefused(
-            () -> promote(destructiveChangesHash), AppErrorType.APP_BINDINGS_CHANGED, "approve.inputSchema");
+            () -> promote(destructiveChangesHash), AppErrorType.APP_BINDINGS_CHANGED,
+            "The bindings of the new app instance in Staging differ", "approve.inputSchema", "Development",
+            "promote again");
 
         assertNoTarget();
     }
 
     @Test
+    void testPromoteNamesTheExistingTargetWhenTheWrittenBindingsDifferFromTheVersion() {
+        appWorkflowFacade.unbindWorkflow(sourceId, APPROVE_KEY);
+
+        publish("2.0");
+
+        long targetId = promoteTargetId();
+
+        appWorkflowFacade.bindWorkflow(sourceId, APPROVE_KEY, sourceDeploymentId, WORKFLOW_UUID);
+
+        publish("3.0");
+
+        TargetState targetState = getTargetState(targetId);
+        String destructiveChangesHash = previewHash();
+
+        changeTargetSchemaOnceBound();
+
+        assertRefused(
+            () -> promote(destructiveChangesHash), AppErrorType.APP_BINDINGS_CHANGED,
+            "The bindings of app instance %s differ".formatted(targetId), "approve.inputSchema", "promote again");
+
+        assertThat(getTargetState(targetId)).isEqualTo(targetState);
+    }
+
+    @Test
     void testPromoteWithStaleHashLeavesNothing() {
-        String destructiveChangesHash = preview().destructiveChangesHash();
+        String destructiveChangesHash = previewHash();
 
         publish("2.0");
 
@@ -833,7 +971,30 @@ class AppInstancePromotionApplierByteChefIntTest {
 
         assertRefused(
             () -> appDeploymentFacade.rollback(targetId, getVersionId("1.0")), AppErrorType.APP_BINDINGS_CHANGED,
-            "requests.writableColumns");
+            "requests.writableColumns", "Restore the bindings in Development and promote version '1.0' again");
+    }
+
+    @Test
+    void testRollbackInTheTargetRefusedAfterPromotionChangedTheProjectDeployment() {
+        long targetId = promoteTargetId();
+
+        ProjectDeployments otherProjectDeployments = createOtherProjectDeployments();
+
+        appWorkflowFacade.bindWorkflow(
+            sourceId, APPROVE_KEY, otherProjectDeployments.sourceDeploymentId(), WORKFLOW_UUID);
+
+        publish("2.0");
+        previewAndPromote();
+
+        assertThat(getWorkflowDeploymentId(targetId)).isEqualTo(otherProjectDeployments.targetDeploymentId());
+
+        TargetState targetState = getTargetState(targetId);
+
+        assertRefused(
+            () -> appDeploymentFacade.rollback(targetId, getVersionId("1.0")), AppErrorType.APP_BINDINGS_CHANGED,
+            ": approve.projectDeployment. ");
+
+        assertThat(getTargetState(targetId)).isEqualTo(targetState);
     }
 
     @Test
@@ -878,7 +1039,9 @@ class AppInstancePromotionApplierByteChefIntTest {
     }
 
     private void assertPromotionRefused(ErrorType errorType, String... messageParts) {
-        assertPromotionRefused(errorType, getCurrentAppDeployment(sourceId).getAppVersionId(), messageParts);
+        AppDeployment appDeployment = getCurrentAppDeployment(sourceId);
+
+        assertPromotionRefused(errorType, appDeployment.getAppVersionId(), messageParts);
     }
 
     private void assertPromotionRefused(ErrorType errorType, long appVersionId, String... messageParts) {
@@ -911,10 +1074,24 @@ class AppInstancePromotionApplierByteChefIntTest {
         }
     }
 
+    private void changeTargetSchemaOnceBound() {
+        doAnswer(invocation -> {
+            long projectDeploymentId = invocation.getArgument(2);
+
+            boolean written = countRows("app_workflow", "project_deployment_id", targetDeploymentId) > 0;
+
+            return Optional.of(
+                callableWorkflow(
+                    written && projectDeploymentId == targetDeploymentId ? OTHER_INPUT_SCHEMA : CLOSED_INPUT_SCHEMA));
+        }).when(appCallableWorkflowResolver)
+            .resolve(anyLong(), any(), anyLong(), anyString());
+    }
+
     private static CallableWorkflow callableWorkflow(String inputSchema) {
         return new CallableWorkflow("workflow-id", "trigger_1", "Approve", null, inputSchema, null, Map.of());
     }
 
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private long countRows(String tableName, String columnName, long value) {
         Long count = jdbcTemplate.queryForObject(
             "SELECT count(*) FROM %s WHERE %s = ?".formatted(tableName, columnName), Long.class, value);
@@ -946,6 +1123,25 @@ class AppInstancePromotionApplierByteChefIntTest {
         return createdInstance.getId();
     }
 
+    private ProjectDeployments createOtherProjectDeployments() {
+        ProjectDeployment sourceDeployment = projectDeploymentService.getProjectDeployment(sourceDeploymentId);
+
+        return createProjectDeployments(sourceDeployment.getProjectId());
+    }
+
+    private ProjectDeployments createProjectDeployments(long projectId) {
+        UUID deploymentUuid = UUID.randomUUID();
+
+        ProjectDeployments projectDeployments = new ProjectDeployments(
+            createProjectDeployment(projectId, deploymentUuid, Environment.DEVELOPMENT),
+            createProjectDeployment(projectId, deploymentUuid, Environment.STAGING));
+
+        inputSchemas.put(projectDeployments.sourceDeploymentId(), CLOSED_INPUT_SCHEMA);
+        inputSchemas.put(projectDeployments.targetDeploymentId(), CLOSED_INPUT_SCHEMA);
+
+        return projectDeployments;
+    }
+
     private void createDeployments() {
         Project project = projectService.create(
             Project.builder()
@@ -954,14 +1150,10 @@ class AppInstancePromotionApplierByteChefIntTest {
                 .workspaceId(workspaceId)
                 .build());
 
-        long projectId = Objects.requireNonNull(project.getId());
-        UUID deploymentUuid = UUID.randomUUID();
+        ProjectDeployments projectDeployments = createProjectDeployments(Objects.requireNonNull(project.getId()));
 
-        sourceDeploymentId = createProjectDeployment(projectId, deploymentUuid, Environment.DEVELOPMENT);
-        targetDeploymentId = createProjectDeployment(projectId, deploymentUuid, Environment.STAGING);
-
-        inputSchemas.put(sourceDeploymentId, CLOSED_INPUT_SCHEMA);
-        inputSchemas.put(targetDeploymentId, CLOSED_INPUT_SCHEMA);
+        sourceDeploymentId = projectDeployments.sourceDeploymentId();
+        targetDeploymentId = projectDeployments.targetDeploymentId();
     }
 
     private long createProjectDeployment(long projectId, UUID deploymentUuid, Environment environment) {
@@ -1039,6 +1231,7 @@ class AppInstancePromotionApplierByteChefIntTest {
         throw new AssertionError("Expected a ConfigurationException");
     }
 
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private List<Long> getRowCounts() {
         List<Long> rowCounts = new ArrayList<>();
 
@@ -1067,8 +1260,9 @@ class AppInstancePromotionApplierByteChefIntTest {
 
         List<Integer> dataTableVersions = new ArrayList<>();
 
-        appDataTableService.getBindings(targetId)
-            .forEach(appDataTable -> dataTableVersions.add(appDataTable.getVersion()));
+        for (AppDataTable appDataTable : appDataTableService.getBindings(targetId)) {
+            dataTableVersions.add(appDataTable.getVersion());
+        }
 
         return new TargetState(
             appDataTableFacade.getBindings(targetId), dataTableVersions, workflows,
@@ -1078,10 +1272,19 @@ class AppInstancePromotionApplierByteChefIntTest {
     }
 
     private long getVersionId(String name) {
-        Optional<AppVersion> appVersion = appVersionService.fetchAppVersion(appId, name);
+        Optional<AppVersion> appVersionOptional = appVersionService.fetchAppVersion(appId, name);
 
-        return appVersion.orElseThrow()
-            .getId();
+        AppVersion appVersion = appVersionOptional.orElseThrow();
+
+        return appVersion.getId();
+    }
+
+    private long getWorkflowDeploymentId(long appInstanceId) {
+        Optional<AppWorkflow> appWorkflowOptional = appWorkflowService.fetchBinding(appInstanceId, APPROVE_KEY);
+
+        AppWorkflow appWorkflow = appWorkflowOptional.orElseThrow();
+
+        return appWorkflow.getProjectDeploymentId();
     }
 
     private EnvironmentPromotionPreview preview() {
@@ -1089,9 +1292,13 @@ class AppInstancePromotionApplierByteChefIntTest {
     }
 
     private EnvironmentPromotionResult previewAndPromote() {
+        return promote(previewHash());
+    }
+
+    private String previewHash() {
         EnvironmentPromotionPreview environmentPromotionPreview = preview();
 
-        return promote(environmentPromotionPreview.destructiveChangesHash());
+        return environmentPromotionPreview.destructiveChangesHash();
     }
 
     private EnvironmentPromotionResult promote(String destructiveChangesHash) {
@@ -1140,6 +1347,9 @@ class AppInstancePromotionApplierByteChefIntTest {
         } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
             throw new IllegalStateException(noSuchAlgorithmException);
         }
+    }
+
+    private record ProjectDeployments(long sourceDeploymentId, long targetDeploymentId) {
     }
 
     private record TargetState(

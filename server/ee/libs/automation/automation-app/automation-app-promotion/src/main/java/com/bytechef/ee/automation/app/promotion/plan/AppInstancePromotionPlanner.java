@@ -530,7 +530,7 @@ public class AppInstancePromotionPlanner {
     }
 
     private void planDataTables(@Nullable AppInstance target, AppVersion appVersion, List<PlannedChange> changes) {
-        Map<String, Object> bindingSet = ByteChefAppPromotionPreconditions.getBindingSet(appVersion);
+        Map<String, Object> bindingSet = ByteChefAppBindingSets.getBindingSet(appVersion);
         List<AppDataTable> targetBindings = target == null
             ? List.of() : appDataTableService.getBindings(target.getId());
 

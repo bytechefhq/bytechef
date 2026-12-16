@@ -23,9 +23,11 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
@@ -79,6 +81,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -134,6 +137,7 @@ class ByteChefAppPublishFacadeIntTest {
     private static final String OUTPUT_SCHEMA = """
         {"type": "object", "properties": {"requestId": {"type": "string"}}}""";
     private static final long PROJECT_DEPLOYMENT_ID = 7L;
+    private static final UUID PROJECT_DEPLOYMENT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001");
     private static final String SOURCE = "export default function App() { return 'Zdravo, čovječe'; }\n";
     private static final String TENANT_ID = "public";
     private static final long USER_ID = 1L;
@@ -145,6 +149,9 @@ class ByteChefAppPublishFacadeIntTest {
 
     @MockitoSpyBean
     private AppCallableWorkflowResolver appCallableWorkflowResolver;
+
+    @Autowired
+    private ProjectDeploymentService projectDeploymentService;
 
     @Autowired
     private AppDataTableService appDataTableService;
@@ -237,6 +244,10 @@ class ByteChefAppPublishFacadeIntTest {
         byteChefAppSourceFacade.setDraft(appId, assetFileId);
         byteChefAppSourceFacade.accept(appId, sha256(SOURCE));
 
+        for (long projectDeploymentId : List.of(PROJECT_DEPLOYMENT_ID, PROJECT_DEPLOYMENT_ID + 1)) {
+            stubProjectDeployment(projectDeploymentId, PROJECT_DEPLOYMENT_UUID);
+        }
+
         stubCallableWorkflow(INPUT_SCHEMA);
         bindRequests(appInstanceId, List.of("item", "reason"));
         bindCreateRequest(appInstanceId, PROJECT_DEPLOYMENT_ID);
@@ -248,7 +259,7 @@ class ByteChefAppPublishFacadeIntTest {
     void afterEach() {
         Mockito.reset(
             appAuditPublisher, appCallableWorkflowResolver, appDeploymentService, appFileStorage, permissionService,
-            userService, workspaceFacade);
+            projectDeploymentService, userService, workspaceFacade);
 
         appRepository.deleteAll();
 
@@ -285,7 +296,8 @@ class ByteChefAppPublishFacadeIntTest {
                 Map.of("status", Map.of("type", "CONSTANT", "value", "Waiting"), "submitted", Map.of("type", "NOW")))
             .containsEntry("writableColumns", List.of("item", "reason"));
         assertThat(getEntry(bindingSet, "workflows", "create-request"))
-            .containsOnlyKeys("inputSchema", "outputSchema", "workflowUuid")
+            .containsOnlyKeys("inputSchema", "outputSchema", "projectDeployment", "workflowUuid")
+            .containsEntry("projectDeployment", PROJECT_DEPLOYMENT_UUID.toString())
             .containsEntry("workflowUuid", WORKFLOW_UUID);
     }
 
@@ -692,6 +704,44 @@ class ByteChefAppPublishFacadeIntTest {
     }
 
     @Test
+    void testRollbackRefusedWhenAWorkflowPointsAtAnotherProjectDeployment() {
+        AppDeploymentDTO firstAppDeployment = publish("1.0");
+
+        stubProjectDeployment(PROJECT_DEPLOYMENT_ID + 2, UUID.randomUUID());
+        bindCreateRequest(appInstanceId, PROJECT_DEPLOYMENT_ID + 2);
+
+        AppDeploymentDTO secondAppDeployment = publish("1.1");
+
+        ConfigurationException configurationException = getRollbackException(firstAppDeployment);
+
+        assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey());
+        assertThat(configurationException.getMessage())
+            .contains(": create-request.projectDeployment. ", "Restore the bindings", "publish a new version");
+        assertThat(getCurrentAppDeploymentId(appInstanceId)).isEqualTo(secondAppDeployment.id());
+    }
+
+    @Test
+    void testPublishRefusedWhenTheProjectDeploymentIsGone() {
+        when(projectDeploymentService.fetchProjectDeployment(PROJECT_DEPLOYMENT_ID)).thenReturn(Optional.empty());
+
+        assertErrorType(() -> publish("1.0"), AppErrorType.APP_WORKFLOW_UNAVAILABLE);
+    }
+
+    @Test
+    void testRollbackToAVersionWithoutABindingSetRefused() {
+        AppDeploymentDTO appDeployment = publish("1.0");
+
+        appDataTableService.unbind(appInstanceId, "requests");
+        appWorkflowService.unbind(appInstanceId, "create-request");
+        jdbcTemplate.update("UPDATE app_version SET binding_set = NULL WHERE app_id = ?", appId);
+
+        ConfigurationException configurationException = getRollbackException(appDeployment);
+
+        assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey());
+        assertThat(configurationException.getMessage()).contains("'1.0'", "no recorded bindings", "Development");
+    }
+
+    @Test
     void testRollbackRefusedWhenABindingWasAddedOrRemoved() {
         AppDeploymentDTO appDeployment = publish("1.0");
 
@@ -808,7 +858,7 @@ class ByteChefAppPublishFacadeIntTest {
 
             assertThat(configurationException.getErrorKey())
                 .isEqualTo(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey());
-            assertThat(configurationException.getMessage()).endsWith(": create-request.outputSchema");
+            assertThat(configurationException.getMessage()).contains(": create-request.outputSchema. ");
         }
     }
 
@@ -823,7 +873,7 @@ class ByteChefAppPublishFacadeIntTest {
         ConfigurationException configurationException = getRollbackException(appDeployment);
 
         assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey());
-        assertThat(configurationException.getMessage()).endsWith(": create-request.inputSchema");
+        assertThat(configurationException.getMessage()).contains(": create-request.inputSchema. ");
     }
 
     @Test
@@ -1242,6 +1292,15 @@ class ByteChefAppPublishFacadeIntTest {
         } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
             throw new IllegalStateException(noSuchAlgorithmException);
         }
+    }
+
+    private void stubProjectDeployment(long projectDeploymentId, UUID projectDeploymentUuid) {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setUuid(projectDeploymentUuid);
+
+        when(projectDeploymentService.fetchProjectDeployment(projectDeploymentId))
+            .thenReturn(Optional.of(projectDeployment));
     }
 
     private void stubCallableWorkflow(String inputSchema) {
