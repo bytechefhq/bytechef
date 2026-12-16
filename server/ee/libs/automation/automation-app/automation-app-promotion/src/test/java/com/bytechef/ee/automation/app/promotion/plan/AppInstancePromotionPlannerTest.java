@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.app.promotion.plan.AppBindingReferenceTranslat
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.configuration.promotion.connection.WorkspaceConnectionEnvironmentMapper;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
@@ -93,6 +94,12 @@ class AppInstancePromotionPlannerTest {
     private AppWorkflowService appWorkflowService;
 
     @Mock
+    private AppDataTableService appDataTableService;
+
+    @Mock
+    private ByteChefAppPromotionPreconditions byteChefAppPromotionPreconditions;
+
+    @Mock
     private ConnectionService connectionService;
 
     @Mock
@@ -109,7 +116,8 @@ class AppInstancePromotionPlannerTest {
     void beforeEach() {
         appInstancePromotionPlanner = new AppInstancePromotionPlanner(
             apiCollectionService, appApiCollectionService, appBindingReferenceTranslator, appConnectionService,
-            appConnectionUsability, appWorkflowService, connectionService, workspaceConnectionEnvironmentMapper);
+            appConnectionUsability, appDataTableService, appWorkflowService, byteChefAppPromotionPreconditions,
+            connectionService, workspaceConnectionEnvironmentMapper);
 
         source = appInstance(SOURCE_ID, Environment.DEVELOPMENT, "Support desk");
         target = appInstance(TARGET_ID, TARGET_ENVIRONMENT, "Support desk");

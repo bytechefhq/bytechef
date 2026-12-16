@@ -67,6 +67,7 @@ public class AppDataTableFacadeImpl implements AppDataTableFacade {
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
         AppInstanceByteChefRules.checkByteChef(appInstance, "data table bindings");
+        AppInstanceByteChefRules.checkBindingsEditable(appInstance);
 
         String key = binding.key();
 
@@ -132,6 +133,8 @@ public class AppDataTableFacadeImpl implements AppDataTableFacade {
         appInstanceService.lockAppInstance(appInstanceId);
 
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppInstanceByteChefRules.checkBindingsEditable(appInstance);
 
         if (appDataTableService.unbind(appInstanceId, key)) {
             appAuditPublisher.publish(

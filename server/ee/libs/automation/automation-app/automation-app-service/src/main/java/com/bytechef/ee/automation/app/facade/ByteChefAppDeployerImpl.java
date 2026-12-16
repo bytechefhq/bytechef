@@ -37,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @Transactional
 @ConditionalOnEEVersion
-public class ByteChefAppDeployer {
+public class ByteChefAppDeployerImpl implements ByteChefAppDeployer {
 
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
@@ -46,7 +46,7 @@ public class ByteChefAppDeployer {
     private final ByteChefAppBindingSets byteChefAppBindingSets;
 
     @SuppressFBWarnings("EI")
-    public ByteChefAppDeployer(
+    public ByteChefAppDeployerImpl(
         AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
         AppInstanceService appInstanceService, AppVersionService appVersionService,
         ByteChefAppBindingSets byteChefAppBindingSets) {
@@ -58,18 +58,25 @@ public class ByteChefAppDeployer {
         this.byteChefAppBindingSets = byteChefAppBindingSets;
     }
 
-    public AppDeploymentDTO deploy(AppInstance appInstance, AppVersion appVersion) {
-        return deploy(appInstance, appVersion, Map.of());
+    @Override
+    public void checkBindingsUnchanged(AppInstance appInstance, AppVersion appVersion) {
+        Map<String, Object> bindingSet = appVersion.getBindingSet();
+
+        List<String> differences = ByteChefAppBindingSets.differences(
+            bindingSet == null ? Map.of() : bindingSet, byteChefAppBindingSets.of(appInstance));
+
+        if (!differences.isEmpty()) {
+            throw new ConfigurationException(
+                "The bindings of app instance %s differ from those of version '%s': %s".formatted(
+                    appInstance.getId(), appVersion.getName(), String.join(", ", differences)),
+                AppErrorType.APP_BINDINGS_CHANGED);
+        }
     }
 
-    public AppDeploymentDTO rollback(long appInstanceId, long appVersionId) {
-        appInstanceService.lockAppInstance(appInstanceId);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        AppInstanceStatusChecks.checkNotTerminated(appInstance);
-
-        AppVersion appVersion = appVersionService.getAppVersion(appVersionId);
+    @Override
+    public void checkPublished(AppInstance appInstance, AppVersion appVersion) {
+        long appInstanceId = appInstance.getId();
+        long appVersionId = appVersion.getId();
 
         if (!Objects.equals(appVersion.getAppId(), appInstance.getAppId())) {
             throw new ConfigurationException(
@@ -92,24 +99,27 @@ public class ByteChefAppDeployer {
                 "App version %s was never deployed to app instance %s".formatted(appVersionId, appInstanceId),
                 AppErrorType.APP_VERSION_NOT_FOUND);
         }
+    }
 
+    @Override
+    public AppDeploymentDTO deploy(AppInstance appInstance, AppVersion appVersion) {
+        return deploy(appInstance, appVersion, Map.of());
+    }
+
+    @Override
+    public AppDeploymentDTO rollback(long appInstanceId, long appVersionId) {
+        appInstanceService.lockAppInstance(appInstanceId);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppInstanceStatusChecks.checkNotTerminated(appInstance);
+
+        AppVersion appVersion = appVersionService.getAppVersion(appVersionId);
+
+        checkPublished(appInstance, appVersion);
         checkBindingsUnchanged(appInstance, appVersion);
 
         return deploy(appInstance, appVersion, Map.of(AppDeploymentSynchronizer.ROLLBACK, true));
-    }
-
-    private void checkBindingsUnchanged(AppInstance appInstance, AppVersion appVersion) {
-        Map<String, Object> bindingSet = appVersion.getBindingSet();
-
-        List<String> differences = ByteChefAppBindingSets.differences(
-            bindingSet == null ? Map.of() : bindingSet, byteChefAppBindingSets.of(appInstance));
-
-        if (!differences.isEmpty()) {
-            throw new ConfigurationException(
-                "The bindings of app instance %s differ from those of version '%s': %s".formatted(
-                    appInstance.getId(), appVersion.getName(), String.join(", ", differences)),
-                AppErrorType.APP_BINDINGS_CHANGED);
-        }
     }
 
     private AppDeploymentDTO deploy(AppInstance appInstance, AppVersion appVersion, Map<String, ?> metadata) {

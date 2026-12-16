@@ -144,6 +144,7 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
+        AppInstanceByteChefRules.checkBindingsEditable(appInstance);
         appProjectVisibility.checkProjectVisible(appInstance, projectDeploymentId);
 
         Optional<AppWorkflow> existingBinding = appWorkflowService.fetchBinding(appInstanceId, workflowKey);
@@ -176,6 +177,8 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
         appInstanceService.lockAppInstance(appInstanceId);
 
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppInstanceByteChefRules.checkBindingsEditable(appInstance);
 
         if (appWorkflowService.unbind(appInstanceId, workflowKey)) {
             appAuditPublisher.publish(

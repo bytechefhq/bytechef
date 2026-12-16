@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -24,6 +25,17 @@ import org.jspecify.annotations.Nullable;
 final class AppInstanceByteChefRules {
 
     private AppInstanceByteChefRules() {
+    }
+
+    static void checkBindingsEditable(AppInstance appInstance) {
+        if (appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF &&
+            appInstance.getEnvironment() != Environment.DEVELOPMENT) {
+
+            throw new ConfigurationException(
+                ("The bindings of app instance %s change only in the Development environment; publish a version there "
+                    + "and promote it").formatted(appInstance.getId()),
+                AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
+        }
     }
 
     static void checkByteChef(AppInstance appInstance, String operation) {
