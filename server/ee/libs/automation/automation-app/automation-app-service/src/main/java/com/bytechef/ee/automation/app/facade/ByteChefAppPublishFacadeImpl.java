@@ -106,9 +106,9 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
 
         String sourceHash = appVersion.getSourceHash();
 
-        if (sourceHash != null && !content.hasSha256(sourceHash)) {
+        if (sourceHash == null || !content.hasSha256(sourceHash)) {
             throw new ConfigurationException(
-                "The stored source of app version %s changed since it was published".formatted(appVersion.getId()),
+                "The stored source of app version %s does not match its published hash".formatted(appVersion.getId()),
                 AppErrorType.SOURCE_CHANGED);
         }
 

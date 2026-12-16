@@ -81,6 +81,12 @@ public class ByteChefAppDeployer {
                 "App version %s has no source".formatted(appVersionId), AppErrorType.SOURCE_FILE_NOT_FOUND);
         }
 
+        if (appVersion.getSourceHash() == null) {
+            throw new ConfigurationException(
+                "The stored source of app version %s does not match its published hash".formatted(appVersionId),
+                AppErrorType.SOURCE_CHANGED);
+        }
+
         if (!appDeploymentService.hasReadyAppDeployment(appInstanceId, appVersionId)) {
             throw new ConfigurationException(
                 "App version %s was never deployed to app instance %s".formatted(appVersionId, appInstanceId),

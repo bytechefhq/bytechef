@@ -117,6 +117,11 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
+    public void lockAppReference(long id) {
+        appRepository.lockAppReference(id);
+    }
+
+    @Override
     public void lockSourceAssetFile(long assetFileId) {
         appRepository.lockSourceAssetFile(assetFileId);
     }

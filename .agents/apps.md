@@ -571,29 +571,35 @@ valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method.
 `APP_MANAGE` and works on a BYTECHEF instance in Development only. `ByteChefAppDeployer` writes the `READY` deployment of
 provider `BYTECHEF` and makes it current for both publish and rollback.
 
-- Publish locks the app, then the instance, and reads the draft once. The hash of those bytes must equal the accepted
-  hash (`SOURCE_NOT_ACCEPTED`) and the argument (`SOURCE_CHANGED`). The same bytes go to `AppFileStorage` (directory
-  `app_sources`, generated name).
+- Every path that needs both locks takes the app before an instance. `setDraft`, `accept`, `publish` and `deleteApp` take
+  `AppService.lockApp` (`FOR UPDATE`) and exclude each other. A promotion takes `lockAppReference` (`FOR KEY SHARE`)
+  before the lineage, because inserting its target needs that lock on the app. A delete therefore waits for a running
+  promotion and deletes its target too, and a promotion that waited for a delete answers `APP_INSTANCE_NOT_FOUND`.
+- Publish reads the draft once. The hash of those bytes must equal the accepted hash (`SOURCE_NOT_ACCEPTED`) and the
+  argument (`SOURCE_CHANGED`). The same bytes go to `AppFileStorage` (directory `app_sources`, generated name).
 - The version keeps `source_file`, `source_hash`, `binding_set` and `runtime_major_version` (1) and is never changed. Its
   name cannot be used again. None of the four is in a DTO, a GraphQL type or a REST model.
 - `ByteChefAppBindingSets.of` describes the bindings: per table `dataTableId`, `operations`, `ownerColumn`,
   `serverSetValues` and `writableColumns`; per workflow `workflowUuid`, `inputSchema` and `outputSchema`. The project
-  deployment is left out because it differs per environment. `differences` compares by content, so key order and number
-  types do not count. Publish refuses a bound workflow that cannot be called (`APP_WORKFLOW_UNAVAILABLE`).
+  deployment is left out because it differs per environment. An output schema that is not a JSON object is kept as a
+  JSON string with its text, which never equals a parsed schema. An input schema that is not a JSON object is left out,
+  which makes the workflow one that cannot be called. `differences` compares by content, so key order and number types
+  do not count. Publish refuses a bound workflow that cannot be called (`APP_WORKFLOW_UNAVAILABLE`).
 - `AppDeploymentFacade.rollback` (`APP_DEPLOY`, every environment) takes the instance lock and needs a version of the
-  app with a source that was `READY` on that instance. Any difference from the version's binding set, an extra binding
-  included, is 409 `APP_BINDINGS_CHANGED`; the message lists paths such as `requests.writableColumns`, never values.
+  app with a source that was `READY` on that instance. A version without `source_hash` is 409 `SOURCE_CHANGED`. Any
+  difference from the version's binding set, an extra binding included, is 409 `APP_BINDINGS_CHANGED`; the message lists
+  paths such as `requests.writableColumns`, never values.
 - `deploy` and `recordDeployment` refuse a BYTECHEF instance with `BYTECHEF_HOSTING_NOT_ALLOWED`, and `createVersion`
   refuses an app whose instances are all BYTECHEF. An app that also has another hosting target may still create versions;
   they have no source, so they cannot become current on a BYTECHEF instance.
 - The file is stored before the row. A rolled back transaction deletes it; when the outcome of the commit is unknown the
   file is kept. Deleting an app deletes its source files after the commit. A failed deletion is logged without the
   location, because the Base64 storage puts the content in the URL.
-- `getPublishedSource` (`APP_USE`), served by `GET /api/automation/internal/bytechef-app-instances/{id}/published-source`
-  as JSON with `no-store`, returns the source of the current `READY` deployment in every environment. Without one it is
-  404 `SOURCE_NOT_PUBLISHED`, for a suspended app or instance 409 `APP_DISABLED`, for a file that cannot be read 404
-  `SOURCE_FILE_NOT_FOUND` and for bytes that do not match `source_hash` 409 `SOURCE_CHANGED`. Denials are the same 403 as
-  on the call endpoint.
+- `getPublishedSource` (`APP_USE`), served by `GET
+  /api/automation/internal/bytechef-app-instances/{id}/published-source` as JSON with `no-store`, returns the source of
+  the current `READY` deployment in every environment. Without one it is 404 `SOURCE_NOT_PUBLISHED`, for a suspended app
+  or instance 409 `APP_DISABLED`, for a file that cannot be read 404 `SOURCE_FILE_NOT_FOUND` and for bytes that do not
+  match `source_hash`, or a missing hash, 409 `SOURCE_CHANGED`. Denials are the same 403 as on the call endpoint.
 
 ## Admin side
 
