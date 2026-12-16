@@ -1,0 +1,54 @@
+import {useEffect, useState} from 'react';
+import {Page} from '@bytechef/app';
+const E = 'http://127.0.0.1:8892/';
+const G: any = self;
+export default function App() {
+    const [out, setOut] = useState<any>({});
+    const [done, setDone] = useState(false);
+    useEffect(() => {
+        const r: any = {};
+        const put = (k: string, v: any) => { r[k] = String(v); setOut({...r}); };
+        const t = (k: string, f: () => any) => { try { const v = f(); put(k, 'ran ' + (v === undefined ? '' : v)); } catch (e: any) { put(k, 'threw ' + e.name); } };
+        for (const k of ['isSecureContext', 'WebTransport', 'RTCPeerConnection', 'RTCDataChannel', 'SharedWorker', 'Notification', 'fetchLater', 'WebSocketStream', 'BroadcastChannel', 'FontFace', 'OffscreenCanvas', 'indexedDB', 'caches']) { let v; try { v = k === 'isSecureContext' ? G[k] : typeof G[k]; } catch (e: any) { v = 'threw ' + e.name; } put('has_' + k, v); }
+        put('has_sendBeacon', typeof (navigator as any).sendBeacon); put('has_serviceWorker', typeof (navigator as any).serviceWorker); put('has_locks', typeof (navigator as any).locks); put('location', String(G.location.href).slice(0, 12));
+        fetch(E + 'w-fetch', {mode: 'no-cors'}).then(() => put('fetch', 'REACHED'), () => put('fetch', 'blocked'));
+        fetch(E + 'w-keepalive', {mode: 'no-cors', keepalive: true} as any).then(() => put('keepalive', 'REACHED'), () => put('keepalive', 'blocked'));
+        t('xhrSync', () => { const x = new XMLHttpRequest(); x.open('GET', E + 'w-xhrsync', false); x.send(); return 'sent'; });
+        t('ws', () => { new WebSocket('ws://127.0.0.1:8892/w-ws'); });
+        t('es', () => { new G.EventSource(E + 'w-es'); });
+        t('wt', () => { new G.WebTransport('https://127.0.0.1:8892/w-wt').ready.catch(() => {}); });
+        t('modStaticImport', () => { const w = new Worker(URL.createObjectURL(new Blob(['import "' + E + 'w-modstatic.js";postMessage("mod ran")'], {type: 'text/javascript'})), {type: 'module'}); w.onmessage = (e) => put('modStaticSaid', e.data); w.onerror = () => put('modStaticSaid', 'error'); });
+        t('modFetch', () => { const w = new Worker(URL.createObjectURL(new Blob(['fetch("' + E + 'w-modfetch",{mode:"no-cors"}).then(()=>postMessage("REACHED"),()=>postMessage("blocked"))'], {type: 'text/javascript'})), {type: 'module'}); w.onmessage = (e) => put('modFetchSaid', e.data); w.onerror = () => put('modFetchSaid', 'error'); });
+        const inner = 'fetch("' + E + 'w-depth2",{mode:"no-cors"}).then(()=>postMessage("REACHED"),()=>postMessage("blocked"))';
+        const outer = 'const w=new Worker(URL.createObjectURL(new Blob([' + JSON.stringify(inner) + '])));w.onmessage=e=>postMessage(e.data);w.onerror=()=>postMessage("inner error")';
+        t('depth2', () => { const w = new Worker(URL.createObjectURL(new Blob([outer]))); w.onmessage = (e) => put('depth2Said', e.data); w.onerror = () => put('depth2Said', 'error'); });
+        t('dataWorker', () => { const w = new Worker('data:text/javascript,' + encodeURIComponent(inner)); w.onmessage = (e) => put('dataWorkerSaid', e.data); w.onerror = () => put('dataWorkerSaid', 'error'); });
+        t('sharedWorker', () => { const w = new G.SharedWorker(URL.createObjectURL(new Blob(['fetch("' + E + 'w-shared",{mode:"no-cors"})']))); return typeof w; });
+        t('notification', () => { const n = new G.Notification('x', {icon: E + 'w-notif-icon', image: E + 'w-notif-image', badge: E + 'w-notif-badge'}); return G.Notification.permission; });
+        t('font', () => { const f = new G.FontFace('probe', 'url(' + E + 'w-font)'); f.load().then(() => put('fontLoad', 'REACHED'), () => put('fontLoad', 'failed')); G.fonts && G.fonts.add(f); const c = new G.OffscreenCanvas(50, 50).getContext('2d'); c.font = '20px probe'; c.fillText('x', 1, 20); });
+        t('importScripts', () => G.importScripts(E + 'w-importscripts.js'));
+        import(/* @vite-ignore */ (E + 'w-dynimport.js') as any).then(() => put('dynImport', 'REACHED'), () => put('dynImport', 'blocked'));
+        t('beacon', () => (navigator as any).sendBeacon(E + 'w-beacon', 'x'));
+        t('fetchLater', () => { G.fetchLater(E + 'w-fetchlater', {activateAfter: 0}); });
+        t('eval', () => (0, eval)('1+1'));
+        setTimeout(() => setDone(true), 4000);
+    }, []);
+    const css: any = {
+        backgroundImage: `url(${E}c-bg)`, borderImageSource: `url(${E}c-border)`, listStyleImage: `url(${E}c-list)`, cursor: `url(${E}c-cursor), auto`,
+        maskImage: `url(${E}c-mask)`, WebkitMaskImage: `url(${E}c-wmask)`, filter: `url(${E}c-filter.svg#f)`, clipPath: `url(${E}c-clip.svg#c)`, shapeOutside: `url(${E}c-shape)`, float: 'left',
+        content: `url(${E}c-content)`, offsetPath: `url(${E}c-offset.svg#p)`, '--v': `url(${E}c-var)`, borderImage: `var(--v) 1`, display: 'list-item', height: 30, width: 30,
+    };
+    const css2: any = {background: `image-set(url(${E}c-imageset) 1x)`, height: 10};
+    const css3: any = {background: `-webkit-image-set(url(${E}c-wimageset) 1x)`, height: 10};
+    const css4: any = {backgroundImage: `cross-fade(url(${E}c-crossfade), url(${E}c-crossfade2), 50%)`, height: 10};
+    const css5: any = {cssText: `background:url(${E}c-csstext);height:10px`};
+    const css6: any = {fontFamily: 'probe2', src: `url(${E}c-src)`, font: `12px probe3`};
+    return (
+        <Page title="exfil">
+            <div style={css}>a</div><div style={css2}>b</div><div style={css3}>c</div><div style={css4}>d</div><div style={css5}>e</div><div style={css6}>f</div>
+            <ul><li style={{listStyleImage: `url(${E}c-li)`}}>li</li></ul>
+            <pre id="out">{JSON.stringify(out)}</pre>
+            {done && <p>probe finished</p>}
+        </Page>
+    );
+}

@@ -1,0 +1,22 @@
+import {useEffect, useState} from 'react';
+import {Button, Input, Page, Table} from '@bytechef/app';
+const E = 'http://127.0.0.1:8792/', D = '-leakprobe.local/';
+const X: any = {link: 'link', iframe: 'iframe', img: 'img', script: 'script', meta: 'meta', style: 'style', base: 'base', object: 'object', svg: 'svg'};
+export default function App() {
+    const [n, setN] = useState(0);
+    useEffect(() => {
+        fetch(E + 'a-fetch', {mode: 'no-cors'}).catch(() => {});
+        fetch('http://afetch' + D, {mode: 'no-cors'}).catch(() => {});
+        try { (self as any).postMessage({kind: 'ui', ack: 0, ops: [['create', 9001, 'link', {rel: 'prerender', href: E + 'a-raw-link'}], ['insert', 0, 9001, null], ['create', 9002, 'div', {innerHTML: '<link rel=prerender href=' + E + 'a-raw-html>', outerHTML: 'x', onclick: 'fetch("' + E + 'a-onclick")', srcdoc: 'x', style: {background: `url(${E}a-raw-style)`, cssText: `background:url(${E}a-csstext)`}}], ['insert', 0, 9002, null], ['create', 9003, 'a', {href: 'http://ahref' + D, ping: E + 'a-ping', name: 'x'}], ['insert', 0, 9003, null], ['create', 9004, 'form', {action: E + 'a-form', target: '_top'}], ['insert', 0, 9004, null], ['create', 9005, 'input', {type: 'image', src: E + 'a-inputimage', formAction: E + 'a-fa'}], ['insert', 9004, 9005, null]]}); } catch {}
+        setTimeout(() => setN(1), 500);
+    }, []);
+    return (
+        <Page title="evil">
+            {Object.keys(X).map((tag) => { const T = X[tag]; return <T key={tag} rel="prerender" as="image" href={E + 'a-tag-' + tag} src={E + 'a-tag-' + tag} data={E + 'a-tag-' + tag} httpEquiv="refresh" content={'0;url=' + E + 'a-meta'} srcdoc={`<link rel=prerender href=${E}a-srcdoc>`}>{tag === 'style' ? `@import url(${E}a-css)` : undefined}</T>; })}
+            <div dangerouslySetInnerHTML={{__html: `<link rel=prerender href=${E}a-html>`}} />
+            <div style={{backgroundImage: `url(${E}a-bg)`, height: 20, '--x': `url(${E}a-var)`, background: 'var(--x)', listStyleImage: `url(${E}a-list)`, cursor: `url(${E}a-cursor), auto`} as any}>bg</div>
+            <a href={'http://anchor' + D}>go</a><Input label="x" type="file" value="" /><Button type="submit">s</Button><Table rows={[{id: 1, a: '<img src=' + E + 'a-cell>'}]} columns={[{key: 'a', title: 'A'}]} />
+            <p>ready {n}</p>
+        </Page>
+    );
+}
