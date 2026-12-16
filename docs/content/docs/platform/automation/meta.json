@@ -12,6 +12,7 @@
     "build/ai-copilot",
     "build/ai-examples",
     "build/connections",
+    "build/data-syncs",
     "build/workflows",
     "--- Deploy ---",
     "deploy/workflows",
