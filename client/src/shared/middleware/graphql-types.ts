@@ -802,6 +802,32 @@ export type AppComponentOperations = {
   toolNames: Array<Scalars['String']['output']>;
 };
 
+export type AppDataTableBinding = {
+  __typename?: 'AppDataTableBinding';
+  dataTableId: Scalars['ID']['output'];
+  key: Scalars['String']['output'];
+  operations: Array<AppDataTableOperation>;
+  ownerColumn?: Maybe<Scalars['String']['output']>;
+  serverSetValues: Array<AppServerSetValue>;
+  writableColumns: Array<Scalars['String']['output']>;
+};
+
+export type AppDataTableBindingInput = {
+  dataTableId: Scalars['ID']['input'];
+  key: Scalars['String']['input'];
+  operations: Array<AppDataTableOperation>;
+  ownerColumn?: InputMaybe<Scalars['String']['input']>;
+  serverSetValues: Array<AppServerSetValueInput>;
+  writableColumns: Array<Scalars['String']['input']>;
+};
+
+export enum AppDataTableOperation {
+  Create = 'CREATE',
+  Delete = 'DELETE',
+  Read = 'READ',
+  Update = 'UPDATE'
+}
+
 export type AppDeployment = {
   __typename?: 'AppDeployment';
   appInstanceId: Scalars['ID']['output'];
@@ -819,6 +845,7 @@ export type AppDeployment = {
 };
 
 export enum AppDeploymentProviderType {
+  Bytechef = 'BYTECHEF',
   DeployHook = 'DEPLOY_HOOK',
   External = 'EXTERNAL',
   Vercel = 'VERCEL'
@@ -839,6 +866,7 @@ export enum AppDeploymentStatus {
 }
 
 export enum AppHostingTarget {
+  Bytechef = 'BYTECHEF',
   SelfHosted = 'SELF_HOSTED',
   Vercel = 'VERCEL'
 }
@@ -930,7 +958,7 @@ export enum AppInstancePromotionStatus {
 export type AppInstanceSecretKey = {
   __typename?: 'AppInstanceSecretKey';
   appInstance: AppInstance;
-  secretKey: Scalars['String']['output'];
+  secretKey?: Maybe<Scalars['String']['output']>;
 };
 
 export enum AppInstanceStatus {
@@ -944,6 +972,25 @@ export type AppInstanceUpdateInput = {
   name?: InputMaybe<Scalars['String']['input']>;
   url?: InputMaybe<Scalars['String']['input']>;
 };
+
+export type AppServerSetValue = {
+  __typename?: 'AppServerSetValue';
+  column: Scalars['String']['output'];
+  type: AppServerSetValueType;
+  value?: Maybe<Scalars['Any']['output']>;
+};
+
+export type AppServerSetValueInput = {
+  column: Scalars['String']['input'];
+  type: AppServerSetValueType;
+  value?: InputMaybe<Scalars['Any']['input']>;
+};
+
+export enum AppServerSetValueType {
+  CallerId = 'CALLER_ID',
+  Constant = 'CONSTANT',
+  Now = 'NOW'
+}
 
 export enum AppStatus {
   Active = 'ACTIVE',
@@ -1446,6 +1493,17 @@ export type BulkReassignResult = {
   total: Scalars['Int']['output'];
   /** Rows whose state was successfully advanced in this call. */
   updated: Scalars['Int']['output'];
+};
+
+export type ByteChefAppSourceDiff = {
+  __typename?: 'ByteChefAppSourceDiff';
+  accepted: Scalars['Boolean']['output'];
+  acceptedSha256?: Maybe<Scalars['String']['output']>;
+  acceptedSource?: Maybe<Scalars['String']['output']>;
+  acceptedSourceAvailable: Scalars['Boolean']['output'];
+  assetFileId: Scalars['ID']['output'];
+  currentSha256: Scalars['String']['output'];
+  currentSource: Scalars['String']['output'];
 };
 
 export type Category = {
@@ -3384,6 +3442,7 @@ export type McpToolInputForComponent = {
 export type Mutation = {
   __typename?: 'Mutation';
   _placeholder?: Maybe<Scalars['Boolean']['output']>;
+  acceptByteChefAppSource: Scalars['Boolean']['output'];
   addAiAgentChannel: AiAgentChannel;
   addAiAgentElement: AiAgentElement;
   addDataTableColumn: Scalars['Boolean']['output'];
@@ -3406,6 +3465,7 @@ export type Mutation = {
   assignWorkspaceUserCustomRole: WorkspaceUser;
   bindAppApiCollection: AppApiCollectionBinding;
   bindAppConnection: AppBinding;
+  bindAppDataTable: AppDataTableBinding;
   bindAppWorkflow: AppWorkflowBinding;
   /** Archives the caller's active workflow chats in the environment. Returns the number archived. */
   bulkArchiveWorkflowChatAiHubChats: Scalars['Int']['output'];
@@ -3644,6 +3704,7 @@ export type Mutation = {
   provisionConnectedUserMcpServer?: Maybe<Scalars['Boolean']['output']>;
   provisionConnectedUserProjectWorkflows?: Maybe<Scalars['Boolean']['output']>;
   publishAutomationProject: Scalars['Boolean']['output'];
+  publishByteChefApp: AppDeployment;
   publishCustomComponent: CustomComponent;
   /** Reassign all of a user's unresolved connections to a new owner. (admin only) */
   reassignAllConnections: Scalars['Boolean']['output'];
@@ -3714,6 +3775,7 @@ export type Mutation = {
   setAppFavorite: Scalars['Boolean']['output'];
   setAppInstanceVisibility: Scalars['Boolean']['output'];
   setAppVisibility: Scalars['Boolean']['output'];
+  setByteChefAppSourceDraft: Scalars['Boolean']['output'];
   /** Set a connection's reach. PRIVATE withholds it from the workspace; WORKSPACE shares it. ORGANIZATION is set through createOrganizationConnection instead and is rejected here. Narrowing to PRIVATE fails while any deployment references the connection. (owner or admin, EE only) */
   setConnectionVisibility: Scalars['Boolean']['output'];
   setDataSyncElement: DataSyncElement;
@@ -3746,6 +3808,7 @@ export type Mutation = {
   truncateAiHubChatMessages?: Maybe<Scalars['Int']['output']>;
   unbindAppApiCollection: Scalars['Boolean']['output'];
   unbindAppConnection: Scalars['Boolean']['output'];
+  unbindAppDataTable: Scalars['Boolean']['output'];
   unbindAppWorkflow: Scalars['Boolean']['output'];
   unlinkAppInstancePromotionTarget: AppInstance;
   updateA2aProject?: Maybe<A2aProject>;
@@ -3882,6 +3945,12 @@ export type Mutation = {
 };
 
 
+export type MutationAcceptByteChefAppSourceArgs = {
+  appId: Scalars['ID']['input'];
+  sha256: Scalars['String']['input'];
+};
+
+
 export type MutationAddAiAgentChannelArgs = {
   input: AddAiAgentChannelInput;
 };
@@ -3933,6 +4002,12 @@ export type MutationBindAppApiCollectionArgs = {
 export type MutationBindAppConnectionArgs = {
   appInstanceId: Scalars['ID']['input'];
   input: AppBindingInput;
+};
+
+
+export type MutationBindAppDataTableArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  input: AppDataTableBindingInput;
 };
 
 
@@ -4909,6 +4984,13 @@ export type MutationPublishAutomationProjectArgs = {
 };
 
 
+export type MutationPublishByteChefAppArgs = {
+  acceptedSha256: Scalars['String']['input'];
+  appInstanceId: Scalars['ID']['input'];
+  versionName: Scalars['String']['input'];
+};
+
+
 export type MutationPublishCustomComponentArgs = {
   id: Scalars['ID']['input'];
 };
@@ -5145,6 +5227,12 @@ export type MutationSetAppVisibilityArgs = {
 };
 
 
+export type MutationSetByteChefAppSourceDraftArgs = {
+  appId: Scalars['ID']['input'];
+  assetFileId: Scalars['ID']['input'];
+};
+
+
 export type MutationSetConnectionVisibilityArgs = {
   connectionId: Scalars['ID']['input'];
   visibility: ResourceVisibility;
@@ -5254,6 +5342,12 @@ export type MutationUnbindAppApiCollectionArgs = {
 export type MutationUnbindAppConnectionArgs = {
   appInstanceId: Scalars['ID']['input'];
   bindingKey: Scalars['String']['input'];
+};
+
+
+export type MutationUnbindAppDataTableArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  key: Scalars['String']['input'];
 };
 
 
@@ -6438,6 +6532,7 @@ export type Query = {
   appBindings: Array<AppBinding>;
   appCategories: Array<Category>;
   appComponentOperations: AppComponentOperations;
+  appDataTables: Array<AppDataTableBinding>;
   appDeployment: AppDeployment;
   appDeployments: Array<AppDeployment>;
   appGrants: Array<Scalars['Long']['output']>;
@@ -6489,6 +6584,7 @@ export type Query = {
    * with, identical for every tenant.
    */
   builtInRoles: Array<BuiltInRole>;
+  byteChefAppSourceDiff?: Maybe<ByteChefAppSourceDiff>;
   clusterElementComponentConnections: Array<ComponentConnection>;
   clusterElementDefinition: ClusterElementDefinition;
   clusterElementDefinitions: Array<ClusterElementDefinition>;
@@ -6996,6 +7092,11 @@ export type QueryAppComponentOperationsArgs = {
 };
 
 
+export type QueryAppDataTablesArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
 export type QueryAppDeploymentArgs = {
   appDeploymentId: Scalars['ID']['input'];
   appInstanceId: Scalars['ID']['input'];
@@ -7247,6 +7348,11 @@ export type QueryAutomationSearchArgs = {
   query: Scalars['String']['input'];
   types?: InputMaybe<Array<SearchAssetType>>;
   workspaceId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type QueryByteChefAppSourceDiffArgs = {
+  appId: Scalars['ID']['input'];
 };
 
 
