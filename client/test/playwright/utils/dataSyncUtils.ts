@@ -98,6 +98,20 @@ export async function getDataSync(page: Page, dataSyncId: string): Promise<DataS
     return dataSync;
 }
 
+export async function listProjectDataSyncs(
+    page: Page,
+    workspaceId: number,
+    projectId: string
+): Promise<Pick<DataSyncI, 'id' | 'projectId'>[]> {
+    const {dataSyncs} = await graphqlData<{dataSyncs: Pick<DataSyncI, 'id' | 'projectId'>[]}>(
+        page,
+        'query dataSyncs($workspaceId: ID!) { dataSyncs(workspaceId: $workspaceId) { id projectId } }',
+        {workspaceId: String(workspaceId)}
+    );
+
+    return dataSyncs.filter((dataSync) => dataSync.projectId === String(projectId));
+}
+
 export async function getDataSyncElement(
     page: Page,
     dataSyncId: string,

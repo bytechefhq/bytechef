@@ -12,14 +12,8 @@ import {
     toolCall,
 } from '../../utils/agUiStreamStub';
 import {prepareAiHub} from '../../utils/aiHubUtils';
-import {
-    type DataSyncI,
-    configureDatabaseSync,
-    createDatabaseConnection,
-    getDataSyncElement,
-} from '../../utils/dataSyncUtils';
+import {type DataSyncI, configureDatabaseSync, getDataSyncElement} from '../../utils/dataSyncUtils';
 import {executeSql} from '../../utils/databaseUtils';
-import {deleteConnection} from '../../utils/deploymentUtils';
 import {connectManagementMcp, deleteAdminApiKey} from '../../utils/managementMcpUtils';
 import {toolResultText} from '../../utils/mcpClient';
 
@@ -146,40 +140,36 @@ test.describe('Data Sync edited from the AI Hub chat while a step is open', () =
         dataSyncs,
         request,
     }) => {
-        const connection = await createDatabaseConnection(page, dataSyncs.workspaceId);
+        const connection = await dataSyncs.createConnection();
 
-        try {
-            const {dataSyncPage, runTool} = await openDataSyncFromChat(page, request, dataSync);
+        const {dataSyncPage, runTool} = await openDataSyncFromChat(page, request, dataSync);
 
-            const conditionInput = page.getByRole('textbox', {name: 'Condition'});
+        const conditionInput = page.getByRole('textbox', {name: 'Condition'});
 
-            await dataSyncPage.openStep('Source');
+        await dataSyncPage.openStep('Source');
 
-            await expect(dataSyncPage.tableInput).toHaveValue('contacts');
+        await expect(dataSyncPage.tableInput).toHaveValue('contacts');
 
-            await runTool('updateDataSyncElement', {
-                connectionId: connection.id,
-                kind: 'SOURCE',
-                parameters: {condition: `lead_mail <> ''`, schema: dataSyncs.schema, table: 'leads'},
+        await runTool('updateDataSyncElement', {
+            connectionId: connection.id,
+            kind: 'SOURCE',
+            parameters: {condition: `lead_mail <> ''`, schema: dataSyncs.schema, table: 'leads'},
+        });
+
+        await expect(dataSyncPage.tableInput).toHaveValue('leads');
+        await expect(conditionInput).toHaveValue(`lead_mail <> ''`);
+        await expect(page.getByRole('combobox', {name: 'Connection'})).toHaveText(connection.name);
+
+        await conditionInput.fill('1 = 1');
+
+        await expect(async () => {
+            const source = await getDataSyncElement(page, dataSync.id, 'SOURCE');
+
+            expect(source).toMatchObject({
+                connectionId: String(connection.id),
+                parameters: {condition: '1 = 1', table: 'leads'},
             });
-
-            await expect(dataSyncPage.tableInput).toHaveValue('leads');
-            await expect(conditionInput).toHaveValue(`lead_mail <> ''`);
-            await expect(page.getByRole('combobox', {name: 'Connection'})).toHaveText(connection.name);
-
-            await conditionInput.fill('1 = 1');
-
-            await expect(async () => {
-                const source = await getDataSyncElement(page, dataSync.id, 'SOURCE');
-
-                expect(source).toMatchObject({
-                    connectionId: String(connection.id),
-                    parameters: {condition: '1 = 1', table: 'leads'},
-                });
-            }).toPass({timeout: 10000});
-        } finally {
-            await deleteConnection(page, connection.id);
-        }
+        }).toPass({timeout: 10000});
     });
 
     test('the Destination step shows the new columns, and the next edit keeps them', async ({
