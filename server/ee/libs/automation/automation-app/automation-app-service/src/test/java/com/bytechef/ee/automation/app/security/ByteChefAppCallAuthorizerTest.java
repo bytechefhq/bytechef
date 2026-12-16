@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -117,6 +118,42 @@ class ByteChefAppCallAuthorizerTest {
     }
 
     @Test
+    void testRefusesADevelopmentInstanceWithoutAppManageLikeAMissingScope() {
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID))
+            .thenReturn(Optional.of(appInstance(AppHostingTarget.BYTECHEF, Environment.DEVELOPMENT)));
+
+        assertDeniedLikeAMissingScope();
+    }
+
+    @Test
+    void testTakesADevelopmentInstanceWithAppManage() {
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID))
+            .thenReturn(Optional.of(appInstance(AppHostingTarget.BYTECHEF, Environment.DEVELOPMENT)));
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE")).thenReturn(true);
+
+        AppPrincipal appPrincipal = TenantContext.callWithTenantId(
+            "000042", () -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
+
+        assertThat(appPrincipal.environment()).isEqualTo(Environment.DEVELOPMENT);
+
+        verify(byteChefAppCallRateLimiter).countCall(appPrincipal);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Environment.class, names = "DEVELOPMENT", mode = EnumSource.Mode.EXCLUDE)
+    void testTakesAnInstanceOutsideDevelopmentWithAppUseOnly(Environment environment) {
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID))
+            .thenReturn(Optional.of(appInstance(AppHostingTarget.BYTECHEF, environment)));
+
+        AppPrincipal appPrincipal = TenantContext.callWithTenantId(
+            "000042", () -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
+
+        assertThat(appPrincipal.environment()).isEqualTo(environment);
+
+        verify(permissionService, never()).hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE");
+    }
+
+    @Test
     void testRefusesASessionWhoseUserIsGone() {
         when(userService.fetchCurrentUser()).thenReturn(Optional.empty());
 
@@ -140,10 +177,14 @@ class ByteChefAppCallAuthorizerTest {
     }
 
     private static AppInstance appInstance(AppHostingTarget hostingTarget) {
+        return appInstance(hostingTarget, Environment.PRODUCTION);
+    }
+
+    private static AppInstance appInstance(AppHostingTarget hostingTarget, Environment environment) {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setAppId(1L);
-        appInstance.setEnvironment(Environment.PRODUCTION);
+        appInstance.setEnvironment(environment);
         appInstance.setHostingTarget(hostingTarget);
         appInstance.setId(APP_INSTANCE_ID);
         appInstance.setStatus(AppInstanceStatus.ACTIVE);
