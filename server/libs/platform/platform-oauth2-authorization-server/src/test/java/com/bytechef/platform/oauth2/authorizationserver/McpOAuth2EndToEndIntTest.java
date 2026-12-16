@@ -33,7 +33,6 @@ import com.bytechef.platform.oauth2.authorizationserver.service.OAuth2Authorizat
 import com.bytechef.platform.oauth2.authorizationserver.tenant.TenantScope;
 import com.bytechef.platform.security.web.config.McpJwtSecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.McpOAuth2ResourceServerSecurityConfigurerContributor;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
 import com.bytechef.platform.security.web.mcp.SelfIssuedTokenRevocationChecker;
@@ -399,7 +398,7 @@ class McpOAuth2EndToEndIntTest {
     }
 
     @Configuration
-    @EnableConfigurationProperties(McpResourceServerProperties.class)
+    @EnableConfigurationProperties(ApplicationProperties.class)
     @Import({
         RegisteredClientIntTestConfiguration.class, McpOAuth2EndToEndTestConfiguration.McpTestController.class
     })
@@ -425,23 +424,22 @@ class McpOAuth2EndToEndIntTest {
         McpOAuth2ResourceServerSecurityConfigurerContributor mcpOAuth2ResourceServerSecurityConfigurerContributor(
             ObjectProvider<McpEndpoint> mcpEndpointProvider,
             ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
-            McpResourceServerProperties mcpResourceServerProperties) {
+            ApplicationProperties applicationProperties) {
 
             return new McpOAuth2ResourceServerSecurityConfigurerContributor(
-                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, mcpResourceServerProperties,
-                new ApplicationProperties());
+                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, applicationProperties);
         }
 
         @Bean
         McpJwtSecurityConfigurerContributor mcpJwtSecurityConfigurerContributor(
-            McpResourceServerProperties mcpResourceServerProperties, UserService userService,
+            ApplicationProperties applicationProperties, UserService userService,
             ObjectProvider<McpEndpoint> mcpEndpointProvider,
             ObjectProvider<McpServerSecretVerifier> mcpServerSecretVerifierProvider,
             ObjectProvider<SelfIssuedTokenRevocationChecker> selfIssuedTokenRevocationCheckerProvider) {
 
             return new McpJwtSecurityConfigurerContributor(
-                mcpResourceServerProperties, userService, mock(AuthorityService.class), mcpEndpointProvider,
-                mcpServerSecretVerifierProvider, selfIssuedTokenRevocationCheckerProvider, new ApplicationProperties());
+                userService, mock(AuthorityService.class), mcpEndpointProvider, mcpServerSecretVerifierProvider,
+                selfIssuedTokenRevocationCheckerProvider, applicationProperties);
         }
 
         @Bean

@@ -17,6 +17,8 @@
 package com.bytechef.platform.security.web.config;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.config.ApplicationProperties.Oauth2;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
 import com.bytechef.platform.security.web.mcp.McpAuthenticationEntryPoint;
 import com.bytechef.platform.security.web.mcp.McpAuthenticationRequiredResolver;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
@@ -40,19 +42,21 @@ public class McpDiscoverySecurityConfigurerContributor implements SecurityConfig
 
     private final ObjectProvider<McpAuthenticationRequiredResolver> mcpAuthenticationRequiredResolverProvider;
     private final ObjectProvider<McpEndpoint> mcpEndpointProvider;
-    private final McpResourceServerProperties mcpResourceServerProperties;
+    private final ResourceServer resourceServer;
     private final @Nullable String publicUrl;
 
     @SuppressFBWarnings("EI2")
     public McpDiscoverySecurityConfigurerContributor(
-        McpResourceServerProperties mcpResourceServerProperties,
         ObjectProvider<McpAuthenticationRequiredResolver> mcpAuthenticationRequiredResolverProvider,
         ObjectProvider<McpEndpoint> mcpEndpointProvider, ApplicationProperties applicationProperties) {
 
         this.mcpAuthenticationRequiredResolverProvider = mcpAuthenticationRequiredResolverProvider;
         this.mcpEndpointProvider = mcpEndpointProvider;
-        this.mcpResourceServerProperties = mcpResourceServerProperties;
         this.publicUrl = applicationProperties.getPublicUrl();
+
+        Oauth2 oauth2 = applicationProperties.getOauth2();
+
+        this.resourceServer = oauth2.getResourceServer();
     }
 
     @Override
@@ -61,7 +65,7 @@ public class McpDiscoverySecurityConfigurerContributor implements SecurityConfig
         List<McpEndpoint> mcpEndpoints = mcpEndpointProvider.orderedStream()
             .toList();
 
-        if (mcpEndpoints.isEmpty() || mcpResourceServerProperties.getIssuers()
+        if (mcpEndpoints.isEmpty() || resourceServer.getIssuers()
             .isEmpty()) {
 
             return (T) new DisabledMcpOAuth2ResourceServerConfigurer();

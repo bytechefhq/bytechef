@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -5430,6 +5431,12 @@ public class ApplicationProperties {
 
             public void setIssuers(List<Issuer> issuers) {
                 this.issuers = issuers;
+            }
+
+            public Optional<Issuer> findIssuer(String uri) {
+                return issuers.stream()
+                    .filter(issuer -> uri.equals(issuer.getUri()))
+                    .findFirst();
             }
 
             public static class Issuer {

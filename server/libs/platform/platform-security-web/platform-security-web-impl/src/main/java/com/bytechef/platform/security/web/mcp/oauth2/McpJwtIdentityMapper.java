@@ -16,7 +16,7 @@
 
 package com.bytechef.platform.security.web.mcp.oauth2;
 
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

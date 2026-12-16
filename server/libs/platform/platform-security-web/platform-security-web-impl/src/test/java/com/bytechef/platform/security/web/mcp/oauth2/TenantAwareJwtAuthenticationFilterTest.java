@@ -23,10 +23,10 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.CredentialAuthenticationEventPublisher;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties;
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerDisabledException;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
@@ -92,7 +92,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
     private final TenantAwareJwtAuthenticationFilter tenantAwareJwtAuthenticationFilter =
         new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(mcpServerSecretVerifier), null, null);
 
@@ -338,7 +338,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
     private List<String> rejectSelfIssuerTokenForUserStatus() throws Exception {
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerResourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(mcpServerSecretVerifier), null, null);
         RecordingAuthenticationEventPublisher publisher = new RecordingAuthenticationEventPublisher();
@@ -364,7 +364,7 @@ class TenantAwareJwtAuthenticationFilterTest {
     @Test
     void testSelfIssuedTokenCarriesTheByteChefUserAndItsRoles() throws Exception {
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerResourceServer(), userService,
             authorityService, MCP_ENDPOINTS, List.of(mcpServerSecretVerifier), NOT_REVOKED_CHECKER, null);
 
         User user = mock(User.class);
@@ -419,7 +419,7 @@ class TenantAwareJwtAuthenticationFilterTest {
     @Test
     void testAllowsSelfIssuerTokenWhenByteChefUserIsActive() throws Exception {
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerResourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(mcpServerSecretVerifier), NOT_REVOKED_CHECKER, null);
 
@@ -527,7 +527,7 @@ class TenantAwareJwtAuthenticationFilterTest {
     @Test
     void testRejectsForgedMcpServerSecret() throws Exception {
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(request -> Optional.of(false)), null, null);
 
@@ -548,7 +548,7 @@ class TenantAwareJwtAuthenticationFilterTest {
     @Test
     void testRejectsMcpServerSecretNoVerifierClaims() throws Exception {
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(request -> Optional.empty()), null, null);
 
@@ -569,7 +569,7 @@ class TenantAwareJwtAuthenticationFilterTest {
     @Test
     void testRespondsServiceUnavailableWhenMcpServerSecretVerifierFails() throws Exception {
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(request -> {
                 throw new IllegalStateException("lookup failed");
@@ -709,7 +709,7 @@ class TenantAwareJwtAuthenticationFilterTest {
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
 
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerResourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(request -> Optional.of(false)), null, null);
 
@@ -729,7 +729,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
     @Test
     void testDisabledServerAnswersAValidTokenWithServerDisabled() throws Exception {
-        TenantAwareJwtAuthenticationFilter filter = disabledServerFilter(mcpResourceServerProperties());
+        TenantAwareJwtAuthenticationFilter filter = disabledServerFilter(resourceServer());
 
         String path = automationPath("acme");
 
@@ -751,7 +751,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
     @Test
     void testDisabledServerStillRejectsATokenForAnotherEndpoint() throws Exception {
-        TenantAwareJwtAuthenticationFilter filter = disabledServerFilter(mcpResourceServerProperties());
+        TenantAwareJwtAuthenticationFilter filter = disabledServerFilter(resourceServer());
 
         String path = automationPath("acme");
 
@@ -843,7 +843,7 @@ class TenantAwareJwtAuthenticationFilterTest {
     @Test
     void testFailedMcpServerDisabledCheckRespondsServiceUnavailable() throws Exception {
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer(), userService,
             authorityService, MCP_ENDPOINTS, List.of(failingDisabledCheckVerifier()), null, null);
         RecordingAuthenticationEventPublisher publisher = new RecordingAuthenticationEventPublisher();
 
@@ -879,7 +879,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
     @Test
     void testDisabledServerRecordsNoAuthenticationEvent() throws Exception {
-        TenantAwareJwtAuthenticationFilter filter = disabledServerFilter(mcpResourceServerProperties());
+        TenantAwareJwtAuthenticationFilter filter = disabledServerFilter(resourceServer());
         RecordingAuthenticationEventPublisher publisher = new RecordingAuthenticationEventPublisher();
 
         filter.setAuthenticationEventPublisher(publisher);
@@ -903,7 +903,7 @@ class TenantAwareJwtAuthenticationFilterTest {
             .thenThrow(new IllegalStateException("database unavailable"));
 
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerResourceServer(), userService,
             authorityService, MCP_ENDPOINTS, List.of(mcpServerSecretVerifier), NOT_REVOKED_CHECKER, null);
         RecordingAuthenticationEventPublisher publisher = new RecordingAuthenticationEventPublisher();
 
@@ -921,7 +921,7 @@ class TenantAwareJwtAuthenticationFilterTest {
             .thenThrow(new IllegalStateException("database unavailable"));
 
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerResourceServer(), userService,
             authorityService, MCP_ENDPOINTS, List.of(mcpServerSecretVerifier), NOT_REVOKED_CHECKER, null);
 
         Logger logger = (Logger) LoggerFactory.getLogger(TenantAwareJwtAuthenticationFilter.class);
@@ -1023,16 +1023,16 @@ class TenantAwareJwtAuthenticationFilterTest {
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
 
         return new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), selfIssuerResourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(mcpServerSecretVerifier), selfIssuedTokenRevocationChecker, null);
     }
 
     private TenantAwareJwtAuthenticationFilter disabledServerFilter(
-        McpResourceServerProperties mcpResourceServerProperties) {
+        ResourceServer resourceServer) {
 
         return new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties, userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer, userService,
             authorityService, MCP_ENDPOINTS,
             List.of(disabledServerVerifier(McpServerDisabledException.MCP_SERVER_MESSAGE)), null,
             null);
@@ -1055,7 +1055,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
     private TenantAwareJwtAuthenticationFilter publicUrlFilter() {
         return new TenantAwareJwtAuthenticationFilter(
-            new McpAudienceValidator(), new McpJwtIdentityMapper(), mcpResourceServerProperties(), userService,
+            new McpAudienceValidator(), new McpJwtIdentityMapper(), resourceServer(), userService,
             authorityService, MCP_ENDPOINTS,
             List.of(mcpServerSecretVerifier), null, PUBLIC_URL);
     }
@@ -1143,21 +1143,21 @@ class TenantAwareJwtAuthenticationFilterTest {
         return request;
     }
 
-    private static McpResourceServerProperties mcpResourceServerProperties() {
+    private static ResourceServer resourceServer() {
         Issuer issuer = new Issuer();
 
         issuer.setUri(ISSUER_URI);
         issuer.setTenantClaim("tenant_id");
         issuer.setAuthoritiesClaim("authorities");
 
-        McpResourceServerProperties mcpResourceServerProperties = new McpResourceServerProperties();
+        ResourceServer resourceServer = new ResourceServer();
 
-        mcpResourceServerProperties.setIssuers(List.of(issuer));
+        resourceServer.setIssuers(List.of(issuer));
 
-        return mcpResourceServerProperties;
+        return resourceServer;
     }
 
-    private static McpResourceServerProperties selfIssuerProperties() {
+    private static ResourceServer selfIssuerResourceServer() {
         Issuer issuer = new Issuer();
 
         issuer.setUri(ISSUER_URI);
@@ -1165,11 +1165,11 @@ class TenantAwareJwtAuthenticationFilterTest {
         issuer.setAuthoritiesClaim("authorities");
         issuer.setSelf(true);
 
-        McpResourceServerProperties mcpResourceServerProperties = new McpResourceServerProperties();
+        ResourceServer resourceServer = new ResourceServer();
 
-        mcpResourceServerProperties.setIssuers(List.of(issuer));
+        resourceServer.setIssuers(List.of(issuer));
 
-        return mcpResourceServerProperties;
+        return resourceServer;
     }
 
     private static List<String> authorityNames(Authentication authentication) {

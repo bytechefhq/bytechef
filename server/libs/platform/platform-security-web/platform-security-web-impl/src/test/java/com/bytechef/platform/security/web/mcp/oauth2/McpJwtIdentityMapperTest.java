@@ -19,7 +19,7 @@ package com.bytechef.platform.security.web.mcp.oauth2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import com.bytechef.platform.security.web.config.McpResourceServerProperties.Issuer;
+import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
