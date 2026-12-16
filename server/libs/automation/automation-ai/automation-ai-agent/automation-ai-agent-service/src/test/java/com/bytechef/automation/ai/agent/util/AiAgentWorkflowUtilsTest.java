@@ -745,7 +745,8 @@ class AiAgentWorkflowUtilsTest {
         assertThat(chatMemory.get("type")).isEqualTo("chatMemory/v2/chatMemory");
         assertThat(parameters(chatMemory)).isEqualTo(
             Map.of(
-                "conversationId", "${branch_in.conversationId}", "compactionStrategy", "TURN_WINDOW", "maxTurns", 10));
+                "conversationId", "${branch_in.conversationId}", "conversationScope", AGENT_UUID.toString(),
+                "compactionStrategy", "TURN_WINDOW", "maxTurns", 10));
     }
 
     @Test

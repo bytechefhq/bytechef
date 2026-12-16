@@ -114,6 +114,7 @@ import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils.WebSearchProvi
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.constant.JobInputConstants;
@@ -665,7 +666,7 @@ public final class AiAgentWorkflowUtils {
         List<AiAgentElement> chatMemoryElements = elementsOfKind(elements, KIND_CHAT_MEMORY);
 
         if (!chatMemoryElements.isEmpty()) {
-            clusterElements.put(CLUSTER_KEY_CHAT_MEMORY, buildChatMemoryElement(nodeNames));
+            clusterElements.put(CLUSTER_KEY_CHAT_MEMORY, buildChatMemoryElement(agent, nodeNames));
         }
 
         List<Map<String, Object>> typingIndicators = buildTypingIndicators(
@@ -1184,13 +1185,14 @@ public final class AiAgentWorkflowUtils {
         return vectorStoreElement;
     }
 
-    private static Map<String, Object> buildChatMemoryElement(NodeNames nodeNames) {
+    private static Map<String, Object> buildChatMemoryElement(AiAgent agent, NodeNames nodeNames) {
         String type = "%s/v%d/%s".formatted(
             CHAT_MEMORY_COMPONENT, CHAT_MEMORY_COMPONENT_VERSION, CHAT_MEMORY_COMPONENT);
 
         Map<String, Object> chatMemoryParameters = new LinkedHashMap<>();
 
         chatMemoryParameters.put(CONVERSATION_ID_PARAM, CHAT_MEMORY_CONVERSATION_ID_EXPRESSION);
+        chatMemoryParameters.put(ChatMemoryFunction.CONVERSATION_SCOPE, String.valueOf(agent.getUuid()));
         chatMemoryParameters.put(CHAT_MEMORY_COMPACTION_STRATEGY_PARAM, CHAT_MEMORY_COMPACTION_STRATEGY_TURN_WINDOW);
         chatMemoryParameters.put(CHAT_MEMORY_MAX_TURNS_PARAM, CHAT_MEMORY_MAX_TURNS);
 

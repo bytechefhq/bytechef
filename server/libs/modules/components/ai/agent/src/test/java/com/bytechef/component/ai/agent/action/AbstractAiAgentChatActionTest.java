@@ -1194,6 +1194,36 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testConversationWithoutAScopeKeepsItsId() {
+        assertThat(resolveConversationId(Map.of("conversationId", "customer-42"), 1L, true)).isEqualTo("customer-42");
+    }
+
+    @Test
+    void testScopedConversationIsSeparatePerAgentEnvironmentAndTestRun() {
+        assertThat(resolveConversationId(scopedParameters("agent-1", "customer-42"), 1L, false))
+            .isEqualTo("agent-1:1:live:customer-42");
+        assertThat(resolveConversationId(scopedParameters("agent-2", "customer-42"), 1L, false))
+            .isEqualTo("agent-2:1:live:customer-42");
+        assertThat(resolveConversationId(scopedParameters("agent-1", "customer-42"), 2L, false))
+            .isEqualTo("agent-1:2:live:customer-42");
+        assertThat(resolveConversationId(scopedParameters("agent-1", "customer-42"), 1L, true))
+            .isEqualTo("agent-1:1:test:customer-42");
+    }
+
+    @Test
+    void testScopedConversationWithALongIdFitsTheMemoryStores() {
+        String conversationId = "c".repeat(255);
+
+        String scopedConversationId = resolveConversationId(scopedParameters("agent-1", conversationId), 1L, false);
+
+        assertThat(scopedConversationId)
+            .startsWith("agent-1:1:live:")
+            .hasSizeLessThanOrEqualTo(255)
+            .isEqualTo(resolveConversationId(scopedParameters("agent-1", conversationId), 1L, false))
+            .isNotEqualTo(resolveConversationId(scopedParameters("agent-1", conversationId + "d"), 1L, false));
+    }
+
+    @Test
     void testChatMemoryWithoutToolCallbacksKeepsTheConversationOutOfTheToolContext() throws Exception {
         ChatClient.ChatClientRequestSpec chatClientRequestSpec = buildChatClientRequestSpec(
             Map.of(), "own-conversation", buildToolClusterElement("otherTool_1", "otherComponent/v1/otherTool"));
@@ -1294,6 +1324,31 @@ class AbstractAiAgentChatActionTest {
                 MockParametersFactory.create(Map.of("clusterElements", clusterElements)), null,
                 mock(ActionContext.class));
         }
+    }
+
+    private static Map<String, Object> scopedParameters(String conversationScope, String conversationId) {
+        return Map.of("conversationId", conversationId, "conversationScope", conversationScope);
+    }
+
+    private static String resolveConversationId(
+        Map<String, Object> chatMemoryParameters, Long environmentId, boolean editorEnvironment) {
+
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        lenient().when(actionContext.getEnvironmentId())
+            .thenReturn(environmentId);
+        lenient().when(actionContext.isEditorEnvironment())
+            .thenReturn(editorEnvironment);
+
+        Map<String, Object> chatMemoryElement = Map.of(
+            "name", "chatMemory_1", "type", "testComponent/v1/testChatMemory", "parameters", chatMemoryParameters);
+
+        ClusterElementMap clusterElementMap = ClusterElementMap.of(
+            MockParametersFactory.create(Map.of("clusterElements", Map.of("chatMemory", chatMemoryElement))));
+
+        return AbstractAiAgentChatAction.resolveConversationId(
+            MockParametersFactory.create(Map.of()),
+            clusterElementMap.getClusterElement(ChatMemoryFunction.CHAT_MEMORY), actionContext);
     }
 
     private ClusterElement captureToolClusterElement() {

@@ -25,6 +25,7 @@ import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPO
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.SIMULATION_MODEL;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
 import static com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction.CHAT_MEMORY;
+import static com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction.CONVERSATION_SCOPE;
 import static com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction.GUARDRAILS;
 import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
 import static com.bytechef.platform.component.definition.ai.agent.RagFunction.RAG;
@@ -88,6 +89,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -101,6 +103,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -133,6 +136,7 @@ public abstract class AbstractAiAgentChatAction {
             +
             "Approval Tasks, or a reviewer with the buttons of a Slack, Telegram, Discord or WhatsApp message.";
     private static final String APPROVED = "approved";
+    private static final int MAX_CONVERSATION_ID_LENGTH = 255;
     private static final String SELF_RULE_APPROVAL_REASON =
         "Not approved: a component rule requires this approval, and the person who started the run cannot approve " +
             "it. That request is closed. Calling the tool again raises a new one, which someone else must approve.";
@@ -239,7 +243,7 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         String conversationId = clusterElementMap.fetchClusterElement(CHAT_MEMORY)
-            .map(clusterElement -> resolveConversationId(inputParameters, clusterElement))
+            .map(clusterElement -> resolveConversationId(inputParameters, clusterElement, context))
             .orElse(null);
 
         Optional<ChatMemoryFunction.Result> chatMemoryResult =
@@ -1471,7 +1475,9 @@ public abstract class AbstractAiAgentChatAction {
         return size <= 3 ? List.copyOf(messages) : List.copyOf(messages.subList(size - 3, size));
     }
 
-    private static String resolveConversationId(Parameters inputParameters, ClusterElement chatMemoryClusterElement) {
+    static String resolveConversationId(
+        Parameters inputParameters, ClusterElement chatMemoryClusterElement, ActionContext context) {
+
         String subagentConversationId = inputParameters.getString(SUBAGENT_CONVERSATION_ID);
 
         if (subagentConversationId != null && !subagentConversationId.isBlank()) {
@@ -1482,13 +1488,33 @@ public abstract class AbstractAiAgentChatAction {
 
         String conversationId = chatMemoryParameters.getString("conversationId");
 
-        if (conversationId != null) {
+        if (conversationId == null) {
+            conversationId = String.valueOf(UUID.randomUUID());
+        }
+
+        String conversationScope = chatMemoryParameters.getString(CONVERSATION_SCOPE);
+
+        if (StringUtils.isBlank(conversationScope)) {
             return conversationId;
         }
 
-        UUID uuid = UUID.randomUUID();
+        return getScopedConversationId(conversationScope, conversationId, (ActionContextAware) context);
+    }
 
-        return uuid.toString();
+    private static String getScopedConversationId(
+        String conversationScope, String conversationId, ActionContextAware actionContextAware) {
+
+        String prefix = "%s:%s:%s:".formatted(
+            conversationScope, actionContextAware.getEnvironmentId(),
+            actionContextAware.isEditorEnvironment() ? "test" : "live");
+
+        String scopedConversationId = prefix + conversationId;
+
+        if (scopedConversationId.length() <= MAX_CONVERSATION_ID_LENGTH) {
+            return scopedConversationId;
+        }
+
+        return prefix + UUID.nameUUIDFromBytes(conversationId.getBytes(StandardCharsets.UTF_8));
     }
 
     private static @Nullable String getSubagentConversationId(
