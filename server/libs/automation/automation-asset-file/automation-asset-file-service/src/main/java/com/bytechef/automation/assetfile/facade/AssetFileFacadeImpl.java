@@ -230,7 +230,7 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     @Audited(event = AssetFileAuditEvents.ASSET_FILE_DELETED, platform = PlatformType.AUTOMATION, data = {
         @AuditData(key = "assetFileId", value = "#id")
     })
-    @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_DELETE')")
+    @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_EDIT')")
     public void delete(Long id) {
         checkMembershipOfOwner(id);
 
@@ -251,7 +251,8 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     public InputStream downloadContent(Long id) {
         checkMembershipOfOwner(id);
 
-        AssetFile assetFile = service.findById(id);
+        AssetFile assetFile = service.fetchById(id)
+            .orElseThrow(() -> new AssetFileNotFoundException("Asset file %d not found".formatted(id)));
         Long workspaceId = writeSupport.resolveWorkspaceIdForFile(assetFile);
 
         return assetFileSystemFacade.downloadContentInWorkspace(id, workspaceId, (int) assetFile.getEnvironmentId());
@@ -337,7 +338,7 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
         @AuditData(key = "targetEnvironmentId", value = "#targetEnvironmentId"),
         @AuditData(key = "workspaceId", value = "#workspaceId")
     })
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'ASSET_FILE_CREATE') and hasPermission(#id, 'AssetFile', 'ASSET_FILE_VIEW')")
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'ASSET_FILE_CREATE')")
     public AssetFile cloneToEnvironment(
         Long id, Long workspaceId, int targetEnvironmentId, String newName) {
 

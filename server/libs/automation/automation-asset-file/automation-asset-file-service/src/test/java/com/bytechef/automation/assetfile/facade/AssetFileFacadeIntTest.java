@@ -47,6 +47,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipalSource;
 import com.bytechef.platform.tag.domain.Tag;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.tenant.TenantContext;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -76,6 +77,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -641,6 +643,27 @@ class AssetFileFacadeIntTest extends AbstractAssetFileIntTest {
             .isThrownBy(() -> assetFileFacade.delete(foreignAssetFile.getId()));
 
         assertThat(assetFileRepository.findById(foreignAssetFile.getId())).isPresent();
+    }
+
+    @Test
+    void testDownloadContentOfAFileDeletedAfterTheMembershipCheck() {
+        AssetFile assetFile = createFile(workspaceId, "deleted.md", "deleted");
+        User user = userService.fetchCurrentUser()
+            .orElseThrow();
+        TransactionTemplate deleteTransactionTemplate = new TransactionTemplate(
+            transactionTemplate.getTransactionManager());
+
+        deleteTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        when(userService.fetchCurrentUser()).thenAnswer(invocation -> {
+            deleteTransactionTemplate.executeWithoutResult(
+                transactionStatus -> jdbcTemplate.update("DELETE FROM asset_file WHERE id = ?", assetFile.getId()));
+
+            return Optional.of(user);
+        });
+
+        assertThatExceptionOfType(AssetFileNotFoundException.class)
+            .isThrownBy(() -> assetFileFacade.downloadContent(assetFile.getId()));
     }
 
     @Test
