@@ -51,10 +51,13 @@ public final class ToolCallBudget implements ToolCallingManager {
 
     public static final List<String> AI_AGENT_ELEMENT_TOOL_NAMES = List.of(
         "addAiAgentElement", "updateAiAgentElement", "deleteAiAgentElement");
+    public static final List<String> DEFINITION_LOOKUP_TOOL_NAMES = List.of(
+        "getClusterElement", "getTaskDefinition", "searchClusterElements");
     public static final int MAX_CALLS_PER_TOOL = 6;
     public static final int MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL = 16;
+    public static final int MAX_CALLS_PER_DEFINITION_LOOKUP_TOOL = 16;
     public static final int MAX_IDENTICAL_CALLS = 2;
-    public static final int MAX_TOTAL_TOOL_CALLS = 25;
+    public static final int MAX_TOTAL_TOOL_CALLS = 40;
 
     private final ToolCallingManager delegate;
 
@@ -80,6 +83,10 @@ public final class ToolCallBudget implements ToolCallingManager {
 
         for (String toolName : AI_AGENT_ELEMENT_TOOL_NAMES) {
             builder.maxCallsPerTool(toolName, MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL);
+        }
+
+        for (String toolName : DEFINITION_LOOKUP_TOOL_NAMES) {
+            builder.maxCallsPerTool(toolName, MAX_CALLS_PER_DEFINITION_LOOKUP_TOOL);
         }
 
         return builder;

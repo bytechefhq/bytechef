@@ -35,6 +35,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.component.domain.ActionDefinition;
@@ -48,16 +49,20 @@ import com.bytechef.platform.component.tool.ComponentTools.ActionMinimalInfo;
 import com.bytechef.platform.component.tool.ComponentTools.ComponentInfo;
 import com.bytechef.platform.component.tool.ComponentTools.ComponentMinimalInfo;
 import com.bytechef.platform.domain.OutputResponse;
+import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
+import com.bytechef.platform.workflow.validator.WorkflowTaskValidatorImpl;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 
@@ -541,6 +546,19 @@ class ComponentToolsTest {
         ComponentInfo componentInfo = componentTools.getComponent("slack", null, null);
 
         assertEquals("Slack readme", componentInfo.readme());
+    }
+
+    @Test
+    void testTheDefinitionLookupsOfTheToolCallBudgetAreToolsOfTheBuilder() {
+        TaskTools taskTools = new TaskTools(
+            componentTools, mock(TaskDispatcherTools.class), new WorkflowTaskValidatorImpl());
+
+        List<String> toolNames = Stream.of(ToolCallbacks.from(componentTools, taskTools))
+            .map(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .toList();
+
+        assertThat(toolNames).containsAll(ToolCallBudget.DEFINITION_LOOKUP_TOOL_NAMES);
     }
 
     private static ToolContext allowListToolContext(String... componentNames) {

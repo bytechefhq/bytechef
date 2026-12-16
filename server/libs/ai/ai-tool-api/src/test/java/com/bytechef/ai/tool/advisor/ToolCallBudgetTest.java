@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.FieldSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -194,9 +195,76 @@ class ToolCallBudgetTest {
                     .isInstanceOf(ToolCallLimitExceededException.class);
     }
 
+    @Test
+    void testTheLimitedManagerLetsABuildMakeFortyCallsInATurn() {
+        ToolCallingManager manager = ToolCallBudget.limit(ToolCallingManager.builder())
+            .build();
+
+        List<String> toolNames = List.of(
+            "searchTasks", "getTaskDefinition", "getTaskProperties", "searchClusterElements", "getClusterElement",
+            "getTaskOutputProperty", "lookupPropertyOptions");
+
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        for (String toolName : toolNames) {
+            ToolCallback toolCallback = mock(ToolCallback.class);
+
+            when(toolCallback.getToolDefinition()).thenReturn(
+                ToolDefinition.builder()
+                    .name(toolName)
+                    .description("Look something up")
+                    .inputSchema("{}")
+                    .build());
+            when(toolCallback.getToolMetadata()).thenReturn(ToolMetadata.builder()
+                .build());
+            when(toolCallback.call(anyString(), any())).thenReturn("{\"found\":true}");
+
+            toolCallbacks.add(toolCallback);
+        }
+
+        ToolCallingChatOptions chatOptions = ToolCallingChatOptions.builder()
+            .toolCallbacks(toolCallbacks)
+            .build();
+
+        List<Message> instructions = new ArrayList<>();
+
+        instructions.add(new UserMessage("Build an agent with a model, memory, five tools and a guardrail"));
+
+        for (int index = 0; index < 39; index++) {
+            addRound(
+                instructions, toolNames.get(index % toolNames.size()), "{\"position\":" + index + "}",
+                "call-" + index);
+        }
+
+        ToolExecutionResult toolExecutionResult = manager.executeToolCalls(
+            new Prompt(instructions, chatOptions), toolCallResponse("lookupPropertyOptions", "{\"position\":39}"));
+
+        assertThat(toolExecutionResult.conversationHistory()).isNotEmpty();
+
+        addRound(instructions, "lookupPropertyOptions", "{\"position\":39}", "call-39");
+
+        assertThatThrownBy(
+            () -> manager.executeToolCalls(
+                new Prompt(instructions, chatOptions), toolCallResponse("getTaskOutputProperty", "{\"position\":40}")))
+                    .isInstanceOf(ToolCallLimitExceededException.class)
+                    .hasMessageContaining("Total tool call limit (40)");
+    }
+
     @ParameterizedTest
     @FieldSource("com.bytechef.ai.tool.advisor.ToolCallBudget#AI_AGENT_ELEMENT_TOOL_NAMES")
     void testTheLimitedManagerLetsAnAgentBuilderChangeMoreElementsThanTheToolCallBudget(String toolName) {
+        assertToolMayBeCalledMoreOften(toolName, ToolCallBudget.MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "getClusterElement", "getTaskDefinition", "searchClusterElements"
+    })
+    void testTheLimitedManagerLetsAWorkflowBuilderLookUpMoreDefinitionsThanTheToolCallBudget(String toolName) {
+        assertToolMayBeCalledMoreOften(toolName, 16);
+    }
+
+    private static void assertToolMayBeCalledMoreOften(String toolName, int maxCalls) {
         ToolCallingManager manager = ToolCallBudget.limit(ToolCallingManager.builder())
             .build();
 
@@ -205,7 +273,7 @@ class ToolCallBudgetTest {
         when(toolCallback.getToolDefinition()).thenReturn(
             ToolDefinition.builder()
                 .name(toolName)
-                .description("Change an element")
+                .description("Work with an element")
                 .inputSchema("{}")
                 .build());
         when(toolCallback.getToolMetadata()).thenReturn(ToolMetadata.builder()
@@ -229,9 +297,7 @@ class ToolCallBudgetTest {
 
         assertThat(toolExecutionResult.conversationHistory()).isNotEmpty();
 
-        for (int index =
-            ToolCallBudget.MAX_CALLS_PER_TOOL; index < ToolCallBudget.MAX_CALLS_PER_AI_AGENT_ELEMENT_TOOL; index++) {
-
+        for (int index = ToolCallBudget.MAX_CALLS_PER_TOOL; index < maxCalls; index++) {
             addRound(instructions, toolName, "{\"position\":" + index + "}", "call-" + index);
         }
 
