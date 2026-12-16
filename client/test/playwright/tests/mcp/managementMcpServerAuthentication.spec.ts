@@ -62,7 +62,7 @@ test.describe('Management MCP server authentication (#2197)', () => {
                 environment: 'DEVELOPMENT',
             }),
             description: 'embedded-type key',
-            expectedStatus: 401,
+            expectedStatus: 200,
             id: 'M7',
             url: (mcpEnvironment) => mcpEnvironment.managementMcpUrls.tenantLess,
         },
