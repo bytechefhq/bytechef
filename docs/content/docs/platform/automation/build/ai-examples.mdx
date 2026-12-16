@@ -376,15 +376,19 @@ The assistant asks instead of guessing, with a card you answer in the chat.
 
 ## Debugging a failed run
 
-With a workflow whose last run failed:
+Which assistant to ask depends on where the run happened:
 
-```text
-Debug the latest failed execution of this workflow. Explain what failed, then suggest a fix before changing anything.
-```
+- **A test run in the workflow editor:** when the test fails, open Copilot in the editor and ask:
+  `My last test run of this workflow failed. Explain what failed, then suggest a fix before changing anything.`
+  The editor's Copilot sees the error of the last test run. It does not read the runs of deployed workflows.
+- **A run of a deployed workflow:** open the run on the [Workflow Executions](/platform/automation/monitor/workflow-executions)
+  page, click the Copilot button in its header and ask `Why did this execution fail?`.
+- **Any run, from the AI Hub:** name the workflow and the project:
+  `Debug the latest failed execution of the "Sync orders" workflow in the Orders project. Explain what failed, then
+  suggest a fix before changing anything.`
 
-In the AI Hub, name the workflow and project instead: `Debug the latest failed execution of the "Sync orders"
-workflow in the Orders project. ...`. The assistant reads the execution, explains which step failed and why, and
-proposes a fix without changing anything. Reply `Yes, apply the fix.` to have it applied.
+The assistant explains which step failed and why, and proposes a fix without changing anything. In the editor and in
+the AI Hub, reply `Yes, apply the fix.` in Build mode to have it applied.
 
 ## Seeing what you have
 
