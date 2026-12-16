@@ -281,8 +281,10 @@ The enforcement side lives in `platform-component-rule-enforcer`: `ComponentRule
 `JobPrincipalWorkspaceResolver` and its caches, and the enforcement audit mapper. The data side, the JDBC
 `ComponentRuleServiceImpl`, `ComponentRuleSettingsServiceImpl`, the repository, the changelog and the facade, stays in
 `platform-component-rule-service`. The audit event names both sides record live in `platform-component-rule-api`.
-server-app takes both modules; configuration-app takes only the data side, since it runs no agent tool calls;
-worker-app takes only the enforcer module plus `platform-component-rule-remote-client`.
+`JobPrincipalWorkspaceResolver` looks the workspace up through `ComponentRuleWorkspaceResolver`, which
+`automation-component-rule-enforcer` implements on `ProjectService`; an app with the enforcer module needs that module
+too, or it does not start. server-app takes all three modules; configuration-app takes only the data side, since it runs
+no agent tool calls; worker-app takes the two enforcer modules plus `platform-component-rule-remote-client`.
 
 On a distributed EE deployment configuration-app owns the rule data (service, GraphQL and
 `platform-component-rule-remote-rest`). worker-app's `RemoteComponentRuleServiceClient` reads the enabled rules

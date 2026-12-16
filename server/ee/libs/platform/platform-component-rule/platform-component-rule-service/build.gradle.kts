@@ -18,6 +18,7 @@ dependencies {
     testImplementation("org.springframework.data:spring-data-jdbc")
     testImplementation("org.springframework.security:spring-security-config")
     testImplementation(project(":server:ee:libs:ai:ai-hub:ai-hub-service"))
+    testImplementation(project(":server:ee:libs:automation:automation-component-rule:automation-component-rule-enforcer"))
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-service"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-api"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))

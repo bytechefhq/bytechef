@@ -33,7 +33,9 @@ import org.springframework.context.annotation.Import;
  * @author Ivica Cardic
  */
 @ComponentScan(
-    basePackages = "com.bytechef.ee.platform.ai.usage",
+    basePackages = {
+        "com.bytechef.ee.automation.ai.usage", "com.bytechef.ee.platform.ai.usage"
+    },
     excludeFilters = @Filter(type = FilterType.CUSTOM, classes = AutoConfigurationExcludeFilter.class))
 @Import({
     LiquibaseConfiguration.class, PostgreSQLContainerConfiguration.class

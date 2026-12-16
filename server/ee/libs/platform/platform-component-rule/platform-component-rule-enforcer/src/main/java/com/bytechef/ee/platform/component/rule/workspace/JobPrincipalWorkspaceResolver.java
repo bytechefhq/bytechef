@@ -7,12 +7,9 @@
 
 package com.bytechef.ee.platform.component.rule.workspace;
 
-import com.bytechef.automation.configuration.domain.Project;
-import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
@@ -32,11 +29,11 @@ public class JobPrincipalWorkspaceResolver {
     private static final String WORKFLOW_CACHE_NAME =
         "com.bytechef.ee.platform.component.rule.workspace.JobPrincipalWorkspaceResolver.workflowWorkspaceId";
 
-    private final ProjectService projectService;
+    private final ComponentRuleWorkspaceResolver componentRuleWorkspaceResolver;
 
     @SuppressFBWarnings("EI2")
-    public JobPrincipalWorkspaceResolver(ProjectService projectService) {
-        this.projectService = projectService;
+    public JobPrincipalWorkspaceResolver(ComponentRuleWorkspaceResolver componentRuleWorkspaceResolver) {
+        this.componentRuleWorkspaceResolver = componentRuleWorkspaceResolver;
     }
 
     @Cacheable(cacheNames = CACHE_NAME, unless = "#result == null")
@@ -45,9 +42,7 @@ public class JobPrincipalWorkspaceResolver {
             return null;
         }
 
-        Project project = projectService.getProjectDeploymentProject(jobPrincipalId);
-
-        return project.getWorkspaceId();
+        return componentRuleWorkspaceResolver.fetchJobPrincipalWorkspaceId(jobPrincipalId);
     }
 
     @Cacheable(cacheNames = WORKFLOW_CACHE_NAME, unless = "#result == null")
@@ -56,14 +51,6 @@ public class JobPrincipalWorkspaceResolver {
             return null;
         }
 
-        Optional<Project> projectOptional = projectService.fetchWorkflowProject(workflowId);
-
-        if (projectOptional.isEmpty()) {
-            return null;
-        }
-
-        Project project = projectOptional.get();
-
-        return project.getWorkspaceId();
+        return componentRuleWorkspaceResolver.fetchWorkflowWorkspaceId(workflowId);
     }
 }
