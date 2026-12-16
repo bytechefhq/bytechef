@@ -266,7 +266,7 @@ test.describe('Automation MCP Server Tools tab (#7805)', () => {
         await dialog.getByText('Notion', {exact: true}).click();
 
         await expect(dialog.getByRole('heading', {name: 'Select Tools from Notion'})).toBeVisible();
-        await expect(dialog.getByText('Connection', {exact: true})).toBeVisible();
+        await expect(dialog.getByRole('combobox', {name: 'Connection'})).toBeVisible();
         await expect(dialog.getByRole('button', {name: 'Save'})).toBeDisabled();
     });
 
