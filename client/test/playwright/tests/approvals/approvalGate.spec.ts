@@ -858,65 +858,43 @@ test.describe('AI agent approval gate', () => {
 
         const workflowIssuesPanel = new WorkflowIssuesPanel(authenticatedPage);
 
-        const expectGateGroups = async () => {
-            const gateAGroup = authenticatedPage.getByRole('group', {name: 'Gate A requires approval'});
-            const gateBGroup = authenticatedPage.getByRole('group', {name: 'Gate B requires approval'});
-
-            await expect(gateAGroup).toContainText('Send notification email');
-            await expect(gateAGroup).toContainText(/Channels: email/i);
-            await expect(gateAGroup).not.toContainText('Mail server info');
-
-            await expect(gateBGroup).toContainText('Mail server info');
-            await expect(gateBGroup).toContainText(/Channels: approval ?task/i);
-            await expect(gateBGroup).not.toContainText('Send notification email');
+        const expectNode = async (nodeName: string, text: string) => {
+            await expect(authenticatedPage.locator(`.react-flow__node[data-id="${nodeName}"]`)).toContainText(text);
         };
 
-        const openAiAgentEditor = async () => {
-            await authenticatedPage.addInitScript(() => {
-                window.localStorage.setItem(
-                    'bytechef.cluster-elements-view-mode',
-                    JSON.stringify({state: {clusterElementsViewMode: 'dialog'}, version: 0})
-                );
-            });
+        const getEdge = (sourceNodeName: string, targetNodeName: string) =>
+            authenticatedPage.getByLabel(`Edge from ${sourceNodeName} to ${targetNodeName}`, {exact: true});
 
-            await workflowIssuesPanel.gotoWorkflowEditor(project.id, projectWorkflow.projectWorkflowId);
+        const expectGatesOnCanvas = async () => {
+            await expectNode('approvalGate_1', 'Gate A');
+            await expectNode('httpClient_1', 'Send notification email');
+            await expectNode('emailChannel_1', 'Email');
 
-            await authenticatedPage
-                .locator('.react-flow__node[data-id="aiAgent_1"] button:not([aria-label])')
-                .first()
-                .click();
+            await expectNode('approvalGate_2', 'Gate B');
+            await expectNode('httpClient_2', 'Mail server info');
+            await expectNode('approvalTaskChannel_1', 'Approval Task');
 
-            await expect(authenticatedPage.getByText('Tools this agent can use:')).toBeVisible({timeout: 30000});
-        };
-
-        await test.step('The AI Agent Editor lists each gate with its own tools and channels', async () => {
-            await openAiAgentEditor();
-
-            await expectGateGroups();
-        });
-
-        await test.step('The advanced canvas shows each gate with its tools and channels', async () => {
-            await authenticatedPage.getByRole('button', {name: 'Advanced'}).click();
-
-            for (const nodeText of [
-                'Gate A',
-                'Gate B',
-                'Send notification email',
-                'Mail server info',
-                'Approval Task',
-            ]) {
-                await expect(authenticatedPage.getByText(nodeText, {exact: true}).first()).toBeVisible();
+            for (const nodeName of ['httpClient_1', 'emailChannel_1']) {
+                await expect(getEdge('approvalGate_1', nodeName)).toHaveCount(1);
+                await expect(getEdge('approvalGate_2', nodeName)).toHaveCount(0);
             }
 
-            await authenticatedPage.locator('button:has(svg.lucide-text-initial)').first().click();
+            for (const nodeName of ['httpClient_2', 'approvalTaskChannel_1']) {
+                await expect(getEdge('approvalGate_2', nodeName)).toHaveCount(1);
+                await expect(getEdge('approvalGate_1', nodeName)).toHaveCount(0);
+            }
+        };
 
-            await expect(authenticatedPage.getByText('Tools this agent can use:')).toBeVisible();
+        await test.step('The canvas connects each gate to its own tools and channels', async () => {
+            await workflowIssuesPanel.gotoWorkflowEditor(project.id, projectWorkflow.projectWorkflowId);
+
+            await expectGatesOnCanvas();
         });
 
         await test.step('A workflow reloaded from the server keeps the grouping', async () => {
-            await openAiAgentEditor();
+            await authenticatedPage.reload();
 
-            await expectGateGroups();
+            await expectGatesOnCanvas();
         });
     });
 });
