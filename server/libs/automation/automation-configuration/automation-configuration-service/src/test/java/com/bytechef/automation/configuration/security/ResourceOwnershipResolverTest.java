@@ -379,11 +379,27 @@ class ResourceOwnershipResolverTest {
             }
         }
 
+        resolverFilesWithoutStereotype.removeIf(this::isCreatedByConfiguration);
+
         assertThat(resolverFilesWithoutStereotype)
             .as(
                 "a resolver or visibility provider with no @Component/@Service on its own class declaration is never "
                     + "contributed to the registry, so its token behaves exactly as an unregistered one does")
             .isEmpty();
+    }
+
+    private boolean isCreatedByConfiguration(String fileName) {
+        String creation = "new " + fileName.substring(0, fileName.length() - ".java".length()) + "(";
+
+        for (Path sourceFile : mainSourceFiles) {
+            String strippedSource = MainSourceScan.stripComments(MainSourceScan.readSource(sourceFile));
+
+            if (strippedSource.contains("@Bean") && strippedSource.contains(creation)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
