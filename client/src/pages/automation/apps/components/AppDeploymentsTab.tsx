@@ -32,6 +32,7 @@ interface AppDeploymentsTabProps {
     canDeploy?: boolean;
     deploymentConnectionId?: string | null;
     deploymentProviderAvailable?: boolean;
+    runByByteChef?: boolean;
 }
 
 const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleString() : '-');
@@ -43,6 +44,7 @@ const AppDeploymentsTab = ({
     canDeploy = false,
     deploymentConnectionId,
     deploymentProviderAvailable = false,
+    runByByteChef = false,
 }: AppDeploymentsTabProps) => {
     const [cancelDeployment, setCancelDeployment] = useState<AppDeploymentItemType | undefined>();
     const [limitIndex, setLimitIndex] = useState(0);
@@ -161,7 +163,7 @@ const AppDeploymentsTab = ({
         </p>
     );
 
-    const deployButton = canDeploy && (
+    const deployButton = canDeploy && !runByByteChef && (
         <div className={empty ? 'flex flex-col items-center gap-2' : 'flex flex-col items-end gap-1'}>
             {empty && deployDisabledReasonText}
 
@@ -288,7 +290,11 @@ const AppDeploymentsTab = ({
                 ) : (
                     <EmptyState
                         actions={deployButton}
-                        description='Deploy a version of this app to its hosting provider, or record deployments from CI or the command line with "bytechef automation app deployment record".'
+                        description={
+                            runByByteChef
+                                ? 'Publish the accepted source on the Development instance, then promote the version to the other environments.'
+                                : 'Deploy a version of this app to its hosting provider, or record deployments from CI or the command line with "bytechef automation app deployment record".'
+                        }
                         icon={<RocketIcon />}
                         title="No deployments yet"
                     />
@@ -325,7 +331,9 @@ const AppDeploymentsTab = ({
                         rollbackDeployment ? (
                             <>
                                 <span className="block">
-                                    {`Deploy version "${rollbackDeployment.appVersion.name}" again? The hosting provider builds it as a new deployment.`}
+                                    {runByByteChef
+                                        ? `Make version "${rollbackDeployment.appVersion.name}" current again? ByteChef refuses it when the bindings of the instance no longer match the version.`
+                                        : `Deploy version "${rollbackDeployment.appVersion.name}" again? The hosting provider builds it as a new deployment.`}
                                 </span>
 
                                 {rollbackWarning && <span className="mt-2 block">{rollbackWarning}</span>}

@@ -1,15 +1,19 @@
 import {DEVELOPMENT_ENVIRONMENT, PRODUCTION_ENVIRONMENT, STAGING_ENVIRONMENT} from '@/shared/constants';
 import {
+    AppDataTableBinding,
+    AppDataTableOperation,
     AppDeploymentProviderType,
     AppDeploymentStatus,
     AppHostingTarget,
     AppInstanceStatus,
+    AppServerSetValueType,
     AppStatus,
     AppUserAuthMode,
     EnvironmentEnum,
 } from '@/shared/middleware/graphql';
 
 export const HOSTING_TARGET_LABELS: Record<AppHostingTarget, string> = {
+    [AppHostingTarget.Bytechef]: 'ByteChef',
     [AppHostingTarget.SelfHosted]: 'Self-hosted',
     [AppHostingTarget.Vercel]: 'Vercel',
 };
@@ -47,6 +51,7 @@ export const APP_DEPLOYMENT_STATUS_STYLES: Record<
 };
 
 export const APP_DEPLOYMENT_PROVIDER_LABELS: Record<AppDeploymentProviderType, string> = {
+    [AppDeploymentProviderType.Bytechef]: 'ByteChef',
     [AppDeploymentProviderType.DeployHook]: 'Deploy hook',
     [AppDeploymentProviderType.External]: 'External',
     [AppDeploymentProviderType.Vercel]: 'Vercel',
@@ -80,7 +85,43 @@ export const APP_DEPLOYMENT_IN_PROGRESS_STATUSES: AppDeploymentStatus[] = [
 export const isAppDeploymentInProgress = (status: AppDeploymentStatus) =>
     APP_DEPLOYMENT_IN_PROGRESS_STATUSES.includes(status);
 
-export const DEPLOYMENT_CONNECTION_COMPONENTS: Record<AppHostingTarget, {componentName: string; label: string}> = {
+export const DEPLOYMENT_CONNECTION_COMPONENTS: Partial<
+    Record<AppHostingTarget, {componentName: string; label: string}>
+> = {
     [AppHostingTarget.SelfHosted]: {componentName: 'httpClient', label: 'HTTP Client'},
     [AppHostingTarget.Vercel]: {componentName: 'vercel', label: 'Vercel'},
 };
+
+export const APP_DATA_TABLE_OPERATIONS: AppDataTableOperation[] = [
+    AppDataTableOperation.Read,
+    AppDataTableOperation.Create,
+    AppDataTableOperation.Update,
+    AppDataTableOperation.Delete,
+];
+
+export const APP_DATA_TABLE_OPERATION_LABELS: Record<AppDataTableOperation, string> = {
+    [AppDataTableOperation.Create]: 'Create',
+    [AppDataTableOperation.Delete]: 'Delete',
+    [AppDataTableOperation.Read]: 'Read',
+    [AppDataTableOperation.Update]: 'Update',
+};
+
+export const APP_SERVER_SET_VALUE_TYPE_LABELS: Record<AppServerSetValueType, string> = {
+    [AppServerSetValueType.CallerId]: "Caller's user id",
+    [AppServerSetValueType.Constant]: 'Fixed value',
+    [AppServerSetValueType.Now]: 'Time of the call',
+};
+
+export const formatAppDataTableOperations = (operations: AppDataTableOperation[]) =>
+    APP_DATA_TABLE_OPERATIONS.filter((operation) => operations.includes(operation))
+        .map((operation) => APP_DATA_TABLE_OPERATION_LABELS[operation])
+        .join(', ');
+
+export const formatAppServerSetValues = (serverSetValues: AppDataTableBinding['serverSetValues']) =>
+    serverSetValues
+        .map((serverSetValue) =>
+            serverSetValue.type === AppServerSetValueType.Constant
+                ? `${serverSetValue.column}: ${JSON.stringify(serverSetValue.value)}`
+                : `${serverSetValue.column}: ${APP_SERVER_SET_VALUE_TYPE_LABELS[serverSetValue.type].toLowerCase()}`
+        )
+        .join(', ');

@@ -17,6 +17,7 @@ const ASSET_TYPE_LABELS: Record<string, string> = {
     APP_CONNECTION: 'Connections',
     APP_CONNECTION_OPERATION: 'Connection operations',
     APP_CONNECTION_PROXY: 'Connection proxies',
+    APP_DATA_TABLE: 'Data tables',
     APP_INSTANCE_TARGET: 'Instances',
     APP_VERSION: 'Versions',
     APP_WORKFLOW: 'Workflows',

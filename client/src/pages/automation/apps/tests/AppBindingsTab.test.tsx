@@ -43,19 +43,60 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         isLoading: false,
     })),
     useAppComponentOperationsQuery: vi.fn(() => ({data: undefined})),
+    useAppDataTablesQuery: vi.fn(() => ({
+        data: {
+            appDataTables: [
+                {
+                    dataTableId: '31',
+                    key: 'requests',
+                    operations: ['READ', 'CREATE'],
+                    ownerColumn: 'requester',
+                    serverSetValues: [
+                        {column: 'status', type: 'CONSTANT', value: 'Waiting'},
+                        {column: 'submitted', type: 'NOW', value: null},
+                    ],
+                    writableColumns: ['item', 'reason'],
+                },
+                {
+                    dataTableId: '99',
+                    key: 'archive',
+                    operations: ['READ'],
+                    ownerColumn: null,
+                    serverSetValues: [],
+                    writableColumns: [],
+                },
+            ],
+        },
+        error: null,
+        isLoading: false,
+    })),
     useBindAppConnectionMutation: vi.fn(),
+    useBindAppDataTableMutation: vi.fn(),
+    useDataTablesQuery: vi.fn(() => ({
+        data: {dataTables: [{baseName: 'Equipment requests', columns: [], id: '31'}]},
+        isLoading: false,
+    })),
     useUnbindAppConnectionMutation: vi.fn(),
+    useUnbindAppDataTableMutation: vi.fn(),
 }));
 
 const {
     useAppBindingsQuery,
     useAppComponentOperationsQuery,
+    useAppDataTablesQuery,
     useBindAppConnectionMutation,
+    useBindAppDataTableMutation,
     useUnbindAppConnectionMutation,
+    useUnbindAppDataTableMutation,
 } = await import('@/shared/middleware/graphql');
 
 stubMutation(vi.mocked(useBindAppConnectionMutation));
+stubMutation(vi.mocked(useBindAppDataTableMutation));
 stubMutation(vi.mocked(useUnbindAppConnectionMutation));
+
+const unbindDataTableMutation = stubMutation(vi.mocked(useUnbindAppDataTableMutation));
+
+const dataTableScope = {environmentId: '0', workspaceId: '7'};
 
 describe('AppBindingsTab', () => {
     beforeEach(() => {
@@ -124,5 +165,49 @@ describe('AppBindingsTab', () => {
             expect.anything(),
             expect.objectContaining({enabled: true})
         );
+    });
+
+    it('lists the data table bindings of an instance run by ByteChef instead of connections', () => {
+        render(<AppBindingsTab appInstanceId="3" canManage dataTables={dataTableScope} />);
+
+        expect(vi.mocked(useAppBindingsQuery)).not.toHaveBeenCalled();
+
+        const requestsRow = screen.getByRole('row', {name: /requests/});
+
+        expect(within(requestsRow).getByText('Equipment requests')).toBeInTheDocument();
+        expect(within(requestsRow).getByText('Read, Create')).toBeInTheDocument();
+        expect(within(requestsRow).getByText('requester')).toBeInTheDocument();
+        expect(within(requestsRow).getByText('item, reason')).toBeInTheDocument();
+        expect(within(requestsRow).getByText('status: "Waiting", submitted: time of the call')).toBeInTheDocument();
+
+        const archiveRow = screen.getByRole('row', {name: /archive/});
+
+        expect(within(archiveRow).getByText('Unavailable')).toBeInTheDocument();
+    });
+
+    it('unbinds a data table from the row menu', async () => {
+        render(<AppBindingsTab appInstanceId="3" canManage dataTables={dataTableScope} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'requests actions'}));
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Unbind'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'Unbind'}));
+
+        expect(unbindDataTableMutation.mutate).toHaveBeenCalledWith({appInstanceId: '3', key: 'requests'});
+    });
+
+    it('shows an empty state with Bind Data Table when no data table is bound', () => {
+        vi.mocked(useAppDataTablesQuery).mockReturnValue({
+            data: {appDataTables: []},
+            error: null,
+            isLoading: false,
+        } as never);
+        onTestFinished(() => {
+            vi.mocked(useAppDataTablesQuery).mockReset();
+        });
+
+        render(<AppBindingsTab appInstanceId="3" canManage dataTables={dataTableScope} />);
+
+        expect(screen.getByRole('heading', {name: 'No data tables bound'})).toBeInTheDocument();
+        expect(screen.getAllByRole('button', {name: 'Bind Data Table'})).toHaveLength(1);
     });
 });
