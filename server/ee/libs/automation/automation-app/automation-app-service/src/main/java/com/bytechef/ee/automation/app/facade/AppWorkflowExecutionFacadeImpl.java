@@ -127,9 +127,11 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         AppInstance appInstance =
             AppInstanceAccessChecks.getEnabledAppInstance(principal, appInstanceService, appService);
 
-        AppWorkflow binding = appWorkflowService.fetchBinding(appInstance.getId(), workflowKey)
+        String workflowName = AppInvocationTexts.toName(workflowKey);
+
+        AppWorkflow binding = appWorkflowService.fetchBinding(appInstance.getId(), workflowName)
             .orElseThrow(() -> new ConfigurationException(
-                "No workflow is bound to the app under '%s'".formatted(workflowKey),
+                "No workflow is bound to the app under '%s'".formatted(workflowName),
                 AppErrorType.APP_WORKFLOW_NOT_FOUND));
         CallableWorkflow callableWorkflow = appCallableWorkflowResolver.resolve(
             appInstance.getWorkspaceId(), appInstance.getEnvironment(),
@@ -295,7 +297,7 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
 
         switch (appWorkflowRunDTO.status()) {
             case FAILED -> builder.status(ExternalInvocationStatus.ERROR)
-                .errorMessage(appWorkflowRunDTO.errorMessage());
+                .errorMessage(AppInvocationTexts.withoutNul(appWorkflowRunDTO.errorMessage()));
             case APPROVAL_REQUIRED -> builder.status(ExternalInvocationStatus.APPROVAL_REQUIRED);
             default -> builder.status(ExternalInvocationStatus.SUCCESS);
         }
@@ -319,7 +321,7 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
             .status(ExternalInvocationStatus.ERROR)
             .errorType(runtimeException.getClass()
                 .getName())
-            .errorMessage(errorMessage);
+            .errorMessage(AppInvocationTexts.withoutNul(errorMessage));
 
         try {
             toolExecutionRecorder.record(builder.build());

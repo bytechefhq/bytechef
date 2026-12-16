@@ -22,6 +22,7 @@ import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
@@ -41,6 +42,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,6 +55,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
@@ -68,6 +72,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @ConditionalOnEEVersion
 public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExecutionFacade {
+
+    private static final Logger log = LoggerFactory.getLogger(ByteChefAppTableExecutionFacadeImpl.class);
 
     private static final int MAX_LIMIT = 200;
 
@@ -122,19 +128,36 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
             Map<String, Object> rowValues = toWritableValues(tableCall, values);
 
             checkDataTable(tableCall, rowValues.keySet());
-            putServerSetValues(tableCall, rowValues);
 
-            DataTableRowFacade dataTableRowFacade = getAvailable(dataTableRowFacadeProvider, key);
+            Map<String, Object> serverSetValues = getServerSetValues(tableCall);
 
-            return toRow(
-                tableCall,
-                dataTableRowFacade.insertRow(tableCall.dataTableId(), rowValues, tableCall.environmentId()));
+            rowValues.putAll(serverSetValues);
+
+            DataTableRow dataTableRow;
+
+            try {
+                dataTableRow = transactionTemplate.execute(status -> insertRow(tableCall, rowValues));
+            } catch (
+                DataIntegrityViolationException | DataTableException | IllegalArgumentException exception) {
+
+                if (!canStore(tableCall, serverSetValues)) {
+                    throw newUnavailableException(key, "The server-set values of the binding cannot be stored");
+                }
+
+                throw exception;
+            }
+
+            return toRow(tableCall, Objects.requireNonNull(dataTableRow));
         });
     }
 
     @Override
     public ByteChefAppTablePageDTO list(String key, ByteChefAppTableQueryDTO query) {
         return execute(key, AppDataTableOperation.READ, tableCall -> {
+            if (query == null) {
+                throw newRequestInvalidException("The query is missing");
+            }
+
             int limit = query.limit();
             int offset = query.offset();
 
@@ -183,6 +206,28 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         });
     }
 
+    private boolean canStore(TableCall tableCall, Map<String, Object> serverSetValues) {
+        AppDataTable binding = tableCall.binding();
+
+        DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, binding.getKey());
+
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+
+                dataTableRowService.insertRow(tableCall.dataTableId(), serverSetValues, tableCall.environmentId());
+            });
+
+            return true;
+        } catch (DataIntegrityViolationException | DataTableException | IllegalArgumentException exception) {
+            log.warn(
+                "The server-set values of the data table binding '{}' of app instance {} cannot be stored",
+                binding.getKey(), binding.getAppInstanceId(), exception);
+
+            return false;
+        }
+    }
+
     private DataTableInfo checkDataTable(TableCall tableCall, Collection<String> sentColumnNames) {
         AppDataTable binding = tableCall.binding();
         String key = binding.getKey();
@@ -201,9 +246,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
 
             return dataTableInfo;
         } catch (ConfigurationException configurationException) {
-            throw new ConfigurationException(
-                "The data table bound under '%s' no longer fits its binding".formatted(key), configurationException,
-                AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
+            throw newUnavailableException(key, configurationException);
         }
     }
 
@@ -221,8 +264,9 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         }
     }
 
-    private <T> T execute(String key, AppDataTableOperation operation, Function<TableCall, T> function) {
+    private <T> T execute(String sentKey, AppDataTableOperation operation, Function<TableCall, T> function) {
         AppPrincipal principal = AppPrincipal.getCurrent();
+        String key = AppInvocationTexts.toName(sentKey);
 
         long start = System.nanoTime();
 
@@ -265,6 +309,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         AppPrincipal principal, String key, AppDataTableOperation operation, long start) {
 
         Duration duration = Duration.ofNanos(System.nanoTime() - start);
+        Environment environment = principal.environment();
 
         return ExternalInvocationEvent
             .builder(
@@ -274,8 +319,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
             .appInstanceId(principal.appInstanceId())
             .userId(principal.userId())
             .workspaceId(principal.workspaceId())
-            .environment(principal.environment()
-                .ordinal())
+            .environment(environment.ordinal())
             .operationName(operation.name())
             .durationMs(duration.toMillis());
     }
@@ -295,9 +339,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     private static Map<String, String> getFilterableColumnNames(DataTableInfo dataTableInfo) {
         Map<String, String> columnNames = new HashMap<>();
 
-        for (String reservedColumnName : ReservedColumns.all()) {
-            columnNames.put(AppDataTableBindingRules.toColumnKey(reservedColumnName), reservedColumnName);
-        }
+        columnNames.put(ReservedColumns.ID, ReservedColumns.ID);
 
         for (ColumnSpec columnSpec : dataTableInfo.columns()) {
             columnNames.put(AppDataTableBindingRules.toColumnKey(columnSpec.name()), columnSpec.name());
@@ -355,8 +397,10 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
             "No row %s in the data table '%s'".formatted(rowId, key), AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND);
     }
 
-    private static void putServerSetValues(TableCall tableCall, Map<String, Object> rowValues) {
+    private static Map<String, Object> getServerSetValues(TableCall tableCall) {
         AppDataTable binding = tableCall.binding();
+
+        Map<String, Object> values = new LinkedHashMap<>();
 
         Map<String, AppServerSetValue> serverSetValues = binding.getServerSetValues();
 
@@ -369,24 +413,71 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
                 case CALLER_ID -> tableCall.userId();
             };
 
-            rowValues.put(entry.getKey(), value);
+            values.put(entry.getKey(), value);
         }
 
         String ownerColumn = binding.getOwnerColumn();
 
         if (ownerColumn != null) {
-            rowValues.put(ownerColumn, tableCall.userId());
+            values.put(ownerColumn, tableCall.userId());
         }
+
+        return values;
+    }
+
+    private static boolean holdsUserId(@Nullable Object value, long userId) {
+        if (value instanceof BigDecimal decimal) {
+            return decimal.compareTo(BigDecimal.valueOf(userId)) == 0;
+        }
+
+        return Objects.equals(String.valueOf(value), String.valueOf(userId));
+    }
+
+    private DataTableRow insertRow(TableCall tableCall, Map<String, Object> rowValues) {
+        AppDataTable binding = tableCall.binding();
+        String key = binding.getKey();
+
+        DataTableRowFacade dataTableRowFacade = getAvailable(dataTableRowFacadeProvider, key);
+
+        DataTableRow dataTableRow = dataTableRowFacade.insertRow(
+            tableCall.dataTableId(), rowValues, tableCall.environmentId());
+
+        Map<String, Object> storedValues = dataTableRow.values();
+        Set<String> storedColumnNames = storedValues.keySet();
+
+        String ownerColumn = binding.getOwnerColumn();
+
+        if (!storedColumnNames.containsAll(rowValues.keySet()) ||
+            (ownerColumn != null && !holdsUserId(storedValues.get(ownerColumn), tableCall.userId()))) {
+
+            throw newUnavailableException(key, "The columns of the data table changed during the insert");
+        }
+
+        return dataTableRow;
+    }
+
+    private static ConfigurationException newUnavailableException(String key, String reason) {
+        return newUnavailableException(
+            key, new ConfigurationException(reason, AppErrorType.APP_DATA_TABLE_UNAVAILABLE));
+    }
+
+    private static ConfigurationException newUnavailableException(
+        String key, ConfigurationException configurationException) {
+
+        return new ConfigurationException(
+            "The data table bound under '%s' no longer fits its binding".formatted(key), configurationException,
+            AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
     private void recordFailure(
         AppPrincipal principal, String key, AppDataTableOperation operation, long start,
         RuntimeException runtimeException) {
 
+        Class<?> exceptionClass = runtimeException.getClass();
+
         ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operation, start)
             .status(ExternalInvocationStatus.ERROR)
-            .errorType(runtimeException.getClass()
-                .getName())
+            .errorType(exceptionClass.getName())
             .errorMessage(getLogMessage(runtimeException));
 
         try {
@@ -400,7 +491,8 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         String resolvedColumnName = columnNames.get(AppDataTableBindingRules.toColumnKey(columnName));
 
         if (resolvedColumnName == null) {
-            throw newRequestInvalidException("'%s' is not a column of the data table".formatted(columnName));
+            throw newRequestInvalidException(
+                "'%s' is not a column of the data table".formatted(AppInvocationTexts.toName(columnName)));
         }
 
         return resolvedColumnName;
@@ -503,7 +595,11 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         return resolvedSorts;
     }
 
-    private static Map<String, Object> toWritableValues(TableCall tableCall, Map<String, Object> values) {
+    private static Map<String, Object> toWritableValues(TableCall tableCall, @Nullable Map<String, Object> values) {
+        if (values == null) {
+            throw newRequestInvalidException("The values are missing");
+        }
+
         AppDataTable binding = tableCall.binding();
 
         Map<String, String> writableColumnNames = new HashMap<>();
@@ -518,7 +614,8 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
             String columnName = writableColumnNames.get(AppDataTableBindingRules.toColumnKey(entry.getKey()));
 
             if (columnName == null) {
-                throw newRequestInvalidException("The app may not write the column '%s'".formatted(entry.getKey()));
+                throw newRequestInvalidException(
+                    "The app may not write the column '%s'".formatted(AppInvocationTexts.toName(entry.getKey())));
             }
 
             if (writableValues.containsKey(columnName)) {
