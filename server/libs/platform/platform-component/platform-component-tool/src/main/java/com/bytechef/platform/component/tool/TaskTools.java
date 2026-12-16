@@ -242,7 +242,9 @@ public class TaskTools {
             builder.append("\n");
             builder.append(flowString);
         } else {
-            builder.append("Task dispatcher with that name does not exist.");
+            builder.append("There are no build instructions for a task dispatcher with that name. ")
+                .append("Call listTasks with the type 'taskDispatcher' for the available names, ")
+                .append("and getTaskDefinition for the parameters.");
         }
 
         return builder.toString();
