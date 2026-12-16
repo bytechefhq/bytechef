@@ -217,12 +217,12 @@ class AiUsageServiceIntTest {
     @Test
     void testSaveKeepsAModelCallWithoutTokens() {
         AiUsageContext aiUsageContext = AiUsageContext.builder(AiUsageSource.WORKFLOW)
-            .componentName("openAi")
+            .componentName("ollama")
             .build();
 
         aiUsageService.save(
             new AiUsageEvent(
-                aiUsageContext, "openAi", "gpt-image-1", null, null, null, null, null, 150, CREATED_DATE));
+                aiUsageContext, "ollama", "llama3.2", null, null, null, null, null, 150, CREATED_DATE));
 
         List<AiUsage> aiUsages = aiUsageRepository.findAll();
 
@@ -230,7 +230,7 @@ class AiUsageServiceIntTest {
 
         AiUsage aiUsage = aiUsages.getFirst();
 
-        assertThat(aiUsage.getModel()).isEqualTo("gpt-image-1");
+        assertThat(aiUsage.getModel()).isEqualTo("llama3.2");
         assertThat(aiUsage.getInputTokens()).isNull();
         assertThat(aiUsage.getOutputTokens()).isNull();
         assertThat(aiUsage.getEstimatedCostUsd()).isNull();

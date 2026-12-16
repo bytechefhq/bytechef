@@ -71,16 +71,6 @@ public final class AiUsageEventPublisher {
         publish(aiUsageEvent);
     }
 
-    public static void publishModelCall(@Nullable String model, long startNanos) {
-        publish(() -> {
-            AiUsageContext aiUsageContext = resolveContext(AiUsageContextHolder.fetchCurrent());
-
-            return AiUsageEvent.of(
-                aiUsageContext, aiUsageContext.resolveProvider(), model, new AiUsageTokens(),
-                toDurationMs(startNanos));
-        });
-    }
-
     static AiUsageContext resolveContext(@Nullable AiUsageContext aiUsageContext) {
         if (aiUsageContext != null) {
             return aiUsageContext;

@@ -17,11 +17,9 @@
 package com.bytechef.component.ai.llm;
 
 import static com.bytechef.component.ai.llm.constant.LLMConstants.IMAGE_MESSAGES;
-import static com.bytechef.component.ai.llm.constant.LLMConstants.MODEL;
 
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
-import com.bytechef.platform.ai.usage.AiUsageEventPublisher;
 import java.util.List;
 import org.springframework.ai.image.ImageGeneration;
 import org.springframework.ai.image.ImageOptions;
@@ -93,12 +91,8 @@ public interface ImageModel {
 
         List<org.springframework.ai.image.ImageMessage> messages = getMessages(inputParameters);
 
-        long startNanos = System.nanoTime();
-
         ImageResponse response = imageModel.call(
             new ImagePrompt(messages, getImageOptions(inputParameters, connectionParameters)));
-
-        AiUsageEventPublisher.publishModelCall(inputParameters.getString(MODEL), startNanos);
 
         ImageGeneration result = response.getResult();
 
