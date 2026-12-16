@@ -22,6 +22,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AppVersionRepository extends ListCrudRepository<AppVersion, Long> {
 
+    List<AppVersion> findAllByAppIdAndSourceFileIsNotNull(long appId);
+
     List<AppVersion> findAllByAppIdOrderByIdDesc(long appId, Limit limit);
 
     Optional<AppVersion> findByAppIdAndName(long appId, String name);

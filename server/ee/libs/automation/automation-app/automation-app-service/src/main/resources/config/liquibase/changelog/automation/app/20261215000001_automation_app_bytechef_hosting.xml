@@ -77,4 +77,10 @@
             referencedColumnNames="id"
             onDelete="CASCADE"/>
     </changeSet>
+
+    <changeSet id="20261215000001-3" author="Ivica Cardic">
+        <addColumn tableName="app_version">
+            <column name="source_hash" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
 </databaseChangeLog>

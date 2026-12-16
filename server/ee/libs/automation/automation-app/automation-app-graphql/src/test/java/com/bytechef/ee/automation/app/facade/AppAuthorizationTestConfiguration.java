@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
+import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSetsImpl;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClientAccessChecker;
@@ -121,7 +122,8 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
     AppInstanceVisibilityProvider.class, AppOwnershipResolver.class, AppPermissionScopeProvider.class,
     AppPortalFacadeImpl.class, AppProjectVisibilityImpl.class, AppSharingFacadeImpl.class, AppVisibilityPolicy.class,
     AppVisibilityProvider.class,
-    AppWorkflowFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
+    AppWorkflowFacadeImpl.class, ByteChefAppBindingSetsImpl.class, ByteChefAppDeployer.class,
+    ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,
     ConnectionVisibilityProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
     PermissionScopeRegistry.class, PermissionServiceImpl.class, ResourceVisibilityResolverImpl.class,

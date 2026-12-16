@@ -1,0 +1,124 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.facade;
+
+import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
+import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSets;
+import com.bytechef.ee.automation.app.domain.AppDeployment;
+import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
+import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
+import com.bytechef.ee.automation.app.dto.AppVersionDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.service.AppDeploymentService;
+import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Component
+@Transactional
+@ConditionalOnEEVersion
+public class ByteChefAppDeployer {
+
+    private final AppDeploymentService appDeploymentService;
+    private final AppDeploymentSynchronizer appDeploymentSynchronizer;
+    private final AppInstanceService appInstanceService;
+    private final AppVersionService appVersionService;
+    private final ByteChefAppBindingSets byteChefAppBindingSets;
+
+    @SuppressFBWarnings("EI")
+    public ByteChefAppDeployer(
+        AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
+        AppInstanceService appInstanceService, AppVersionService appVersionService,
+        ByteChefAppBindingSets byteChefAppBindingSets) {
+
+        this.appDeploymentService = appDeploymentService;
+        this.appDeploymentSynchronizer = appDeploymentSynchronizer;
+        this.appInstanceService = appInstanceService;
+        this.appVersionService = appVersionService;
+        this.byteChefAppBindingSets = byteChefAppBindingSets;
+    }
+
+    public AppDeploymentDTO deploy(AppInstance appInstance, AppVersion appVersion) {
+        return deploy(appInstance, appVersion, Map.of());
+    }
+
+    public AppDeploymentDTO rollback(long appInstanceId, long appVersionId) {
+        appInstanceService.lockAppInstance(appInstanceId);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppInstanceStatusChecks.checkNotTerminated(appInstance);
+
+        AppVersion appVersion = appVersionService.getAppVersion(appVersionId);
+
+        if (!Objects.equals(appVersion.getAppId(), appInstance.getAppId())) {
+            throw new ConfigurationException(
+                "App version %s not found".formatted(appVersionId), AppErrorType.APP_VERSION_NOT_FOUND);
+        }
+
+        if (appVersion.getSourceFile() == null) {
+            throw new ConfigurationException(
+                "App version %s has no source".formatted(appVersionId), AppErrorType.SOURCE_FILE_NOT_FOUND);
+        }
+
+        if (!appDeploymentService.hasReadyAppDeployment(appInstanceId, appVersionId)) {
+            throw new ConfigurationException(
+                "App version %s was never deployed to app instance %s".formatted(appVersionId, appInstanceId),
+                AppErrorType.APP_VERSION_NOT_FOUND);
+        }
+
+        checkBindingsUnchanged(appInstance, appVersion);
+
+        return deploy(appInstance, appVersion, Map.of(AppDeploymentSynchronizer.ROLLBACK, true));
+    }
+
+    private void checkBindingsUnchanged(AppInstance appInstance, AppVersion appVersion) {
+        Map<String, Object> bindingSet = appVersion.getBindingSet();
+
+        List<String> differences = ByteChefAppBindingSets.differences(
+            bindingSet == null ? Map.of() : bindingSet, byteChefAppBindingSets.of(appInstance));
+
+        if (!differences.isEmpty()) {
+            throw new ConfigurationException(
+                "The bindings of app instance %s differ from those of version '%s': %s".formatted(
+                    appInstance.getId(), appVersion.getName(), String.join(", ", differences)),
+                AppErrorType.APP_BINDINGS_CHANGED);
+        }
+    }
+
+    private AppDeploymentDTO deploy(AppInstance appInstance, AppVersion appVersion, Map<String, ?> metadata) {
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setAppInstanceId(appInstance.getId());
+        appDeployment.setAppVersionId(appVersion.getId());
+        appDeployment.setMetadata(metadata);
+        appDeployment.setProvider(AppDeploymentProviderType.BYTECHEF);
+        appDeployment.setStatus(AppDeploymentStatus.READY);
+
+        AppDeployment createdAppDeployment = appDeploymentService.create(appDeployment);
+
+        appDeploymentSynchronizer.markCurrent(appInstance.getAppId(), createdAppDeployment, appVersion);
+
+        return AppDeploymentDTO.of(createdAppDeployment, AppVersionDTO.of(appVersion), true);
+    }
+}

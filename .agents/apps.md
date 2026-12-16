@@ -509,6 +509,8 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 173 | `SOURCE_TOO_LARGE` | 413 |
 | 174 | `SOURCE_CHANGED` | 409 |
 | 175 | `SOURCE_PUBLIC_LINK_NOT_ALLOWED` | 409 |
+| 176 | `SOURCE_NOT_PUBLISHED` | 404 |
+| 177 | `APP_BINDINGS_CHANGED` | 409 |
 
 Outside the table: 401 for an unknown, malformed or disabled key (the filter, not a controller); 422 `COMPONENT_ERROR`
 (a component's own error, message only) and `PROVIDER_ERROR` (a `ProviderException` itself or in the cause chain,
@@ -562,6 +564,36 @@ valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method.
 - `ByteChefAppAssetFileDeletedListener` clears the draft and its hash when the file is deleted.
   `ByteChefAppWorkspaceDeletedListener` does it for a deleted workspace, whose files go by a database cascade that
   publishes no event.
+
+### Publishing and rolling back
+
+`ByteChefAppPublishFacade.publish(appInstanceId, versionName, acceptedSha256)` (GraphQL `publishByteChefApp`) needs
+`APP_MANAGE` and works on a BYTECHEF instance in Development only. `ByteChefAppDeployer` writes the `READY` deployment of
+provider `BYTECHEF` and makes it current for both publish and rollback.
+
+- Publish locks the app, then the instance, and reads the draft once. The hash of those bytes must equal the accepted
+  hash (`SOURCE_NOT_ACCEPTED`) and the argument (`SOURCE_CHANGED`). The same bytes go to `AppFileStorage` (directory
+  `app_sources`, generated name).
+- The version keeps `source_file`, `source_hash`, `binding_set` and `runtime_major_version` (1) and is never changed. Its
+  name cannot be used again. None of the four is in a DTO, a GraphQL type or a REST model.
+- `ByteChefAppBindingSets.of` describes the bindings: per table `dataTableId`, `operations`, `ownerColumn`,
+  `serverSetValues` and `writableColumns`; per workflow `workflowUuid`, `inputSchema` and `outputSchema`. The project
+  deployment is left out because it differs per environment. `differences` compares by content, so key order and number
+  types do not count. Publish refuses a bound workflow that cannot be called (`APP_WORKFLOW_UNAVAILABLE`).
+- `AppDeploymentFacade.rollback` (`APP_DEPLOY`, every environment) takes the instance lock and needs a version of the
+  app with a source that was `READY` on that instance. Any difference from the version's binding set, an extra binding
+  included, is 409 `APP_BINDINGS_CHANGED`; the message lists paths such as `requests.writableColumns`, never values.
+- `deploy` and `recordDeployment` refuse a BYTECHEF instance with `BYTECHEF_HOSTING_NOT_ALLOWED`, and `createVersion`
+  refuses an app whose instances are all BYTECHEF. An app that also has another hosting target may still create versions;
+  they have no source, so they cannot become current on a BYTECHEF instance.
+- The file is stored before the row. A rolled back transaction deletes it; when the outcome of the commit is unknown the
+  file is kept. Deleting an app deletes its source files after the commit. A failed deletion is logged without the
+  location, because the Base64 storage puts the content in the URL.
+- `getPublishedSource` (`APP_USE`), served by `GET /api/automation/internal/bytechef-app-instances/{id}/published-source`
+  as JSON with `no-store`, returns the source of the current `READY` deployment in every environment. Without one it is
+  404 `SOURCE_NOT_PUBLISHED`, for a suspended app or instance 409 `APP_DISABLED`, for a file that cannot be read 404
+  `SOURCE_FILE_NOT_FOUND` and for bytes that do not match `source_hash` 409 `SOURCE_CHANGED`. Denials are the same 403 as
+  on the call endpoint.
 
 ## Admin side
 
@@ -666,7 +698,8 @@ valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method.
 
 ## Versions and deployments
 
-Phase 5. A **version** is a label for code ByteChef does not hold; a **deployment** is the recorded fact that a version
+Phase 5. A **version** is a label for code ByteChef does not hold, except for an app run by ByteChef,
+whose version holds the published source (see **Publishing and rolling back**); a **deployment** is the recorded fact that a version
 was deployed to one instance. A deployment is either recorded (CI says what it deployed: provider `EXTERNAL`, status
 `READY`, described here) or made by ByteChef through a hosting provider (see **Provider-driven deployments**).
 
@@ -679,7 +712,7 @@ was deployed to one instance. A deployment is either recorded (CI says what it d
   current deployment with `fk_app_instance_current_app_deployment` (`ON DELETE SET NULL`); deleting an instance or an app
   cascades to its deployments and versions.
 - **Enums** are stored as ordinals, so append only: `AppDeploymentStatus { QUEUED, BUILDING, READY, FAILED, CANCELED }`
-  (`isTerminal()` is true for the last three) and `AppDeploymentProviderType { VERCEL, EXTERNAL, DEPLOY_HOOK }`. The
+  (`isTerminal()` is true for the last three) and `AppDeploymentProviderType { VERCEL, EXTERNAL, DEPLOY_HOOK, BYTECHEF }`. The
   provider type is persisted by ordinal (`app_deployment.provider INT`, no check constraint), so values are only ever
   appended; `DEPLOY_HOOK` is ordinal 2 and needed no changelog. GraphQL `AppDeploymentProviderType`, the REST and CLI
   `AppDeploymentProvider` and the client's labels mirror it.
@@ -754,7 +787,7 @@ was deployed to one instance. A deployment is either recorded (CI says what it d
 Phase 6. ByteChef can run a deployment itself: it asks a hosting provider to deploy a version to an instance, follows
 the provider until the deployment ends, and can roll back or cancel it. `recordDeployment` still exists and remains the
 way to report a deployment made outside ByteChef (provider `EXTERNAL`); it never calls a provider and works on any
-hosting target. Nothing here was run against a real Vercel account: the Vercel component and provider are built from the
+hosting target except `BYTECHEF`, for which no provider is ever resolved. Nothing here was run against a real Vercel account: the Vercel component and provider are built from the
 documented API and tested with mocks, and the deploy hook provider is tested with mocks while the reference agent is
 tested on its own in the SDK's tests.
 
@@ -1365,8 +1398,8 @@ Phase 8. What an operator can see about an app after the fact.
 
 `AppAuditEvent` (43 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
-`AppWorkflowFacadeImpl`, `AppApiCollectionFacadeImpl`, `AppDataTableFacadeImpl` and `ByteChefAppSourceFacadeImpl`
-is listed in `AuditDataContractTest` (server-app).
+`AppWorkflowFacadeImpl`, `AppApiCollectionFacadeImpl`, `AppDataTableFacadeImpl`, `ByteChefAppPublishFacadeImpl` and
+`ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
 | Area | Events |
 |------|--------|
@@ -1389,7 +1422,8 @@ is listed in `AuditDataContractTest` (server-app).
   when the category was cleared** (the field is in `changedFields`, the key is not in the payload). Instance events carry
   `appInstanceId`; `APP_INSTANCE_UPDATED` lists field names only. Deployment events carry `appInstanceId`,
   `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` and `APP_DEPLOYMENT_INITIATED` add
-  `versionName`; initiated adds `rollback`). Rebinding publishes `APP_CONNECTION_BOUND` with `previousConnectionId`.
+  `versionName`; initiated adds `rollback`). For an app run by ByteChef completed also carries the source's `sha256`, and `rollback` after
+  a rollback. Rebinding publishes `APP_CONNECTION_BOUND` with `previousConnectionId`.
   Creating a version publishes nothing (`AuditDataContractTest` skips it as `VERSION_LABEL`).
 - **Source events** carry `assetFileId` and `sha256` of the source, never its text.
 - **No secrets.** A payload holds ids, names and field names, never a key, key hash or hint, token, connection

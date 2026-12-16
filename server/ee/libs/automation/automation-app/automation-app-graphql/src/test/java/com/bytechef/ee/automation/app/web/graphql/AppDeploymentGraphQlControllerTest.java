@@ -24,6 +24,7 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentRecordInput;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppVersionInput;
@@ -57,12 +58,15 @@ class AppDeploymentGraphQlControllerTest {
 
     private AppDeploymentFacade appDeploymentFacade;
     private AppDeploymentGraphQlController controller;
+    private ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @BeforeEach
     void beforeEach() {
         appDeploymentFacade = mock(AppDeploymentFacade.class);
 
-        controller = new AppDeploymentGraphQlController(appDeploymentFacade);
+        byteChefAppPublishFacade = mock(ByteChefAppPublishFacade.class);
+
+        controller = new AppDeploymentGraphQlController(appDeploymentFacade, byteChefAppPublishFacade);
     }
 
     @Test
@@ -210,6 +214,23 @@ class AppDeploymentGraphQlControllerTest {
     void testCurrentDeploymentOfAnInstanceNeverDeployedIsNullWithoutAFacadeCall() {
         assertThat(controller.currentDeployment(appInstanceResponse(null))).isNull();
 
+        verifyNoInteractions(appDeploymentFacade);
+    }
+
+    @Test
+    void testPublishByteChefAppIsOneFacadeCall() {
+        when(byteChefAppPublishFacade.publish(APP_INSTANCE_ID, "1.1", "hash"))
+            .thenReturn(appDeploymentDto(90L, true));
+
+        AppDeploymentResponse response = controller.publishByteChefApp(APP_INSTANCE_ID, "1.1", "hash");
+
+        AppVersionResponse appVersion = response.appVersion();
+
+        assertThat(response.current()).isTrue();
+        assertThat(appVersion.id()).isEqualTo(APP_VERSION_ID);
+
+        verify(byteChefAppPublishFacade).publish(APP_INSTANCE_ID, "1.1", "hash");
+        verifyNoMoreInteractions(byteChefAppPublishFacade);
         verifyNoInteractions(appDeploymentFacade);
     }
 

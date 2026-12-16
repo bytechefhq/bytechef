@@ -46,6 +46,7 @@ extend type Mutation {
     deployAppInstance(appInstanceId: ID!, appVersionId: ID!): AppDeployment!
     grantAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
     grantAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
+    publishByteChefApp(appInstanceId: ID!, versionName: String!, acceptedSha256: String!): AppDeployment!
     recordAppDeployment(appInstanceId: ID!, input: AppDeploymentRecordInput!): AppDeployment!
     revokeAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
     revokeAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!

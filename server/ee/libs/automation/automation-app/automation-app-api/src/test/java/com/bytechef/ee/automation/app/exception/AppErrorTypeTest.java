@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(76);
+        assertThat(constantCount).isEqualTo(78);
     }
 
     @Test
@@ -158,6 +158,16 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.nameOf(174)).isEqualTo("SOURCE_CHANGED");
         assertThat(AppErrorType.SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey()).isEqualTo(175);
         assertThat(AppErrorType.nameOf(175)).isEqualTo("SOURCE_PUBLIC_LINK_NOT_ALLOWED");
+    }
+
+    @Test
+    void testPublishErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.SOURCE_NOT_PUBLISHED.getErrorKey()).isEqualTo(176);
+        assertThat(AppErrorType.nameOf(176)).isEqualTo("SOURCE_NOT_PUBLISHED");
+        assertThat(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey()).isEqualTo(177);
+        assertThat(AppErrorType.nameOf(177)).isEqualTo("APP_BINDINGS_CHANGED");
+        assertThat(AppErrorStatuses.toHttpStatus(176)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(AppErrorStatuses.toHttpStatus(177)).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test

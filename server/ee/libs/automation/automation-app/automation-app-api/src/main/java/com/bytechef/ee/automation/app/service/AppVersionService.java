@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.file.storage.domain.FileEntry;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -28,4 +29,6 @@ public interface AppVersionService {
     List<AppVersion> getAppVersions(long appId, int limit);
 
     List<AppVersion> getAppVersionsByIds(Collection<Long> ids);
+
+    List<FileEntry> getSourceFiles(long appId);
 }

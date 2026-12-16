@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.exception.ConfigurationException;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,6 +49,16 @@ final class AppInstanceByteChefRules {
         if (appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF) {
             throw newNotAllowedException(
                 "App instance %s is run by ByteChef and cannot have %s".formatted(appInstance.getId(), operation));
+        }
+    }
+
+    static void checkVersionCreation(long appId, List<AppInstance> appInstances) {
+        boolean runByByteChef = !appInstances.isEmpty() && appInstances.stream()
+            .allMatch(appInstance -> appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF);
+
+        if (runByByteChef) {
+            throw newNotAllowedException(
+                "App %s is run by ByteChef and gets its versions by publishing".formatted(appId));
         }
     }
 
