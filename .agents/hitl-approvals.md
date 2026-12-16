@@ -87,7 +87,8 @@ Tasks inbox section). Load-bearing pieces:
   on it answers `INVALID_ID` although it is still open. The controllers check `ApprovalResolutionLookup.isQueued` for
   that outcome: they keep the message with its buttons and tell only the person who pressed to try again once the
   other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler
-  never edits a message, so there only the reply differs.
+  never edits a message, so there only the reply differs. The hosted form of a queued approval answers 409 instead of 404
+  (`ApprovalFormFacade.isQueued`), and the page says it is still open instead of no longer available.
 - **Resume contract** (`JobResumeController` `/job/resume/{id}` → `JobResumeFacadeImpl`):
   - An approval resume requires a **signed** token, whatever `bytechef.approval.signed-token.required` is set to, and
     `approved` must be a JSON boolean. Otherwise the result is `INVALID_ID` → 400.

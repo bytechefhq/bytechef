@@ -76,6 +76,15 @@ class ApprovalFormApiControllerIntTest {
     }
 
     @Test
+    void testGetApprovalFormIsConflictWhenTheApprovalWaitsForAnotherStep() throws Exception {
+        when(approvalFormFacade.fetchApprovalForm(TOKEN)).thenReturn(Optional.empty());
+        when(approvalFormFacade.isQueued(TOKEN)).thenReturn(true);
+
+        mockMvc.perform(get(APPROVAL_FORM_PATH, TOKEN))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
     void testGetApprovalFormIsBadRequestForAnInvalidToken() throws Exception {
         when(approvalFormFacade.fetchApprovalForm(TOKEN)).thenThrow(
             new IllegalArgumentException("Invalid approval form id"));

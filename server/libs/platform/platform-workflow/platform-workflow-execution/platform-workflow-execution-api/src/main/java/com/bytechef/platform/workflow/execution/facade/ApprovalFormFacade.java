@@ -32,4 +32,6 @@ public interface ApprovalFormFacade {
      * @throws IllegalArgumentException when the token is malformed or its signature does not verify
      */
     Optional<Map<String, ?>> fetchApprovalForm(String id);
+
+    boolean isQueued(String id);
 }
