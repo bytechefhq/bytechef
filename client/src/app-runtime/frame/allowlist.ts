@@ -14,8 +14,8 @@ export const FIELD_TAGS = ['input', 'select', 'textarea'];
 
 export const MAXIMUM_FIELD_LENGTH = 100_000;
 
-const MAXIMUM_ATTRIBUTE_LENGTH = 1000;
 const MAXIMUM_IDENTIFIERS_LENGTH = 1000;
+const MAXIMUM_LENGTH_LIMIT = 2_147_483_647;
 
 const IDENTIFIER_PREFIX = 'app-id-';
 
@@ -26,14 +26,8 @@ export const TAGS = toSet(
         'tbody td textarea tfoot th thead time tr u ul'
 );
 
-export const FONT_CLASSES = toSet('app-active app-badge app-button app-field app-stat app-tabs');
-
-export const FONT_TAGS = toSet(
-    'address b button cite code dfn em h1 h2 h3 h4 h5 h6 i kbd pre s samp small strong sub sup th'
-);
-
 export const INLINE_TAGS = toSet(
-    'a abbr b br cite code del em i ins kbd label mark output q s samp small span strong sub sup time u'
+    'a abbr b cite code del em i ins kbd label mark output q s samp small span strong sub sup time u'
 );
 
 export const INPUT_TYPES = toSet(
@@ -114,7 +108,7 @@ export const ATTRS: ReadonlyMap<string, AttributeRuleI> = new Map<string, Attrib
         {
             name: 'maxlength',
             tags: toSet('input textarea'),
-            toText: toInteger(0, MAXIMUM_FIELD_LENGTH),
+            toText: toInteger(0, MAXIMUM_LENGTH_LIMIT),
         },
     ],
     ['min', {name: 'min', tags: toSet('input'), toText: toLimit}],
@@ -123,7 +117,7 @@ export const ATTRS: ReadonlyMap<string, AttributeRuleI> = new Map<string, Attrib
         {
             name: 'minlength',
             tags: toSet('input textarea'),
-            toText: toInteger(0, MAXIMUM_FIELD_LENGTH),
+            toText: toInteger(0, MAXIMUM_LENGTH_LIMIT),
         },
     ],
     ['multiple', {name: 'multiple', tags: toSet('input select'), toText: toFlag}],
@@ -149,7 +143,7 @@ export function toAppIdentifier(identifier = '') {
 
 export function toText(value: unknown): AttributeTextType {
     if (typeof value === 'string') {
-        return value.slice(0, MAXIMUM_ATTRIBUTE_LENGTH);
+        return value;
     }
 
     return typeof value === 'number' && Number.isFinite(value) ? String(value) : undefined;

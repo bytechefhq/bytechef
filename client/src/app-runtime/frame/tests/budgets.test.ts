@@ -290,6 +290,32 @@ describe('budgets', () => {
             expect(frame.getBudgets()).toEqual(['work']);
         });
 
+        it.each(['value', 'defaultValue'])('charges the length of a list in %s before it walks it', (name) => {
+            const frame = createTestRenderer();
+
+            let readCount = 0;
+
+            const list = new Proxy(new Array(4_000_000_000), {
+                has: () => {
+                    if (++readCount > 10) {
+                        throw new Error('The list was walked.');
+                    }
+
+                    return false;
+                },
+            });
+
+            const operations = [
+                ['create', 1, 'select'],
+                ['attributes', 1, {[name]: list}],
+            ];
+
+            frame.renderer.apply({acknowledgedSequence: 0, kind: 'ui', operations, version: 1} as never);
+
+            expect(readCount).toBe(0);
+            expect(frame.getBudgets()).toEqual(['work']);
+        });
+
         it('bounds the columns that all parts of grids span together', () => {
             const frame = createTestRenderer();
 
