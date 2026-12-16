@@ -57,7 +57,7 @@ gathered in the last section, **Known limits and open decisions**.
 | `automation-app-deployment/automation-app-deployment-vercel` | `VercelAppDeploymentProvider` (hosting target `VERCEL`); calls the `vercel` component's actions only |
 | `automation-app-deployment/automation-app-deployment-hook` | `DeployHookAppDeploymentProvider` (hosting target `SELF_HOSTED`); calls the HTTP Client component's `post` and `get` actions only |
 | `server/libs/modules/components/vercel` (component, not under `automation-app`) | the `vercel` component the Vercel provider calls: connection `BEARER_TOKEN`, actions `listProjects`, `createDeployment`, `getDeployment`, `cancelDeployment` |
-| `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**) |
+| `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**) |
 | `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppInstanceGraphQlController` for instances, key and connection bindings, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for versions and deployments; they only delegate to the facades) |
 | `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppDeploymentApiController` for `/apps/{id}/versions` and `/app-instances/{id}/deployments`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
 
@@ -442,7 +442,7 @@ exception's message only. App errors are decided before that walk. A
 bean-validation failure on a management body (`maxLength` on name and url) is 400 `INVALID_REQUEST`.
 
 The keys of `AppErrorType` (pinned by `AppErrorTypeTest` and the `AppApiControllerIntTest` mapping table; the status
-column is `AbstractAppApiController.toAppStatus`, which is the source: any key it does not list is 400). The two
+column is `AppErrorStatuses.toHttpStatus`, which is the source: any key it does not list is 400). The two
 sign-in 401s and the 403 are described under **End-user sign-in**.
 
 | Key | Name | Status |
@@ -500,11 +500,30 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 150 | `APP_DEPLOYMENT_SETTINGS_INVALID` | 400 |
 | 151 | `APP_CATEGORY_INVALID` | 400 |
 | 152 | `APP_INSTANCE_URL_INVALID` | 400 |
+| 167 | `APP_CALL_INVALID` | 400 |
+| 168 | `APP_CALL_LIMIT_EXCEEDED` | 429 |
 
 Outside the table: 401 for an unknown, malformed or disabled key (the filter, not a controller); 422 `COMPONENT_ERROR`
 (a component's own error, message only) and `PROVIDER_ERROR` (a `ProviderException` itself or in the cause chain,
 message only); 400 `INVALID_REQUEST` (bean validation) and 400 for an `IllegalArgumentException` such as a blank version
 name. `APP_API_COLLECTION_NOT_FOUND` is mapped but not thrown today.
+
+## Calls of apps run by ByteChef
+
+`POST /api/automation/internal/bytechef-app-instances/{id}/calls` (`ByteChefAppCallApiController`) is how the screen of
+an app with hosting target `BYTECHEF` reaches the server. It takes the ByteChef session and its CSRF token, never an app
+key. `ByteChefAppCallAuthorizer` checks `APP_USE` as the signed-in user, then the hosting target, then the rate limit;
+a missing scope, an unknown instance and one hosted elsewhere all answer the same 403. Only then is the body read. The
+facade call runs through `SecurityUtils.runAs` with an `AppPrincipal` in a new security context, because the session's
+own context object is shared by its parallel requests.
+
+- Methods: `runWorkflow`, `getRun`, `list`, `insert`, `update`, `delete`. The body is strict: an unknown, missing or
+  wrongly typed field is 400 `APP_CALL_INVALID`.
+- `APP_DISABLED` is 409 here and 403 on `/api/app/v1`. Other statuses come from `AppErrorStatuses`.
+- `ByteChefAppCallResults` sends dates as ISO 8601 text, and a number that a JavaScript number cannot hold exactly, row
+  ids included, as decimal text. `rowId` accepts both forms.
+- The rate limit (`bytechef.app.bytechef-hosting.calls-per-minute`) counts per user and instance in a fixed one-minute
+  window on each node, failed calls included; 429 carries `Retry-After`.
 
 ## Admin side
 
@@ -1987,10 +2006,10 @@ third-party systems only through `@bytechef/app`.
 ## Configuration
 
 `bytechef.app.*` binds through **`ApplicationProperties`** (prefix `bytechef`, `ignoreUnknownFields=false`), as a
-nested `App` class: `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
+nested `App` class: `BytechefHosting{callsPerMinute}`, `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
 `WorkflowRun workflow{defaultWait, maxWait, runRetentionDays, runRetentionCron}` and `Deployment{pollCron, timeout}`. A standalone
 `@ConfigurationProperties` for `bytechef.app` would fail startup. No Java field initializers; defaults live in
-server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): execution concurrency limit 10 and timeout 60 s; proxy
+server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): 600 calls per minute; execution concurrency limit 10 and timeout 60 s; proxy
 10485760 request bytes, 10485760 response bytes, 30 s timeout; workflow default wait 30 s, max wait 60 s, run retention
 90 days, retention sweep cron `0 40 2 * * *` (the `@Scheduled` placeholder repeats
 that cron as its default so contexts without the yml still boot); deployment poll cron `*/30 * * * * *` and timeout

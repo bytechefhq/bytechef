@@ -92,6 +92,8 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_DATA_TABLE_REQUEST_INVALID = new AppErrorType(164);
     public static final AppErrorType APP_DATA_TABLE_ROW_NOT_FOUND = new AppErrorType(165);
     public static final AppErrorType APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED = new AppErrorType(166);
+    public static final AppErrorType APP_CALL_INVALID = new AppErrorType(167);
+    public static final AppErrorType APP_CALL_LIMIT_EXCEEDED = new AppErrorType(168);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -160,7 +162,9 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_DATA_TABLE_UNAVAILABLE.getErrorKey(), "APP_DATA_TABLE_UNAVAILABLE"),
         Map.entry(APP_DATA_TABLE_REQUEST_INVALID.getErrorKey(), "APP_DATA_TABLE_REQUEST_INVALID"),
         Map.entry(APP_DATA_TABLE_ROW_NOT_FOUND.getErrorKey(), "APP_DATA_TABLE_ROW_NOT_FOUND"),
-        Map.entry(APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey(), "APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED"));
+        Map.entry(APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey(), "APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED"),
+        Map.entry(APP_CALL_INVALID.getErrorKey(), "APP_CALL_INVALID"),
+        Map.entry(APP_CALL_LIMIT_EXCEEDED.getErrorKey(), "APP_CALL_LIMIT_EXCEEDED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

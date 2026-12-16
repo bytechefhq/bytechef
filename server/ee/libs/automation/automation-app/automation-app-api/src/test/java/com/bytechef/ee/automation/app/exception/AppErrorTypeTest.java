@@ -32,7 +32,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(67);
+        assertThat(constantCount).isEqualTo(69);
     }
 
     @Test
@@ -131,6 +131,14 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.nameOf(165)).isEqualTo("APP_DATA_TABLE_ROW_NOT_FOUND");
         assertThat(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(166);
         assertThat(AppErrorType.nameOf(166)).isEqualTo("APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED");
+    }
+
+    @Test
+    void testCallErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_CALL_INVALID.getErrorKey()).isEqualTo(167);
+        assertThat(AppErrorType.nameOf(167)).isEqualTo("APP_CALL_INVALID");
+        assertThat(AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(168);
+        assertThat(AppErrorType.nameOf(168)).isEqualTo("APP_CALL_LIMIT_EXCEEDED");
     }
 
     @Test
