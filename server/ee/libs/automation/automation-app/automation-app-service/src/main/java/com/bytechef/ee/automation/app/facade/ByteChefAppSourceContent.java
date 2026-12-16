@@ -29,7 +29,7 @@ import java.util.HexFormat;
  */
 final class ByteChefAppSourceContent {
 
-    static final int MAX_SOURCE_BYTES = 262144;
+    private static final int MAX_SOURCE_BYTES = 262144;
 
     private final byte[] bytes;
     private final String sha256;
@@ -37,6 +37,18 @@ final class ByteChefAppSourceContent {
     private ByteChefAppSourceContent(byte[] bytes) {
         this.bytes = bytes;
         this.sha256 = toSha256(bytes);
+    }
+
+    static void checkSize(long sizeBytes) {
+        if (isTooLarge(sizeBytes)) {
+            throw new ConfigurationException(
+                "The source of an app can have at most %d bytes".formatted(MAX_SOURCE_BYTES),
+                AppErrorType.SOURCE_TOO_LARGE);
+        }
+    }
+
+    static boolean isTooLarge(long sizeBytes) {
+        return sizeBytes > MAX_SOURCE_BYTES;
     }
 
     static ByteChefAppSourceContent read(InputStream inputStream) {
@@ -61,11 +73,7 @@ final class ByteChefAppSourceContent {
     }
 
     String toText() {
-        if (bytes.length > MAX_SOURCE_BYTES) {
-            throw new ConfigurationException(
-                "The source of an app can have at most %d bytes".formatted(MAX_SOURCE_BYTES),
-                AppErrorType.SOURCE_TOO_LARGE);
-        }
+        checkSize(bytes.length);
 
         CharsetDecoder charsetDecoder = StandardCharsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
