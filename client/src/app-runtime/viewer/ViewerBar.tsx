@@ -5,13 +5,14 @@ import {AppWindowIcon, PlayIcon, SquareIcon} from 'lucide-react';
 interface ViewerBarProps {
     appName?: string;
     environment?: string;
+    isPreview?: boolean;
     isRunning: boolean;
     onStart?: () => void;
     onStop: () => void;
     ownerName?: string;
 }
 
-export const ViewerBar = ({appName, environment, isRunning, onStart, onStop, ownerName}: ViewerBarProps) => (
+export const ViewerBar = ({appName, environment, isPreview, isRunning, onStart, onStop, ownerName}: ViewerBarProps) => (
     <header className="flex h-10 shrink-0 items-center gap-2 border-b border-stroke-neutral-secondary bg-surface-neutral-primary px-3 text-sm">
         <AppWindowIcon aria-hidden className="size-4 shrink-0 text-content-neutral-secondary" />
 
@@ -20,6 +21,8 @@ export const ViewerBar = ({appName, environment, isRunning, onStart, onStop, own
         {appName && <strong className="truncate font-semibold">{appName}</strong>}
 
         {ownerName && <span className="truncate text-content-neutral-secondary">by {ownerName}</span>}
+
+        {isPreview && <Badge label="Preview" styleType="primary-outline" />}
 
         {environment && <Badge label={toEnvironmentLabel(environment)} styleType="secondary-outline" />}
 
