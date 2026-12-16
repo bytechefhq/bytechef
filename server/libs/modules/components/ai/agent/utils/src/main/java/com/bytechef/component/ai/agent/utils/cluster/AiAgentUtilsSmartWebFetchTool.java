@@ -27,6 +27,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
@@ -101,6 +102,7 @@ public class AiAgentUtilsSmartWebFetchTool {
         ChatModel chatModel = resolveChatModel(extensions, componentConnections);
 
         ChatClient chatClient = ChatClient.builder(chatModel)
+            .defaultAdvisors(new TextGenerationFirstAdvisor())
             .build();
 
         SmartWebFetchTool.Builder builder = SmartWebFetchTool.builder(chatClient)

@@ -37,6 +37,7 @@ import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioJudgeServic
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioToolSimulationService;
 import com.bytechef.ee.platform.ai.agent.eval.simulator.UserSimulator;
 import com.bytechef.ee.platform.ai.agent.eval.simulator.UserSimulator.SimulationResult;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.ai.constant.AiAgentSimulationConstants;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -278,7 +279,8 @@ public class AiAgentEvalRunExecutor {
                 ParametersFactory.create(modelClusterElement.getParameters()),
                 ParametersFactory.create(componentConnection.getParameters()), false);
 
-            return ChatClient.builder(chatModel);
+            return ChatClient.builder(chatModel)
+                .defaultAdvisors(new TextGenerationFirstAdvisor());
         } catch (Exception exception) {
             log.warn(
                 "Failed to build ChatClient for LLM judges in eval run {}. LLM judges will not be functional.",
@@ -326,7 +328,8 @@ public class AiAgentEvalRunExecutor {
                 ParametersFactory.create(modelParameters),
                 ParametersFactory.create(componentConnection.getParameters()), false);
 
-            return ChatClient.builder(chatModel);
+            return ChatClient.builder(chatModel)
+                .defaultAdvisors(new TextGenerationFirstAdvisor());
         } catch (Exception exception) {
             log.warn(
                 "Failed to build ChatClient from connection {}. LLM judge will not be functional.",

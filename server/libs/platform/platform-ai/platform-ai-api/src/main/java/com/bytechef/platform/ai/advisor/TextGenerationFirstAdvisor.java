@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.component.ai.llm.advisor;
+package com.bytechef.platform.ai.advisor;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -164,6 +164,29 @@ class SubAgentAskRelayToolCallbackTest {
         assertThat(toolCallback.call("{\"request\":\"go\"}")).contains("writeScript subagent returned null");
     }
 
+    @Test
+    void testBlankDelegateResultBecomesAToolError() {
+        FakeDelegate delegate = new FakeDelegate("buildCustomComponent", " ");
+
+        SubAgentAskRelayToolCallback toolCallback = new SubAgentAskRelayToolCallback(
+            delegate, new FakeRelay(null), SubAgentQuestionRenderer.JSON);
+
+        JsonNode resultJsonNode = JsonUtils.readTree(toolCallback.call("{\"request\":\"go\"}"));
+
+        assertThat(resultJsonNode.get("error")
+            .asString()).contains("buildCustomComponent finished without an answer");
+    }
+
+    @Test
+    void testBlankDelegateResultDoesNotReplaceAPendingQuestion() {
+        FakeDelegate delegate = new FakeDelegate("buildCustomComponent", "");
+
+        SubAgentAskRelayToolCallback toolCallback = new SubAgentAskRelayToolCallback(
+            delegate, new FakeRelay(QUESTION_ENVELOPE), SubAgentQuestionRenderer.JSON);
+
+        assertThat(toolCallback.call("{\"request\":\"go\"}")).isEqualTo(QUESTION_ENVELOPE);
+    }
+
     private static final class FakeRelay implements SubAgentAskRelay {
 
         private final @Nullable String pendingQuestion;

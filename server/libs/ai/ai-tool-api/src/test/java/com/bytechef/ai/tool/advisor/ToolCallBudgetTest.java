@@ -285,6 +285,32 @@ class ToolCallBudgetTest {
         assertThat(toolCalls).hasValue(ToolCallBudget.MAX_IDENTICAL_CALLS);
     }
 
+    @Test
+    void testChatClientReturnsTheAnswerThatFollowsTheModelsThinking() {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        Generation thinkingGeneration = new Generation(
+            AssistantMessage.builder()
+                .content("")
+                .properties(Map.of("signature", "Eu0LCpABCBIYAipA"))
+                .build());
+        Generation answerGeneration = new Generation(new AssistantMessage("It creates tickets."));
+
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder()
+            .build());
+        when(chatModel.call(any(Prompt.class)))
+            .thenReturn(new ChatResponse(List.of(thinkingGeneration, answerGeneration)));
+
+        ChatClient chatClient = ToolCallBudget.chatClientBuilder(chatModel)
+            .build();
+
+        String content = chatClient.prompt("Explain the component")
+            .call()
+            .content();
+
+        assertThat(content).isEqualTo("It creates tickets.");
+    }
+
     private static List<Message> turnWithCalls(String toolName, String arguments, int count) {
         List<Message> instructions = new ArrayList<>();
 
