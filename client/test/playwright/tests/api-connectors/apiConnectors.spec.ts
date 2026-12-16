@@ -34,6 +34,11 @@ const NON_ADMIN_USER = {
 
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>';
 
+const toSecuredDocument = (securityScheme: Record<string, string>) =>
+    `${toPetStoreSpecification('https://api.example.com')}components: ${JSON.stringify({
+        securitySchemes: {login: securityScheme},
+    })}\n`;
+
 test.describe('API connectors', () => {
     let connectionIds: number[] = [];
     let connectorNames: string[] = [];
@@ -136,6 +141,16 @@ test.describe('API connectors', () => {
                 "openapi: 3.0.0\ninfo:\n  title: Ref\n  version: 1.0.0\npaths: {}\ncomponents:\n  schemas:\n    Pet:\n      $ref: 'https://example.com/pet.yaml'\n",
             message: "refers to another file or address: 'https://example.com/pet.yaml'",
             title: 'a reference to another file',
+        },
+        {
+            content: toSecuredDocument({scheme: 'digest', type: 'http'}),
+            message: 'digest not supported',
+            title: 'a digest login',
+        },
+        {
+            content: toSecuredDocument({openIdConnectUrl: 'https://example.com/openid', type: 'openIdConnect'}),
+            message: 'openIdConnect not supported',
+            title: 'an OpenID Connect login',
         },
         {
             content: 'Just a note, not a document.',
