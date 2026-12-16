@@ -10,7 +10,7 @@
 
         <dropIndex indexName="uk_ai_hub_disabled_tool" tableName="ai_hub_disabled_tool"/>
 
-        <sql>
+        <sql dbms="postgresql">
             CREATE UNIQUE INDEX uk_ai_hub_disabled_tool ON ai_hub_disabled_tool
             (user_id, workspace_id, COALESCE(thread_id, ''), component_name, COALESCE(tool_name, ''))
         </sql>
@@ -29,5 +29,13 @@
                 (user_id, workspace_id, component_name, COALESCE(tool_name, ''))
             </sql>
         </rollback>
+    </changeSet>
+
+    <changeSet id="20261215000002-2" author="Ivica Cardic" dbms="h2">
+        <sql>
+            CREATE UNIQUE NULLS NOT DISTINCT INDEX uk_ai_hub_disabled_tool ON ai_hub_disabled_tool
+            (user_id, workspace_id, thread_id, component_name, tool_name)
+        </sql>
+        <rollback/>
     </changeSet>
 </databaseChangeLog>
