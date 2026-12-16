@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.Clock;
 import java.time.Duration;
@@ -63,7 +63,7 @@ class ByteChefAppCallRateLimiterTest {
 
         clock.advance(Duration.ofMillis(20_500));
 
-        AppCallLimitExceededException exception = assertRefused(appPrincipal);
+        ByteChefAppCallLimitExceededException exception = assertRefused(appPrincipal);
 
         assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey());
         assertThat(exception.getRetryAfterSeconds()).isEqualTo(40);
@@ -77,7 +77,7 @@ class ByteChefAppCallRateLimiterTest {
 
         clock.advance(Duration.ofMillis(59_999));
 
-        AppCallLimitExceededException exception = assertRefused(appPrincipal);
+        ByteChefAppCallLimitExceededException exception = assertRefused(appPrincipal);
 
         assertThat(exception.getRetryAfterSeconds()).isEqualTo(1);
 
@@ -154,7 +154,7 @@ class ByteChefAppCallRateLimiterTest {
                             byteChefAppCallRateLimiter.countCall(appPrincipal);
 
                             acceptedCallCount.incrementAndGet();
-                        } catch (AppCallLimitExceededException exception) {
+                        } catch (ByteChefAppCallLimitExceededException exception) {
                             assertThat(exception.getRetryAfterSeconds()).isPositive();
                         }
                     }
@@ -177,12 +177,12 @@ class ByteChefAppCallRateLimiterTest {
         assertThatCode(() -> byteChefAppCallRateLimiter.countCall(appPrincipal)).doesNotThrowAnyException();
     }
 
-    private AppCallLimitExceededException assertRefused(AppPrincipal appPrincipal) {
-        assertThatExceptionOfType(AppCallLimitExceededException.class)
+    private ByteChefAppCallLimitExceededException assertRefused(AppPrincipal appPrincipal) {
+        assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
             .isThrownBy(() -> byteChefAppCallRateLimiter.countCall(appPrincipal));
 
         return catchThrowableOfType(
-            AppCallLimitExceededException.class, () -> byteChefAppCallRateLimiter.countCall(appPrincipal));
+            ByteChefAppCallLimitExceededException.class, () -> byteChefAppCallRateLimiter.countCall(appPrincipal));
     }
 
     private void exhaust(AppPrincipal appPrincipal) {

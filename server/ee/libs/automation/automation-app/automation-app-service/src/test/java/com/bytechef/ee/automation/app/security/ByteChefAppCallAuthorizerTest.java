@@ -21,7 +21,7 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
-import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
+import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.domain.User;
@@ -132,10 +132,10 @@ class ByteChefAppCallAuthorizerTest {
 
     @Test
     void testRefusesACallOverTheLimit() {
-        doThrow(new AppCallLimitExceededException(30)).when(byteChefAppCallRateLimiter)
+        doThrow(new ByteChefAppCallLimitExceededException(30)).when(byteChefAppCallRateLimiter)
             .countCall(any());
 
-        assertThatExceptionOfType(AppCallLimitExceededException.class)
+        assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
             .isThrownBy(() -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
     }
 
