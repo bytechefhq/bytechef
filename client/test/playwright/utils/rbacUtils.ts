@@ -48,7 +48,7 @@ const ADMIN_PASSWORD = process.env.PLAYWRIGHT_ADMIN_PASSWORD || TEST_USER.passwo
 
 const ROLE_USER_PASSWORD = 'Playwright-Role-1';
 
-async function getXsrfToken(apiContext: APIRequestContext): Promise<string> {
+export async function getXsrfToken(apiContext: APIRequestContext): Promise<string> {
     await apiContext.get('/api/account');
 
     const storageState = await apiContext.storageState();
