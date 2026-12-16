@@ -4,18 +4,16 @@ import DeleteDataSyncAlertDialog from '@/pages/automation/data-syncs/components/
 import DataSyncSaveStatus from '@/pages/automation/data-syncs/components/detail/DataSyncSaveStatus';
 import useDataSyncActions from '@/pages/automation/data-syncs/hooks/useDataSyncActions';
 import useSavePendingDataSyncChanges from '@/pages/automation/data-syncs/hooks/useSavePendingDataSyncChanges';
-import ProjectVersionHistorySheet from '@/pages/automation/project/components/ProjectVersionHistorySheet';
 import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
 import SettingsMenu from '@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu';
 import SavingIndicator from '@/shared/components/SavingIndicator';
 import CopilotButton from '@/shared/components/copilot/CopilotButton';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import Header from '@/shared/layout/Header';
-import {Project, ProjectStatus} from '@/shared/middleware/automation/configuration';
-import {useDataSyncVersionsQuery} from '@/shared/middleware/graphql';
+import {Project} from '@/shared/middleware/automation/configuration';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
-import {EditIcon, HistoryIcon, Trash2Icon} from 'lucide-react';
-import {ReactNode, useMemo, useState} from 'react';
+import {EditIcon, Trash2Icon} from 'lucide-react';
+import {ReactNode} from 'react';
 import {useNavigate} from 'react-router-dom';
 
 interface DataSyncDetailHeaderProps {
@@ -28,8 +26,6 @@ interface DataSyncDetailHeaderProps {
 }
 
 const DataSyncDetailHeader = ({description, id, leading, project, projectId, title}: DataSyncDetailHeaderProps) => {
-    const [showVersionHistorySheet, setShowVersionHistorySheet] = useState(false);
-
     const navigate = useNavigate();
 
     const {data: projectWorkflows} = useGetProjectWorkflowsQuery(+projectId);
@@ -58,30 +54,11 @@ const DataSyncDetailHeader = ({description, id, leading, project, projectId, tit
         },
     });
 
-    const {data: dataSyncVersionsData} = useDataSyncVersionsQuery({id}, {enabled: showVersionHistorySheet});
-
     const handleBeforePublish = useSavePendingDataSyncChanges(id);
-
-    const dataSyncVersions = useMemo(
-        () =>
-            (dataSyncVersionsData?.dataSyncVersions ?? []).map((dataSyncVersion) => ({
-                description: dataSyncVersion.description ?? undefined,
-                publishedDate: dataSyncVersion.publishedDate ? new Date(dataSyncVersion.publishedDate) : undefined,
-                status: dataSyncVersion.status === 'PUBLISHED' ? ProjectStatus.Published : ProjectStatus.Draft,
-                version: dataSyncVersion.version,
-            })),
-        [dataSyncVersionsData?.dataSyncVersions]
-    );
 
     const renderDataSyncTab = () => (
         <>
             <DropdownMenuItem icon={<EditIcon />} label="Edit" onSelect={openEditDialog} />
-
-            <DropdownMenuItem
-                icon={<HistoryIcon />}
-                label="Data Sync History"
-                onSelect={() => setShowVersionHistorySheet(true)}
-            />
 
             <DropdownMenuSeparator />
 
@@ -142,15 +119,6 @@ const DataSyncDetailHeader = ({description, id, leading, project, projectId, tit
                     dataSyncTitle={title}
                     onClose={() => setShowDeleteConfirmDialog(false)}
                     onDelete={deleteDataSync}
-                />
-            )}
-
-            {showVersionHistorySheet && (
-                <ProjectVersionHistorySheet
-                    onSheetOpenChange={setShowVersionHistorySheet}
-                    projectVersions={dataSyncVersions}
-                    sheetOpen={showVersionHistorySheet}
-                    title="Data Sync History"
                 />
             )}
         </>
