@@ -7,6 +7,7 @@ export class DataSyncPage {
     readonly deployButton: Locator;
     readonly nextButton: Locator;
     readonly page: Page;
+    readonly previousButton: Locator;
     readonly publishButton: Locator;
     readonly saveStatus: Locator;
     readonly schemaInput: Locator;
@@ -19,6 +20,7 @@ export class DataSyncPage {
         this.autoMapButton = page.getByRole('button', {name: 'Auto-map matching fields'});
         this.deployButton = page.getByRole('button', {exact: true, name: 'Deploy'});
         this.nextButton = page.getByRole('button', {exact: true, name: 'Next'});
+        this.previousButton = page.getByRole('button', {exact: true, name: 'Previous'});
         this.publishButton = page.getByRole('button', {exact: true, name: 'Publish'});
         this.saveStatus = page.getByText('Not saved');
         this.schemaInput = page.getByRole('textbox', {name: 'Schema'});
@@ -28,7 +30,7 @@ export class DataSyncPage {
     async goto(projectId: string, dataSyncId: string): Promise<void> {
         await this.page.goto(`/automation/projects/${projectId}/data-syncs/${dataSyncId}`);
 
-        await expect(this.nextButton).toBeVisible({timeout: 30000});
+        await expect(this.previousButton).toBeVisible({timeout: 30000});
     }
 
     async createInProject(title: string, projectName: string): Promise<string> {
@@ -103,7 +105,7 @@ export class DataSyncPage {
     }
 
     async runTest(): Promise<void> {
-        await this.page.getByRole('button', {name: /^(Test|Retest|Retry)$/}).click();
+        await this.page.getByRole('button', {name: /^(Run test|Test again)$/}).click();
     }
 
     private async pickOption(label: string, option: string): Promise<void> {
