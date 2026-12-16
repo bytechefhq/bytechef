@@ -130,9 +130,6 @@ Components are located in `server/libs/modules/components/` and follow this patt
 ### Enterprise Edition (EE) Microservices
 The `server/ee/` directory contains microservices for distributed deployment:
 
-**EE Code Conventions:**
-- Use ByteChef Enterprise license header (not Apache 2.0) for all files under `server/ee/`
-- Add `@version ee` Javadoc tag to all classes under `server/ee/`
 - `api-gateway-app/` - API Gateway with routing
 - `ai-gateway-app/` - AI gateway service for routing model traffic
 - `ai-copilot-app/` - AI Copilot service for workflow assistance
@@ -145,6 +142,26 @@ The `server/ee/` directory contains microservices for distributed deployment:
 - `webhook-app/` - Webhook handling service
 - `worker-app/` - Task execution workers
 - `runtime-job-app/` - Runtime job execution
+
+**EE Code Conventions:**
+- Use ByteChef Enterprise license header (not Apache 2.0) for all files under `server/ee/`, `package-info.java` included
+- Add `@version ee` Javadoc tag to all classes under `server/ee/`
+- Put all classes under `server/ee/` in a `com.bytechef.ee` package
+
+### Module Dependency Rules
+Rules tests in `server/libs/test/test-architecture` fail the build when a module breaks one of these rules. The
+dependency rules read what each `build.gradle.kts` declares directly and ignore test dependencies.
+
+- Only apps and `test-support` modules include `-service` modules. Other modules use the matching `-api` module.
+- Only apps include `-tool` modules. Move what another module needs to an `-api` module. The few exceptions are listed,
+  each with its reason, in `ToolModuleDependencyTest`, which also fails when one is no longer needed.
+- `platform` modules do not depend on `automation` or `embedded` modules, and `automation` modules do not depend on
+  `embedded` modules.
+- Every source under `server/ee/`, tests included, follows the EE code conventions above.
+
+When a lower layer needs something from a higher one, declare an interface in the lower layer's `-api` module and
+implement it in the higher layer, as `ComponentRuleWorkspaceResolver` (`platform-component-rule-api`) and
+`ProjectComponentRuleWorkspaceResolver` (`automation-component-rule-workspace`) do.
 
 ### Available Components
 ByteChef includes 250+ built-in components in `server/libs/modules/components/` covering CRM, project management, communication, e-commerce, cloud storage, AI/ML, databases, and custom code execution.
