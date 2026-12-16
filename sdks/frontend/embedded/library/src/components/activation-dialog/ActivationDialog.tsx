@@ -1110,7 +1110,7 @@ const ActivationDialog = ({
             <div
                 aria-labelledby="bytechef-activation-dialog-title"
                 aria-modal="true"
-                className={`${dialogStyles.dialogContainer}${darkClass}`}
+                className={`${dialogStyles.dialogContainer} ${styles.activationDialog}${darkClass}`}
                 onClick={(event) => event.stopPropagation()}
                 ref={containerRef}
                 role="dialog"
