@@ -294,6 +294,33 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
+    public void testGetRunningChatIdsReturnsTheCurrentUsersChatsWithALiveRun() {
+        AiHubChat firstChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, "thread-first");
+        AiHubChat secondChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, "thread-second");
+
+        saveChat(OWNER_USER_ID, WORKSPACE_ID, "thread-idle");
+        saveChat(OTHER_USER_ID, WORKSPACE_ID, "thread-other-user");
+        saveChat(OWNER_USER_ID, OTHER_WORKSPACE_ID, "thread-other-workspace");
+
+        InFlightAiHubRunRegistry.InFlightRun firstRun = inFlightAiHubRunRegistry.tryStart("thread-first", "run-1")
+            .orElseThrow();
+
+        inFlightAiHubRunRegistry.tryStart("thread-second", "run-2")
+            .orElseThrow();
+        inFlightAiHubRunRegistry.tryStart("thread-other-user", "run-3")
+            .orElseThrow();
+        inFlightAiHubRunRegistry.tryStart("thread-other-workspace", "run-4")
+            .orElseThrow();
+
+        assertThat(aiHubChatFacade.getRunningChatIds(WORKSPACE_ID, 0))
+            .containsExactlyInAnyOrder(firstChat.getId(), secondChat.getId());
+
+        firstRun.complete();
+
+        assertThat(aiHubChatFacade.getRunningChatIds(WORKSPACE_ID, 0)).containsExactly(secondChat.getId());
+    }
+
+    @Test
     public void testCancelRunCancelsTheChatsRun() {
         AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
 

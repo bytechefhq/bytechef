@@ -162,6 +162,18 @@ class AiHubChatGraphQlControllerIntTest {
     }
 
     @Test
+    void testRunningChatIdsReturnsTheChatsWithATurnInFlight() {
+        when(aiHubChatFacade.getRunningChatIds(WORKSPACE_ID, 0)).thenReturn(List.of(CHAT_ID));
+
+        graphQlTester
+            .document("{ aiHubRunningChatIds(workspaceId: \"7\", environment: 0) }")
+            .execute()
+            .path("aiHubRunningChatIds")
+            .entityList(String.class)
+            .containsExactly("42");
+    }
+
+    @Test
     void testUpdateChatPassesThePatch() {
         AiHubChatPatch aiHubChatPatch = new AiHubChatPatch("Renamed", null, AiHubChatStatus.ARCHIVED);
 
