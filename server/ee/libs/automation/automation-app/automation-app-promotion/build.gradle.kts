@@ -57,6 +57,7 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
+    testImplementation(project(":server:ee:libs:automation:automation-app:automation-app-file-storage:automation-app-file-storage-api"))
     testImplementation(project(":server:ee:libs:automation:automation-app:automation-app-service"))
     testImplementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-test-int-support"))
     testImplementation(project(":server:ee:libs:platform:platform-resource-grant:platform-resource-grant-api"))

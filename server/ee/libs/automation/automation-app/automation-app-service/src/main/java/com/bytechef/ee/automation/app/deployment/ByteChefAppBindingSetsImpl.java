@@ -7,10 +7,7 @@
 
 package com.bytechef.ee.automation.app.deployment;
 
-import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppServerSetValue;
-import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
@@ -55,24 +52,23 @@ public class ByteChefAppBindingSetsImpl implements ByteChefAppBindingSets {
 
     @Override
     public Map<String, Object> of(AppInstance appInstance) {
-        Map<String, Object> dataTables = new TreeMap<>();
+        Map<String, Object> bindingSet = new TreeMap<>();
 
-        for (AppDataTable appDataTable : appDataTableService.getBindings(appInstance.getId())) {
-            dataTables.put(appDataTable.getKey(), toDataTable(appDataTable));
-        }
+        bindingSet.putAll(ByteChefAppBindingSets.ofDataTables(appDataTableService.getBindings(appInstance.getId())));
+        bindingSet.putAll(ofWorkflows(appInstance, appWorkflowService.getBindings(appInstance.getId())));
 
+        return bindingSet;
+    }
+
+    @Override
+    public Map<String, Object> ofWorkflows(AppInstance appInstance, List<AppWorkflow> appWorkflows) {
         Map<String, Object> workflows = new TreeMap<>();
 
-        for (AppWorkflow appWorkflow : appWorkflowService.getBindings(appInstance.getId())) {
+        for (AppWorkflow appWorkflow : appWorkflows) {
             workflows.put(appWorkflow.getWorkflowKey(), toWorkflow(appInstance, appWorkflow));
         }
 
-        Map<String, Object> bindingSet = new TreeMap<>();
-
-        bindingSet.put(DATA_TABLES, dataTables);
-        bindingSet.put(WORKFLOWS, workflows);
-
-        return bindingSet;
+        return Map.of(WORKFLOWS, workflows);
     }
 
     private static @Nullable Object parseSchemaOrNull(@Nullable String schema) {
@@ -105,58 +101,6 @@ public class ByteChefAppBindingSetsImpl implements ByteChefAppBindingSets {
         }
 
         return value;
-    }
-
-    private static Map<String, Object> toDataTable(AppDataTable appDataTable) {
-        Map<String, Object> dataTable = new TreeMap<>();
-
-        dataTable.put("dataTableId", appDataTable.getDataTableId());
-        dataTable.put(
-            "operations",
-            appDataTable.getOperations()
-                .stream()
-                .sorted()
-                .map(Enum::name)
-                .toList());
-
-        String ownerColumn = appDataTable.getOwnerColumn();
-
-        if (ownerColumn != null) {
-            dataTable.put("ownerColumn", ownerColumn);
-        }
-
-        Map<String, Object> serverSetValues = new TreeMap<>();
-
-        for (Map.Entry<String, AppServerSetValue> entry : appDataTable.getServerSetValues()
-            .entrySet()) {
-
-            serverSetValues.put(entry.getKey(), toServerSetValue(entry.getValue()));
-        }
-
-        dataTable.put("serverSetValues", serverSetValues);
-        dataTable.put(
-            "writableColumns",
-            appDataTable.getWritableColumns()
-                .stream()
-                .sorted()
-                .toList());
-
-        return dataTable;
-    }
-
-    private static Map<String, Object> toServerSetValue(AppServerSetValue appServerSetValue) {
-        Map<String, Object> serverSetValue = new TreeMap<>();
-
-        AppServerSetValueType type = appServerSetValue.type();
-        Object value = appServerSetValue.value();
-
-        serverSetValue.put("type", type.name());
-
-        if (value != null) {
-            serverSetValue.put("value", value);
-        }
-
-        return serverSetValue;
     }
 
     private Map<String, Object> toWorkflow(AppInstance appInstance, AppWorkflow appWorkflow) {

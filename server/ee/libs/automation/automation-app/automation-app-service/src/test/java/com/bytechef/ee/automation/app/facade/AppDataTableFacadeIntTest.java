@@ -55,6 +55,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
@@ -123,7 +124,7 @@ class AppDataTableFacadeIntTest {
         for (int index = createdDataTableIds.size() - 1; index >= 0; index--) {
             long dataTableId = createdDataTableIds.get(index);
 
-            dataTableService.dropTable(dataTableId, Environment.DEVELOPMENT.ordinal());
+            dataTableService.dropTable(dataTableId, Environment.PRODUCTION.ordinal());
             dataTableService.dropTable(dataTableId, getEnvironmentId());
         }
 
@@ -232,11 +233,11 @@ class AppDataTableFacadeIntTest {
 
     @Test
     void testBindRefusesTableMissingInTheEnvironmentOfTheInstance() {
-        long developmentTableId = createDataTable(
-            WORKSPACE_ID, Environment.DEVELOPMENT.ordinal(), new ColumnSpec("title", ColumnType.STRING));
+        long productionTableId = createDataTable(
+            WORKSPACE_ID, Environment.PRODUCTION.ordinal(), new ColumnSpec("title", ColumnType.STRING));
 
         assertRefused(
-            () -> appDataTableFacade.bind(appInstanceId, readBinding("requests", developmentTableId)),
+            () -> appDataTableFacade.bind(appInstanceId, readBinding("requests", productionTableId)),
             AppErrorType.APP_DATA_TABLE_NOT_FOUND);
     }
 
@@ -437,6 +438,40 @@ class AppDataTableFacadeIntTest {
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
 
         assertThat(appDataTableService.getBindings(selfHostedInstanceId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Environment.class, names = "DEVELOPMENT", mode = EnumSource.Mode.EXCLUDE)
+    void testBindingChangesAreRefusedOutsideDevelopment(Environment environment) {
+        long promotedInstanceId = createAppInstance("promoted-app", AppHostingTarget.BYTECHEF, environment);
+        long dataTableId = createDataTable(
+            WORKSPACE_ID, environment.ordinal(), new ColumnSpec("title", ColumnType.STRING));
+
+        AppDataTableBindingDTO binding = readBinding("requests", dataTableId);
+
+        assertRefused(
+            () -> appDataTableFacade.bind(promotedInstanceId, binding), AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
+
+        appDataTableService.bind(promotedInstanceId, binding);
+
+        assertRefused(
+            () -> appDataTableFacade.bind(
+                promotedInstanceId,
+                new AppDataTableBindingDTO(
+                    "requests", dataTableId, Set.of(AppDataTableOperation.DELETE), null, List.of(), Map.of())),
+            AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
+        assertRefused(
+            () -> appDataTableFacade.unbind(promotedInstanceId, "requests"),
+            AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
+
+        assertThat(appDataTableFacade.getBindings(promotedInstanceId)).containsExactly(binding);
+
+        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_DATA_TABLE_BOUND), anyLong(), any());
+        verify(appAuditPublisher, never()).publish(eq(AppAuditEvent.APP_DATA_TABLE_UNBOUND), anyLong(), any());
+
+        if (environment != Environment.PRODUCTION) {
+            dataTableService.dropTable(dataTableId, environment.ordinal());
+        }
     }
 
     @Test
@@ -731,6 +766,10 @@ class AppDataTableFacadeIntTest {
     }
 
     private long createAppInstance(String name, AppHostingTarget hostingTarget) {
+        return createAppInstance(name, hostingTarget, Environment.DEVELOPMENT);
+    }
+
+    private long createAppInstance(String name, AppHostingTarget hostingTarget, Environment environment) {
         App app = new App();
 
         app.setName(name);
@@ -743,9 +782,9 @@ class AppDataTableFacadeIntTest {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setAppId(Objects.requireNonNull(createdApp.getId()));
-        appInstance.setEnvironment(Environment.PRODUCTION);
+        appInstance.setEnvironment(environment);
         appInstance.setHostingTarget(hostingTarget);
-        appInstance.setName("Production");
+        appInstance.setName("Requests");
         appInstance.setOwnerUserId(1L);
         appInstance.setWorkspaceId(WORKSPACE_ID);
 
@@ -767,6 +806,6 @@ class AppDataTableFacadeIntTest {
     }
 
     private int getEnvironmentId() {
-        return Environment.PRODUCTION.ordinal();
+        return Environment.DEVELOPMENT.ordinal();
     }
 }

@@ -40,7 +40,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-final class AppDataTableBindingRules {
+public final class AppDataTableBindingRules {
 
     private static final Set<ColumnType> CALLER_ID_COLUMN_TYPES = Set.of(ColumnType.NUMBER, ColumnType.STRING);
     private static final Set<ColumnType> NOW_COLUMN_TYPES = Set.of(ColumnType.DATE, ColumnType.DATE_TIME);
@@ -51,7 +51,7 @@ final class AppDataTableBindingRules {
     private AppDataTableBindingRules() {
     }
 
-    static DataTableInfo getBindableDataTableInfo(
+    public static DataTableInfo getBindableDataTableInfo(
         AppInstance appInstance, DataTableService dataTableService, long dataTableId) {
 
         DataTableInfo dataTableInfo = dataTableService.fetchDataTableInfo(dataTableId, appInstance.getEnvironmentId())
@@ -81,7 +81,7 @@ final class AppDataTableBindingRules {
         }
     }
 
-    static ConfigurationException newNotFoundException(long dataTableId) {
+    public static ConfigurationException newNotFoundException(long dataTableId) {
         return new ConfigurationException(
             "Data table %s was not found in the workspace and environment of the app instance".formatted(dataTableId),
             AppErrorType.APP_DATA_TABLE_NOT_FOUND);
@@ -91,7 +91,7 @@ final class AppDataTableBindingRules {
         return new ConfigurationException(message, AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
     }
 
-    static AppDataTableBindingDTO normalize(DataTableInfo dataTableInfo, AppDataTableBindingDTO binding) {
+    public static AppDataTableBindingDTO normalize(DataTableInfo dataTableInfo, AppDataTableBindingDTO binding) {
         Set<AppDataTableOperation> operations = binding.operations();
 
         if (operations.isEmpty()) {
@@ -178,7 +178,7 @@ final class AppDataTableBindingRules {
         }
     }
 
-    static void checkOwnerColumnConflicts(
+    public static void checkOwnerColumnConflicts(
         AppDataTableBindingDTO binding, List<AppDataTableBindingDTO> otherBindingsOfTable) {
 
         Set<String> ownColumnKeys = new HashSet<>();
@@ -313,7 +313,7 @@ final class AppDataTableBindingRules {
         return columnSpec.name();
     }
 
-    static String toColumnKey(String columnName) {
+    public static String toColumnKey(String columnName) {
         return columnName.toLowerCase(Locale.ROOT);
     }
 }

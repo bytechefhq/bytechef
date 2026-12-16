@@ -122,7 +122,7 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
     AppInstanceVisibilityProvider.class, AppOwnershipResolver.class, AppPermissionScopeProvider.class,
     AppPortalFacadeImpl.class, AppProjectVisibilityImpl.class, AppSharingFacadeImpl.class, AppVisibilityPolicy.class,
     AppVisibilityProvider.class,
-    AppWorkflowFacadeImpl.class, ByteChefAppBindingSetsImpl.class, ByteChefAppDeployer.class,
+    AppWorkflowFacadeImpl.class, ByteChefAppBindingSetsImpl.class, ByteChefAppDeployerImpl.class,
     ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,
     ConnectionVisibilityProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
