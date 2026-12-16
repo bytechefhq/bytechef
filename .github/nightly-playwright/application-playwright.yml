@@ -1,0 +1,24 @@
+bytechef:
+  ai:
+    agent-utils:
+      allowed-private-hosts: [localhost, 127.0.0.1]
+    copilot:
+      embedding.provider: OLLAMA
+      enabled: true
+    hub.enabled: true
+    knowledge-base.enabled: true
+    mcp.server.enabled: true
+    provider:
+      embedding.ollama.options.model: scripted-embedding:latest
+      ollama.url: http://127.0.0.1:11939
+  audit.enabled: true
+  oauth2:
+    authorization-server.enabled: true
+    resource-server.issuers:
+      - self: true
+        tenant-claim: tenant_id
+        uri: ${bytechef.public-url}
+  webhook:
+    discord.public-key: ${DISCORD_PUBLIC_KEY}
+    whatsapp.verify-token: ${BYTECHEF_WHATSAPP_VERIFY_TOKEN}
+  webhook-delivery.allowed-hosts: localhost,127.0.0.1
