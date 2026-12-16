@@ -1496,6 +1496,19 @@ export type ConnectedUserTriggerSubscriptionPage = {
   totalPages: Scalars['Int']['output'];
 };
 
+export type ConnectionCredentialStoreInfo = {
+  __typename?: 'ConnectionCredentialStoreInfo';
+  /** ByteChef never creates, updates or deletes secrets in a read-only store. */
+  readOnly: Scalars['Boolean']['output'];
+  type: ConnectionCredentialStoreType;
+};
+
+export enum ConnectionCredentialStoreType {
+  AwsSecretsManager = 'AWS_SECRETS_MANAGER',
+  Database = 'DATABASE',
+  HashicorpVault = 'HASHICORP_VAULT'
+}
+
 export type ConnectionDefinition = {
   __typename?: 'ConnectionDefinition';
   authorizationRequired: Scalars['Boolean']['output'];
@@ -3050,6 +3063,11 @@ export type Mutation = {
    * references an artifact in a chat.
    */
   recordReferencedAiHubChatArtifact: AiHubChatArtifact;
+  /**
+   * Register a connection backed by a secret that already exists in an external store (Enterprise Edition). Fails
+   * when no secret exists at credentialRef. Deleting the connection does not delete the secret. Requires ADMIN.
+   */
+  registerExistingConnection: Scalars['Long']['output'];
   removeDataTableColumn: Scalars['Boolean']['output'];
   removeFileInSkill: AiSkill;
   renameDataTable: Scalars['Boolean']['output'];
@@ -4055,6 +4073,11 @@ export type MutationPublishCustomComponentArgs = {
 
 export type MutationRecordReferencedAiHubChatArtifactArgs = {
   input: RecordReferencedAiHubChatArtifactInput;
+};
+
+
+export type MutationRegisterExistingConnectionArgs = {
+  input: RegisterExistingConnectionInput;
 };
 
 
@@ -5309,6 +5332,8 @@ export type Query = {
   connectedUserTriggerSubscriptions: Array<TriggerSubscription>;
   connectedUsers?: Maybe<ConnectedUserPage>;
   connectionComponentDefinition: ComponentDefinition;
+  /** The stores a new connection can keep its credentials in. DATABASE is always one of them. */
+  connectionCredentialStores: Array<ConnectionCredentialStoreInfo>;
   connectionDefinition: ConnectionDefinition;
   connectionDefinitions: Array<ConnectionDefinition>;
   /** The workflows that use a connection, through a deployment or through the workflow editor. */
@@ -6751,6 +6776,18 @@ export type RecordReferencedAiHubChatArtifactInput = {
    */
   metadataJson?: InputMaybe<Scalars['String']['input']>;
   type: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+export type RegisterExistingConnectionInput = {
+  authorizationType?: InputMaybe<AuthorizationType>;
+  componentName: Scalars['String']['input'];
+  connectionVersion: Scalars['Int']['input'];
+  credentialRef: Scalars['String']['input'];
+  credentialStoreType: ConnectionCredentialStoreType;
+  environmentId: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+  tags?: InputMaybe<Array<TagInput>>;
   workspaceId: Scalars['ID']['input'];
 };
 
