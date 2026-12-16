@@ -1,12 +1,14 @@
+import AlertDialog from '@/components/AlertDialog';
 import Button from '@/components/Button/Button';
 import ComboBox from '@/components/ComboBox/ComboBox';
 import PageLoader from '@/components/PageLoader';
 import {Label} from '@/components/ui/label';
-import {toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
+import {describeHiddenCharacters, toVisibleSource} from '@/pages/automation/apps/byteChefAppSourceText';
 import AppDeployDialog from '@/pages/automation/apps/components/AppDeployDialog';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import {
     AppInstance,
+    AppInstanceStatus,
     ByteChefAppSourceDiffQuery,
     useAcceptByteChefAppSourceMutation,
     useByteChefAppSourceDiffQuery,
@@ -16,7 +18,21 @@ import {
 import {useQueryClient} from '@tanstack/react-query';
 import {Suspense, lazy, useMemo, useState} from 'react';
 
+import type {editor} from 'monaco-editor';
+
 const MonacoDiffEditorWrapper = lazy(() => import('@/shared/components/MonacoDiffEditorWrapper'));
+
+const REVIEW_DIFF_OPTIONS: editor.IDiffEditorConstructionOptions = {
+    diffWordWrap: 'on',
+    ignoreTrimWhitespace: false,
+    stopRenderingLineAfter: -1,
+    wordWrap: 'on',
+};
+
+interface AcceptedSourceSnapshotI {
+    acceptedSha256: string;
+    acceptedSource: string | null;
+}
 
 type ByteChefAppSourceDiffType = NonNullable<ByteChefAppSourceDiffQuery['byteChefAppSourceDiff']>;
 
@@ -42,12 +58,13 @@ const getSourceStatus = (sourceDiff: ByteChefAppSourceDiffType | null | undefine
 
 interface ByteChefAppSourceCardProps {
     appId: string;
-    appInstance: Pick<AppInstance, 'environmentId' | 'id' | 'workspaceId'>;
+    appInstance: Pick<AppInstance, 'environmentId' | 'id' | 'status' | 'workspaceId'>;
     canManage: boolean;
 }
 
 const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourceCardProps) => {
-    const [showPublishDialog, setShowPublishDialog] = useState(false);
+    const [acceptedSourceSnapshot, setAcceptedSourceSnapshot] = useState<AcceptedSourceSnapshotI | undefined>();
+    const [replacementAssetFileId, setReplacementAssetFileId] = useState<string | undefined>();
 
     const queryClient = useQueryClient();
 
@@ -62,15 +79,21 @@ const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourc
         {enabled: canManage}
     );
 
-    const invalidateSourceDiff = () => {
-        void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
-    };
+    const setByteChefAppSourceDraftMutation = useSetByteChefAppSourceDraftMutation({
+        onSuccess: () => {
+            void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
 
-    const setByteChefAppSourceDraftMutation = useSetByteChefAppSourceDraftMutation({onSuccess: invalidateSourceDiff});
+            setReplacementAssetFileId(undefined);
+        },
+    });
 
     const acceptByteChefAppSourceMutation = useAcceptByteChefAppSourceMutation({
-        onError: invalidateSourceDiff,
-        onSuccess: invalidateSourceDiff,
+        onError: () => {
+            void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
+        },
+        onSuccess: () => {
+            void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
+        },
     });
 
     const sourceDiff = sourceDiffData?.byteChefAppSourceDiff;
@@ -91,6 +114,31 @@ const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourc
         () => toVisibleSource(sourceDiff?.acceptedSourceAvailable ? (sourceDiff.acceptedSource ?? '') : ''),
         [sourceDiff?.acceptedSource, sourceDiff?.acceptedSourceAvailable]
     );
+
+    const assetFileNames = useMemo(
+        () => new Map((assetFilesData?.assetFiles ?? []).map((assetFile) => [assetFile.id, assetFile.name])),
+        [assetFilesData?.assetFiles]
+    );
+
+    const currentAssetFileName = assetFileNames.get(sourceDiff?.assetFileId ?? '') || 'the current file';
+    const replacementAssetFileName = assetFileNames.get(replacementAssetFileId ?? '') || 'the chosen file';
+
+    const hiddenCharacterWarning = describeHiddenCharacters(visibleCurrentSource.hiddenCharacterCount);
+
+    const snapshotStillAccepted =
+        !!sourceDiff?.accepted && sourceDiff.acceptedSha256 === acceptedSourceSnapshot?.acceptedSha256;
+
+    if (appInstance.status === AppInstanceStatus.Terminated) {
+        return (
+            <section aria-label="Source" className="space-y-2">
+                <h2 className="text-sm font-semibold">Source</h2>
+
+                <p className="text-sm text-content-neutral-secondary">
+                    This instance is terminated, so its source can no longer be reviewed, accepted or published.
+                </p>
+            </section>
+        );
+    }
 
     if (!canManage) {
         return (
@@ -120,7 +168,13 @@ const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourc
                                 emptyMessage="The Development environment of this workspace has no files."
                                 items={assetFileItems}
                                 onChange={(item) => {
-                                    if (item && item.value !== sourceDiff?.assetFileId) {
+                                    if (!item || item.value === sourceDiff?.assetFileId) {
+                                        return;
+                                    }
+
+                                    if (sourceDiff) {
+                                        setReplacementAssetFileId(item.value);
+                                    } else {
                                         setByteChefAppSourceDraftMutation.mutate({appId, assetFileId: item.value});
                                     }
                                 }}
@@ -158,7 +212,14 @@ const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourc
                             <Button
                                 disabled={!accepted}
                                 label="Publish"
-                                onClick={() => setShowPublishDialog(true)}
+                                onClick={() => {
+                                    if (sourceDiff?.acceptedSha256) {
+                                        setAcceptedSourceSnapshot({
+                                            acceptedSha256: sourceDiff.acceptedSha256,
+                                            acceptedSource: sourceDiff.acceptedSource ?? null,
+                                        });
+                                    }
+                                }}
                                 variant="outline"
                             />
                         </div>
@@ -168,10 +229,8 @@ const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourc
 
                     {sourceDiff && !accepted && (
                         <>
-                            {visibleCurrentSource.hiddenCharacterCount > 0 && (
-                                <p className="text-sm text-content-warning-primary">
-                                    {`The file has ${visibleCurrentSource.hiddenCharacterCount} invisible or bidirectional characters. Each is shown as <U+code point>.`}
-                                </p>
+                            {hiddenCharacterWarning && (
+                                <p className="text-sm text-content-warning-primary">{hiddenCharacterWarning}</p>
                             )}
 
                             <div className="h-96 overflow-hidden rounded-md border">
@@ -180,6 +239,7 @@ const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourc
                                         className="size-full"
                                         language="typescript"
                                         modified={visibleCurrentSource.text}
+                                        options={REVIEW_DIFF_OPTIONS}
                                         original={visibleAcceptedSource.text}
                                     />
                                 </Suspense>
@@ -189,17 +249,37 @@ const ByteChefAppSourceCard = ({appId, appInstance, canManage}: ByteChefAppSourc
                 </div>
             </PageLoader>
 
-            {showPublishDialog && sourceDiff?.acceptedSha256 && (
+            <AlertDialog
+                confirmButtonVariant="default"
+                confirmLabel="Replace"
+                description={`Use "${replacementAssetFileName}" as the source instead of "${currentAssetFileName}"? The current draft is replaced, and its acceptance with it: preview and publishing stay off until you read and accept the new file.`}
+                isPending={setByteChefAppSourceDraftMutation.isPending}
+                onCancel={() => setReplacementAssetFileId(undefined)}
+                onConfirm={() => {
+                    if (replacementAssetFileId) {
+                        setByteChefAppSourceDraftMutation.mutate({appId, assetFileId: replacementAssetFileId});
+                    }
+                }}
+                open={replacementAssetFileId !== undefined}
+                title="Replace the source file?"
+            />
+
+            {acceptedSourceSnapshot && (
                 <AppDeployDialog
                     appInstanceId={appInstance.id}
                     byteChefAppPublication={{
-                        acceptedSha256: sourceDiff.acceptedSha256,
-                        acceptedSource: sourceDiff.currentSource,
+                        acceptedSha256: acceptedSourceSnapshot.acceptedSha256,
+                        acceptedSource: acceptedSourceSnapshot.acceptedSource,
                         environmentId: appInstance.environmentId,
+                        stillAccepted: snapshotStillAccepted,
                         workspaceId: appInstance.workspaceId,
                     }}
-                    onOpenChange={setShowPublishDialog}
-                    open={showPublishDialog}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setAcceptedSourceSnapshot(undefined);
+                        }
+                    }}
+                    open
                 />
             )}
         </section>
