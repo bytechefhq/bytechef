@@ -66,9 +66,20 @@ class AiAgentAgentToolCallbackContributorConfigurationTest {
     }
 
     @Test
+    void testWorkflowBuilderOnlyGetsTheAgentList() {
+        List<ToolCallback> toolCallbacks = toolCallbacks(presentFactory(), AgentToolScope.WORKFLOW_BUILDER);
+
+        assertThat(toolCallbacks)
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactly("listAiAgents");
+    }
+
+    @Test
     void testAbsentFactoryReturnsEmptyListForBothModes() {
         assertThat(toolCallbacks(absent(), AgentToolScope.AI_HUB_ASK)).isEmpty();
         assertThat(toolCallbacks(absent(), AgentToolScope.AI_HUB)).isEmpty();
+        assertThat(toolCallbacks(absent(), AgentToolScope.WORKFLOW_BUILDER)).isEmpty();
     }
 
     private static ObjectProvider<AiAgentToolCallbacksFactory> presentFactory() {
