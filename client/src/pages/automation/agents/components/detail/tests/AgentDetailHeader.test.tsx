@@ -8,9 +8,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
-    agentVersionsQueryMock: vi.fn(),
     exportAgentMock: vi.fn(),
-    projectVersionHistorySheetMock: vi.fn(),
     toastErrorMock: vi.fn(),
 }));
 
@@ -22,13 +20,6 @@ vi.mock('@/pages/automation/agents/components/AgentDialog', () => ({
     default: ({agent}: {agent: {id: string; title: string}}) => (
         <div data-testid="agent-dialog">{`${agent.id}:${agent.title}`}</div>
     ),
-}));
-vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () => ({
-    default: (props: {projectVersions: unknown[]; title: string}) => {
-        hoisted.projectVersionHistorySheetMock(props);
-
-        return <div data-testid="version-history-sheet">{props.title}</div>;
-    },
 }));
 vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
     default: ({onBeforePublish, project}: {onBeforePublish?: () => Promise<boolean>; project: {name: string}}) => (
@@ -57,8 +48,6 @@ vi.mock('@/pages/automation/project/components/project-header/components/setting
 const mockDeleteAiAgentMutate = vi.fn();
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAiAgentVersionsQuery: (variables: unknown, options: {enabled: boolean}) =>
-        hoisted.agentVersionsQueryMock(variables, options),
     useDeleteAiAgentMutation: () => ({isPending: false, mutate: mockDeleteAiAgentMutate}),
 }));
 
@@ -93,9 +82,7 @@ const openAgentTab = () => {
 };
 
 beforeEach(() => {
-    hoisted.agentVersionsQueryMock.mockReset().mockReturnValue({data: undefined});
     hoisted.exportAgentMock.mockReset();
-    hoisted.projectVersionHistorySheetMock.mockReset();
     hoisted.toastErrorMock.mockReset();
 
     onlineManager.setOnline(true);
@@ -264,47 +251,5 @@ describe('AgentDetailHeader', () => {
         fireEvent.click(screen.getByRole('menuitem', {name: 'Export'}));
 
         await waitFor(() => expect(hoisted.toastErrorMock).toHaveBeenCalledWith(message));
-    });
-
-    it('loads the agent versions only once Agent History is opened, and lists them in the history sheet', () => {
-        hoisted.agentVersionsQueryMock.mockImplementation((_variables, options: {enabled: boolean}) => ({
-            data: options.enabled
-                ? {
-                      aiAgentVersions: [
-                          {
-                              description: 'First release',
-                              publishedDate: '2026-01-05T10:00:00Z',
-                              status: 'PUBLISHED',
-                              version: 1,
-                          },
-                          {description: null, publishedDate: null, status: 'DRAFT', version: 2},
-                      ],
-                  }
-                : undefined,
-        }));
-
-        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
-
-        expect(hoisted.agentVersionsQueryMock).toHaveBeenLastCalledWith({id: 'agent-1'}, {enabled: false});
-        expect(screen.queryByTestId('version-history-sheet')).not.toBeInTheDocument();
-
-        openAgentTab();
-
-        fireEvent.click(screen.getByRole('menuitem', {name: 'Agent History'}));
-
-        expect(hoisted.agentVersionsQueryMock).toHaveBeenLastCalledWith({id: 'agent-1'}, {enabled: true});
-        expect(screen.getByTestId('version-history-sheet')).toHaveTextContent('Agent History');
-
-        const [props] = hoisted.projectVersionHistorySheetMock.mock.calls.at(-1)!;
-
-        expect(props.projectVersions).toEqual([
-            {
-                description: 'First release',
-                publishedDate: new Date('2026-01-05T10:00:00Z'),
-                status: 'PUBLISHED',
-                version: 1,
-            },
-            {description: undefined, publishedDate: undefined, status: 'DRAFT', version: 2},
-        ]);
     });
 });
