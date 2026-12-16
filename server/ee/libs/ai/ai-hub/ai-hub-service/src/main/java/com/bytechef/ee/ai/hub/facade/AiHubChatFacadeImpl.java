@@ -35,6 +35,9 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -229,7 +232,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         List<AiHubChatMessage> messages = aiHubChatService.loadMessages(id, workspaceId);
 
-        String title = generateTitleForEnvironment(existing.getEnvironment(), messages);
+        String title = generateTitle(existing, messages);
 
         if (title.isEmpty()) {
             return existing;
@@ -375,13 +378,21 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         return aiHubChat;
     }
 
-    private String generateTitleForEnvironment(Environment environment, List<AiHubChatMessage> messages) {
+    private String generateTitle(AiHubChat aiHubChat, List<AiHubChatMessage> messages) {
         Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
-        EnvironmentContext.set(environment);
+        EnvironmentContext.set(aiHubChat.getEnvironment());
 
         try {
-            return aiHubChatTitleGenerator.generateTitle(messages);
+            AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+            AiUsageContext aiUsageContext = builder.conversationId(aiHubChat.getThreadId())
+                .userId(aiHubChat.getUserId())
+                .workspaceId(aiHubChat.getWorkspaceId())
+                .build();
+
+            return AiUsageContextHolder.callWith(
+                aiUsageContext, () -> aiHubChatTitleGenerator.generateTitle(messages));
         } finally {
             if (previousEnvironment == null) {
                 EnvironmentContext.clear();

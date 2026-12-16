@@ -47,6 +47,9 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -200,8 +203,10 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
 
         try {
-            CurrentAgentContext.runWith(
-                AgentTypeRegistry.fromKey(getAgentId()), null, () -> super.run(input, subscriber));
+            AiUsageContextHolder.runWith(
+                createAiUsageContext(input.state()),
+                () -> CurrentAgentContext.runWith(
+                    AgentTypeRegistry.fromKey(getAgentId()), null, () -> super.run(input, subscriber)));
         } finally {
             if (environmentOrdinal != null) {
                 if (previousEnvironment == null) {
@@ -211,6 +216,16 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
                 }
             }
         }
+    }
+
+    private AiUsageContext createAiUsageContext(State state) {
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        return builder.agentId(getAgentId())
+            .conversationId(StringUtils.asString(state.get(AiHubStateKeys.VERIFIED_THREAD_ID)))
+            .userId(NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID)))
+            .workspaceId(NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID)))
+            .build();
     }
 
     private static @Nullable AiAutoMemoryOwner memoryOwner(@Nullable State state) {

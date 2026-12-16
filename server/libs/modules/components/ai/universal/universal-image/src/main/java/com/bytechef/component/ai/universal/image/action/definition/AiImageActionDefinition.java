@@ -32,6 +32,7 @@ import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.component.definition.AbstractActionDefinitionWrapper;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -96,7 +97,10 @@ public class AiImageActionDefinition extends AbstractActionDefinitionWrapper {
         ImageModel imageModel = getImageModel(
             inputParameters, activeProviderKeys, modelConnectionParametersMap, environmentId);
 
-        return imageModel.getResponse(modelInputParameters, modelConnectionParameters);
+        Provider provider = Provider.valueOf(inputParameters.getRequiredString(PROVIDER));
+
+        return AiUsageContextHolder.callWithProvider(
+            provider.getName(), () -> imageModel.getResponse(modelInputParameters, modelConnectionParameters));
     }
 
     private String getAiProviderToken(String key, List<String> activeProviderKeys, Long environmentId) {

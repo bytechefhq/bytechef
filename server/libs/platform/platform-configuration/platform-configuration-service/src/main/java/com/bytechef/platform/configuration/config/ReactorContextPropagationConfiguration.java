@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.configuration.config;
 
+import com.bytechef.platform.ai.usage.AiUsageContextThreadLocalAccessor;
 import com.bytechef.platform.configuration.context.EnvironmentContextThreadLocalAccessor;
 import com.bytechef.tenant.TenantContextThreadLocalAccessor;
 import io.micrometer.context.ContextRegistry;
@@ -38,6 +39,7 @@ class ReactorContextPropagationConfiguration {
     ReactorContextPropagationConfiguration() {
         ContextRegistry contextRegistry = ContextRegistry.getInstance();
 
+        contextRegistry.registerThreadLocalAccessor(new AiUsageContextThreadLocalAccessor());
         contextRegistry.registerThreadLocalAccessor(new EnvironmentContextThreadLocalAccessor());
         contextRegistry.registerThreadLocalAccessor(new TenantContextThreadLocalAccessor());
 

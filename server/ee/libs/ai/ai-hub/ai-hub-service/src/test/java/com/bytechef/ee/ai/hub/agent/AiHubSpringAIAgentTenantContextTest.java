@@ -24,6 +24,9 @@ import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.tenant.TenantContext;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +66,29 @@ class AiHubSpringAIAgentTenantContextTest {
 
         assertThat(capturedTenantId.get()).isEqualTo(CALLER_TENANT_ID);
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+    }
+
+    @Test
+    void testRunBindsTheAiUsageContextOfTheChat() throws AGUIException {
+        State state = stateWithTenantId(CALLER_TENANT_ID);
+
+        state.set(AiHubStateKeys.AUTHENTICATED_USER_ID, 7L);
+        state.set(AiHubStateKeys.VERIFIED_THREAD_ID, "thread-1");
+        state.set(AiHubStateKeys.VERIFIED_WORKSPACE_ID, 3L);
+
+        TenantCapturingAgent agent = createAgent(new AtomicReference<>());
+
+        agent.run(createInput(state), new AgentSubscriber() {});
+
+        AiUsageContext aiUsageContext = agent.capturedAiUsageContext.get();
+
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.AI_HUB);
+        assertThat(aiUsageContext.agentId()).isEqualTo("ai_hub");
+        assertThat(aiUsageContext.conversationId()).isEqualTo("thread-1");
+        assertThat(aiUsageContext.tenantId()).isEqualTo(CALLER_TENANT_ID);
+        assertThat(aiUsageContext.userId()).isEqualTo(7L);
+        assertThat(aiUsageContext.workspaceId()).isEqualTo(3L);
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
     }
 
     @Test
@@ -147,6 +173,7 @@ class AiHubSpringAIAgentTenantContextTest {
 
     private static final class TenantCapturingAgent extends AiHubSpringAIAgent {
 
+        private final AtomicReference<AiUsageContext> capturedAiUsageContext = new AtomicReference<>();
         private final AtomicReference<String> capturedTenantId;
 
         private TenantCapturingAgent(Builder builder, AtomicReference<String> capturedTenantId) throws AGUIException {
@@ -157,6 +184,7 @@ class AiHubSpringAIAgentTenantContextTest {
 
         @Override
         protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
+            capturedAiUsageContext.set(AiUsageContextHolder.fetchCurrent());
             capturedTenantId.set(TenantContext.getCurrentTenantId());
 
             throw new SystemMessageReachedException();

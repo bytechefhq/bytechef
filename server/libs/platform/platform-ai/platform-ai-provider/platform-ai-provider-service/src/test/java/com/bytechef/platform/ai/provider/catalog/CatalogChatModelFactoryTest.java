@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.component.ai.llm.anthropic.constant.AnthropicConstants;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,7 +39,7 @@ class CatalogChatModelFactoryTest {
         org.springframework.ai.chat.model.ChatModel chatModel =
             factory.createChatModel(Provider.OPEN_AI, "gpt-4o", "sk-test-key", null);
 
-        assertThat(chatModel).isNotNull();
+        assertThat(chatModel).isInstanceOf(AiUsageRecordingChatModel.class);
     }
 
     @Test

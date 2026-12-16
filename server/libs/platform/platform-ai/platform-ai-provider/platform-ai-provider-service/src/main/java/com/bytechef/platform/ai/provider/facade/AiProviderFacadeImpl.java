@@ -19,6 +19,7 @@ package com.bytechef.platform.ai.provider.facade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.model.catalog.CatalogModel;
+import com.bytechef.platform.ai.model.catalog.CatalogProviderIds;
 import com.bytechef.platform.ai.model.catalog.ModelCatalog;
 import com.bytechef.platform.ai.provider.audit.AiProviderAuditEvents;
 import com.bytechef.platform.ai.provider.audit.AiProviderAuditMapper;
@@ -401,7 +402,7 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     private static List<AiProviderCatalogItemDTO.Model> labelModels(
         @Nullable ModelCatalog modelCatalog, Provider provider, List<AiProviderCatalogItemDTO.Model> models) {
 
-        String modelsDevProviderId = resolveModelsDevProviderId(provider);
+        String modelsDevProviderId = CatalogProviderIds.fetchProviderId(provider.getName());
 
         return models.stream()
             .map(model -> new AiProviderCatalogItemDTO.Model(
@@ -426,24 +427,6 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
         String label = model.label();
 
         return label != null && !label.isBlank() ? label : model.name();
-    }
-
-    private static @Nullable String resolveModelsDevProviderId(Provider provider) {
-        return switch (provider) {
-            case ANTHROPIC -> "anthropic";
-            case AZURE_OPEN_AI -> "azure";
-            case DEEPSEEK -> "deepseek";
-            case GROK -> "xai";
-            case GROQ -> "groq";
-            case HUGGING_FACE -> null;
-            case MISTRAL -> "mistral";
-            case NVIDIA -> "nvidia";
-            case OLLAMA -> null;
-            case OPEN_AI -> "openai";
-            case PERPLEXITY -> "perplexity";
-            case STABILITY -> null;
-            case VERTEX_GEMINI -> "google-vertex";
-        };
     }
 
     private List<AiProviderCatalogItemDTO.Model> readOllamaChatModels(

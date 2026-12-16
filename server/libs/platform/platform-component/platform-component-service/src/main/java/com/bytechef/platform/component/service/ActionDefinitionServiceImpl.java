@@ -46,6 +46,9 @@ import com.bytechef.definition.BaseOutputDefinition;
 import com.bytechef.definition.BaseProperty;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.annotation.WithTokenRefresh;
@@ -275,10 +278,15 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         }
 
         try {
-            return doExecutePerform(
-                componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
-                taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
-                editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt);
+            AiUsageContext aiUsageContext = createAiUsageContext(
+                componentName, jobPrincipalId, jobId, taskExecutionId, workflowId, environmentId, type);
+
+            return AiUsageContextHolder.callWith(
+                aiUsageContext,
+                () -> doExecutePerform(
+                    componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+                    taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
+                    editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt));
         } finally {
             if (environmentId != null) {
                 if (previousEnvironment == null) {
@@ -288,6 +296,30 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                 }
             }
         }
+    }
+
+    private static AiUsageContext createAiUsageContext(
+        String componentName, @Nullable Long jobPrincipalId, @Nullable Long jobId, @Nullable Long taskExecutionId,
+        @Nullable String workflowId, @Nullable Long environmentId, @Nullable PlatformType type) {
+
+        AiUsageContext currentAiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        if (currentAiUsageContext != null && jobId == null) {
+            return currentAiUsageContext.withComponentName(componentName);
+        }
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(
+            jobId == null && workflowId == null ? AiUsageSource.OTHER : AiUsageSource.WORKFLOW);
+
+        return builder.componentName(componentName)
+            .environmentId(environmentId)
+            .jobId(jobId)
+            .jobPrincipalId(jobPrincipalId)
+            .platformType(type)
+            .taskExecutionId(taskExecutionId)
+            .userId(currentAiUsageContext == null ? null : currentAiUsageContext.userId())
+            .workflowId(workflowId)
+            .build();
     }
 
     private Object doExecutePerform(
@@ -402,8 +434,13 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
             .getPerform()
             .orElseThrow(() -> new IllegalArgumentException("Perform function is not defined."));
 
+        AiUsageContext aiUsageContext = createAiUsageContext(
+            componentName, null, null, null, null, environmentId, null);
+
         if (basePerformFunction instanceof PerformFunction performFunction) {
-            return executeSingleConnectionPerform(performFunction, inputParameters, componentConnection, context);
+            return AiUsageContextHolder.callWith(
+                aiUsageContext,
+                () -> executeSingleConnectionPerform(performFunction, inputParameters, componentConnection, context));
         }
 
         if (basePerformFunction instanceof MultipleConnectionsPerformFunction performFunction) {
@@ -413,8 +450,10 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                 connections.putIfAbsent(componentName, componentConnection);
             }
 
-            return executeMultipleConnectionsPerform(
-                performFunction, inputParameters, connections, extensions, context);
+            return AiUsageContextHolder.callWith(
+                aiUsageContext,
+                () -> executeMultipleConnectionsPerform(
+                    performFunction, inputParameters, connections, extensions, context));
         }
 
         throw new IllegalArgumentException(
