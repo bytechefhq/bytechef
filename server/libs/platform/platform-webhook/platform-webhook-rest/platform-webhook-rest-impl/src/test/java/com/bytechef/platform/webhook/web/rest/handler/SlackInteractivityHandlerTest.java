@@ -39,7 +39,6 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup.Resolution;
-import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
@@ -272,7 +271,8 @@ class SlackInteractivityHandlerTest {
 
         Job job = new Job(42L);
 
-        String activeJobResumeId = String.valueOf(JobResumeId.of("public", 42L));
+        String activeJobResumeId = EncodingUtils.base64EncodeToString(
+            "public:42:223e4567-e89b-12d3-a456-426614174000".getBytes(StandardCharsets.UTF_8));
 
         job.setStatus(Job.Status.STOPPED);
         job.setMetadata(
