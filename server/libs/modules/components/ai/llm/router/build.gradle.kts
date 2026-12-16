@@ -5,7 +5,7 @@ dependencies {
     api("org.springframework:spring-web")
     api("org.springframework:spring-webflux")
     api("org.springframework.ai:spring-ai-openai")
-    implementation("com.fasterxml.jackson.core:jackson-databind")
+    implementation("tools.jackson.core:jackson-databind")
 }
 
 subprojects {
