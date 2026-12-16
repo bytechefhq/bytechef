@@ -285,6 +285,14 @@ export type AiHubChatsQueryVariables = Exact<{
 
 export type AiHubChatsQuery = { aiHubChats: Array<{ id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null }> };
 
+export type AiHubRunningChatIdsQueryVariables = Exact<{
+  workspaceId: string | number;
+  environment: number;
+}>;
+
+
+export type AiHubRunningChatIdsQuery = { aiHubRunningChatIds: Array<string> };
+
 export type CancelAiHubRunMutationVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
@@ -4921,6 +4929,28 @@ export const useAiHubChatsQuery = <
       {
     queryKey: ['aiHubChats', variables],
     queryFn: fetcher<AiHubChatsQuery, AiHubChatsQueryVariables>(AiHubChatsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiHubRunningChatIdsDocument = new TypedDocumentString(`
+    query aiHubRunningChatIds($workspaceId: ID!, $environment: Int!) {
+  aiHubRunningChatIds(workspaceId: $workspaceId, environment: $environment)
+}
+    `);
+
+export const useAiHubRunningChatIdsQuery = <
+      TData = AiHubRunningChatIdsQuery,
+      TError = unknown
+    >(
+      variables: AiHubRunningChatIdsQueryVariables,
+      options?: Omit<UseQueryOptions<AiHubRunningChatIdsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiHubRunningChatIdsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiHubRunningChatIdsQuery, TError, TData>(
+      {
+    queryKey: ['aiHubRunningChatIds', variables],
+    queryFn: fetcher<AiHubRunningChatIdsQuery, AiHubRunningChatIdsQueryVariables>(AiHubRunningChatIdsDocument, variables),
     ...options
   }
     )};
