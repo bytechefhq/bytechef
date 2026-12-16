@@ -52,6 +52,8 @@ public interface AppService {
 
     void lockApp(long id);
 
+    void lockAppReference(long id);
+
     void lockSourceAssetFile(long assetFileId);
 
     /**
