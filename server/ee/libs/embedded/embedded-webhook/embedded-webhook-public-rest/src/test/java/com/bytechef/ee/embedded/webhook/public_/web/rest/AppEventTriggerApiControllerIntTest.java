@@ -49,6 +49,7 @@ import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -83,6 +84,7 @@ import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
 class AppEventTriggerApiControllerIntTest {
 
     private static final String APP_EVENTS_PATH = "/v1/app-events";
+    private static final String CONNECTED_USER_JWT = "eyJhbGciOiJSUzI1NiJ9.connected-user.signature";
     private static final String EXTERNAL_USER_APP_EVENTS_PATH = "/v1/{externalUserId}/app-events";
 
     @Autowired
@@ -578,6 +580,40 @@ class AppEventTriggerApiControllerIntTest {
 
         verify(connectedUserService).getConnectedUser("ext-1", Environment.PRODUCTION);
         verify(connectedUserWorkflowReferenceFacade).getConnectedUserWorkflows(1L);
+    }
+
+    @Test
+    @WithMockUser(username = "user-1")
+    void testNoDispatchedRunKeepsTheCallersCredentialHeaders() {
+        stubConnectedUser("user-1", 1L);
+        stubIntegrationWorkflows(5L, "int-wf-1", "int-wf-2");
+
+        webTestClient
+            .post()
+            .uri(APP_EVENTS_PATH)
+            .header("Authorization", "Bearer " + CONNECTED_USER_JWT)
+            .header("cookie", "SESSION=" + CONNECTED_USER_JWT)
+            .header("Proxy-Authorization", "Basic " + CONNECTED_USER_JWT)
+            .header("X-Api-Key", CONNECTED_USER_JWT)
+            .header("API-KEY", CONNECTED_USER_JWT)
+            .header("X-Request-Source", "host-app")
+            .exchange()
+            .expectStatus()
+            .isNoContent();
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor, times(2)).executeAsync(any(), webhookRequestCaptor.capture());
+
+        for (WebhookRequest webhookRequest : webhookRequestCaptor.getAllValues()) {
+            Map<String, List<String>> headers = webhookRequest.headers();
+
+            assertThat(headers.keySet())
+                .map(headerName -> headerName.toLowerCase(Locale.ROOT))
+                .doesNotContain("authorization", "cookie", "proxy-authorization", "x-api-key", "api-key")
+                .contains("x-request-source");
+            assertThat(headers.toString()).doesNotContain(CONNECTED_USER_JWT);
+        }
     }
 
     @Test

@@ -348,7 +348,8 @@ public class AppEventTriggerApiController extends AbstractWebhookTriggerControll
         WebhookTriggerFlags webhookTriggerFlags = webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId);
 
         try {
-            return getWebhookRequest(httpServletRequest, webhookTriggerFlags);
+            return CredentialHeaderUtils.removeCredentialHeaders(
+                getWebhookRequest(httpServletRequest, webhookTriggerFlags));
         } catch (IOException | ServletException exception) {
             throw new IllegalStateException("Failed to read the app event request", exception);
         }
