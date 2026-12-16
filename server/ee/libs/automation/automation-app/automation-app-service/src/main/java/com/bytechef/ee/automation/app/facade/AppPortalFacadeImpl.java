@@ -13,6 +13,8 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppDeployment;
+import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppFavorite;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
@@ -24,6 +26,7 @@ import com.bytechef.ee.automation.app.dto.PortalAppDTO;
 import com.bytechef.ee.automation.app.dto.PortalAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
@@ -58,12 +61,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * An instance is usable in the portal when it lives in a workspace the current user belongs to, it and its app are
- * {@code ACTIVE}, the app is portal-discoverable, the instance has a URL, and the user may use it: the Design 2 check
- * that sign-in applies one instance at a time ({@code hasResourceScope(id, "AppInstance", "APP_USE")}), computed in
- * bulk as {@code APP_USE} in the instance's workspace and environment plus the instance visibility filter. A launch of
- * an instance outside the portal is refused with the guard's own answer, so it cannot be told from an unknown id. An
- * app icon is served when the app has a usable instance in any environment, and an app outside the portal answers like
- * an unknown app.
+ * {@code ACTIVE}, the app is portal-discoverable, the instance has a URL (an instance run by ByteChef has a current
+ * READY deployment instead), and the user may use it: the Design 2 check that sign-in applies one instance at a time
+ * ({@code hasResourceScope(id, "AppInstance", "APP_USE")}), computed in bulk as {@code APP_USE} in the instance's
+ * workspace and environment plus the instance visibility filter. A launch of an instance outside the portal is refused
+ * with the guard's own answer, so it cannot be told from an unknown id. An app icon is served when the app has a usable
+ * instance in any environment, and an app outside the portal answers like an unknown app.
  *
  * @version ee
  *
@@ -78,6 +81,7 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
     private static final String APP_INSTANCE = "AppInstance";
     private static final String APP_USE = "APP_USE";
 
+    private final AppDeploymentService appDeploymentService;
     private final AppFavoriteService appFavoriteService;
     private final AppFileStorage appFileStorage;
     private final AppInstanceService appInstanceService;
@@ -91,11 +95,13 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
 
     @SuppressFBWarnings("EI")
     public AppPortalFacadeImpl(
-        AppFavoriteService appFavoriteService, AppFileStorage appFileStorage, AppInstanceService appInstanceService,
+        AppDeploymentService appDeploymentService, AppFavoriteService appFavoriteService,
+        AppFileStorage appFileStorage, AppInstanceService appInstanceService,
         AppInstanceUsageService appInstanceUsageService, AppService appService, CategoryService categoryService,
         PermissionService permissionService, ResourceVisibilityResolver resourceVisibilityResolver,
         UserService userService, WorkspaceFacade workspaceFacade) {
 
+        this.appDeploymentService = appDeploymentService;
         this.appFavoriteService = appFavoriteService;
         this.appFileStorage = appFileStorage;
         this.appInstanceService = appInstanceService;
@@ -212,6 +218,33 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
             .collect(Collectors.toMap(Category::getId, Category::getName));
     }
 
+    private Set<Long> getDeployedByteChefAppInstanceIds(List<AppInstance> appInstances) {
+        List<AppInstance> byteChefAppInstances = appInstances.stream()
+            .filter(AppInstanceAccessChecks::isByteChef)
+            .filter(appInstance -> appInstance.getEnvironment() != Environment.DEVELOPMENT)
+            .filter(appInstance -> appInstance.getCurrentAppDeploymentId() != null)
+            .toList();
+
+        if (byteChefAppInstances.isEmpty()) {
+            return Set.of();
+        }
+
+        Set<Long> appDeploymentIds = byteChefAppInstances.stream()
+            .map(AppInstance::getCurrentAppDeploymentId)
+            .collect(Collectors.toSet());
+
+        Map<Long, Long> readyAppInstanceIds = appDeploymentService.getAppDeployments(appDeploymentIds)
+            .stream()
+            .filter(appDeployment -> appDeployment.getStatus() == AppDeploymentStatus.READY)
+            .collect(Collectors.toMap(AppDeployment::getId, AppDeployment::getAppInstanceId));
+
+        return byteChefAppInstances.stream()
+            .filter(appInstance -> Objects.equals(
+                readyAppInstanceIds.get(appInstance.getCurrentAppDeploymentId()), appInstance.getId()))
+            .map(AppInstance::getId)
+            .collect(Collectors.toSet());
+    }
+
     private long getCurrentUserId() {
         User user = userService.getCurrentUser();
 
@@ -242,10 +275,17 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
     private UsableAppInstances getUsableAppInstances(
         Map<Long, Workspace> workspaces, List<AppInstance> candidateAppInstances) {
 
-        List<AppInstance> launchableAppInstances = candidateAppInstances.stream()
+        List<AppInstance> activeAppInstances = candidateAppInstances.stream()
             .filter(appInstance -> workspaces.containsKey(appInstance.getWorkspaceId()))
             .filter(appInstance -> appInstance.getStatus() == AppInstanceStatus.ACTIVE)
-            .filter(appInstance -> StringUtils.isNotBlank(appInstance.getUrl()))
+            .toList();
+
+        Set<Long> deployedByteChefAppInstanceIds = getDeployedByteChefAppInstanceIds(activeAppInstances);
+
+        List<AppInstance> launchableAppInstances = activeAppInstances.stream()
+            .filter(appInstance -> AppInstanceAccessChecks.isByteChef(appInstance)
+                ? deployedByteChefAppInstanceIds.contains(appInstance.getId())
+                : StringUtils.isNotBlank(appInstance.getUrl()))
             .toList();
 
         if (launchableAppInstances.isEmpty()) {
@@ -367,10 +407,13 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
     private static PortalAppInstanceDTO toPortalAppInstance(
         AppInstance appInstance, Workspace workspace, @Nullable AppInstanceUsage usage) {
 
+        String url = AppInstanceAccessChecks.isByteChef(appInstance)
+            ? PortalAppInstanceDTO.getViewerUrl(appInstance.getId())
+            : Objects.requireNonNull(appInstance.getUrl());
+
         return new PortalAppInstanceDTO(
-            appInstance.getId(), appInstance.getName(), workspace.getId(), workspace.getName(),
-            Objects.requireNonNull(appInstance.getUrl()), usage == null ? null : usage.lastUsedDate(),
-            usage == null ? 0 : usage.useCount());
+            appInstance.getId(), appInstance.getName(), workspace.getId(), workspace.getName(), url,
+            usage == null ? null : usage.lastUsedDate(), usage == null ? 0 : usage.useCount());
     }
 
     private record UsableAppInstances(Map<Long, App> apps, List<AppInstance> appInstances) {

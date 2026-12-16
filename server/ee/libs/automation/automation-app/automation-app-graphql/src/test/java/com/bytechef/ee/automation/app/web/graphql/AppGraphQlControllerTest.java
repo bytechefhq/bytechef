@@ -28,9 +28,11 @@ import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.dto.AppTagDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceSecretKeyResponse;
 import com.bytechef.exception.ConfigurationException;
@@ -57,18 +59,20 @@ class AppGraphQlControllerTest {
     private static final long APP_INSTANCE_ID = 50L;
 
     private AppFacade appFacade;
+    private ByteChefAppSourceFacade byteChefAppSourceFacade;
     private AppGraphQlController controller;
 
     @BeforeEach
     void beforeEach() {
         appFacade = mock(AppFacade.class);
+        byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
 
         EnvironmentService environmentService = mock(EnvironmentService.class);
 
         when(environmentService.getEnvironment(1L)).thenReturn(Environment.STAGING);
         when(appFacade.getApp(5L)).thenReturn(appDto(AppStatus.ACTIVE, List.of(appInstanceDto(USED_DATE))));
 
-        controller = new AppGraphQlController(appFacade, environmentService);
+        controller = new AppGraphQlController(appFacade, byteChefAppSourceFacade, environmentService);
     }
 
     @Test
@@ -76,6 +80,31 @@ class AppGraphQlControllerTest {
         for (Method method : AppGraphQlController.class.getDeclaredMethods()) {
             assertThat(method.getAnnotation(PreAuthorize.class)).isNull();
         }
+    }
+
+    @Test
+    void testAcceptByteChefAppSource() {
+        assertThat(controller.acceptByteChefAppSource(5L, "hash")).isTrue();
+
+        verify(byteChefAppSourceFacade).accept(5L, "hash");
+    }
+
+    @Test
+    void testByteChefAppSourceDiff() {
+        ByteChefAppSourceDiffDTO draftDiff = new ByteChefAppSourceDiffDTO(
+            7L, "current", "current-hash", false, "accepted-hash", null, false);
+
+        when(byteChefAppSourceFacade.getDraftDiff(5L)).thenReturn(draftDiff);
+
+        assertThat(controller.byteChefAppSourceDiff(5L)).isEqualTo(draftDiff);
+        assertThat(controller.byteChefAppSourceDiff(6L)).isNull();
+    }
+
+    @Test
+    void testSetByteChefAppSourceDraft() {
+        assertThat(controller.setByteChefAppSourceDraft(5L, 7L)).isTrue();
+
+        verify(byteChefAppSourceFacade).setDraft(5L, 7L);
     }
 
     @Test

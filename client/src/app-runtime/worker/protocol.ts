@@ -1,0 +1,150 @@
+export const PROTOCOL_VERSION = 1;
+
+export type StyleType = Record<string, number | string>;
+
+export type AttributeValueType = boolean | null | number | string | string[] | StyleType;
+
+export type AttributesType = Record<string, AttributeValueType>;
+
+export type OperationType =
+    | ['append', parentId: number, childId: number]
+    | ['attributes', nodeId: number, attributes: AttributesType]
+    | ['create', nodeId: number, tag: string]
+    | ['createText', nodeId: number, text: string]
+    | ['focus', nodeId: number]
+    | ['insertBefore', parentId: number, childId: number, beforeId: number]
+    | ['remove', nodeId: number]
+    | ['scrollIntoView', nodeId: number]
+    | ['setText', nodeId: number, text: string];
+
+export interface UiMessageI {
+    acknowledgedSequence: number;
+    kind: 'ui';
+    operations: OperationType[];
+    version: number;
+}
+
+export type FilterOperationType =
+    | 'CONTAINS_IGNORE_CASE'
+    | 'EMPTY'
+    | 'EQUALS'
+    | 'GREATER'
+    | 'GREATER_EQUALS'
+    | 'LESS'
+    | 'LESS_EQUALS'
+    | 'NOT_EMPTY'
+    | 'NOT_EQUALS';
+
+export interface ConditionI {
+    column: string;
+    operation: FilterOperationType;
+    value?: unknown;
+}
+
+export interface TableQueryI {
+    conditions?: ConditionI[][];
+    limit?: number;
+    offset?: number;
+    sorts?: {column: string; direction: 'ASC' | 'DESC'}[];
+}
+
+export type RowIdType = number | string;
+
+export interface CallRequestI {
+    input?: Record<string, unknown>;
+    key?: string;
+    method: 'delete' | 'getRun' | 'insert' | 'list' | 'runWorkflow' | 'update';
+    query?: TableQueryI;
+    rowId?: RowIdType;
+    runId?: string;
+    values?: Record<string, unknown>;
+}
+
+export interface CallMessageI extends CallRequestI {
+    id: number;
+    kind: 'call';
+    version: number;
+}
+
+export type ErrorPlaceType = 'event' | 'promise' | 'render' | 'script';
+
+export interface ErrorMessageI {
+    kind: 'error';
+    line?: number;
+    message: string;
+    version: number;
+    where: ErrorPlaceType;
+}
+
+export interface ResultMessageI {
+    error?: string;
+    id: number;
+    kind: 'result';
+    value?: unknown;
+    version: number;
+}
+
+export const EVENT_TYPES = [
+    'change',
+    'click',
+    'dblclick',
+    'focusin',
+    'focusout',
+    'input',
+    'keydown',
+    'submit',
+] as const;
+
+export type EventTypeType = (typeof EVENT_TYPES)[number];
+
+export interface EventTargetI {
+    checked?: boolean;
+    id?: string;
+    name?: string;
+    type?: string;
+    value?: string | string[];
+}
+
+export interface EventMessageI {
+    ctrlKey?: boolean;
+    key?: string;
+    kind: 'event';
+    metaKey?: boolean;
+    nodeId: number;
+    sequence: number;
+    shiftKey?: boolean;
+    target: EventTargetI;
+    type: EventTypeType;
+    version: number;
+}
+
+export type WorkerMessageType = CallMessageI | ErrorMessageI | UiMessageI;
+
+function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
+    if (typeof data !== 'object' || data === null) {
+        return false;
+    }
+
+    const message = data as Record<string, unknown>;
+
+    return message.kind === kind && message.version === PROTOCOL_VERSION;
+}
+
+export function isEventMessage(data: unknown): data is EventMessageI {
+    return (
+        isMessage(data, 'event') &&
+        typeof data.nodeId === 'number' &&
+        typeof data.sequence === 'number' &&
+        typeof data.target === 'object' &&
+        data.target !== null &&
+        EVENT_TYPES.some((type) => type === data.type)
+    );
+}
+
+export function isResultMessage(data: unknown): data is ResultMessageI {
+    return (
+        isMessage(data, 'result') &&
+        typeof data.id === 'number' &&
+        (data.error === undefined || typeof data.error === 'string')
+    );
+}

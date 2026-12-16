@@ -131,6 +131,9 @@ bytechef:
   analytics:
     enabled: false
   app:
+    bytechef-hosting:
+      calls-per-minute: 600
+      max-request-bytes: 1048576
     deployment:
       # Cron expression of the sweep that asks the hosting providers for the status of unfinished deployments.
       poll-cron: "*/30 * * * * *"

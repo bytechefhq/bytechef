@@ -9,18 +9,22 @@ package com.bytechef.ee.automation.app.promotion.plan;
 
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSets;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppConnection;
+import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppOperationType;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
+import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.promotion.plan.AppBindingReferenceTranslator.TranslatedApiCollection;
 import com.bytechef.ee.automation.app.promotion.plan.AppBindingReferenceTranslator.TranslatedWorkflow;
 import com.bytechef.ee.automation.app.promotion.plan.AppBindingReferenceTranslator.VersionMismatch;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
+import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.configuration.promotion.connection.PromotionConnectionScope;
 import com.bytechef.ee.automation.configuration.promotion.connection.WorkspaceConnectionEnvironmentMapper;
@@ -88,6 +92,7 @@ public class AppInstancePromotionPlanner {
     public static final String APP_CONNECTION = "APP_CONNECTION";
     public static final String APP_CONNECTION_OPERATION = "APP_CONNECTION_OPERATION";
     public static final String APP_CONNECTION_PROXY = "APP_CONNECTION_PROXY";
+    public static final String APP_DATA_TABLE = "APP_DATA_TABLE";
     public static final String APP_INSTANCE_TARGET = "APP_INSTANCE_TARGET";
     public static final String APP_VERSION = "APP_VERSION";
     public static final String APP_WORKFLOW = "APP_WORKFLOW";
@@ -95,6 +100,8 @@ public class AppInstancePromotionPlanner {
 
     public static final String NEW_TARGET_KEY = "new";
 
+    private static final String DATA_TABLE_ID = "dataTableId";
+    private static final String DATA_TABLE_KEY = "dataTableKey";
     private static final String GRANTS_NEW_ACCESS = "Grants new access";
     private static final String POINTS_AT_ANOTHER_CONNECTION = "Points at another connection";
     private static final String PROXY = "proxy";
@@ -105,7 +112,9 @@ public class AppInstancePromotionPlanner {
     private final AppBindingReferenceTranslator appBindingReferenceTranslator;
     private final AppConnectionService appConnectionService;
     private final AppConnectionUsability appConnectionUsability;
+    private final AppDataTableService appDataTableService;
     private final AppWorkflowService appWorkflowService;
+    private final ByteChefAppPromotionPreconditions byteChefAppPromotionPreconditions;
     private final ConnectionService connectionService;
     private final WorkspaceConnectionEnvironmentMapper workspaceConnectionEnvironmentMapper;
 
@@ -113,7 +122,8 @@ public class AppInstancePromotionPlanner {
     public AppInstancePromotionPlanner(
         ApiCollectionService apiCollectionService, AppApiCollectionService appApiCollectionService,
         AppBindingReferenceTranslator appBindingReferenceTranslator, AppConnectionService appConnectionService,
-        AppConnectionUsability appConnectionUsability, AppWorkflowService appWorkflowService,
+        AppConnectionUsability appConnectionUsability, AppDataTableService appDataTableService,
+        AppWorkflowService appWorkflowService, ByteChefAppPromotionPreconditions byteChefAppPromotionPreconditions,
         ConnectionService connectionService,
         WorkspaceConnectionEnvironmentMapper workspaceConnectionEnvironmentMapper) {
 
@@ -122,7 +132,9 @@ public class AppInstancePromotionPlanner {
         this.appBindingReferenceTranslator = appBindingReferenceTranslator;
         this.appConnectionService = appConnectionService;
         this.appConnectionUsability = appConnectionUsability;
+        this.appDataTableService = appDataTableService;
         this.appWorkflowService = appWorkflowService;
+        this.byteChefAppPromotionPreconditions = byteChefAppPromotionPreconditions;
         this.connectionService = connectionService;
         this.workspaceConnectionEnvironmentMapper = workspaceConnectionEnvironmentMapper;
     }
@@ -139,6 +151,8 @@ public class AppInstancePromotionPlanner {
         AppInstance source, @Nullable AppInstance target, Environment targetEnvironment, AppVersion appVersion,
         Map<Long, Long> connectionMappings) {
 
+        byteChefAppPromotionPreconditions.check(source, target, targetEnvironment, appVersion);
+
         long workspaceId = source.getWorkspaceId();
 
         List<PlannedChange> changes = new ArrayList<>();
@@ -154,6 +168,10 @@ public class AppInstancePromotionPlanner {
 
         planWorkflows(source, target, workspaceId, targetEnvironment, changes, fingerprints, warnings);
         planApiCollections(source, target, workspaceId, targetEnvironment, changes, warnings);
+
+        if (ByteChefAppPromotionPreconditions.isRunByByteChef(source)) {
+            planDataTables(target, appVersion, changes);
+        }
 
         fingerprints.addAll(bindingFingerprints(changes, targetConnectionBindings));
 
@@ -508,6 +526,59 @@ public class AppInstancePromotionPlanner {
                         REMOVES_ACCESS, ChangeClass.NARROWING, targetBinding.getId(), targetBinding.getVersion(),
                         Map.of("targetApiCollectionId", targetBinding.getApiCollectionId())));
             }
+        }
+    }
+
+    private void planDataTables(@Nullable AppInstance target, AppVersion appVersion, List<PlannedChange> changes) {
+        Map<String, Object> bindingSet = ByteChefAppBindingSets.getBindingSet(appVersion);
+        List<AppDataTable> targetBindings = target == null
+            ? List.of() : appDataTableService.getBindings(target.getId());
+
+        List<String> differences = ByteChefAppBindingSets.dataTableDifferences(
+            bindingSet, ByteChefAppBindingSets.ofDataTables(targetBindings));
+
+        Map<String, AppDataTable> targetBindingsByKey = new TreeMap<>();
+
+        for (AppDataTable targetBinding : targetBindings) {
+            targetBindingsByKey.put(targetBinding.getKey(), targetBinding);
+        }
+
+        for (AppDataTableBindingDTO binding : ByteChefAppBindingSets.getDataTableBindings(bindingSet)) {
+            String key = binding.key();
+
+            Map<String, Object> applyData = Map.of(DATA_TABLE_ID, binding.dataTableId(), DATA_TABLE_KEY, key);
+
+            AppDataTable targetBinding = targetBindingsByKey.remove(key);
+
+            if (targetBinding == null) {
+                changes.add(widening(APP_DATA_TABLE, key, null, key, null, applyData));
+
+                continue;
+            }
+
+            String attributePrefix = key + ".";
+
+            String changedAttributes = differences.stream()
+                .filter(difference -> difference.startsWith(attributePrefix))
+                .map(difference -> difference.substring(attributePrefix.length()))
+                .collect(Collectors.joining(", "));
+
+            if (!changedAttributes.isEmpty()) {
+                changes.add(
+                    deferredChange(
+                        Kind.UPDATE, APP_DATA_TABLE, key, null, key, "Changes " + changedAttributes,
+                        ChangeClass.RETARGET, targetBinding.getId(), targetBinding.getVersion(), applyData));
+            }
+        }
+
+        for (AppDataTable targetBinding : targetBindingsByKey.values()) {
+            String key = targetBinding.getKey();
+
+            changes.add(
+                deferredChange(
+                    Kind.DELETE, APP_DATA_TABLE, key, null, key, REMOVES_ACCESS, ChangeClass.NARROWING,
+                    targetBinding.getId(), targetBinding.getVersion(),
+                    Map.of(DATA_TABLE_ID, targetBinding.getDataTableId(), DATA_TABLE_KEY, key)));
         }
     }
 

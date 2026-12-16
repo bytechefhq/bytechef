@@ -1,0 +1,14 @@
+query appDataTables($appInstanceId: ID!) {
+    appDataTables(appInstanceId: $appInstanceId) {
+        key
+        dataTableId
+        operations
+        ownerColumn
+        writableColumns
+        serverSetValues {
+            column
+            type
+            value
+        }
+    }
+}

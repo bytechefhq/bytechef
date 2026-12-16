@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.service;
 
+import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.domain.AppWorkflowRun;
@@ -15,13 +16,17 @@ import com.bytechef.ee.automation.app.repository.AppWorkflowRepository;
 import com.bytechef.ee.automation.app.repository.AppWorkflowRunRepository;
 import com.bytechef.ee.automation.app.util.AppBindingKeys;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
+import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,15 +72,16 @@ public class AppWorkflowServiceImpl implements AppWorkflowService {
                 "Workflow uuid '%s' is not a uuid".formatted(workflowUuid), AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
         }
 
-        if (appCallableWorkflowResolver.resolve(
+        CallableWorkflow callableWorkflow = appCallableWorkflowResolver.resolve(
             appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId, workflowUuid)
-            .isEmpty()) {
-
-            throw new ConfigurationException(
+            .orElseThrow(() -> new ConfigurationException(
                 ("Workflow %s of project deployment %s cannot be bound to app instance %s: it must be an enabled "
                     + "Call-workflow workflow of an enabled deployment in the instance's workspace and environment")
                         .formatted(workflowUuid, projectDeploymentId, appInstanceId),
-                AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
+                AppErrorType.APP_WORKFLOW_NOT_BINDABLE));
+
+        if (appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF) {
+            checkInputSchemaClosed(callableWorkflow, workflowUuid);
         }
 
         AppWorkflow appWorkflow = appWorkflowRepository.findByAppInstanceIdAndWorkflowKey(appInstanceId, workflowKey)
@@ -90,7 +96,7 @@ public class AppWorkflowServiceImpl implements AppWorkflowService {
     }
 
     @Override
-    public AppWorkflowRun createRun(long appInstanceId, String workflowKey, long jobId) {
+    public AppWorkflowRun createRun(long appInstanceId, String workflowKey, long jobId, @Nullable Long userId) {
         AppWorkflowRun appWorkflowRun = new AppWorkflowRun();
 
         appWorkflowRun.setAppInstanceId(appInstanceId);
@@ -98,6 +104,7 @@ public class AppWorkflowServiceImpl implements AppWorkflowService {
         appWorkflowRun.setJobId(jobId);
         appWorkflowRun.setRunId(UUID.randomUUID()
             .toString());
+        appWorkflowRun.setUserId(userId);
         appWorkflowRun.setWorkflowKey(workflowKey);
 
         return appWorkflowRunRepository.save(appWorkflowRun);
@@ -127,6 +134,12 @@ public class AppWorkflowServiceImpl implements AppWorkflowService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AppWorkflowRun> fetchRun(long appInstanceId, String runId, long userId) {
+        return appWorkflowRunRepository.findByAppInstanceIdAndRunIdAndUserId(appInstanceId, runId, userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AppWorkflow> getBindings(long appInstanceId) {
         return appWorkflowRepository.findAllByAppInstanceIdOrderByWorkflowKey(appInstanceId);
     }
@@ -139,6 +152,20 @@ public class AppWorkflowServiceImpl implements AppWorkflowService {
         binding.ifPresent(appWorkflowRepository::delete);
 
         return binding.isPresent();
+    }
+
+    private static void checkInputSchemaClosed(CallableWorkflow callableWorkflow, String workflowUuid) {
+        Map<String, Object> inputSchema;
+
+        try {
+            inputSchema = AppWorkflowSchemas.parse(callableWorkflow.inputSchema());
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw new ConfigurationException(
+                "The input schema of workflow %s cannot be read".formatted(workflowUuid), illegalArgumentException,
+                AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
+        }
+
+        AppWorkflowSchemas.checkClosedObjectSchema(inputSchema);
     }
 
     private void checkFlatKeyUnique(long appInstanceId, String workflowKey) {

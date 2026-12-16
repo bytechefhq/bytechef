@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +28,8 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppDeployment;
+import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppFavorite;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
@@ -39,6 +42,7 @@ import com.bytechef.ee.automation.app.dto.PortalAppDTO;
 import com.bytechef.ee.automation.app.dto.PortalAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
@@ -84,6 +88,7 @@ class AppPortalFacadeTest {
         (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D
     };
 
+    private final AppDeploymentService appDeploymentService = mock(AppDeploymentService.class);
     private final AppFavoriteService appFavoriteService = mock(AppFavoriteService.class);
     private final AppFileStorage appFileStorage = mock(AppFileStorage.class);
     private final AppInstanceService appInstanceService = mock(AppInstanceService.class);
@@ -96,6 +101,7 @@ class AppPortalFacadeTest {
     private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
 
     private final List<App> apps = new ArrayList<>();
+    private final List<AppDeployment> appDeployments = new ArrayList<>();
     private final List<AppInstance> appInstances = new ArrayList<>();
     private final Set<Long> grantedAppInstanceIds = new HashSet<>();
     private final Set<String> appUseScopes = new HashSet<>();
@@ -150,11 +156,21 @@ class AppPortalFacadeTest {
                     .toList();
             });
 
+        when(appDeploymentService.getAppDeployments(anyCollection()))
+            .thenAnswer(invocation -> {
+                Collection<Long> ids = invocation.getArgument(0);
+
+                return appDeployments.stream()
+                    .filter(appDeployment -> ids.contains(appDeployment.getId()))
+                    .toList();
+            });
+
         allowAppUse(WORKSPACE_A, Environment.PRODUCTION);
         allowAppUse(WORKSPACE_B, Environment.PRODUCTION);
 
         appPortalFacade = new AppPortalFacadeImpl(
-            appFavoriteService, appFileStorage, appInstanceService, appInstanceUsageService, appService,
+            appDeploymentService, appFavoriteService, appFileStorage, appInstanceService, appInstanceUsageService,
+            appService,
             categoryService, permissionService, resourceVisibilityResolver, userService, workspaceFacade);
     }
 
@@ -561,6 +577,162 @@ class AppPortalFacadeTest {
     }
 
     @Test
+    void testByteChefInstanceWithACurrentReadyDeploymentIsListedWithTheViewerPathAndNoUrl() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+
+        List<PortalAppDTO> portalApps = appPortalFacade.getPortalApps(Environment.PRODUCTION);
+
+        assertThat(portalApps).hasSize(1);
+        PortalAppDTO portalApp = portalApps.getFirst();
+
+        assertThat(portalApp.instances()).extracting(PortalAppInstanceDTO::id, PortalAppInstanceDTO::url)
+            .containsExactly(tuple(30L, "/app-viewer.html?instance=30"));
+    }
+
+    @Test
+    void testByteChefInstanceOpensTheViewerEvenWhenItHasAUrl() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY)
+            .setUrl("https://elsewhere.example.com");
+
+        List<PortalAppDTO> portalApps = appPortalFacade.getPortalApps(Environment.PRODUCTION);
+
+        PortalAppDTO portalApp = portalApps.getFirst();
+
+        assertThat(portalApp.instances()).extracting(PortalAppInstanceDTO::url)
+            .containsExactly("/app-viewer.html?instance=30");
+    }
+
+    @Test
+    void testInstanceOfAnotherHostingTargetKeepsItsLaunchUrl() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, ResourceVisibility.WORKSPACE);
+        addByteChefAppInstance(31L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+
+        List<PortalAppDTO> portalApps = appPortalFacade.getPortalApps(Environment.PRODUCTION);
+
+        PortalAppDTO portalApp = portalApps.getFirst();
+
+        assertThat(portalApp.instances()).extracting(PortalAppInstanceDTO::id, PortalAppInstanceDTO::url)
+            .containsExactly(tuple(30L, "https://30.example.com"), tuple(31L, "/app-viewer.html?instance=31"));
+    }
+
+    @Test
+    void testByteChefInstanceInDevelopmentIsNeverListed() {
+        allowAppUse(WORKSPACE_A, Environment.DEVELOPMENT);
+
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.DEVELOPMENT, AppDeploymentStatus.READY);
+
+        assertThat(appPortalFacade.getPortalApps(Environment.DEVELOPMENT)).isEmpty();
+    }
+
+    @Test
+    void testByteChefInstanceWithoutACurrentDeploymentIsHidden() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+
+        AppInstance appInstance = addByteChefAppInstance(
+            30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+
+        appInstance.setCurrentAppDeploymentId(null);
+
+        assertThat(appPortalFacade.getPortalApps(Environment.PRODUCTION)).isEmpty();
+    }
+
+    @Test
+    void testByteChefInstanceWhoseCurrentDeploymentIsNotReadyIsHidden() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+
+        long appInstanceId = 30L;
+
+        for (AppDeploymentStatus status : AppDeploymentStatus.values()) {
+            if (status == AppDeploymentStatus.READY) {
+                continue;
+            }
+
+            addByteChefAppInstance(appInstanceId++, 10L, WORKSPACE_A, Environment.PRODUCTION, status);
+        }
+
+        assertThat(appPortalFacade.getPortalApps(Environment.PRODUCTION)).isEmpty();
+    }
+
+    @Test
+    void testSuspendedByteChefInstanceAndInstanceOfASuspendedAppAreHidden() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addApp(11L, "Suspended", WORKSPACE_A, AppStatus.SUSPENDED, true);
+
+        addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY)
+            .setStatus(AppInstanceStatus.SUSPENDED);
+        addByteChefAppInstance(31L, 11L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+        addByteChefAppInstance(32L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY)
+            .setStatus(AppInstanceStatus.TERMINATED);
+
+        assertThat(appPortalFacade.getPortalApps(Environment.PRODUCTION)).isEmpty();
+    }
+
+    @Test
+    void testByteChefInstanceFollowsTheSharingAndAccessRules() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addApp(11L, "Hidden", WORKSPACE_A, AppStatus.ACTIVE, false);
+
+        addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY)
+            .setVisibility(ResourceVisibility.PRIVATE);
+        addByteChefAppInstance(31L, 10L, WORKSPACE_C, Environment.PRODUCTION, AppDeploymentStatus.READY);
+        addByteChefAppInstance(32L, 11L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+        addByteChefAppInstance(33L, 10L, WORKSPACE_A, Environment.STAGING, AppDeploymentStatus.READY);
+
+        assertThat(appPortalFacade.getPortalApps(Environment.PRODUCTION)).isEmpty();
+
+        grantedAppInstanceIds.add(30L);
+
+        assertThat(getInstanceIds(appPortalFacade.getPortalApps(Environment.PRODUCTION))).containsExactly(30L);
+        assertThat(appPortalFacade.getPortalApps(Environment.STAGING)).isEmpty();
+    }
+
+    @Test
+    void testByteChefInstancesLoadTheirDeploymentsInOneRead() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+        addByteChefAppInstance(31L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+        addByteChefAppInstance(32L, 10L, WORKSPACE_B, Environment.PRODUCTION, AppDeploymentStatus.FAILED);
+
+        assertThat(getInstanceIds(appPortalFacade.getPortalApps(Environment.PRODUCTION)))
+            .containsExactlyInAnyOrder(30L, 31L);
+
+        verify(appDeploymentService, times(1)).getAppDeployments(anyCollection());
+        verify(appDeploymentService, never()).getAppDeployment(anyLong());
+    }
+
+    @Test
+    void testInstancesOfOtherHostingTargetsReadNoDeployments() {
+        addApp(10L, "CRM", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, ResourceVisibility.WORKSPACE);
+
+        assertThat(getInstanceIds(appPortalFacade.getPortalApps(Environment.PRODUCTION))).containsExactly(30L);
+
+        verify(appDeploymentService, never()).getAppDeployments(anyCollection());
+    }
+
+    @Test
+    void testRecordLaunchOfAByteChefInstanceNeedsItsReadyDeployment() {
+        addApp(10L, "Requests", WORKSPACE_A, AppStatus.ACTIVE, true);
+        addByteChefAppInstance(30L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.READY);
+        addByteChefAppInstance(31L, 10L, WORKSPACE_A, Environment.PRODUCTION, AppDeploymentStatus.FAILED);
+
+        appPortalFacade.recordAppLaunch(30L);
+
+        verify(appInstanceUsageService).recordLaunch(USER_ID, 30L);
+
+        Throwable refusal = catchThrowable(() -> appPortalFacade.recordAppLaunch(31L));
+
+        assertThat(refusal).isExactlyInstanceOf(AuthorizationDeniedException.class)
+            .hasMessage("Access Denied");
+
+        verify(appInstanceUsageService, never()).recordLaunch(USER_ID, 31L);
+    }
+
+    @Test
     void testGuards() throws NoSuchMethodException {
         assertThat(getPreAuthorize("getPortalApps", Environment.class)).isEqualTo("isAuthenticated()");
         assertThat(getPreAuthorize("getPortalAppIcon", long.class)).isEqualTo("isAuthenticated()");
@@ -601,6 +773,26 @@ class AppPortalFacadeTest {
         appInstance.setCreatedBy("owner");
 
         appInstances.add(appInstance);
+
+        return appInstance;
+    }
+
+    private AppInstance addByteChefAppInstance(
+        long id, long appId, long workspaceId, Environment environment, AppDeploymentStatus deploymentStatus) {
+
+        AppInstance appInstance = addAppInstance(id, appId, workspaceId, environment, ResourceVisibility.WORKSPACE);
+
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setId(id + 1000);
+        appDeployment.setAppInstanceId(id);
+        appDeployment.setStatus(deploymentStatus);
+
+        appDeployments.add(appDeployment);
+
+        appInstance.setCurrentAppDeploymentId(appDeployment.getId());
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+        appInstance.setUrl(null);
 
         return appInstance;
     }

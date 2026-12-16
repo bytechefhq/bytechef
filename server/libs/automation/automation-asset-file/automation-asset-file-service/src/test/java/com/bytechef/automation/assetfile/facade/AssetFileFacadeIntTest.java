@@ -47,6 +47,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipalSource;
 import com.bytechef.platform.tag.domain.Tag;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.tenant.TenantContext;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -76,6 +77,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -424,6 +426,57 @@ class AssetFileFacadeIntTest extends AbstractAssetFileIntTest {
     }
 
     @Test
+    void testDownloadVersionContentReadsTheVersionOnly() {
+        AssetFile created = createFile(workspaceId, "note.md", "old bytes");
+
+        assetFileFacade.updateContent(
+            created.getId(), "text/markdown", new ByteArrayInputStream("new".getBytes(StandardCharsets.UTF_8)));
+
+        List<AssetFileVersion> versions = assetFileFacade.getVersions(created.getId());
+
+        AssetFileVersion version = versions.getFirst();
+
+        assertThat(readContent(assetFileFacade.downloadVersionContent(created.getId(), version.getId())))
+            .isEqualTo("old bytes");
+        assertThat(readStoredContent(created.getId())).isEqualTo("new");
+    }
+
+    @Test
+    void testDownloadVersionContentRejectsTheVersionOfAnotherFile() {
+        AssetFile first = createFile(workspaceId, "first.md", "first");
+        AssetFile second = createFile(workspaceId, "second.md", "second");
+
+        assetFileFacade.updateContent(
+            second.getId(), "text/markdown", new ByteArrayInputStream("changed".getBytes(StandardCharsets.UTF_8)));
+
+        List<AssetFileVersion> secondVersions = assetFileFacade.getVersions(second.getId());
+
+        AssetFileVersion secondVersion = secondVersions.getFirst();
+
+        assertThatThrownBy(() -> assetFileFacade.downloadVersionContent(first.getId(), secondVersion.getId()))
+            .isInstanceOf(AssetFileNotFoundException.class);
+        assertThatThrownBy(() -> assetFileFacade.downloadVersionContent(first.getId(), Long.MAX_VALUE))
+            .isInstanceOf(AssetFileNotFoundException.class);
+    }
+
+    @Test
+    void testDownloadVersionContentRefusesAFileInAWorkspaceTheUserIsNotAMemberOf() {
+        AssetFile foreignAssetFile = createForeignAssetFile();
+
+        assetFileSystemFacade.updateContentInWorkspace(
+            foreignAssetFile.getId(), otherWorkspaceId, 0, "text/plain",
+            new ByteArrayInputStream("changed".getBytes(StandardCharsets.UTF_8)));
+
+        Long versionId = jdbcTemplate.queryForObject(
+            "SELECT id FROM asset_file_version WHERE asset_file_id = ?", Long.class, foreignAssetFile.getId());
+
+        assertThatExceptionOfType(AssetFileNotFoundException.class)
+            .isThrownBy(() -> assetFileFacade.downloadVersionContent(foreignAssetFile.getId(), versionId));
+
+        verify(assetFileFileStorage, never()).getInputStream(any());
+    }
+
+    @Test
     void testRestoreVersionRejectsForeignVersion() {
         AssetFile first = createFile(workspaceId, "first.md", "first");
         AssetFile second = createFile(workspaceId, "second.md", "second");
@@ -590,6 +643,27 @@ class AssetFileFacadeIntTest extends AbstractAssetFileIntTest {
             .isThrownBy(() -> assetFileFacade.delete(foreignAssetFile.getId()));
 
         assertThat(assetFileRepository.findById(foreignAssetFile.getId())).isPresent();
+    }
+
+    @Test
+    void testDownloadContentOfAFileDeletedAfterTheMembershipCheck() {
+        AssetFile assetFile = createFile(workspaceId, "deleted.md", "deleted");
+        User user = userService.fetchCurrentUser()
+            .orElseThrow();
+        TransactionTemplate deleteTransactionTemplate = new TransactionTemplate(
+            transactionTemplate.getTransactionManager());
+
+        deleteTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        when(userService.fetchCurrentUser()).thenAnswer(invocation -> {
+            deleteTransactionTemplate.executeWithoutResult(
+                transactionStatus -> jdbcTemplate.update("DELETE FROM asset_file WHERE id = ?", assetFile.getId()));
+
+            return Optional.of(user);
+        });
+
+        assertThatExceptionOfType(AssetFileNotFoundException.class)
+            .isThrownBy(() -> assetFileFacade.downloadContent(assetFile.getId()));
     }
 
     @Test

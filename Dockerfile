@@ -6,6 +6,7 @@ FROM ${BASE_IMAGE}
 RUN mkdir client
 RUN mkdir client/assets
 
+COPY client/dist/app-viewer.html client/
 COPY client/dist/automation-hub.html client/
 COPY client/dist/connect.html client/
 COPY client/dist/index.html client/

@@ -7,7 +7,11 @@
 
 package com.bytechef.ee.automation.app.domain;
 
+import com.bytechef.commons.data.jdbc.wrapper.MapWrapper;
+import com.bytechef.file.storage.domain.FileEntry;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
@@ -19,8 +23,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * A named label for code of an app that ByteChef does not hold, unique per app.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -30,6 +32,9 @@ public class AppVersion {
 
     @Column("app_id")
     private AggregateReference<App, Long> appId;
+
+    @Column("binding_set")
+    private @Nullable MapWrapper bindingSet;
 
     @CreatedBy
     @Column("created_by")
@@ -54,6 +59,15 @@ public class AppVersion {
     @Column
     private String name;
 
+    @Column("runtime_major_version")
+    private @Nullable Integer runtimeMajorVersion;
+
+    @Column("source_file")
+    private @Nullable FileEntry sourceFile;
+
+    @Column("source_hash")
+    private @Nullable String sourceHash;
+
     @Version
     private int version;
 
@@ -66,6 +80,14 @@ public class AppVersion {
 
     public void setAppId(Long appId) {
         this.appId = AggregateReference.to(appId);
+    }
+
+    public @Nullable Map<String, Object> getBindingSet() {
+        return bindingSet == null ? null : new HashMap<>(bindingSet.getMap());
+    }
+
+    public void setBindingSet(@Nullable Map<String, Object> bindingSet) {
+        this.bindingSet = bindingSet == null ? null : new MapWrapper(bindingSet);
     }
 
     public String getCreatedBy() {
@@ -122,6 +144,30 @@ public class AppVersion {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public @Nullable Integer getRuntimeMajorVersion() {
+        return runtimeMajorVersion;
+    }
+
+    public void setRuntimeMajorVersion(@Nullable Integer runtimeMajorVersion) {
+        this.runtimeMajorVersion = runtimeMajorVersion;
+    }
+
+    public @Nullable FileEntry getSourceFile() {
+        return sourceFile;
+    }
+
+    public void setSourceFile(@Nullable FileEntry sourceFile) {
+        this.sourceFile = sourceFile;
+    }
+
+    public @Nullable String getSourceHash() {
+        return sourceHash;
+    }
+
+    public void setSourceHash(@Nullable String sourceHash) {
+        this.sourceHash = sourceHash;
     }
 
     public int getVersion() {

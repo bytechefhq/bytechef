@@ -1,7 +1,9 @@
 dependencies {
     api(project(":server:libs:core:file-storage:file-storage-api"))
+    api(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
 
     implementation("org.apache.commons:commons-lang3")
+    implementation("org.springframework:spring-web")
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("org.springframework.security:spring-security-core")
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))

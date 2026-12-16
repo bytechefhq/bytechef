@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
+import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
@@ -57,6 +58,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -212,6 +215,37 @@ class AppWorkflowFacadeTest {
             .isEqualTo(AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey());
 
         verify(appWorkflowService, never()).bind(any(), any(), anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Environment.class, names = "DEVELOPMENT", mode = EnumSource.Mode.EXCLUDE)
+    void testBindingChangesOfAnAppRunByByteChefAreRefusedOutsideDevelopment(Environment environment) {
+        appInstance.setEnvironment(environment);
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+
+        when(appInstanceService.getAppInstance(1L)).thenReturn(appInstance);
+
+        assertConfigurationError(
+            () -> appWorkflowFacade.bindWorkflow(1L, "approve_refund", 11L, FIRST_UUID),
+            AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
+        assertConfigurationError(
+            () -> appWorkflowFacade.unbindWorkflow(1L, "approve_refund"),
+            AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY);
+
+        verifyNoInteractions(appWorkflowService, appAuditPublisher);
+    }
+
+    @Test
+    void testUnbindWorkflowOfAnAppRunByByteChefInDevelopment() {
+        appInstance.setEnvironment(Environment.DEVELOPMENT);
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+
+        when(appInstanceService.getAppInstance(1L)).thenReturn(appInstance);
+        when(appWorkflowService.unbind(1L, "approve_refund")).thenReturn(true);
+
+        appWorkflowFacade.unbindWorkflow(1L, "approve_refund");
+
+        verify(appWorkflowService).unbind(1L, "approve_refund");
     }
 
     @Test

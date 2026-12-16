@@ -1,0 +1,8 @@
+const G: any = self;
+let id = 100000;
+function flood() {
+    setInterval(() => { const operations: any[] = []; for (let i = 0; i < 150000; i++) { operations.push(['create', ++id, 'div'], ['attributes', id, {style: {boxShadow: '0 0 40px red', filter: 'blur(2px)', height: 1}}], ['append', 0, id]); } G.postMessage({kind: 'ui', version: 1, acknowledgedSequence: 0, operations}); }, 0);
+}
+export default function App() {
+    return <button onClick={() => { setTimeout(flood, 300); }}>Start flood</button>;
+}

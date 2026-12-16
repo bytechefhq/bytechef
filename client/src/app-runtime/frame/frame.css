@@ -1,0 +1,224 @@
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    font:
+        14px/1.5 system-ui,
+        sans-serif;
+    color: #1f2328;
+    background: #f6f7f9;
+}
+h1 {
+    font-size: 22px;
+    margin: 0;
+}
+h2 {
+    font-size: 16px;
+    margin: 0;
+}
+h3 {
+    font-size: 14px;
+    margin: 0;
+}
+p {
+    margin: 0;
+}
+.app-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.app-page > header,
+.app-card > header,
+.app-dialog > header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+.app-card {
+    background: #fff;
+    border: 1px solid #e3e6ea;
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.app-stack {
+    display: flex;
+    flex-direction: column;
+}
+.app-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+}
+.app-columns {
+    display: grid;
+    gap: 12px;
+}
+.app-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 160px;
+}
+.app-field label {
+    font-weight: 500;
+}
+input,
+select,
+textarea {
+    font: inherit;
+    padding: 7px 10px;
+    border: 1px solid #c9ced6;
+    border-radius: 6px;
+    background: #fff;
+}
+input[type='checkbox'],
+input[type='radio'] {
+    width: 16px;
+    height: 16px;
+}
+textarea {
+    min-height: 80px;
+}
+.app-checkbox {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+}
+.app-button {
+    font: inherit;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+.app-primary {
+    background: #2563eb;
+    color: #fff;
+}
+.app-secondary {
+    background: #fff;
+    border-color: #c9ced6;
+}
+.app-danger {
+    background: #c81e1e;
+    color: #fff;
+}
+.app-ghost {
+    background: none;
+}
+.app-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.app-scroll {
+    overflow: auto;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+th,
+td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid #e9ebef;
+}
+th {
+    font-weight: 500;
+    color: #59636e;
+}
+.app-clickable {
+    cursor: pointer;
+}
+.app-clickable:hover {
+    background: #f3f5f8;
+}
+.app-muted {
+    color: #59636e;
+}
+.app-empty {
+    padding: 16px 0;
+}
+.app-field-error {
+    color: #b42318;
+}
+.app-badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: #eceff3;
+}
+.app-success {
+    background: #d8f3e1;
+    color: #14532d;
+}
+.app-warning {
+    background: #fdeec8;
+    color: #713f12;
+}
+.app-error {
+    background: #fde2e0;
+    color: #7f1d1d;
+}
+.app-info {
+    background: #dfeafe;
+    color: #1e3a8a;
+}
+.app-alert {
+    padding: 10px 14px;
+    border-radius: 6px;
+}
+.app-backdrop {
+    position: fixed;
+    inset: 0;
+    background: #0006;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+}
+.app-dialog {
+    background: #fff;
+    border-radius: 10px;
+    padding: 20px;
+    width: min(520px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.app-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid #e3e6ea;
+}
+.app-tabs button {
+    font: inherit;
+    background: none;
+    border: 0;
+    padding: 8px 12px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+}
+.app-tabs .app-active {
+    border-color: #2563eb;
+    font-weight: 500;
+}
+.app-stat strong {
+    font-size: 22px;
+}

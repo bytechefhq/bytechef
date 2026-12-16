@@ -1,0 +1,149 @@
+import {useState} from 'react';
+import {Alert, Badge, Button, Card, Form, Input, Page, Select, Spinner, Stack, Table, Textarea, useTable} from '@bytechef/app';
+
+function readValue(event: any): string {
+    if (typeof event === 'string') {
+        return event;
+    }
+
+    return event && event.target ? String(event.target.value ?? '') : '';
+}
+
+function errorText(error: any): string {
+    return error && error.message ? error.message : 'Something went wrong. Please try again.';
+}
+
+function formatDate(value: string): string {
+    return value ? String(value).slice(0, 16).replace('T', ' ') : '';
+}
+
+const STATUS_OPTIONS = [
+    {label: 'All statuses', value: ''},
+    {label: 'Waiting', value: 'Waiting'},
+    {label: 'Approved', value: 'Approved'},
+    {label: 'Rejected', value: 'Rejected'},
+];
+
+export default function App() {
+    const [item, setItem] = useState('');
+    const [reason, setReason] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState('');
+    const [submitted, setSubmitted] = useState(false);
+
+    const requests = useTable('requests', {
+        filter: statusFilter ? {status: statusFilter} : {},
+        sort: {column: 'createdat', direction: 'desc'},
+    });
+
+    async function handleSubmit() {
+        setSubmitting(true);
+        setSubmitError('');
+        setSubmitted(false);
+
+        try {
+            await requests.insert({item: item.trim(), reason: reason.trim()});
+
+            setItem('');
+            setReason('');
+            setSubmitted(true);
+        } catch (error) {
+            setSubmitError(errorText(error));
+        } finally {
+            setSubmitting(false);
+        }
+    }
+
+    const tone = (status: string) =>
+        status === 'Approved' ? 'success' : status === 'Rejected' ? 'error' : 'warning';
+
+    return (
+        <Page title="Equipment requests" description="Ask for equipment and follow the status of your requests.">
+            <Stack gap={16}>
+                <Card title="New request">
+                    <Form onSubmit={handleSubmit}>
+                        <Stack gap={12}>
+                            <Input
+                                label="Item"
+                                value={item}
+                                onChange={(event: any) => setItem(readValue(event))}
+                                required
+                                placeholder="For example: laptop stand"
+                            />
+
+                            <Textarea
+                                label="Reason"
+                                value={reason}
+                                onChange={(event: any) => setReason(readValue(event))}
+                                required
+                                placeholder="Why do you need it?"
+                            />
+
+                            {submitError && (
+                                <Alert tone="error" title="The request was not sent">
+                                    {submitError}
+                                </Alert>
+                            )}
+
+                            {submitted && <Alert tone="success">Your request was sent. It is now waiting for a decision.</Alert>}
+
+                            <div>
+                                <Button type="submit" variant="primary" disabled={submitting}>
+                                    {submitting ? 'Sending...' : 'Submit request'}
+                                </Button>
+                            </div>
+                        </Stack>
+                    </Form>
+                </Card>
+
+                <Card title="My requests">
+                    <Stack gap={12}>
+                        <Select
+                            label="Status"
+                            options={STATUS_OPTIONS}
+                            value={statusFilter}
+                            onChange={(event: any) => setStatusFilter(readValue(event))}
+                        />
+
+                        {requests.error ? (
+                            <Alert tone="error" title="Could not load your requests">
+                                {errorText(requests.error)}
+                                <div>
+                                    <Button variant="secondary" onClick={() => requests.reload()}>
+                                        Try again
+                                    </Button>
+                                </div>
+                            </Alert>
+                        ) : requests.isLoading && requests.rows.length === 0 ? (
+                            <Spinner label="Loading your requests..." />
+                        ) : (
+                            <Table
+                                columns={[
+                                    {key: 'item', title: 'Item'},
+                                    {key: 'reason', title: 'Reason'},
+                                    {
+                                        key: 'status',
+                                        title: 'Status',
+                                        render: (row: any) => <Badge tone={tone(row.status)}>{row.status}</Badge>,
+                                    },
+                                    {
+                                        key: 'createdat',
+                                        title: 'Requested',
+                                        render: (row: any) => formatDate(row.createdat),
+                                    },
+                                ]}
+                                rows={requests.rows}
+                                empty={
+                                    statusFilter
+                                        ? 'No requests with this status.'
+                                        : 'You have not requested anything yet.'
+                                }
+                            />
+                        )}
+                    </Stack>
+                </Card>
+            </Stack>
+        </Page>
+    );
+}

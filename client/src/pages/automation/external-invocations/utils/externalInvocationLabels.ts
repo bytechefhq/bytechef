@@ -11,6 +11,7 @@ export const SOURCE_LABELS: Record<string, string> = {
     API_TRIGGER: 'API (Trigger)',
     APP_ACTION: 'App (Action)',
     APP_API: 'App (API)',
+    APP_DATA_TABLE: 'App (Data table)',
     APP_PROXY: 'App (Proxy)',
     APP_TOOL: 'App (Tool)',
     APP_WORKFLOW: 'App (Workflow)',
@@ -28,6 +29,10 @@ export const STATUS_STYLE_TYPES: Record<string, BadgeStyleType> = {
 export const targetLabel = (externalInvocationLog: ExternalInvocationLogItemType): string => {
     if (externalInvocationLog.kind === 'WORKFLOW') {
         return externalInvocationLog.workflowName || externalInvocationLog.componentName || 'Workflow';
+    }
+
+    if (externalInvocationLog.source === 'APP_DATA_TABLE') {
+        return externalInvocationLog.operationName || '—';
     }
 
     const componentName = externalInvocationLog.componentName || '—';

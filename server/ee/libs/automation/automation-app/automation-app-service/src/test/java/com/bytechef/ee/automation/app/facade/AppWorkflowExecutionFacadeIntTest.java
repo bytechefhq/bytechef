@@ -44,6 +44,7 @@ import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
@@ -62,11 +63,14 @@ import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.security.domain.ResourceVisibility;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -86,6 +90,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -105,9 +110,14 @@ class AppWorkflowExecutionFacadeIntTest {
 
     private static final Duration DEFAULT_WAIT = Duration.ofSeconds(30);
     private static final long DEPLOYMENT_ID = 11L;
+    private static final String CLOSED_INPUT_SCHEMA =
+        "{\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"orderId\"], " +
+            "\"properties\": {\"orderId\": {\"type\": \"string\"}}}";
     private static final String INPUT_SCHEMA = "{\"type\": \"object\", \"required\": [\"orderId\"]}";
     private static final long JOB_ID = 99L;
     private static final String LEGACY_WORKFLOW_KEY = "legacy_flow";
+    private static final long USER_ID = 41L;
+    private static final long OTHER_USER_ID = 42L;
     private static final String LEGACY_WORKFLOW_UUID = "5d6c1e2f-7a8b-4c9d-9e0f-1a2b3c4d5e6f";
     private static final String OUTPUT_SCHEMA = "{\"type\": \"object\"}";
     private static final String TENANT_ID = "public";
@@ -164,6 +174,9 @@ class AppWorkflowExecutionFacadeIntTest {
     private TaskFileStorage taskFileStorage;
 
     @Autowired
+    private UserService userService;
+
+    @Autowired
     private ExternalInvocationRecorder toolExecutionRecorder;
 
     @Autowired
@@ -208,7 +221,7 @@ class AppWorkflowExecutionFacadeIntTest {
         Mockito.reset(
             jobCompletionAwaiter, jobService, principalJobFacade, projectDeploymentService,
             projectDeploymentWorkflowService, projectService, projectWorkflowService, taskExecutionService,
-            taskFileStorage, toolExecutionRecorder, workflowService);
+            taskFileStorage, toolExecutionRecorder, userService, workflowService);
     }
 
     @Test
@@ -455,6 +468,35 @@ class AppWorkflowExecutionFacadeIntTest {
     }
 
     @Test
+    void testUnsafeWorkflowKeyIsNotFoundUnderACleanedName() {
+        assertThatThrownBy(
+            () -> appWorkflowExecutionFacade.executeWorkflow("un\u0000known", Map.of("orderId", "o-1"), null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("No workflow is bound to the app under 'un?known'")
+                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AppErrorType.APP_WORKFLOW_NOT_FOUND.getErrorKey());
+
+        verifyNoInteractions(principalJobFacade);
+    }
+
+    @Test
+    void testFailedRunIsRecordedWithoutNulCharacters() {
+        TaskExecution taskExecution = mock(TaskExecution.class);
+
+        when(taskExecution.getStatus()).thenReturn(TaskExecution.Status.FAILED);
+        when(taskExecution.getError()).thenReturn(new ExecutionError("Order 'o\u00001' is unknown", List.of()));
+        when(taskExecutionService.fetchLastJobTaskExecution(JOB_ID)).thenReturn(Optional.of(taskExecution));
+        when(jobCompletionAwaiter.await(JOB_ID, DEFAULT_WAIT))
+            .thenReturn(CompletableFuture.completedFuture(job(Job.Status.FAILED)));
+
+        executeWorkflow(null);
+
+        ExternalInvocationEvent event = captureRecordedEvent();
+
+        assertThat(event.errorMessage()).isEqualTo("Order 'o?1' is unknown");
+    }
+
+    @Test
     void testUnresolvableBindingIsUnavailable() {
         when(projectDeploymentService.fetchProjectDeployment(DEPLOYMENT_ID)).thenReturn(Optional.empty());
 
@@ -558,6 +600,241 @@ class AppWorkflowExecutionFacadeIntTest {
             new AppWorkflowDTO(WORKFLOW_KEY, "Approve refund", "Asks a manager", null, null, false));
     }
 
+    @Test
+    void testBindingRefusesWorkflowWithoutSchema() {
+        long appInstanceId = createByteChefAppInstance("no-schema");
+
+        when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(Optional.of(workflow(null, null)));
+
+        assertConfigurationError(
+            () -> appWorkflowService.bind(
+                appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID),
+            AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED);
+
+        assertThat(countRows("app_workflow")).isEqualTo(1L);
+    }
+
+    @Test
+    void testBindingRefusesNestedOpenObject() {
+        long appInstanceId = createByteChefAppInstance("nested-open");
+
+        when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(
+            Optional.of(
+                workflow(
+                    "{\"type\": \"object\", \"additionalProperties\": false, " +
+                        "\"properties\": {\"item\": {\"type\": \"object\"}}}",
+                    null)));
+
+        assertThatThrownBy(
+            () -> appWorkflowService.bind(
+                appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("#/properties/item")
+                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                    .isEqualTo(AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey());
+    }
+
+    @Test
+    void testBindingRefusesWorkflowDeclaringTheCaller() {
+        long appInstanceId = createByteChefAppInstance("declares-caller");
+
+        when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(
+            Optional.of(
+                workflow(
+                    "{\"type\": \"object\", \"additionalProperties\": false, " +
+                        "\"properties\": {\"__caller\": {\"type\": \"string\"}}}",
+                    null)));
+
+        assertConfigurationError(
+            () -> appWorkflowService.bind(
+                appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID),
+            AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER);
+    }
+
+    @Test
+    void testBindingAcceptsClosedSchemaOfAByteChefInstance() {
+        long appInstanceId = createByteChefAppInstance("closed");
+
+        when(workflowService.fetchWorkflow(WORKFLOW_ID))
+            .thenReturn(Optional.of(workflow(CLOSED_INPUT_SCHEMA, OUTPUT_SCHEMA)));
+
+        appWorkflowService.bind(
+            appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID);
+
+        assertThat(appWorkflowService.fetchBinding(appInstanceId, WORKFLOW_KEY)).isPresent();
+    }
+
+    @Test
+    void testCallCheckedAgainstCurrentlyDeployedSchema() {
+        long appInstanceId = bindByteChefWorkflow("redeployed");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(Optional.of(workflow(INPUT_SCHEMA, null)));
+
+        assertConfigurationError(
+            () -> executeWorkflow(null), AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED);
+
+        verifyNoInteractions(principalJobFacade);
+
+        assertThat(countRows("app_workflow_run")).isZero();
+    }
+
+    @Test
+    void testCallerOverwritesBrowserValue() {
+        AtomicReference<JobParametersDTO> jobParametersDTOReference = new AtomicReference<>();
+
+        when(principalJobFacade.createJob(any(JobParametersDTO.class), anyLong(), any(PlatformType.class)))
+            .thenAnswer(invocation -> {
+                jobParametersDTOReference.set(invocation.getArgument(0));
+
+                return JOB_ID;
+            });
+
+        long appInstanceId = bindByteChefWorkflow("caller");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        Map<String, Object> browserInput = new HashMap<>();
+
+        browserInput.put("orderId", "o-1");
+        browserInput.put("__caller", Map.of("id", 999));
+
+        appWorkflowExecutionFacade.executeWorkflow(WORKFLOW_KEY, browserInput, 1);
+
+        JobParametersDTO jobParametersDTO = jobParametersDTOReference.get();
+
+        assertThat(jobParametersDTO.getInputs()).containsEntry(
+            "trigger_1",
+            Map.of(
+                "orderId", "o-1", "__caller", Map.of("id", USER_ID, "login", "ada", "name", "Ada Lovelace")));
+        assertThat(browserInput.get("__caller")).isEqualTo(Map.of("id", 999));
+    }
+
+    @Test
+    void testRunOfAByteChefInstanceRecordsTheUser() {
+        long appInstanceId = bindByteChefWorkflow("records-user");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        executeWorkflow(null);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT user_id FROM app_workflow_run", Long.class))
+            .isEqualTo(USER_ID);
+    }
+
+    @Test
+    void testOtherUsersRunIs404() {
+        long appInstanceId = bindByteChefWorkflow("private-runs");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        AppWorkflowRunDTO started = executeWorkflow(1);
+
+        authenticateAsUser(appInstanceId, OTHER_USER_ID);
+
+        assertConfigurationError(
+            () -> appWorkflowExecutionFacade.getWorkflowRun(started.runId()),
+            AppErrorType.APP_WORKFLOW_RUN_NOT_FOUND);
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(started.runId());
+
+        assertThat(polled.status()).isEqualTo(AppWorkflowRunStatus.RUNNING);
+    }
+
+    @Test
+    void testByteChefInstanceWithoutAUserIsDenied() {
+        long appInstanceId = bindByteChefWorkflow("no-user");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        AppWorkflowRunDTO started = executeWorkflow(1);
+
+        authenticateWithoutUser(appInstanceId);
+
+        assertThatThrownBy(() -> executeWorkflow(null)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> appWorkflowExecutionFacade.getWorkflowRun(started.runId()))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(principalJobFacade, Mockito.times(1)).createJob(any(), anyLong(), any());
+    }
+
+    @Test
+    void testNoApprovalFormUrl() {
+        long appInstanceId = bindByteChefWorkflow("approval");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        Job job = job(Job.Status.STOPPED);
+
+        job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1"));
+
+        when(jobCompletionAwaiter.await(JOB_ID, DEFAULT_WAIT)).thenReturn(CompletableFuture.completedFuture(job));
+
+        AppWorkflowRunDTO appWorkflowRunDTO = executeWorkflow(null);
+
+        assertThat(appWorkflowRunDTO.status()).isEqualTo(AppWorkflowRunStatus.APPROVAL_REQUIRED);
+        assertThat(appWorkflowRunDTO.approvalFormUrl()).isNull();
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
+
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(appWorkflowRunDTO.runId());
+
+        assertThat(polled.approvalFormUrl()).isNull();
+        assertThat(captureRecordedEvent().status()).isEqualTo(ExternalInvocationStatus.APPROVAL_REQUIRED);
+    }
+
+    @Test
+    void testFailedRunHidesErrorText() {
+        long appInstanceId = bindByteChefWorkflow("failing");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        TaskExecution taskExecution = mock(TaskExecution.class);
+
+        when(taskExecution.getStatus()).thenReturn(TaskExecution.Status.FAILED);
+        when(taskExecution.getError()).thenReturn(new ExecutionError("Refund service is down", List.of()));
+        when(taskExecutionService.fetchLastJobTaskExecution(JOB_ID)).thenReturn(Optional.of(taskExecution));
+        when(jobCompletionAwaiter.await(JOB_ID, DEFAULT_WAIT))
+            .thenReturn(CompletableFuture.completedFuture(job(Job.Status.FAILED)));
+
+        AppWorkflowRunDTO appWorkflowRunDTO = executeWorkflow(null);
+
+        assertThat(appWorkflowRunDTO.status()).isEqualTo(AppWorkflowRunStatus.FAILED);
+        assertThat(appWorkflowRunDTO.errorMessage()).isEqualTo("The workflow failed. Run id: " + fetchRunId());
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job(Job.Status.FAILED)));
+
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(appWorkflowRunDTO.runId());
+
+        assertThat(polled.errorMessage()).isEqualTo("The workflow failed. Run id: " + fetchRunId());
+
+        ExternalInvocationEvent event = captureRecordedEvent();
+
+        assertThat(event.status()).isEqualTo(ExternalInvocationStatus.ERROR);
+        assertThat(event.errorMessage()).isEqualTo("Refund service is down");
+    }
+
+    @Test
+    void testKeyBasedRunKeepsNoUserAndItsErrorText() {
+        executeWorkflow(1);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT user_id FROM app_workflow_run", Long.class)).isNull();
+
+        TaskExecution taskExecution = mock(TaskExecution.class);
+
+        when(taskExecution.getStatus()).thenReturn(TaskExecution.Status.FAILED);
+        when(taskExecution.getError()).thenReturn(new ExecutionError("Refund service is down", List.of()));
+        when(taskExecutionService.fetchLastJobTaskExecution(JOB_ID)).thenReturn(Optional.of(taskExecution));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job(Job.Status.FAILED)));
+
+        AppWorkflowRunDTO polled = appWorkflowExecutionFacade.getWorkflowRun(fetchRunId());
+
+        assertThat(polled.errorMessage()).isEqualTo("Refund service is down");
+    }
+
     private static void assertConfigurationError(ThrowingCallable callable, AppErrorType errorType) {
         assertThatThrownBy(callable)
             .isInstanceOf(ConfigurationException.class)
@@ -576,6 +853,60 @@ class AppWorkflowExecutionFacadeIntTest {
                     new AppPrincipal(TENANT_ID, appId, appInstance.getId(), 1L, Environment.PRODUCTION), null));
     }
 
+    private void authenticateAsUser(long appInstanceId, long userId) {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        String login = userId == USER_ID ? "ada" : "grace";
+
+        User user = new User();
+
+        user.setId(userId);
+        user.setLogin(login);
+        user.setFirstName(userId == USER_ID ? "Ada" : "Grace");
+        user.setLastName(userId == USER_ID ? "Lovelace" : "Hopper");
+
+        when(userService.fetchUser(userId)).thenReturn(Optional.of(user));
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new TestingAuthenticationToken(
+                    new AppPrincipal(
+                        TENANT_ID, appInstance.getAppId(), appInstanceId, 1L, Environment.PRODUCTION,
+                        new AppUser(userId, login)),
+                    null));
+    }
+
+    private void authenticateWithoutUser(long appInstanceId) {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new TestingAuthenticationToken(
+                    new AppPrincipal(TENANT_ID, appInstance.getAppId(), appInstanceId, 1L, Environment.PRODUCTION),
+                    null));
+    }
+
+    private long bindByteChefWorkflow(String name) {
+        long appInstanceId = createByteChefAppInstance(name);
+
+        when(workflowService.fetchWorkflow(WORKFLOW_ID))
+            .thenReturn(Optional.of(workflow(CLOSED_INPUT_SCHEMA, OUTPUT_SCHEMA)));
+
+        appWorkflowService.bind(
+            appInstanceService.getAppInstance(appInstanceId), WORKFLOW_KEY, DEPLOYMENT_ID, WORKFLOW_UUID);
+
+        return appInstanceId;
+    }
+
+    private long createByteChefAppInstance(String name) {
+        long appId = createApp(name, AppHostingTarget.BYTECHEF);
+
+        List<AppInstance> appInstances = appInstanceService.getAppInstances(appId);
+        AppInstance appInstance = appInstances.getFirst();
+
+        return Objects.requireNonNull(appInstance.getId());
+    }
+
     private ExternalInvocationEvent captureRecordedEvent() {
         ArgumentCaptor<ExternalInvocationEvent> eventCaptor = ArgumentCaptor.forClass(ExternalInvocationEvent.class);
 
@@ -589,10 +920,15 @@ class AppWorkflowExecutionFacadeIntTest {
     }
 
     private long createApp(String name) {
+        return createApp(name, AppHostingTarget.VERCEL);
+    }
+
+    private long createApp(String name, AppHostingTarget hostingTarget) {
         long appId = Objects.requireNonNull(appService.create(newApp(name))
             .getId());
 
-        TenantContext.callWithTenantId(TENANT_ID, () -> appInstanceService.create(newAppInstance(appId)));
+        TenantContext.callWithTenantId(TENANT_ID,
+            () -> appInstanceService.create(newAppInstance(appId, hostingTarget)));
 
         return appId;
     }
@@ -653,7 +989,7 @@ class AppWorkflowExecutionFacadeIntTest {
         return app;
     }
 
-    private static AppInstance newAppInstance(long appId) {
+    private static AppInstance newAppInstance(long appId, AppHostingTarget hostingTarget) {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setAppId(appId);
@@ -661,12 +997,15 @@ class AppWorkflowExecutionFacadeIntTest {
         appInstance.setWorkspaceId(1L);
         appInstance.setEnvironment(Environment.PRODUCTION);
         appInstance.setOwnerUserId(1L);
-        appInstance.setHostingTarget(AppHostingTarget.VERCEL);
+        appInstance.setHostingTarget(hostingTarget);
 
         return appInstance;
     }
 
-    private static Workflow workflow(String inputSchema, @Nullable String outputSchema) {
+    private static Workflow workflow(@Nullable String inputSchema, @Nullable String outputSchema) {
+        String inputSchemaParameters =
+            inputSchema == null ? "{}" : "{\"inputSchema\": \"%s\"}".formatted(escape(inputSchema));
+
         String responseParameters = outputSchema == null
             ? "{}" : "{\"outputSchema\": \"%s\"}".formatted(escape(outputSchema));
 
@@ -675,10 +1014,10 @@ class AppWorkflowExecutionFacadeIntTest {
             """
                 {"label": "Approve refund", "description": "Asks a manager", \
                  "triggers": [{"name": "trigger_1", "type": "workflow/v1/newWorkflowCall", \
-                               "parameters": {"inputSchema": "%s"}}], \
+                               "parameters": %s}], \
                  "tasks": [{"name": "workflow_1", "type": "workflow/v1/responseToWorkflowCall", \
                             "parameters": %s}]}\
-                """.formatted(escape(inputSchema), responseParameters),
+                """.formatted(inputSchemaParameters, responseParameters),
             Workflow.Format.JSON);
     }
 

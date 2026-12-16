@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261215000001-1" author="Ivica Cardic">
+        <addColumn tableName="app">
+            <column name="source_asset_file_id" type="BIGINT"/>
+            <column name="accepted_source_hash" type="VARCHAR(64)"/>
+        </addColumn>
+
+        <addColumn tableName="app_version">
+            <column name="source_file" type="TEXT"/>
+            <column name="runtime_major_version" type="INT"/>
+            <column name="binding_set" type="TEXT"/>
+        </addColumn>
+
+        <addColumn tableName="app_workflow_run">
+            <column name="user_id" type="BIGINT"/>
+        </addColumn>
+
+        <createIndex tableName="app_workflow_run" indexName="idx_app_workflow_run_app_instance_user">
+            <column name="app_instance_id"/>
+            <column name="user_id"/>
+        </createIndex>
+
+        <dropNotNullConstraint tableName="app_instance" columnName="secret_key_hash" columnDataType="VARCHAR(64)"/>
+        <dropNotNullConstraint tableName="app_instance" columnName="secret_key_hint" columnDataType="VARCHAR(16)"/>
+    </changeSet>
+
+    <changeSet id="20261215000001-2" author="Ivica Cardic">
+        <createTable tableName="app_data_table">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="app_instance_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="key" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="data_table_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="operations" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner_column" type="VARCHAR(256)"/>
+            <column name="writable_columns" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="server_set_values" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)"/>
+            <column name="last_modified_date" type="TIMESTAMP"/>
+            <column name="version" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="app_data_table" columnNames="app_instance_id, key"
+            constraintName="uk_app_data_table_app_instance_key"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_data_table"
+            baseColumnNames="app_instance_id"
+            constraintName="fk_app_data_table_app_instance"
+            referencedTableName="app_instance"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+    </changeSet>
+
+    <changeSet id="20261215000001-3" author="Ivica Cardic">
+        <addColumn tableName="app_version">
+            <column name="source_hash" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

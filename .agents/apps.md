@@ -57,7 +57,7 @@ gathered in the last section, **Known limits and open decisions**.
 | `automation-app-deployment/automation-app-deployment-vercel` | `VercelAppDeploymentProvider` (hosting target `VERCEL`); calls the `vercel` component's actions only |
 | `automation-app-deployment/automation-app-deployment-hook` | `DeployHookAppDeploymentProvider` (hosting target `SELF_HOSTED`); calls the HTTP Client component's `post` and `get` actions only |
 | `server/libs/modules/components/vercel` (component, not under `automation-app`) | the `vercel` component the Vercel provider calls: connection `BEARER_TOKEN`, actions `listProjects`, `createDeployment`, `getDeployment`, `cancelDeployment` |
-| `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**) |
+| `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**) |
 | `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppInstanceGraphQlController` for instances, key and connection bindings, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for versions and deployments; they only delegate to the facades) |
 | `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppDeploymentApiController` for `/apps/{id}/versions` and `/app-instances/{id}/deployments`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
 
@@ -74,8 +74,9 @@ Touched outside the module:
   scheduler that no rollback undoes; `platform-connection-api`/`-service`: `ConnectionUsageChecker` SPI and
   `ConnectionFacadeImpl` wiring.
 - `platform-external-invocation-api` (`server/libs/platform/platform-external-invocation`):
-  `ExternalInvocationSource.APP_ACTION|APP_TOOL|APP_PROXY|APP_WORKFLOW|APP_API`, `ExternalInvocationKind.HTTP_PROXY`,
-  `ExternalInvocationEvent.appId`, `appInstanceId` and `userId` (written through `ExternalInvocationRecorder`).
+  `ExternalInvocationSource.APP_ACTION|APP_TOOL|APP_PROXY|APP_WORKFLOW|APP_API|APP_DATA_TABLE`,
+  `ExternalInvocationKind.HTTP_PROXY`, `ExternalInvocationEvent.appId`, `appInstanceId` and `userId` (written
+  through `ExternalInvocationRecorder`).
   `platform-external-invocation-log-*` (EE): `app_id` column (`20261114000001_external_invocation_log_added_app_id.xml`),
   `app_instance_id` and `user_id` columns (`20261116000001_external_invocation_log_added_app_instance_id_and_user_id.xml`),
   an `appId` filter on `externalInvocationLogs`. Reads go through `ExternalInvocationLogFacade`:
@@ -441,7 +442,7 @@ exception's message only. App errors are decided before that walk. A
 bean-validation failure on a management body (`maxLength` on name and url) is 400 `INVALID_REQUEST`.
 
 The keys of `AppErrorType` (pinned by `AppErrorTypeTest` and the `AppApiControllerIntTest` mapping table; the status
-column is `AbstractAppApiController.toAppStatus`, which is the source: any key it does not list is 400). The two
+column is `AppErrorStatuses.toHttpStatus`, which is the source: any key it does not list is 400). The two
 sign-in 401s and the 403 are described under **End-user sign-in**.
 
 | Key | Name | Status |
@@ -499,11 +500,113 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 150 | `APP_DEPLOYMENT_SETTINGS_INVALID` | 400 |
 | 151 | `APP_CATEGORY_INVALID` | 400 |
 | 152 | `APP_INSTANCE_URL_INVALID` | 400 |
+| 167 | `APP_CALL_INVALID` | 400 |
+| 168 | `APP_CALL_LIMIT_EXCEEDED` | 429 |
+| 169 | `APP_CALL_TOO_LARGE` | 413 |
+| 170 | `SOURCE_NOT_ACCEPTED` | 409 |
+| 171 | `SOURCE_FILE_NOT_FOUND` | 404 |
+| 172 | `SOURCE_INVALID` | 400 |
+| 173 | `SOURCE_TOO_LARGE` | 413 |
+| 174 | `SOURCE_CHANGED` | 409 |
+| 175 | `SOURCE_PUBLIC_LINK_NOT_ALLOWED` | 409 |
+| 176 | `SOURCE_NOT_PUBLISHED` | 404 |
+| 177 | `APP_BINDINGS_CHANGED` | 409 |
 
 Outside the table: 401 for an unknown, malformed or disabled key (the filter, not a controller); 422 `COMPONENT_ERROR`
 (a component's own error, message only) and `PROVIDER_ERROR` (a `ProviderException` itself or in the cause chain,
 message only); 400 `INVALID_REQUEST` (bean validation) and 400 for an `IllegalArgumentException` such as a blank version
 name. `APP_API_COLLECTION_NOT_FOUND` is mapped but not thrown today.
+
+## Calls of apps run by ByteChef
+
+`POST /api/automation/internal/bytechef-app-instances/{id}/calls` (`ByteChefAppCallApiController`) is how the screen of
+an app with hosting target `BYTECHEF` reaches the server. It takes the ByteChef session and its CSRF token, never an app
+key. `ByteChefAppCallAuthorizer` checks `APP_USE` as the signed-in user, then the hosting target, then `APP_MANAGE` for
+a Development instance, then the rate limit; a missing scope, an unknown instance, one hosted elsewhere and a
+Development instance without `APP_MANAGE` all answer the same 403. Development is for building only, so colleagues
+with `APP_USE` alone can't open it by its address. Only then is the body read. The
+facade call runs through `SecurityUtils.runAs` with an `AppPrincipal` in a new security context, because the session's
+own context object is shared by its parallel requests.
+
+- Methods: `runWorkflow`, `getRun`, `list`, `insert`, `update`, `delete`. The body is strict: an unknown, missing or
+  wrongly typed field is 400 `APP_CALL_INVALID`.
+- Reading stops at `bytechef.app.bytechef-hosting.max-request-bytes` counted bytes, whatever `Content-Length` says: 413
+  `APP_CALL_TOO_LARGE`. A query takes at most 20 condition groups, 100 filters in all, 10 sorts and 500 values in one
+  filter, else 400.
+- A number that a `NUMBER` column (`DECIMAL(38,9)`) cannot hold, or number text over 1000 characters, is refused by
+  `NumberColumnValues` of `platform-data-table-api` before it is expanded: 400 `APP_DATA_TABLE_REQUEST_INVALID`.
+- `APP_DISABLED` is 409 here and 403 on `/api/app/v1`. Other statuses come from `AppErrorStatuses`.
+- `ByteChefAppCallResults` sends dates as ISO 8601 text, and a number that a JavaScript number cannot hold exactly, row
+  ids included, as decimal text. `rowId` accepts both forms.
+- The rate limit (`bytechef.app.bytechef-hosting.calls-per-minute`) counts per user and instance in a fixed one-minute
+  window on each node, failed calls included; 429 carries `Retry-After`.
+
+## Source of apps run by ByteChef
+
+The draft is one asset file (`App.sourceAssetFileId`) of the app's workspace in Development, at most 262144 bytes of
+valid UTF-8. `ByteChefAppSourceFacade` needs `APP_MANAGE` for every method.
+
+- Every read of the draft refuses a file whose stored size is over the limit before opening its content, because some
+  storage providers load the whole object. The size of the bytes read still decides.
+- `setDraft` refuses a file of another workspace like a missing one, a file outside Development and a file that has a
+  public link. Another file clears `acceptedSourceHash`; the same file keeps it and is not audited.
+- `accept(appId, sha256)` stores the lowercase hex SHA-256 only when it equals the hash of the bytes it reads itself, so
+  an edit after the review is refused with `SOURCE_CHANGED`.
+- `getDraftDiff` takes the accepted text from the asset file version with the accepted hash, comparing at most 50
+  versions within the size limit and skipping a version that is gone or whose stored content cannot be read. It runs
+  without a transaction, because the failed read of one version would roll back the whole query.
+  `acceptedSourceAvailable` is false when that version is gone.
+- `getRunnableDraft`, served by `GET /api/automation/internal/bytechef-app-instances/{id}/source` as JSON with
+  `no-store`, hashes and returns the same read. A missing scope, an unknown instance and another hosting target answer the
+  same 403 as the call endpoint; outside Development, without an acceptance or after an edit it is 409
+  `SOURCE_NOT_ACCEPTED`.
+- `AssetFilePublicLinkGuard` (asset file API, CE) is asked by `AssetFileFacadeImpl.enablePublicLink`, the only place that
+  creates a link token. `ByteChefAppSourcePublicLinkGuard` refuses the draft of an app. The guard, `setDraft` and the
+  deletion listener take the same advisory lock per file, so a link and a draft cannot be set at the same time.
+- `ByteChefAppAssetFileDeletedListener` clears the draft and its hash when the file is deleted.
+  `ByteChefAppWorkspaceDeletedListener` does it for a deleted workspace, whose files go by a database cascade that
+  publishes no event.
+
+### Publishing and rolling back
+
+`ByteChefAppPublishFacade.publish(appInstanceId, versionName, acceptedSha256)` (GraphQL `publishByteChefApp`) needs
+`APP_MANAGE` and works on a BYTECHEF instance in Development only. `ByteChefAppDeployer` writes the `READY` deployment of
+provider `BYTECHEF` and makes it current for both publish and rollback.
+
+- Every path that needs both locks takes the app before an instance. `setDraft`, `accept`, `publish` and `deleteApp` take
+  `AppService.lockApp` (`FOR UPDATE`) and exclude each other. A promotion takes `lockAppReference` (`FOR KEY SHARE`)
+  before the lineage, because inserting its target needs that lock on the app. A delete therefore waits for a running
+  promotion and deletes its target too, and a promotion that waited for a delete answers `APP_INSTANCE_NOT_FOUND`.
+- Publish reads the draft once. The hash of those bytes must equal the accepted hash (`SOURCE_NOT_ACCEPTED`) and the
+  argument (`SOURCE_CHANGED`). The same bytes go to `AppFileStorage` (directory `app_sources`, generated name).
+- The version keeps `source_file`, `source_hash`, `binding_set` and `runtime_major_version` (1) and is never changed. Its
+  name cannot be used again. None of the four is in a DTO, a GraphQL type or a REST model.
+- `ByteChefAppBindingSets.of` describes the bindings: per table `dataTableId`, `operations`, `ownerColumn`,
+  `serverSetValues` and `writableColumns`; per workflow `workflowUuid`, `projectDeployment`, `inputSchema` and
+  `outputSchema`. `projectDeployment` is the lineage uuid of the project deployment, which a promoted deployment keeps
+  in every environment (`ProjectDeploymentPromotionContributor.createTarget`); the per-environment id is never
+  recorded. A deployment that is gone or has no uuid is left out, which always counts as a difference and blocks
+  publishing. An output schema that is not a JSON object is kept as a
+  JSON string with its text, which never equals a parsed schema. An input schema that is not a JSON object is left out,
+  which makes the workflow one that cannot be called. `differences` compares by content, so key order and number types
+  do not count. Publish refuses a bound workflow that cannot be called (`APP_WORKFLOW_UNAVAILABLE`).
+- `AppDeploymentFacade.rollback` (`APP_DEPLOY`, every environment) takes the instance lock and needs a version of the
+  app with a source that was `READY` on that instance. A version without `source_hash` is 409 `SOURCE_CHANGED`. Any
+  difference from the version's binding set, an extra binding included, is 409 `APP_BINDINGS_CHANGED`; the message lists
+  paths such as `requests.writableColumns` or `approve.projectDeployment`, never values, and says how to recover. A
+  version without a recorded binding set is refused with the same error; it never counts as a version without bindings
+  (`ByteChefAppBindingSets.getBindingSet`).
+- `deploy` and `recordDeployment` refuse a BYTECHEF instance with `BYTECHEF_HOSTING_NOT_ALLOWED`, and `createVersion`
+  refuses an app whose instances are all BYTECHEF. An app that also has another hosting target may still create versions;
+  they have no source, so they cannot become current on a BYTECHEF instance.
+- The file is stored before the row. A rolled back transaction deletes it; when the outcome of the commit is unknown the
+  file is kept. Deleting an app deletes its source files after the commit. A failed deletion is logged without the
+  location, because the Base64 storage puts the content in the URL.
+- `getPublishedSource` (`APP_USE`, and `APP_MANAGE` for a Development instance), served by `GET
+  /api/automation/internal/bytechef-app-instances/{id}/published-source` as JSON with `no-store`, returns the source of
+  the current `READY` deployment in every environment. Without one it is 404 `SOURCE_NOT_PUBLISHED`, for a suspended app
+  or instance 409 `APP_DISABLED`, for a file that cannot be read 404 `SOURCE_FILE_NOT_FOUND` and for bytes that do not
+  match `source_hash`, or a missing hash, 409 `SOURCE_CHANGED`. Denials are the same 403 as on the call endpoint.
 
 ## Admin side
 
@@ -608,7 +711,8 @@ name. `APP_API_COLLECTION_NOT_FOUND` is mapped but not thrown today.
 
 ## Versions and deployments
 
-Phase 5. A **version** is a label for code ByteChef does not hold; a **deployment** is the recorded fact that a version
+Phase 5. A **version** is a label for code ByteChef does not hold, except for an app run by ByteChef,
+whose version holds the published source (see **Publishing and rolling back**); a **deployment** is the recorded fact that a version
 was deployed to one instance. A deployment is either recorded (CI says what it deployed: provider `EXTERNAL`, status
 `READY`, described here) or made by ByteChef through a hosting provider (see **Provider-driven deployments**).
 
@@ -621,7 +725,7 @@ was deployed to one instance. A deployment is either recorded (CI says what it d
   current deployment with `fk_app_instance_current_app_deployment` (`ON DELETE SET NULL`); deleting an instance or an app
   cascades to its deployments and versions.
 - **Enums** are stored as ordinals, so append only: `AppDeploymentStatus { QUEUED, BUILDING, READY, FAILED, CANCELED }`
-  (`isTerminal()` is true for the last three) and `AppDeploymentProviderType { VERCEL, EXTERNAL, DEPLOY_HOOK }`. The
+  (`isTerminal()` is true for the last three) and `AppDeploymentProviderType { VERCEL, EXTERNAL, DEPLOY_HOOK, BYTECHEF }`. The
   provider type is persisted by ordinal (`app_deployment.provider INT`, no check constraint), so values are only ever
   appended; `DEPLOY_HOOK` is ordinal 2 and needed no changelog. GraphQL `AppDeploymentProviderType`, the REST and CLI
   `AppDeploymentProvider` and the client's labels mirror it.
@@ -696,7 +800,7 @@ was deployed to one instance. A deployment is either recorded (CI says what it d
 Phase 6. ByteChef can run a deployment itself: it asks a hosting provider to deploy a version to an instance, follows
 the provider until the deployment ends, and can roll back or cancel it. `recordDeployment` still exists and remains the
 way to report a deployment made outside ByteChef (provider `EXTERNAL`); it never calls a provider and works on any
-hosting target. Nothing here was run against a real Vercel account: the Vercel component and provider are built from the
+hosting target except `BYTECHEF`, for which no provider is ever resolved. Nothing here was run against a real Vercel account: the Vercel component and provider are built from the
 documented API and tested with mocks, and the deploy hook provider is tested with mocks while the reference agent is
 tested on its own in the SDK's tests.
 
@@ -1305,9 +1409,10 @@ Phase 8. What an operator can see about an app after the fact.
 
 ### Audit events
 
-`AppAuditEvent` (39 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`AppAuditEvent` (43 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
-`AppWorkflowFacadeImpl` and `AppApiCollectionFacadeImpl` is listed in `AuditDataContractTest` (server-app).
+`AppWorkflowFacadeImpl`, `AppApiCollectionFacadeImpl`, `AppDataTableFacadeImpl`, `ByteChefAppPublishFacadeImpl` and
+`ByteChefAppSourceFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
 | Area | Events |
 |------|--------|
@@ -1316,8 +1421,9 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ACTIVATED`, `APP_INSTANCE_SUSPENDED`, `APP_INSTANCE_TERMINATED`, `APP_INSTANCE_DELETED`, `APP_INSTANCE_LINKED`, `APP_INSTANCE_UNLINKED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
 | Promotion | `APP_PROMOTION_COMPLETED`, `APP_PROMOTION_FAILED` |
-| Bindings | `APP_CONNECTION_BOUND`, `APP_CONNECTION_UNBOUND`, `APP_OPERATIONS_CHANGED`, `APP_WORKFLOW_BOUND`, `APP_WORKFLOW_UNBOUND`, `APP_API_COLLECTION_BOUND`, `APP_API_COLLECTION_UNBOUND` |
+| Bindings | `APP_CONNECTION_BOUND`, `APP_CONNECTION_UNBOUND`, `APP_OPERATIONS_CHANGED`, `APP_WORKFLOW_BOUND`, `APP_WORKFLOW_UNBOUND`, `APP_API_COLLECTION_BOUND`, `APP_API_COLLECTION_UNBOUND`, `APP_DATA_TABLE_BOUND`, `APP_DATA_TABLE_UNBOUND` |
 | Sharing | `APP_VISIBILITY_CHANGED`, `APP_ACCESS_GRANTED`, `APP_ACCESS_REVOKED`, `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
+| Source | `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_ACCEPTED` |
 | Member removal | `APP_OWNER_LEFT`, `APP_INSTANCE_OWNER_LEFT` |
 
 - **Portal events.** `APP_PUBLISHED_TO_PORTAL` is published by `createApp` when the app is created discoverable and by
@@ -1329,8 +1435,10 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
   when the category was cleared** (the field is in `changedFields`, the key is not in the payload). Instance events carry
   `appInstanceId`; `APP_INSTANCE_UPDATED` lists field names only. Deployment events carry `appInstanceId`,
   `appDeploymentId`, `appVersionId` and `provider` (`APP_DEPLOYMENT_COMPLETED` and `APP_DEPLOYMENT_INITIATED` add
-  `versionName`; initiated adds `rollback`). Rebinding publishes `APP_CONNECTION_BOUND` with `previousConnectionId`.
+  `versionName`; initiated adds `rollback`). For an app run by ByteChef completed also carries the source's `sha256`, and `rollback` after
+  a rollback. Rebinding publishes `APP_CONNECTION_BOUND` with `previousConnectionId`.
   Creating a version publishes nothing (`AuditDataContractTest` skips it as `VERSION_LABEL`).
+- **Source events** carry `assetFileId` and `sha256` of the source, never its text.
 - **No secrets.** A payload holds ids, names and field names, never a key, key hash or hint, token, connection
   parameter, configuration value or deployment setting. `AppAuditDataAssertions` (test helper in the `audit` package)
   walks every `publish(event, id, data)` call recorded on the mocked publisher, recursively, and fails on a key whose
@@ -1986,10 +2094,10 @@ third-party systems only through `@bytechef/app`.
 ## Configuration
 
 `bytechef.app.*` binds through **`ApplicationProperties`** (prefix `bytechef`, `ignoreUnknownFields=false`), as a
-nested `App` class: `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
+nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`, `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
 `WorkflowRun workflow{defaultWait, maxWait, runRetentionDays, runRetentionCron}` and `Deployment{pollCron, timeout}`. A standalone
 `@ConfigurationProperties` for `bytechef.app` would fail startup. No Java field initializers; defaults live in
-server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): execution concurrency limit 10 and timeout 60 s; proxy
+server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): 600 calls per minute and 1048576 request bytes for apps run by ByteChef; execution concurrency limit 10 and timeout 60 s; proxy
 10485760 request bytes, 10485760 response bytes, 30 s timeout; workflow default wait 30 s, max wait 60 s, run retention
 90 days, retention sweep cron `0 40 2 * * *` (the `@Scheduled` placeholder repeats
 that cron as its default so contexts without the yml still boot); deployment poll cron `*/30 * * * * *` and timeout

@@ -83,7 +83,7 @@ final class AppGraphQlMapper {
         int version) {
     }
 
-    public record AppInstanceSecretKeyResponse(AppInstanceResponse appInstance, String secretKey) {
+    public record AppInstanceSecretKeyResponse(AppInstanceResponse appInstance, @Nullable String secretKey) {
 
         @Override
         public String toString() {

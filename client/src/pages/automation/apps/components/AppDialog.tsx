@@ -45,7 +45,8 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
 import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
-import {useForm} from 'react-hook-form';
+import {useForm, useWatch} from 'react-hook-form';
+import {toast} from 'sonner';
 import {z} from 'zod';
 
 const formSchema = z.object({
@@ -195,9 +196,13 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
 
     const {control, getFieldState, handleSubmit, reset, setValue} = form;
 
+    const selectedHostingTarget = useWatch({control, name: 'hostingTarget'});
+
     const createAppMutation = useCreateAppMutation({
         onSuccess: (data, variables) => {
-            setSecretKey(data.createApp.secretKey);
+            if (data.createApp.secretKey) {
+                setSecretKey(data.createApp.secretKey);
+            }
 
             if (pendingTagInputsRef.current) {
                 void saveTagChange(data.createApp.appInstance.app.id);
@@ -211,12 +216,24 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
                 const createdAppId = data.createApp.appInstance.app.id;
 
                 void saveIconChange(createdAppId).then((errorMessage) => {
-                    if (errorMessage) {
-                        setIconError(
-                            `The app was created, but its icon was not uploaded: ${errorMessage} Edit the app to upload it again.`
-                        );
+                    if (!errorMessage) {
+                        return;
+                    }
+
+                    const iconErrorMessage = `The app was created, but its icon was not uploaded: ${errorMessage} Edit the app to upload it again.`;
+
+                    if (data.createApp.secretKey) {
+                        setIconError(iconErrorMessage);
+                    } else {
+                        toast.error(iconErrorMessage);
                     }
                 });
+            }
+
+            if (!data.createApp.secretKey) {
+                void queryClient.invalidateQueries({queryKey: ['apps']});
+
+                closeDialog();
             }
         },
     });
@@ -385,7 +402,10 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
                     hostingTarget: values.hostingTarget,
                     name: values.name,
                     portalDiscoverable: values.portalDiscoverable,
-                    userAuthMode: values.userAuthMode,
+                    userAuthMode:
+                        values.hostingTarget === AppHostingTarget.Bytechef
+                            ? AppUserAuthMode.Required
+                            : values.userAuthMode,
                 },
                 workspaceId: String(currentWorkspaceId),
             });
@@ -512,7 +532,7 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
                                             />
                                         )}
 
-                                        {!app?.id && (
+                                        {!app?.id && selectedHostingTarget !== AppHostingTarget.Bytechef && (
                                             <FormField
                                                 control={control}
                                                 name="userAuthMode"

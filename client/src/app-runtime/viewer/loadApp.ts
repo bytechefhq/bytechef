@@ -1,0 +1,90 @@
+import {INSTANCES_URL, isInstanceId, readProblemDetail} from './callSender';
+import {isRecord} from './frameCalls';
+import {createSha256, toHex} from './sha256';
+
+import type {AppUserI} from '../worker/workerSource';
+
+export type ViewerModeType = 'preview' | 'published';
+
+export interface LoadedAppI {
+    appName: string;
+    environment: string;
+    ownerName?: string;
+    source: string;
+    user: AppUserI;
+}
+
+const UNLOADED_MESSAGE = 'The app could not be loaded.';
+
+export async function loadApp(instanceId: string, mode: ViewerModeType): Promise<LoadedAppI> {
+    if (!isInstanceId(instanceId)) {
+        throw new Error('The address of the app is not valid.');
+    }
+
+    const user = toUser(await getJson('/api/account'));
+
+    const app = await getJson(`${INSTANCES_URL}/${instanceId}/${mode === 'preview' ? 'source' : 'published-source'}`);
+
+    const {appName, environment, ownerName, sha256, source} = app;
+
+    if (
+        typeof appName !== 'string' ||
+        typeof environment !== 'string' ||
+        typeof sha256 !== 'string' ||
+        typeof source !== 'string'
+    ) {
+        throw new Error(UNLOADED_MESSAGE);
+    }
+
+    if (toHex(createSha256(source)) !== sha256) {
+        throw new Error('The source of the app does not match its checksum, so it was not started.');
+    }
+
+    return {appName, environment, ...(typeof ownerName === 'string' && {ownerName}), source, user};
+}
+
+async function getJson(url: string): Promise<Record<string, unknown>> {
+    let response: Response;
+
+    try {
+        response = await fetch(url, {credentials: 'same-origin', method: 'GET'});
+    } catch {
+        throw new Error('The server could not be reached.');
+    }
+
+    if (response.status === 401) {
+        throw new Error('Sign in to ByteChef to open this app.');
+    }
+
+    if (response.status === 403) {
+        throw new Error('You may not open this app.');
+    }
+
+    if (!response.ok) {
+        throw new Error((response.status < 500 && (await readProblemDetail(response))) || UNLOADED_MESSAGE);
+    }
+
+    try {
+        const value: unknown = await response.json();
+
+        if (isRecord(value)) {
+            return value;
+        }
+    } catch {
+        throw new Error(UNLOADED_MESSAGE);
+    }
+
+    throw new Error(UNLOADED_MESSAGE);
+}
+
+function toUser({firstName, id, lastName, login}: Record<string, unknown>): AppUserI {
+    if ((typeof id !== 'number' && typeof id !== 'string') || typeof login !== 'string') {
+        throw new Error(UNLOADED_MESSAGE);
+    }
+
+    const name = [firstName, lastName]
+        .filter((part): part is string => typeof part === 'string' && part.trim() !== '')
+        .join(' ');
+
+    return {id, login, name: name || login};
+}

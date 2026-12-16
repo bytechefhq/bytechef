@@ -105,6 +105,7 @@ public class AppApiCollectionFacadeImpl implements AppApiCollectionFacade {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
+        AppInstanceByteChefRules.checkNotByteChef(appInstance, "API collection bindings");
 
         BindableApiCollection bindableApiCollection = getVisibleBindableApiCollections(appInstance)
             .stream()

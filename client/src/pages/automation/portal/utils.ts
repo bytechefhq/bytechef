@@ -18,9 +18,15 @@ export interface PortalCategoryOptionI {
     value: string;
 }
 
+const BYTECHEF_APP_VIEWER_URL_PATTERN = /^\/app-viewer\.html\?instance=\d{1,19}$/;
+
 export const toLaunchableUrl = (url: string | null | undefined): string | undefined => {
     if (!url) {
         return undefined;
+    }
+
+    if (BYTECHEF_APP_VIEWER_URL_PATTERN.test(url)) {
+        return url;
     }
 
     try {

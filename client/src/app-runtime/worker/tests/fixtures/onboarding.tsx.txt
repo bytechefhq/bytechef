@@ -1,0 +1,191 @@
+import {useState} from 'react';
+import {Alert, Button, Card, Checkbox, Form, Input, Page, Row, Select, Stack, Tabs, useWorkflow} from '@bytechef/app';
+
+function readValue(event: any): string {
+    if (typeof event === 'string') {
+        return event;
+    }
+
+    return event && event.target ? String(event.target.value ?? '') : '';
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const STEPS = [
+    {label: '1. Personal details', value: '0'},
+    {label: '2. Equipment', value: '1'},
+    {label: '3. Summary', value: '2'},
+];
+
+export default function App() {
+    const [step, setStep] = useState(0);
+    const [firstName, setFirstName] = useState('');
+    const [lastName, setLastName] = useState('');
+    const [email, setEmail] = useState('');
+    const [laptop, setLaptop] = useState('MacBook');
+    const [secondMonitor, setSecondMonitor] = useState(false);
+    const [touched, setTouched] = useState(false);
+    const [ticket, setTicket] = useState('');
+    const [errorMessage, setErrorMessage] = useState('');
+
+    const workflow = useWorkflow('startOnboarding');
+
+    const emailError = email.trim() !== '' && !EMAIL_PATTERN.test(email.trim()) ? 'Enter a valid email address, like name@company.com.' : undefined;
+
+    const detailsValid = firstName.trim() !== '' && lastName.trim() !== '' && email.trim() !== '' && !emailError;
+
+    function next() {
+        setTouched(true);
+
+        if (step === 0 && !detailsValid) {
+            return;
+        }
+
+        setTouched(false);
+        setStep(step + 1);
+    }
+
+    function back() {
+        setTouched(false);
+        setErrorMessage('');
+        setStep(step - 1);
+    }
+
+    async function finish() {
+        setErrorMessage('');
+
+        try {
+            const result: any = await workflow.run({
+                email: email.trim(),
+                firstName: firstName.trim(),
+                laptop,
+                lastName: lastName.trim(),
+                secondMonitor,
+            });
+
+            setTicket(result && result.ticket ? String(result.ticket) : '');
+            setStep(3);
+        } catch (error: any) {
+            setErrorMessage(error && error.message ? error.message : 'Onboarding could not be started.');
+        }
+    }
+
+    if (step === 3) {
+        return (
+            <Page title="Onboarding">
+                <Alert tone="success" title="All done">
+                    Onboarding for {firstName.trim()} {lastName.trim()} has started.
+                    {ticket ? ` Your ticket is ${ticket}.` : ''}
+                </Alert>
+            </Page>
+        );
+    }
+
+    return (
+        <Page title="Onboarding" description="Three short steps for new colleagues.">
+            <Stack gap={16}>
+                <Tabs tabs={STEPS} value={String(step)} onChange={() => undefined} />
+
+                <Card>
+                    <Form onSubmit={step === 2 ? finish : next}>
+                        <Stack gap={12}>
+                            {step === 0 && (
+                                <Stack gap={12}>
+                                    <Input
+                                        label="First name"
+                                        value={firstName}
+                                        onChange={(event: any) => setFirstName(readValue(event))}
+                                        required
+                                    />
+
+                                    <Input
+                                        label="Last name"
+                                        value={lastName}
+                                        onChange={(event: any) => setLastName(readValue(event))}
+                                        required
+                                    />
+
+                                    <Input
+                                        label="Work email"
+                                        type="email"
+                                        value={email}
+                                        onChange={(event: any) => setEmail(readValue(event))}
+                                        required
+                                        error={touched || email !== '' ? emailError : undefined}
+                                    />
+                                </Stack>
+                            )}
+
+                            {step === 1 && (
+                                <Stack gap={12}>
+                                    <Select
+                                        label="Laptop"
+                                        options={['MacBook', 'ThinkPad']}
+                                        value={laptop}
+                                        onChange={(event: any) => setLaptop(readValue(event))}
+                                    />
+
+                                    <Checkbox
+                                        label="Second monitor"
+                                        checked={secondMonitor}
+                                        onChange={(event: any) =>
+                                            setSecondMonitor(Boolean(event && event.target ? event.target.checked : event))
+                                        }
+                                    />
+                                </Stack>
+                            )}
+
+                            {step === 2 && (
+                                <Stack gap={6}>
+                                    <div>
+                                        <strong>Name: </strong>
+                                        {firstName.trim()} {lastName.trim()}
+                                    </div>
+
+                                    <div>
+                                        <strong>Work email: </strong>
+                                        {email.trim()}
+                                    </div>
+
+                                    <div>
+                                        <strong>Laptop: </strong>
+                                        {laptop}
+                                    </div>
+
+                                    <div>
+                                        <strong>Second monitor: </strong>
+                                        {secondMonitor ? 'Yes' : 'No'}
+                                    </div>
+                                </Stack>
+                            )}
+
+                            {errorMessage && (
+                                <Alert tone="error" title="Could not finish">
+                                    {errorMessage}
+                                </Alert>
+                            )}
+
+                            <Row gap={8}>
+                                {step > 0 && (
+                                    <Button variant="secondary" onClick={back} disabled={workflow.isRunning}>
+                                        Back
+                                    </Button>
+                                )}
+
+                                {step < 2 ? (
+                                    <Button type="submit" variant="primary">
+                                        Next
+                                    </Button>
+                                ) : (
+                                    <Button type="submit" variant="primary" disabled={workflow.isRunning}>
+                                        {workflow.isRunning ? 'Finishing...' : 'Finish'}
+                                    </Button>
+                                )}
+                            </Row>
+                        </Stack>
+                    </Form>
+                </Card>
+            </Stack>
+        </Page>
+    );
+}

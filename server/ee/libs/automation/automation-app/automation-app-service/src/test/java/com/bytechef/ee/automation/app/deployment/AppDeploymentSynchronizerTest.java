@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
+import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -89,6 +91,23 @@ class AppDeploymentSynchronizerTest {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    @Test
+    void testNoProviderServesAppsRunByByteChef() {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+        AppDeploymentProvider appDeploymentProvider = mock(AppDeploymentProvider.class);
+
+        lenient().when(appDeploymentProvider.getHostingTarget())
+            .thenReturn(AppHostingTarget.BYTECHEF);
+
+        beanFactory.addBean("appDeploymentProvider", appDeploymentProvider);
+
+        AppDeploymentSynchronizer synchronizer = createSynchronizer(meterRegistry, beanFactory);
+
+        assertThat(synchronizer.fetchProvider(AppHostingTarget.BYTECHEF)).isEmpty();
+        assertThat(synchronizer.fetchProvider(AppDeploymentProviderType.BYTECHEF)).isEmpty();
+        assertThat(AppDeploymentSynchronizerImpl.toProviderType(AppHostingTarget.BYTECHEF)).isEmpty();
     }
 
     @Test
@@ -327,7 +346,11 @@ class AppDeploymentSynchronizerTest {
     }
 
     private AppDeploymentSynchronizer createSynchronizer(@Nullable MeterRegistry registry) {
-        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+        return createSynchronizer(registry, new StaticListableBeanFactory());
+    }
+
+    private AppDeploymentSynchronizer createSynchronizer(
+        @Nullable MeterRegistry registry, StaticListableBeanFactory beanFactory) {
 
         return new AppDeploymentSynchronizerImpl(
             appAuditPublisher, beanFactory.getBeanProvider(AppDeploymentProvider.class), appDeploymentService,

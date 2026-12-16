@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="00000000000001_automation_app_test" author="Ivica Cardic">
+        <createTable tableName="workspace">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(256)"/>
+        </createTable>
+
+        <insert tableName="workspace">
+            <column name="id" valueNumeric="1"/>
+            <column name="name" value="first"/>
+        </insert>
+
+        <insert tableName="workspace">
+            <column name="id" valueNumeric="2"/>
+            <column name="name" value="second"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

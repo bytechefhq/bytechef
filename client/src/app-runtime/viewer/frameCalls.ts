@@ -1,0 +1,87 @@
+import type {CallRequestI} from '../worker/protocol';
+
+type CheckType = (value: unknown) => boolean;
+
+const FILTER_OPERATIONS = new Set([
+    'CONTAINS_IGNORE_CASE',
+    'EMPTY',
+    'EQUALS',
+    'GREATER',
+    'GREATER_EQUALS',
+    'LESS',
+    'LESS_EQUALS',
+    'NOT_EMPTY',
+    'NOT_EQUALS',
+]);
+
+const MAXIMUM_NAME_LENGTH = 1000;
+
+const MESSAGE_FIELDS = ['id', 'kind', 'method', 'version'];
+
+const isName: CheckType = (value) =>
+    typeof value === 'string' && value.length > 0 && value.length <= MAXIMUM_NAME_LENGTH;
+
+const isRowId: CheckType = (value) =>
+    (Number.isSafeInteger(value) && (value as number) >= 0) || (typeof value === 'string' && /^\d{1,38}$/.test(value));
+
+const isCondition = createObjectCheck({
+    column: isName,
+    operation: (value) => typeof value === 'string' && FILTER_OPERATIONS.has(value),
+    value: () => true,
+});
+
+const isSort = createObjectCheck({
+    column: isName,
+    direction: (value) => value === 'ASC' || value === 'DESC',
+});
+
+const isQuery = createObjectCheck({
+    conditions: createListCheck(createListCheck(isCondition)),
+    limit: Number.isSafeInteger,
+    offset: Number.isSafeInteger,
+    sorts: createListCheck(isSort),
+});
+
+const METHOD_FIELDS = new Map<string, Record<string, CheckType>>([
+    ['delete', {key: isName, rowId: isRowId}],
+    ['getRun', {runId: isName}],
+    ['insert', {key: isName, values: isRecord}],
+    ['list', {key: isName, query: isQuery}],
+    ['runWorkflow', {input: isRecord, key: isName}],
+    ['update', {key: isName, rowId: isRowId, values: isRecord}],
+]);
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function toCallRequest(message: Record<string, unknown>): CallRequestI | undefined {
+    const {method} = message;
+
+    const fields = typeof method === 'string' ? METHOD_FIELDS.get(method) : undefined;
+
+    if (!fields) {
+        return undefined;
+    }
+
+    const names = Object.keys(fields);
+
+    const hasUnknownField = Object.keys(message).some(
+        (name) => !MESSAGE_FIELDS.includes(name) && !names.includes(name)
+    );
+
+    if (hasUnknownField || names.some((name) => !Object.hasOwn(message, name) || !fields[name](message[name]))) {
+        return undefined;
+    }
+
+    return Object.fromEntries([['method', method], ...names.map((name) => [name, message[name]])]) as CallRequestI;
+}
+
+function createListCheck(isItem: CheckType): CheckType {
+    return (value) => Array.isArray(value) && value.every(isItem);
+}
+
+function createObjectCheck(fields: Record<string, CheckType>): CheckType {
+    return (value) =>
+        isRecord(value) && Object.keys(value).every((name) => Object.hasOwn(fields, name) && fields[name](value[name]));
+}
