@@ -99,6 +99,7 @@ export async function createTestRuntime(answer: (call: CallMessageI) => unknown 
     return {
         getCalls: () => messages.filter((message): message is CallMessageI => message.kind === 'call'),
         getErrors: () => messages.filter((message): message is ErrorMessageI => message.kind === 'error'),
+        getNodeCounts: frame.getCounts,
         getUiMessages,
         holdUi: () => {
             isHoldingUi = true;

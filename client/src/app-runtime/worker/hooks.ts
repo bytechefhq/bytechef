@@ -1,6 +1,9 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState} from 'react';
 
 import {callServer} from './calls';
+import {reportError} from './errors';
+import {getAcknowledgedSequence} from './operationQueue';
+import {refreshAfterWrite, registerTableLoad} from './tableWrites';
 
 import type {ConditionI, FilterOperationType, RowIdType, TableQueryI} from './protocol';
 import type {AppUserI} from './workerSource';
@@ -44,8 +47,13 @@ const FILTER_OPERATIONS: Record<string, FilterOperationType> = {
 };
 
 const FIRST_POLL_DELAY = 1000;
+const INITIAL_TABLE_STATE: TableStateI = {error: null, isLoading: true, rows: [], total: 0};
+const INITIAL_WORKFLOW_STATE: WorkflowStateI = {data: null, error: null, isRunning: false};
 const MAXIMUM_POLL_DELAY = 10_000;
+const MAXIMUM_QUICK_RELOADS = 10;
 const POLL_DELAY_FACTOR = 1.5;
+const QUICK_RELOAD_TIME = 1000;
+const SLOW_RELOAD_INTERVAL = 2000;
 const UNREADABLE_ANSWER_MESSAGE = 'The server sent an answer the app cannot read.';
 
 let currentUser: AppUserI;
@@ -55,8 +63,9 @@ export function setUser(user: AppUserI) {
 }
 
 export function useTable(key: string, options: TableOptionsI = {}) {
-    const [state, setState] = useState<TableStateI>({error: null, isLoading: true, rows: [], total: 0});
+    const [keyedState, setKeyedState] = useState({key, state: INITIAL_TABLE_STATE});
 
+    const lastLoadRef = useRef({quickReloads: 0, sequence: 0, startedAt: -Infinity});
     const latestRequestRef = useRef(0);
     const loadRef = useRef<(() => Promise<void>) | null>(null);
 
@@ -65,9 +74,14 @@ export function useTable(key: string, options: TableOptionsI = {}) {
     const load = useCallback(async () => {
         const request = ++latestRequestRef.current;
 
+        lastLoadRef.current.startedAt = performance.now();
+
         const updateState = (getNextState: (previousState: TableStateI) => TableStateI) => {
-            if (request === latestRequestRef.current && loadRef.current === load) {
-                setState(getNextState);
+            if (request === latestRequestRef.current) {
+                setKeyedState((previous) => ({
+                    key,
+                    state: getNextState(previous.key === key ? previous.state : INITIAL_TABLE_STATE),
+                }));
             }
         };
 
@@ -80,39 +94,64 @@ export function useTable(key: string, options: TableOptionsI = {}) {
         }
     }, [key, serializedOptions]);
 
-    const actions = useMemo(() => {
-        const reload = async () => {
-            await loadRef.current?.();
-        };
+    const reload = useCallback(async () => {
+        await loadRef.current?.();
+    }, []);
 
-        const reloadAfter = async (call: Promise<unknown>) => {
-            const value = await call;
-
-            await reload();
-
-            return value;
-        };
-
-        return {
-            insert: (values: Record<string, unknown>) => reloadAfter(callServer({key, method: 'insert', values})),
+    const actions = useMemo(
+        () => ({
+            insert: (values: Record<string, unknown>) =>
+                refreshAfterWrite(key, callServer({key, method: 'insert', values})),
             reload,
-            remove: (rowId: RowIdType) => reloadAfter(callServer({key, method: 'delete', rowId})),
+            remove: (rowId: RowIdType) => refreshAfterWrite(key, callServer({key, method: 'delete', rowId})),
             update: (rowId: RowIdType, values: Record<string, unknown>) =>
-                reloadAfter(callServer({key, method: 'update', rowId, values})),
-        };
-    }, [key]);
+                refreshAfterWrite(key, callServer({key, method: 'update', rowId, values})),
+        }),
+        [key, reload]
+    );
+
+    useEffect(() => registerTableLoad(key, reload), [key, reload]);
 
     useEffect(() => {
+        const lastLoad = lastLoadRef.current;
+
+        const sequence = getAcknowledgedSequence();
+        const passedTime = performance.now() - lastLoad.startedAt;
+
+        const isSlowedDown = lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS;
+
+        const isQuickReload =
+            sequence === lastLoad.sequence && passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
+
+        lastLoad.quickReloads = isQuickReload ? lastLoad.quickReloads + 1 : 0;
+        lastLoad.sequence = sequence;
+
         loadRef.current = load;
 
-        void load();
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+        if (lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS) {
+            reportError(
+                new Error(
+                    `useTable('${key}') gets different options on every render, so it loads its rows again and again. ` +
+                        'Keep values such as new Date() in state or useMemo.'
+                ),
+                'render'
+            );
+
+            timeoutId = setTimeout(() => void load(), SLOW_RELOAD_INTERVAL - passedTime);
+        } else {
+            void load();
+        }
 
         return () => {
+            clearTimeout(timeoutId);
+
             loadRef.current = null;
         };
-    }, [load]);
+    }, [key, load]);
 
-    return {...state, ...actions};
+    return {...(keyedState.key === key ? keyedState.state : INITIAL_TABLE_STATE), ...actions};
 }
 
 export function useUser() {
@@ -120,26 +159,29 @@ export function useUser() {
 }
 
 export function useWorkflow(key: string) {
-    const [state, setState] = useState<WorkflowStateI>({data: null, error: null, isRunning: false});
+    const [keyedState, setKeyedState] = useState({key, state: INITIAL_WORKFLOW_STATE});
 
-    const latestRequestRef = useRef(0);
     const abortControllerRef = useRef<AbortController | null>(null);
+    const latestRequestRef = useRef(0);
 
     const run = useCallback(
-        async (input: Record<string, unknown> = {}) => {
+        async (input?: unknown) => {
             const request = ++latestRequestRef.current;
             const signal = abortControllerRef.current?.signal;
 
             const updateState = (getNextState: (previousState: WorkflowStateI) => WorkflowStateI) => {
                 if (request === latestRequestRef.current && !signal?.aborted) {
-                    setState(getNextState);
+                    setKeyedState((previous) => ({
+                        key,
+                        state: getNextState(previous.key === key ? previous.state : INITIAL_WORKFLOW_STATE),
+                    }));
                 }
             };
 
             updateState((previousState) => ({...previousState, error: null, isRunning: true}));
 
             try {
-                const data = await runWorkflow(key, input, signal);
+                const data = await runWorkflow(key, toInput(input), signal);
 
                 updateState(() => ({data, error: null, isRunning: false}));
 
@@ -153,7 +195,7 @@ export function useWorkflow(key: string) {
         [key]
     );
 
-    useEffect(() => {
+    useInsertionEffect(() => {
         const abortController = new AbortController();
 
         abortControllerRef.current = abortController;
@@ -161,7 +203,7 @@ export function useWorkflow(key: string) {
         return () => abortController.abort();
     }, []);
 
-    return {...state, run};
+    return {...(keyedState.key === key ? keyedState.state : INITIAL_WORKFLOW_STATE), run};
 }
 
 async function listRows(key: string, options: TableOptionsI) {
@@ -224,6 +266,12 @@ function toConditions(column: string, test: unknown): ConditionI[] {
     });
 }
 
+function toInput(input: unknown) {
+    const isEvent = typeof (input as {preventDefault?: unknown} | null | undefined)?.preventDefault === 'function';
+
+    return input === undefined || isEvent ? {} : (input as Record<string, unknown>);
+}
+
 function toQuery({filter, limit, offset, sort}: TableOptionsI) {
     const query: TableQueryI = {};
 
@@ -264,8 +312,14 @@ function wait(delay: number, signal?: AbortSignal) {
             return;
         }
 
-        const timeoutId = setTimeout(resolve, delay);
+        const stopWaiting = () => clearTimeout(timeoutId);
 
-        signal?.addEventListener('abort', () => clearTimeout(timeoutId), {once: true});
+        const timeoutId = setTimeout(() => {
+            signal?.removeEventListener('abort', stopWaiting);
+
+            resolve();
+        }, delay);
+
+        signal?.addEventListener('abort', stopWaiting);
     });
 }
