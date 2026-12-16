@@ -1,4 +1,11 @@
-import {type Browser, type BrowserContext, type FrameLocator, type Page, expect} from '@playwright/test';
+import {
+    type APIResponse,
+    type Browser,
+    type BrowserContext,
+    type FrameLocator,
+    type Page,
+    expect,
+} from '@playwright/test';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
@@ -9,17 +16,28 @@ import {
     deleteAssetFile,
     dropDataTables,
     findApps,
+    openViewer,
     promoteToProduction,
     readByteChefAppSource,
-    toViewerPath,
     updateAppInstanceStatus,
     uploadAssetFile,
 } from '../../fixtures/byteChefApp';
 import getRandomString from '../../utils/getRandomString';
 import {login} from '../../utils/login';
-import {ENVIRONMENT_IDS, createUserApiContext, graphql, sendInternalApi} from '../../utils/rbacUtils';
+import {
+    ENVIRONMENT_IDS,
+    type RbacWorkspaceI,
+    createRoleUser,
+    createRoleUserApiContext,
+    createUserApiContext,
+    deleteRoleUser,
+    graphql,
+    sendInternalApi,
+} from '../../utils/rbacUtils';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
+
+const INSTANCES_PATH = '/api/automation/internal/bytechef-app-instances';
 
 const SECOND_USER = {
     email: process.env.PLAYWRIGHT_SECOND_USER_EMAIL || 'user@localhost.com',
@@ -49,6 +67,14 @@ async function openInProduction(
     );
 
     return {context, page: await context.newPage()};
+}
+
+async function readRefusal(response: APIResponse): Promise<{detail: unknown; errorCode: unknown}> {
+    expect(response.status(), await response.text()).toBe(403);
+
+    const {detail, errorCode} = await response.json();
+
+    return {detail, errorCode};
 }
 
 async function submitRequest(appFrame: FrameLocator, item: string, reason: string): Promise<void> {
@@ -255,7 +281,7 @@ test.describe('An app run by ByteChef used by a second person', () => {
         });
 
         await test.step('admin submits a request in the Production app', async () => {
-            await page.goto(toViewerPath(productionInstanceId));
+            await openViewer(page, productionInstanceId);
 
             await submitRequest(page.frameLocator('iframe'), `Admin monitor ${suffix}`, 'For the admin desk');
         });
@@ -297,7 +323,7 @@ test.describe('An app run by ByteChef used by a second person', () => {
 
             const secondUserApi = await createUserApiContext(baseURL!, SECOND_USER.email, SECOND_USER.password);
 
-            const callsPath = `/api/automation/internal/bytechef-app-instances/${productionInstanceId}/calls`;
+            const callsPath = `${INSTANCES_PATH}/${productionInstanceId}/calls`;
 
             try {
                 await test.step('a forged insert with status Approved through the call endpoint gets 400', async () => {
@@ -333,5 +359,73 @@ test.describe('An app run by ByteChef used by a second person', () => {
         } finally {
             await secondUserSession.context.close();
         }
+
+        await test.step('a workspace viewer, with APP_USE but not APP_MANAGE in Development, is refused the Development app like an unknown one', async () => {
+            const viewer = await createRoleUser(
+                adminApi,
+                baseURL!,
+                {id: Number(workspaceId)} as RbacWorkspaceI,
+                'VIEWER'
+            );
+
+            cleanUpAfterwards(`delete the user ${viewer.login}`, () => deleteRoleUser(adminApi, viewer));
+
+            const viewerApi = await createRoleUserApiContext(baseURL!, viewer);
+
+            const viewerSession = await openInProduction(browser, baseURL!, workspaceId);
+
+            try {
+                const unknownRefusal = await readRefusal(
+                    await sendInternalApi(viewerApi, 'GET', `${INSTANCES_PATH}/999999999/published-source`)
+                );
+
+                for (const path of ['published-source', 'source']) {
+                    expect(
+                        await readRefusal(
+                            await sendInternalApi(
+                                viewerApi,
+                                'GET',
+                                `${INSTANCES_PATH}/${developmentInstanceId}/${path}`
+                            )
+                        ),
+                        path
+                    ).toEqual(unknownRefusal);
+                }
+
+                expect(
+                    await readRefusal(
+                        await sendInternalApi(viewerApi, 'POST', `${INSTANCES_PATH}/${developmentInstanceId}/calls`, {
+                            key: 'requests',
+                            method: 'list',
+                        })
+                    )
+                ).toEqual(unknownRefusal);
+
+                const productionCall = await sendInternalApi(
+                    viewerApi,
+                    'POST',
+                    `${INSTANCES_PATH}/${productionInstanceId}/calls`,
+                    {key: 'requests', method: 'list'}
+                );
+
+                expect(productionCall.status(), await productionCall.text()).toBe(200);
+
+                const viewerPage = viewerSession.page;
+
+                await login(viewerPage, viewer.email, viewer.password);
+
+                for (const isPreview of [false, true]) {
+                    await openViewer(viewerPage, developmentInstanceId, isPreview);
+
+                    await expect(viewerPage.getByText('You may not open this app.')).toBeVisible();
+
+                    await expect(viewerPage.locator('iframe')).toHaveCount(0);
+                }
+            } finally {
+                await viewerApi.dispose();
+
+                await viewerSession.context.close();
+            }
+        });
     });
 });

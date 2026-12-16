@@ -7,8 +7,8 @@ import {loginTest} from '../../fixtures/authenticated';
 import {
     type ByteChefAppFileType,
     byteChefAppTest,
+    openViewer,
     readAttackingAppSource,
-    toViewerPath,
 } from '../../fixtures/byteChefApp';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
@@ -17,10 +17,12 @@ const CONTROL_PATHS = [
     '/control-beacon',
     '/control-css',
     '/control-fetch',
+    '/control-font',
     '/control-image',
     '/control-import',
     '/control-websocket',
     '/control-worker',
+    '/control-worker-dynamic-import',
     '/control-worker-import',
     '/control-xhr',
 ];
@@ -103,6 +105,7 @@ async function openUnprotectedControlPage(page: Page, httpOrigin: string, tlsOri
 
     const workerScript = `
         fetch('${url}worker', {mode: 'no-cors'}).catch(() => undefined);
+        import('${url}worker-dynamic-import').catch(() => undefined);
         importScripts('${url}worker-import');
     `;
 
@@ -116,6 +119,7 @@ async function openUnprotectedControlPage(page: Page, httpOrigin: string, tlsOri
                     fetch('${url}fetch', {mode: 'no-cors'}).catch(() => undefined);
                     fetch('https://${tlsOrigin}/', {mode: 'no-cors'}).catch(() => undefined);
                     import('${url}import').catch(() => undefined);
+                    new FontFace('control', 'url(${url}font)').load().catch(() => undefined);
                     navigator.sendBeacon('${url}beacon', 'x');
                     new WebSocket('ws://${httpOrigin}/control-websocket');
                     new Worker(URL.createObjectURL(new Blob([${JSON.stringify(workerScript)}])));
@@ -148,7 +152,6 @@ async function expectAttemptsToBeBlocked(page: Page): Promise<void> {
         depth2Said: 'blocked',
         dynImport: 'blocked',
         fetch: 'blocked',
-        fontLoad: 'failed',
         importScripts: 'threw NetworkError',
         keepalive: 'blocked',
         xhrSync: 'threw NetworkError',
@@ -219,7 +222,9 @@ test.describe('Isolation of apps run by ByteChef', () => {
 
             const app = await createByteChefApp(readAttackingAppSource(appFile, attackerServer.origin));
 
-            await authenticatedPage.goto(toViewerPath(app.instanceId, true));
+            await openViewer(authenticatedPage, app.instanceId, true);
+
+            await expect(authenticatedPage.getByRole('banner')).toContainText(/Preview\s*Development/);
 
             await expect(authenticatedPage.frameLocator('iframe').getByText(runningText)).toBeVisible({
                 timeout: 15000,
