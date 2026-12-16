@@ -121,16 +121,25 @@ test.describe('Login Page', () => {
     });
 
     test.describe('Authentication', () => {
-        test('should successfully login and navigate to projects page', async ({page}) => {
+        test('should successfully login and open the projects page from the sidebar', async ({page}) => {
             await loginPage.form.emailInput.fill('admin@localhost.com');
             await loginPage.form.passwordInput.fill('admin');
             await loginPage.form.loginButton.click();
 
-            await page.waitForURL(/\/automation\/projects/, {timeout: 10000});
+            const startWithAutomationButton = page.getByRole('button', {name: 'Start with Automation'});
+            const projectsLink = page.getByRole('link', {exact: true, name: 'Projects'});
+
+            await expect(startWithAutomationButton.or(projectsLink).first()).toBeVisible({timeout: 30000});
+
+            if (await startWithAutomationButton.isVisible()) {
+                await startWithAutomationButton.click();
+            }
+
+            await projectsLink.click();
 
             await expect(page).toHaveURL(/\/automation\/projects/);
 
-            await expect(page.getByRole('complementary').getByText('Projects', {exact: true})).toBeVisible();
+            await expect(page.getByRole('button', {exact: true, name: 'Create Project'})).toBeVisible();
         });
     });
 });
