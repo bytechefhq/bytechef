@@ -12,6 +12,7 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.ee.platform.ai.usage.contributor.AiUsageAttributionContributor;
 import com.bytechef.ee.platform.ai.usage.cost.AiUsageCostEstimator;
 import com.bytechef.ee.platform.ai.usage.domain.AiUsage;
 import com.bytechef.ee.platform.ai.usage.repository.AiUsageRepository;
@@ -24,6 +25,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -44,6 +46,7 @@ public class AiUsageServiceImpl implements AiUsageService {
 
     private static final Logger log = LoggerFactory.getLogger(AiUsageServiceImpl.class);
 
+    private final List<AiUsageAttributionContributor> aiUsageAttributionContributors;
     private final AiUsageCostEstimator aiUsageCostEstimator;
     private final AiUsageRepository aiUsageRepository;
     private final ProjectService projectService;
@@ -52,9 +55,11 @@ public class AiUsageServiceImpl implements AiUsageService {
 
     @SuppressFBWarnings("EI")
     public AiUsageServiceImpl(
-        AiUsageCostEstimator aiUsageCostEstimator, AiUsageRepository aiUsageRepository, ProjectService projectService,
+        List<AiUsageAttributionContributor> aiUsageAttributionContributors, AiUsageCostEstimator aiUsageCostEstimator,
+        AiUsageRepository aiUsageRepository, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, UserService userService) {
 
+        this.aiUsageAttributionContributors = aiUsageAttributionContributors;
         this.aiUsageCostEstimator = aiUsageCostEstimator;
         this.aiUsageRepository = aiUsageRepository;
         this.projectService = projectService;
@@ -103,7 +108,9 @@ public class AiUsageServiceImpl implements AiUsageService {
                 aiUsageContext.jobId(), exception);
         }
 
-        aiUsageRepository.save(aiUsage);
+        aiUsage = aiUsageRepository.save(aiUsage);
+
+        contributeAttributions(aiUsage.getId(), aiUsageContext);
     }
 
     private void attribute(AiUsage aiUsage, AiUsageContext aiUsageContext) {
@@ -150,6 +157,16 @@ public class AiUsageServiceImpl implements AiUsageService {
 
         aiUsage.setUserId(userOptional.map(User::getId)
             .orElse(null));
+    }
+
+    private void contributeAttributions(long aiUsageId, AiUsageContext aiUsageContext) {
+        for (AiUsageAttributionContributor aiUsageAttributionContributor : aiUsageAttributionContributors) {
+            try {
+                aiUsageAttributionContributor.attribute(aiUsageId, aiUsageContext);
+            } catch (RuntimeException exception) {
+                log.warn("Could not attribute the AI usage {}", aiUsageId, exception);
+            }
+        }
     }
 
     private @Nullable BigDecimal estimateCost(AiUsageEvent aiUsageEvent) {

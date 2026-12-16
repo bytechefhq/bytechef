@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +24,9 @@ import com.bytechef.ee.embedded.execution.config.EmbeddedExecutionIntTestConfigu
 import com.bytechef.ee.embedded.execution.config.EmbeddedExecutionIntTestSupport;
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -33,6 +37,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,6 +113,37 @@ class ActionFacadeIntTest {
                 assertThat(externalInvocationLog.getIntegrationInstanceId()).isEqualTo(integrationInstance.getId());
                 assertThat(externalInvocationLog.getStatus()).isEqualTo(ExternalInvocationStatus.SUCCESS);
             });
+    }
+
+    @Test
+    void testExecuteActionAttributesItsAiUsageToTheConnectedUser() {
+        long connectedUserId = embeddedExecutionIntTestSupport.createConnectedUser("user-1", Environment.PRODUCTION);
+
+        IntegrationInstance integrationInstance = embeddedExecutionIntTestSupport.createIntegrationInstance(
+            connectedUserId, "openAi", Environment.PRODUCTION, 7L);
+
+        AtomicReference<AiUsageContext> aiUsageContextReference = new AtomicReference<>();
+
+        when(
+            actionDefinitionFacade.executePerform(
+                eq("openAi"), eq(1), eq("ask"), isNull(), any(), any(), any(), any(), any(),
+                eq(Map.of("openAi", 7L)), any(), any(), isNull(), anyBoolean(), any(), any(), any()))
+                    .thenAnswer(invocation -> {
+                        aiUsageContextReference.set(AiUsageContextHolder.fetchCurrent());
+
+                        return "ok";
+                    });
+
+        actionFacade.executeAction("user-1", "openAi", 1, "ask", Map.of(), null, Environment.PRODUCTION);
+
+        AiUsageContext aiUsageContext = aiUsageContextReference.get();
+
+        assertThat(aiUsageContext.connectedUserId()).isEqualTo(connectedUserId);
+        assertThat(aiUsageContext.environmentId()).isEqualTo(Environment.PRODUCTION.ordinal());
+        assertThat(aiUsageContext.jobPrincipalId()).isEqualTo(integrationInstance.getId());
+        assertThat(aiUsageContext.platformType()).isEqualTo(PlatformType.EMBEDDED);
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.OTHER);
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
     }
 
     @Test

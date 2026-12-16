@@ -104,6 +104,7 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-getting-started:embedded-getting-started-graphql"))
     implementation(project(":server:ee:libs:embedded:embedded-getting-started:embedded-getting-started-service"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-remote-client"))
+    implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-usage-service"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-graphql"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-service"))

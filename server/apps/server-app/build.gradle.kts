@@ -366,6 +366,7 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-copilot-public-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-graphql"))
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-service"))
+    implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-usage-service"))
     implementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-service"))
     implementation(project(":server:ee:libs:embedded:embedded-security-web:embedded-security-web-impl"))

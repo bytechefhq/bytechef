@@ -58,6 +58,9 @@ import com.bytechef.encryption.Encryption;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.tool.FromAiResult;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -956,9 +959,15 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(functionToolCallback).isNotNull();
 
+        AiUsageContext[] aiUsageContexts = new AiUsageContext[1];
+
         when(clusterElementDefinitionFacade.executeTool(
             eq("httpClient"), eq(1), eq("post"), any(), any(), anyLong(), eq(PlatformType.EMBEDDED)))
-                .thenReturn(Map.of("ok", true));
+                .thenAnswer(invocation -> {
+                    aiUsageContexts[0] = AiUsageContextHolder.fetchCurrent();
+
+                    return Map.of("ok", true);
+                });
 
         functionToolCallback.call("{}");
 
@@ -980,6 +989,13 @@ class EmbeddedMcpToolFacadeIntTest {
                 assertThat(externalInvocationEvent.jobId()).isNull();
                 assertThat(externalInvocationEvent.status()).isEqualTo(ExternalInvocationStatus.SUCCESS);
             });
+
+        AiUsageContext aiUsageContext = aiUsageContexts[0];
+
+        assertThat(aiUsageContext.connectedUserId()).isEqualTo(connectedUserId);
+        assertThat(aiUsageContext.jobPrincipalId()).isEqualTo(ownIntegrationInstanceId);
+        assertThat(aiUsageContext.platformType()).isEqualTo(PlatformType.EMBEDDED);
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.OTHER);
     }
 
     @Test
