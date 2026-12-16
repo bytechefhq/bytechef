@@ -41,7 +41,7 @@ public class JdbcComponentHandlerLoader implements ComponentHandlerLoader {
     public List<ComponentHandlerEntry> loadComponentHandlers() {
         List<ComponentHandlerEntry> componentHandlerEntries = new ArrayList<>();
 
-        for (JdbcComponentHandler jdbcComponentHandler : ServiceLoader.load(JdbcComponentHandler.class)) {
+        for (JdbcComponentHandler jdbcComponentHandler : loadServices()) {
             componentHandlerEntries.add(wrap(jdbcComponentHandler));
         }
 
@@ -50,7 +50,7 @@ public class JdbcComponentHandlerLoader implements ComponentHandlerLoader {
 
     @Override
     public Optional<ComponentHandlerEntry> loadComponentHandler(String providerClassName) {
-        return ServiceLoader.load(JdbcComponentHandler.class)
+        return loadServices()
             .stream()
             .filter(provider -> {
                 Class<? extends JdbcComponentHandler> type = provider.type();
@@ -65,7 +65,7 @@ public class JdbcComponentHandlerLoader implements ComponentHandlerLoader {
     public List<ProviderEntry> loadProviderEntries() {
         List<ProviderEntry> providerEntries = new ArrayList<>();
 
-        for (ServiceLoader.Provider<JdbcComponentHandler> provider : ServiceLoader.load(JdbcComponentHandler.class)
+        for (ServiceLoader.Provider<JdbcComponentHandler> provider : loadServices()
             .stream()
             .toList()) {
 
@@ -75,6 +75,10 @@ public class JdbcComponentHandlerLoader implements ComponentHandlerLoader {
         }
 
         return providerEntries;
+    }
+
+    private static ServiceLoader<JdbcComponentHandler> loadServices() {
+        return ServiceLoader.load(JdbcComponentHandler.class, JdbcComponentHandlerLoader.class.getClassLoader());
     }
 
     private ComponentHandlerEntry wrap(JdbcComponentHandler jdbcComponentHandler) {

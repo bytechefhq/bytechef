@@ -52,7 +52,7 @@ public abstract class AbstractComponentHandlerLoader<T extends ComponentHandler>
     public List<ComponentHandlerEntry> loadComponentHandlers() {
         List<ComponentHandlerEntry> componentHandlerEntries = new ArrayList<>();
 
-        for (T componentHandler : ServiceLoader.load(serviceClass)) {
+        for (T componentHandler : loadServices()) {
             componentHandlerEntries.add(wrap(componentHandler));
         }
 
@@ -61,7 +61,7 @@ public abstract class AbstractComponentHandlerLoader<T extends ComponentHandler>
 
     @Override
     public Optional<ComponentHandlerEntry> loadComponentHandler(String providerClassName) {
-        return ServiceLoader.load(serviceClass)
+        return loadServices()
             .stream()
             .filter(provider -> {
                 Class<? extends T> type = provider.type();
@@ -76,7 +76,7 @@ public abstract class AbstractComponentHandlerLoader<T extends ComponentHandler>
     public List<ProviderEntry> loadProviderEntries() {
         List<ProviderEntry> providerEntries = new ArrayList<>();
 
-        for (ServiceLoader.Provider<T> provider : ServiceLoader.load(serviceClass)
+        for (ServiceLoader.Provider<T> provider : loadServices()
             .stream()
             .toList()) {
 
@@ -89,6 +89,10 @@ public abstract class AbstractComponentHandlerLoader<T extends ComponentHandler>
     }
 
     protected abstract ComponentTaskHandlerFunction getComponentTaskHandlerFunction(T componentHandler);
+
+    private ServiceLoader<T> loadServices() {
+        return ServiceLoader.load(serviceClass, AbstractComponentHandlerLoader.class.getClassLoader());
+    }
 
     private ComponentHandlerEntry wrap(T componentHandler) {
         ComponentDefinition componentDefinition = componentHandler.getDefinition();
