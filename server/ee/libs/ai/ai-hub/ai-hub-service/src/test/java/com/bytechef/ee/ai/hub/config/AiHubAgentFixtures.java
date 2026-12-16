@@ -17,6 +17,7 @@ import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
@@ -90,7 +91,6 @@ import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleAgentToo
 import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.ai.tool.config.ReportProblemAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.ai.tool.config.SearchDocsAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -113,6 +113,7 @@ import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseFacade;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import com.bytechef.platform.workflow.tool.config.TaskDispatcherAgentToolCallbackContributorConfiguration;
+import com.bytechef.platform.workflow.validator.WorkflowTaskValidator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -181,7 +182,8 @@ public final class AiHubAgentFixtures {
         mock(ActionDefinitionFacade.class), mock(ComponentDefinitionFacade.class),
         mock(TriggerDefinitionFacade.class), null);
     public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
-    public final TaskTools taskTools = new TaskTools(componentTools, taskDispatcherTools);
+    public final TaskTools taskTools = new TaskTools(
+        componentTools, taskDispatcherTools, mock(WorkflowTaskValidator.class));
     public final AiHubToolApprovalPolicy aiHubToolApprovalPolicy = mock(AiHubToolApprovalPolicy.class);
     public final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     public final ProjectFacade projectFacade = mock(ProjectFacade.class);
@@ -208,8 +210,8 @@ public final class AiHubAgentFixtures {
     public final EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
         mock(EmbeddingProviderStatusProvider.class);
     public final VectorStore copilotPgVectorStore = mock(VectorStore.class);
-    public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
-        mock(WebSearchToolCallbackProvider.class);
+    public final WebSearchToolCallbacks webSearchToolCallbackProvider =
+        mock(WebSearchToolCallbacks.class);
     public final AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider =
         new AiHubMemoryToolCallbackProvider(null, "");
     public final WorkflowExecutionTools workflowExecutionTools = new WorkflowExecutionTools(

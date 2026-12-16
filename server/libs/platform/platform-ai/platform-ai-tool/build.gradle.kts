@@ -29,7 +29,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-user:platform-user-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-api"))
-    implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-service"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
     implementation(libs.org.springaicommunity.spring.ai.agent.utils)
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
 

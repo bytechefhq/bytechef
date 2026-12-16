@@ -19,10 +19,10 @@ import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProjectWorkflo
 import com.bytechef.ee.embedded.configuration.domain.ConnectedUserReferenceDeployment;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceDeploymentManager.ReferenceResolution;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceDeploymentManager.RowSpec;
-import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
+import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserReferenceDeploymentService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -69,7 +69,7 @@ public class ConnectedUserReferenceRolloutManager {
     private final AutomationProjectConfigurationService automationProjectConfigurationService;
     private final ConnectedUserProjectConfigurationService connectedUserProjectConfigurationService;
     private final ConnectedUserProjectService connectedUserProjectService;
-    private final ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository;
+    private final ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService;
     private final ConnectedUserReferenceDeploymentManager connectedUserReferenceDeploymentManager;
     private final ConnectedUserReferenceDeploymentService connectedUserReferenceDeploymentService;
     private final ProjectDeploymentService projectDeploymentService;
@@ -82,7 +82,7 @@ public class ConnectedUserReferenceRolloutManager {
         AutomationProjectConfigurationService automationProjectConfigurationService,
         ConnectedUserProjectConfigurationService connectedUserProjectConfigurationService,
         ConnectedUserProjectService connectedUserProjectService,
-        ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository,
+        ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService,
         ConnectedUserReferenceDeploymentManager connectedUserReferenceDeploymentManager,
         ConnectedUserReferenceDeploymentService connectedUserReferenceDeploymentService,
         PlatformTransactionManager platformTransactionManager, ProjectDeploymentService projectDeploymentService,
@@ -91,7 +91,7 @@ public class ConnectedUserReferenceRolloutManager {
         this.automationProjectConfigurationService = automationProjectConfigurationService;
         this.connectedUserProjectConfigurationService = connectedUserProjectConfigurationService;
         this.connectedUserProjectService = connectedUserProjectService;
-        this.connectedUserProjectWorkflowRepository = connectedUserProjectWorkflowRepository;
+        this.connectedUserProjectWorkflowService = connectedUserProjectWorkflowService;
         this.connectedUserReferenceDeploymentManager = connectedUserReferenceDeploymentManager;
         this.connectedUserReferenceDeploymentService = connectedUserReferenceDeploymentService;
         this.projectDeploymentService = projectDeploymentService;
@@ -120,7 +120,7 @@ public class ConnectedUserReferenceRolloutManager {
 
             connectedUserReferenceDeploymentManager.deleteDeployment(projectDeployment.getId());
 
-            connectedUserProjectWorkflowRepository.saveAll(references);
+            connectedUserProjectWorkflowService.update(references);
         }
     }
 
@@ -156,7 +156,7 @@ public class ConnectedUserReferenceRolloutManager {
                 continue;
             }
 
-            connectedUserProjectWorkflowRepository.deleteAll(getReferences(connectedUserId, automationUuids));
+            connectedUserProjectWorkflowService.delete(getReferences(connectedUserId, automationUuids));
 
             Optional<ConnectedUserReferenceDeployment> referenceDeploymentOptional =
                 connectedUserReferenceDeploymentService.fetchConnectedUserReferenceDeployment(
@@ -557,7 +557,7 @@ public class ConnectedUserReferenceRolloutManager {
     private List<ConnectedUserProjectWorkflow> getReferences(
         long connectedUserId, Set<String> automationUuids) {
 
-        return connectedUserProjectWorkflowRepository.findAllByConnectedUserId(connectedUserId)
+        return connectedUserProjectWorkflowService.getAllConnectedUserProjectWorkflows(connectedUserId)
             .stream()
             .filter(reference -> automationUuids.contains(reference.getAutomationUuid()))
             .toList();
@@ -584,7 +584,8 @@ public class ConnectedUserReferenceRolloutManager {
     }
 
     private List<ConnectedUserProjectWorkflow> getReferences(long projectDeploymentId) {
-        return connectedUserProjectWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)
+        return connectedUserProjectWorkflowService
+            .getProjectDeploymentConnectedUserProjectWorkflows(projectDeploymentId)
             .stream()
             .filter(reference -> reference.getAutomationUuid() != null)
             .toList();
@@ -680,7 +681,7 @@ public class ConnectedUserReferenceRolloutManager {
                 projectDeploymentId, releasedVersion, rowSpecsByAutomationUuid);
         }
 
-        connectedUserProjectWorkflowRepository.saveAll(references);
+        connectedUserProjectWorkflowService.update(references);
     }
 
     private RowSpec resolveRowSpec(

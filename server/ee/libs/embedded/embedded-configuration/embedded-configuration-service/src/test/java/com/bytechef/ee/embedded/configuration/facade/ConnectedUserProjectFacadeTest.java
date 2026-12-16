@@ -27,7 +27,6 @@ import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProject;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowTemplateDTO;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowNotCopyableException;
-import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
@@ -73,8 +72,6 @@ class ConnectedUserProjectFacadeTest {
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService =
         mock(IntegrationInstanceConfigurationService.class);
     private final IntegrationService integrationService = mock(IntegrationService.class);
-    private final ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository =
-        mock(ConnectedUserProjectWorkflowRepository.class);
     private final ConnectedUserWorkflowValidator connectedUserWorkflowValidator =
         mock(ConnectedUserWorkflowValidator.class);
     private final EnvironmentService environmentService = mock(EnvironmentService.class);
@@ -88,7 +85,7 @@ class ConnectedUserProjectFacadeTest {
         connectedUserProjectFacade = new ConnectedUserProjectFacadeImpl(
             automationProjectConfigurationResolver, null, automationProjectFacade, automationProjectService,
             componentDefinitionService, null, connectedUserProjectService, null,
-            connectedUserProjectWorkflowManager, connectedUserProjectWorkflowRepository,
+            connectedUserProjectWorkflowManager,
             connectedUserProjectWorkflowService, null, null, connectedUserService, connectedUserWorkflowValidator,
             null, null, environmentService, integrationInstanceConfigurationService, integrationService, null, null,
             null, projectDeploymentFacade, projectDeploymentService, null, null, null, null, projectWorkflowService,

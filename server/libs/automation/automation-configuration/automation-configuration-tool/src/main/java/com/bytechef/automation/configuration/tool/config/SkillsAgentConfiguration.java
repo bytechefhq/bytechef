@@ -20,6 +20,7 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
@@ -30,7 +31,6 @@ import com.bytechef.platform.ai.skill.tool.SkillsTools;
 import com.bytechef.platform.ai.skill.tool.agent.SkillsSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -86,7 +86,7 @@ public class SkillsAgentConfiguration {
     }
 
     private static List<ToolCallback> getCurrentWebSearchToolCallbacks(
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider) {
+        WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
         Environment environment = EnvironmentContext.fetchCurrentEnvironment();
 
@@ -117,7 +117,7 @@ public class SkillsAgentConfiguration {
     SkillsSpringAIAgent skillsAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectTools readProjectTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, ReadSkillsTools readSkillsTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        WebSearchToolCallbacks webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
         OverrideChatClientResolver overrideChatClientResolver)
         throws AGUIException {
@@ -179,7 +179,7 @@ public class SkillsAgentConfiguration {
     public AgentToolChatClientFactory skillsAskSubAgentChatClientFactory(
         @Qualifier("skillsAskSubAgentChatClient") ChatClient skillsAskSubAgentChatClient, ChatModel chatModel,
         ReadProjectTools readProjectTools, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ReadSkillsTools readSkillsTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider) {
+        ReadSkillsTools readSkillsTools, WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
         return candidateChatModel -> {
             List<ToolCallback> webSearchToolCallbacks = getCurrentWebSearchToolCallbacks(

@@ -38,6 +38,7 @@ import com.bytechef.platform.component.tool.TaskTools.TaskMinimalInfo;
 import com.bytechef.platform.component.tool.TaskTools.TaskValidationResult;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools.TaskDispatcherMinimalInfo;
+import com.bytechef.platform.workflow.validator.WorkflowTaskValidatorImpl;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -68,7 +69,7 @@ class TaskToolsTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
 
-        taskTools = new TaskTools(componentTools, taskDispatcherTools);
+        taskTools = new TaskTools(componentTools, taskDispatcherTools, new WorkflowTaskValidatorImpl());
     }
 
     @Test

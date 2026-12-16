@@ -15,10 +15,10 @@ dependencies {
     implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:core:commons:commons-util"))
-    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":spring-ai:spring-ag-ui:packages:core"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
 
     testImplementation(project(":server:libs:test:test-support"))

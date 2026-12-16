@@ -23,6 +23,13 @@ public interface ConnectedUserProjectWorkflowService {
 
     void delete(long id);
 
+    void delete(List<ConnectedUserProjectWorkflow> connectedUserProjectWorkflows);
+
+    Optional<ConnectedUserProjectWorkflow> fetchConnectedUserProjectWorkflow(long id);
+
+    Optional<ConnectedUserProjectWorkflow>
+        fetchConnectedUserProjectWorkflow(long connectedUserProjectId, String automationUuid);
+
     Optional<ConnectedUserProjectWorkflow> fetchConnectedUserProjectWorkflow(
         long connectedUserProjectId, long projectWorkflowId);
 
@@ -39,5 +46,15 @@ public interface ConnectedUserProjectWorkflowService {
 
     List<ConnectedUserProjectWorkflow> getConnectedUserProjectWorkflows(long connectedUserProjectId);
 
+    List<ConnectedUserProjectWorkflow> getAutomationConnectedUserProjectWorkflows(Set<String> automationUuids);
+
+    List<ConnectedUserProjectWorkflow> getAllConnectedUserProjectWorkflows(long connectedUserId);
+
+    List<ConnectedUserProjectWorkflow> getProjectDeploymentConnectedUserProjectWorkflows(long projectDeploymentId);
+
     void incrementWorkflowVersion(long connectedUserProjectId, long projectWorkflowId);
+
+    ConnectedUserProjectWorkflow update(ConnectedUserProjectWorkflow connectedUserProjectWorkflow);
+
+    void update(List<ConnectedUserProjectWorkflow> connectedUserProjectWorkflows);
 }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 
 import com.agui.core.exception.AGUIException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -31,7 +32,6 @@ import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.agent.EmbeddedCodeWorkflowSpringAIAgent;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
-import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
@@ -144,7 +144,7 @@ class EmbeddedCopilotConfigurationTest {
             embeddedCopilotConfiguration.workflowEditorEmbeddedAskSpringAIAgent(
                 mock(ChatMemory.class), mock(ChatModel.class), new ReadIntegrationTools(integrationTools),
                 new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
-                mock(TaskTools.class), mock(WebSearchToolCallbackProvider.class), mock(WorkflowService.class),
+                mock(TaskTools.class), mock(WebSearchToolCallbacks.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
                 mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
@@ -157,7 +157,7 @@ class EmbeddedCopilotConfigurationTest {
             embeddedCopilotConfiguration.workflowEditorEmbeddedAskSpringAIAgent(
                 mock(ChatMemory.class), mock(ChatModel.class), new ReadIntegrationTools(integrationTools),
                 new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
-                mock(TaskTools.class), mock(WebSearchToolCallbackProvider.class), mock(WorkflowService.class),
+                mock(TaskTools.class), mock(WebSearchToolCallbacks.class), mock(WorkflowService.class),
                 mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
                 mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class));
 
