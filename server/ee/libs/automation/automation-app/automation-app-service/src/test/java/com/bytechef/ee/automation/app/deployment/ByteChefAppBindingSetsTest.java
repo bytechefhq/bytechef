@@ -159,6 +159,21 @@ class ByteChefAppBindingSetsTest {
     }
 
     @Test
+    void testSchemaKeptAsTextNeverEqualsAParsedSchema() {
+        stubCallableWorkflow(INPUT_SCHEMA, "{\"unclosed\": true");
+
+        Map<String, Object> textBindingSet = byteChefAppBindingSets.of(appInstance);
+        Map<String, ?> readTextBindingSet = JsonUtils.readMap(JsonUtils.write(textBindingSet));
+
+        assertThat(ByteChefAppBindingSets.differences(readTextBindingSet, textBindingSet)).isEmpty();
+
+        stubCallableWorkflow(INPUT_SCHEMA, "{\"unclosed\": true}");
+
+        assertThat(ByteChefAppBindingSets.differences(readTextBindingSet, byteChefAppBindingSets.of(appInstance)))
+            .containsExactly("create-request.outputSchema");
+    }
+
+    @Test
     void testOtherProjectDeploymentIsNoDifference() {
         Map<String, Object> bindingSet = byteChefAppBindingSets.of(appInstance);
 

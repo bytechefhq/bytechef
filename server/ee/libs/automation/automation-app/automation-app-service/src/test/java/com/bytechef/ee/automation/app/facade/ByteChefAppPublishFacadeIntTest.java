@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -96,6 +97,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -606,12 +608,12 @@ class ByteChefAppPublishFacadeIntTest {
     }
 
     @Test
-    void testPublishedSourceWithoutAStoredHashIsReturned() {
+    void testPublishedSourceWithoutAStoredHashRefused() {
         publish("1.0");
 
-        jdbcTemplate.update("UPDATE app_version SET source_hash = NULL WHERE app_id = ?", appId);
+        clearSourceHashes();
 
-        assertThat(getPublishedSource(appInstanceId)).isEqualTo(new ByteChefAppSourceDTO(SOURCE, sha256(SOURCE)));
+        assertErrorType(() -> getPublishedSource(appInstanceId), AppErrorType.SOURCE_CHANGED);
     }
 
     @Test
@@ -766,6 +768,65 @@ class ByteChefAppPublishFacadeIntTest {
     }
 
     @Test
+    void testRollbackToAVersionWithoutAStoredHashRefused() {
+        AppDeploymentDTO firstAppDeployment = publish("1.0");
+        AppDeploymentDTO secondAppDeployment = publish("1.1");
+
+        clearSourceHashes();
+
+        assertErrorType(
+            () -> appDeploymentFacade.rollback(appInstanceId, getAppVersionId(firstAppDeployment)),
+            AppErrorType.SOURCE_CHANGED);
+        assertThat(getCurrentAppDeploymentId(appInstanceId)).isEqualTo(secondAppDeployment.id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "true", "null", "[1]", "not json"
+    })
+    void testOutputSchemaThatIsNotAnObjectIsPublishedAndComparedAsText(String outputSchema) {
+        stubCallableWorkflow(INPUT_SCHEMA, outputSchema);
+
+        AppDeploymentDTO firstAppDeployment = publish("1.0");
+
+        AppVersion appVersion = getAppVersion(firstAppDeployment);
+
+        assertThat(getEntry(Objects.requireNonNull(appVersion.getBindingSet()), "workflows", "create-request"))
+            .containsEntry("outputSchema", outputSchema);
+
+        publish("1.1");
+
+        AppDeploymentDTO rolledBackAppDeployment = appDeploymentFacade.rollback(
+            appInstanceId, getAppVersionId(firstAppDeployment));
+
+        assertThat(getCurrentAppDeploymentId(appInstanceId)).isEqualTo(rolledBackAppDeployment.id());
+
+        for (String changedOutputSchema : List.of("false", OUTPUT_SCHEMA)) {
+            stubCallableWorkflow(INPUT_SCHEMA, changedOutputSchema);
+
+            ConfigurationException configurationException = getRollbackException(firstAppDeployment);
+
+            assertThat(configurationException.getErrorKey())
+                .isEqualTo(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey());
+            assertThat(configurationException.getMessage()).endsWith(": create-request.outputSchema");
+        }
+    }
+
+    @Test
+    void testInputSchemaThatIsNotAnObjectCannotBePublishedOrRolledBackTo() {
+        AppDeploymentDTO appDeployment = publish("1.0");
+
+        stubCallableWorkflow("true");
+
+        assertErrorType(() -> publish("1.1"), AppErrorType.APP_WORKFLOW_UNAVAILABLE);
+
+        ConfigurationException configurationException = getRollbackException(appDeployment);
+
+        assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey());
+        assertThat(configurationException.getMessage()).endsWith(": create-request.inputSchema");
+    }
+
+    @Test
     void testRollbackOfATerminatedInstanceRefused() {
         AppDeploymentDTO appDeployment = publish("1.0");
 
@@ -891,6 +952,36 @@ class ByteChefAppPublishFacadeIntTest {
     }
 
     @Test
+    void testSecondConcurrentDeleteAnswersLikeAMissingApp() throws Exception {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+
+        runWhileLocked(
+            () -> appFacade.deleteApp(appId),
+            () -> failure.set(catchThrowable(() -> appFacade.deleteApp(appId))));
+
+        assertThat(failure.get()).isInstanceOfSatisfying(
+            ConfigurationException.class,
+            configurationException -> assertThat(configurationException.getErrorKey())
+                .isEqualTo(AppErrorType.APP_NOT_FOUND.getErrorKey()));
+        verify(appAuditPublisher, times(1)).publish(AppAuditEvent.APP_DELETED, appId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(AppOperation.class)
+    void testOperationsOnTheSourceExcludeEachOther(AppOperation appOperation) throws Exception {
+        long otherAssetFileId = createFile("other");
+
+        Runnable runnable = switch (appOperation) {
+            case ACCEPT -> () -> byteChefAppSourceFacade.accept(appId, sha256(SOURCE));
+            case DELETE -> () -> appFacade.deleteApp(appId);
+            case PUBLISH -> () -> publish("1.0");
+            case SET_DRAFT -> () -> byteChefAppSourceFacade.setDraft(appId, otherAssetFileId);
+        };
+
+        runWhileLocked(() -> appService.lockApp(appId), runnable);
+    }
+
+    @Test
     void testDeleteAppWaitsForAPublish() throws Exception {
         runWhileLocked(() -> publish("1.0"), () -> appFacade.deleteApp(appId));
 
@@ -957,6 +1048,10 @@ class ByteChefAppPublishFacadeIntTest {
                 Map.of(
                     "status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"),
                     "submitted", new AppServerSetValue(AppServerSetValueType.NOW, null))));
+    }
+
+    private void clearSourceHashes() {
+        jdbcTemplate.update("UPDATE app_version SET source_hash = NULL WHERE app_id = ?", appId);
     }
 
     private long createApp(String name) {
@@ -1150,10 +1245,14 @@ class ByteChefAppPublishFacadeIntTest {
     }
 
     private void stubCallableWorkflow(String inputSchema) {
+        stubCallableWorkflow(inputSchema, OUTPUT_SCHEMA);
+    }
+
+    private void stubCallableWorkflow(String inputSchema, String outputSchema) {
         doReturn(
             Optional.of(
                 new CallableWorkflow(
-                    "workflow-1", "trigger_1", "Create request", null, inputSchema, OUTPUT_SCHEMA, Map.of())))
+                    "workflow-1", "trigger_1", "Create request", null, inputSchema, outputSchema, Map.of())))
                         .when(appCallableWorkflowResolver)
                         .resolve(eq(WORKSPACE_ID), any(), anyLong(), eq(WORKFLOW_UUID));
     }
@@ -1161,6 +1260,10 @@ class ByteChefAppPublishFacadeIntTest {
     private void updateFile(String source) {
         assetFileFacade.updateContent(
             assetFileId, "text/jsx", new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private enum AppOperation {
+        ACCEPT, DELETE, PUBLISH, SET_DRAFT
     }
 
     @ComponentScan(basePackages = "com.bytechef.automation.assetfile")

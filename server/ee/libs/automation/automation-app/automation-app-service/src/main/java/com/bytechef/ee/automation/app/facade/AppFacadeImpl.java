@@ -225,11 +225,11 @@ public class AppFacadeImpl implements AppFacade {
     @Override
     @PreAuthorize("hasPermission(#id, 'App', 'APP_MANAGE')")
     public void deleteApp(long id) {
+        appService.lockApp(id);
+
         App app = appService.getApp(id);
 
         checkManageInEveryEnvironment(app);
-
-        appService.lockApp(id);
 
         List<AppInstance> appInstances = appInstanceService.getAppInstances(id);
         List<FileEntry> sourceFiles = appVersionService.getSourceFiles(id);

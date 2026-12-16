@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceService.CreatedAppInstance;
+import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
@@ -98,6 +99,7 @@ public class AppInstancePromotionApplier {
     private final AppInstancePromotionPreconditions appInstancePromotionPreconditions;
     private final AppInstancePromotionService appInstancePromotionService;
     private final AppInstanceService appInstanceService;
+    private final AppService appService;
     private final TransactionTemplate auditTransactionTemplate;
     private final PermissionService permissionService;
     private final UserService userService;
@@ -110,7 +112,8 @@ public class AppInstancePromotionApplier {
         AppInstancePromotionPlanner appInstancePromotionPlanner,
         AppInstancePromotionPreconditions appInstancePromotionPreconditions,
         AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
-        PermissionService permissionService, PlatformTransactionManager transactionManager, UserService userService) {
+        AppService appService, PermissionService permissionService, PlatformTransactionManager transactionManager,
+        UserService userService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appDeploymentService = appDeploymentService;
@@ -120,6 +123,7 @@ public class AppInstancePromotionApplier {
         this.appInstancePromotionPreconditions = appInstancePromotionPreconditions;
         this.appInstancePromotionService = appInstancePromotionService;
         this.appInstanceService = appInstanceService;
+        this.appService = appService;
         this.permissionService = permissionService;
         this.userService = userService;
 
@@ -583,6 +587,7 @@ public class AppInstancePromotionApplier {
     private AppInstance lockSource(long sourceId) {
         AppInstance source = appInstanceService.getAppInstance(sourceId);
 
+        appService.lockAppReference(source.getAppId());
         appInstanceService.lockLineage(source.getLineageUuid());
 
         AppInstance lockedSource = appInstanceService.getAppInstance(sourceId);

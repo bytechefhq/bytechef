@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +36,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnEEVersion
 public class ByteChefAppBindingSetsImpl implements ByteChefAppBindingSets {
+
+    private static final String OUTPUT_SCHEMA = "outputSchema";
 
     private final AppCallableWorkflowResolver appCallableWorkflowResolver;
     private final AppDataTableService appDataTableService;
@@ -72,11 +75,11 @@ public class ByteChefAppBindingSetsImpl implements ByteChefAppBindingSets {
         return bindingSet;
     }
 
-    private static void putSchema(Map<String, Object> workflow, String attribute, @Nullable String schema) {
-        Map<String, Object> parsedSchema = AppWorkflowSchemas.parse(schema);
-
-        if (parsedSchema != null) {
-            workflow.put(attribute, sort(parsedSchema));
+    private static @Nullable Object parseSchemaOrNull(@Nullable String schema) {
+        try {
+            return sort(AppWorkflowSchemas.parse(schema));
+        } catch (IllegalArgumentException illegalArgumentException) {
+            return null;
         }
     }
 
@@ -166,8 +169,19 @@ public class ByteChefAppBindingSetsImpl implements ByteChefAppBindingSets {
             appWorkflow.getWorkflowUuid());
 
         callableWorkflow.ifPresent(currentCallableWorkflow -> {
-            putSchema(workflow, INPUT_SCHEMA, currentCallableWorkflow.inputSchema());
-            putSchema(workflow, "outputSchema", currentCallableWorkflow.outputSchema());
+            Object inputSchema = parseSchemaOrNull(currentCallableWorkflow.inputSchema());
+
+            if (inputSchema != null) {
+                workflow.put(INPUT_SCHEMA, inputSchema);
+            }
+
+            String outputSchemaText = currentCallableWorkflow.outputSchema();
+
+            if (StringUtils.isNotBlank(outputSchemaText)) {
+                Object outputSchema = parseSchemaOrNull(outputSchemaText);
+
+                workflow.put(OUTPUT_SCHEMA, outputSchema == null ? outputSchemaText : outputSchema);
+            }
         });
 
         return workflow;

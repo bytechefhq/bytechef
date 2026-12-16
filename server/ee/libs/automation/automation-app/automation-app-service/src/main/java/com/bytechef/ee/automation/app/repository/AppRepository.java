@@ -49,6 +49,9 @@ public interface AppRepository extends ListCrudRepository<App, Long> {
     @Query("SELECT id FROM app WHERE id = :id FOR UPDATE")
     Optional<Long> lockApp(@Param("id") long id);
 
+    @Query("SELECT id FROM app WHERE id = :id FOR KEY SHARE")
+    Optional<Long> lockAppReference(@Param("id") long id);
+
     @Query("""
         SELECT 1 FROM pg_advisory_xact_lock(
             hashtext('app_source_asset_file'), hashtext(current_schema() || ':' || CAST(:assetFileId AS TEXT)))
