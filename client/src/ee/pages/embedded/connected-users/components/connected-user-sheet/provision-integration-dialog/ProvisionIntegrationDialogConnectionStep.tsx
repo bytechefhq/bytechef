@@ -1,4 +1,5 @@
 import {Label} from '@/components/ui/label';
+import {connectedUserEntersAuthorizationFields} from '@/ee/pages/embedded/shared/oAuth2AuthorizationTypes';
 import {ProvisionableIntegrationInstanceConfiguration} from '@/ee/shared/middleware/embedded/configuration';
 import Properties from '@/pages/platform/workflow-editor/components/properties/Properties';
 import {WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
@@ -42,13 +43,17 @@ const ProvisionIntegrationDialogConnectionStep = ({
 
     const authorizationProperties = authorization?.properties ?? [];
 
+    const connectedUserAuthorizationProperties = connectedUserEntersAuthorizationFields(authorizationType)
+        ? authorizationProperties
+        : [];
+
     const authorizationPropertyNames = new Set(authorizationProperties.map((property) => property.name));
 
     const connectionProperties = (connectionDefinition?.properties ?? []).filter(
         (property) => !authorizationPropertyNames.has(property.name)
     );
 
-    const properties = [...connectionProperties, ...authorizationProperties].filter(
+    const properties = [...connectionProperties, ...connectedUserAuthorizationProperties].filter(
         (property) => !sharedConnectionParameterNames.includes(property.name!)
     ) as PropertyAllType[];
 
