@@ -1,0 +1,848 @@
+import {afterEach, describe, expect, it, vi} from 'vitest';
+
+import {ATTRS, INPUT_TYPES, TAGS} from '../allowlist';
+import {FORGED_ATTRIBUTES, FORGED_ATTRIBUTE_TAGS, FORGED_INPUT_TYPES, FORGED_TAGS} from './forgedMessages';
+import {createTestRenderer} from './testRenderer';
+
+const getAttributes = (element: Element) =>
+    Object.fromEntries([...element.attributes].map(({name, value}) => [name, value]));
+
+describe('renderer', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+
+        document.body.replaceChildren();
+    });
+
+    it('draws elements, text and nesting', () => {
+        const frame = createTestRenderer();
+
+        frame.draw([
+            ['create', 1, 'ul'],
+            ['append', 0, 1],
+            ['create', 2, 'li'],
+            ['createText', 3, 'second'],
+            ['append', 2, 3],
+            ['append', 1, 2],
+            ['create', 4, 'li'],
+            ['createText', 5, 'first'],
+            ['append', 4, 5],
+            ['insertBefore', 1, 4, 2],
+        ]);
+
+        expect(frame.root.innerHTML).toBe('<ul><li>first</li><li>second</li></ul>');
+
+        frame.draw([
+            ['append', 1, 4],
+            ['setText', 5, '<b>last</b>'],
+        ]);
+
+        expect(frame.root.innerHTML).toBe('<ul><li>second</li><li>&lt;b&gt;last&lt;/b&gt;</li></ul>');
+        expect(frame.messages).toEqual([]);
+    });
+
+    describe('tags', () => {
+        it.each(FORGED_TAGS)('refuses the tag %j', (tag) => {
+            const frame = createTestRenderer();
+
+            const element = frame.drawElement(tag);
+
+            expect(element.localName).toBe('span');
+            expect(frame.getErrors()).toEqual([
+                {kind: 'renderError', message: expect.stringContaining('not available'), op: 'create', version: 1},
+            ]);
+        });
+
+        it.each(['ScRiPt', 'script\u0000', '\tscript', 'script/', 'a ', 'toString', ''])(
+            'refuses the disguised tag %j',
+            (tag) => {
+                expect(createTestRenderer().drawElement(tag).localName).toBe('span');
+            }
+        );
+
+        it.each([null, 1, {}, ['b'], undefined])('creates nothing for the tag %j', (tag) => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, tag],
+                ['append', 0, 1],
+            ]);
+
+            expect(frame.root).toBeEmptyDOMElement();
+            expect(frame.getErrors()).toHaveLength(2);
+        });
+
+        it('draws every allowed tag as a plain HTML element', () => {
+            for (const tag of TAGS) {
+                const frame = createTestRenderer();
+
+                const element = frame.drawElement(tag);
+
+                expect(element.localName).toBe(tag);
+                expect(element).toBeInstanceOf(HTMLElement);
+                expect(frame.messages).toEqual([]);
+            }
+        });
+    });
+
+    describe('attributes', () => {
+        it.each(Object.keys(FORGED_ATTRIBUTES))('refuses the attribute %j on every tag', (name) => {
+            expect(ATTRS.has(name)).toBe(false);
+
+            for (const tag of FORGED_ATTRIBUTE_TAGS) {
+                const frame = createTestRenderer();
+
+                const plainAttributes = getAttributes(frame.drawElement(tag));
+
+                const element = frame.drawElement(tag, {[name]: FORGED_ATTRIBUTES[name]}, 2);
+
+                expect(getAttributes(element)).toEqual(plainAttributes);
+                expect(element).toBeEmptyDOMElement();
+            }
+        });
+
+        it.each([
+            'constructor',
+            '__proto__',
+            'toString',
+            'hasOwnProperty',
+            'TITLE',
+            ' title',
+            'title\n',
+            'title\u0000',
+        ])('refuses the name %j', (name) => {
+            const element = createTestRenderer().drawElement('p', JSON.parse(`{${JSON.stringify(name)}: "x"}`));
+
+            expect(getAttributes(element)).toEqual({});
+        });
+
+        it('reports a refused attribute and draws the others', () => {
+            const frame = createTestRenderer();
+
+            const element = frame.drawElement('input', {autoComplete: 'off', placeholder: 'Name'});
+
+            expect(element).toHaveAttribute('placeholder', 'Name');
+            expect(frame.getErrors()).toEqual([
+                expect.objectContaining({message: expect.stringContaining('autoComplete'), op: 'attributes'}),
+            ]);
+        });
+
+        it.each(FORGED_INPUT_TYPES)('refuses the input type %j', (type) => {
+            const frame = createTestRenderer();
+
+            const input = frame.drawElement('input', {type}) as HTMLInputElement;
+
+            expect(input.type).toBe('text');
+
+            frame.draw([['attributes', 1, {type: 'date'}]]);
+            frame.draw([['attributes', 1, {type}]]);
+
+            expect(input.type).toBe('text');
+        });
+
+        it('draws every allowed input type', () => {
+            const frame = createTestRenderer();
+
+            for (const type of INPUT_TYPES) {
+                const input = frame.drawElement('input', {type}, [...INPUT_TYPES].indexOf(type) + 1);
+
+                expect((input as HTMLInputElement).type).toBe(type);
+            }
+
+            expect(INPUT_TYPES).not.toContain('password');
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('makes a button of any other type a plain button', () => {
+            const frame = createTestRenderer();
+
+            expect(frame.drawElement('button', {type: 'submit'}, 1)).toHaveAttribute('type', 'submit');
+            expect(frame.drawElement('button', {type: 'reset'}, 2)).toHaveAttribute('type', 'button');
+            expect(frame.drawElement('button', {type: 'x'}, 3)).toHaveAttribute('type', 'button');
+        });
+
+        it.each([
+            ['div', 'disabled', true],
+            ['div', 'type', 'text'],
+            ['form', 'name', 'createElement'],
+            ['p', 'name', 'cookie'],
+            ['p', 'value', 'x'],
+            ['p', 'checked', true],
+            ['a', 'multiple', true],
+        ])('refuses on <%s> the attribute %s of other tags', (tag, name, value) => {
+            const frame = createTestRenderer();
+
+            const element = frame.drawElement(tag, {[name]: value});
+
+            expect(element).not.toHaveAttribute(name);
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it.each([
+            ['p', 'title', {toString: 1}],
+            ['p', 'title', ['x']],
+            ['p', 'tabIndex', NaN],
+            ['p', 'tabIndex', '1; x'],
+            ['p', 'dir', 'up'],
+            ['p', 'role', 'application'],
+            ['p', 'lang', 'en"><b>'],
+            ['p', 'aria-modal', 'maybe'],
+            ['td', 'colSpan', Infinity],
+            ['input', 'min', 'javascript(1)'],
+            ['input', 'inputMode', 'x'],
+            ['th', 'scope', 'x'],
+        ])('refuses on <%s> as %s the value %j', (tag, name, value) => {
+            const frame = createTestRenderer();
+
+            const plainAttributes = getAttributes(frame.drawElement(tag));
+
+            expect(getAttributes(frame.drawElement(tag, {[name]: value}, 2))).toEqual(plainAttributes);
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('writes names and values as HTML does', () => {
+            const frame = createTestRenderer();
+
+            const attributes = (tag: string, values: Record<string, unknown>, nodeId: number) =>
+                getAttributes(frame.drawElement(tag, values, nodeId));
+
+            expect(attributes('td', {colSpan: 3, rowSpan: '2'}, 1)).toEqual({colspan: '3', rowspan: '2'});
+            expect(attributes('td', {colSpan: 100000, rowSpan: 0}, 2)).toEqual({colspan: '100', rowspan: '1'});
+            expect(attributes('time', {dateTime: '2026-12-16'}, 3)).toEqual({datetime: '2026-12-16'});
+            expect(attributes('p', {'aria-expanded': false, 'aria-invalid': true, hidden: true}, 4)).toEqual({
+                'aria-expanded': 'false',
+                'aria-invalid': 'true',
+                hidden: '',
+            });
+            expect(attributes('p', {hidden: false, title: null}, 5)).toEqual({});
+            expect(attributes('option', {disabled: true, value: 7}, 6)).toEqual({disabled: '', value: '7'});
+            expect(attributes('progress', {max: 10, value: 4}, 7)).toEqual({max: '10', value: '4'});
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('removes attributes that are missing from the next set', () => {
+            const frame = createTestRenderer();
+
+            const element = frame.drawElement('button', {
+                className: 'app-button',
+                disabled: true,
+                style: {color: 'red'},
+                title: 'Save',
+            });
+
+            frame.draw([['attributes', 1, {title: 'Send'}]]);
+
+            expect(getAttributes(element)).toEqual({title: 'Send'});
+        });
+
+        it('keeps only classes of the runtime and says nothing about others', () => {
+            const frame = createTestRenderer();
+
+            const element = frame.drawElement('p', {
+                className: 'app-card flex app-hidden\tapp-muted APP-ROW constructor',
+            });
+
+            expect(element.className).toBe('app-card app-muted');
+            expect(getAttributes(frame.drawElement('p', {className: 'mt-4', 'data-testid': 'x'}, 2))).toEqual({});
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('keeps the ids of the app apart from all other ids', () => {
+            const frame = createTestRenderer();
+
+            const label = frame.drawElement('label', {htmlFor: 'root', id: 'caption'}, 1) as HTMLLabelElement;
+
+            const input = frame.drawElement('input', {'aria-labelledby': 'caption  root', id: 'root'}, 2);
+
+            expect(label.control).toBe(input);
+            expect(document.getElementById('root')).toBeNull();
+            expect(input.getAttribute('aria-labelledby')!.split(' ')).toEqual([label.id, input.id]);
+            expect(getAttributes(frame.drawElement('p', {id: 'a b'}, 3))).toEqual({});
+        });
+
+        it('cuts long text in attributes', () => {
+            expect(createTestRenderer().drawElement('p', {title: 'a'.repeat(5000)}).title).toHaveLength(1000);
+        });
+
+        it('refuses a set with too many names before it draws any', () => {
+            const frame = createTestRenderer();
+
+            const attributes = Object.fromEntries(Array.from({length: 100}, (_, index) => [`name${index}`, 'x']));
+
+            const element = frame.drawElement('p', {title: 'x', ...attributes});
+
+            expect(getAttributes(element)).toEqual({});
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it.each([null, 'title', ['title'], 5, new Map([['title', 'x']]), undefined])(
+            'refuses the attributes %j',
+            (attributes) => {
+                const frame = createTestRenderer();
+
+                frame.draw([
+                    ['create', 1, 'p'],
+                    ['attributes', 1, attributes],
+                    ['append', 0, 1],
+                ]);
+
+                expect(frame.root.innerHTML).toBe('<p></p>');
+                expect(frame.getErrors()).toHaveLength(1);
+            }
+        );
+
+        it('bounds how many cells are merged', () => {
+            const frame = createTestRenderer();
+
+            const operations = Array.from({length: 200}, (_, index) => [
+                ['create', index + 1, 'td'],
+                ['attributes', index + 1, {colSpan: 20, rowSpan: 20}],
+                ['append', 0, index + 1],
+            ]).flat();
+
+            frame.draw(operations);
+
+            expect(frame.root.querySelectorAll('[colspan]').length).toBeLessThan(60);
+            expect(frame.root.children).toHaveLength(200);
+            expect(frame.getErrors()).toHaveLength(1);
+            expect(frame.getBudgets()).toEqual([]);
+
+            frame.draw(Array.from({length: 200}, (_, index) => ['remove', index + 1]));
+
+            expect(frame.drawElement('td', {colSpan: 20, rowSpan: 20}, 500)).toHaveAttribute('colspan', '20');
+        });
+    });
+
+    describe('fields', () => {
+        const type = (input: HTMLInputElement, value: string) => {
+            input.value = value;
+        };
+
+        it('writes a value only when it differs', () => {
+            const frame = createTestRenderer();
+
+            const input = frame.drawElement('input', {value: 'abc'}) as HTMLInputElement;
+
+            expect(input.value).toBe('abc');
+            expect(input).not.toHaveAttribute('value');
+
+            input.setSelectionRange(1, 1);
+
+            frame.draw([['attributes', 1, {title: 'x', value: 'abc'}]]);
+
+            expect(input.selectionStart).toBe(1);
+
+            type(input, 'abcd');
+
+            frame.draw([]);
+
+            expect(input.value).toBe('abc');
+        });
+
+        it('leaves a text with Windows line ends alone once it is written', () => {
+            const frame = createTestRenderer();
+
+            const textarea = frame.drawElement('textarea', {value: 'one\r\ntwo'}) as HTMLTextAreaElement;
+
+            expect(textarea.value).toBe('one\ntwo');
+
+            textarea.setSelectionRange(1, 1);
+
+            frame.draw([]);
+
+            expect(textarea.selectionStart).toBe(1);
+        });
+
+        it('takes a default value and a default choice once', () => {
+            const frame = createTestRenderer();
+
+            const input = frame.drawElement('input', {defaultValue: 'abc'}, 1) as HTMLInputElement;
+            const box = frame.drawElement('input', {defaultChecked: true, type: 'checkbox'}, 2) as HTMLInputElement;
+
+            type(input, 'typed');
+            box.checked = false;
+
+            frame.draw([
+                ['attributes', 1, {defaultValue: 'abc', title: 'x'}],
+                ['attributes', 2, {defaultChecked: true, title: 'x', type: 'checkbox'}],
+            ]);
+
+            expect([input.value, box.checked]).toEqual(['typed', false]);
+        });
+
+        it('chooses options that come after the value', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'select'],
+                ['attributes', 1, {value: 'b'}],
+                ['create', 2, 'select'],
+                ['attributes', 2, {defaultValue: ['a', 'b'], multiple: true}],
+                ...[3, 4, 5, 6].flatMap((nodeId) => [
+                    ['create', nodeId, 'option'],
+                    ['attributes', nodeId, {value: nodeId % 2 ? 'a' : 'b'}],
+                    ['append', nodeId < 5 ? 1 : 2, nodeId],
+                ]),
+                ['append', 0, 1],
+                ['append', 0, 2],
+            ]);
+
+            const [single, multiple] = frame.root.querySelectorAll('select');
+
+            expect(single.value).toBe('b');
+            expect([...multiple.selectedOptions].map(({value}) => value)).toEqual(['a', 'b']);
+        });
+
+        it('does not let a person type more than it sends', () => {
+            const frame = createTestRenderer();
+
+            expect(frame.drawElement('textarea', {}, 1)).toHaveAttribute('maxlength', '100000');
+            expect(frame.drawElement('input', {maxLength: 5}, 2)).toHaveAttribute('maxlength', '5');
+            expect(frame.drawElement('input', {maxLength: 5_000_000}, 3)).toHaveAttribute('maxlength', '100000');
+        });
+
+        it('cuts a value that is too long and says so', () => {
+            const frame = createTestRenderer();
+
+            const area = frame.drawElement('textarea', {value: 'a'.repeat(100_001)}) as HTMLTextAreaElement;
+
+            expect(area.value).toHaveLength(100_000);
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+    });
+
+    describe('limits of one kind of element', () => {
+        const tooManyNames = Object.fromEntries(Array.from({length: 61}, (_, index) => [`name${index}`, 1]));
+
+        it.each([
+            ['attributes', tooManyNames],
+            ['styles', {style: tooManyNames}],
+            ['a value that is no object', null],
+        ])('counts an element further after a refused change with %s', (_, refusedAttributes) => {
+            const frame = createTestRenderer();
+
+            const style = {position: 'absolute'};
+
+            frame.draw(
+                Array.from({length: 100}, (_unused, index) => [
+                    ['create', index + 1, 'p'],
+                    ['attributes', index + 1, {style}],
+                    ['append', 0, index + 1],
+                ]).flat()
+            );
+
+            frame.draw([['attributes', 1, refusedAttributes]]);
+
+            expect(frame.drawElement('p', {style}, 101)).not.toHaveAttribute('style');
+            expect(frame.root.querySelectorAll('[style]')).toHaveLength(100);
+
+            frame.draw([['remove', 1]]);
+
+            expect(frame.drawElement('p', {style}, 102)).toHaveAttribute('style', 'position: absolute;');
+        });
+    });
+
+    describe('operations', () => {
+        it('reports an operation that throws and applies the rest', () => {
+            const frame = createTestRenderer();
+
+            vi.spyOn(Element.prototype, 'setAttribute').mockImplementationOnce(() => {
+                throw new Error('Broken attribute');
+            });
+
+            const {draw, getErrors, root} = createTestRenderer();
+
+            draw([
+                ['create', 1, 'p'],
+                ['attributes', 1, {title: 'x'}],
+                ['append', 0, 1],
+                ['createText', 2, 'drawn'],
+                ['append', 1, 2],
+            ]);
+
+            expect(root).toHaveTextContent('drawn');
+            expect(getErrors()).toEqual([
+                {kind: 'renderError', message: 'Broken attribute', op: 'attributes', version: 1},
+            ]);
+            expect(frame.messages).toEqual([]);
+        });
+
+        it.each([
+            [['append', 0, 99]],
+            [['append', 99, 1]],
+            [['append', 0, 0]],
+            [['append', 2, 1]],
+            [['append', 1, 1]],
+            [['append', 3, 1]],
+            [['append', '0', '1']],
+            [['append', 0, NaN]],
+            [['append', 0]],
+            [['attributes', 0, {title: 'x'}]],
+            [['attributes', 2, {title: 'x'}]],
+            [['create', 0, 'b']],
+            [['create', 1, 'b']],
+            [['create', 2, 'b']],
+            [['create', -1, 'b']],
+            [['create', 1.5, 'b']],
+            [['create', Infinity, 'b']],
+            [['create', '7', 'b']],
+            [['create', null, 'b']],
+            [['createText', 1, 'x']],
+            [['createText', 7, {}]],
+            [['createText', 7]],
+            [['focus', 0]],
+            [['focus', 2]],
+            [['focus', 99]],
+            [['insertBefore', 0, 3, 99]],
+            [['insertBefore', 0, 3, 2]],
+            [['insertBefore', 0, 3, null]],
+            [['insertBefore', 0, 3, 3]],
+            [['remove', 0]],
+            [['remove', 99]],
+            [['remove']],
+            [['scrollIntoView', 0]],
+            [['setText', 1, 'x']],
+            [['setText', 2, 5]],
+            [['constructor', 1]],
+            [['__proto__', 1]],
+            [['hide', 1, true]],
+            [[]],
+            [[['create'], 7, 'b']],
+            [[null, null]],
+            [null],
+            [undefined],
+            ['create'],
+            [{0: 'create', 1: 7, 2: 'b'}],
+        ])('refuses %j and changes nothing', (operation) => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'p'],
+                ['createText', 2, 'text'],
+                ['append', 1, 2],
+                ['append', 0, 1],
+                ['create', 3, 'i'],
+                ['append', 1, 3],
+            ]);
+
+            const before = frame.root.innerHTML;
+
+            frame.draw([operation, ['setText', 2, 'next']]);
+
+            expect(frame.root.innerHTML).toBe(before.replace('text', 'next'));
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('refuses a node inside itself', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'div'],
+                ['create', 2, 'div'],
+                ['create', 3, 'div'],
+                ['append', 1, 2],
+                ['append', 2, 3],
+                ['append', 0, 1],
+                ['append', 3, 1],
+                ['append', 3, 2],
+            ]);
+
+            expect(frame.root.innerHTML).toBe('<div><div><div></div></div></div>');
+            expect(frame.getErrors()).not.toHaveLength(0);
+        });
+
+        it('forgets a removed node with everything in it', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'div'],
+                ['create', 2, 'p'],
+                ['createText', 3, 'x'],
+                ['append', 2, 3],
+                ['append', 1, 2],
+                ['append', 0, 1],
+                ['remove', 1],
+            ]);
+
+            expect(frame.root).toBeEmptyDOMElement();
+            expect(frame.messages).toEqual([]);
+
+            for (const operation of [
+                ['append', 0, 2],
+                ['setText', 3, 'y'],
+                ['remove', 2],
+            ]) {
+                frame.draw([operation]);
+            }
+
+            expect(frame.getErrors().map(({op}) => op)).toEqual(['append', 'setText', 'remove']);
+        });
+
+        it('bounds the depth of the tree, however it is built', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ...Array.from({length: 300}, (_, index) => ['create', index + 1, 'div']),
+                ...Array.from({length: 299}, (_, index) => ['append', index + 1, index + 2]),
+                ['append', 0, 1],
+            ]);
+            frame.draw([
+                ...Array.from({length: 299}, (_, index) => ['append', 300 - index - 1, 300 - index]),
+                ['append', 0, 1],
+            ]);
+
+            const getDepth = (element: Element): number =>
+                1 + Math.max(0, ...[...element.children].map((child) => getDepth(child)));
+
+            expect(getDepth(frame.root)).toBeLessThanOrEqual(65);
+            expect(frame.getErrors()).not.toHaveLength(0);
+        });
+
+        it.each([
+            null,
+            undefined,
+            'x',
+            5,
+            [],
+            {},
+            {kind: 'ui'},
+            {kind: 'ui', operations: [], version: 2},
+            {kind: 'ui', operations: 'create', version: 1},
+            {kind: 'ui', operations: {length: 3}, version: 1},
+            {kind: 'call', operations: [], version: 1},
+        ])('survives the message %j', (message) => {
+            const frame = createTestRenderer();
+
+            frame.renderer.apply(message as never);
+
+            expect(frame.getErrors()).toHaveLength(1);
+
+            frame.drawElement('p');
+
+            expect(frame.root.innerHTML).toBe('<p></p>');
+        });
+
+        it.each([NaN, Infinity, -1, '5', null, undefined, {}])('survives the acknowledgement %j', (acknowledgement) => {
+            const frame = createTestRenderer();
+
+            frame.draw(
+                [
+                    ['create', 1, 'p'],
+                    ['append', 0, 1],
+                ],
+                acknowledgement
+            );
+
+            expect(frame.root.innerHTML).toBe('<p></p>');
+        });
+
+        it('reads a sparse list', () => {
+            const frame = createTestRenderer();
+
+            const operations: unknown[] = [];
+
+            operations[1000] = ['create', 1, 'p'];
+            operations[2000] = ['append', 0, 1];
+
+            frame.draw(operations);
+
+            expect(frame.root.innerHTML).toBe('<p></p>');
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('cuts long text and says so', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['createText', 1, 'a'.repeat(200_000)],
+                ['append', 0, 1],
+            ]);
+
+            expect(frame.root.textContent).toHaveLength(100_000);
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('limits reports in number and length', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+
+            const frame = createTestRenderer();
+
+            const createTags = (prefix: string) =>
+                Array.from({length: 100}, (_, index) => [
+                    'create',
+                    `${prefix}${index}`.length + index * 1000,
+                    `${prefix}${index}-${'x'.repeat(50_000)}`,
+                ]);
+
+            frame.draw(createTags('tag'));
+            frame.draw(Array(500).fill(['remove', 999_999]));
+
+            expect(frame.getErrors()).toHaveLength(10);
+            expect(Math.max(...frame.getErrors().map(({message}) => message.length))).toBeLessThanOrEqual(300);
+
+            vi.advanceTimersByTime(60_001);
+
+            frame.draw(Array(500).fill(['remove', 999_999]));
+
+            expect(frame.getErrors()).toHaveLength(11);
+        });
+    });
+
+    describe('names on elements', () => {
+        const NAMES = [
+            'createElement',
+            'createTextNode',
+            'hasFocus',
+            'getElementById',
+            'body',
+            'parentNode',
+            'appendChild',
+            'insertBefore',
+            'removeChild',
+            'remove',
+            'setAttribute',
+            'removeAttribute',
+            'style',
+            'id',
+            'elements',
+            'contains',
+        ];
+
+        it('goes on after a form takes the name of a function of the document', () => {
+            const frame = createTestRenderer();
+
+            const forms = NAMES.map(() => document.createElement('form'));
+
+            NAMES.forEach((name, index) => forms[index].setAttribute('name', name));
+
+            frame.root.after(...forms);
+
+            expect(Reflect.get(document, 'createElement')).toBe(forms[0]);
+
+            frame.draw([
+                ['create', 1, 'p'],
+                ['createText', 2, 'drawn'],
+                ['append', 1, 2],
+                ['append', 0, 1],
+                ['focus', 1],
+                ['scrollIntoView', 1],
+            ]);
+
+            forms.forEach((form) => form.remove());
+
+            expect(frame.root.innerHTML).toBe('<p>drawn</p>');
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('goes on after fields in a form take the names of its functions', () => {
+            const frame = createTestRenderer();
+
+            const form = frame.drawElement('form', {}, 1);
+
+            frame.draw(
+                NAMES.flatMap((name, index) => [
+                    ['create', index + 10, 'input'],
+                    ['attributes', index + 10, {id: name, name}],
+                    ['append', 1, index + 10],
+                ])
+            );
+
+            const fields = form.querySelectorAll('input');
+
+            NAMES.forEach((name, index) => Object.defineProperty(form, name, {value: fields[index]}));
+
+            frame.draw([
+                ['attributes', 1, {style: {color: 'red'}, title: 'x'}],
+                ['create', 2, 'p'],
+                ['insertBefore', 1, 2, 10],
+                ['append', 0, 1],
+            ]);
+
+            expect(form.getAttribute('style')).toBe('color: red;');
+            expect(form.firstElementChild!.localName).toBe('p');
+
+            frame.draw([['remove', 1]]);
+
+            expect(frame.root).toBeEmptyDOMElement();
+            expect(frame.messages).toEqual([]);
+        });
+    });
+
+    describe('focus and scrolling', () => {
+        const prepare = (hasFocus: boolean) => {
+            const hasFocusMock = vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(hasFocus);
+            const focusMock = vi.spyOn(HTMLElement.prototype, 'focus');
+
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'input'],
+                ['append', 0, 1],
+                ['create', 2, 'button'],
+                ['append', 0, 2],
+            ]);
+
+            return {focusMock, frame, hasFocusMock};
+        };
+
+        it('moves the focus only while the document has it, without scrolling the page around the frame', () => {
+            const {focusMock, frame, hasFocusMock} = prepare(false);
+
+            frame.draw([['focus', 1]]);
+
+            expect(focusMock).not.toHaveBeenCalled();
+            expect(document.body).toHaveFocus();
+
+            hasFocusMock.mockReturnValue(true);
+
+            frame.draw([]);
+
+            expect(focusMock).not.toHaveBeenCalled();
+
+            frame.draw([['focus', 1]]);
+
+            expect(frame.root.querySelector('input')).toHaveFocus();
+            expect(focusMock.mock.calls).toEqual([[{preventScroll: true}]]);
+        });
+
+        it('moves the focus once, after all other operations', () => {
+            const {focusMock, frame} = prepare(true);
+
+            frame.draw([...Array.from({length: 100}, (_, index) => ['focus', (index % 2) + 1]), ['setText', 99, 'x']]);
+
+            expect(focusMock).toHaveBeenCalledTimes(1);
+            expect(frame.root.querySelector('button')).toHaveFocus();
+
+            frame.draw([
+                ['focus', 1],
+                ['remove', 1],
+            ]);
+
+            expect(focusMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('scrolls only while the document has the focus, and only inside the frame', () => {
+            const scrollIntoView = vi.fn();
+
+            HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+            vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+                return {bottom: 520, left: 0, right: 0, top: this.localName === 'button' ? 500 : 0} as DOMRect;
+            });
+
+            const {frame, hasFocusMock} = prepare(false);
+
+            frame.draw([['scrollIntoView', 2]]);
+
+            expect(frame.root.scrollTop).toBe(0);
+
+            hasFocusMock.mockReturnValue(true);
+
+            frame.draw([['scrollIntoView', 2]]);
+
+            expect(frame.root.scrollTop).toBe(500);
+            expect(scrollIntoView).not.toHaveBeenCalled();
+        });
+    });
+});

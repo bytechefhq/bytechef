@@ -1,0 +1,137 @@
+import {
+    type CallMessageI,
+    type ErrorMessageI,
+    type ErrorPlaceType,
+    PROTOCOL_VERSION,
+    type UiMessageI,
+    isResultMessage,
+} from '../worker/protocol';
+import {isRecord} from './attributes';
+import {MAXIMUMS, createRateLimit} from './budgets';
+import {isPlainData} from './callData';
+import {listenToEvents} from './events';
+import {type FrameMessageType, type RendererMessageType, isStartMessage} from './frameProtocol';
+import {createRenderer} from './renderer';
+import {createReportFilter, cutText} from './reports';
+
+const ERROR_PLACES: ErrorPlaceType[] = ['event', 'promise', 'render', 'script'];
+const MAXIMUM_ERROR_LENGTH = 2000;
+const MAXIMUM_ERRORS = 20;
+const MAXIMUM_MESSAGES = 400;
+
+const viewer = window.parent;
+
+const root = document.createElement('div');
+
+const renderer = createRenderer(root, postFromRenderer);
+
+const shouldReport = createReportFilter(MAXIMUM_ERRORS);
+const takeCall = createRateLimit(MAXIMUMS.calls);
+const takeMessage = createRateLimit(MAXIMUM_MESSAGES);
+
+let isEnded = false;
+let worker: Worker | undefined;
+
+document.body.appendChild(root);
+
+listenToEvents(root, renderer, (message) => worker?.postMessage(message));
+
+window.addEventListener('message', ({data, source}) => {
+    if (source !== viewer || isEnded) {
+        return;
+    }
+
+    if (isStartMessage(data) && !worker) {
+        startWorker(data.code);
+    } else if (isResultMessage(data)) {
+        worker?.postMessage(data);
+    }
+});
+
+post({kind: 'ready', version: PROTOCOL_VERSION});
+
+function post(message: FrameMessageType) {
+    viewer.postMessage(message, '*');
+}
+
+function postError(message: unknown, where: unknown, line?: unknown) {
+    const errorMessage: ErrorMessageI = {
+        kind: 'error',
+        message: cutText(typeof message === 'string' ? message : 'Unknown error', MAXIMUM_ERROR_LENGTH),
+        version: PROTOCOL_VERSION,
+        where: ERROR_PLACES.find((place) => place === where) || 'script',
+    };
+
+    if (Number.isSafeInteger(line)) {
+        errorMessage.line = line as number;
+    }
+
+    if (shouldReport(JSON.stringify(errorMessage))) {
+        post(errorMessage);
+    }
+}
+
+function postFromRenderer(message: RendererMessageType) {
+    post(message);
+
+    if (message.kind === 'budgetExceeded') {
+        isEnded = true;
+
+        worker?.terminate();
+
+        worker = undefined;
+    }
+}
+
+function receiveCall(message: CallMessageI) {
+    if (!takeCall()) {
+        postFromRenderer({budget: 'calls', kind: 'budgetExceeded', version: PROTOCOL_VERSION});
+    } else if (isPlainData(message)) {
+        post(message);
+    } else {
+        worker?.postMessage({
+            error: 'The app may send only plain data and at most 5,000,000 characters at once.',
+            id: message.id,
+            kind: 'result',
+            version: PROTOCOL_VERSION,
+        });
+    }
+}
+
+function receiveFromWorker(event: MessageEvent) {
+    if (isEnded) {
+        return;
+    }
+
+    if (!takeMessage()) {
+        postFromRenderer({budget: 'messages', kind: 'budgetExceeded', version: PROTOCOL_VERSION});
+
+        return;
+    }
+
+    const message: unknown = event.data;
+
+    if (!isRecord(message) || message.version !== PROTOCOL_VERSION) {
+        return;
+    }
+
+    if (message.kind === 'ui') {
+        renderer.apply(message as unknown as UiMessageI);
+    } else if (message.kind === 'call' && Number.isSafeInteger(message.id)) {
+        receiveCall(message as unknown as CallMessageI);
+    } else if (message.kind === 'error' && typeof message.message === 'string') {
+        postError(message.message, message.where, message.line);
+    }
+}
+
+function startWorker(code: string) {
+    worker = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})));
+
+    worker.onerror = (event) => {
+        event.preventDefault();
+
+        postError(event.message || 'The app could not start.', 'script');
+    };
+
+    worker.onmessage = receiveFromWorker;
+}

@@ -8,12 +8,13 @@ import {expect, vi} from 'vitest';
 import {
     type CallMessageI,
     type ErrorMessageI,
+    type EventMessageI,
     PROTOCOL_VERSION,
     type UiMessageI,
     type WorkerMessageType,
 } from '../protocol';
 import {createWorkerSource} from '../workerSource';
-import {createTestFrame} from './testFrame';
+import {type TestFrameI, createTestFrame} from './testFrame';
 
 export const TEST_USER = {id: 7, login: 'ana@example.com', name: 'Ana Kovac'};
 
@@ -47,7 +48,10 @@ export function compileApp(source: string) {
     return outputText;
 }
 
-export async function createTestRuntime(answer: (call: CallMessageI) => unknown = () => undefined) {
+export async function createTestRuntime(
+    answer: (call: CallMessageI) => unknown = () => undefined,
+    createFrame: (post: (message: EventMessageI) => void) => TestFrameI = createTestFrame
+) {
     vi.resetModules();
 
     const messages: WorkerMessageType[] = [];
@@ -57,7 +61,7 @@ export async function createTestRuntime(answer: (call: CallMessageI) => unknown 
 
     const runtime = await import('../runtime');
 
-    const frame = createTestFrame((message) => {
+    const frame = createFrame((message) => {
         const receivedMessage = structuredClone(message);
 
         queueMicrotask(() => runtime.receiveMessage(receivedMessage));
