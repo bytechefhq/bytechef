@@ -199,23 +199,35 @@ class DataTableUnboundedStringColumnsMigrationIntTest {
     }
 
     @Test
-    void testH2SkipsTheChangeset() throws Exception {
+    void testTextColumnsOfDataTablesLoseTheirLengthLimitOnH2() throws Exception {
         connectToH2();
 
-        execute("CREATE TABLE dt_0_1 (id BIGINT PRIMARY KEY, external_id VARCHAR(255), title VARCHAR(255))");
+        execute(
+            "CREATE TABLE \"dt_0_1\" (\"id\" BIGINT PRIMARY KEY, \"external_id\" VARCHAR(255) UNIQUE, " +
+                "\"title\" VARCHAR(255), \"Note\" VARCHAR(255) NOT NULL)");
+        execute("CREATE TABLE \"data_table_note\" (\"name\" VARCHAR(255))");
+        execute("INSERT INTO dt_0_1 (id, external_id, title, \"Note\") VALUES (1, 'first', 'hello', 'note')");
 
         runChangelog();
 
-        assertThat(selectCharacterMaximumLength("public", "dt_0_1", "title")).isEqualTo(255);
-        assertThatThrownBy(() -> execute("INSERT INTO dt_0_1 (id, external_id, title) VALUES (1, 'first', '" +
-            LONG_TEXT + "')"))
-                .isInstanceOf(SQLException.class);
+        assertThat(selectCharacterMaximumLength("public", "dt_0_1", "external_id")).isEqualTo(255);
+        assertThat(selectCharacterMaximumLength("public", "data_table_note", "name")).isEqualTo(255);
+        assertThat(selectTitle("first")).isEqualTo("hello");
+
+        execute(
+            "INSERT INTO dt_0_1 (id, external_id, title, \"Note\") VALUES (2, 'second', '" + LONG_TEXT + "', '" +
+                LONG_TEXT + "')");
+
+        assertThat(selectTitle("second")).isEqualTo(LONG_TEXT);
+        assertThatThrownBy(() -> execute("INSERT INTO dt_0_1 (id, external_id) VALUES (3, 'third')"))
+            .isInstanceOf(SQLException.class);
     }
 
     private void connectToH2() throws SQLException {
         JdbcDataSource jdbcDataSource = new JdbcDataSource();
 
-        jdbcDataSource.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        jdbcDataSource
+            .setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1;CASE_INSENSITIVE_IDENTIFIERS=TRUE");
 
         connection = jdbcDataSource.getConnection();
     }

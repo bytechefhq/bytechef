@@ -43,4 +43,8 @@
             END $$;
         ]]></sql>
     </changeSet>
+
+    <changeSet id="20261212000001-2" author="Ivica Cardic" dbms="h2">
+        <customChange class="com.bytechef.platform.data.table.configuration.migration.DataTableUnboundedStringColumnsChange"/>
+    </changeSet>
 </databaseChangeLog>
