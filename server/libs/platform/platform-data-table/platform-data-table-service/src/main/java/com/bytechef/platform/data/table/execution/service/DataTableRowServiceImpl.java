@@ -27,6 +27,7 @@ import com.bytechef.platform.data.table.configuration.repository.DataTableLinkCo
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DateColumnValues;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
@@ -56,17 +57,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
-import java.time.DateTimeException;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
-import java.time.temporal.TemporalAccessor;
-import java.time.temporal.TemporalQueries;
-import java.time.temporal.TemporalQuery;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
@@ -120,13 +112,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private static final int MAX_EXTERNAL_ID_LENGTH = 255;
 
-    private static final long MIN_EPOCH_MILLISECONDS = 100_000_000_000L;
-
     private static final TimeZone UTC_TIME_ZONE = TimeZone.getTimeZone(ZoneOffset.UTC);
 
     private static final String LINK_EXTERNAL_ID_SUFFIX = ".externalId";
-
-    private static final Pattern EPOCH_PATTERN = Pattern.compile("-?\\d+");
 
     private static final Pattern LINK_CONSTRAINT_PATTERN =
         Pattern.compile("fk_dt_link_(\\d+)", Pattern.CASE_INSENSITIVE);
@@ -136,20 +124,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     private static final Set<DataTableRowFilter.Operation> LINK_FILTER_OPERATIONS = EnumSet.of(
         DataTableRowFilter.Operation.EQUALS, DataTableRowFilter.Operation.NOT_EQUALS,
         DataTableRowFilter.Operation.IN, DataTableRowFilter.Operation.EMPTY, DataTableRowFilter.Operation.NOT_EMPTY);
-
-    private static final DateTimeFormatter[] STRICT_DATE_FORMATTERS = {
-        DateTimeFormatter.ISO_LOCAL_DATE,
-        DateTimeFormatter.ofPattern("uuuu-M-d")
-            .withResolverStyle(ResolverStyle.STRICT)
-    };
-
-    private static final DateTimeFormatter[] STRICT_DATE_TIME_FORMATTERS = {
-        DateTimeFormatter.ISO_DATE_TIME,
-        DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
-            .withResolverStyle(ResolverStyle.STRICT),
-        DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
-            .withResolverStyle(ResolverStyle.STRICT)
-    };
 
     private final ApplicationEventPublisher applicationEventPublisher;
     private final DataTableLinkColumnRepository dataTableLinkColumnRepository;
@@ -1727,8 +1701,9 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         boolean dateColumn = columnType == ColumnType.DATE || columnType == ColumnType.DATE_TIME;
 
-        if (dateColumn && isEpochLike(rawValue)) {
-            Object dateValue = epochMillisecondsAllowed ? fromEpochMilliseconds(columnType, rawValue) : null;
+        if (dateColumn && DateColumnValues.isEpochLike(rawValue)) {
+            Object dateValue =
+                epochMillisecondsAllowed ? DateColumnValues.fromEpochMilliseconds(columnType, rawValue) : null;
 
             if (dateValue != null) {
                 return dateValue;
@@ -1744,8 +1719,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             case BOOLEAN -> toBoolean(rawValue);
             case INTEGER -> toLong(rawValue);
             case NUMBER -> toNumber(rawValue);
-            case DATE -> toDate(rawValue);
-            case DATE_TIME -> toTimestamp(rawValue);
+            case DATE -> DateColumnValues.toDate(rawValue);
+            case DATE_TIME -> DateColumnValues.toTimestamp(rawValue);
             default -> coerceValue(columnType, rawValue);
         };
 
@@ -1772,124 +1747,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         } catch (NumberFormatException numberFormatException) {
             return null;
         }
-    }
-
-    private static @Nullable Object fromEpochMilliseconds(ColumnType columnType, Object rawValue) {
-        if (rawValue instanceof Boolean) {
-            return null;
-        }
-
-        Long epochMilliseconds = toLong(rawValue);
-
-        if (epochMilliseconds == null || Math.abs(epochMilliseconds) < MIN_EPOCH_MILLISECONDS) {
-            return null;
-        }
-
-        LocalDateTime dateTime;
-
-        try {
-            dateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMilliseconds), ZoneOffset.UTC);
-        } catch (DateTimeException dateTimeException) {
-            return null;
-        }
-
-        return columnType == ColumnType.DATE ? java.sql.Date.valueOf(dateTime.toLocalDate()) : dateTime;
-    }
-
-    private static Instant toInstant(Date date) {
-        if (date instanceof Timestamp timestamp) {
-            return timestamp.toInstant();
-        }
-
-        return Instant.ofEpochMilli(date.getTime());
-    }
-
-    private @Nullable Object toDate(Object rawValue) {
-        if (rawValue instanceof java.sql.Date sqlDate) {
-            return sqlDate;
-        }
-
-        if (rawValue instanceof Date date) {
-            return java.sql.Date.valueOf(LocalDate.ofInstant(toInstant(date), ZoneOffset.UTC));
-        }
-
-        String value = String.valueOf(rawValue)
-            .trim();
-
-        for (DateTimeFormatter dateTimeFormatter : STRICT_DATE_FORMATTERS) {
-            LocalDate localDate = parseOrNull(value, dateTimeFormatter, LocalDate::from);
-
-            if (localDate != null) {
-                return java.sql.Date.valueOf(localDate);
-            }
-        }
-
-        TemporalAccessor dateTime = parseDateTimeStrictly(value);
-
-        if (dateTime == null) {
-            return null;
-        }
-
-        if (dateTime.query(TemporalQueries.zone()) != null) {
-            return java.sql.Date.valueOf(LocalDate.ofInstant(Instant.from(dateTime), ZoneOffset.UTC));
-        }
-
-        return java.sql.Date.valueOf(LocalDate.from(dateTime));
-    }
-
-    private @Nullable Object toTimestamp(Object rawValue) {
-        if (rawValue instanceof Date date) {
-            return LocalDateTime.ofInstant(toInstant(date), ZoneOffset.UTC);
-        }
-
-        TemporalAccessor dateTime = parseDateTimeStrictly(
-            String.valueOf(rawValue)
-                .trim());
-
-        if (dateTime == null) {
-            return null;
-        }
-
-        if (dateTime.query(TemporalQueries.zone()) != null) {
-            return LocalDateTime.ofInstant(Instant.from(dateTime), ZoneOffset.UTC);
-        }
-
-        return LocalDateTime.from(dateTime);
-    }
-
-    private static @Nullable TemporalAccessor parseDateTimeStrictly(String value) {
-        for (DateTimeFormatter dateTimeFormatter : STRICT_DATE_TIME_FORMATTERS) {
-            TemporalAccessor dateTime = parseOrNull(value, dateTimeFormatter, temporalAccessor -> temporalAccessor);
-
-            if (dateTime != null) {
-                return dateTime;
-            }
-        }
-
-        return null;
-    }
-
-    private static <T> @Nullable T parseOrNull(String value, DateTimeFormatter formatter, TemporalQuery<T> query) {
-        try {
-            return formatter.parse(value, query);
-        } catch (DateTimeParseException exception) {
-            return null;
-        }
-    }
-
-    private static boolean isEpochLike(Object rawValue) {
-        if (rawValue instanceof Number || rawValue instanceof Boolean) {
-            return true;
-        }
-
-        if (rawValue instanceof CharSequence charSequence) {
-            String value = String.valueOf(charSequence);
-
-            return EPOCH_PATTERN.matcher(value.trim())
-                .matches();
-        }
-
-        return false;
     }
 
     private static @Nullable Boolean toBoolean(Object rawValue) {

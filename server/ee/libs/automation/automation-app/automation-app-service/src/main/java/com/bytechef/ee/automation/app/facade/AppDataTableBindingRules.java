@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import com.bytechef.commons.util.DateUtils;
 import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppServerSetValue;
@@ -21,10 +20,12 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.ColumnValues;
+import com.bytechef.platform.data.table.domain.DateColumnValues;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,8 +49,8 @@ final class AppDataTableBindingRules {
 
     private static final int NUMBER_PRECISION = 38;
     private static final int NUMBER_SCALE = 9;
-    private static final long MIN_EPOCH_MILLIS = -62135596800000L;
-    private static final long MAX_EPOCH_MILLIS = 253402300799999L;
+    private static final java.sql.Date MIN_DATE = java.sql.Date.valueOf(LocalDate.of(1, 1, 1));
+    private static final java.sql.Date MAX_DATE = java.sql.Date.valueOf(LocalDate.of(9999, 12, 31));
 
     private AppDataTableBindingRules() {
     }
@@ -239,7 +240,7 @@ final class AppDataTableBindingRules {
         return switch (columnType) {
             case INTEGER -> fitsInteger(value);
             case NUMBER -> fitsNumber(value);
-            case DATE, DATE_TIME -> fitsDateRange(columnType, value);
+            case DATE, DATE_TIME -> fitsDate(columnType, value);
             default -> true;
         };
     }
@@ -278,24 +279,27 @@ final class AppDataTableBindingRules {
         return rounded.precision() <= NUMBER_PRECISION;
     }
 
-    private static boolean fitsDateRange(ColumnType columnType, @Nullable Object value) {
-        if (!(value instanceof String text)) {
-            return true;
+    private static boolean fitsDate(ColumnType columnType, @Nullable Object value) {
+        if (value == null) {
+            return false;
         }
 
-        long epochMillis;
+        Object dateValue;
 
-        if (columnType == ColumnType.DATE) {
-            java.sql.Date date = DateUtils.parseSqlDate(text);
-
-            epochMillis = date.getTime();
+        if (DateColumnValues.isEpochLike(value)) {
+            dateValue = DateColumnValues.fromEpochMilliseconds(columnType, value);
+        } else if (columnType == ColumnType.DATE) {
+            dateValue = DateColumnValues.toDate(value);
         } else {
-            Timestamp timestamp = DateUtils.parseSqlTimestamp(text);
-
-            epochMillis = timestamp.getTime();
+            dateValue = DateColumnValues.toTimestamp(value);
         }
 
-        return epochMillis >= MIN_EPOCH_MILLIS && epochMillis <= MAX_EPOCH_MILLIS;
+        if (dateValue instanceof LocalDateTime localDateTime) {
+            dateValue = java.sql.Date.valueOf(localDateTime.toLocalDate());
+        }
+
+        return dateValue instanceof java.sql.Date date && date.compareTo(MIN_DATE) >= 0 &&
+            date.compareTo(MAX_DATE) <= 0;
     }
 
     private static ColumnSpec getColumnSpec(Map<String, ColumnSpec> columnSpecs, String columnName, String role) {
