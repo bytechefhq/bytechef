@@ -18,6 +18,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
@@ -118,6 +119,12 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
         return appDeploymentRepository.findById(id)
             .orElseThrow(() -> new ConfigurationException(
                 "App deployment %s not found".formatted(id), AppErrorType.APP_DEPLOYMENT_NOT_FOUND));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppDeployment> getAppDeployments(Collection<Long> ids) {
+        return appDeploymentRepository.findAllById(ids);
     }
 
     @Override

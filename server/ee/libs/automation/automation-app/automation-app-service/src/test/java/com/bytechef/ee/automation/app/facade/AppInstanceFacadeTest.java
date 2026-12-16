@@ -1938,6 +1938,52 @@ class AppInstanceFacadeTest {
     }
 
     @Test
+    void testUrlChangeOfAnInstanceRunByByteChefNeedsNoAuthorizationServer() {
+        enableAuthorizationServer(false);
+
+        AppInstance appInstance = persistedInstance(APP_INSTANCE_ID);
+        AppInstance updatedAppInstance = persistedInstance(APP_INSTANCE_ID);
+
+        for (AppInstance byteChefAppInstance : List.of(appInstance, updatedAppInstance)) {
+            byteChefAppInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+            byteChefAppInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
+        }
+
+        updatedAppInstance.setUrl("https://crm.example.com");
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
+        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://crm.example.com"))
+            .thenReturn(updatedAppInstance);
+
+        AppInstanceDTO appInstanceDTO = appInstanceFacade.updateAppInstance(
+            APP_INSTANCE_ID, null, null, "https://crm.example.com");
+
+        assertThat(appInstanceDTO.userAuthMode()).isEqualTo(AppUserAuthMode.REQUIRED);
+
+        verifyNoInteractions(registeredClientService);
+    }
+
+    @Test
+    void testUrlChangeOfAnInstanceRunByAnotherTargetStillNeedsTheAuthorizationServer() {
+        enableAuthorizationServer(false);
+
+        AppInstance appInstance = registeredInstance();
+        AppInstance updatedAppInstance = registeredInstance();
+
+        updatedAppInstance.setUrl("https://new.example.com");
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
+        when(appInstanceService.update(APP_INSTANCE_ID, null, null, "https://new.example.com"))
+            .thenReturn(updatedAppInstance);
+
+        assertThatThrownBy(
+            () -> appInstanceFacade.updateAppInstance(APP_INSTANCE_ID, null, null, "https://new.example.com"))
+                .isInstanceOf(ConfigurationException.class)
+                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey());
+    }
+
+    @Test
     void testAPlainHttpUrlOutsideDevelopmentIsRefusedWhileSignInIsOn() {
         AppInstance appInstance = registeredInstance();
         AppInstance updatedAppInstance = registeredInstance();

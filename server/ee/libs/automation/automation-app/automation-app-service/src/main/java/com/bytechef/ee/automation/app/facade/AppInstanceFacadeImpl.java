@@ -870,7 +870,9 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private AppInstance synchronizeClient(AppInstance appInstance, List<String> changedFieldNames) {
         AppUserAuthMode userAuthMode = appInstance.getUserAuthMode();
 
-        if (userAuthMode == AppUserAuthMode.NONE || appInstance.getStatus() == AppInstanceStatus.TERMINATED) {
+        if (userAuthMode == AppUserAuthMode.NONE || appInstance.getStatus() == AppInstanceStatus.TERMINATED ||
+            AppInstanceAccessChecks.isByteChef(appInstance)) {
+
             return appInstance;
         }
 
