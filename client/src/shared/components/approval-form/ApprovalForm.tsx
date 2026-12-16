@@ -4,6 +4,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {renderFormField} from '@/shared/components/form/renderFormField';
 import useApprovalForm from '@/shared/hooks/useApprovalForm';
+import {ResponseError} from '@/shared/middleware/platform/workflow/execution';
 import {useEffect, useId, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
@@ -63,6 +64,19 @@ export default function ApprovalForm({
         return (
             <div className="p-6 text-center text-sm text-muted-foreground" role="status">
                 Loading form...
+            </div>
+        );
+    }
+
+    if (error instanceof ResponseError && error.response.status === 409) {
+        return (
+            <div className="p-6 text-center" role="status">
+                <h2 className="text-lg font-semibold tracking-tight">Waiting for another step</h2>
+
+                <p className="mt-2 text-sm text-muted-foreground">
+                    This approval is still open, but the run is waiting for another step first. Open this link again
+                    once that step is done.
+                </p>
             </div>
         );
     }
