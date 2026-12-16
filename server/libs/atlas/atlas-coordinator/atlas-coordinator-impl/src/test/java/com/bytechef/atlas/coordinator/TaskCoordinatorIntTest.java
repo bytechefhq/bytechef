@@ -514,6 +514,36 @@ public class TaskCoordinatorIntTest {
     }
 
     @Test
+    public void testRestartOfAJobThatFailedOnASuspendRunsItsCurrentTaskAgain() {
+        long jobId = saveJob(Job.Status.FAILED, EncodingUtils.base64EncodeToString("restart-failed-suspend"), 0);
+
+        TaskExecution suspendedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.FAILED);
+
+        Job job = getJob(jobId);
+
+        job.setMetadata(
+            Map.of(
+                SuspendedJobs.JOB_RESUME_ID, "resume-id",
+                SuspendedJobs.TASK_EXECUTION_RESUME_ID, Objects.requireNonNull(suspendedTaskExecution.getId())));
+
+        jobRepository.save(job);
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), mock(ApplicationEventPublisher.class), jobExecutor,
+            mock(TaskCompletionHandler.class), taskDispatcher);
+
+        taskCoordinator.onResumeJobEvent(new ResumeJobEvent(jobId));
+
+        verify(jobExecutor).execute(any());
+        verify(taskDispatcher, never()).dispatch(any());
+
+        assertThat(getJob(jobId).getStatus()).isEqualTo(Job.Status.STARTED);
+    }
+
+    @Test
     public void testStopJobCancelsEveryUnfinishedTaskExecution() {
         long jobId = saveJob(Job.Status.STARTED, "aGVsbG8x", 0);
 

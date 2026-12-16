@@ -16,6 +16,8 @@
 
 package com.bytechef.atlas.execution.domain;
 
+import java.util.HashMap;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,11 +27,23 @@ public final class SuspendedJobs {
 
     public static final String JOB_RESUME_ID = "jobResumeId";
 
+    public static final String QUEUED_SUSPENDS = "queuedSuspends";
+
     public static final String TASK_EXECUTION_RESUME_ID = "taskExecutionResumeId";
 
     public static final String WAIT_FOR_APPROVAL = "waitForApproval";
 
     private SuspendedJobs() {
+    }
+
+    public static void clearSuspends(Job job) {
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.remove(JOB_RESUME_ID);
+        jobMetadata.remove(QUEUED_SUSPENDS);
+        jobMetadata.remove(TASK_EXECUTION_RESUME_ID);
+
+        job.setMetadata(jobMetadata);
     }
 
     public static boolean isSuspended(Job job) {

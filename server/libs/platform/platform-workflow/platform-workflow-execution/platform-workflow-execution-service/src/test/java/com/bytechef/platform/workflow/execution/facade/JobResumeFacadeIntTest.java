@@ -234,6 +234,28 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testRestartJobAfterAnExpiredApprovalForgetsTheOldApproval() {
+        long jobId = saveApprovalJob(Map.of(), Map.of());
+
+        String expiredJobResumeId = getStoredJobResumeId(jobId);
+
+        assertThat(jobResumeFacade.resumeExpiredJob(expiredJobResumeId)).isEqualTo(JobResumeOutcome.JOB_FAILED);
+
+        jobResumeFacade.restartJob(jobId, "jane@example.com");
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getError()).isNull();
+        assertThat(restartedJob.getMetadata(MetadataConstants.JOB_RESUME_ID)).isNull();
+        assertThat(restartedJob.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).isNull();
+
+        String expiredToken = approvalTokens.toSignedToken(expiredJobResumeId, Duration.ofHours(1));
+
+        assertThat(jobResumeFacade.resumeJob(expiredToken, Map.of("approved", true))).isEqualTo(JobResumeOutcome.GONE);
+    }
+
+    @Test
     void testResumeJobReturnsOkForSignedToken() {
         long jobId = saveJob(Job.Status.STOPPED, true, null);
 
