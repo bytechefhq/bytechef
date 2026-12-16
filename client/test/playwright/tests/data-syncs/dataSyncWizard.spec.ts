@@ -67,7 +67,8 @@ test.describe('Data Sync wizard', () => {
 
         await dataSyncPage.runTest();
 
-        await expect(page.getByText('COMPLETED')).toBeVisible({timeout: 60000});
+        await expect(page.getByText('Sync completed')).toBeVisible({timeout: 60000});
+        await expect(page.getByText('2 records copied from the source to the destination.')).toBeVisible();
 
         expect(await queryRows(`SELECT * FROM ${dataSyncs.schema}.people ORDER BY name`)).toEqual([
             {mail: 'ana@example.com', name: 'Ana Anić', years: 41},
@@ -103,6 +104,10 @@ test.describe('Data Sync wizard', () => {
         }).toPass({timeout: 10000});
 
         await page.reload();
+
+        await expect(page.getByRole('heading', {exact: true, name: 'Summary'})).toBeVisible({timeout: 30000});
+        await expect(page.getByRole('region', {name: 'Source'})).toContainText('age > 30');
+        await expect(page.getByRole('region', {name: 'Mapping'})).toContainText('full_name to name');
 
         await dataSyncPage.openStep('Source');
         await expect(dataSyncPage.tableInput).toHaveValue('contacts');

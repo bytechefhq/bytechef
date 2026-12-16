@@ -53,7 +53,7 @@ async function openDataSyncFromChat(
 
     await aiHubPage.sendAndWaitForTurnEnd('Open the data sync');
 
-    await expect(dataSyncPage.nextButton).toBeVisible({timeout: 30000});
+    await expect(dataSyncPage.previousButton).toBeVisible({timeout: 30000});
 
     const mcpClient = await connectManagementMcp(page, request, apiKeyName(dataSync));
 
@@ -113,7 +113,9 @@ test.describe('Data Sync edited from the AI Hub chat while a step is open', () =
     });
 
     test('the Trigger step shows the new schedule', async ({authenticatedPage: page, request}) => {
-        const {runTool} = await openDataSyncFromChat(page, request, dataSync);
+        const {dataSyncPage, runTool} = await openDataSyncFromChat(page, request, dataSync);
+
+        await dataSyncPage.openStep('Trigger');
 
         await runTool('setDataSyncTrigger', {
             expression: '30 7 ? * MON-FRI',
@@ -274,6 +276,6 @@ test.describe('Data Sync edited from the AI Hub chat while a step is open', () =
         await runTool('deleteDataSync');
 
         await expect(page.getByText('This data sync no longer exists.')).toBeVisible({timeout: 30000});
-        await expect(dataSyncPage.nextButton).toBeHidden();
+        await expect(dataSyncPage.previousButton).toBeHidden();
     });
 });
