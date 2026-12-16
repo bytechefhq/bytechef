@@ -40,6 +40,7 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
+import com.bytechef.ee.automation.promotion.util.PromotionEnvironmentUtils;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -290,9 +291,14 @@ public class AppInstancePromotionApplier {
 
         List<RecordedChange> appliedChanges = appInstancePromotionBindingWriter.applyByteChefChanges(
             target, toRecordedChanges(plannedChanges),
-            ByteChefAppBindingSets.getDataTableBindings(ByteChefAppPromotionPreconditions.getBindingSet(appVersion)));
+            ByteChefAppBindingSets.getDataTableBindings(ByteChefAppBindingSets.getBindingSet(appVersion)));
 
-        byteChefAppDeployer.checkBindingsUnchanged(target, appVersion);
+        String targetLabel = created
+            ? "the new app instance in " + PromotionEnvironmentUtils.displayName(target.getEnvironment())
+            : "app instance " + target.getId();
+
+        byteChefAppDeployer.checkBindingsUnchanged(
+            target, appVersion, targetLabel, ByteChefAppPromotionPreconditions.BINDINGS_RECOVERY);
 
         AppInstancePromotion appInstancePromotion = createPromotion(
             source, target, appVersion, DeployMode.BYTECHEF, deployByteChefVersion(target, appVersion),

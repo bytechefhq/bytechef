@@ -12,8 +12,11 @@ import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppServerSetValue;
 import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.exception.ConfigurationException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -37,6 +40,7 @@ public interface ByteChefAppBindingSets {
     String INPUT_SCHEMA = "inputSchema";
     String OPERATIONS = "operations";
     String OWNER_COLUMN = "ownerColumn";
+    String PROJECT_DEPLOYMENT = "projectDeployment";
     String SERVER_SET_VALUES = "serverSetValues";
     String TYPE = "type";
     String VALUE = "value";
@@ -60,7 +64,39 @@ public interface ByteChefAppBindingSets {
     }
 
     static List<String> workflowDifferences(Map<String, ?> bindingSet, Map<String, ?> otherBindingSet) {
-        return differences(bindingSet, otherBindingSet, WORKFLOWS);
+        Set<String> differences = new TreeSet<>(differences(bindingSet, otherBindingSet, WORKFLOWS));
+        Map<?, ?> workflows = getMap(bindingSet, WORKFLOWS);
+        Map<?, ?> otherWorkflows = getMap(otherBindingSet, WORKFLOWS);
+
+        for (String workflowKey : getKeys(workflows, otherWorkflows)) {
+            if (!workflows.containsKey(workflowKey) || !otherWorkflows.containsKey(workflowKey)) {
+                continue;
+            }
+
+            Map<?, ?> workflow = getMap(workflows, workflowKey);
+            Map<?, ?> otherWorkflow = getMap(otherWorkflows, workflowKey);
+
+            if (!workflow.containsKey(PROJECT_DEPLOYMENT) || !otherWorkflow.containsKey(PROJECT_DEPLOYMENT)) {
+                differences.add(workflowKey + "." + PROJECT_DEPLOYMENT);
+            }
+        }
+
+        return List.copyOf(differences);
+    }
+
+    static Map<String, Object> getBindingSet(AppVersion appVersion) {
+        Map<String, Object> bindingSet = appVersion.getBindingSet();
+
+        if (bindingSet == null || !(bindingSet.get(DATA_TABLES) instanceof Map<?, ?>) ||
+            !(bindingSet.get(WORKFLOWS) instanceof Map<?, ?>)) {
+
+            throw new ConfigurationException(
+                "Version '%s' has no recorded bindings. Publish a new version in Development".formatted(
+                    appVersion.getName()),
+                AppErrorType.APP_BINDINGS_CHANGED);
+        }
+
+        return bindingSet;
     }
 
     static List<AppDataTableBindingDTO> getDataTableBindings(Map<String, ?> bindingSet) {
@@ -82,7 +118,7 @@ public interface ByteChefAppBindingSets {
             .filter(workflowKey -> {
                 Map<?, ?> workflow = getMap(workflows, workflowKey);
 
-                return !workflow.containsKey(INPUT_SCHEMA);
+                return !workflow.containsKey(INPUT_SCHEMA) || !workflow.containsKey(PROJECT_DEPLOYMENT);
             })
             .toList();
     }

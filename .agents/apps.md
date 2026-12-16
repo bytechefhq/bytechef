@@ -580,15 +580,20 @@ provider `BYTECHEF` and makes it current for both publish and rollback.
 - The version keeps `source_file`, `source_hash`, `binding_set` and `runtime_major_version` (1) and is never changed. Its
   name cannot be used again. None of the four is in a DTO, a GraphQL type or a REST model.
 - `ByteChefAppBindingSets.of` describes the bindings: per table `dataTableId`, `operations`, `ownerColumn`,
-  `serverSetValues` and `writableColumns`; per workflow `workflowUuid`, `inputSchema` and `outputSchema`. The project
-  deployment is left out because it differs per environment. An output schema that is not a JSON object is kept as a
+  `serverSetValues` and `writableColumns`; per workflow `workflowUuid`, `projectDeployment`, `inputSchema` and
+  `outputSchema`. `projectDeployment` is the lineage uuid of the project deployment, which a promoted deployment keeps
+  in every environment (`ProjectDeploymentPromotionContributor.createTarget`); the per-environment id is never
+  recorded. A deployment that is gone or has no uuid is left out, which always counts as a difference and blocks
+  publishing. An output schema that is not a JSON object is kept as a
   JSON string with its text, which never equals a parsed schema. An input schema that is not a JSON object is left out,
   which makes the workflow one that cannot be called. `differences` compares by content, so key order and number types
   do not count. Publish refuses a bound workflow that cannot be called (`APP_WORKFLOW_UNAVAILABLE`).
 - `AppDeploymentFacade.rollback` (`APP_DEPLOY`, every environment) takes the instance lock and needs a version of the
   app with a source that was `READY` on that instance. A version without `source_hash` is 409 `SOURCE_CHANGED`. Any
   difference from the version's binding set, an extra binding included, is 409 `APP_BINDINGS_CHANGED`; the message lists
-  paths such as `requests.writableColumns`, never values.
+  paths such as `requests.writableColumns` or `approve.projectDeployment`, never values, and says how to recover. A
+  version without a recorded binding set is refused with the same error; it never counts as a version without bindings
+  (`ByteChefAppBindingSets.getBindingSet`).
 - `deploy` and `recordDeployment` refuse a BYTECHEF instance with `BYTECHEF_HOSTING_NOT_ALLOWED`, and `createVersion`
   refuses an app whose instances are all BYTECHEF. An app that also has another hosting target may still create versions;
   they have no source, so they cannot become current on a BYTECHEF instance.

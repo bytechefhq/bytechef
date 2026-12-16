@@ -52,6 +52,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class ByteChefAppPromotionPreconditions {
 
+    public static final String BINDINGS_RECOVERY =
+        "Restore the bindings in Development or publish a new version there, and promote again";
+
     private final AppApiCollectionService appApiCollectionService;
     private final AppBindingReferenceTranslator appBindingReferenceTranslator;
     private final AppConnectionService appConnectionService;
@@ -78,12 +81,6 @@ public class ByteChefAppPromotionPreconditions {
         this.dataTableServiceProvider = dataTableServiceProvider;
     }
 
-    public static Map<String, Object> getBindingSet(AppVersion appVersion) {
-        Map<String, Object> bindingSet = appVersion.getBindingSet();
-
-        return bindingSet == null ? Map.of() : bindingSet;
-    }
-
     static boolean isRunByByteChef(AppInstance appInstance) {
         return appInstance.getHostingTarget() == AppHostingTarget.BYTECHEF;
     }
@@ -108,7 +105,8 @@ public class ByteChefAppPromotionPreconditions {
 
         checkNoForeignBindings(source);
 
-        byteChefAppDeployer.checkBindingsUnchanged(source, appVersion);
+        byteChefAppDeployer.checkBindingsUnchanged(
+            source, appVersion, "app instance " + source.getId(), BINDINGS_RECOVERY);
 
         AppInstance plannedTarget = newPlannedTarget(source, targetEnvironment);
 
@@ -146,7 +144,8 @@ public class ByteChefAppPromotionPreconditions {
     }
 
     private void checkDataTables(AppInstance source, AppInstance target, AppVersion appVersion) {
-        List<AppDataTableBindingDTO> bindings = ByteChefAppBindingSets.getDataTableBindings(getBindingSet(appVersion));
+        List<AppDataTableBindingDTO> bindings = ByteChefAppBindingSets.getDataTableBindings(
+            ByteChefAppBindingSets.getBindingSet(appVersion));
 
         for (AppDataTableBindingDTO binding : bindings) {
             DataTableInfo sourceDataTableInfo = getDataTableInfo(
@@ -231,12 +230,14 @@ public class ByteChefAppPromotionPreconditions {
         }
 
         List<String> differences = ByteChefAppBindingSets.workflowDifferences(
-            getBindingSet(appVersion), byteChefAppBindingSets.ofWorkflows(target, targetWorkflows));
+            ByteChefAppBindingSets.getBindingSet(appVersion),
+            byteChefAppBindingSets.ofWorkflows(target, targetWorkflows));
 
         if (!differences.isEmpty()) {
             throw new ConfigurationException(
-                "The workflows in %s differ from those of version '%s': %s".formatted(
-                    getEnvironmentName(target), appVersion.getName(), String.join(", ", differences)),
+                ("The workflows in %1$s differ from those of version '%2$s': %3$s. Promote their project deployments to "
+                    + "%1$s or publish a new version in Development, and promote again").formatted(
+                        getEnvironmentName(target), appVersion.getName(), String.join(", ", differences)),
                 AppErrorType.APP_BINDINGS_CHANGED);
         }
     }

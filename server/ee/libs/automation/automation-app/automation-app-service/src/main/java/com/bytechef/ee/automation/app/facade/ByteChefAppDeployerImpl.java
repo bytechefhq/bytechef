@@ -22,6 +22,7 @@ import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
@@ -59,16 +60,16 @@ public class ByteChefAppDeployerImpl implements ByteChefAppDeployer {
     }
 
     @Override
-    public void checkBindingsUnchanged(AppInstance appInstance, AppVersion appVersion) {
-        Map<String, Object> bindingSet = appVersion.getBindingSet();
+    public void checkBindingsUnchanged(
+        AppInstance appInstance, AppVersion appVersion, String appInstanceLabel, String recovery) {
 
         List<String> differences = ByteChefAppBindingSets.differences(
-            bindingSet == null ? Map.of() : bindingSet, byteChefAppBindingSets.of(appInstance));
+            ByteChefAppBindingSets.getBindingSet(appVersion), byteChefAppBindingSets.of(appInstance));
 
         if (!differences.isEmpty()) {
             throw new ConfigurationException(
-                "The bindings of app instance %s differ from those of version '%s': %s".formatted(
-                    appInstance.getId(), appVersion.getName(), String.join(", ", differences)),
+                "The bindings of %s differ from those of version '%s': %s. %s".formatted(
+                    appInstanceLabel, appVersion.getName(), String.join(", ", differences), recovery),
                 AppErrorType.APP_BINDINGS_CHANGED);
         }
     }
@@ -117,9 +118,19 @@ public class ByteChefAppDeployerImpl implements ByteChefAppDeployer {
         AppVersion appVersion = appVersionService.getAppVersion(appVersionId);
 
         checkPublished(appInstance, appVersion);
-        checkBindingsUnchanged(appInstance, appVersion);
+        checkBindingsUnchanged(
+            appInstance, appVersion, "app instance " + appInstanceId, getRollbackRecovery(appInstance, appVersion));
 
         return deploy(appInstance, appVersion, Map.of(AppDeploymentSynchronizer.ROLLBACK, true));
+    }
+
+    private static String getRollbackRecovery(AppInstance appInstance, AppVersion appVersion) {
+        if (appInstance.getEnvironment() == Environment.DEVELOPMENT) {
+            return "Restore the bindings and roll back again, or publish a new version";
+        }
+
+        return ("Restore the bindings in Development and promote version '%s' again, or publish a new version there "
+            + "and promote it").formatted(appVersion.getName());
     }
 
     private AppDeploymentDTO deploy(AppInstance appInstance, AppVersion appVersion, Map<String, ?> metadata) {
