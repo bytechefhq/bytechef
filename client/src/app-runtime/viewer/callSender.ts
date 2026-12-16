@@ -6,6 +6,8 @@ import type {CallRequestI} from '../worker/protocol';
 
 export const INSTANCES_URL = '/api/automation/internal/bytechef-app-instances';
 
+const FORBIDDEN_MESSAGE = 'You are not allowed to use this app or this function.';
+
 const INSTANCE_ID_PATTERN = /^\d{1,19}$/;
 
 const MAXIMUM_BODY_BYTES = 1_048_576;
@@ -13,6 +15,8 @@ const MAXIMUM_RETRIES = 3;
 const MAXIMUM_RETRY_SECONDS = 60;
 
 const UNANSWERED_MESSAGE = 'The server could not answer the call.';
+
+export class SessionEndedError extends Error {}
 
 export function createCallSender(
     instanceId: string,
@@ -83,11 +87,13 @@ async function postCall(url: string, body: string) {
 
 async function readAnswer(response: Response) {
     if (response.status === 401) {
-        throw new Error('Your session has ended. Sign in again.');
+        throw new SessionEndedError('Your session has ended. Sign in again.');
     }
 
     if (!response.ok) {
-        throw new Error((await readProblemDetail(response)) || UNANSWERED_MESSAGE);
+        throw new Error(
+            (await readProblemDetail(response)) || (response.status === 403 ? FORBIDDEN_MESSAGE : UNANSWERED_MESSAGE)
+        );
     }
 
     try {

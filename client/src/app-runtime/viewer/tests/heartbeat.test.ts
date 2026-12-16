@@ -10,6 +10,12 @@ describe('createHeartbeat', () => {
     let pings: number[];
     let skippedTime: number;
 
+    const setHidden = (value: boolean) => {
+        isHidden = value;
+
+        document.dispatchEvent(new Event('visibilitychange'));
+    };
+
     beforeEach(() => {
         vi.useFakeTimers();
 
@@ -90,28 +96,106 @@ describe('createHeartbeat', () => {
         expect(onSilence).not.toHaveBeenCalled();
     });
 
-    it('reports a pause of the viewer itself, as where the frame shares its thread', () => {
-        vi.advanceTimersByTime(3000);
+    it.each([1500, 3000, 8000, 59_000, 3_600_000])(
+        'keeps an app that answers after the viewer itself paused for %i ms',
+        (pause) => {
+            vi.advanceTimersByTime(3000);
+
+            for (let count = 0; count < 3; count++) {
+                skippedTime += pause;
+
+                vi.advanceTimersByTime(4000);
+            }
+
+            expect(onSilence).not.toHaveBeenCalled();
+        }
+    );
+
+    it('judges only the answer to a new ping after a pause', () => {
+        isAnswering = false;
+
+        vi.advanceTimersByTime(4000);
+
+        const pingCount = pings.length;
 
         skippedTime += 8000;
+
+        vi.advanceTimersByTime(1000);
+
+        expect(pings).toHaveLength(pingCount + 1);
+
+        vi.advanceTimersByTime(5000);
+
+        expect(onSilence).not.toHaveBeenCalled();
 
         vi.advanceTimersByTime(1000);
 
         expect(onSilence).toHaveBeenCalledTimes(1);
     });
 
-    it('takes a very long pause as the computer sleeping', () => {
-        skippedTime += 3_600_000;
+    it('does not take the answer to an old ping for the answer to the new one', () => {
+        isAnswering = false;
+
+        vi.advanceTimersByTime(1000);
+
+        const [oldPing] = pings;
+
+        skippedTime += 8000;
+
+        vi.advanceTimersByTime(1000);
+
+        heartbeat.receive(oldPing);
+
+        vi.advanceTimersByTime(7000);
+
+        expect(onSilence).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks at once when the page is shown again and keeps an app that answers', () => {
+        vi.advanceTimersByTime(3000);
+
+        setHidden(true);
+
+        skippedTime += 400_000;
+
+        const pingCount = pings.length;
+
+        setHidden(false);
+
+        expect(pings).toHaveLength(pingCount + 1);
 
         vi.advanceTimersByTime(20_000);
 
         expect(onSilence).not.toHaveBeenCalled();
     });
 
+    it('reports a frame that does not answer after the page is shown again', () => {
+        vi.advanceTimersByTime(3000);
+
+        setHidden(true);
+
+        isAnswering = false;
+
+        vi.advanceTimersByTime(60_000);
+
+        setHidden(false);
+
+        vi.advanceTimersByTime(5000);
+
+        expect(onSilence).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(2000);
+
+        expect(onSilence).toHaveBeenCalledTimes(1);
+    });
+
     it('asks nothing after it is stopped', () => {
         heartbeat.stop();
 
         isAnswering = false;
+
+        setHidden(true);
+        setHidden(false);
 
         vi.advanceTimersByTime(20_000);
 

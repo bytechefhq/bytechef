@@ -1,7 +1,10 @@
+import {Script} from 'node:vm';
 import {describe, expect, it} from 'vitest';
 
 import {type CompileWorkerI, compileInWorker} from '../compile';
 import {createNodeCompileWorker} from './nodeCompileWorker';
+
+import type {CompiledI} from '../compileSource';
 
 const createSlowSource = () => {
     let source = '';
@@ -68,6 +71,59 @@ describe('compileInWorker', () => {
         expect(await compileInWorker(source, 2000, createNodeCompileWorker)).toEqual({
             error: 'The source has too many parts inside one another to be compiled.',
         });
+    });
+
+    it.each([
+        ['const rows = 1;\nconst answer = await rows;', 2, 16, /await/],
+        ['const rows = [];\n  for await (const row of rows) {}', 2, 7, /./],
+        ['const address =\n    import.meta.url;', 2, 5, /import\.meta/],
+    ])('refuses what only a module can run: %s', async (source, line, column, message) => {
+        expect(await compileInWorker(source, 2000, createNodeCompileWorker)).toEqual({
+            column,
+            error: expect.stringMatching(message),
+            line,
+        });
+    });
+
+    it('keeps await in async functions', async () => {
+        const source = 'export const load = async () => { for await (const row of await 1) {} };';
+
+        expect(await compileInWorker(source, 2000, createNodeCompileWorker)).toEqual({code: expect.any(String)});
+    });
+
+    it('keeps <!-- and --> as operators in a classic script and unchanged in values', async () => {
+        const source = [
+            'let first = 5;',
+            'let second = 3;',
+            'const smaller = first<!--second',
+            'let count = 3;',
+            'let steps = 0;',
+            'while (count-->0) steps++;',
+            "const text = '<!-- a -->';",
+            'const template = `<!--${first<!--second}-->`;',
+            'const pattern = /<!--.*-->/;',
+            'const element = <p title="<!-- b -->">{"<"}!-- c --&gt;</p>;',
+            '/*',
+            '*/ exports.result = [smaller, second, steps, text, template, pattern.source, element];',
+        ].join('\n');
+
+        const {code} = (await compileInWorker(source, 2000, createNodeCompileWorker)) as CompiledI;
+
+        const result = new Script(`(function (exports, React) {${code}\nreturn exports.result;})`).runInThisContext()(
+            {},
+            {createElement: (...values: unknown[]) => values}
+        );
+
+        expect(result).toEqual([
+            false,
+            1,
+            3,
+            '<!-- a -->',
+            '<!--false-->',
+            '<!--.*-->',
+            ['p', {title: '<!-- b -->'}, '<', '!-- c -->'],
+        ]);
+        expect(code.split('\n')).toHaveLength(source.split('\n').length);
     });
 
     it('ends a compile that takes too long', async () => {
