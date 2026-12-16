@@ -56,6 +56,7 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParameter;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.core.NestedExceptionUtils;
 
 public class DataStreamStreamActionDefinition extends AbstractActionDefinitionWrapper {
@@ -160,8 +161,22 @@ public class DataStreamStreamActionDefinition extends AbstractActionDefinitionWr
                     .collect(Collectors.joining(", ")));
         }
 
+        return toOutput(jobExecution);
+    }
+
+    static Map<String, Object> toOutput(JobExecution jobExecution) {
+        long recordsRead = 0;
+        long recordsWritten = 0;
+
+        for (StepExecution stepExecution : jobExecution.getStepExecutions()) {
+            recordsRead += stepExecution.getReadCount();
+            recordsWritten += stepExecution.getWriteCount();
+        }
+
         return Map.of(
             "endTime", Objects.requireNonNull(jobExecution.getEndTime()),
+            "recordsRead", recordsRead,
+            "recordsWritten", recordsWritten,
             "status", jobExecution.getStatus(),
             "startTime", Objects.requireNonNull(jobExecution.getStartTime()));
     }
