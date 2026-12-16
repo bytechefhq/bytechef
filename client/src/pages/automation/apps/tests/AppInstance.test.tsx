@@ -1,6 +1,6 @@
 import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 
 import AppInstanceDetail from '../AppInstance';
 
@@ -29,6 +29,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     useAppBindableWorkflowsQuery: vi.fn(() => ({data: {appBindableWorkflows: []}})),
     useAppBindingsQuery: vi.fn(() => ({data: {appBindings: []}, error: null, isLoading: false})),
     useAppComponentOperationsQuery: vi.fn(() => ({data: undefined})),
+    useAppDataTablesQuery: vi.fn(() => ({data: {appDataTables: []}, error: null, isLoading: false})),
     useAppDeploymentsQuery: vi.fn(() => ({data: {appDeployments: []}, error: null, isLoading: false})),
     useAppInstanceDeploymentSettingsQuery: vi.fn(() => ({data: undefined})),
     useAppInstanceDeploymentSummaryQuery: vi.fn(() => ({
@@ -61,12 +62,17 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     useAppWorkflowsQuery: vi.fn(() => ({data: {appWorkflows: []}, error: null, isLoading: false})),
     useBindAppApiCollectionMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
     useBindAppConnectionMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
+    useBindAppDataTableMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
     useBindAppWorkflowMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
+    useByteChefAppSourceDiffQuery: vi.fn(() => ({data: {byteChefAppSourceDiff: null}, isLoading: false})),
     useCancelAppDeploymentMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
+    useDataTablesQuery: vi.fn(() => ({data: {dataTables: []}, isLoading: false})),
     useDeployAppInstanceMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
+    useGetAssetFilesQuery: vi.fn(() => ({data: {assetFiles: []}, isLoading: false})),
     useRollbackAppInstanceMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
     useUnbindAppApiCollectionMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
     useUnbindAppConnectionMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
+    useUnbindAppDataTableMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
     useUnbindAppWorkflowMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
     useUpdateAppInstanceDeploymentSettingsMutation: vi.fn(() => ({isPending: false, mutate: vi.fn()})),
 }));
@@ -181,5 +187,90 @@ describe('AppInstanceDetail', () => {
 
         expect(await screen.findByRole('heading', {name: 'No deployments yet'})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Deploy'})).not.toBeInTheDocument();
+    });
+
+    it('shows an instance run by ByteChef with its source and data tables, without key, URL or connections', async () => {
+        const {useAppInstanceQuery} = await import('@/shared/middleware/graphql');
+
+        vi.mocked(useAppInstanceQuery).mockReturnValue({
+            data: {
+                appInstance: {
+                    app: {description: null, id: '5', name: 'requests', status: 'ACTIVE'},
+                    deploymentConnectionId: null,
+                    deploymentProviderAvailable: true,
+                    environmentId: '0',
+                    hostingTarget: 'BYTECHEF',
+                    id: '21',
+                    name: 'requests-dev',
+                    secretKeyHint: null,
+                    status: 'ACTIVE',
+                    url: null,
+                    workspaceId: '7',
+                },
+            },
+            error: null,
+            isLoading: false,
+        } as never);
+        onTestFinished(() => {
+            vi.mocked(useAppInstanceQuery).mockReset();
+        });
+
+        renderPage();
+
+        const instance = screen.getByRole('region', {name: 'Instance'});
+
+        expect(within(instance).getByText('ByteChef')).toBeInTheDocument();
+        expect(within(instance).queryByText('URL')).not.toBeInTheDocument();
+        expect(within(instance).queryByText('Key hint')).not.toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'Source'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Deployment'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: /Connections/})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: /API Collections/})).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: /Data Tables/})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Bind Data Table'})).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: /Deployments/}));
+
+        expect(await screen.findByRole('heading', {name: 'No deployments yet'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Deploy'})).not.toBeInTheDocument();
+    });
+
+    it('keeps the source and binding changes of an app run by ByteChef off its instances outside Development', async () => {
+        const {useAppInstanceQuery} = await import('@/shared/middleware/graphql');
+
+        vi.mocked(useAppInstanceQuery).mockReturnValue({
+            data: {
+                appInstance: {
+                    app: {description: null, id: '5', name: 'requests', status: 'ACTIVE'},
+                    deploymentConnectionId: null,
+                    deploymentProviderAvailable: true,
+                    environmentId: '2',
+                    hostingTarget: 'BYTECHEF',
+                    id: '21',
+                    name: 'requests-prod',
+                    secretKeyHint: null,
+                    status: 'ACTIVE',
+                    url: null,
+                    workspaceId: '7',
+                },
+            },
+            error: null,
+            isLoading: false,
+        } as never);
+        onTestFinished(() => {
+            vi.mocked(useAppInstanceQuery).mockReset();
+        });
+
+        renderPage();
+
+        expect(screen.queryByRole('region', {name: 'Source'})).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: /Data Tables/})).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'No data tables bound'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Bind Data Table'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: /Workflows/}));
+
+        expect(await screen.findByRole('heading', {name: 'No workflows bound'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Bind Workflow'})).not.toBeInTheDocument();
     });
 });
