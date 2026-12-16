@@ -18,4 +18,10 @@ import org.jspecify.annotations.Nullable;
 public record PortalAppInstanceDTO(
     long id, String name, long workspaceId, String workspaceName, String url, @Nullable Instant lastUsedDate,
     long useCount) {
+
+    public static final String VIEWER_PATH = "/app-viewer.html";
+
+    public static String getViewerUrl(long appInstanceId) {
+        return VIEWER_PATH + "?instance=" + appInstanceId;
+    }
 }

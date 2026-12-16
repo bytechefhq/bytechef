@@ -1,0 +1,237 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.web.security.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
+import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
+import com.bytechef.security.config.RememberMeKey;
+import com.bytechef.security.config.SecurityConfiguration;
+import java.net.URI;
+import java.util.List;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.RememberMeServices;
+import org.springframework.test.context.NestedTestConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.cors.CorsConfigurationSource;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+class ByteChefAppViewerSecurityIntTest {
+
+    private static final String VIEWER_POLICY = "default-src 'none'; frame-src 'none'; "
+        + "script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline'; "
+        + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'; "
+        + "base-uri 'none'; frame-ancestors 'self'";
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class,
+            ByteChefAppViewerAuthorizeHttpRequestContributor.class, EnterpriseEdition.PageConfiguration.class
+        },
+        properties = {
+            "bytechef.edition=ee", "bytechef.security.content-security-policy=default-src 'self'",
+            "bytechef.security.remember-me.key=test"
+        })
+    class EnterpriseEdition {
+
+        @MockitoBean
+        private AuthenticationFailureHandler authenticationFailureHandler;
+
+        @MockitoBean
+        private AuthenticationSuccessHandler authenticationSuccessHandler;
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @MockitoBean
+        private PasswordEncoder passwordEncoder;
+
+        @MockitoBean
+        private RememberMeServices rememberMeServices;
+
+        @Test
+        void testViewerLoadsWithoutASessionAndHasOneCompletePolicy() throws Exception {
+            MvcResult mvcResult = mockMvc.perform(get("/app-viewer.html?instance=7"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("X-Frame-Options"))
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "/app-viewer.html/", "/App-Viewer.html", "/APP-VIEWER.HTML", "/app%2Dviewer.html", "/%61pp-viewer.html",
+            "/app-viewer.html;a=b", "/app-viewer.html.", "/app-viewer.html%20", "/app-viewer.html%3Fx"
+        })
+        void testNoPathVariantServesTheViewerWithoutItsPolicy(String path) throws Exception {
+            MvcResult mvcResult = mockMvc.perform(get(URI.create("http://localhost" + path)))
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            String content = response.getContentAsString();
+
+            if (content.contains("viewer stand-in")) {
+                assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
+                assertThat(response.getHeader("X-Frame-Options")).isNull();
+            }
+        }
+
+        @Test
+        void testIndexHtmlStillHasNoPolicy() throws Exception {
+            mockMvc.perform(get("/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().doesNotExist("Content-Security-Policy"));
+        }
+
+        @Test
+        void testCallsOfTheViewerNeedASignedInUser() throws Exception {
+            mockMvc.perform(get("/api/automation/internal/app-probe"))
+                .andExpect(status().isUnauthorized());
+        }
+
+        @EnableWebSecurity
+        @TestConfiguration
+        static class PageConfiguration {
+
+            @Bean
+            List<SecurityConfigurerContributor> securityConfigurerContributors() {
+                return List.of();
+            }
+
+            @Bean
+            List<SpaWebFilterContributor> spaWebFilterContributors() {
+                return List.of();
+            }
+
+            @RestController
+            static class PageController {
+
+                @GetMapping("/api/automation/internal/app-probe")
+                String appProbe() {
+                    return "probe";
+                }
+
+                @GetMapping("/app-viewer.html")
+                String appViewer() {
+                    return "viewer stand-in";
+                }
+
+                @GetMapping("/index.html")
+                String index() {
+                    return "index";
+                }
+            }
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class,
+            ByteChefAppViewerAuthorizeHttpRequestContributor.class, CommunityEdition.PageConfiguration.class
+        },
+        properties = {
+            "bytechef.edition=ce", "bytechef.security.content-security-policy=default-src 'self'",
+            "bytechef.security.remember-me.key=test"
+        })
+    class CommunityEdition {
+
+        @MockitoBean
+        private AuthenticationFailureHandler authenticationFailureHandler;
+
+        @MockitoBean
+        private AuthenticationSuccessHandler authenticationSuccessHandler;
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @MockitoBean
+        private PasswordEncoder passwordEncoder;
+
+        @MockitoBean
+        private RememberMeServices rememberMeServices;
+
+        @Test
+        void testViewerIsNotServedAndHasNoPolicy() throws Exception {
+            mockMvc.perform(get("/app-viewer.html"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().doesNotExist("Content-Security-Policy"));
+        }
+
+        @EnableWebSecurity
+        @TestConfiguration
+        static class PageConfiguration {
+
+            @Bean
+            List<SecurityConfigurerContributor> securityConfigurerContributors() {
+                return List.of();
+            }
+
+            @Bean
+            List<SpaWebFilterContributor> spaWebFilterContributors() {
+                return List.of();
+            }
+
+            @RestController
+            static class PageController {
+
+                @GetMapping("/app-viewer.html")
+                String appViewer() {
+                    return "viewer stand-in";
+                }
+            }
+        }
+    }
+}
