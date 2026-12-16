@@ -1,4 +1,3 @@
-import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import DataSyncTestStep from '@/pages/automation/data-syncs/components/wizard/DataSyncTestStep';
 import {ResponseError} from '@/shared/middleware/platform/configuration';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -55,7 +54,7 @@ describe('DataSyncTestStep', () => {
             </QueryClientProvider>
         );
 
-        await user.click(screen.getByRole('button', {name: 'Test'}));
+        await user.click(screen.getByRole('button', {name: 'Run test'}));
 
         await waitFor(() => expect(screen.getByText('relation "orders" does not exist')).toBeInTheDocument());
 
@@ -64,7 +63,7 @@ describe('DataSyncTestStep', () => {
             id: 'wf',
             workflowNodeName: 'dataStream_1',
         });
-        expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Test again'})).toBeInTheDocument();
         expect(savePendingDataSyncChangesMock).toHaveBeenCalledWith(expect.anything(), '10');
     });
 
@@ -79,7 +78,7 @@ describe('DataSyncTestStep', () => {
             </QueryClientProvider>
         );
 
-        await user.click(screen.getByRole('button', {name: 'Test'}));
+        await user.click(screen.getByRole('button', {name: 'Run test'}));
 
         await waitFor(() =>
             expect(
@@ -90,23 +89,50 @@ describe('DataSyncTestStep', () => {
         expect(saveTestOutputMock).not.toHaveBeenCalled();
     });
 
-    it('shows the result without copy buttons, as a data sync has no later step to use it in', () => {
+    it('shows the result in plain words, without the node name or the output schema', () => {
         outputState.value = {
             outputResponse: {
                 outputSchema: {properties: [{name: 'status', type: 'STRING'}], type: 'OBJECT'},
-                sampleOutput: {status: 'COMPLETED'},
+                sampleOutput: {
+                    endTime: '2026-12-16T07:53:27.029819',
+                    recordsRead: 3,
+                    recordsWritten: 3,
+                    startTime: '2026-12-16T07:53:24.84772',
+                    status: 'COMPLETED',
+                },
             },
         };
 
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TooltipProvider>
-                    <DataSyncTestStep dataSyncId="10" draftWorkflowId="wf" />
-                </TooltipProvider>
+                <DataSyncTestStep dataSyncId="10" draftWorkflowId="wf" />
             </QueryClientProvider>
         );
 
-        expect(screen.getByText('COMPLETED')).toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: 'Copy data pill'})).not.toBeInTheDocument();
+        expect(screen.getByText('Sync completed')).toBeInTheDocument();
+        expect(screen.getByText('3 records copied from the source to the destination.')).toBeInTheDocument();
+        expect(screen.getByText('2 s')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Test again'})).toBeInTheDocument();
+        expect(screen.queryByText('dataStream_1')).not.toBeInTheDocument();
+        expect(screen.queryByText('Output Schema')).not.toBeInTheDocument();
+    });
+
+    it('does not show an earlier success next to a failure', async () => {
+        outputState.value = {outputResponse: {sampleOutput: {status: 'COMPLETED'}}};
+        saveTestOutputMock.mockRejectedValue(new Error('failed'));
+
+        const user = userEvent.setup();
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <DataSyncTestStep dataSyncId="10" draftWorkflowId="wf" />
+            </QueryClientProvider>
+        );
+
+        await user.click(screen.getByRole('button', {name: 'Test again'}));
+
+        await waitFor(() => expect(screen.getByText('Test failed')).toBeInTheDocument());
+
+        expect(screen.queryByText('Sync completed')).not.toBeInTheDocument();
     });
 });
