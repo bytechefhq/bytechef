@@ -17,6 +17,7 @@
 package com.bytechef.security.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
@@ -53,19 +54,25 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
@@ -75,6 +82,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.authentication.event.AbstractAuthenticationEvent;
 import org.springframework.security.authentication.event.AuthenticationFailureBadCredentialsEvent;
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -419,25 +427,43 @@ class SecurityConfigurationIntTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {
-            "/app-viewer.html/", "/App-Viewer.html", "/APP-VIEWER.HTML", "/app%2Dviewer.html", "/app%2dviewer.html",
-            "/app-viewer.html;a=b", "/app-viewer.html/;a=b", "/app-viewer.HTML", "/app-viewer.html%00",
-            "/app-viewer.html%20", "/app-viewer.html.", "/%61pp-viewer.html", "/app-viewer.html%2F",
-            "/app-viewer.html/.", "/app-viewer.html/..", "//app-viewer.html", "/./app-viewer.html",
-            "/x/../app-viewer.html", "/app-viewer.html%3Fx"
-        })
-        void testPathVariantsNeverServeTheViewerWithoutItsPolicy(String path) throws Exception {
+        @MethodSource("pathVariants")
+        void testPathVariantsHaveTheirExpectedResult(String path, int status, boolean served) throws Exception {
             MvcResult mvcResult = mockMvc.perform(get(URI.create("http://localhost" + path)))
                 .andReturn();
 
             MockHttpServletResponse response = mvcResult.getResponse();
 
-            String content = response.getContentAsString();
+            assertThat(response.getStatus()).isEqualTo(status);
 
-            if (response.getStatus() == 200 && content.contains("viewer stand-in")) {
+            if (served) {
+                assertThat(response.getContentAsString()).contains("viewer stand-in");
                 assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
                 assertThat(response.getHeader("X-Frame-Options")).isNull();
+
+                return;
             }
+
+            assertThat(response.getContentAsString()).doesNotContain("viewer stand-in");
+            assertThat(response.getHeaders("Content-Security-Policy")).isEmpty();
+
+            if (status == 200) {
+                assertThat(response.getForwardedUrl()).isEqualTo("/index.html");
+            }
+        }
+
+        static Stream<Arguments> pathVariants() {
+            return Stream.of(
+                Arguments.of("/app%2Dviewer.html", 200, true), Arguments.of("/app%2dviewer.html", 200, true),
+                Arguments.of("/%61pp-viewer.html", 200, true), Arguments.of("/app-viewer.html/", 200, false),
+                Arguments.of("/app-viewer.html.", 200, false), Arguments.of("/app-viewer.html%20", 200, false),
+                Arguments.of("/app-viewer.html%3Fx", 200, false), Arguments.of("/App-Viewer.html", 403, false),
+                Arguments.of("/APP-VIEWER.HTML", 403, false), Arguments.of("/app-viewer.HTML", 403, false),
+                Arguments.of("/app-viewer.html;a=b", 400, false), Arguments.of("/app-viewer.html/;a=b", 400, false),
+                Arguments.of("/app-viewer.html%00", 400, false), Arguments.of("/app-viewer.html%2F", 400, false),
+                Arguments.of("/app-viewer.html/.", 400, false), Arguments.of("/app-viewer.html/..", 400, false),
+                Arguments.of("//app-viewer.html", 400, false), Arguments.of("/./app-viewer.html", 400, false),
+                Arguments.of("/x/../app-viewer.html", 400, false));
         }
 
         @Test
@@ -534,6 +560,98 @@ class SecurityConfigurationIntTest {
                 String other() {
                     return "other";
                 }
+            }
+        }
+    }
+
+    @Nested
+    class DuplicateContentSecurityPolicy {
+
+        @Test
+        void testTwoContributorsForOnePathFailAtStartupNamingThePathAndBothContributors() {
+            new WebApplicationContextRunner()
+                .withUserConfiguration(DuplicateContentSecurityPolicyConfiguration.class, SecurityConfiguration.class)
+                .withPropertyValues(
+                    "bytechef.security.content-security-policy=default-src 'self'",
+                    "bytechef.security.remember-me.key=test")
+                .run(context -> {
+                    Throwable failure = context.getStartupFailure();
+
+                    assertThat(failure).isNotNull();
+
+                    Throwable rootCause = NestedExceptionUtils.getMostSpecificCause(failure);
+
+                    assertThat(rootCause).isInstanceOf(IllegalStateException.class);
+                    assertThat(rootCause.getMessage()).contains("/app-viewer.html")
+                        .contains(FirstPolicyContributor.class.getName())
+                        .contains(SecondPolicyContributor.class.getName());
+                });
+        }
+
+        @Configuration
+        @EnableConfigurationProperties(ApplicationProperties.class)
+        @EnableWebSecurity
+        static class DuplicateContentSecurityPolicyConfiguration {
+
+            @Bean
+            AuthenticationFailureHandler authenticationFailureHandler() {
+                return mock(AuthenticationFailureHandler.class);
+            }
+
+            @Bean
+            AuthenticationSuccessHandler authenticationSuccessHandler() {
+                return mock(AuthenticationSuccessHandler.class);
+            }
+
+            @Bean
+            List<AuthorizeHttpRequestContributor> authorizeHttpRequestContributors() {
+                return List.of(new FirstPolicyContributor(), new SecondPolicyContributor());
+            }
+
+            @Bean
+            CorsConfigurationSource corsConfigurationSource() {
+                return mock(CorsConfigurationSource.class);
+            }
+
+            @Bean
+            PasswordEncoder passwordEncoder() {
+                return mock(PasswordEncoder.class);
+            }
+
+            @Bean
+            RememberMeKey rememberMeKey(ApplicationProperties applicationProperties) {
+                return new RememberMeKey(applicationProperties);
+            }
+
+            @Bean
+            RememberMeServices rememberMeServices() {
+                return mock(RememberMeServices.class);
+            }
+
+            @Bean
+            List<SecurityConfigurerContributor> securityConfigurerContributors() {
+                return List.of();
+            }
+
+            @Bean
+            List<SpaWebFilterContributor> spaWebFilterContributors() {
+                return List.of();
+            }
+        }
+
+        static class FirstPolicyContributor implements AuthorizeHttpRequestContributor {
+
+            @Override
+            public Map<String, String> getContentSecurityPolicies() {
+                return Map.of("/app-viewer.html", "default-src 'none'");
+            }
+        }
+
+        static class SecondPolicyContributor implements AuthorizeHttpRequestContributor {
+
+            @Override
+            public Map<String, String> getContentSecurityPolicies() {
+                return Map.of("/app-viewer.html", "default-src 'none'");
             }
         }
     }

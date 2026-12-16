@@ -37,6 +37,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -337,12 +338,24 @@ public class SecurityConfiguration {
         List<RequestMatcher> frameableRequestMatchers = new ArrayList<>();
         List<HeaderWriter> contentSecurityPolicyHeaderWriters = new ArrayList<>();
         List<RequestMatcher> contentSecurityPolicyRequestMatchers = new ArrayList<>();
+        Map<String, String> contentSecurityPolicyContributorNames = new HashMap<>();
 
         for (AuthorizeHttpRequestContributor authorizeHttpRequestContributor : authorizeHttpRequestContributors) {
             Map<String, String> contributedContentSecurityPolicies =
                 authorizeHttpRequestContributor.getContentSecurityPolicies();
 
             for (Map.Entry<String, String> entry : contributedContentSecurityPolicies.entrySet()) {
+                Class<?> contributorClass = authorizeHttpRequestContributor.getClass();
+
+                String previousContributorName = contentSecurityPolicyContributorNames.put(
+                    entry.getKey(), contributorClass.getName());
+
+                if (previousContributorName != null) {
+                    throw new IllegalStateException(
+                        "Content-Security-Policy for the path %s is contributed by both %s and %s".formatted(
+                            entry.getKey(), previousContributorName, contributorClass.getName()));
+                }
+
                 RequestMatcher contentSecurityPolicyRequestMatcher = mvc.matcher(entry.getKey());
 
                 contentSecurityPolicyRequestMatchers.add(contentSecurityPolicyRequestMatcher);

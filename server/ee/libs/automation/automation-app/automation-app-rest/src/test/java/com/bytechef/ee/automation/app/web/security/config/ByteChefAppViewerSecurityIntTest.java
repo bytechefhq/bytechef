@@ -20,10 +20,12 @@ import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.config.SecurityConfiguration;
 import java.net.URI;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -102,22 +104,38 @@ class ByteChefAppViewerSecurityIntTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {
-            "/app-viewer.html/", "/App-Viewer.html", "/APP-VIEWER.HTML", "/app%2Dviewer.html", "/%61pp-viewer.html",
-            "/app-viewer.html;a=b", "/app-viewer.html.", "/app-viewer.html%20", "/app-viewer.html%3Fx"
-        })
-        void testNoPathVariantServesTheViewerWithoutItsPolicy(String path) throws Exception {
+        @MethodSource("pathVariants")
+        void testPathVariantsHaveTheirExpectedResult(String path, int status, boolean served) throws Exception {
             MvcResult mvcResult = mockMvc.perform(get(URI.create("http://localhost" + path)))
                 .andReturn();
 
             MockHttpServletResponse response = mvcResult.getResponse();
 
-            String content = response.getContentAsString();
+            assertThat(response.getStatus()).isEqualTo(status);
 
-            if (content.contains("viewer stand-in")) {
+            if (served) {
+                assertThat(response.getContentAsString()).contains("viewer stand-in");
                 assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(VIEWER_POLICY);
                 assertThat(response.getHeader("X-Frame-Options")).isNull();
+
+                return;
             }
+
+            assertThat(response.getContentAsString()).doesNotContain("viewer stand-in");
+            assertThat(response.getHeaders("Content-Security-Policy")).isEmpty();
+
+            if (status == 200) {
+                assertThat(response.getForwardedUrl()).isEqualTo("/index.html");
+            }
+        }
+
+        static Stream<Arguments> pathVariants() {
+            return Stream.of(
+                Arguments.of("/app%2Dviewer.html", 200, true), Arguments.of("/%61pp-viewer.html", 200, true),
+                Arguments.of("/app-viewer.html/", 200, false), Arguments.of("/app-viewer.html.", 200, false),
+                Arguments.of("/app-viewer.html%20", 200, false), Arguments.of("/app-viewer.html%3Fx", 200, false),
+                Arguments.of("/App-Viewer.html", 403, false), Arguments.of("/APP-VIEWER.HTML", 403, false),
+                Arguments.of("/app-viewer.html;a=b", 400, false));
         }
 
         @Test
