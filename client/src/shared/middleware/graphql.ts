@@ -716,6 +716,14 @@ export type WorkspaceChatAgentsQueryVariables = Exact<{
 
 export type WorkspaceChatAgentsQuery = { workspaceChatAgents: Array<{ agentName: string, agentTitle: string, aiAgentId: string, projectDeploymentId: string, workflowExecutionId: string, workflowLabel: string }> };
 
+export type AcceptByteChefAppSourceMutationVariables = Exact<{
+  appId: string | number;
+  sha256: string;
+}>;
+
+
+export type AcceptByteChefAppSourceMutation = { acceptByteChefAppSource: boolean };
+
 export type AppQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -772,6 +780,13 @@ export type AppComponentOperationsQueryVariables = Exact<{
 
 
 export type AppComponentOperationsQuery = { appComponentOperations: { actionNames: Array<string>, toolNames: Array<string> } };
+
+export type AppDataTablesQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppDataTablesQuery = { appDataTables: Array<{ key: string, dataTableId: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> }> };
 
 export type AppDeploymentsQueryVariables = Exact<{
   appInstanceId: string | number;
@@ -914,6 +929,14 @@ export type BindAppConnectionMutationVariables = Exact<{
 
 export type BindAppConnectionMutation = { bindAppConnection: { id: string, appInstanceId: string, bindingKey: string, connectionId: string, connectionName: string, componentName: string, connectionVersion: number, componentVersion: number | null, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> } };
 
+export type BindAppDataTableMutationVariables = Exact<{
+  appInstanceId: string | number;
+  input: Types.AppDataTableBindingInput;
+}>;
+
+
+export type BindAppDataTableMutation = { bindAppDataTable: { key: string, dataTableId: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }> } };
+
 export type BindAppWorkflowMutationVariables = Exact<{
   appInstanceId: string | number;
   input: Types.AppWorkflowBindingInput;
@@ -921,6 +944,13 @@ export type BindAppWorkflowMutationVariables = Exact<{
 
 
 export type BindAppWorkflowMutation = { bindAppWorkflow: { id: string, appInstanceId: string, workflowKey: string, projectDeploymentId: string, projectDeploymentName: string | null, workflowUuid: string, workflowName: string | null, available: boolean } };
+
+export type ByteChefAppSourceDiffQueryVariables = Exact<{
+  appId: string | number;
+}>;
+
+
+export type ByteChefAppSourceDiffQuery = { byteChefAppSourceDiff: { assetFileId: string, currentSource: string, currentSha256: string, accepted: boolean, acceptedSha256: string | null, acceptedSource: string | null, acceptedSourceAvailable: boolean } | null };
 
 export type CancelAppDeploymentMutationVariables = Exact<{
   appInstanceId: string | number;
@@ -937,7 +967,7 @@ export type CreateAppMutationVariables = Exact<{
 }>;
 
 
-export type CreateAppMutation = { createApp: { secretKey: string, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+export type CreateAppMutation = { createApp: { secretKey: string | null, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
 
 export type CreateAppInstanceMutationVariables = Exact<{
   appId: string | number;
@@ -947,7 +977,7 @@ export type CreateAppInstanceMutationVariables = Exact<{
 }>;
 
 
-export type CreateAppInstanceMutation = { createAppInstance: { secretKey: string, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+export type CreateAppInstanceMutation = { createAppInstance: { secretKey: string | null, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
 
 export type DeleteAppMutationVariables = Exact<{
   id: string | number;
@@ -995,6 +1025,15 @@ export type PortalAppsQueryVariables = Exact<{
 
 export type PortalAppsQuery = { portalApps: Array<{ id: string, name: string, description: string | null, categoryId: string | null, categoryName: string | null, hasIcon: boolean, favorite: boolean, lastUsedDate: string | null, instances: Array<{ id: string, name: string, workspaceId: string, workspaceName: string, url: string, lastUsedDate: string | null, useCount: number }> }> };
 
+export type PublishByteChefAppMutationVariables = Exact<{
+  appInstanceId: string | number;
+  versionName: string;
+  acceptedSha256: string;
+}>;
+
+
+export type PublishByteChefAppMutation = { publishByteChefApp: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+
 export type RecordAppLaunchMutationVariables = Exact<{
   appInstanceId: string | number;
 }>;
@@ -1024,7 +1063,7 @@ export type RotateAppInstanceSecretKeyMutationVariables = Exact<{
 }>;
 
 
-export type RotateAppInstanceSecretKeyMutation = { rotateAppInstanceSecretKey: { secretKey: string, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+export type RotateAppInstanceSecretKeyMutation = { rotateAppInstanceSecretKey: { secretKey: string | null, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
 
 export type SetAppFavoriteMutationVariables = Exact<{
   appId: string | number;
@@ -1052,6 +1091,14 @@ export type SetAppVisibilityMutationVariables = Exact<{
 
 export type SetAppVisibilityMutation = { setAppVisibility: boolean };
 
+export type SetByteChefAppSourceDraftMutationVariables = Exact<{
+  appId: string | number;
+  assetFileId: string | number;
+}>;
+
+
+export type SetByteChefAppSourceDraftMutation = { setByteChefAppSourceDraft: boolean };
+
 export type UnbindAppApiCollectionMutationVariables = Exact<{
   appInstanceId: string | number;
   apiCollectionId: string | number;
@@ -1067,6 +1114,14 @@ export type UnbindAppConnectionMutationVariables = Exact<{
 
 
 export type UnbindAppConnectionMutation = { unbindAppConnection: boolean };
+
+export type UnbindAppDataTableMutationVariables = Exact<{
+  appInstanceId: string | number;
+  key: string;
+}>;
+
+
+export type UnbindAppDataTableMutation = { unbindAppDataTable: boolean };
 
 export type UnbindAppWorkflowMutationVariables = Exact<{
   appInstanceId: string | number;
@@ -7134,6 +7189,25 @@ export const useWorkspaceChatAgentsQuery = <
   }
     )};
 
+export const AcceptByteChefAppSourceDocument = new TypedDocumentString(`
+    mutation acceptByteChefAppSource($appId: ID!, $sha256: String!) {
+  acceptByteChefAppSource(appId: $appId, sha256: $sha256)
+}
+    `);
+
+export const useAcceptByteChefAppSourceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AcceptByteChefAppSourceMutation, TError, AcceptByteChefAppSourceMutationVariables, TContext>) => {
+    
+    return useMutation<AcceptByteChefAppSourceMutation, TError, AcceptByteChefAppSourceMutationVariables, TContext>(
+      {
+    mutationKey: ['acceptByteChefAppSource'],
+    mutationFn: (variables?: AcceptByteChefAppSourceMutationVariables) => fetcher<AcceptByteChefAppSourceMutation, AcceptByteChefAppSourceMutationVariables>(AcceptByteChefAppSourceDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const AppDocument = new TypedDocumentString(`
     query app($id: ID!) {
   app(id: $id) {
@@ -7416,6 +7490,39 @@ export const useAppComponentOperationsQuery = <
       {
     queryKey: ['appComponentOperations', variables],
     queryFn: fetcher<AppComponentOperationsQuery, AppComponentOperationsQueryVariables>(AppComponentOperationsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppDataTablesDocument = new TypedDocumentString(`
+    query appDataTables($appInstanceId: ID!) {
+  appDataTables(appInstanceId: $appInstanceId) {
+    key
+    dataTableId
+    operations
+    ownerColumn
+    writableColumns
+    serverSetValues {
+      column
+      type
+      value
+    }
+  }
+}
+    `);
+
+export const useAppDataTablesQuery = <
+      TData = AppDataTablesQuery,
+      TError = unknown
+    >(
+      variables: AppDataTablesQueryVariables,
+      options?: Omit<UseQueryOptions<AppDataTablesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppDataTablesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppDataTablesQuery, TError, TData>(
+      {
+    queryKey: ['appDataTables', variables],
+    queryFn: fetcher<AppDataTablesQuery, AppDataTablesQueryVariables>(AppDataTablesDocument, variables),
     ...options
   }
     )};
@@ -8055,6 +8162,36 @@ export const useBindAppConnectionMutation = <
   }
     )};
 
+export const BindAppDataTableDocument = new TypedDocumentString(`
+    mutation bindAppDataTable($appInstanceId: ID!, $input: AppDataTableBindingInput!) {
+  bindAppDataTable(appInstanceId: $appInstanceId, input: $input) {
+    key
+    dataTableId
+    operations
+    ownerColumn
+    writableColumns
+    serverSetValues {
+      column
+      type
+      value
+    }
+  }
+}
+    `);
+
+export const useBindAppDataTableMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<BindAppDataTableMutation, TError, BindAppDataTableMutationVariables, TContext>) => {
+    
+    return useMutation<BindAppDataTableMutation, TError, BindAppDataTableMutationVariables, TContext>(
+      {
+    mutationKey: ['bindAppDataTable'],
+    mutationFn: (variables?: BindAppDataTableMutationVariables) => fetcher<BindAppDataTableMutation, BindAppDataTableMutationVariables>(BindAppDataTableDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const BindAppWorkflowDocument = new TypedDocumentString(`
     mutation bindAppWorkflow($appInstanceId: ID!, $input: AppWorkflowBindingInput!) {
   bindAppWorkflow(appInstanceId: $appInstanceId, input: $input) {
@@ -8079,6 +8216,36 @@ export const useBindAppWorkflowMutation = <
       {
     mutationKey: ['bindAppWorkflow'],
     mutationFn: (variables?: BindAppWorkflowMutationVariables) => fetcher<BindAppWorkflowMutation, BindAppWorkflowMutationVariables>(BindAppWorkflowDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const ByteChefAppSourceDiffDocument = new TypedDocumentString(`
+    query byteChefAppSourceDiff($appId: ID!) {
+  byteChefAppSourceDiff(appId: $appId) {
+    assetFileId
+    currentSource
+    currentSha256
+    accepted
+    acceptedSha256
+    acceptedSource
+    acceptedSourceAvailable
+  }
+}
+    `);
+
+export const useByteChefAppSourceDiffQuery = <
+      TData = ByteChefAppSourceDiffQuery,
+      TError = unknown
+    >(
+      variables: ByteChefAppSourceDiffQueryVariables,
+      options?: Omit<UseQueryOptions<ByteChefAppSourceDiffQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ByteChefAppSourceDiffQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ByteChefAppSourceDiffQuery, TError, TData>(
+      {
+    queryKey: ['byteChefAppSourceDiff', variables],
+    queryFn: fetcher<ByteChefAppSourceDiffQuery, ByteChefAppSourceDiffQueryVariables>(ByteChefAppSourceDiffDocument, variables),
     ...options
   }
     )};
@@ -8386,6 +8553,33 @@ export const usePortalAppsQuery = <
   }
     )};
 
+export const PublishByteChefAppDocument = new TypedDocumentString(`
+    mutation publishByteChefApp($appInstanceId: ID!, $versionName: String!, $acceptedSha256: String!) {
+  publishByteChefApp(
+    appInstanceId: $appInstanceId
+    versionName: $versionName
+    acceptedSha256: $acceptedSha256
+  ) {
+    id
+    appInstanceId
+    status
+  }
+}
+    `);
+
+export const usePublishByteChefAppMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<PublishByteChefAppMutation, TError, PublishByteChefAppMutationVariables, TContext>) => {
+    
+    return useMutation<PublishByteChefAppMutation, TError, PublishByteChefAppMutationVariables, TContext>(
+      {
+    mutationKey: ['publishByteChefApp'],
+    mutationFn: (variables?: PublishByteChefAppMutationVariables) => fetcher<PublishByteChefAppMutation, PublishByteChefAppMutationVariables>(PublishByteChefAppDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const RecordAppLaunchDocument = new TypedDocumentString(`
     mutation recordAppLaunch($appInstanceId: ID!) {
   recordAppLaunch(appInstanceId: $appInstanceId)
@@ -8564,6 +8758,25 @@ export const useSetAppVisibilityMutation = <
   }
     )};
 
+export const SetByteChefAppSourceDraftDocument = new TypedDocumentString(`
+    mutation setByteChefAppSourceDraft($appId: ID!, $assetFileId: ID!) {
+  setByteChefAppSourceDraft(appId: $appId, assetFileId: $assetFileId)
+}
+    `);
+
+export const useSetByteChefAppSourceDraftMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetByteChefAppSourceDraftMutation, TError, SetByteChefAppSourceDraftMutationVariables, TContext>) => {
+    
+    return useMutation<SetByteChefAppSourceDraftMutation, TError, SetByteChefAppSourceDraftMutationVariables, TContext>(
+      {
+    mutationKey: ['setByteChefAppSourceDraft'],
+    mutationFn: (variables?: SetByteChefAppSourceDraftMutationVariables) => fetcher<SetByteChefAppSourceDraftMutation, SetByteChefAppSourceDraftMutationVariables>(SetByteChefAppSourceDraftDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const UnbindAppApiCollectionDocument = new TypedDocumentString(`
     mutation unbindAppApiCollection($appInstanceId: ID!, $apiCollectionId: ID!) {
   unbindAppApiCollection(
@@ -8601,6 +8814,25 @@ export const useUnbindAppConnectionMutation = <
       {
     mutationKey: ['unbindAppConnection'],
     mutationFn: (variables?: UnbindAppConnectionMutationVariables) => fetcher<UnbindAppConnectionMutation, UnbindAppConnectionMutationVariables>(UnbindAppConnectionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UnbindAppDataTableDocument = new TypedDocumentString(`
+    mutation unbindAppDataTable($appInstanceId: ID!, $key: String!) {
+  unbindAppDataTable(appInstanceId: $appInstanceId, key: $key)
+}
+    `);
+
+export const useUnbindAppDataTableMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UnbindAppDataTableMutation, TError, UnbindAppDataTableMutationVariables, TContext>) => {
+    
+    return useMutation<UnbindAppDataTableMutation, TError, UnbindAppDataTableMutationVariables, TContext>(
+      {
+    mutationKey: ['unbindAppDataTable'],
+    mutationFn: (variables?: UnbindAppDataTableMutationVariables) => fetcher<UnbindAppDataTableMutation, UnbindAppDataTableMutationVariables>(UnbindAppDataTableDocument, variables)(),
     ...options
   }
     )};
