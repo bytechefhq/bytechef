@@ -299,4 +299,114 @@ describe('events', () => {
             ['focusout', 1],
         ]);
     });
+
+    describe('an insertion into a field near its limit', () => {
+        const LIMIT = 100_000;
+
+        const drawField = (tag: string, length: number, attributes: object = {}) => {
+            const frame = createEventFrame();
+
+            const field = frame.drawElement(tag, {
+                defaultValue: 'a'.repeat(length),
+                ...attributes,
+            }) as HTMLTextAreaElement;
+
+            return {
+                ...frame,
+                field,
+                insert: (data: null | string, inputType = 'insertText', init: InputEventInit = {}) =>
+                    fireEvent(
+                        field,
+                        new InputEvent('beforeinput', {bubbles: true, cancelable: true, data, inputType, ...init})
+                    ),
+            };
+        };
+
+        it.each(['input', 'textarea'])('is refused as a whole above it in an element %s', (tag) => {
+            const {events, field, getErrors, insert} = drawField(tag, LIMIT - 2);
+
+            field.setSelectionRange(5, 5);
+
+            expect(insert('bc')).toBe(true);
+            expect(insert('bcd')).toBe(false);
+            expect(insert('bcd', 'insertFromPaste')).toBe(false);
+            expect(insert('bcd', 'insertFromDrop')).toBe(false);
+
+            expect(field).toHaveValue('a'.repeat(LIMIT - 2));
+            expect(field.readOnly).toBe(false);
+            expect(events).toEqual([]);
+            expect(getErrors()).toEqual([
+                {
+                    kind: 'renderError',
+                    message: 'A field can have at most 100000 characters. The longer text was not inserted.',
+                    op: 'input',
+                    version: 1,
+                },
+            ]);
+        });
+
+        it('may replace the selected text, except by a drop', () => {
+            const {field, insert} = drawField('textarea', LIMIT);
+
+            field.setSelectionRange(10, 13);
+
+            expect(insert('bcd')).toBe(true);
+            expect(insert('bcde')).toBe(false);
+            expect(insert('b', 'insertFromDrop')).toBe(false);
+        });
+
+        it('counts a line break as the field does', () => {
+            const {insert} = drawField('textarea', LIMIT - 1);
+
+            expect(insert(null, 'insertLineBreak')).toBe(true);
+            expect(insert('\r\n', 'insertFromPaste')).toBe(true);
+            expect(insert('\r\n\r\n', 'insertFromPaste')).toBe(false);
+
+            expect(drawField('textarea', LIMIT).insert(null, 'insertLineBreak')).toBe(false);
+        });
+
+        it('reads a text that comes only with the data of a paste', () => {
+            const {field, getErrors} = drawField('textarea', LIMIT);
+
+            const event = new InputEvent('beforeinput', {
+                bubbles: true,
+                cancelable: true,
+                inputType: 'insertFromPaste',
+            });
+
+            Object.defineProperty(event, 'dataTransfer', {value: {getData: () => 'b'}});
+
+            expect(fireEvent(field, event)).toBe(false);
+            expect(getErrors()).toHaveLength(1);
+        });
+
+        it('leaves deleting, undoing and composing alone', () => {
+            const {getErrors, insert} = drawField('textarea', LIMIT);
+
+            expect(insert(null, 'deleteContentBackward')).toBe(true);
+            expect(insert(null, 'historyUndo')).toBe(true);
+            expect(insert('b', 'insertCompositionText', {cancelable: false})).toBe(true);
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('lets a field that is too long become shorter', () => {
+            const {field, insert} = drawField('textarea', LIMIT);
+
+            field.value = 'a'.repeat(LIMIT + 50);
+
+            field.setSelectionRange(0, 10);
+
+            expect(insert('bc')).toBe(true);
+
+            field.setSelectionRange(0, 1);
+
+            expect(insert('bc')).toBe(false);
+        });
+
+        it('is left to the browser where the app asks for fewer characters', () => {
+            expect(drawField('textarea', 5, {maxLength: 10}).insert('b'.repeat(LIMIT))).toBe(true);
+            expect(drawField('input', 5, {maxLength: 10, type: 'number'}).insert('1'.repeat(LIMIT + 1))).toBe(false);
+            expect(drawField('textarea', 5, {maxLength: LIMIT + 1}).insert('b'.repeat(LIMIT))).toBe(false);
+        });
+    });
 });

@@ -1,3 +1,4 @@
+import {getDisplay, hasChildrenInBoxes} from './displays';
 import {type ElementNodeI, type NodeType, type TextNodeI, isElementNode} from './nodes';
 
 import type {DomFunctionsType} from './domFunctions';
@@ -11,6 +12,8 @@ interface TextRunsI {
 
 const MAXIMUM_RUN_LENGTH = 30_000;
 const NOTE = 'This text is too long to show.';
+const VALUE_TAGS = ['select', 'textarea'];
+
 const SPACE_PATTERN = /[ \t\n\r]+/;
 
 export function createLongTexts(
@@ -32,44 +35,58 @@ export function createLongTexts(
         return textRun;
     };
 
-    const showText = (textNode: TextNodeI) => {
+    const isTooLong = (textNode: TextNodeI) => {
         const {endLength, hasSpace, longestLength, startLength} = getTextRuns(textNode);
 
-        const isTooLong = Math.max(runLength + startLength, longestLength) > MAXIMUM_RUN_LENGTH;
-
-        if (isTooLong) {
+        if (Math.max(runLength + startLength, longestLength) > MAXIMUM_RUN_LENGTH) {
             refuse(`A text without a space can have at most ${MAXIMUM_RUN_LENGTH} characters in one block.`);
 
             hasNotes = true;
             runLength = 0;
-        } else {
-            runLength = hasSpace ? endLength : runLength + startLength;
+
+            return true;
         }
 
-        if (textNode.isReplaced !== isTooLong) {
-            textNode.isReplaced = isTooLong;
+        runLength = hasSpace ? endLength : runLength + startLength;
 
-            dom.textData.write(textNode.node, isTooLong ? NOTE : textNode.text);
+        return false;
+    };
+
+    const showText = (textNode: TextNodeI, isValue: boolean) => {
+        const isReplaced = !isValue && isTooLong(textNode);
+
+        if (textNode.isReplaced !== isReplaced) {
+            textNode.isReplaced = isReplaced;
+
+            dom.textData.write(textNode.node, isReplaced ? NOTE : textNode.text);
         }
     };
 
-    const showElement = (elementNode: ElementNodeI) => {
-        if (!elementNode.isInline) {
+    const showElement = (elementNode: ElementNodeI, isInBoxes: boolean, isInValue: boolean) => {
+        const {node: topNode, tag} = elementNode;
+
+        const display = getDisplay(elementNode);
+        const outerLength = runLength;
+
+        const isBox = display === 'none' || (display !== 'contents' && (isInBoxes || display !== 'inline'));
+        const isValue = isInValue || VALUE_TAGS.includes(tag);
+
+        if (isBox) {
             runLength = 0;
         }
 
-        for (let node = dom.firstChild.read(elementNode.node); node; node = dom.nextSibling.read(node)) {
+        for (let node = dom.firstChild.read(topNode); node; node = dom.nextSibling.read(node)) {
             const child = findNode(node);
 
             if (child && isElementNode(child)) {
-                showElement(child);
+                showElement(child, hasChildrenInBoxes(tag, display, isInBoxes), isValue);
             } else if (child) {
-                showText(child);
+                showText(child, isValue);
             }
         }
 
-        if (!elementNode.isInline) {
-            runLength = 0;
+        if (isBox) {
+            runLength = display === 'none' ? outerLength : 0;
         }
     };
 
@@ -81,7 +98,7 @@ export function createLongTexts(
             if (hasNotes || textLength > MAXIMUM_RUN_LENGTH) {
                 hasNotes = false;
 
-                showElement(rootNode);
+                showElement(rootNode, false, false);
             }
         },
     };

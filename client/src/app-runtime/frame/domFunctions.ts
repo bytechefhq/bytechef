@@ -7,7 +7,23 @@ const FIELD_PROTOTYPES: Record<string, () => object> = {
     textarea: () => HTMLTextAreaElement.prototype,
 };
 
+const TEXT_FIELD_TAGS = ['input', 'textarea'];
+
 export function captureDomFunctions() {
+    const fieldSelections = new Map(
+        TEXT_FIELD_TAGS.map((tag) => {
+            const prototype = FIELD_PROTOTYPES[tag]();
+
+            return [
+                tag,
+                {
+                    end: captureProperty<number | null>(prototype, 'selectionEnd'),
+                    start: captureProperty<number | null>(prototype, 'selectionStart'),
+                },
+            ];
+        })
+    );
+
     const fieldValues = new Map(
         Object.entries(FIELD_PROTOTYPES).map(([tag, getPrototype]) => [
             tag,
@@ -22,6 +38,7 @@ export function captureDomFunctions() {
         checked: captureProperty<boolean>(HTMLInputElement.prototype, 'checked'),
         createElement: captureMethod<[tag: string], HTMLElement>(Document.prototype, 'createElement'),
         createTextNode: captureMethod<[text: string], Text>(Document.prototype, 'createTextNode'),
+        fieldSelections,
         fieldValues,
         firstChild: captureProperty<Node | null>(Node.prototype, 'firstChild'),
         focus: captureMethod<[options: FocusOptions]>(HTMLElement.prototype, 'focus'),

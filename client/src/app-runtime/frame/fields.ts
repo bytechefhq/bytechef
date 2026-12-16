@@ -14,6 +14,10 @@ export interface WantedValuesI {
 const CHARACTERS_PER_COMPARISON = 100;
 const CHARACTERS_PER_CHANGE = 10;
 
+const LIMITED_TYPES = ['email', 'search', 'tel', 'text', 'url'];
+const LINE_BREAK_TYPES = ['insertLineBreak', 'insertParagraph'];
+const TEXT_FIELD_TAGS = ['input', 'textarea'];
+
 export function createFields(
     dom: DomFunctionsType,
     refuse: (message: string) => void,
@@ -85,17 +89,21 @@ export function createFields(
             controlledNodes.delete(elementNode);
             defaultValues.delete(elementNode);
         },
-        isTooLong: ({tag}: ElementNodeI, values: Record<string, unknown>) => {
-            const value = values.value ?? values.defaultValue;
+        isTooLong: ({childTextLength, tag, valueLength}: ElementNodeI) => {
+            const length = valueLength ?? (tag === 'textarea' ? childTextLength : 0);
 
-            const isTooLong =
-                ['input', 'textarea'].includes(tag) && typeof value === 'string' && value.length > MAXIMUM_FIELD_LENGTH;
+            const isTooLong = TEXT_FIELD_TAGS.includes(tag) && length > MAXIMUM_FIELD_LENGTH;
 
             if (isTooLong) {
                 refuse(`A field with more than ${MAXIMUM_FIELD_LENGTH} characters can only be read.`);
             }
 
             return isTooLong;
+        },
+        measureValue: ({defaultValue, value}: Record<string, unknown>) => {
+            const fieldValue = value ?? defaultValue;
+
+            return fieldValue === undefined ? undefined : typeof fieldValue === 'string' ? fieldValue.length : 0;
         },
         read: ({attributes, node, tag}: ElementNodeI) => {
             if (tag === 'select' && attributes.has('multiple')) {
@@ -105,6 +113,33 @@ export function createFields(
             }
 
             return dom.fieldValues.get(tag)?.read(node);
+        },
+        takesInsertion: ({attributes, node, tag}: ElementNodeI, {data, dataTransfer, inputType}: InputEvent) => {
+            if (!inputType.startsWith('insert') || !TEXT_FIELD_TAGS.includes(tag)) {
+                return true;
+            }
+
+            const canHaveMaximum = tag === 'textarea' || LIMITED_TYPES.includes(attributes.get('type') || 'text');
+
+            if (canHaveMaximum && Number(attributes.get('maxlength') ?? Infinity) <= MAXIMUM_FIELD_LENGTH) {
+                return true;
+            }
+
+            const text =
+                data ?? dataTransfer?.getData('text/plain') ?? (LINE_BREAK_TYPES.includes(inputType) ? '\n' : '');
+
+            const selection = dom.fieldSelections.get(tag)!;
+
+            const selectedLength =
+                inputType === 'insertFromDrop'
+                    ? 0
+                    : (selection.end.read(node) ?? 0) - (selection.start.read(node) ?? 0);
+
+            const addedLength = text.replace(/\r\n/g, '\n').length - selectedLength;
+
+            return (
+                addedLength <= 0 || dom.fieldValues.get(tag)!.read(node).length + addedLength <= MAXIMUM_FIELD_LENGTH
+            );
         },
         toWantedValues: ({hasValues, tag}: ElementNodeI, values: Record<string, unknown>): WantedValuesI => {
             if (!FIELD_TAGS.includes(tag)) {
