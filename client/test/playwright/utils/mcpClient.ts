@@ -165,7 +165,7 @@ const MAX_BUILD_WORKFLOW_QUESTIONS = 2;
 
 export async function buildWorkflowAnsweringQuestions(
     mcpClient: McpClient,
-    buildArguments: {request: string; workspaceId: number}
+    buildArguments: {environment: string; request: string; workspaceId: number}
 ): Promise<McpToolCallResultI> {
     return callAgentToolAnsweringQuestions(mcpClient, 'buildWorkflow', 'request', buildArguments);
 }

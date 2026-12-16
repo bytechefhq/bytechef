@@ -1,9 +1,11 @@
-import {expect, test} from '@playwright/test';
+import {expect} from '@playwright/test';
 
+import {loginTest, mergeTests} from '../../fixtures';
 import getRandomString from '../../utils/getRandomString';
-import {McpClient, type McpToolCallResultI, toolResultText} from '../../utils/mcpClient';
+import {connectManagementMcp, deleteAdminApiKey} from '../../utils/managementMcpUtils';
+import {type McpClient, type McpToolCallResultI, toolResultText} from '../../utils/mcpClient';
 
-const MCP_SECRET_KEY = process.env.PLAYWRIGHT_MCP_SECRET_KEY ?? '';
+const test = mergeTests(loginTest());
 
 const SMALL_N8N_WORKFLOW = {
     connections: {
@@ -60,7 +62,6 @@ const QUESTION_MARKER = 'needs a decision before continuing';
 
 test.describe('@live Management MCP', () => {
     test.skip(!process.env.PLAYWRIGHT_LIVE, 'Set PLAYWRIGHT_LIVE=1 to run against a live server and model');
-    test.skip(!MCP_SECRET_KEY, 'Set PLAYWRIGHT_MCP_SECRET_KEY to the management MCP secret key');
     test.skip(
         !!process.env.PLAYWRIGHT_COPILOT_DISABLED,
         'These need buildWorkflow and importWorkflow, which the Copilot provides'
@@ -68,23 +69,25 @@ test.describe('@live Management MCP', () => {
 
     test.describe.configure({timeout: 600000});
 
+    let apiKeyName: string;
     let mcpClient: McpClient;
     let projectIds: number[] = [];
 
-    test.beforeEach(async ({request}) => {
-        mcpClient = new McpClient(request, MCP_SECRET_KEY);
-
+    test.beforeEach(async ({authenticatedPage, request}) => {
+        apiKeyName = `playwright_management_mcp_${getRandomString()}`;
         projectIds = [];
 
-        await mcpClient.initialize();
+        mcpClient = await connectManagementMcp(authenticatedPage, request, apiKeyName);
     });
 
-    test.afterEach(async () => {
+    test.afterEach(async ({authenticatedPage}) => {
         for (const projectId of projectIds) {
             await mcpClient.callTool('deleteProject', {projectId}).catch((error) => {
                 console.warn(`Failed to delete project ${projectId}:`, error);
             });
         }
+
+        await deleteAdminApiKey(authenticatedPage, apiKeyName);
     });
 
     const createProject = async () => {
@@ -123,16 +126,22 @@ test.describe('@live Management MCP', () => {
             expect.arrayContaining([
                 'buildWorkflow',
                 'configureMcpServer',
+                'createProjectWorkflow',
+                'getActionDefinition',
                 'getAiSkill',
                 'getAiSkillFileContent',
                 'getAiSkillFilePaths',
                 'getAiSkills',
                 'getProject',
+                'getTaskProperties',
                 'importWorkflow',
+                'listComponents',
+                'listMcpProjectWorkflows',
                 'listMcpServers',
                 'listProjects',
                 'listWorkflows',
                 'searchWorkflows',
+                'updateWorkflow',
             ])
         );
 
@@ -143,19 +152,13 @@ test.describe('@live Management MCP', () => {
                     'configureClusterElement',
                     'createAdditionalFilesInSkill',
                     'createAiSkill',
-                    'createProjectWorkflow',
-                    'getActionDefinition',
                     'getProjectStatus',
-                    'getTaskProperties',
-                    'listComponents',
-                    'listMcpProjectWorkflows',
                     'listTaskDispatchers',
                     'removeFileInSkill',
                     'searchProjects',
                     'updateAiSkill',
                     'updateAiSkillContent',
                     'updateScriptComponentCode',
-                    'updateWorkflow',
                     'writeScript',
                 ].includes(toolName)
             )
@@ -172,6 +175,7 @@ test.describe('@live Management MCP', () => {
         const {projectId, workspaceId} = await createProject();
 
         const buildResult = await mcpClient.callTool('buildWorkflow', {
+            environment: 'DEVELOPMENT',
             request:
                 `Create a new workflow in the project with projectId ${projectId}: every day at 9:00, fetch ` +
                 'https://example.com/status.json with an HTTP GET request. Use the Schedule and HTTP Client ' +
@@ -199,7 +203,11 @@ test.describe('@live Management MCP', () => {
             'notification service to use.';
 
         const questionText = toolResultText(
-            await mcpClient.callTool('buildWorkflow', {request: ambiguousRequest, workspaceId})
+            await mcpClient.callTool('buildWorkflow', {
+                environment: 'DEVELOPMENT',
+                request: ambiguousRequest,
+                workspaceId,
+            })
         );
 
         expect(questionText).toContain(QUESTION_MARKER);
@@ -209,6 +217,7 @@ test.describe('@live Management MCP', () => {
         expect(questionText).toContain('again, restating the original request');
 
         const answeredResult = await mcpClient.callTool('buildWorkflow', {
+            environment: 'DEVELOPMENT',
             request: `${ambiguousRequest} Answer to your question: use Slack. Do not ask again.`,
             workspaceId,
         });
@@ -226,6 +235,7 @@ test.describe('@live Management MCP', () => {
         const {projectId, workspaceId} = await createProject();
 
         const importResult = await mcpClient.callTool('importWorkflow', {
+            environment: 'DEVELOPMENT',
             projectId,
             request: `Import this n8n workflow:\n${JSON.stringify(SMALL_N8N_WORKFLOW)}`,
             workspaceId,
@@ -248,6 +258,7 @@ test.describe('@live Management MCP', () => {
         const {projectId, workspaceId} = await createProject();
 
         const buildResult = await mcpClient.callTool('buildWorkflow', {
+            environment: 'DEVELOPMENT',
             request:
                 `Create a new workflow in the project with projectId ${projectId} with only a manual trigger and ` +
                 'no tasks. Do not ask questions.',
@@ -259,6 +270,7 @@ test.describe('@live Management MCP', () => {
         const existingWorkflow = await getOnlyWorkflow(projectId);
 
         const importResult = await mcpClient.callTool('importWorkflow', {
+            environment: 'DEVELOPMENT',
             request: `Import this n8n workflow:\n${JSON.stringify(SMALL_N8N_WORKFLOW)}`,
             workflowId: existingWorkflow.id,
             workspaceId,
@@ -281,6 +293,7 @@ test.describe('@live Management MCP', () => {
         const {projectId, workspaceId} = await createProject();
 
         const importResult = await mcpClient.callTool('importWorkflow', {
+            environment: 'DEVELOPMENT',
             projectId,
             request: `Import this n8n workflow:\n${JSON.stringify(SMALL_N8N_WORKFLOW)}`,
             workflowId: 'any-workflow-id',
@@ -299,29 +312,35 @@ test.describe('@live Management MCP', () => {
 
 test.describe('@live Management MCP with the Copilot disabled', () => {
     test.skip(!process.env.PLAYWRIGHT_LIVE, 'Set PLAYWRIGHT_LIVE=1 to run against a live server');
-    test.skip(!MCP_SECRET_KEY, 'Set PLAYWRIGHT_MCP_SECRET_KEY to the management MCP secret key');
     test.skip(
         !process.env.PLAYWRIGHT_COPILOT_DISABLED,
         'Set PLAYWRIGHT_COPILOT_DISABLED=1 when the server runs with bytechef.ai.copilot.enabled=false'
     );
 
-    test('management tools still answer and the Copilot-backed tools are absent', async ({request}) => {
-        const mcpClient = new McpClient(request, MCP_SECRET_KEY);
+    test('management tools still answer and the Copilot-backed tools are absent', async ({
+        authenticatedPage,
+        request,
+    }) => {
+        const apiKeyName = `playwright_management_mcp_${getRandomString()}`;
 
-        await mcpClient.initialize();
+        try {
+            const mcpClient = await connectManagementMcp(authenticatedPage, request, apiKeyName);
 
-        const toolNames = (await mcpClient.listTools()).map((tool) => tool.name);
+            const toolNames = (await mcpClient.listTools()).map((tool) => tool.name);
 
-        expect(toolNames).toContain('listWorkspaces');
+            expect(toolNames).toContain('listWorkspaces');
 
-        expect(toolNames).toContain('createProject');
+            expect(toolNames).toContain('createProject');
 
-        expect(toolNames).not.toContain('buildWorkflow');
+            expect(toolNames).not.toContain('buildWorkflow');
 
-        expect(toolNames).not.toContain('importWorkflow');
+            expect(toolNames).not.toContain('importWorkflow');
 
-        const listWorkspacesResult = await mcpClient.callTool('listWorkspaces', {});
+            const listWorkspacesResult = await mcpClient.callTool('listWorkspaces', {});
 
-        expect(listWorkspacesResult.isError ?? false, toolResultText(listWorkspacesResult)).toBe(false);
+            expect(listWorkspacesResult.isError ?? false, toolResultText(listWorkspacesResult)).toBe(false);
+        } finally {
+            await deleteAdminApiKey(authenticatedPage, apiKeyName);
+        }
     });
 });

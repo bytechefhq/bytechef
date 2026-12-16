@@ -361,6 +361,7 @@ test.describe('@live Builder samples', () => {
                 projectId = mcpProject.id;
 
                 const buildResult = await buildWorkflowAnsweringQuestions(mcpClient, {
+                    environment: 'DEVELOPMENT',
                     request: `Create a new workflow in project ${mcpProject.id}. ${sample.instruction}`,
                     workspaceId: workspaces[0].id,
                 });
