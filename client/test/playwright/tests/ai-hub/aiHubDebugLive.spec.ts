@@ -53,16 +53,18 @@ const APPLY_THE_FIX = 'Yes, apply the fix you recommend. Do not ask questions.';
 
 const EXECUTION_READING_TOOL_NAMES = new Set(['debugWorkflowExecution', 'getWorkflowExecution']);
 
-interface FailedRunI {
-    draftProjectWorkflowId: number;
-    environmentId: number;
-    projectDeploymentId: number;
+interface ProjectRefI {
     projectId: number;
     projectName: string;
     workspaceId: number;
 }
 
-async function seedFailedRun(page: Page): Promise<FailedRunI> {
+interface FailedRunI extends ProjectRefI {
+    projectDeploymentId: number;
+    workflowExecutionId: number;
+}
+
+async function seedProject(page: Page): Promise<ProjectRefI> {
     await hideReactQueryDevtools(page);
 
     const hubWorkspaceId = waitForHubWorkspaceId(page);
@@ -70,11 +72,17 @@ async function seedFailedRun(page: Page): Promise<FailedRunI> {
     await new AiHubPage(page).goto();
 
     const workspaceId = await hubWorkspaceId;
-    const environmentId = await readAppEnvironmentId(page);
     const projectName = `debug_sample_${getRandomString().slice(0, 8)}`;
     const projectId = await createProjectThroughApi(page, {name: projectName, workspaceId});
 
     await createProjectWorkflowThroughApi(page, {definition: FAILING_WORKFLOW, projectId});
+
+    return {projectId, projectName, workspaceId};
+}
+
+async function runDeployedWorkflow(page: Page, project: ProjectRefI): Promise<FailedRunI> {
+    const {projectId, projectName, workspaceId} = project;
+    const environmentId = await readAppEnvironmentId(page);
 
     const [publishedWorkflowId] = await listProjectWorkflowIds(page, projectId);
 
@@ -96,6 +104,8 @@ async function seedFailedRun(page: Page): Promise<FailedRunI> {
 
     expect(runResponse.ok(), `running the deployed workflow answered ${runResponse.status()}`).toBe(true);
 
+    let workflowExecutionId: number | undefined;
+
     await expect
         .poll(
             async () => {
@@ -104,23 +114,40 @@ async function seedFailedRun(page: Page): Promise<FailedRunI> {
                         `&jobStatus=FAILED&environmentId=${environmentId}`
                 );
 
-                return response.ok() ? (((await response.json()) as {content?: unknown[]}).content ?? []).length : 0;
+                if (response.ok()) {
+                    const {content} = (await response.json()) as {content?: Array<{id: number}>};
+
+                    workflowExecutionId = content?.[0]?.id;
+                }
+
+                return workflowExecutionId;
             },
             {message: 'the deployed run failed', timeout: 60000}
         )
-        .toBeGreaterThan(0);
+        .toBeDefined();
 
-    const draftResponse = await page.request.get(`${AUTOMATION_API_PATH}/projects/${projectId}/workflows`);
-    const [draftWorkflow] = (await draftResponse.json()) as Array<{projectWorkflowId: number}>;
+    return {...project, projectDeploymentId, workflowExecutionId: workflowExecutionId!};
+}
 
-    return {
-        draftProjectWorkflowId: draftWorkflow.projectWorkflowId,
-        environmentId,
-        projectDeploymentId,
-        projectId,
-        projectName,
-        workspaceId,
-    };
+async function readDraftProjectWorkflowId(page: Page, projectId: number): Promise<number> {
+    const response = await page.request.get(`${AUTOMATION_API_PATH}/projects/${projectId}/workflows`);
+    const [draftWorkflow] = (await response.json()) as Array<{projectWorkflowId: number}>;
+
+    return draftWorkflow.projectWorkflowId;
+}
+
+async function sendLiveTurn(copilotPanel: CopilotPanel, text: string): Promise<void> {
+    await copilotPanel.send(text);
+
+    await expect(copilotPanel.stopGeneratingButton)
+        .toBeVisible({timeout: TURN_START_TIMEOUT})
+        .catch(() => undefined);
+
+    await expect(copilotPanel.stopGeneratingButton).toBeHidden({timeout: LIVE_TURN_TIMEOUT});
+
+    await expect(copilotPanel.sendButton).toBeVisible();
+
+    await expect(copilotPanel.runErrors).toHaveCount(0);
 }
 
 async function readDraftResponseType(page: Page, projectId: number): Promise<unknown> {
@@ -130,14 +157,14 @@ async function readDraftResponseType(page: Page, projectId: number): Promise<unk
     return workflowNodes.find((workflowNode) => workflowNode.name === 'httpClient_1')?.parameters.responseType;
 }
 
-async function cleanUp(page: Page, failedRun: FailedRunI | undefined): Promise<void> {
-    if (!failedRun) {
-        return;
+async function cleanUp(page: Page, project: ProjectRefI | undefined, failedRun: FailedRunI | undefined): Promise<void> {
+    if (failedRun) {
+        await deleteProjectDeploymentThroughApi(page, failedRun.projectDeploymentId);
     }
 
-    await deleteProjectDeploymentThroughApi(page, failedRun.projectDeploymentId);
-
-    await deleteProjectThroughApi(page, failedRun.projectId);
+    if (project) {
+        await deleteProjectThroughApi(page, project.projectId);
+    }
 }
 
 test.describe('@live Debugging a failed run', () => {
@@ -148,10 +175,12 @@ test.describe('@live Debugging a failed run', () => {
     test('the AI Hub explains a failed run, changes nothing until told, then applies the fix', async ({
         authenticatedPage: page,
     }) => {
+        let project: ProjectRefI | undefined;
         let failedRun: FailedRunI | undefined;
 
         try {
-            failedRun = await seedFailedRun(page);
+            project = await seedProject(page);
+            failedRun = await runDeployedWorkflow(page, project);
 
             const aiHubPage = new AiHubPage(page);
 
@@ -191,64 +220,99 @@ test.describe('@live Debugging a failed run', () => {
                 expect(await readDraftResponseType(page, failedRun!.projectId)).toEqual(expect.any(String));
             });
         } finally {
-            await cleanUp(page, failedRun);
+            await cleanUp(page, project, failedRun);
         }
     });
 
-    test('the Copilot explains a failed run, changes nothing until told, then applies the fix', async ({
+    test('the editor Copilot explains a failed test run, changes nothing until told, then applies the fix', async ({
         authenticatedPage: page,
     }) => {
-        let failedRun: FailedRunI | undefined;
+        let project: ProjectRefI | undefined;
 
         try {
-            failedRun = await seedFailedRun(page);
+            project = await seedProject(page);
+
+            const {projectId} = project;
 
             await enableCopilotInApplicationInfo(page);
 
             await new WorkflowPage(page).goToWorkflowEditor(
-                String(failedRun.projectId),
-                String(failedRun.draftProjectWorkflowId)
+                String(projectId),
+                String(await readDraftProjectWorkflowId(page, projectId))
             );
+
+            await test.step('Run a test that fails', async () => {
+                await page.getByRole('button', {exact: true, name: 'Test'}).click();
+
+                await expect(page.getByText('Workflow failed', {exact: true})).toBeVisible({timeout: 60000});
+            });
 
             const copilotPanel = new CopilotPanel(page);
 
             await copilotPanel.openFromWorkflowEditor();
             await copilotPanel.setBuildMode(true);
 
-            const liveTurn = async (text: string) => {
-                await copilotPanel.send(text);
-
-                await expect(copilotPanel.stopGeneratingButton)
-                    .toBeVisible({timeout: TURN_START_TIMEOUT})
-                    .catch(() => undefined);
-
-                await expect(copilotPanel.stopGeneratingButton).toBeHidden({timeout: LIVE_TURN_TIMEOUT});
-
-                await expect(copilotPanel.sendButton).toBeVisible();
-
-                await expect(copilotPanel.runErrors).toHaveCount(0);
-            };
-
             await test.step('Diagnose without changing anything', async () => {
-                await liveTurn(
-                    'Debug the latest failed execution of this workflow. Explain what failed, then suggest a fix ' +
-                        'before changing anything.'
+                await sendLiveTurn(
+                    copilotPanel,
+                    'My last test run of this workflow failed. Explain what failed, then suggest a fix before ' +
+                        'changing anything.'
                 );
 
                 await expect(copilotPanel.assistantMessages.last()).toContainText(DIAGNOSIS);
 
-                expect(await readDraftResponseType(page, failedRun!.projectId)).toEqual({responseFormat: 'JSON'});
+                expect(await readDraftResponseType(page, projectId)).toEqual({responseFormat: 'JSON'});
             });
 
             await test.step('Apply the fix once told to', async () => {
-                await liveTurn(APPLY_THE_FIX);
+                await sendLiveTurn(copilotPanel, APPLY_THE_FIX);
 
                 await expect
-                    .poll(() => readDraftResponseType(page, failedRun!.projectId), {timeout: 30000})
+                    .poll(() => readDraftResponseType(page, projectId), {timeout: 30000})
                     .toEqual(expect.any(String));
             });
         } finally {
-            await cleanUp(page, failedRun);
+            await cleanUp(page, project, undefined);
+        }
+    });
+
+    test('the executions Copilot explains a failed deployed run without changing the workflow', async ({
+        authenticatedPage: page,
+    }) => {
+        let project: ProjectRefI | undefined;
+        let failedRun: FailedRunI | undefined;
+
+        try {
+            project = await seedProject(page);
+            failedRun = await runDeployedWorkflow(page, project);
+
+            await enableCopilotInApplicationInfo(page);
+
+            await page.goto(`/automation/workflow-executions?id=${failedRun.workflowExecutionId}`);
+
+            const executionDialog = page.getByRole('dialog');
+
+            await expect(executionDialog.getByText(WORKFLOW_LABEL).first()).toBeVisible({timeout: 30000});
+
+            await executionDialog
+                .getByRole('button')
+                .filter({has: page.locator('svg.lucide-sparkles')})
+                .click();
+
+            const copilotPanel = new CopilotPanel(page, executionDialog);
+
+            await expect(copilotPanel.composerInput).toBeVisible();
+
+            await sendLiveTurn(
+                copilotPanel,
+                'Why did this execution fail? Name the parameter that caused it and how to fix it.'
+            );
+
+            await expect(copilotPanel.assistantMessages.last()).toContainText(DIAGNOSIS);
+
+            expect(await readDraftResponseType(page, project.projectId)).toEqual({responseFormat: 'JSON'});
+        } finally {
+            await cleanUp(page, project, failedRun);
         }
     });
 });
