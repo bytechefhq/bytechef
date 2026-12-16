@@ -218,6 +218,12 @@ public class ConverterAgentToolCallback implements ToolCallback {
 
         String trailer = WorkflowPersistCaptureUtils.renderTrailer(forwardedContext);
 
+        if (trailer == null && content.isBlank()) {
+            log.warn("converter subagent finished without an answer for request='{}'", request);
+
+            return ToolErrors.toolError("importWorkflow finished without an answer and without saving a workflow");
+        }
+
         return trailer == null ? content : content + trailer;
     }
 

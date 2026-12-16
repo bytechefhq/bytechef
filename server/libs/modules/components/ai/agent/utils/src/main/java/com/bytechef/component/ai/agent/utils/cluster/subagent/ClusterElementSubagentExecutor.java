@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.utils.cluster.subagent;
 
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.util.List;
 import java.util.function.Function;
@@ -69,6 +70,7 @@ public class ClusterElementSubagentExecutor implements SubagentExecutor {
         List<ToolCallback> toolCallbacks = resolveToolCallbacks(clusterElementSubagentDefinition);
 
         ChatClient chatClient = ChatClient.builder(chatModel)
+            .defaultAdvisors(new TextGenerationFirstAdvisor())
             .defaultToolCallbacks(toolCallbacks)
             .build();
 

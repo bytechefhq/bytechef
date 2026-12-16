@@ -17,6 +17,7 @@
 package com.bytechef.ai.tool.advisor;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,7 +66,8 @@ public final class ToolCallBudget implements ToolCallingManager {
         return ChatClient.builder(
             chatModel, ObservationRegistry.NOOP, null, null,
             ToolCallingAdvisor.builder()
-                .toolCallingManager(toolCallingManager()));
+                .toolCallingManager(toolCallingManager()))
+            .defaultAdvisors(new TextGenerationFirstAdvisor());
     }
 
     public static ToolCallingManager guard(ToolCallingManager delegate) {
