@@ -17,7 +17,6 @@
 package com.bytechef.platform.data.table.domain;
 
 import com.bytechef.commons.util.DateUtils;
-import java.math.BigDecimal;
 import java.util.Map;
 
 /**
@@ -39,7 +38,7 @@ public final class ColumnValues {
                     "false".equalsIgnoreCase(text);
                 case INTEGER -> value instanceof Integer || value instanceof Long || parsesAsLong(text);
                 case LINK -> isLinkValue(value, text);
-                case NUMBER -> value instanceof Number || parsesAsDecimal(text);
+                case NUMBER -> NumberColumnValues.toNumber(value) != null;
                 case DATE -> DateUtils.parseSqlDate(text) != null;
                 case DATE_TIME -> DateUtils.parseSqlTimestamp(text) != null;
             };
@@ -65,12 +64,6 @@ public final class ColumnValues {
 
     private static boolean parsesAsLong(String text) {
         Long.parseLong(text);
-
-        return true;
-    }
-
-    private static boolean parsesAsDecimal(String text) {
-        new BigDecimal(text);
 
         return true;
     }

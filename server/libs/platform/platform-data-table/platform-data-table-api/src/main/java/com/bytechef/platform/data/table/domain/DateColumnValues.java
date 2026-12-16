@@ -16,7 +16,6 @@
 
 package com.bytechef.platform.data.table.domain;
 
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -64,7 +63,7 @@ public final class DateColumnValues {
             return null;
         }
 
-        Long epochMilliseconds = toLong(rawValue);
+        Long epochMilliseconds = NumberColumnValues.toLong(rawValue);
 
         if (epochMilliseconds == null || Math.abs(epochMilliseconds) < MIN_EPOCH_MILLISECONDS) {
             return null;
@@ -175,17 +174,5 @@ public final class DateColumnValues {
         }
 
         return false;
-    }
-
-    private static @Nullable Long toLong(Object rawValue) {
-        try {
-            String text = String.valueOf(rawValue);
-
-            BigDecimal decimal = new BigDecimal(text.trim());
-
-            return decimal.longValueExact();
-        } catch (ArithmeticException | NumberFormatException exception) {
-            return null;
-        }
     }
 }
