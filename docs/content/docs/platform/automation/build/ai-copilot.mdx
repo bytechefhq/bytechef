@@ -42,7 +42,7 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | **Cluster Elements** (AI Agent component, vector database components) | Generate full element configurations from scratch |
 | **JSON Schema builder** | Describe or change the schema of a structured property, such as an AI action's Response Schema - the Copilot button sits in the builder's header, and Build mode applies the new schema to the builder |
 | **Sample output** (a node's **Upload Sample Output Data** dialog) | Describe or change a step's sample output - the Copilot button sits in the dialog header, and Build mode applies the new JSON to the editor before you click **Upload** |
-| **Workflow execution** | Analyze a finished or failed execution and debug errors |
+| **Workflow execution** | Analyze a finished or failed run of a deployed workflow and debug errors - the Copilot button sits in the header of the panel that opens when you click a run on the Workflow Executions page |
 | **AI Agent page** | Explain an agent and suggest improvements in Ask mode; set up or change its instructions, model, tools, skills, knowledge bases, sub-agents and channels in Build mode (see [AI Agents](/platform/automation/build/ai-agents#sample-prompts)) |
 | **Evals** (AI Agent editor) | Generate single-turn and multi-turn test scenarios from a description, recommend and configure judges, and explain why a run failed or what changed between two runs - the Copilot button sits in the **Evals** panel header, and Copilot sees the open tab, test and run (see [Evals](/platform/automation/build/workflows/ai/agent/evals#copilot)) |
 | **Skills** | Explain, audit, and edit AI Skills - opens as a side panel for the open skill. To create a skill from a prompt, use **Create Skill → Create With AI** (see [Generating a workflow or skill from a prompt](#generating-a-workflow-or-skill-from-a-prompt)) |
@@ -69,7 +69,7 @@ Ask mode is a **read-only** assistant for exploring and understanding the curren
 In the workflow editor, Ask mode has:
 
 - Full context of the current workflow definition
-- The last execution error on the workflow
+- The error of the last test run in the editor, if it failed. For runs of deployed workflows, use the Copilot on the [workflow execution](/platform/automation/monitor/workflow-executions)
 - Read-only access to component and task definitions
 - Grounding in the ByteChef documentation (see [How Copilot grounds answers](#how-copilot-grounds-answers))
 - Web search through the providers an admin enabled on [Settings → AI → Web Search](/platform/settings/ai/web-search) (Brave Search, Firecrawl); without one, Ask mode has no web search
