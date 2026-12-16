@@ -12,7 +12,11 @@ import com.bytechef.commons.util.PrivateAddressGuardedHttpClient;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.net.URI;
@@ -90,7 +94,15 @@ public class ApiConnectorAiServiceImpl implements ApiConnectorAiService {
 
         Prompt prompt = new Prompt(SYSTEM_PROMPT + "\n\nUser: " + promptMessage);
 
-        String response = extractResponseText(chatModel.call(prompt));
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+        AiUsageContext aiUsageContext = builder.agentId("api_connector")
+            .userLogin(SecurityUtils.fetchCurrentUserLogin()
+                .orElse(null))
+            .build();
+
+        String response = extractResponseText(
+            AiUsageContextHolder.callWith(aiUsageContext, () -> chatModel.call(prompt)));
 
         return cleanOpenApiResponse(response);
     }

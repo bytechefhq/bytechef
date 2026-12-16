@@ -59,6 +59,7 @@ import com.bytechef.config.ApplicationProperties.Ai.Provider.OpenAi;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.Perplexity;
 import com.bytechef.config.ApplicationProperties.Ai.Provider.VertexGemini;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.component.definition.AbstractActionDefinitionWrapper;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -120,9 +121,13 @@ public class AiTextActionDefinition extends AbstractActionDefinitionWrapper {
 
         modelConnectionParametersMap.put(TOKEN, chatModelResult.token);
 
-        return chatModelResult.chatModel.getResponse(
-            modelInputParameters, ParametersFactory.create(modelConnectionParametersMap), context, false,
-            modelInputParameters.containsPath("response.responseFormat"));
+        Provider provider = Provider.valueOf(inputParameters.getRequiredString(PROVIDER));
+
+        return AiUsageContextHolder.callWithProvider(
+            provider.getName(),
+            () -> chatModelResult.chatModel.getResponse(
+                modelInputParameters, ParametersFactory.create(modelConnectionParametersMap), context, false,
+                modelInputParameters.containsPath("response.responseFormat")));
     }
 
     private String getAiProviderToken(String key, List<String> activeProviderKeys, Long environmentId) {

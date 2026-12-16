@@ -17,7 +17,9 @@
 package com.bytechef.component.ai.llm;
 
 import static com.bytechef.component.ai.llm.constant.LLMConstants.MESSAGES;
+import static com.bytechef.component.ai.llm.constant.LLMConstants.MODEL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -26,6 +28,13 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageEvent;
+import com.bytechef.platform.ai.usage.AiUsageEventListener;
+import com.bytechef.platform.ai.usage.AiUsageEventPublisher;
+import com.bytechef.platform.ai.usage.AiUsageSource;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.image.ImageGeneration;
@@ -36,13 +45,13 @@ import org.springframework.ai.image.ImageResponse;
 /**
  * @author Marko Kriskovic
  */
-public class ImageModelActionTest extends AbstractActionTest {
+class ImageModelActionTest extends AbstractActionTest {
 
     private static final org.springframework.ai.image.Image ANSWER =
         new org.springframework.ai.image.Image("url", "b64JSON");
 
     @Test
-    public void testGetResponse() {
+    void testGetResponse() {
         when(mockedParameters.getList(eq(MESSAGES), any(TypeReference.class)))
             .thenReturn(List.of(new ImageMessage("PROMPT", 1f)));
 
@@ -58,10 +67,35 @@ public class ImageModelActionTest extends AbstractActionTest {
 
         when(mockedImageModelModel.call(any(ImagePrompt.class))).thenReturn(mockedImageResponse);
 
-        org.springframework.ai.image.Image response = (org.springframework.ai.image.Image) mockedImage.getResponse(
-            mockedParameters, mockedParameters);
+        when(mockedParameters.getString(MODEL)).thenReturn("gpt-image-1");
 
-        assertEquals(ANSWER, response);
+        List<AiUsageEvent> aiUsageEvents = new ArrayList<>();
+
+        AiUsageEventListener aiUsageEventListener = aiUsageEvents::add;
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.WORKFLOW);
+
+        AiUsageContext aiUsageContext = builder.componentName("openAi")
+            .build();
+
+        AiUsageEventPublisher.addListener(aiUsageEventListener);
+
+        try {
+            Object response = AiUsageContextHolder.callWith(
+                aiUsageContext, () -> mockedImage.getResponse(mockedParameters, mockedParameters));
+
+            assertEquals(ANSWER, response);
+        } finally {
+            AiUsageEventPublisher.removeListener(aiUsageEventListener);
+        }
+
+        assertEquals(1, aiUsageEvents.size());
+
+        AiUsageEvent aiUsageEvent = aiUsageEvents.getFirst();
+
+        assertEquals("openAi", aiUsageEvent.provider());
+        assertEquals("gpt-image-1", aiUsageEvent.model());
+        assertNull(aiUsageEvent.inputTokens());
     }
 
     private static class MockImageModel implements ImageModel {

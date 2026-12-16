@@ -34,6 +34,13 @@ import static org.mockito.Mockito.when;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageEvent;
+import com.bytechef.platform.ai.usage.AiUsageEventListener;
+import com.bytechef.platform.ai.usage.AiUsageEventPublisher;
+import com.bytechef.platform.ai.usage.AiUsageSource;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +81,39 @@ class ChatModelActionTest extends AbstractActionTest {
         Object response = mockedChat.getResponse(mockedParameters, mockedParameters, mockedActionContext);
 
         assertEquals(ANSWER, response);
+    }
+
+    @Test
+    void testGetResponseRecordsItsAiUsage() {
+        when(mockedParameters.getRequiredString(FORMAT))
+            .thenReturn(ChatModel.Format.ADVANCED.name());
+        when(mockedParameters.getList(eq(MESSAGES), any(TypeReference.class)))
+            .thenReturn(List.of(new ChatModel.Message("QUESTION", List.of(), ChatModel.Role.USER)));
+        when(mockedParameters.getRequiredFromPath(RESPONSE + "." + RESPONSE_FORMAT, ChatModel.ResponseFormat.class))
+            .thenReturn(ChatModel.ResponseFormat.TEXT);
+
+        ChatModel chatModel = new MockChatModel();
+        AiUsageContext aiUsageContext = AiUsageContext.builder(AiUsageSource.WORKFLOW)
+            .componentName("openAi")
+            .build();
+        List<AiUsageEvent> aiUsageEvents = new ArrayList<>();
+        AiUsageEventListener aiUsageEventListener = aiUsageEvents::add;
+
+        AiUsageEventPublisher.addListener(aiUsageEventListener);
+
+        try {
+            AiUsageContextHolder.runWith(
+                aiUsageContext, () -> chatModel.getResponse(mockedParameters, mockedParameters, mockedActionContext));
+        } finally {
+            AiUsageEventPublisher.removeListener(aiUsageEventListener);
+        }
+
+        assertEquals(1, aiUsageEvents.size());
+
+        AiUsageEvent aiUsageEvent = aiUsageEvents.getFirst();
+
+        assertEquals("openAi", aiUsageEvent.provider());
+        assertEquals(aiUsageContext, aiUsageEvent.context());
     }
 
     @Test

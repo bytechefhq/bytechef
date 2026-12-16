@@ -30,6 +30,9 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageContextThreadLocalAccessor;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.AbstractActionDefinitionWrapper;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -343,6 +346,12 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
 
         if (environment != null) {
             reactorContext = reactorContext.put(EnvironmentContextThreadLocalAccessor.KEY, environment);
+        }
+
+        AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        if (aiUsageContext != null) {
+            reactorContext = reactorContext.put(AiUsageContextThreadLocalAccessor.KEY, aiUsageContext);
         }
 
         return flux.contextWrite(reactorContext);

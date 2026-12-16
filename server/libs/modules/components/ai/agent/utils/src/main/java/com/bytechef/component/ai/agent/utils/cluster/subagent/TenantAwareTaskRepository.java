@@ -16,12 +16,15 @@
 
 package com.bytechef.component.ai.agent.utils.cluster.subagent;
 
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallScope;
 import com.bytechef.tenant.TenantContext;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springaicommunity.agent.tools.task.repository.BackgroundTask;
 import org.springaicommunity.agent.tools.task.repository.DefaultTaskRepository;
 import org.springaicommunity.agent.tools.task.repository.TaskRepository;
@@ -57,17 +60,23 @@ public class TenantAwareTaskRepository implements TaskRepository {
     public BackgroundTask putTask(String taskId, Supplier<String> supplier) {
         String tenantId = TenantContext.getCurrentTenantId();
 
+        AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
         ClusterElementCallRef callRef = ClusterElementCallScope.current();
 
         return defaultTaskRepository.putTask(
             taskId,
             () -> TenantContext.callWithTenantId(
-                tenantId, () -> ClusterElementCallScope.callWith(callRef, supplier::get)));
+                tenantId,
+                () -> ClusterElementCallScope.callWith(callRef, () -> callWithAiUsage(aiUsageContext, supplier))));
     }
 
     @Override
     public void removeTask(String taskId) {
         defaultTaskRepository.removeTask(taskId);
+    }
+
+    private static String callWithAiUsage(@Nullable AiUsageContext aiUsageContext, Supplier<String> supplier) {
+        return aiUsageContext == null ? supplier.get() : AiUsageContextHolder.callWith(aiUsageContext, supplier);
     }
 
     private static BackgroundTask lostTask(String taskId) {

@@ -39,6 +39,9 @@ import com.bytechef.ee.platform.ai.agent.eval.simulator.UserSimulator;
 import com.bytechef.ee.platform.ai.agent.eval.simulator.UserSimulator.SimulationResult;
 import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.ai.constant.AiAgentSimulationConstants;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
@@ -130,6 +133,19 @@ public class AiAgentEvalRunExecutor {
 
     @Async("agentEvalExecutor")
     public void executeRunAsync(long evalRunId, List<Long> scenarioIds, List<Long> aiAgentJudgeIds) {
+        AiAgentEvalRun evalRun = agentEvalRunService.getAgentEvalRun(evalRunId);
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.WORKFLOW);
+
+        AiUsageContext aiUsageContext = builder.environmentId(evalRun.getEnvironmentId())
+            .workflowId(evalRun.getWorkflowId())
+            .build();
+
+        AiUsageContextHolder.runWith(
+            aiUsageContext, () -> executeRun(evalRunId, scenarioIds, aiAgentJudgeIds));
+    }
+
+    private void executeRun(long evalRunId, List<Long> scenarioIds, List<Long> aiAgentJudgeIds) {
         AiAgentEvalRun evalRun = agentEvalRunService.getAgentEvalRun(evalRunId);
 
         Workflow workflow = workflowService.getWorkflow(evalRun.getWorkflowId());

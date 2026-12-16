@@ -47,6 +47,10 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import com.bytechef.platform.ai.tool.util.ToolNameUtils;
 import com.bytechef.platform.ai.tool.util.ToolPropertyUtils;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.annotation.WithTokenRefresh;
@@ -62,6 +66,7 @@ import com.bytechef.platform.component.definition.PropertyFactory;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
+import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
@@ -90,6 +95,8 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.model.Model;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -277,9 +284,11 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
             componentName, componentVersion, clusterElementName, componentConnection, environmentId, type,
             editorEnvironment);
 
-        return doExecuteTool(
-            componentName, componentVersion, clusterElementName, inputParameters, componentConnection,
-            clusterElementContext);
+        return AiUsageContextHolder.callWith(
+            createAiUsageContext(componentName, environmentId, type),
+            () -> doExecuteTool(
+                componentName, componentVersion, clusterElementName, inputParameters, componentConnection,
+                clusterElementContext));
     }
 
     @Override
@@ -294,9 +303,11 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
             componentName, componentVersion, clusterElementName, getFirstConnection(componentConnections),
             environmentId, type, editorEnvironment);
 
-        return doExecuteTool(
-            componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,
-            clusterElementContext);
+        return AiUsageContextHolder.callWith(
+            createAiUsageContext(componentName, environmentId, type),
+            () -> doExecuteTool(
+                componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,
+                clusterElementContext));
     }
 
     @Override
@@ -309,9 +320,11 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         ClusterElementContext clusterElementContext = actionContext.toClusterElementContext(
             componentName, componentVersion, clusterElementName, componentConnection);
 
-        return doExecuteTool(
-            componentName, componentVersion, clusterElementName, inputParameters, componentConnection,
-            clusterElementContext);
+        return AiUsageContextHolder.callWith(
+            createAiUsageContext(componentName, actionContext),
+            () -> doExecuteTool(
+                componentName, componentVersion, clusterElementName, inputParameters, componentConnection,
+                clusterElementContext));
     }
 
     @Override
@@ -323,9 +336,11 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         ClusterElementContext clusterElementContext = actionContext.toClusterElementContext(
             componentName, componentVersion, clusterElementName, getFirstConnection(componentConnections));
 
-        return doExecuteTool(
-            componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,
-            clusterElementContext);
+        return AiUsageContextHolder.callWith(
+            createAiUsageContext(componentName, actionContext),
+            () -> doExecuteTool(
+                componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,
+                clusterElementContext));
     }
 
     @Override
@@ -432,7 +447,13 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         ComponentClusterElementDefinitionResult result = getComponentClusterElementDefinition(
             componentName, componentVersion, clusterElementName);
 
-        return (T) result.clusterElementDefinition.getElement();
+        Object clusterElement = result.clusterElementDefinition.getElement();
+
+        if (clusterElement instanceof ModelFunction modelFunction) {
+            return (T) toAiUsageRecordingModelFunction(componentName, modelFunction);
+        }
+
+        return (T) clusterElement;
     }
 
     @Override
@@ -870,6 +891,58 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
                 "Closing the tool callback provider of {}/{} failed: {}", componentName, clusterElementName,
                 exception.getMessage());
         }
+    }
+
+    private static AiUsageContext createAiUsageContext(String componentName, ActionContextAware actionContext) {
+        AiUsageContext currentAiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        if (currentAiUsageContext != null) {
+            return currentAiUsageContext.withComponentName(componentName);
+        }
+
+        Long jobId = actionContext.getJobId();
+        String workflowId = actionContext.getWorkflowId();
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(
+            jobId == null && workflowId == null ? AiUsageSource.OTHER : AiUsageSource.WORKFLOW);
+
+        return builder.componentName(componentName)
+            .environmentId(actionContext.getEnvironmentId())
+            .jobId(jobId)
+            .jobPrincipalId(actionContext.getJobPrincipalId())
+            .platformType(actionContext.getPlatformType())
+            .taskExecutionId(actionContext.getTaskExecutionId())
+            .workflowId(workflowId)
+            .build();
+    }
+
+    private static AiUsageContext createAiUsageContext(
+        String componentName, @Nullable Long environmentId, @Nullable PlatformType type) {
+
+        AiUsageContext currentAiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        if (currentAiUsageContext != null) {
+            return currentAiUsageContext.withComponentName(componentName);
+        }
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.OTHER);
+
+        return builder.componentName(componentName)
+            .environmentId(environmentId)
+            .platformType(type)
+            .build();
+    }
+
+    private static ModelFunction toAiUsageRecordingModelFunction(String componentName, ModelFunction modelFunction) {
+        return (inputParameters, connectionParameters, responseFormatRequired) -> {
+            Model<?, ?> model = modelFunction.apply(inputParameters, connectionParameters, responseFormatRequired);
+
+            if (model instanceof ChatModel chatModel) {
+                return AiUsageRecordingChatModel.ofCurrentContext(chatModel, componentName);
+            }
+
+            return model;
+        };
     }
 
     private Object doExecuteTool(

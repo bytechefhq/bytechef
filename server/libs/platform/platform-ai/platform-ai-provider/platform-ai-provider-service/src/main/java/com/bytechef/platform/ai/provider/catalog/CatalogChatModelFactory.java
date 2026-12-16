@@ -34,6 +34,7 @@ import com.bytechef.component.ai.llm.openai.action.OpenAiChatAction;
 import com.bytechef.component.ai.llm.perplexity.action.PerplexityChatAction;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import java.util.HashMap;
 import java.util.Map;
@@ -63,7 +64,9 @@ public class CatalogChatModelFactory {
         Parameters inputParameters = ParametersFactory.create(Map.of(MODEL, model));
         Parameters connectionParameters = ParametersFactory.create(createConnectionParameters(apiKey, url));
 
-        return chatModelFactory.createChatModel(inputParameters, connectionParameters, false);
+        ChatModel chatModel = chatModelFactory.createChatModel(inputParameters, connectionParameters, false);
+
+        return AiUsageRecordingChatModel.of(chatModel, provider.getName());
     }
 
     private static Map<String, Object> createConnectionParameters(@Nullable String apiKey, @Nullable String url) {

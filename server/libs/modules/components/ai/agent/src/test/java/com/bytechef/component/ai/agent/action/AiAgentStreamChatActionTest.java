@@ -66,6 +66,10 @@ import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageContextThreadLocalAccessor;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
@@ -137,6 +141,38 @@ class AiAgentStreamChatActionTest {
 
             ContextRegistry.getInstance()
                 .removeThreadLocalAccessor(TenantContextThreadLocalAccessor.KEY);
+        }
+    }
+
+    @Test
+    void testExecutionContextCarriesAiUsageToSchedulerThreads() {
+        ContextRegistry contextRegistry = ContextRegistry.getInstance();
+
+        contextRegistry.registerThreadLocalAccessor(new AiUsageContextThreadLocalAccessor());
+
+        Hooks.enableAutomaticContextPropagation();
+
+        try {
+            AiUsageContext aiUsageContext = AiUsageContext.builder(AiUsageSource.WORKFLOW)
+                .jobId(5L)
+                .build();
+
+            Flux<Object> jobIdFlux = AiUsageContextHolder.callWith(
+                aiUsageContext, () -> AiAgentStreamChatAction.withExecutionContext(
+                    Flux.<Object>just("event")
+                        .publishOn(Schedulers.boundedElastic())
+                        .map(event -> {
+                            AiUsageContext currentAiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+                            return currentAiUsageContext == null ? "none" : currentAiUsageContext.jobId();
+                        })));
+
+            assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
+            assertThat(jobIdFlux.blockLast()).isEqualTo(5L);
+        } finally {
+            Hooks.disableAutomaticContextPropagation();
+
+            contextRegistry.removeThreadLocalAccessor(AiUsageContextThreadLocalAccessor.KEY);
         }
     }
 

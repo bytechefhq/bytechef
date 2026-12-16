@@ -8,6 +8,7 @@ dependencies {
     api("org.springframework.ai:spring-ai-client-chat")
 
     implementation("com.github.ben-manes.caffeine:caffeine")
+    implementation("io.micrometer:context-propagation")
     implementation("org.apache.commons:commons-lang3")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework.ai:spring-ai-model")
@@ -15,6 +16,7 @@ dependencies {
     implementation(project(":server:libs:core:evaluator:evaluator-api"))
     implementation(project(":server:libs:core:tenant:tenant-api"))
 
+    testImplementation("org.awaitility:awaitility")
     testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
     testImplementation(project(":server:libs:test:test-support"))
 }

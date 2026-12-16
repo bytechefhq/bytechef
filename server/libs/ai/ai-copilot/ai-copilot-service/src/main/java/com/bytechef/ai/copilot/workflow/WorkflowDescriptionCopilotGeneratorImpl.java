@@ -22,6 +22,10 @@ import com.bytechef.ai.copilot.CopilotGenerationException;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.Counter;
@@ -72,7 +76,16 @@ public class WorkflowDescriptionCopilotGeneratorImpl implements WorkflowDescript
 
         String prompt = promptBuilder.build(workflow.getDefinition(), request.workflowNodeName());
 
-        String value = clean(call(chatModel, prompt));
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+        AiUsageContext aiUsageContext = builder.agentId("workflow_description")
+            .environmentId(request.environmentId())
+            .userLogin(SecurityUtils.fetchCurrentUserLogin()
+                .orElse(null))
+            .workflowId(request.workflowId())
+            .build();
+
+        String value = clean(AiUsageContextHolder.callWith(aiUsageContext, () -> call(chatModel, prompt)));
 
         String scope = request.workflowNodeName() == null ? "workflow" : "node";
 

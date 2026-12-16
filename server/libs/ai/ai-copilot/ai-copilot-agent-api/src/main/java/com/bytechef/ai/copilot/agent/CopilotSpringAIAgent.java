@@ -40,6 +40,9 @@ import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -107,7 +110,12 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
             return;
         }
 
-        runWithTenant(tenantId, () -> runWithEnvironment(input, () -> super.run(input, decoratedSubscriber)));
+        runWithTenant(
+            tenantId,
+            () -> runWithEnvironment(
+                input,
+                () -> AiUsageContextHolder.runWith(
+                    createAiUsageContext(input), () -> super.run(input, decoratedSubscriber))));
     }
 
     @Autowired(required = false)
@@ -354,6 +362,23 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         AgentRunErrorCode agentRunErrorCode = AgentRunErrorCode.of(throwable);
 
         return agentRunErrorCode == null ? null : agentRunErrorCode.name();
+    }
+
+    private AiUsageContext createAiUsageContext(RunAgentInput input) {
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+        builder.agentId(getAgentId())
+            .conversationId(input.threadId());
+
+        State state = input.state();
+
+        if (state != null) {
+            builder.userId(NumberUtils.asLong(state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID)))
+                .workflowId(StringUtils.asString(state.get("workflowId")))
+                .workspaceId(NumberUtils.asLong(state.get(CopilotConstants.STATE_WORKSPACE_ID)));
+        }
+
+        return builder.build();
     }
 
     private static boolean isPlatformUserRun(RunAgentInput input) {

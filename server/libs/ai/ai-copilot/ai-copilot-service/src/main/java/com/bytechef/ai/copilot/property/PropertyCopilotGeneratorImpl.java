@@ -22,10 +22,14 @@ import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.EvaluatorFunctionDefinition;
 import com.bytechef.evaluator.EvaluatorFunctionDefinitionFactory;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.dto.WorkflowNodeOutputDTO;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.Counter;
@@ -109,8 +113,18 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
 
         EnvironmentContext.set(Math.toIntExact(request.environmentId()));
 
+        PropertyCopilotRequest effectiveRequest = request;
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+        AiUsageContext aiUsageContext = builder.agentId("property")
+            .userLogin(SecurityUtils.fetchCurrentUserLogin()
+                .orElse(null))
+            .workflowId(request.workflowId())
+            .build();
+
         try {
-            return action.apply(request);
+            return AiUsageContextHolder.callWith(aiUsageContext, () -> action.apply(effectiveRequest));
         } finally {
             if (previousEnvironment == null) {
                 EnvironmentContext.clear();
