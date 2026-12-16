@@ -405,12 +405,17 @@ describe('hooks', () => {
             expect(list.result.current.rows).toEqual(PAGE.rows);
         });
 
-        it('slows down options that change on every render and says so once', async () => {
+        it.each([
+            ['a filter', (count: number) => ({filter: {createdAt: {lt: count}}})],
+            ['a sort', (count: number) => ({sort: {column: `column${count}`}})],
+            ['an option it does not know', (count: number) => ({asOf: count, limit: 50})],
+            ['a page and a filter', (count: number) => ({filter: {createdAt: {lt: count}}, offset: count})],
+        ])('slows down %s that changes on every render and says so once', async (_, createOptions) => {
             vi.useFakeTimers();
 
             let renderCount = 0;
 
-            const {result} = renderHook(() => hooks.useTable('requests', {filter: {createdAt: {lt: ++renderCount}}}));
+            const {result} = renderHook(() => hooks.useTable('requests', createOptions(++renderCount)));
 
             const answered = new Set<number>();
 

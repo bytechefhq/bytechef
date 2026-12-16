@@ -4,7 +4,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
-import {createEndMemory} from '../endMemory';
 import {type LoadedAppI, loadApp} from '../loadApp';
 
 vi.mock('../appSession', () => ({startAppSession: vi.fn()}));
@@ -31,8 +30,6 @@ describe('ViewerPage', () => {
         return sessions[count - 1];
     };
 
-    const endMemory = createEndMemory('7', 1050);
-
     beforeEach(() => {
         sessions = [];
 
@@ -54,7 +51,7 @@ describe('ViewerPage', () => {
     afterEach(() => {
         vi.clearAllMocks();
 
-        sessionStorage.clear();
+        localStorage.clear();
     });
 
     it('shows the app, its owner and environment from the server and starts the compiled app', async () => {
@@ -73,7 +70,7 @@ describe('ViewerPage', () => {
         expect(options.workerCode).toContain(
             '__start({"id":1050,"login":"ana@example.com","name":"Ana Kovac"},function(require,exports,React){'
         );
-        expect(endMemory.read()).toBe('running');
+        expect(localStorage).toHaveLength(1);
     });
 
     it('shows the line and column of a compile error', async () => {
@@ -87,7 +84,7 @@ describe('ViewerPage', () => {
 
         expect(await screen.findByText(/closing tag for <b>/)).toHaveTextContent('Line 4, column 23');
         expect(startAppSession).not.toHaveBeenCalled();
-        expect(endMemory.read()).toBeUndefined();
+        expect(localStorage).toHaveLength(0);
     });
 
     it('shows why the app could not be loaded and tries again', async () => {
@@ -113,7 +110,7 @@ describe('ViewerPage', () => {
             screen.getByText(/^The app was stopped because it asked the browser to do too much/)
         ).toBeInTheDocument();
         expect(screen.getByText('Limit: layout')).toBeInTheDocument();
-        expect(endMemory.read()).toBeUndefined();
+        expect(localStorage).toHaveLength(0);
 
         fireEvent.click(screen.getByRole('button', {name: 'Start again'}));
 
@@ -145,10 +142,10 @@ describe('ViewerPage', () => {
 
         expect(session.isStopped).toBe(true);
         expect(screen.getByText('You stopped the app.')).toBeInTheDocument();
-        expect(endMemory.read()).toBeUndefined();
+        expect(localStorage).toHaveLength(0);
     });
 
-    it('asks before it starts an app that froze the last time', async () => {
+    it('asks before it starts an app that froze the last time, and shows that it starts', async () => {
         const {unmount} = renderPage();
 
         const {options} = await waitForSession();
@@ -165,25 +162,105 @@ describe('ViewerPage', () => {
         expect(compileInWorker).toHaveBeenCalledTimes(1);
         expect(startAppSession).toHaveBeenCalledTimes(1);
 
+        let finishCompile: (result: {code: string}) => void = () => undefined;
+
+        vi.mocked(compileInWorker).mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    finishCompile = resolve;
+                })
+        );
+
         fireEvent.click(screen.getByRole('button', {name: 'Start anyway'}));
+
+        expect(await screen.findByText('The app is starting.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Start anyway'})).not.toBeInTheDocument();
+
+        await act(async () => finishCompile({code: 'compiled app'}));
 
         await waitForSession(2);
 
-        expect(endMemory.read()).toBe('running');
+        expect(localStorage).toHaveLength(1);
     });
 
-    it('asks after a tab that was closed while frozen, not after one that was left normally', async () => {
+    it('shows an error of the start that the person asked for', async () => {
+        renderPage();
+
+        const {options} = await waitForSession();
+
+        act(() => options.onEnd({type: 'unresponsive'}));
+
+        fireEvent.click(screen.getByRole('button', {name: 'Start again'}));
+
+        await screen.findByText(/did not end normally the last time/);
+
+        vi.mocked(compileInWorker).mockRejectedValueOnce(new Error('The browser could not start a worker.'));
+
+        fireEvent.click(screen.getByRole('button', {name: 'Start anyway'}));
+
+        expect(await screen.findByText('The browser could not start a worker.')).toBeInTheDocument();
+    });
+
+    it('asks after a tab that was closed while frozen', async () => {
+        localStorage.setItem(
+            'bytechef.appViewer.["7","1050"].closed-tab',
+            JSON.stringify({state: 'running', time: Date.now()})
+        );
+
+        renderPage();
+
+        expect(
+            await screen.findByText(/did not end normally the last time/, undefined, {timeout: 10_000})
+        ).toBeInTheDocument();
+        expect(compileInWorker).not.toHaveBeenCalled();
+    });
+
+    it('does not ask after a tab that was closed or reloaded normally', async () => {
         renderPage();
 
         await waitForSession();
 
-        window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
+        window.dispatchEvent(new PageTransitionEvent('pagehide'));
 
-        expect(endMemory.read()).toBeUndefined();
+        renderPage();
 
-        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+        await waitForSession(2);
 
-        expect(endMemory.read()).toBe('running');
+        expect(screen.queryByText(/did not end normally/)).not.toBeInTheDocument();
+    });
+
+    it('does not ask while the app runs in another tab', async () => {
+        renderPage();
+
+        await waitForSession();
+
+        renderPage();
+
+        await waitFor(() => expect(sessions).toHaveLength(2), {timeout: 5000});
+
+        expect(screen.queryByText(/did not end normally/)).not.toBeInTheDocument();
+    });
+
+    it('says that the session has ended, also when the app hides the error', async () => {
+        const fetchMock = vi.fn(async () => new Response('', {status: 401}));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        renderPage();
+
+        const {options} = await waitForSession();
+
+        await act(async () => {
+            await options
+                .sendCall({key: 'requests', method: 'list', query: {}}, new AbortController().signal)
+                .catch(() => undefined);
+        });
+
+        vi.unstubAllGlobals();
+
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'Your session has ended. Sign in to ByteChef again, then reload this page.'
+        );
     });
 
     it('shows reports of the app as text, the latest first and not too many', async () => {

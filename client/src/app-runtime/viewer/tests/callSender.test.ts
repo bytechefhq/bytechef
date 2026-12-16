@@ -97,6 +97,7 @@ describe('createCallSender', () => {
 
     it.each([
         ['an ended session', new Response('', {status: 401}), 'Your session has ended. Sign in again.'],
+        ['a refusal without detail', toProblem(403), 'You are not allowed to use this app or this function.'],
         ['a problem without detail', toProblem(500), 'The server could not answer the call.'],
         ['an answer that is no JSON', new Response('<html>', {status: 200}), 'The server could not answer the call.'],
         ['an error page', new Response('<html>', {status: 502}), 'The server could not answer the call.'],
