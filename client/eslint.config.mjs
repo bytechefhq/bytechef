@@ -26,6 +26,7 @@ export default [
         ignores: [
             'node_modules',
             'dist',
+            'dist-app-runtime',
             'dist-mcp-apps',
             'src/components/assistant-ui',
             'src/components/ui',
@@ -201,6 +202,7 @@ export default [
                         // Component-specific classes
                         '^ai-provider$',
                         '^web-search-provider$',
+                        '^app-',
                         '^connect-',
                         '^dropdown-menu-item',
                         '^is-(active|checked|selected|unchecked)$',

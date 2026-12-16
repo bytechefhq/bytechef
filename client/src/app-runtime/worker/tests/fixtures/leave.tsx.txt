@@ -1,0 +1,188 @@
+import {useMemo, useState} from 'react';
+import {Page, Card, Stack, Row, Button, Form, Input, Textarea, Alert, Badge, useWorkflow} from '@bytechef/app';
+
+const readValue = (event: any) => (event && event.target ? event.target.value : event);
+
+function parseDay(value: string): number | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+
+    if (!match) {
+        return null;
+    }
+
+    return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+function countWorkingDays(start: string, end: string): number {
+    const startTime = parseDay(start);
+    const endTime = parseDay(end);
+
+    if (startTime === null || endTime === null || endTime < startTime) {
+        return 0;
+    }
+
+    let days = 0;
+
+    for (let time = startTime; time <= endTime; time += 86400000) {
+        const weekday = new Date(time).getUTCDay();
+
+        if (weekday !== 0 && weekday !== 6) {
+            days += 1;
+        }
+    }
+
+    return days;
+}
+
+export default function App() {
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+    const [comment, setComment] = useState('');
+    const [outcome, setOutcome] = useState<any>(null);
+    const [errorMessage, setErrorMessage] = useState('');
+    const [sending, setSending] = useState(false);
+
+    const workflow = useWorkflow('requestLeave');
+
+    const endBeforeStart = startDate !== '' && endDate !== '' && endDate < startDate;
+    const bothDates = startDate !== '' && endDate !== '';
+
+    const days = useMemo(
+        () => (bothDates && !endBeforeStart ? countWorkingDays(startDate, endDate) : 0),
+        [startDate, endDate, bothDates, endBeforeStart]
+    );
+
+    const canSend = bothDates && !endBeforeStart && days > 0 && !sending;
+
+    async function handleSubmit() {
+        if (!canSend) {
+            return;
+        }
+
+        setSending(true);
+        setOutcome(null);
+        setErrorMessage('');
+
+        try {
+            const input: any = {startDate, endDate, days};
+
+            if (comment.trim() !== '') {
+                input.comment = comment.trim();
+            }
+
+            const result: any = await workflow.run(input);
+
+            setOutcome(result || {});
+        } catch (error: any) {
+            setErrorMessage(error?.message || 'The request could not be sent.');
+        } finally {
+            setSending(false);
+        }
+    }
+
+    function reset() {
+        setStartDate('');
+        setEndDate('');
+        setComment('');
+        setOutcome(null);
+        setErrorMessage('');
+    }
+
+    function renderOutcome() {
+        if (!outcome) {
+            return null;
+        }
+
+        if (outcome.status === 'WAITING') {
+            return (
+                <Alert tone="info" title="Waiting for approval">
+                    Your request was sent and still needs approval. You will see the decision once someone has reviewed it.
+                </Alert>
+            );
+        }
+
+        if (outcome.status === 'APPROVED') {
+            return (
+                <Alert tone="success" title="Approved">
+                    Your leave was approved. No further approval is needed.
+                </Alert>
+            );
+        }
+
+        if (outcome.status === 'REJECTED') {
+            return (
+                <Alert tone="error" title="Rejected">
+                    Your leave request was rejected.
+                </Alert>
+            );
+        }
+
+        return <Alert tone="info">Your request was sent.</Alert>;
+    }
+
+    return (
+        <Page title="Leave request" description="Ask for leave. Weekends are not counted.">
+            <Card>
+                <Form onSubmit={handleSubmit}>
+                    <Stack gap={12}>
+                        <Row gap={12}>
+                            <Input
+                                label="Start date"
+                                type="date"
+                                value={startDate}
+                                onChange={(event: any) => setStartDate(readValue(event))}
+                                required
+                            />
+
+                            <Input
+                                label="End date"
+                                type="date"
+                                value={endDate}
+                                onChange={(event: any) => setEndDate(readValue(event))}
+                                required
+                                error={endBeforeStart ? 'The end date cannot be before the start date.' : undefined}
+                            />
+                        </Row>
+
+                        {bothDates && !endBeforeStart && (
+                            <Row gap={8}>
+                                <Badge tone={days > 0 ? 'info' : 'warning'}>
+                                    {days} working {days === 1 ? 'day' : 'days'}
+                                </Badge>
+
+                                {days === 0 && <span>This period has only weekend days.</span>}
+                            </Row>
+                        )}
+
+                        <Textarea
+                            label="Comment"
+                            value={comment}
+                            onChange={(event: any) => setComment(readValue(event))}
+                            placeholder="Optional"
+                        />
+
+                        {errorMessage && (
+                            <Alert tone="error" title="Could not send">
+                                {errorMessage}
+                            </Alert>
+                        )}
+
+                        {renderOutcome()}
+
+                        <Row gap={8}>
+                            <Button type="submit" variant="primary" disabled={!canSend}>
+                                {sending ? 'Sending...' : 'Send request'}
+                            </Button>
+
+                            {outcome && (
+                                <Button variant="secondary" onClick={reset}>
+                                    New request
+                                </Button>
+                            )}
+                        </Row>
+                    </Stack>
+                </Form>
+            </Card>
+        </Page>
+    );
+}
