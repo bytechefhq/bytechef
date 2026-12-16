@@ -47,7 +47,7 @@ test.describe('AI Agent Utils Shell Tools', () => {
                 (clusterElement) => clusterElement.name
             );
 
-            expect(clusterElementNames).toContain('fileSystemTools');
+            expect(clusterElementNames).toContain('todoWriteTool');
 
             if (isShellEnabled) {
                 expect(clusterElementNames).toContain('shellTools');
@@ -73,7 +73,7 @@ test.describe('AI Agent Utils Shell Tools', () => {
 
             await componentsDialog.getByText('AI Agent Utils', {exact: true}).click();
 
-            await expect(componentsDialog.getByRole('heading', {exact: true, name: 'File System Tools'})).toBeVisible();
+            await expect(componentsDialog.getByRole('heading', {exact: true, name: 'Todo Write Tool'})).toBeVisible();
         });
 
         await test.step(`Shell Tools are ${isShellEnabled ? 'listed' : 'not listed'}`, async () => {
