@@ -61,4 +61,35 @@ describe('MonacoDiffEditorWrapper', () => {
 
         expect(hoisted.calls).toEqual(['setModel(null)', 'original.dispose', 'modified.dispose']);
     });
+
+    it('uses the default options when none are given', () => {
+        render(<MonacoDiffEditorWrapper language="json" modified="{}" original="{}" />);
+
+        expect(hoisted.diffEditorProps[0].options).toEqual({
+            minimap: {enabled: false},
+            originalEditable: false,
+            readOnly: true,
+            renderSideBySide: true,
+        });
+    });
+
+    it('adds the given options to the defaults', () => {
+        render(
+            <MonacoDiffEditorWrapper
+                language="typescript"
+                modified="b"
+                options={{ignoreTrimWhitespace: false, stopRenderingLineAfter: -1}}
+                original="a"
+            />
+        );
+
+        expect(hoisted.diffEditorProps[0].options).toEqual({
+            ignoreTrimWhitespace: false,
+            minimap: {enabled: false},
+            originalEditable: false,
+            readOnly: true,
+            renderSideBySide: true,
+            stopRenderingLineAfter: -1,
+        });
+    });
 });

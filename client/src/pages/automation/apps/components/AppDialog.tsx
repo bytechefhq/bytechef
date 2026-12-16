@@ -46,6 +46,7 @@ import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
 import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
+import {toast} from 'sonner';
 import {z} from 'zod';
 
 const formSchema = z.object({
@@ -215,10 +216,16 @@ const AppDialog = ({app, canShare = false, onOpenChange, open, triggerNode}: App
                 const createdAppId = data.createApp.appInstance.app.id;
 
                 void saveIconChange(createdAppId).then((errorMessage) => {
-                    if (errorMessage) {
-                        setIconError(
-                            `The app was created, but its icon was not uploaded: ${errorMessage} Edit the app to upload it again.`
-                        );
+                    if (!errorMessage) {
+                        return;
+                    }
+
+                    const iconErrorMessage = `The app was created, but its icon was not uploaded: ${errorMessage} Edit the app to upload it again.`;
+
+                    if (data.createApp.secretKey) {
+                        setIconError(iconErrorMessage);
+                    } else {
+                        toast.error(iconErrorMessage);
                     }
                 });
             }
