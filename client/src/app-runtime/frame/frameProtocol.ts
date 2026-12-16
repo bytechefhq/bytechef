@@ -9,6 +9,18 @@ export interface BudgetExceededMessageI {
     version: number;
 }
 
+export interface PingMessageI {
+    kind: 'ping';
+    sequence: number;
+    version: number;
+}
+
+export interface PongMessageI {
+    kind: 'pong';
+    sequence: number;
+    version: number;
+}
+
 export interface ReadyMessageI {
     kind: 'ready';
     version: number;
@@ -29,16 +41,24 @@ export interface StartMessageI {
 
 export type RendererMessageType = BudgetExceededMessageI | RenderErrorMessageI;
 
-export type FrameMessageType = CallMessageI | ErrorMessageI | ReadyMessageI | RendererMessageType;
+export type FrameMessageType = CallMessageI | ErrorMessageI | PongMessageI | ReadyMessageI | RendererMessageType;
 
-export type ViewerMessageType = ResultMessageI | StartMessageI;
+export type ViewerMessageType = PingMessageI | ResultMessageI | StartMessageI;
 
-export function isStartMessage(data: unknown): data is StartMessageI {
+function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
     if (typeof data !== 'object' || data === null) {
         return false;
     }
 
-    const message = data as Partial<StartMessageI>;
+    const message = data as Record<string, unknown>;
 
-    return message.kind === 'start' && message.version === PROTOCOL_VERSION && typeof message.code === 'string';
+    return message.kind === kind && message.version === PROTOCOL_VERSION;
+}
+
+export function isPingMessage(data: unknown): data is PingMessageI {
+    return isMessage(data, 'ping') && Number.isSafeInteger(data.sequence);
+}
+
+export function isStartMessage(data: unknown): data is StartMessageI {
+    return isMessage(data, 'start') && typeof data.code === 'string';
 }
