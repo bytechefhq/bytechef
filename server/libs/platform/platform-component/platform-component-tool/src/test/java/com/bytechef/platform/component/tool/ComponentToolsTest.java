@@ -36,9 +36,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.component.domain.ActionDefinition;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.StringProperty;
@@ -559,6 +561,53 @@ class ComponentToolsTest {
             .toList();
 
         assertThat(toolNames).containsAll(ToolCallBudget.DEFINITION_LOOKUP_TOOL_NAMES);
+    }
+
+    @Test
+    void testSearchClusterElementsNamesTheKnownTypesWhenTheTypeDoesNotExist() {
+        mockClusterElementComponentDefinition();
+
+        ExecutionException executionException = assertThrows(
+            ExecutionException.class, () -> componentTools.searchClusterElements("document_loader", null, null));
+
+        assertThat(executionException.getMessage())
+            .contains("document_loader")
+            .contains("document_reader, model");
+    }
+
+    @Test
+    void testSearchClusterElementsReturnsNothingWhenTheComponentHasNoElementOfAKnownType() {
+        mockClusterElementComponentDefinition();
+
+        assertThat(componentTools.searchClusterElements("document_reader", "slack", null)).isEmpty();
+        assertThat(componentTools.searchClusterElements("document_reader", null, null)).hasSize(1);
+        assertThat(componentTools.searchClusterElements("documentReader", null, null)).hasSize(1);
+    }
+
+    private void mockClusterElementComponentDefinition() {
+        ClusterElementDefinition readerClusterElementDefinition = mockClusterElementDefinition(
+            "read", new ClusterElementType("DOCUMENT_READER", "documentReader", "Document Reader", true));
+        ClusterElementDefinition modelClusterElementDefinition = mockClusterElementDefinition(
+            "chat", new ClusterElementType("MODEL", "model", "Model", true));
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn("acme");
+        when(componentDefinition.getClusterElements()).thenReturn(
+            List.of(readerClusterElementDefinition, modelClusterElementDefinition));
+        when(componentDefinitionFacade.getComponentDefinitions()).thenReturn(List.of(componentDefinition));
+    }
+
+    private static ClusterElementDefinition mockClusterElementDefinition(
+        String name, ClusterElementType clusterElementType) {
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("acme");
+        when(clusterElementDefinition.getName()).thenReturn(name);
+        when(clusterElementDefinition.getType()).thenReturn(clusterElementType);
+
+        return clusterElementDefinition;
     }
 
     private static ToolContext allowListToolContext(String... componentNames) {
