@@ -3,7 +3,7 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
-    <changeSet id="20261208000001" author="Ivica Cardic">
+    <changeSet id="20261208000001" author="Ivica Cardic" dbms="postgresql">
         <sql>
             CREATE INDEX idx_ai_hub_tool_approval_pending_expires_at ON ai_hub_tool_approval (expires_at)
             WHERE status = 0
@@ -11,5 +11,11 @@
         <rollback>
             <dropIndex tableName="ai_hub_tool_approval" indexName="idx_ai_hub_tool_approval_pending_expires_at"/>
         </rollback>
+    </changeSet>
+
+    <changeSet id="20261208000001-2" author="Ivica Cardic" dbms="h2">
+        <createIndex indexName="idx_ai_hub_tool_approval_pending_expires_at" tableName="ai_hub_tool_approval">
+            <column name="expires_at"/>
+        </createIndex>
     </changeSet>
 </databaseChangeLog>

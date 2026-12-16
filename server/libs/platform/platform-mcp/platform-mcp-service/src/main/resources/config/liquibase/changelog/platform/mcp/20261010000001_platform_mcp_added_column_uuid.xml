@@ -23,6 +23,14 @@
         </sql>
     </changeSet>
 
+    <changeSet id="20261010000001-4" author="Ivica Cardic" dbms="h2">
+        <sql>
+            UPDATE mcp_server
+            SET uuid = RANDOM_UUID()
+            WHERE uuid IS NULL
+        </sql>
+    </changeSet>
+
     <changeSet id="20261010000001-3" author="Ivica Cardic">
         <preConditions onFail="MARK_RAN">
             <not>

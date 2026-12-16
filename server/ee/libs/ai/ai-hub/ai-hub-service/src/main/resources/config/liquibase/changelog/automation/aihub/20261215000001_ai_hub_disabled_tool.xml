@@ -20,7 +20,7 @@
             <column name="tool_name" type="VARCHAR(255)"/>
         </createTable>
 
-        <sql>
+        <sql dbms="postgresql">
             CREATE UNIQUE INDEX uk_ai_hub_disabled_tool ON ai_hub_disabled_tool
             (user_id, workspace_id, component_name, COALESCE(tool_name, ''))
         </sql>
@@ -28,5 +28,13 @@
         <rollback>
             <dropTable tableName="ai_hub_disabled_tool"/>
         </rollback>
+    </changeSet>
+
+    <changeSet id="20261215000001-2" author="Ivica Cardic" dbms="h2">
+        <sql>
+            CREATE UNIQUE NULLS NOT DISTINCT INDEX uk_ai_hub_disabled_tool ON ai_hub_disabled_tool
+            (user_id, workspace_id, component_name, tool_name)
+        </sql>
+        <rollback/>
     </changeSet>
 </databaseChangeLog>

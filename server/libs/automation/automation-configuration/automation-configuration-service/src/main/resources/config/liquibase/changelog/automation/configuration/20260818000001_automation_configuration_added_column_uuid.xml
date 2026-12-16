@@ -17,6 +17,14 @@
         </sql>
     </changeSet>
 
+    <changeSet id="20260818000001-4" author="Ivica Cardic" dbms="h2">
+        <sql>
+            UPDATE project_deployment
+            SET uuid = RANDOM_UUID()
+            WHERE uuid IS NULL
+        </sql>
+    </changeSet>
+
     <changeSet id="20260818000001-3" author="Ivica Cardic">
         <addNotNullConstraint tableName="project_deployment" columnName="uuid"/>
         <addUniqueConstraint constraintName="uk_project_deployment_uuid_environment" tableName="project_deployment" columnNames="uuid,environment"/>

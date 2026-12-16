@@ -124,7 +124,7 @@
                                  referencedTableName="connected_user" referencedColumnNames="id" onDelete="CASCADE"/>
     </changeSet>
 
-    <changeSet id="20261102120000-6" author="Ivica Cardic">
+    <changeSet id="20261102120000-6" author="Ivica Cardic" dbms="postgresql">
         <preConditions onFail="MARK_RAN">
             <tableExists tableName="connected_user"/>
         </preConditions>
@@ -146,7 +146,32 @@
         <rollback/>
     </changeSet>
 
-    <changeSet id="20261102120000-7" author="Ivica Cardic">
+    <changeSet id="20261102120000-11" author="Ivica Cardic" dbms="h2">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="connected_user"/>
+        </preConditions>
+
+        <sql>
+            INSERT INTO connected_user_project_configuration
+                (connected_user_id, project_id, automation_workflow_project_configuration_id, created_date,
+                 last_modified_date, version)
+            SELECT DISTINCT reference_deployment.connected_user_id, reference_deployment.project_id,
+                configuration.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
+            FROM connected_user_reference_deployment reference_deployment
+            JOIN connected_user connected_user ON connected_user.id = reference_deployment.connected_user_id
+            JOIN automation_workflow_project_configuration configuration
+                ON configuration.project_id = reference_deployment.project_id
+                AND configuration.environment_id = connected_user.environment
+            WHERE NOT EXISTS (
+                SELECT 1 FROM connected_user_project_configuration existing_configuration
+                WHERE existing_configuration.connected_user_id = reference_deployment.connected_user_id
+                    AND existing_configuration.project_id = reference_deployment.project_id)
+        </sql>
+
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261102120000-7" author="Ivica Cardic" dbms="postgresql">
         <preConditions onFail="MARK_RAN">
             <tableExists tableName="connected_user"/>
             <tableExists tableName="project_workflow"/>
@@ -180,6 +205,43 @@
         <rollback/>
     </changeSet>
 
+    <changeSet id="20261102120000-12" author="Ivica Cardic" dbms="h2">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="connected_user"/>
+            <tableExists tableName="project_workflow"/>
+        </preConditions>
+
+        <sql>
+            INSERT INTO connected_user_project_configuration
+                (connected_user_id, project_id, automation_workflow_project_configuration_id, created_date,
+                 last_modified_date, version)
+            SELECT DISTINCT connected_user_project.connected_user_id, source_workflow.project_id,
+                configuration.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
+            FROM connected_user_project_workflow project_workflow
+            JOIN connected_user_project connected_user_project
+                ON connected_user_project.id = project_workflow.connected_user_project_id
+            JOIN connected_user connected_user ON connected_user.id = connected_user_project.connected_user_id
+            JOIN project_workflow source_workflow
+                ON CAST(source_workflow.uuid AS VARCHAR(36)) = project_workflow.copied_from_workflow_uuid
+            JOIN automation_workflow_project automation_project
+                ON automation_project.project_id = source_workflow.project_id
+            JOIN automation_workflow_project_configuration configuration
+                ON configuration.project_id = source_workflow.project_id
+                AND configuration.environment_id = connected_user.environment
+            WHERE project_workflow.copied_from_workflow_uuid IS NOT NULL
+                AND NOT EXISTS (
+                    SELECT 1 FROM connected_user_reference_deployment reference_deployment
+                    WHERE reference_deployment.connected_user_id = connected_user_project.connected_user_id
+                        AND reference_deployment.project_id = source_workflow.project_id)
+                AND NOT EXISTS (
+                    SELECT 1 FROM connected_user_project_configuration existing_configuration
+                    WHERE existing_configuration.connected_user_id = connected_user_project.connected_user_id
+                        AND existing_configuration.project_id = source_workflow.project_id)
+        </sql>
+
+        <rollback/>
+    </changeSet>
+
     <changeSet id="20261102120000-8" author="Ivica Cardic">
         <preConditions onFail="MARK_RAN">
             <uniqueConstraintExists tableName="automation_workflow_project_configuration"
@@ -192,7 +254,7 @@
         <rollback/>
     </changeSet>
 
-    <changeSet id="20261102120000-9" author="Ivica Cardic">
+    <changeSet id="20261102120000-9" author="Ivica Cardic" dbms="postgresql">
         <preConditions onFail="MARK_RAN">
             <not>
                 <indexExists tableName="automation_workflow_project_configuration"
@@ -208,6 +270,27 @@
         <rollback>
             <sql>DROP INDEX uk_automation_workflow_project_configuration_name</sql>
         </rollback>
+    </changeSet>
+
+    <changeSet id="20261102120000-13" author="Ivica Cardic" dbms="h2">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="automation_workflow_project_configuration"
+                             indexName="uk_automation_workflow_project_configuration_name"/>
+            </not>
+        </preConditions>
+
+        <sql>
+            ALTER TABLE automation_workflow_project_configuration
+            ADD COLUMN normalized_name VARCHAR(256) GENERATED ALWAYS AS (LOWER(TRIM(name)))
+        </sql>
+
+        <createIndex tableName="automation_workflow_project_configuration"
+                     indexName="uk_automation_workflow_project_configuration_name" unique="true">
+            <column name="project_id"/>
+            <column name="environment_id"/>
+            <column name="normalized_name"/>
+        </createIndex>
     </changeSet>
 
     <!-- PostgreSQL truncates identifiers to 63 characters, so the constraint dropped by changeset 8 exists under its
