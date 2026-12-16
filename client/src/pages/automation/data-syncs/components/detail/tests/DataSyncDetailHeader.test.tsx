@@ -29,13 +29,6 @@ vi.mock('@/pages/automation/data-syncs/utils/savePendingDataSyncChanges', () => 
     default: savePendingDataSyncChangesMock,
 }));
 vi.mock('@/pages/automation/data-syncs/components/DataSyncDialog', () => ({default: () => null}));
-vi.mock('@/pages/automation/project/components/ProjectVersionHistorySheet', () => ({
-    default: ({projectVersions, title}: {projectVersions: {version: number}[]; title: string}) => (
-        <div data-testid="version-history-sheet">
-            {title}: {projectVersions.map((projectVersion) => `V${projectVersion.version}`).join(', ')}
-        </div>
-    ),
-}));
 vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
     default: ({onBeforePublish, project}: {onBeforePublish?: () => Promise<boolean>; project: {name: string}}) => (
         <button onClick={() => void onBeforePublish?.()}>{`Publish and deploy ${project.name}`}</button>
@@ -67,14 +60,6 @@ vi.mock('@/pages/automation/project/components/project-header/components/setting
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useDataSyncVersionsQuery: () => ({
-        data: {
-            dataSyncVersions: [
-                {description: 'First release', publishedDate: '2026-09-01T00:00:00Z', status: 'PUBLISHED', version: 1},
-                {description: null, publishedDate: null, status: 'DRAFT', version: 2},
-            ],
-        },
-    }),
     useDeleteDataSyncMutation: (options: {onSuccess: () => void}) => {
         deleteDataSyncOptions.value = options;
 
@@ -178,13 +163,14 @@ describe('DataSyncDetailHeader', () => {
         expect(screen.queryByRole('button', {name: /run now/i})).not.toBeInTheDocument();
     });
 
-    it('offers Edit and Delete in the settings menu Data Sync tab', () => {
+    it('offers Edit and Delete in the settings menu Data Sync tab, and leaves history to the Project tab', () => {
         renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
 
         openDataSyncTab();
 
         expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: /history/i})).not.toBeInTheDocument();
     });
 
     it('wires the settings menu Data Sync tab to delete the data sync, guarded by a confirmation dialog', () => {
@@ -220,18 +206,6 @@ describe('DataSyncDetailHeader', () => {
         deleteDataSyncOptions.value.onSuccess();
 
         expect(navigateMock).toHaveBeenCalledWith('/automation/projects');
-    });
-
-    it('opens the data sync history sheet from the Data Sync tab, filled from the sync versions', () => {
-        renderHeader({id: 7, name: 'Support Project', workspaceId: 1});
-
-        openDataSyncTab();
-
-        expect(screen.queryByTestId('version-history-sheet')).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('menuitem', {name: 'Data Sync History'}));
-
-        expect(screen.getByTestId('version-history-sheet')).toHaveTextContent('Data Sync History: V1, V2');
     });
 
     it.each([
