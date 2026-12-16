@@ -43,6 +43,7 @@ import com.bytechef.ee.automation.app.web.rest.ByteChefAppCallApiController;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -101,6 +102,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -235,7 +237,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     }
 
     @Test
-    void testInsertAndUpdateRefuseColumnNamedTwice() {
+    void testInsertAndUpdateRefuseAWritableColumnInAnotherCase() {
         long rowId = insertRowOf(USER_A_ID, "Laptop");
 
         Map<String, Object> values = new LinkedHashMap<>();
@@ -243,20 +245,85 @@ class ByteChefAppTableExecutionFacadeIntTest {
         values.put("title", "Phone");
         values.put("TITLE", "Desk");
 
-        assertRefused(
-            () -> byteChefAppTableExecutionFacade.insert(KEY, values), AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
-            "'title'");
-        assertRefused(
-            () -> byteChefAppTableExecutionFacade.update(KEY, rowId, values),
-            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'title'");
+        for (Map<String, Object> sentValues : List.of(Map.<String, Object>of("TITLE", "Desk"), values)) {
+            assertRefused(
+                () -> byteChefAppTableExecutionFacade.insert(KEY, sentValues),
+                AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'TITLE' doesn't exist, use 'title'");
+            assertRefused(
+                () -> byteChefAppTableExecutionFacade.update(KEY, rowId, sentValues),
+                AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'TITLE' doesn't exist, use 'title'");
+        }
 
         assertThat(countRows()).isEqualTo(1);
         assertThat(getRowValues(rowId)).containsEntry("title", "Laptop");
     }
 
     @Test
+    void testListRefusesColumnsInAnotherCase() {
+        insertRowOf(USER_A_ID, "Laptop");
+
+        assertRefused(
+            () -> list(KEY, List.of(List.of(filter("Title", Operation.EQUALS, "Laptop")))),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'Title' doesn't exist, use 'title'");
+        assertRefused(
+            () -> list(KEY, List.of(List.of(filter("ID", Operation.EQUALS, 1)))),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'ID' doesn't exist, use 'id'");
+        assertRefused(
+            () -> byteChefAppTableExecutionFacade.list(
+                KEY,
+                new ByteChefAppTableQueryDTO(
+                    null, List.of(new DataTableRowSort("Created_At", DataTableRowSort.Direction.ASC)), 10, 0)),
+            AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "The column 'Created_At' doesn't exist, use 'created_at'");
+    }
+
+    @Test
+    void testTableCreatedWithMixedCaseIsReadAndWrittenByItsStoredNames() throws Exception {
+        long dataTableId = createDataTable(
+            WORKSPACE_ID, new ColumnSpec("itemName", ColumnType.STRING),
+            new ColumnSpec("createdAt", ColumnType.DATE_TIME));
+
+        DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
+            appInstanceService.getAppInstance(appInstanceId), dataTableService, dataTableId);
+
+        appDataTableService.bind(
+            appInstanceId,
+            AppDataTableBindingRules.normalize(
+                dataTableInfo,
+                new AppDataTableBindingDTO(
+                    "mixed", dataTableId, Set.of(AppDataTableOperation.CREATE, AppDataTableOperation.READ), null,
+                    List.of("itemName"),
+                    Map.of("createdAt", new AppServerSetValue(AppServerSetValueType.NOW, null)))));
+
+        performCall("{\"method\":\"insert\",\"key\":\"mixed\",\"values\":{\"itemName\":\"Desk\"}}")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorCode").value("APP_DATA_TABLE_REQUEST_INVALID"))
+            .andExpect(jsonPath("$.detail").value("The column 'itemName' doesn't exist, use 'itemname'"));
+        performCall(
+            "{\"method\":\"list\",\"key\":\"mixed\",\"query\":{\"sorts\":[" +
+                "{\"column\":\"createdAt\",\"direction\":\"DESC\"}]}}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("The column 'createdAt' doesn't exist, use 'createdat'"));
+        performCall(
+            "{\"method\":\"list\",\"key\":\"mixed\",\"query\":{\"conditions\":[[" +
+                "{\"column\":\"createdAt\",\"operation\":\"NOT_EMPTY\"}]]}}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("The column 'createdAt' doesn't exist, use 'createdat'"));
+
+        performCall("{\"method\":\"insert\",\"key\":\"mixed\",\"values\":{\"itemname\":\"Desk\"}}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.itemname").value("Desk"))
+            .andExpect(jsonPath("$.createdat").isNotEmpty());
+        performCall(
+            "{\"method\":\"list\",\"key\":\"mixed\",\"query\":{\"sorts\":[" +
+                "{\"column\":\"createdat\",\"direction\":\"DESC\"}]}}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.total").value(1))
+                    .andExpect(jsonPath("$.rows[0].itemname").value("Desk"));
+    }
+
+    @Test
     void testInsertAppliesServerSetValues() {
-        Map<String, Object> row = byteChefAppTableExecutionFacade.insert(KEY, Map.of("Title", "Laptop", "amount", 12));
+        Map<String, Object> row = byteChefAppTableExecutionFacade.insert(KEY, Map.of("title", "Laptop", "amount", 12));
 
         assertThat(row)
             .containsEntry("title", "Laptop")
@@ -387,7 +454,6 @@ class ByteChefAppTableExecutionFacadeIntTest {
         String otherUserId = String.valueOf(USER_B_ID);
 
         assertThat(listRows(KEY, List.of(List.of(filter("requester", Operation.EQUALS, otherUserId))))).isEmpty();
-        assertThat(listRows(KEY, List.of(List.of(filter("REQUESTER", Operation.EQUALS, otherUserId))))).isEmpty();
         assertOnlyOwnTitles(
             list(
                 KEY,
@@ -407,11 +473,11 @@ class ByteChefAppTableExecutionFacadeIntTest {
         ByteChefAppTablePageDTO page = byteChefAppTableExecutionFacade.list(
             KEY,
             new ByteChefAppTableQueryDTO(
-                null, List.of(new DataTableRowSort("TITLE", DataTableRowSort.Direction.DESC)), 1, 1));
+                null, List.of(new DataTableRowSort("title", DataTableRowSort.Direction.DESC)), 1, 1));
 
         assertThat(page.total()).isEqualTo(3);
         assertOnlyOwnTitles(page, "b");
-        assertOnlyOwnTitles(list(KEY, List.of(List.of(filter("ID", Operation.EQUALS, firstRowId)))), "b");
+        assertOnlyOwnTitles(list(KEY, List.of(List.of(filter("id", Operation.EQUALS, firstRowId)))), "b");
     }
 
     @Test
@@ -494,7 +560,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
         expectedValues.put("title", "Desk");
 
-        Map<String, Object> row = byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("TITLE", "Desk"));
+        Map<String, Object> row = byteChefAppTableExecutionFacade.update(KEY, rowId, Map.of("title", "Desk"));
 
         assertThat(row)
             .containsEntry("id", rowId)
@@ -1029,32 +1095,7 @@ class ByteChefAppTableExecutionFacadeIntTest {
     })
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void testCallWithANumberTextOutOfRangeIs400(String body) throws Exception {
-        ApplicationProperties callApplicationProperties = new ApplicationProperties();
-
-        ApplicationProperties.App app = callApplicationProperties.getApp();
-
-        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
-
-        bytechefHosting.setMaxRequestBytes(1000);
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        AppPrincipal appPrincipal = new AppPrincipal(
-            TENANT_ID, appInstance.getAppId(), appInstanceId, WORKSPACE_ID, Environment.PRODUCTION,
-            new AppUser(USER_A_ID, "user"));
-
-        MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(
-                new ByteChefAppCallApiController(
-                    callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class), id -> appPrincipal,
-                    Mockito.mock(ByteChefAppPublishFacade.class), Mockito.mock(ByteChefAppSourceFacade.class),
-                    byteChefAppTableExecutionFacade, objectMapper))
-            .build();
-
-        mockMvc.perform(
-            post("/internal/bytechef-app-instances/{id}/calls", appInstanceId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body.formatted("1e-100000000")))
+        performCall(body.formatted("1e-100000000"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errorCode").value("APP_DATA_TABLE_REQUEST_INVALID"));
 
@@ -1283,6 +1324,35 @@ class ByteChefAppTableExecutionFacadeIntTest {
             Map.of(
                 "status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"),
                 "created_at", new AppServerSetValue(AppServerSetValueType.NOW, null)));
+    }
+
+    private ResultActions performCall(String body) throws Exception {
+        ApplicationProperties callApplicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.App app = callApplicationProperties.getApp();
+
+        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
+
+        bytechefHosting.setMaxRequestBytes(1000);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppPrincipal appPrincipal = new AppPrincipal(
+            TENANT_ID, appInstance.getAppId(), appInstanceId, WORKSPACE_ID, Environment.PRODUCTION,
+            new AppUser(USER_A_ID, "user"));
+
+        MockMvc mockMvc = MockMvcBuilders
+            .standaloneSetup(
+                new ByteChefAppCallApiController(
+                    callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class), id -> appPrincipal,
+                    Mockito.mock(ByteChefAppPublishFacade.class), Mockito.mock(ByteChefAppSourceFacade.class),
+                    byteChefAppTableExecutionFacade, objectMapper))
+            .build();
+
+        return mockMvc.perform(
+            post("/internal/bytechef-app-instances/{id}/calls", appInstanceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private void setMaxSizeBytes(long maxSizeBytes) {
