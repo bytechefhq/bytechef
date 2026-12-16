@@ -292,7 +292,7 @@ const DeploymentRow = ({
                                     aria-label={`Update ${projectDeployment.name} to V${latestPublishedVersion}`}
                                     className="h-auto rounded-full bg-surface-warning-secondary px-2 py-0.5 text-xs font-semibold text-content-warning-primary hover:bg-surface-warning-secondary-hover active:bg-surface-warning-secondary-active"
                                     label={`V${latestPublishedVersion} available`}
-                                    onClick={openChangeProjectVersion}
+                                    onClick={() => openChangeProjectVersion(latestPublishedVersion)}
                                     size="sm"
                                     title="Update to the latest published version"
                                     variant="secondary"

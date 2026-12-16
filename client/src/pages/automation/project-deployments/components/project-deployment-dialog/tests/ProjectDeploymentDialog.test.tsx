@@ -271,6 +271,31 @@ describe('ProjectDeploymentDialog', () => {
         ]);
     });
 
+    it.each([
+        ['the version the dialog was opened for', 3, 3],
+        ["the deployment's own version when it was opened for none", undefined, 1],
+    ])('saves %s', async (_description, initialProjectVersion, savedProjectVersion) => {
+        render(
+            <MemoryRouter>
+                <TooltipProvider>
+                    <ProjectDeploymentDialog
+                        changeProjectVersion
+                        initialProjectVersion={initialProjectVersion}
+                        projectDeployment={projectDeployments[0]}
+                    />
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'Enable webhook1'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(hoisted.updateMutate).toHaveBeenCalledTimes(1));
+
+        expect(hoisted.updateMutate.mock.calls[0][0]).toMatchObject({id: 11, projectVersion: savedProjectVersion});
+    });
+
     it('offers only deployments from the current environment', async () => {
         render(
             <MemoryRouter>

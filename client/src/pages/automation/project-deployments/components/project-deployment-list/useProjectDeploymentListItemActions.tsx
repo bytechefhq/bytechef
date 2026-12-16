@@ -25,7 +25,7 @@ interface ProjectDeploymentListItemActionsI {
     dialogs: ReactNode;
     enabledSwitch: ReactNode;
     menu: ReactNode;
-    openChangeProjectVersion: () => void;
+    openChangeProjectVersion: (initialProjectVersion?: number) => void;
     openEdit: () => void;
     updateProjectDeploymentTagsMutation: ReturnType<typeof useUpdateProjectDeploymentTagsMutation>;
 }
@@ -34,6 +34,7 @@ export const useProjectDeploymentListItemActions = (
     projectDeployment: ProjectDeployment,
     onChanged?: () => void
 ): ProjectDeploymentListItemActionsI => {
+    const [initialProjectVersion, setInitialProjectVersion] = useState<number | undefined>();
     const [showChangeProjectVersionDialog, setShowChangeProjectVersionDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
@@ -90,6 +91,11 @@ export const useProjectDeploymentListItemActions = (
         );
     };
 
+    const openChangeProjectVersion = (projectVersion?: number) => {
+        setInitialProjectVersion(projectVersion);
+        setShowChangeProjectVersionDialog(true);
+    };
+
     const enabledWorkflowCount =
         projectDeployment.projectDeploymentWorkflows?.filter((workflow) => workflow.enabled).length ?? 0;
 
@@ -112,7 +118,7 @@ export const useProjectDeploymentListItemActions = (
 
     const menu = (
         <ProjectDeploymentListItemDropdownMenu
-            onChangeProjectVersionClick={() => setShowChangeProjectVersionDialog(true)}
+            onChangeProjectVersionClick={() => openChangeProjectVersion()}
             onDeleteClick={() => setShowDeleteDialog(true)}
             onEditClick={() => setShowEditDialog(true)}
             onPromoteClick={() => setShowPromotionDialog(true)}
@@ -147,6 +153,7 @@ export const useProjectDeploymentListItemActions = (
             {showChangeProjectVersionDialog && (
                 <ProjectDeploymentDialog
                     changeProjectVersion={true}
+                    initialProjectVersion={initialProjectVersion}
                     onClose={() => setShowChangeProjectVersionDialog(false)}
                     onSuccess={onChanged ? () => onChanged() : undefined}
                     projectDeployment={projectDeployment}
@@ -179,7 +186,7 @@ export const useProjectDeploymentListItemActions = (
         dialogs,
         enabledSwitch,
         menu,
-        openChangeProjectVersion: () => setShowChangeProjectVersionDialog(true),
+        openChangeProjectVersion,
         openEdit: () => setShowEditDialog(true),
         updateProjectDeploymentTagsMutation,
     };
