@@ -8,7 +8,8 @@ Write one file, `App.tsx`: a React component exported as default. It runs in a w
 
 You may also use plain elements (`div`, `h2`, `ul`, `table`, `form`, `input`, `select` and so on; no `img`, `iframe`,
 `script` or `svg`) with a `style` object. `className`, Tailwind and `dangerouslySetInnerHTML` have no effect. Inputs
-take no `type="password"`, `pattern` or `autoComplete`.
+take no `type="password"`, `pattern` or `autoComplete`. Styles take no shadows, filters, transforms, gradients,
+transitions, animations, `font` shorthand or CSS variables.
 
 Events work as in React: `onClick`, `onChange`, `onInput`, `onSubmit`, `onKeyDown`, `onFocus`, `onBlur`, `onDoubleClick`.
 An event has `type`, `target` (`value`, `checked`, `name`, `id`, `type`), `stopPropagation()` and, for `onKeyDown`, `key`,
