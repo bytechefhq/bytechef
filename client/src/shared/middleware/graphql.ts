@@ -627,13 +627,6 @@ export type AiAgentDeploymentsQueryVariables = Exact<{
 
 export type AiAgentDeploymentsQuery = { aiAgentDeployments: Array<{ id: string, name: string, agentId: string, agentTitle: string, projectId: string, environmentId: number, enabled: boolean, projectVersion: number, lastExecutionDate: string | null, workflows: Array<{ workflowId: string, enabled: boolean, triggers: Array<{ name: string, type: string, parameters: any, staticWebhookUrl: string | null }> }> }> };
 
-export type AiAgentVersionsQueryVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type AiAgentVersionsQuery = { aiAgentVersions: Array<{ description: string | null, publishedDate: string | null, status: string, version: number }> };
-
 export type AiAgentsQueryVariables = Exact<{
   workspaceId: string | number;
 }>;
@@ -1421,13 +1414,6 @@ export type DataSyncDeploymentsQueryVariables = Exact<{
 
 
 export type DataSyncDeploymentsQuery = { dataSyncDeployments: Array<{ id: string, name: string, dataSyncId: string, dataSyncTitle: string, projectId: string, environmentId: number, enabled: boolean, projectVersion: number, triggerType: Types.DataSyncTriggerType, workflowId: string, lastExecutionDate: string | null }> };
-
-export type DataSyncVersionsQueryVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DataSyncVersionsQuery = { dataSyncVersions: Array<{ version: number, description: string | null, publishedDate: string | null, status: string }> };
 
 export type DataSyncsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -6115,33 +6101,6 @@ export const useAiAgentDeploymentsQuery = <
   }
     )};
 
-export const AiAgentVersionsDocument = new TypedDocumentString(`
-    query aiAgentVersions($id: ID!) {
-  aiAgentVersions(id: $id) {
-    description
-    publishedDate
-    status
-    version
-  }
-}
-    `);
-
-export const useAiAgentVersionsQuery = <
-      TData = AiAgentVersionsQuery,
-      TError = unknown
-    >(
-      variables: AiAgentVersionsQueryVariables,
-      options?: Omit<UseQueryOptions<AiAgentVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentVersionsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<AiAgentVersionsQuery, TError, TData>(
-      {
-    queryKey: ['aiAgentVersions', variables],
-    queryFn: fetcher<AiAgentVersionsQuery, AiAgentVersionsQueryVariables>(AiAgentVersionsDocument, variables),
-    ...options
-  }
-    )};
-
 export const AiAgentsDocument = new TypedDocumentString(`
     query aiAgents($workspaceId: ID!) {
   aiAgents(workspaceId: $workspaceId) {
@@ -9016,33 +8975,6 @@ export const useDataSyncDeploymentsQuery = <
       {
     queryKey: ['dataSyncDeployments', variables],
     queryFn: fetcher<DataSyncDeploymentsQuery, DataSyncDeploymentsQueryVariables>(DataSyncDeploymentsDocument, variables),
-    ...options
-  }
-    )};
-
-export const DataSyncVersionsDocument = new TypedDocumentString(`
-    query dataSyncVersions($id: ID!) {
-  dataSyncVersions(id: $id) {
-    version
-    description
-    publishedDate
-    status
-  }
-}
-    `);
-
-export const useDataSyncVersionsQuery = <
-      TData = DataSyncVersionsQuery,
-      TError = unknown
-    >(
-      variables: DataSyncVersionsQueryVariables,
-      options?: Omit<UseQueryOptions<DataSyncVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<DataSyncVersionsQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<DataSyncVersionsQuery, TError, TData>(
-      {
-    queryKey: ['dataSyncVersions', variables],
-    queryFn: fetcher<DataSyncVersionsQuery, DataSyncVersionsQueryVariables>(DataSyncVersionsDocument, variables),
     ...options
   }
     )};
