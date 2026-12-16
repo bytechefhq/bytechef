@@ -1,0 +1,174 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
+import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
+import com.bytechef.tenant.TenantContext;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@ExtendWith(MockitoExtension.class)
+class ByteChefAppCallAuthorizerTest {
+
+    private static final long APP_INSTANCE_ID = 11L;
+
+    private final User user = new User();
+
+    @Mock
+    private AppInstanceService appInstanceService;
+
+    private ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
+
+    @Mock
+    private ByteChefAppCallRateLimiter byteChefAppCallRateLimiter;
+
+    @Mock
+    private PermissionService permissionService;
+
+    @Mock
+    private UserService userService;
+
+    @BeforeEach
+    void beforeEach() {
+        byteChefAppCallAuthorizer = new ByteChefAppCallAuthorizerImpl(
+            appInstanceService, byteChefAppCallRateLimiter, permissionService, userService);
+
+        user.setActivated(true);
+        user.setId(5L);
+        user.setLogin("viewer");
+
+        lenient().when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_USE"))
+            .thenReturn(true);
+        lenient().when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID))
+            .thenReturn(Optional.of(appInstance(AppHostingTarget.BYTECHEF)));
+        lenient().when(userService.fetchCurrentUser())
+            .thenReturn(Optional.of(user));
+    }
+
+    @Test
+    void testReturnsThePrincipalOfTheInstanceAndTheSignedInUser() {
+        AppPrincipal appPrincipal = TenantContext.callWithTenantId(
+            "000042", () -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
+
+        assertThat(appPrincipal).isEqualTo(
+            new AppPrincipal(
+                "000042", 1L, APP_INSTANCE_ID, 7L, Environment.PRODUCTION, new AppUser(5L, "viewer")));
+
+        verify(byteChefAppCallRateLimiter).countCall(appPrincipal);
+    }
+
+    @Test
+    void testRefusesWithoutAppUseBeforeAnythingIsRead() {
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_USE")).thenReturn(false);
+
+        assertDenied();
+
+        verifyNoInteractions(appInstanceService, userService);
+    }
+
+    @Test
+    void testRefusesAnUnknownInstanceLikeAMissingScope() {
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+
+        assertDeniedLikeAMissingScope();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AppHostingTarget.class, names = "BYTECHEF", mode = EnumSource.Mode.EXCLUDE)
+    void testRefusesAnInstanceHostedElsewhereLikeAMissingScope(AppHostingTarget hostingTarget) {
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(appInstance(hostingTarget)));
+
+        assertDeniedLikeAMissingScope();
+    }
+
+    @Test
+    void testRefusesASessionWhoseUserIsGone() {
+        when(userService.fetchCurrentUser()).thenReturn(Optional.empty());
+
+        assertDeniedLikeAMissingScope();
+    }
+
+    @Test
+    void testRefusesASessionWhoseUserIsDeactivated() {
+        user.setActivated(false);
+
+        assertDeniedLikeAMissingScope();
+    }
+
+    @Test
+    void testRefusesACallOverTheLimit() {
+        doThrow(new AppCallLimitExceededException(30)).when(byteChefAppCallRateLimiter)
+            .countCall(any());
+
+        assertThatExceptionOfType(AppCallLimitExceededException.class)
+            .isThrownBy(() -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
+    }
+
+    private static AppInstance appInstance(AppHostingTarget hostingTarget) {
+        AppInstance appInstance = new AppInstance();
+
+        appInstance.setAppId(1L);
+        appInstance.setEnvironment(Environment.PRODUCTION);
+        appInstance.setHostingTarget(hostingTarget);
+        appInstance.setId(APP_INSTANCE_ID);
+        appInstance.setStatus(AppInstanceStatus.ACTIVE);
+        appInstance.setWorkspaceId(7L);
+
+        return appInstance;
+    }
+
+    private Throwable assertDenied() {
+        Throwable throwable = catchThrowable(() -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
+
+        assertThat(throwable).isInstanceOf(AccessDeniedException.class);
+
+        verifyNoInteractions(byteChefAppCallRateLimiter);
+
+        return throwable;
+    }
+
+    private void assertDeniedLikeAMissingScope() {
+        Throwable throwable = assertDenied();
+
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_USE")).thenReturn(false);
+
+        Throwable missingScopeThrowable = assertDenied();
+
+        assertThat(throwable).hasMessage(missingScopeThrowable.getMessage());
+    }
+}
