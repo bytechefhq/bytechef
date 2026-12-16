@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.skill.security.AiSkillOwnershipResolver;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -54,7 +55,6 @@ import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
-import com.bytechef.platform.ai.skill.security.AiSkillOwnershipResolver;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
@@ -1585,6 +1585,14 @@ class PermissionServiceIntTest {
             resolver("ApiKey", ResourceOwner.ofUser(USER_ID + 1)));
 
         assertThat(resourcePermissionService.isResourceOwner("ApiKey", 1L)).isFalse();
+    }
+
+    @Test
+    void testIsResourceOwnerDeniesWhenNoResolverIsRegisteredForTheType() {
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("ApiKey", ResourceOwner.ofUser(USER_ID)));
+
+        assertThat(resourcePermissionService.isResourceOwner("AiSkill", 1L)).isFalse();
     }
 
     @Test
