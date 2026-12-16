@@ -2,7 +2,7 @@ group = "com.bytechef.coordinator"
 description = ""
 
 springBoot {
-    mainClass.set("com.bytechef.coordinator.CoordinatorApplication")
+    mainClass.set("com.bytechef.ee.coordinator.CoordinatorApplication")
 }
 
 dependencies {

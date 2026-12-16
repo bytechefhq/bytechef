@@ -17,8 +17,8 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowServiceImpl;
 import com.bytechef.ee.embedded.configuration.service.IntegrationServiceImpl;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowServiceImpl;
-import com.bytechef.embedded.workflow.coordinator.task.dispatcher.IntegrationTaskDispatcherPreSendProcessor;
-import com.bytechef.embedded.workflow.coordinator.trigger.dispatcher.IntegrationTriggerDispatcherPreSendProcessor;
+import com.bytechef.ee.embedded.workflow.coordinator.task.dispatcher.IntegrationTaskDispatcherPreSendProcessor;
+import com.bytechef.ee.embedded.workflow.coordinator.trigger.dispatcher.IntegrationTriggerDispatcherPreSendProcessor;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionImpl;
 import com.bytechef.encryption.EncryptionKey;

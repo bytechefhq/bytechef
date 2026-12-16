@@ -2,7 +2,7 @@ group = "com.bytechef.scheduler"
 description = ""
 
 springBoot {
-    mainClass.set("com.bytechef.scheduler.SchedulerApplication")
+    mainClass.set("com.bytechef.ee.scheduler.SchedulerApplication")
 }
 
 dependencies {
