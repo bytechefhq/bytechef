@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogMain} from '@/components/Dialog';
+import {Checkbox} from '@/components/ui/checkbox';
 import useRunTestDialog from '@/pages/platform/cluster-element-editor/ai-agent-evals/components/tests/hooks/useRunTestDialog';
 import {type AiAgentEvalTestsQuery, AiAgentJudgeType, AiAgentScenarioType} from '@/shared/middleware/graphql';
 import {Loader2Icon} from 'lucide-react';
@@ -67,10 +68,9 @@ const RunTestDialog = ({onClose, test, workflowId, workflowNodeName}: RunTestDia
                                     <div className="flex flex-col gap-1 rounded-md border border-border/50 p-2">
                                         {scenarios.map((scenario) => (
                                             <label className="flex items-center gap-2 text-sm" key={scenario.id}>
-                                                <input
+                                                <Checkbox
                                                     checked={selectedScenarioIds.has(scenario.id)}
-                                                    onChange={() => toggleScenarioId(scenario.id)}
-                                                    type="checkbox"
+                                                    onCheckedChange={() => toggleScenarioId(scenario.id)}
                                                 />
 
                                                 <span>{scenario.name}</span>
@@ -100,10 +100,9 @@ const RunTestDialog = ({onClose, test, workflowId, workflowNodeName}: RunTestDia
                                     <div className="flex flex-col gap-1 rounded-md border border-border/50 p-2">
                                         {judges.map((judge) => (
                                             <label className="flex items-center gap-2 text-sm" key={judge.id}>
-                                                <input
+                                                <Checkbox
                                                     checked={selectedJudgeIds.has(judge.id)}
-                                                    onChange={() => toggleJudgeId(judge.id)}
-                                                    type="checkbox"
+                                                    onCheckedChange={() => toggleJudgeId(judge.id)}
                                                 />
 
                                                 <span>{judge.name}</span>

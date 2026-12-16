@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import ComboBox from '@/components/ComboBox/ComboBox';
 import {Input} from '@/components/Input/Input';
 import {MultiSelect} from '@/components/MultiSelect/MultiSelect';
+import {Checkbox} from '@/components/ui/checkbox';
 import {useAiChatAskedQuestionsStore} from '@/shared/components/ai-chat/stores/useAiChatAskedQuestionsStore';
 import {DataMessagePartProps, useAui} from '@assistant-ui/react';
 import {ArrowLeftIcon, CheckIcon, XIcon} from 'lucide-react';
@@ -363,11 +364,10 @@ const MultiSelectStep = ({initialAnswer, isLastStep, onSubmit, question}: MultiS
         <div className="flex flex-col gap-2">
             {question.options.map((option) => (
                 <label className="flex cursor-pointer items-start gap-2 text-sm hover:bg-muted/50" key={option.label}>
-                    <input
+                    <Checkbox
                         checked={selectedLabels.has(option.label)}
                         className="mt-0.5"
-                        onChange={() => toggle(option.label)}
-                        type="checkbox"
+                        onCheckedChange={() => toggle(option.label)}
                     />
 
                     <span className="flex flex-col">
