@@ -645,16 +645,20 @@ export function buildInputWorkflowDefinition(label: string): string {
     });
 }
 
-export async function createPublishedEmbeddedIntegration(page: Page, name: string): Promise<EmbeddedIntegrationI> {
+export async function createPublishedEmbeddedIntegration(
+    page: Page,
+    name: string,
+    {componentName = 'slack', definition = buildInputWorkflowDefinition(name)} = {}
+): Promise<EmbeddedIntegrationI> {
     const integrationId = await apiJson<number>({
-        body: {componentName: 'slack', multipleInstances: true, name},
+        body: {componentName, multipleInstances: true, name},
         method: 'POST',
         page,
         path: `${EMBEDDED_API_PATH}/integrations`,
     });
 
     await apiJson<number>({
-        body: {definition: buildInputWorkflowDefinition(name)},
+        body: {definition},
         method: 'POST',
         page,
         path: `${EMBEDDED_API_PATH}/integrations/${integrationId}/workflows`,

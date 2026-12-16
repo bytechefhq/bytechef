@@ -52,33 +52,56 @@ interface AiProviderI {
     url?: string;
 }
 
+interface PendingAnswerI {
+    requestText?: string;
+    text: string;
+}
+
 export interface ScriptedHubModelI {
-    answerWith: (text: string) => void;
+    agentRequests: () => string[];
+    answerWith: (text: string, requestText?: string) => void;
     baseUrl: string;
     callTools: (...toolCalls: ScriptedToolCallI[]) => void;
     close: () => Promise<void>;
     lastMessage: () => string;
     offeredToolNames: () => string[];
+    plainRequests: () => string[];
     setEmbeddingAvailable: (available: boolean) => void;
     toolResults: () => string[];
 }
 
+const toRequestContent = (chatRequest: ChatRequestI) =>
+    chatRequest.messages.map((message) => message.content ?? '').join('\n');
+
 export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     const chatRequests: ChatRequestI[] = [];
-    const pendingAnswers: string[] = [];
+    const pendingAnswers: PendingAnswerI[] = [];
     const pendingToolCalls: ScriptedToolCallI[] = [];
+    const plainRequests: string[] = [];
+
+    const takeAnswer = (requestContent: string) => {
+        const answerIndex = pendingAnswers.findIndex(
+            ({requestText}) => requestText === undefined || requestContent.includes(requestText)
+        );
+
+        return answerIndex === -1 ? undefined : pendingAnswers.splice(answerIndex, 1)[0].text;
+    };
 
     let embeddingAvailable = true;
 
     const answerChat = (chatRequest: ChatRequestI, serverResponse: ServerResponse) => {
         const agentRequest = (chatRequest.tools ?? []).length > 0;
 
+        const requestContent = toRequestContent(chatRequest);
+
         if (agentRequest) {
             chatRequests.push(chatRequest);
+        } else {
+            plainRequests.push(requestContent);
         }
 
         const toolCall = agentRequest ? pendingToolCalls.shift() : undefined;
-        const answerText = (agentRequest ? undefined : pendingAnswers.shift()) ?? 'Done.';
+        const answerText = (agentRequest ? undefined : takeAnswer(requestContent)) ?? 'Done.';
 
         const answer = {
             created_at: new Date().toISOString(),
@@ -161,7 +184,8 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
     const {port} = server.address() as AddressInfo;
 
     return {
-        answerWith: (text) => pendingAnswers.push(text),
+        agentRequests: () => chatRequests.map((chatRequest) => toRequestContent(chatRequest)),
+        answerWith: (text, requestText) => pendingAnswers.push({requestText, text}),
         baseUrl: `http://127.0.0.1:${port}`,
         callTools: (...toolCalls) => pendingToolCalls.push(...toolCalls),
         close: () =>
@@ -172,6 +196,7 @@ export async function startScriptedHubModel(): Promise<ScriptedHubModelI> {
             }),
         lastMessage: () => chatRequests.at(-1)?.messages.at(-1)?.content ?? '',
         offeredToolNames: () => (chatRequests.at(-1)?.tools ?? []).map((tool) => tool.function.name),
+        plainRequests: () => [...plainRequests],
         setEmbeddingAvailable: (available) => {
             embeddingAvailable = available;
         },
@@ -202,21 +227,33 @@ async function acquireProviderLock(): Promise<() => Promise<void>> {
     }
 }
 
-export async function pointOllamaAt(page: Page, url: string, environmentId: number): Promise<() => Promise<void>> {
+export async function pointOllamaAt(
+    page: Page,
+    url: string,
+    ...environmentIds: number[]
+): Promise<() => Promise<void>> {
     const releaseProviderLock = await acquireProviderLock();
 
-    try {
-        const restoreProvider = await saveOllamaUrl(page, url, environmentId);
+    const restoreProviders: Array<() => Promise<void>> = [];
 
-        return async () => {
-            try {
+    const restore = async () => {
+        try {
+            for (const restoreProvider of restoreProviders.reverse()) {
                 await restoreProvider();
-            } finally {
-                await releaseProviderLock();
             }
-        };
+        } finally {
+            await releaseProviderLock();
+        }
+    };
+
+    try {
+        for (const environmentId of new Set(environmentIds)) {
+            restoreProviders.push(await saveOllamaUrl(page, url, environmentId));
+        }
+
+        return restore;
     } catch (error) {
-        await releaseProviderLock();
+        await restore();
 
         throw error;
     }

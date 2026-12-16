@@ -120,6 +120,14 @@ Playwright: the workflow test lets a connector call a small HTTP server inside t
   wizard. The wizard reads its documentation from the test as well, so that test skips itself unless the server runs
   with `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS=127.0.0.1`. The generation uses the AI provider of the
   Production environment.
+- `apiConnectorLogins.spec.ts` imports a connector for each kind of login and checks what its requests carry. The
+  OAuth2 tokens come from the test's own HTTP server.
+- `apiConnectorEditor.spec.ts` covers the endpoint form, the YAML tab, and a document with several servers.
+- `componentInUse.spec.ts` disables and deletes an API connector and a custom component that a workflow uses, and
+  opens the runs of that workflow. It does the same for an embedded integration.
+- `apiConnectorAi.spec.ts` covers endpoint instructions, a failed generation, the Copilot panel, and the generation
+  tools of the management MCP server and the AI Hub, all with a scripted model. It needs the same
+  `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` setting.
 
 ### AI Hub Tool Search
 

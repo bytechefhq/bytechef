@@ -1,6 +1,6 @@
 import {type Page} from '@playwright/test';
 
-import {graphqlData, graphqlRequest} from './apiUtils';
+import {AUTOMATION_API_PATH, DEVELOPMENT_ENVIRONMENT_ID, apiJson, graphqlData, graphqlRequest} from './apiUtils';
 import getRandomString from './getRandomString';
 
 export const API_CONNECTORS_PATH = '/automation/settings/components/api-connectors';
@@ -148,3 +148,40 @@ export async function deleteApiConnectorsByName(page: Page, names: string[]): Pr
         }
     }
 }
+
+interface ConnectorConnectionPropsI {
+    authorizationType?: string;
+    name: string;
+    page: Page;
+    parameters?: Record<string, unknown>;
+    workspaceId: number;
+}
+
+export function createConnectorConnection({
+    authorizationType,
+    name,
+    page,
+    parameters = {},
+    workspaceId,
+}: ConnectorConnectionPropsI): Promise<number> {
+    return apiJson<number>({
+        body: {
+            authorizationType,
+            componentName: name,
+            connectionVersion: 1,
+            environmentId: DEVELOPMENT_ENVIRONMENT_ID,
+            name: `playwright-${name}`,
+            parameters,
+            workspaceId,
+        },
+        method: 'POST',
+        page,
+        path: `${AUTOMATION_API_PATH}/connections`,
+    });
+}
+
+export const toConnectorWorkflow = (name: string, actionName: string, parameters: Record<string, unknown>) => ({
+    label: `api_connector_${getRandomString()}`,
+    tasks: [{name: `${actionName}_1`, parameters, type: `${name}/v1/${actionName}`}],
+    triggers: [{name: 'trigger_1', type: 'webhook/v1/autoRespondWithHTTP200'}],
+});
