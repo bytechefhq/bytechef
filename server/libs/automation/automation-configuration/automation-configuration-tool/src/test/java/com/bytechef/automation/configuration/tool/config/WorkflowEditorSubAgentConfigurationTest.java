@@ -132,7 +132,8 @@ class WorkflowEditorSubAgentConfigurationTest {
                 actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
                 mock(ClusterElementDefinitionService.class), mock(ClusterElementDefinitionFacade.class),
                 propertyOptionsResolver, connectionListerProvider, scopedConnectionGuard),
-            actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
+            actionDefinitionService, actionDefinitionFacade, mock(ClusterElementDefinitionService.class),
+            mock(ClusterElementDefinitionFacade.class), triggerDefinitionService, triggerDefinitionFacade,
             propertyOptionsResolver, scopedConnectionGuard, emptyAgentToolCallbackContributorProvider());
     }
 

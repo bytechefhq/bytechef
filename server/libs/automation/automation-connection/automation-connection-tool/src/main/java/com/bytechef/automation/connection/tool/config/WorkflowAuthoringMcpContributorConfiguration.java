@@ -24,10 +24,13 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.connection.tool.ConnectionTools;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.ComponentTools;
+import com.bytechef.platform.component.tool.LookupClusterElementPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
@@ -64,6 +67,8 @@ public class WorkflowAuthoringMcpContributorConfiguration {
         ObjectProvider<ConnectionTools> connectionToolsProvider,
         ObjectProvider<ActionDefinitionService> actionDefinitionServiceProvider,
         ObjectProvider<ActionDefinitionFacade> actionDefinitionFacadeProvider,
+        ObjectProvider<ClusterElementDefinitionService> clusterElementDefinitionServiceProvider,
+        ObjectProvider<ClusterElementDefinitionFacade> clusterElementDefinitionFacadeProvider,
         ObjectProvider<TriggerDefinitionService> triggerDefinitionServiceProvider,
         ObjectProvider<TriggerDefinitionFacade> triggerDefinitionFacadeProvider,
         ObjectProvider<PropertyOptionsResolver> propertyOptionsResolverProvider,
@@ -158,6 +163,27 @@ public class WorkflowAuthoringMcpContributorConfiguration {
                             workspaceFacade));
                 }
 
+                ClusterElementDefinitionService clusterElementDefinitionService =
+                    clusterElementDefinitionServiceProvider.getIfAvailable();
+                ClusterElementDefinitionFacade clusterElementDefinitionFacade =
+                    clusterElementDefinitionFacadeProvider.getIfAvailable();
+
+                if (clusterElementDefinitionService != null && clusterElementDefinitionFacade != null
+                    && propertyOptionsResolver != null && scopedConnectionGuard != null
+                    && workspaceConnectionFacade != null) {
+
+                    ToolCallback lookupClusterElementToolCallback =
+                        new LookupClusterElementPropertyOptionsToolCallback(
+                            clusterElementDefinitionService, clusterElementDefinitionFacade, propertyOptionsResolver,
+                            ToolStateVisibilityMetrics.NOOP, scopedConnectionGuard);
+
+                    toolCallbacks.add(
+                        new WorkspaceScopedFlatToolCallback(
+                            new WorkspaceConnectionScopedToolCallback(
+                                lookupClusterElementToolCallback, workspaceConnectionFacade),
+                            workspaceFacade));
+                }
+
                 return toolCallbacks;
             }
         };
@@ -186,6 +212,10 @@ public class WorkflowAuthoringMcpContributorConfiguration {
             steps.add(
                 "lookupPropertyOptions for the real options of a property whose definition shows lookupRequired "
                     + "(pass the connectionId of one of the workspace's connections when the component needs one)");
+        }
+
+        if (names.contains("lookupClusterElementPropertyOptions")) {
+            steps.add("lookupClusterElementPropertyOptions for the same on a cluster element, such as an agent's tool");
         }
 
         steps.add(

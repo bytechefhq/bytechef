@@ -68,7 +68,8 @@ class AiHubConfigurationToolSetTest {
             "lookupActionPropertyOptions", "lookupTriggerPropertyOptions", "lookupClusterElementPropertyOptions",
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
             "getAiAgentEvalTranscript", "listAiAgentEvalRuns", "listDataSyncs", "getDataSync",
-            "searchDataSyncOperations", "listDataSyncFields", "listMcpServers");
+            "searchDataSyncOperations", "listDataSyncFields", "listMcpServers", "listMcpProjectWorkflows",
+            "getApiCollection");
     }
 
     @Test

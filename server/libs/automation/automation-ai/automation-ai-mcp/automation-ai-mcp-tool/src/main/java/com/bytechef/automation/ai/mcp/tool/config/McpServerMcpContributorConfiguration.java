@@ -44,7 +44,7 @@ public class McpServerMcpContributorConfiguration {
         ToolInstructionsUtils.read("instructions_mcp_server_manual.txt");
 
     private static final Set<String> MCP_SERVER_TOOL_NAMES = Set.of(
-        "listMcpServers", "createMcpServer", "updateMcpServer", "createMcpProject");
+        "listMcpServers", "listMcpProjectWorkflows", "createMcpServer", "updateMcpServer", "createMcpProject");
 
     private static final Set<String> WORKSPACE_SCOPED_MCP_TOOL_NAMES = Set.of("listMcpServers", "createMcpServer");
 

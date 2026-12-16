@@ -46,7 +46,7 @@ import org.springframework.beans.factory.ObjectProvider;
 class McpServerMcpContributorConfigurationTest {
 
     private static final Set<String> MCP_SERVER_TOOL_NAMES = Set.of(
-        "listMcpServers", "createMcpServer", "updateMcpServer", "createMcpProject");
+        "listMcpServers", "listMcpProjectWorkflows", "createMcpServer", "updateMcpServer", "createMcpProject");
 
     private final McpServerMcpContributorConfiguration configuration =
         new McpServerMcpContributorConfiguration();
@@ -62,9 +62,8 @@ class McpServerMcpContributorConfigurationTest {
             assertThat(getToolCallbacks())
                 .extracting(toolCallback -> toolCallback.getToolDefinition()
                     .name())
-                .containsExactlyInAnyOrder("listMcpServers", "createMcpServer", "updateMcpServer", "createMcpProject")
-                .doesNotContain(
-                    "cloneMcpProject", "listMcpProjectWorkflows", "updateMcpProjectWorkflowParameters");
+                .containsExactlyInAnyOrderElementsOf(MCP_SERVER_TOOL_NAMES)
+                .doesNotContain("cloneMcpProject", "updateMcpProjectWorkflowParameters");
         }
 
         @Test

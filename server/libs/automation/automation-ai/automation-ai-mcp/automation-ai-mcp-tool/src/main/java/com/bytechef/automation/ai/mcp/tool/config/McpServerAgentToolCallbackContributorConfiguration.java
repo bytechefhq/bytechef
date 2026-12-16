@@ -44,7 +44,7 @@ public class McpServerAgentToolCallbackContributorConfiguration {
 
             return switch (scope) {
                 case AI_HUB, AI_HUB_ASK -> ContributedToolCallback.of(
-                    mcpServerToolCallbacksFactory.listToolCallbacks());
+                    mcpServerToolCallbacksFactory.readToolCallbacks());
                 default -> List.of();
             };
         };

@@ -58,6 +58,8 @@ Deployments:
 
 API collections:
 - listApiCollections - list the API collections in the current workspace.
+- getApiCollection({apiCollectionId}) (catalog) - read the endpoints of one collection: method,
+  path, linked workflow and whether each is enabled.
 - openApiCollectionTab({apiCollectionId, name}) - show an API collection and its endpoints
   in the user's resource panel.
 
@@ -67,6 +69,8 @@ A2A servers:
 
 MCP servers:
 - listMcpServers (catalog) - list the MCP servers in the current workspace.
+- listMcpProjectWorkflows({mcpServerId}) (catalog) - the workflows a server offers as tools, with
+  the name, description and inputs its clients see.
 - openMcpServerTab({mcpServerId, name}) - show an MCP server in the user's resource panel.
 
 Files:
@@ -143,6 +147,10 @@ Checking workflows:
   empty issues list is the only evidence that it is.
   Name every warning it returns; a reference into a script task's output is expected, so
   say a test run will confirm it.
+
+Skills:
+- getAiSkills (catalog) - list the skills. getAiSkill({id}), getAiSkillFilePaths({id}) and
+  getAiSkillFileContent({id, path}) (catalog) read one skill and its files.
 
 Custom components and code workflows:
 - explainCustomComponent({request}) - Custom components are single-file, user-authored

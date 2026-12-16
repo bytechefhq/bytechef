@@ -48,7 +48,7 @@ class McpServerAgentToolCallbackContributorConfigurationTest {
         List<ContributedToolCallback> contributedToolCallbacks = contribute(scope);
 
         assertThat(contributedToolCallbacks).extracting(ContributedToolCallback::name)
-            .containsExactlyInAnyOrder("listMcpServers")
+            .containsExactlyInAnyOrder("listMcpServers", "listMcpProjectWorkflows")
             .allMatch(ToolApprovalDefaults::isReadOnlyByPrefix);
         assertThat(contributedToolCallbacks).noneMatch(ContributedToolCallback::approvalRequired);
     }
