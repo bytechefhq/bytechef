@@ -35,7 +35,8 @@ public class DataTableAgentToolCallbackContributorConfiguration {
 
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
         "addDataTableColumn", "addDataTableRow", "aggregateDataTable", "cloneDataTable", "createDataTable",
-        "createDataTableFromCsv", "listDataTables", "queryDataTable", "updateDataTableRow");
+        "createDataTableFromCsv", "listDataTables", "queryDataTable", "renameDataTableColumn", "updateDataTable",
+        "updateDataTableRow");
 
     @Bean
     public AgentToolCallbackContributor dataTableAgentToolCallbackContributor(

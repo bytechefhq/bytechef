@@ -76,6 +76,8 @@ public class AiHubToolApprovalPolicyIntTest {
         assertThat(decision.isGated("deleteProject")).isTrue();
         assertThat(decision.isGated("dropDataTable")).isTrue();
         assertThat(decision.isGated("deleteKnowledgeBase")).isTrue();
+        assertThat(decision.isGated("deleteDataTableColumn")).isTrue();
+        assertThat(decision.isGated("renameDataTableColumn")).isFalse();
         assertThat(decision.isGated("listProjects")).isFalse();
     }
 

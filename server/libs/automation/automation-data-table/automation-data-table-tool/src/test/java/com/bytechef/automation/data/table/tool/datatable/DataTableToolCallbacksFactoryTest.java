@@ -79,8 +79,8 @@ class DataTableToolCallbacksFactoryTest {
 
         assertThat(names).contains(
             "listDataTables", "queryDataTable", "aggregateDataTable", "addDataTableRow", "updateDataTableRow",
-            "deleteDataTableRow", "addDataTableColumn", "createDataTable", "createDataTableFromCsv",
-            "cloneDataTable", "dropDataTable");
+            "deleteDataTableRow", "addDataTableColumn", "renameDataTableColumn", "deleteDataTableColumn",
+            "updateDataTable", "createDataTable", "createDataTableFromCsv", "cloneDataTable", "dropDataTable");
     }
 
     @Test
@@ -133,6 +133,40 @@ class DataTableToolCallbacksFactoryTest {
         verify(workspaceDataTableFacade).addColumn(eq(DATA_TABLE_ID), any(ColumnSpec.class), eq(ENVIRONMENT_ID));
 
         verifyTableRecorded(ToolArtifactAction.UPDATED, "5", "orders");
+    }
+
+    @Test
+    void renameDataTableColumnRecordsTheTable() {
+        writeToolCallback("renameDataTableColumn").call(
+            "{\"dataTableId\": \"5\", \"columnName\": \"email\", \"newColumnName\": \"mail\"}",
+            chatToolContext());
+
+        verify(workspaceDataTableFacade).renameColumn(DATA_TABLE_ID, "email", "mail", ENVIRONMENT_ID);
+
+        verifyTableRecorded(ToolArtifactAction.UPDATED, "5", "orders");
+    }
+
+    @Test
+    void deleteDataTableColumnRecordsTheTable() {
+        writeToolCallback("deleteDataTableColumn").call(
+            "{\"dataTableId\": \"5\", \"columnName\": \"email\"}", chatToolContext());
+
+        verify(workspaceDataTableFacade).removeColumn(DATA_TABLE_ID, "email", ENVIRONMENT_ID);
+
+        verifyTableRecorded(ToolArtifactAction.UPDATED, "5", "orders");
+    }
+
+    @Test
+    void updateDataTableRecordsTheTableUnderItsNewName() {
+        when(workspaceDataTableFacade.getTable(DATA_TABLE_ID, ENVIRONMENT_ID))
+            .thenReturn(new DataTableInfo(DATA_TABLE_ID, "purchases", null, null, List.of(), Instant.now()));
+
+        writeToolCallback("updateDataTable").call(
+            "{\"dataTableId\": \"5\", \"name\": \"purchases\"}", chatToolContext());
+
+        verify(workspaceDataTableFacade).renameTable(DATA_TABLE_ID, "purchases");
+
+        verifyTableRecorded(ToolArtifactAction.UPDATED, "5", "purchases");
     }
 
     @Test

@@ -61,6 +61,9 @@ public class DataTableToolCallbacksFactory {
         toolCallbacks.add(new UpdateDataTableRowToolCallback(workspaceDataTableFacade, artifactRecorder));
         toolCallbacks.add(new DeleteDataTableRowToolCallback(workspaceDataTableFacade, artifactRecorder));
         toolCallbacks.add(new AddDataTableColumnToolCallback(workspaceDataTableFacade, artifactRecorder));
+        toolCallbacks.add(new RenameDataTableColumnToolCallback(workspaceDataTableFacade, artifactRecorder));
+        toolCallbacks.add(new DeleteDataTableColumnToolCallback(workspaceDataTableFacade, artifactRecorder));
+        toolCallbacks.add(new UpdateDataTableToolCallback(workspaceDataTableFacade, artifactRecorder));
         toolCallbacks.add(new CreateDataTableToolCallback(workspaceDataTableFacade, artifactRecorder));
         toolCallbacks.add(new CreateDataTableFromCsvToolCallback(workspaceDataTableFacade, artifactRecorder));
         toolCallbacks.add(new CloneDataTableToolCallback(workspaceDataTableFacade, artifactRecorder));

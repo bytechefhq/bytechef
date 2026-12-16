@@ -33,7 +33,7 @@ public class KnowledgeBaseAgentToolCallbackContributorConfiguration {
 
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
         "addKnowledgeBaseDocument", "cloneKnowledgeBase", "createKnowledgeBase", "listKnowledgeBases",
-        "queryKnowledgeBase");
+        "queryKnowledgeBase", "updateKnowledgeBase");
 
     @Bean
     public AgentToolCallbackContributor knowledgeBaseAgentToolCallbackContributor(
