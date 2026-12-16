@@ -163,7 +163,8 @@ runs the chat's workflow through its webhook trigger instead of an LLM; every ot
 workflow chat turn needs the `WORKFLOW_VIEW` workspace scope in place of the mode scope, and creating one through
 GraphQL or `createWorkflowChat` also requires `ProjectDeploymentFacade.findWorkspaceChatWorkflow` to find the
 workflow. The workflow sees the conversation id `workflow-chat:<threadId>`: its own chat memory keys on that id, which
-differs from the thread id the hub session uses because both can live in the same session store. BUILD finds chat
+differs from the thread id the hub session uses because both can live in the same session store. The memory of an AI
+Agent adds its own scope in front: `<agentUuid>:<environmentId>:<live|test>:<conversationId>`. BUILD finds chat
 workflows with `listChatWorkflows`, creates a chat with `createWorkflowChat`, and opens it with `openWorkflowChatTab`.
 
 Workflow chat approvals: an `approval_request` event of the run becomes a card in the chat and marks the chat paused.

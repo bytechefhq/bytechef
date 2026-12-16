@@ -277,6 +277,7 @@
         "type": "chatMemory/v2/chatMemory",
         "parameters": {
           "conversationId": "${branch_in.conversationId}",
+          "conversationScope": "11111111-1111-1111-1111-111111111111",
           "compactionStrategy": "TURN_WINDOW",
           "maxTurns": 10
         }
