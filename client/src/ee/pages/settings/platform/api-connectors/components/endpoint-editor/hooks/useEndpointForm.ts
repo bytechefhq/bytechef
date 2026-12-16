@@ -59,6 +59,8 @@ interface ParsedYamlDataI {
     summary: string;
 }
 
+const HTTP_METHODS: string[] = Object.values(HttpMethod);
+
 const DEFAULT_RESPONSE: ResponseDefinitionI = {
     contentType: 'application/json',
     description: 'Successful response',
@@ -189,7 +191,9 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             }
 
             const [path, methods] = pathEntries[0];
-            const methodEntries = Object.entries(methods as Record<string, Record<string, unknown>>);
+            const pathItem = (methods ?? {}) as Record<string, Record<string, unknown>>;
+
+            const methodEntries = Object.entries(pathItem).filter(([key]) => HTTP_METHODS.includes(key.toUpperCase()));
 
             if (methodEntries.length === 0) {
                 toast.error('No methods found', {
@@ -199,15 +203,29 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                 return null;
             }
 
-            const [method, operation] = methodEntries[0];
+            if (pathEntries.length > 1 || methodEntries.length > 1) {
+                toast.error('More than one endpoint', {
+                    description: 'Describe one endpoint here, and add the others with Add Endpoint.',
+                });
+
+                return null;
+            }
+
+            const [method, endpointOperation] = methodEntries[0];
+
+            const operation = endpointOperation ?? {};
+
+            const operationParameters = [pathItem.parameters, operation.parameters]
+                .filter((parameterList) => Array.isArray(parameterList))
+                .flat() as Record<string, unknown>[];
 
             let parsedParams: ParameterDefinitionI[] = [];
 
-            if (Array.isArray(operation.parameters)) {
+            if (operationParameters.length > 0) {
                 const validLocations: ParameterLocationType[] = ['path', 'query', 'header'];
                 const validTypes: ParameterTypeType[] = ['string', 'number', 'integer', 'boolean', 'array', 'object'];
 
-                parsedParams = operation.parameters.map((param: Record<string, unknown>) => {
+                parsedParams = operationParameters.map((param) => {
                     const rawLocation = param.in as string;
                     const location: ParameterLocationType = validLocations.includes(
                         rawLocation as ParameterLocationType
@@ -226,7 +244,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                         id: uuidv4(),
                         in: location,
                         name: (param.name as string) || '',
-                        required: !!param.required,
+                        required: location === 'path' || !!param.required,
                         type,
                     };
                 });
@@ -297,7 +315,7 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             const parsedData = parseYamlData(yaml);
 
             if (!parsedData) {
-                return;
+                return false;
             }
 
             setValue('path', parsedData.path);
@@ -308,6 +326,8 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
             setParameters(parsedData.parameters);
             setRequestBody(parsedData.requestBody);
             setResponses(parsedData.responses);
+
+            return true;
         },
         [parseYamlData, setValue]
     );
@@ -339,8 +359,9 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                     return;
                 }
 
-                parseYamlToForm(yamlValue);
-                setEditorMode('form');
+                if (parseYamlToForm(yamlValue)) {
+                    setEditorMode('form');
+                }
             }
         },
         [editorMode, generateYamlFromForm, parseYamlToForm, yamlValue]
@@ -352,6 +373,14 @@ export default function useEndpointForm({endpoint, onClose, onSave, open}: UseEn
                 const parsedData = parseYamlData(yamlValue);
 
                 if (!parsedData) {
+                    return;
+                }
+
+                if (!parsedData.operationId) {
+                    toast.error('Operation ID is missing', {
+                        description: `Add an "operationId" to ${parsedData.httpMethod} ${parsedData.path}.`,
+                    });
+
                     return;
                 }
 

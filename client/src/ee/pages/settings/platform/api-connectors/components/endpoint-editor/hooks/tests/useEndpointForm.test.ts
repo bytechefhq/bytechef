@@ -382,14 +382,14 @@ describe('useEndpointForm', () => {
             expect(hoisted.toastError).toHaveBeenCalledWith('Invalid OpenAPI structure', expect.any(Object));
         });
 
-        it('switches the view but keeps the form when the paths section is empty', () => {
+        it('stays in YAML mode when the paths section is empty', () => {
             const {result} = renderEndpointForm({endpoint});
 
             act(() => result.current.handleModeChange('yaml'));
             act(() => result.current.handleSetYamlValue('paths: {}'));
             act(() => result.current.handleModeChange('form'));
 
-            expect(result.current.editorMode).toBe('form');
+            expect(result.current.editorMode).toBe('yaml');
             expect(result.current.form.getValues('path')).toBe('/pets/{petId}');
             expect(hoisted.toastError).toHaveBeenCalledWith('No endpoints found', expect.any(Object));
         });
@@ -463,6 +463,58 @@ describe('useEndpointForm', () => {
             expect(onSave).not.toHaveBeenCalled();
             expect(onClose).not.toHaveBeenCalled();
             expect(hoisted.toastError).toHaveBeenCalledWith(toastTitle, expect.any(Object));
+        });
+    });
+
+    describe('YAML that the form cannot hold as written', () => {
+        const renderYaml = (yaml: string) => {
+            const rendered = renderEndpointForm({endpoint});
+
+            act(() => rendered.result.current.handleModeChange('yaml'));
+            act(() => rendered.result.current.handleSetYamlValue(yaml));
+
+            return rendered;
+        };
+
+        it('requires path parameters and includes the parameters of the path', () => {
+            const {result} = renderYaml(`paths:
+  /pets/{petId}:
+    parameters:
+      - {name: petId, in: path, schema: {type: string}}
+    get:
+      operationId: getPet
+      parameters:
+        - {name: verbose, in: query, schema: {type: boolean}}
+      responses: {}
+`);
+
+            act(() => result.current.handleModeChange('form'));
+
+            expect(result.current.form.getValues('httpMethod')).toBe(HttpMethod.Get);
+            expect(result.current.parameters).toEqual([
+                expect.objectContaining({in: 'path', name: 'petId', required: true}),
+                expect.objectContaining({in: 'query', name: 'verbose', required: false}),
+            ]);
+        });
+
+        it.each([
+            ['two paths', 'paths:\n  /pets: {get: {operationId: a}}\n  /cats: {get: {operationId: b}}\n'],
+            ['two methods', 'paths:\n  /pets: {get: {operationId: a}, post: {operationId: b}}\n'],
+        ])('refuses %s instead of keeping only the first endpoint', (_title, yaml) => {
+            const {result} = renderYaml(yaml);
+
+            act(() => result.current.handleSaveEndpoint(result.current.form.getValues()));
+
+            expect(hoisted.toastError).toHaveBeenCalledWith('More than one endpoint', expect.anything());
+            expect(result.current.editorMode).toBe('yaml');
+        });
+
+        it('refuses to save an endpoint without an operation id', () => {
+            const {result} = renderYaml('paths:\n  /pets: {get: {responses: {}}}\n');
+
+            act(() => result.current.handleSaveEndpoint(result.current.form.getValues()));
+
+            expect(hoisted.toastError).toHaveBeenCalledWith('Operation ID is missing', expect.anything());
         });
     });
 
