@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="20261216000001-1" author="Ivica Cardic">
+        <createTable tableName="ai_usage">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="source" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="platform_type" type="INT"/>
+            <column name="environment" type="INT"/>
+            <column name="workspace_id" type="BIGINT"/>
+            <column name="user_id" type="BIGINT"/>
+            <column name="project_id" type="BIGINT"/>
+            <column name="workflow_id" type="VARCHAR(256)"/>
+            <column name="workflow_uuid" type="VARCHAR(36)"/>
+            <column name="job_id" type="BIGINT"/>
+            <column name="task_execution_id" type="BIGINT"/>
+            <column name="agent_id" type="VARCHAR(256)"/>
+            <column name="conversation_id" type="VARCHAR(256)"/>
+            <column name="component_name" type="VARCHAR(256)"/>
+            <column name="provider" type="VARCHAR(256)"/>
+            <column name="model" type="VARCHAR(256)"/>
+            <column name="input_tokens" type="BIGINT"/>
+            <column name="output_tokens" type="BIGINT"/>
+            <column name="cache_read_tokens" type="BIGINT"/>
+            <column name="cache_write_tokens" type="BIGINT"/>
+            <column name="estimated_cost_usd" type="DECIMAL(20,10)"/>
+            <column name="duration_ms" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="ai_usage" indexName="idx_ai_usage_workspace_created">
+            <column name="workspace_id"/>
+            <column name="created_date"/>
+        </createIndex>
+
+        <createIndex tableName="ai_usage" indexName="idx_ai_usage_user_created">
+            <column name="user_id"/>
+            <column name="created_date"/>
+        </createIndex>
+
+        <createIndex tableName="ai_usage" indexName="idx_ai_usage_workflow_uuid_created">
+            <column name="workflow_uuid"/>
+            <column name="created_date"/>
+        </createIndex>
+
+        <createIndex tableName="ai_usage" indexName="idx_ai_usage_created">
+            <column name="created_date"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>
