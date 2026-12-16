@@ -91,6 +91,25 @@ test.describe('API connector editor', () => {
             await expect(endpointDialog).toBeVisible();
         });
 
+        await test.step('An endpoint without an operation ID is refused', async () => {
+            await apiConnectorsPage.fillEditor(endpointDialog, 'paths:\n  /a: {get: {summary: No id}}\n');
+
+            await endpointDialog.getByRole('button', {exact: true, name: 'Add'}).click();
+
+            await expect(apiConnectorsPage.toasts.filter({hasText: 'Operation ID is missing'})).toContainText('GET /a');
+            await expect(endpointDialog).toBeVisible();
+        });
+
+        await test.step('A document without an endpoint stays on the YAML tab', async () => {
+            await apiConnectorsPage.fillEditor(endpointDialog, 'paths:\n  /a: {parameters: []}\n');
+
+            await endpointDialog.getByRole('tab', {name: 'Form'}).click();
+
+            await expect(apiConnectorsPage.toasts.filter({hasText: 'No methods found'})).toBeVisible();
+            await expect(endpointDialog.getByRole('tab', {name: 'YAML'})).toHaveAttribute('data-state', 'active');
+            await expect(endpointDialog.locator('.view-lines').first()).toContainText('parameters');
+        });
+
         await test.step('One endpoint shows up in the form', async () => {
             await apiConnectorsPage.fillEditor(endpointDialog, ORDER_YAML);
 
