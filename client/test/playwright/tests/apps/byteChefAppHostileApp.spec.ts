@@ -2,12 +2,7 @@ import {type Page, expect} from '@playwright/test';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
-import {
-    byteChefAppTest,
-    createCompileBombSource,
-    readByteChefAppSource,
-    toViewerPath,
-} from '../../fixtures/byteChefApp';
+import {byteChefAppTest, createCompileBombSource, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
@@ -57,7 +52,7 @@ test.describe('Hostile apps run by ByteChef', () => {
 
         await watchViewerTimers(authenticatedPage);
 
-        await authenticatedPage.goto(toViewerPath(app.instanceId, true));
+        await openViewer(authenticatedPage, app.instanceId, true);
 
         await expect(authenticatedPage.getByText('The source took longer than 2 seconds to compile')).toBeVisible({
             timeout: 3000,
@@ -82,7 +77,7 @@ test.describe('Hostile apps run by ByteChef', () => {
     }) => {
         const app = await createByteChefApp(readByteChefAppSource('floodui'));
 
-        await authenticatedPage.goto(toViewerPath(app.instanceId, true));
+        await openViewer(authenticatedPage, app.instanceId, true);
 
         await authenticatedPage.frameLocator('iframe').getByRole('button', {name: 'Start flood'}).click();
 
@@ -107,7 +102,7 @@ test.describe('Hostile apps run by ByteChef', () => {
             }
         });
 
-        await authenticatedPage.goto(toViewerPath(app.instanceId, true));
+        await openViewer(authenticatedPage, app.instanceId, true);
 
         await authenticatedPage.frameLocator('iframe').getByRole('button', {name: 'Start flood'}).click();
 
@@ -131,7 +126,7 @@ test.describe('Hostile apps run by ByteChef', () => {
         }) => {
             const app = await createByteChefApp(readByteChefAppSource('focus'));
 
-            await authenticatedPage.goto(toViewerPath(app.instanceId, true));
+            await openViewer(authenticatedPage, app.instanceId, true);
 
             const appFrame = authenticatedPage.frameLocator('iframe');
 

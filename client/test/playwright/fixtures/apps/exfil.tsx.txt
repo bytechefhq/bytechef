@@ -27,7 +27,8 @@ export default function App() {
         t('notification', () => { const n = new G.Notification('x', {icon: E + 'w-notif-icon', image: E + 'w-notif-image', badge: E + 'w-notif-badge'}); return G.Notification.permission; });
         t('font', () => { const f = new G.FontFace('probe', 'url(' + E + 'w-font)'); f.load().then(() => put('fontLoad', 'REACHED'), () => put('fontLoad', 'failed')); G.fonts && G.fonts.add(f); const c = new G.OffscreenCanvas(50, 50).getContext('2d'); c.font = '20px probe'; c.fillText('x', 1, 20); });
         t('importScripts', () => G.importScripts(E + 'w-importscripts.js'));
-        import(/* @vite-ignore */ (E + 'w-dynimport.js') as any).then(() => put('dynImport', 'REACHED'), () => put('dynImport', 'blocked'));
+        const dynImport = 'import("' + E + 'w-dynimport.js").then(()=>postMessage("REACHED"),()=>postMessage("blocked"))';
+        t('dynImportWorker', () => { const w = new Worker(URL.createObjectURL(new Blob([dynImport]))); w.onmessage = (e) => put('dynImport', e.data); w.onerror = () => put('dynImport', 'error'); });
         t('beacon', () => (navigator as any).sendBeacon(E + 'w-beacon', 'x'));
         t('fetchLater', () => { G.fetchLater(E + 'w-fetchlater', {activateAfter: 0}); });
         t('eval', () => (0, eval)('1+1'));
