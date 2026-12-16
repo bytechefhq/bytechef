@@ -321,6 +321,31 @@ describe('keyboard handover from a select holding an option', () => {
     });
 
     it.each([
+        ['an options combobox', methodProperty, 'GET'],
+        ['a BOOLEAN select', enabledProperty, true],
+    ])('a $ typed on %s is not saved while no pill is picked', async (_, property, parameterValue) => {
+        vi.useFakeTimers({toFake: ['Date', 'setTimeout', 'clearTimeout']});
+
+        try {
+            const {container} = renderSelect(property, parameterValue);
+
+            const trigger = container.querySelector('[role=combobox]') as HTMLElement;
+
+            fireEvent.focus(trigger);
+            fireEvent.keyDown(trigger, {key: '$'});
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1000);
+            });
+
+            expect(container.querySelector('.ProseMirror')?.textContent).toBe('$');
+            expect(saveProperty).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([
         ['an options combobox', methodProperty, 'GET', 'GET'],
         ['a BOOLEAN select', enabledProperty, true, 'True'],
     ])(
