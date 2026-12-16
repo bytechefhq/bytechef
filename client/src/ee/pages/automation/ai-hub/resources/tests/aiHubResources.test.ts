@@ -37,6 +37,7 @@ describe('aiHubResources', () => {
         ['updateApiConnectorEndpoints', [['apiConnectors']]],
         ['createComponentRule', [['ComponentRules']]],
         ['createKnowledgeBase', [['knowledgeBases'], ['knowledgeBase']]],
+        ['updateKnowledgeBase', [['knowledgeBases'], ['knowledgeBase']]],
         ...[
             'createDataSync',
             'deleteDataSync',
@@ -64,8 +65,11 @@ describe('aiHubResources', () => {
             'cloneDataTable',
             'createDataTable',
             'createDataTableFromCsv',
+            'deleteDataTableColumn',
             'deleteDataTableRow',
             'dropDataTable',
+            'renameDataTableColumn',
+            'updateDataTable',
             'updateDataTableRow',
         ].map((toolName): [string, string[][]] => [toolName, [['dataTables'], ['dataTableRowsPage']]]),
         [
