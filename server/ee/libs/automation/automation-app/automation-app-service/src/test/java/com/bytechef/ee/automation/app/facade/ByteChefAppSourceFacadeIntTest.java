@@ -204,7 +204,8 @@ class ByteChefAppSourceFacadeIntTest {
 
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
 
-        assertThat(runnableDraft).isEqualTo(new ByteChefAppSourceDTO(SOURCE, sha256(SOURCE)));
+        assertThat(runnableDraft).isEqualTo(
+            new ByteChefAppSourceDTO(SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, null));
     }
 
     @Test

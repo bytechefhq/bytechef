@@ -25,6 +25,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.UncheckedIOException;
 import java.util.List;
@@ -58,16 +59,18 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     private final AppInstanceService appInstanceService;
     private final AppService appService;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
+    private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppSourceFacadeImpl(
         AppAuditPublisher appAuditPublisher, AppInstanceService appInstanceService, AppService appService,
-        ObjectProvider<AssetFileFacade> assetFileFacadeProvider) {
+        ObjectProvider<AssetFileFacade> assetFileFacadeProvider, UserService userService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appInstanceService = appInstanceService;
         this.appService = appService;
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
+        this.userService = userService;
     }
 
     @Override
@@ -148,7 +151,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readAcceptedContent(app);
 
-        return new ByteChefAppSourceDTO(content.toText(), content.getSha256());
+        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, userService);
     }
 
     @Override

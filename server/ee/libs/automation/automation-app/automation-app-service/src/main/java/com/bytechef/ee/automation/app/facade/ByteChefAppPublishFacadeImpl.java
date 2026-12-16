@@ -29,6 +29,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.UncheckedIOException;
@@ -66,13 +67,14 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
     private final ByteChefAppDeployer byteChefAppDeployer;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
     private final ByteChefAppSourceFiles byteChefAppSourceFiles;
+    private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ByteChefAppPublishFacadeImpl(
         AppDeploymentService appDeploymentService, AppFileStorage appFileStorage,
         AppInstanceService appInstanceService, AppService appService, AppVersionService appVersionService,
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider, ByteChefAppBindingSets byteChefAppBindingSets,
-        ByteChefAppDeployer byteChefAppDeployer) {
+        ByteChefAppDeployer byteChefAppDeployer, UserService userService) {
 
         this.appDeploymentService = appDeploymentService;
         this.appFileStorage = appFileStorage;
@@ -83,6 +85,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
         this.byteChefAppDeployer = byteChefAppDeployer;
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
+        this.userService = userService;
     }
 
     @Override
@@ -112,7 +115,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
                 AppErrorType.SOURCE_CHANGED);
         }
 
-        return new ByteChefAppSourceDTO(content.toText(), content.getSha256());
+        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, userService);
     }
 
     @Override
