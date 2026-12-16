@@ -65,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -453,6 +454,25 @@ class IntegrationWorkflowExecutionFacadeIntTest {
                 Objects.requireNonNull(job.getId()), Objects.requireNonNull(taskExecution.getId()));
 
             assertThat(taskExecutionDTO.input()).isEqualTo(Map.of("greeting", "Hello Ada"));
+            assertThat(taskExecutionDTO.output()).isEqualTo("output-value");
+        }
+
+        @Test
+        void testARunOpensAfterTheComponentOfAStepWasDeleted() {
+            when(componentDefinitionService.hasComponentDefinition(anyString(), any()))
+                .thenReturn(false);
+            when(taskDispatcherDefinitionService.fetchTaskDispatcherDefinition(anyString(), any()))
+                .thenReturn(Optional.empty());
+
+            Job job = createJob("workflow", null);
+
+            TaskExecution taskExecution = createTaskExecutionWithData(job, null);
+
+            TaskExecutionDTO taskExecutionDTO = integrationWorkflowExecutionFacade.getWorkflowExecutionTaskExecution(
+                Objects.requireNonNull(job.getId()), Objects.requireNonNull(taskExecution.getId()));
+
+            assertThat(taskExecutionDTO.title()).isEqualTo("myComponent");
+            assertThat(taskExecutionDTO.icon()).isNull();
             assertThat(taskExecutionDTO.output()).isEqualTo("output-value");
         }
 

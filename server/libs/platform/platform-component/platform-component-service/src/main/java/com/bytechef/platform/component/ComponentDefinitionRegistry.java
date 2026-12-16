@@ -73,6 +73,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -447,14 +448,9 @@ public class ComponentDefinitionRegistry {
     }
 
     public Optional<ConnectionDefinition> fetchConnectionDefinition(String componentName, int connectionVersion) {
-        List<ComponentDefinition> componentDefinitions = getComponentDefinitions(componentName);
-
-        return componentDefinitions.stream()
-            .filter(componentDefinition -> componentDefinition.getConnection()
-                .map(connectionDefinition -> connectionDefinition.getVersion() == connectionVersion)
-                .orElse(false))
-            .findFirst()
-            .flatMap(ComponentDefinition::getConnection);
+        return findConnectionDefinition(getComponentDefinitions(componentName), connectionVersion)
+            .or(() -> findConnectionDefinition(
+                getUnlistedComponentDefinitions(componentName), connectionVersion));
     }
 
     public List<ComponentDefinition> getComponentDefinitions() {
@@ -742,15 +738,10 @@ public class ComponentDefinitionRegistry {
     }
 
     public ConnectionDefinition getConnectionDefinition(String componentName, int connectionVersion) {
-        List<ComponentDefinition> componentDefinitions = getComponentDefinitions(componentName);
-
-        return CollectionUtils.getFirstFilter(
-            componentDefinitions,
-            componentDefinition -> componentDefinition.getConnection()
-                .map(connectionDefinition -> connectionDefinition.getVersion() == connectionVersion)
-                .orElse(false),
-            componentDefinition -> componentDefinition.getConnection()
-                .orElseThrow());
+        return fetchConnectionDefinition(componentName, connectionVersion)
+            .orElseThrow(() -> new NoSuchElementException(
+                "Connection definition of component '%s' with version '%s' not found".formatted(
+                    componentName, connectionVersion)));
     }
 
     public List<ComponentDefinition> getDynamicComponentDefinitions() {
@@ -808,10 +799,26 @@ public class ComponentDefinitionRegistry {
     }
 
     public boolean hasComponentDefinition(String name, @Nullable Integer version) {
-        List<ComponentDefinition> componentDefinitions = getComponentDefinitions(name);
+        return fetchComponentDefinition(name, version)
+            .isPresent();
+    }
+
+    private static Optional<ConnectionDefinition> findConnectionDefinition(
+        List<ComponentDefinition> componentDefinitions, int connectionVersion) {
 
         return componentDefinitions.stream()
-            .anyMatch(componentDefinition -> version == null || version == componentDefinition.getVersion());
+            .map(ComponentDefinition::getConnection)
+            .flatMap(Optional::stream)
+            .filter(connectionDefinition -> connectionDefinition.getVersion() == connectionVersion)
+            .findFirst();
+    }
+
+    private List<ComponentDefinition> getUnlistedComponentDefinitions(String name) {
+        return dynamicComponentHandlerRegistries.stream()
+            .flatMap(dynamicComponentHandlerRegistry -> CollectionUtils.stream(
+                dynamicComponentHandlerRegistry.getComponentHandlers(name)))
+            .map(ComponentHandler::getDefinition)
+            .toList();
     }
 
     private int compare(ComponentDefinition o1, ComponentDefinition o2) {

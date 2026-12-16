@@ -14,6 +14,7 @@ import com.bytechef.platform.workflow.task.dispatcher.domain.Property;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,7 +78,11 @@ public class RemoteTaskDispatcherDefinitionServiceClient implements TaskDispatch
 
     @Override
     public Optional<TaskDispatcherDefinition> fetchTaskDispatcherDefinition(String name, @Nullable Integer version) {
-        throw new UnsupportedOperationException();
+        List<TaskDispatcherDefinition> taskDispatcherDefinitions = getTaskDispatcherDefinitionVersions(name);
+
+        return taskDispatcherDefinitions.stream()
+            .filter(taskDispatcherDefinition -> version == null || version == taskDispatcherDefinition.getVersion())
+            .max(Comparator.comparingInt(TaskDispatcherDefinition::getVersion));
     }
 
     @Override

@@ -97,6 +97,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.service.EnvironmentServiceImpl;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
@@ -297,6 +298,25 @@ class ProjectWorkflowExecutionFacadeIntTest {
         TaskExecutionDTO taskExecutionDTO = getFacadeTarget().toTaskExecutionDTO(taskExecution, null, true);
 
         assertThat(taskExecutionDTO.input()).isEqualTo(Map.of("evaluated", true));
+        assertThat(taskExecutionDTO.output()).isEqualTo("output-value");
+    }
+
+    @Test
+    void testARunOpensAfterTheComponentOfAStepWasDeleted() {
+        when(componentDefinitionService.hasComponentDefinition(anyString(), any())).thenReturn(false);
+        when(taskDispatcherDefinitionService.fetchTaskDispatcherDefinition(anyString(), any()))
+            .thenReturn(Optional.empty());
+
+        Job job = saveJob(createWorkflowId(createProject(workspace)), null);
+        TaskExecution taskExecution = saveTaskExecutionWithData(job, null);
+
+        TaskExecutionDTO taskExecutionDTO = facade.getWorkflowExecutionTaskExecution(
+            getId(job), getId(taskExecution));
+
+        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(taskExecution.getType());
+
+        assertThat(taskExecutionDTO.title()).isEqualTo(workflowNodeType.name());
+        assertThat(taskExecutionDTO.icon()).isNull();
         assertThat(taskExecutionDTO.output()).isEqualTo("output-value");
     }
 

@@ -35,6 +35,7 @@ import com.bytechef.component.slack.SlackComponentHandler;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.handler.DynamicComponentHandlerRegistry;
 import com.bytechef.platform.component.handler.loader.ComponentHandlerLoader.ComponentHandlerEntry;
 import com.bytechef.platform.component.handler.loader.ComponentHandlerLoaderKind;
 import com.bytechef.platform.component.index.ComponentIndex;
@@ -45,6 +46,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -66,6 +68,12 @@ public class ComponentDefinitionRegistryTest {
     }
 
     private static ComponentDefinitionRegistry createRegistry(ComponentHandler componentHandler) {
+        return createRegistry(componentHandler, List.of());
+    }
+
+    private static ComponentDefinitionRegistry createRegistry(
+        ComponentHandler componentHandler, List<DynamicComponentHandlerRegistry> dynamicComponentHandlerRegistries) {
+
         ApplicationProperties applicationProperties = new ApplicationProperties();
         ApplicationProperties.Component component = new ApplicationProperties.Component();
 
@@ -76,7 +84,7 @@ public class ComponentDefinitionRegistryTest {
             applicationProperties,
             List.of(componentHandler),
             List::of,
-            List.of());
+            dynamicComponentHandlerRegistries);
     }
 
     private static ComponentDefinitionRegistry createClusterElementRegistry() {
@@ -88,6 +96,42 @@ public class ComponentDefinitionRegistryTest {
                         .title("Chat Model")
                         .type(REQUIRED_MODEL_TYPE)
                         .object(Object::new)));
+    }
+
+    @Test
+    public void testAnUnlistedDynamicComponentIsFoundByTheWorkflowsThatUseIt() {
+        ComponentHandler petsComponentHandler = () -> ComponentDsl.component("pets")
+            .title("Pets")
+            .connection(ComponentDsl.connection());
+
+        DynamicComponentHandlerRegistry dynamicComponentHandlerRegistry = new DynamicComponentHandlerRegistry() {
+
+            @Override
+            public List<? extends ComponentHandler> getComponentHandlers() {
+                return List.of();
+            }
+
+            @Override
+            public List<? extends ComponentHandler> getComponentHandlers(String componentName) {
+                return Objects.equals(componentName, "pets") ? List.of(petsComponentHandler) : List.of();
+            }
+
+            @Override
+            public Optional<ComponentHandler> fetchComponentHandler(String componentName, int componentVersion) {
+                return Objects.equals(componentName, "pets") ? Optional.of(petsComponentHandler) : Optional.empty();
+            }
+        };
+
+        ComponentDefinitionRegistry componentDefinitionRegistry = createRegistry(
+            new SlackComponentHandler(), List.of(dynamicComponentHandlerRegistry));
+
+        assertThat(componentDefinitionRegistry.getComponentDefinitions("pets")).isEmpty();
+        assertThat(componentDefinitionRegistry.hasComponentDefinition("pets", 1)).isTrue();
+        assertThat(componentDefinitionRegistry.hasComponentDefinition("cats", 1)).isFalse();
+        assertThat(componentDefinitionRegistry.getConnectionDefinition("pets", 1)).isNotNull();
+        assertThatThrownBy(() -> componentDefinitionRegistry.getConnectionDefinition("cats", 1))
+            .isInstanceOf(NoSuchElementException.class)
+            .hasMessageContaining("cats");
     }
 
     @Test

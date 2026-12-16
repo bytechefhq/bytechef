@@ -27,5 +27,7 @@ public interface DynamicComponentHandlerRegistry {
 
     List<? extends ComponentHandler> getComponentHandlers();
 
+    List<? extends ComponentHandler> getComponentHandlers(String componentName);
+
     Optional<ComponentHandler> fetchComponentHandler(String componentName, int componentVersion);
 }
