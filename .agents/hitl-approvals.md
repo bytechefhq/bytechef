@@ -96,7 +96,7 @@ Tasks inbox section). Load-bearing pieces:
     409 after a 10s backoff retry. A job suspended for a sub-workflow returns `NOT_YET_SUSPENDED` and resumes only
     itself.
   - **Restart** of an approval-suspended run: `JobApiController.restartJob` → **409**. Restarting a failed run clears
-    its previous error.
+    its previous error and its suspends, so an expired approval is raised again instead of being resumed undecided.
   - **Stop** → `JobResumeFacade.cancelApproval`: CANCELLED, resume id consumed and recorded as cancelled
     (`JobSuspends.closeCancelledApproval`), `JobApprovalClosedEvent`. Falls back to `stopJob` when the run is not
     waiting on an approval.
