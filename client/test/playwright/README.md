@@ -340,6 +340,7 @@ interactivity callbacks and the approval short-token endpoint. They read the ser
 | ----------------------- | ----------------------- | ---------------------------------------------------------------------------- |
 | `BYTECHEF_SERVER_URL`   | `http://localhost:9555` | The server the client proxies to; required when `PLAYWRIGHT_BASE_URL` is set |
 | `MAILPIT_URL`           | `http://localhost:8025` | Mailpit, which receives the approval mails                                   |
+| `MAILPIT_SMTP_PORT`     | `1025`                  | The SMTP port on localhost the approval mails are sent to                    |
 | `OPENAI_API_KEY`        | -                       | Runs the AI agent cases, which call gpt-4o-mini                              |
 | `PLAYWRIGHT_SLOW`       | -                       | `1` runs the sweep and one-hour expiry cases                                 |
 | `BYTECHEF_MULTI_TENANT` | -                       | `true` runs the cross-tenant cases against a multi-tenant server             |
@@ -458,8 +459,8 @@ The MCP specs talk JSON-RPC to `/api/management/{secretKey}/mcp` through `utils/
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLAYWRIGHT_BASE_URL`         | Client URL (default `http://127.0.0.1:5173`). When set, Playwright does not start `npm run dev` and runs against the client already serving that URL                               |
 | `PLAYWRIGHT_LIVE`             | `1` runs the `@live` specs                                                                                                                                                         |
-| `PLAYWRIGHT_MCP_SECRET_KEY`   | The management MCP secret key (the `{secretKey}` path segment)                                                                                                                     |
-| `PLAYWRIGHT_MCP_BEARER_TOKEN` | Optional API key sent as `Authorization: Bearer` to the management MCP                                                                                                             |
+| `PLAYWRIGHT_MCP_SECRET_KEY`   | The management MCP secret key (the `{secretKey}` path segment); read from the server when unset                                                                                    |
+| `PLAYWRIGHT_MCP_BEARER_TOKEN` | API key sent as `Authorization: Bearer` to the management MCP; when unset the specs create an admin API key and delete it afterwards                                               |
 | `PLAYWRIGHT_MCP_ENVIRONMENT`  | `X-ENVIRONMENT` header for the management MCP (default `DEVELOPMENT`)                                                                                                              |
 | `PLAYWRIGHT_COPILOT_DISABLED` | `1` when the server runs with `bytechef.ai.copilot.enabled=false`; runs the MCP spec that checks the management tools still answer and `buildWorkflow`/`importWorkflow` are absent |
 
@@ -481,7 +482,7 @@ npx playwright test tests/copilot/copilotPickers.spec.ts tests/copilot/copilotDe
   tests/copilot/copilotRegressions.spec.ts
 
 # Live, once, without retries
-PLAYWRIGHT_LIVE=1 PLAYWRIGHT_MCP_SECRET_KEY=<secret> npx playwright test tests/copilot/copilotLive.spec.ts \
+PLAYWRIGHT_LIVE=1 npx playwright test tests/copilot/copilotLive.spec.ts \
   tests/mcp/managementMcpLive.spec.ts --workers=1 --retries=0
 ```
 
@@ -554,8 +555,8 @@ point at them, so the embedded editor loads real data. No spec depends on an id 
 
 `aiHubLive.spec.ts` is tagged `@live` and skips unless `PLAYWRIGHT_LIVE=1`. It needs a server with
 `bytechef.ai.hub.enabled=true`, `bytechef.ai.copilot.enabled=true` and a configured AI model, and drives sections 2,
-3, 5, 6, 7 and 8 of #6377 end to end. The parity test (section 8) also needs `PLAYWRIGHT_MCP_SECRET_KEY` (and
-`PLAYWRIGHT_MCP_BEARER_TOKEN` when the MCP requires one). The approval tests skip when the workspace already holds a
+3, 5, 6, 7 and 8 of #6377 end to end. The parity test (section 8) and the configuration test call the management MCP
+with an admin API key they create and delete afterwards. The approval tests skip when the workspace already holds a
 rule for the tool they gate.
 
 The "Workflow chats" describe also needs `PLAYWRIGHT_ANTHROPIC_API_KEY`. It creates an Anthropic connection with that
@@ -582,7 +583,7 @@ cd client
 PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 npx playwright test tests/ai-hub
 
 # Live, once, without retries
-PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE=1 PLAYWRIGHT_MCP_SECRET_KEY=<secret> \
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE=1 \
   PLAYWRIGHT_ANTHROPIC_API_KEY=<key> npx playwright test tests/ai-hub/aiHubLive.spec.ts --workers=1 --retries=0
 
 # Configuration, once per server setting
