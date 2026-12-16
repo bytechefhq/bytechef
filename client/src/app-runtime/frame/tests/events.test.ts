@@ -140,6 +140,37 @@ describe('events', () => {
         expect(box.checked).toBe(true);
     });
 
+    it.each([false, true])('puts a choice in a list back that the app does not take (multiple: %s)', (multiple) => {
+        const frame = createEventFrame();
+
+        const list = frame.drawElement('select', {multiple, value: multiple ? ['a'] : 'a'}) as HTMLSelectElement;
+
+        frame.draw(
+            ['a', 'b'].flatMap((text, index) => [
+                ['create', index + 2, 'option'],
+                ['attributes', index + 2, {value: text}],
+                ['append', 1, index + 2],
+            ])
+        );
+
+        const getChosen = () => [...list.selectedOptions].map(({value}) => value);
+
+        expect(getChosen()).toEqual(['a']);
+
+        list.options[0].selected = false;
+        list.options[1].selected = true;
+
+        fireEvent.change(list);
+
+        frame.draw([]);
+
+        expect(getChosen()).toEqual(['b']);
+
+        frame.draw([], frame.events.at(-1)!.sequence);
+
+        expect(getChosen()).toEqual(['a']);
+    });
+
     const drawForm = (frame: ReturnType<typeof createEventFrame>, buttonAttributes: Record<string, unknown> = {}) => {
         frame.draw([
             ['create', 1, 'form'],

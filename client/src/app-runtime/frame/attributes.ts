@@ -9,10 +9,13 @@ interface TranslationOptionsI {
     takeTally: (tally: TallyType, amount: number) => boolean;
 }
 
+const CHARACTERS_PER_WORK = 10;
 const MAXIMUM_CLASS_LENGTH = 1000;
+const MAXIMUM_LISTED_VALUES = 1000;
 const MAXIMUM_NAMES = 60;
 const MAXIMUM_QUOTE_LENGTH = 50;
 
+const LIST_NAMES = ['defaultValue', 'value'];
 const FIELD_NAMES = ['checked', 'defaultChecked', 'defaultValue'];
 const VALUE_ATTRIBUTE_TAGS = ['button', 'option', 'progress'];
 
@@ -43,10 +46,21 @@ export function getDefaultAttributes(tag: string) {
     if (tag === 'a') {
         attributes.set('role', 'button');
     } else if (tag === 'input' || tag === 'textarea') {
+        attributes.set('autocomplete', 'off');
         attributes.set('maxlength', String(MAXIMUM_FIELD_LENGTH));
     }
 
     return attributes;
+}
+
+export function measureAttributes(values: Record<string, unknown>) {
+    const lists = LIST_NAMES.map((name) => values[name]).filter(Array.isArray);
+
+    return (
+        measureRecord(values) +
+        (isRecord(values.style) ? measureRecord(values.style) : 0) +
+        lists.reduce((sum, list) => sum + measureTexts(list.slice(0, MAXIMUM_LISTED_VALUES)), 0)
+    );
 }
 
 export function translateAttributes(
@@ -122,6 +136,22 @@ function isWithoutEffect(name: string, value: unknown) {
         name === 'className' ||
         name === 'style' ||
         name.startsWith('data-')
+    );
+}
+
+function measureRecord(values: Record<string, unknown>) {
+    const names = Object.keys(values);
+
+    return measureTexts(names) + measureTexts(names.map((name) => values[name]));
+}
+
+function measureTexts(texts: unknown[]) {
+    return texts.reduce(
+        (sum: number, text) =>
+            sum +
+            1 +
+            (typeof text === 'string' ? Math.min(text.length, MAXIMUM_FIELD_LENGTH) / CHARACTERS_PER_WORK : 0),
+        0
     );
 }
 

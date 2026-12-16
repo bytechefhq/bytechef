@@ -9,7 +9,13 @@ Write one file, `App.tsx`: a React component exported as default. It runs in a w
 You may also use plain elements (`div`, `h2`, `ul`, `table`, `form`, `input`, `select` and so on; no `img`, `iframe`,
 `script` or `svg`) with a `style` object. `className`, Tailwind and `dangerouslySetInnerHTML` have no effect. Inputs
 take no `type="password"`, `pattern` or `autoComplete`. Styles take no shadows, filters, transforms, gradients,
-transitions, animations, `font` shorthand or CSS variables.
+transitions, animations, `aspectRatio`, `font` shorthand or CSS variables. Margins and paddings take no percentages.
+`inherit`, `initial` and `unset` work for colors and text, not for sizes, borders, `display`, `position` or `overflow`.
+
+An app is stopped when it draws too much: more than 5,000 elements or 500,000 characters on screen, or drawing that
+keeps the computer busy for seconds. Show long lists in pages. Layouts inside layouts count too: each grid or `Columns`
+makes everything in it about six times as expensive, each flex box, table, `Stack`, `Row` or `Card` about two and a half
+times, and sizes in percent add to it. Put at most two `Columns` inside each other. A `select` can't hold another one.
 
 Events work as in React: `onClick`, `onChange`, `onInput`, `onSubmit`, `onKeyDown`, `onFocus`, `onBlur`, `onDoubleClick`.
 An event has `type`, `target` (`value`, `checked`, `name`, `id`, `type`), `stopPropagation()` and, for `onKeyDown`, `key`,
@@ -60,7 +66,8 @@ removed, a run that still goes on is no longer followed and its promise never se
 `useUser()` returns `{id, login, name}`.
 
 Calls are paced: at most 20 start in one second and 4 run at the same time, the others wait their turn. An app with more
-than 100 waiting calls is stopped, so write many rows in groups of at most 50 and wait for each group.
+than 100 waiting calls is stopped, so write many rows in groups of at most 50 and wait for each group. One call can send
+at most 100,000 values and 5,000,000 characters, and the same object or list only once; copy it to send it twice.
 
 ## Components
 

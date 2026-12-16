@@ -3,6 +3,7 @@ import type {TallyType} from './budgets';
 interface StyleRuleI {
     functions: ReadonlySet<string>;
     hasAnyFont: boolean;
+    hasPercentages: boolean;
     isUnitless: boolean;
     maximum: number;
     property: string;
@@ -20,6 +21,8 @@ interface StyleDeclarationI {
 interface RuleOptionsI {
     functions?: string;
     hasAnyFont?: boolean;
+    hasLimit?: boolean;
+    hasPercentages?: boolean;
     isUnitless?: boolean;
     maximum?: number;
     tally?: TallyType;
@@ -74,6 +77,9 @@ const COMMON_WORDS = 'inherit initial unset';
 const COLOR_FUNCTIONS = 'hsl hsla rgb rgba';
 const LENGTH_FUNCTIONS = 'calc clamp max min';
 
+const ALIGNMENTS =
+    'auto center end flex-end flex-start left normal right space-around space-between space-evenly start stretch';
+
 const BORDER_STYLES = 'dashed dotted double hidden none solid';
 const BORDER_TALLIES: [string, TallyType][] = [
     ['dashed', 'layers'],
@@ -102,11 +108,18 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
     ...createRules('borderBottomWidth borderLeftWidth borderRightWidth borderTopWidth borderWidth outlineWidth', {
         words: BORDER_WIDTHS,
     }),
+    ...createRules('bottom columnGap gap inset left right rowGap top', {
+        functions: LENGTH_FUNCTIONS,
+        words: 'auto normal',
+    }),
+    ...createRules('flexBasis height maxHeight maxWidth minHeight minWidth width', {
+        functions: LENGTH_FUNCTIONS,
+        hasLimit: true,
+        words: `normal ${SIZE_WORDS}`,
+    }),
     ...createRules(
-        'bottom columnGap flexBasis gap height inset left margin marginBottom marginLeft marginRight marginTop ' +
-            'maxHeight maxWidth minHeight minWidth padding paddingBottom paddingLeft paddingRight paddingTop right ' +
-            'rowGap top width',
-        {functions: LENGTH_FUNCTIONS, words: `normal ${SIZE_WORDS}`}
+        'margin marginBottom marginLeft marginRight marginTop padding paddingBottom paddingLeft paddingRight paddingTop',
+        {functions: LENGTH_FUNCTIONS, hasPercentages: false, words: 'auto'}
     ),
     ...createRules(
         'borderBottomLeftRadius borderBottomRightRadius borderRadius borderSpacing borderTopLeftRadius ' +
@@ -114,8 +127,8 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
         {words: 'normal'}
     ),
     ...createRules('lineHeight', {isUnitless: true, words: 'normal'}),
-    ...createRules('flex', {isUnitless: true, words: `content ${SIZE_WORDS}`}),
-    ...createRules('aspectRatio flexGrow flexShrink order', {isUnitless: true, words: 'auto'}),
+    ...createRules('flex', {hasLimit: true, isUnitless: true, words: `content ${SIZE_WORDS}`}),
+    ...createRules('flexGrow flexShrink order', {isUnitless: true, words: 'auto'}),
     ...createRules('fontWeight', {isUnitless: true, words: 'bold bolder lighter normal'}),
     ...createRules('opacity', {isUnitless: true, tally: 'groups'}),
     ...createRules('zIndex', {isUnitless: true, maximum: 2_147_483_647, words: 'auto'}),
@@ -123,17 +136,17 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
     ...createRules('fontFamily', {hasAnyFont: true}),
     ...createRules('gridTemplateColumns gridTemplateRows', {
         functions: 'fit-content minmax repeat',
+        hasLimit: true,
         words: SIZE_WORDS,
     }),
-    ...createRules('gridColumn gridColumnEnd gridColumnStart', {isUnitless: true, maximum: 50, words: 'auto span'}),
-    ...createRules(
-        'alignContent alignItems alignSelf justifyContent justifyItems justifySelf placeContent placeItems',
-        {
-            words:
-                'auto baseline center end flex-end flex-start left normal right space-around space-between space-evenly ' +
-                'start stretch',
-        }
-    ),
+    ...createRules('gridColumn gridColumnEnd gridColumnStart', {
+        hasLimit: true,
+        isUnitless: true,
+        maximum: 50,
+        words: 'auto span',
+    }),
+    ...createRules('alignContent alignItems alignSelf', {words: `baseline ${ALIGNMENTS}`}),
+    ...createRules('justifyContent justifyItems justifySelf placeContent placeItems', {words: ALIGNMENTS}),
     ...createRules('borderCollapse', {words: 'collapse separate'}),
     ...createRules('boxSizing', {words: 'border-box content-box'}),
     ...createRules('cursor', {
@@ -142,6 +155,7 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
             'col-resize row-resize',
     }),
     ...createRules('display', {
+        hasLimit: true,
         words:
             'block contents flex grid inline inline-block inline-flex inline-grid list-item none table table-cell ' +
             'table-row',
@@ -235,16 +249,29 @@ function areColumnsAutomatic(text: string) {
 }
 
 function createRules(names: string, options: RuleOptionsI): [string, StyleRuleI][] {
-    const {functions, hasAnyFont = false, isUnitless = false, maximum = MAXIMUM_NUMBER, tally, words} = options;
+    const {
+        functions,
+        hasAnyFont = false,
+        hasLimit = false,
+        hasPercentages = true,
+        isUnitless = false,
+        maximum = MAXIMUM_NUMBER,
+        tally,
+        wordTallies,
+        words,
+    } = options;
+
+    const commonWords = hasLimit || tally || wordTallies ? '' : COMMON_WORDS;
 
     const rule = {
         functions: toSet(functions || ''),
         hasAnyFont,
+        hasPercentages,
         isUnitless,
         maximum,
         tally,
-        wordTallies: new Map(options.wordTallies),
-        words: toSet(`${COMMON_WORDS} ${words || ''}`),
+        wordTallies: new Map(wordTallies),
+        words: toSet(`${commonWords} ${words || ''}`),
     };
 
     return names
@@ -257,6 +284,10 @@ function isNumberAllowed(rule: StyleRuleI, number: string, unit = '') {
 
     if (rule.property === 'font-size') {
         return amount === 0 || amount <= (MAXIMUM_FONT_SIZES.get(unit) || 0);
+    }
+
+    if (unit === '%' && !rule.hasPercentages) {
+        return false;
     }
 
     return amount <= rule.maximum && (unit === '' || UNITS.has(unit));

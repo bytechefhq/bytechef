@@ -75,7 +75,7 @@ export function listenToEvents(root: HTMLElement, renderer: RendererType, send: 
     }
 
     function sendEvent(type: EventTypeType, elementNode: ElementNodeI, keyFields: KeyFieldsType = {}) {
-        elementNode.lastSequence = ++sequence;
+        renderer.markEvent(elementNode, ++sequence);
 
         send({
             ...keyFields,

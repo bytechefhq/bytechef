@@ -402,6 +402,27 @@ describe('renderer', () => {
             expect(frame.drawElement('input', {maxLength: 5_000_000}, 3)).toHaveAttribute('maxlength', '100000');
         });
 
+        it('turns off the suggestions of the browser in text fields', () => {
+            const frame = createTestRenderer();
+
+            expect(frame.drawElement('input', {}, 1)).toHaveAttribute('autocomplete', 'off');
+            expect(frame.drawElement('input', {type: 'email'}, 2)).toHaveAttribute('autocomplete', 'off');
+            expect(frame.drawElement('textarea', {}, 3)).toHaveAttribute('autocomplete', 'off');
+            expect(frame.drawElement('p', {}, 4)).not.toHaveAttribute('autocomplete');
+        });
+
+        it('refuses a value that is a big number without writing it out', () => {
+            const frame = createTestRenderer();
+
+            const writeOut = vi.spyOn(BigInt.prototype, 'toString');
+
+            expect(frame.drawElement('input', {value: 5n})).toHaveValue('');
+            expect(writeOut).not.toHaveBeenCalled();
+            expect(frame.getErrors()).toHaveLength(1);
+
+            writeOut.mockRestore();
+        });
+
         it('cuts a value that is too long and says so', () => {
             const frame = createTestRenderer();
 
@@ -577,6 +598,119 @@ describe('renderer', () => {
             }
 
             expect(frame.getErrors().map(({op}) => op)).toEqual(['append', 'setText', 'remove']);
+        });
+
+        it('lets a deep part take the place of another one', () => {
+            const frame = createTestRenderer();
+
+            const nest = (firstId: number, depth: number) =>
+                Array.from({length: depth}, (_, index) => [
+                    ['create', firstId + index, 'div'],
+                    ['append', index === 0 ? 1 : firstId + index - 1, firstId + index],
+                ]).flat();
+
+            frame.draw([['create', 1, 'div'], ...nest(100, 50), ['remove', 100]]);
+            frame.draw([...nest(200, 50), ['create', 2, 'div'], ['append', 2, 200]]);
+            frame.draw([
+                ...Array.from({length: 20}, (_, index) => ['create', index + 10, 'div']),
+                ...Array.from({length: 19}, (_, index) => ['append', index + 10, index + 11]),
+                ['append', 0, 10],
+                ['append', 29, 1],
+            ]);
+
+            expect(frame.messages).toEqual([]);
+            expect(frame.root.querySelectorAll('div')).toHaveLength(21);
+        });
+
+        it('keeps the height of a parent that loses one of two deep parts', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ...Array.from({length: 200}, (_, index) => ['create', index + 1, 'div']),
+                ...Array.from({length: 49}, (_, index) => ['append', index + 1, index + 2]),
+                ...Array.from({length: 49}, (_, index) => ['append', index + 51, index + 52]),
+                ['append', 101, 1],
+                ['append', 101, 51],
+                ['remove', 51],
+                ...Array.from({length: 20}, (_, index) => ['append', index + 102, index + 103]),
+                ['append', 0, 102],
+            ]);
+
+            expect(frame.messages).toEqual([]);
+
+            frame.draw([['append', 122, 101]]);
+
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('refuses a list inside a list, however it gets there', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'select'],
+                ['create', 2, 'select'],
+                ['append', 1, 2],
+                ['create', 3, 'optgroup'],
+                ['append', 1, 3],
+                ['append', 3, 2],
+                ['create', 4, 'div'],
+                ['append', 4, 2],
+                ['append', 3, 4],
+                ['append', 0, 1],
+                ['append', 0, 4],
+            ]);
+
+            expect(frame.root.querySelectorAll('select')).toHaveLength(2);
+            expect(frame.root.querySelector('select select')).toBeNull();
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('refuses an option inside an option', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'option'],
+                ['create', 2, 'option'],
+                ['create', 3, 'span'],
+                ['append', 3, 2],
+                ['append', 1, 3],
+                ['append', 0, 1],
+            ]);
+
+            expect(frame.root.innerHTML).toBe('<option></option>');
+            expect(frame.getErrors()).toHaveLength(1);
+        });
+
+        it('refuses an option with too much text, however the text gets there', () => {
+            const frame = createTestRenderer();
+
+            const text = 'a'.repeat(6000);
+
+            frame.draw([
+                ['create', 1, 'option'],
+                ['createText', 2, text],
+                ['append', 1, 2],
+                ['append', 0, 1],
+                ['createText', 3, text],
+                ['append', 1, 3],
+                ['createText', 4, ''],
+                ['append', 1, 4],
+                ['setText', 4, text],
+                ['create', 5, 'span'],
+                ['append', 5, 3],
+                ['append', 1, 5],
+            ]);
+
+            expect(frame.root.textContent).toHaveLength(6000);
+            expect(frame.getErrors()).toHaveLength(2);
+
+            frame.draw([
+                ['append', 1, 2],
+                ['setText', 2, 'b'.repeat(9000)],
+            ]);
+
+            expect(frame.root.textContent).toHaveLength(9000);
+            expect(frame.getErrors()).toHaveLength(2);
         });
 
         it('bounds the depth of the tree, however it is built', () => {
