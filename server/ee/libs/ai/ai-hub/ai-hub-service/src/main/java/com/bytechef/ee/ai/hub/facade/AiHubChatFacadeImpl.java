@@ -42,6 +42,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -261,6 +262,25 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         AiHubChatStatus effectiveStatus = aiHubChatStatus == null ? AiHubChatStatus.ACTIVE : aiHubChatStatus;
 
         return aiHubChatService.list(workspaceId, currentUserId(), environment, effectiveStatus);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
+    public List<Long> getRunningChatIds(long workspaceId, int environment) {
+        List<Long> runningChatIds = new ArrayList<>();
+
+        List<AiHubChat> aiHubChats = aiHubChatService.list(
+            workspaceId, currentUserId(), environment, AiHubChatStatus.ACTIVE);
+
+        for (AiHubChat aiHubChat : aiHubChats) {
+            Optional<String> activeRunId = inFlightAiHubRunRegistry.fetchActiveRunId(aiHubChat.getThreadId());
+
+            if (activeRunId.isPresent()) {
+                runningChatIds.add(aiHubChat.getId());
+            }
+        }
+
+        return runningChatIds;
     }
 
     @Override

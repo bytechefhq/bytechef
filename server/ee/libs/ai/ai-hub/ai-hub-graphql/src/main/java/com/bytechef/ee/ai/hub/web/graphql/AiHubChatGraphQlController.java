@@ -60,6 +60,11 @@ public class AiHubChatGraphQlController {
     }
 
     @QueryMapping
+    public List<Long> aiHubRunningChatIds(@Argument long workspaceId, @Argument int environment) {
+        return aiHubChatFacade.getRunningChatIds(workspaceId, environment);
+    }
+
+    @QueryMapping
     public List<AiHubChatMessage> aiHubChatMessages(@Argument long workspaceId, @Argument long id) {
         return aiHubChatFacade.getChatMessages(workspaceId, id);
     }

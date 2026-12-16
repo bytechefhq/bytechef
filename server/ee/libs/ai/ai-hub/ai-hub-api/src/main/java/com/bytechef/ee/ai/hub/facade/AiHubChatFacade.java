@@ -60,6 +60,8 @@ public interface AiHubChatFacade {
 
     List<AiHubChat> getChats(long workspaceId, int environment, @Nullable AiHubChatStatus aiHubChatStatus);
 
+    List<Long> getRunningChatIds(long workspaceId, int environment);
+
     SseEmitter startTurn(
         long workspaceId, Mode mode, String threadId, @Nullable Long environmentId, AgUiParameters agUiParameters);
 
