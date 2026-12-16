@@ -22,8 +22,6 @@ import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.ColumnValues;
 import com.bytechef.platform.data.table.domain.DateColumnValues;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -47,8 +45,6 @@ final class AppDataTableBindingRules {
     private static final Set<ColumnType> CALLER_ID_COLUMN_TYPES = Set.of(ColumnType.NUMBER, ColumnType.STRING);
     private static final Set<ColumnType> NOW_COLUMN_TYPES = Set.of(ColumnType.DATE, ColumnType.DATE_TIME);
 
-    private static final int NUMBER_PRECISION = 38;
-    private static final int NUMBER_SCALE = 9;
     private static final java.sql.Date MIN_DATE = java.sql.Date.valueOf(LocalDate.of(1, 1, 1));
     private static final java.sql.Date MAX_DATE = java.sql.Date.valueOf(LocalDate.of(9999, 12, 31));
 
@@ -239,7 +235,6 @@ final class AppDataTableBindingRules {
     private static boolean fitsColumn(ColumnType columnType, @Nullable Object value) {
         return switch (columnType) {
             case INTEGER -> fitsInteger(value);
-            case NUMBER -> fitsNumber(value);
             case DATE, DATE_TIME -> fitsDate(columnType, value);
             default -> true;
         };
@@ -257,26 +252,6 @@ final class AppDataTableBindingRules {
         }
 
         return longValue >= Integer.MIN_VALUE && longValue <= Integer.MAX_VALUE;
-    }
-
-    private static boolean fitsNumber(@Nullable Object value) {
-        BigDecimal decimal;
-
-        try {
-            String text = String.valueOf(value);
-
-            if (value instanceof Number number) {
-                text = number.toString();
-            }
-
-            decimal = new BigDecimal(text.trim());
-        } catch (NumberFormatException numberFormatException) {
-            return false;
-        }
-
-        BigDecimal rounded = decimal.setScale(NUMBER_SCALE, RoundingMode.HALF_UP);
-
-        return rounded.precision() <= NUMBER_PRECISION;
     }
 
     private static boolean fitsDate(ColumnType columnType, @Nullable Object value) {

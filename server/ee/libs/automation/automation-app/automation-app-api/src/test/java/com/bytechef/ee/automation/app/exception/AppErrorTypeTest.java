@@ -32,7 +32,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(69);
+        assertThat(constantCount).isEqualTo(70);
     }
 
     @Test
@@ -139,6 +139,8 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.nameOf(167)).isEqualTo("APP_CALL_INVALID");
         assertThat(AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(168);
         assertThat(AppErrorType.nameOf(168)).isEqualTo("APP_CALL_LIMIT_EXCEEDED");
+        assertThat(AppErrorType.APP_CALL_TOO_LARGE.getErrorKey()).isEqualTo(169);
+        assertThat(AppErrorType.nameOf(169)).isEqualTo("APP_CALL_TOO_LARGE");
     }
 
     @Test

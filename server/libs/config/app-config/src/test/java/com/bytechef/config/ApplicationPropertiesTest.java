@@ -444,7 +444,9 @@ class ApplicationPropertiesTest {
     @Test
     void testAppBytechefHostingBindsWithoutUnboundElements() {
         ConfigurationPropertySource source = new MapConfigurationPropertySource(
-            Map.of("bytechef.app.bytechef-hosting.calls-per-minute", "600"));
+            Map.of(
+                "bytechef.app.bytechef-hosting.calls-per-minute", "600",
+                "bytechef.app.bytechef-hosting.max-request-bytes", "1048576"));
 
         ApplicationProperties applicationProperties = new Binder(source)
             .bind(
@@ -457,6 +459,7 @@ class ApplicationPropertiesTest {
         App.BytechefHosting bytechefHosting = app.getBytechefHosting();
 
         assertThat(bytechefHosting.getCallsPerMinute()).isEqualTo(600);
+        assertThat(bytechefHosting.getMaxRequestBytes()).isEqualTo(1048576);
     }
 
     @Test

@@ -502,6 +502,7 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 152 | `APP_INSTANCE_URL_INVALID` | 400 |
 | 167 | `APP_CALL_INVALID` | 400 |
 | 168 | `APP_CALL_LIMIT_EXCEEDED` | 429 |
+| 169 | `APP_CALL_TOO_LARGE` | 413 |
 
 Outside the table: 401 for an unknown, malformed or disabled key (the filter, not a controller); 422 `COMPONENT_ERROR`
 (a component's own error, message only) and `PROVIDER_ERROR` (a `ProviderException` itself or in the cause chain,
@@ -519,6 +520,11 @@ own context object is shared by its parallel requests.
 
 - Methods: `runWorkflow`, `getRun`, `list`, `insert`, `update`, `delete`. The body is strict: an unknown, missing or
   wrongly typed field is 400 `APP_CALL_INVALID`.
+- Reading stops at `bytechef.app.bytechef-hosting.max-request-bytes` counted bytes, whatever `Content-Length` says: 413
+  `APP_CALL_TOO_LARGE`. A query takes at most 20 condition groups, 100 filters in all, 10 sorts and 500 values in one
+  filter, else 400.
+- A number that a `NUMBER` column (`DECIMAL(38,9)`) cannot hold, or number text over 1000 characters, is refused by
+  `NumberColumnValues` of `platform-data-table-api` before it is expanded: 400 `APP_DATA_TABLE_REQUEST_INVALID`.
 - `APP_DISABLED` is 409 here and 403 on `/api/app/v1`. Other statuses come from `AppErrorStatuses`.
 - `ByteChefAppCallResults` sends dates as ISO 8601 text, and a number that a JavaScript number cannot hold exactly, row
   ids included, as decimal text. `rowId` accepts both forms.
@@ -2006,10 +2012,10 @@ third-party systems only through `@bytechef/app`.
 ## Configuration
 
 `bytechef.app.*` binds through **`ApplicationProperties`** (prefix `bytechef`, `ignoreUnknownFields=false`), as a
-nested `App` class: `BytechefHosting{callsPerMinute}`, `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
+nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`, `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
 `WorkflowRun workflow{defaultWait, maxWait, runRetentionDays, runRetentionCron}` and `Deployment{pollCron, timeout}`. A standalone
 `@ConfigurationProperties` for `bytechef.app` would fail startup. No Java field initializers; defaults live in
-server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): 600 calls per minute; execution concurrency limit 10 and timeout 60 s; proxy
+server-app's `application-bytechef.yml` (`ApplicationPropertiesTest` covers them): 600 calls per minute and 1048576 request bytes for apps run by ByteChef; execution concurrency limit 10 and timeout 60 s; proxy
 10485760 request bytes, 10485760 response bytes, 30 s timeout; workflow default wait 30 s, max wait 60 s, run retention
 90 days, retention sweep cron `0 40 2 * * *` (the `@Scheduled` placeholder repeats
 that cron as its default so contexts without the yml still boot); deployment poll cron `*/30 * * * * *` and timeout

@@ -7,11 +7,13 @@
 
 package com.bytechef.ee.automation.app.web.rest;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,13 +39,19 @@ import tools.jackson.databind.ObjectReader;
 class ByteChefAppCallRequestReader {
 
     private static final int DEFAULT_LIMIT = 50;
+    private static final int MAX_CONDITION_GROUPS = 20;
+    private static final int MAX_FILTER_VALUES = 500;
+    private static final int MAX_FILTERS = 100;
+    private static final int MAX_SORTS = 10;
     private static final TypeReference<Map<String, Object>> MAP_TYPE_REFERENCE = new TypeReference<>() {};
     private static final Pattern ROW_ID_PATTERN = Pattern.compile("-?[0-9]{1,19}");
 
+    private final ApplicationProperties applicationProperties;
     private final ObjectMapper objectMapper;
     private final ObjectReader objectReader;
 
-    ByteChefAppCallRequestReader(ObjectMapper objectMapper) {
+    ByteChefAppCallRequestReader(ApplicationProperties applicationProperties, ObjectMapper objectMapper) {
+        this.applicationProperties = applicationProperties;
         this.objectMapper = objectMapper;
         this.objectReader = objectMapper.reader()
             .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -52,10 +60,12 @@ class ByteChefAppCallRequestReader {
     }
 
     ByteChefAppCallRequest read(InputStream inputStream) {
+        byte[] bodyBytes = readBody(inputStream);
+
         JsonNode bodyJsonNode;
 
         try {
-            bodyJsonNode = objectReader.readTree(inputStream);
+            bodyJsonNode = objectReader.readTree(bodyBytes);
         } catch (JacksonException exception) {
             throw invalid("The body is not valid JSON");
         }
@@ -109,6 +119,29 @@ class ByteChefAppCallRequestReader {
         return new ConfigurationException(message, AppErrorType.APP_CALL_INVALID);
     }
 
+    private byte[] readBody(InputStream inputStream) {
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
+
+        int maxRequestBytes = Math.clamp(bytechefHosting.getMaxRequestBytes(), 0, Integer.MAX_VALUE - 1);
+
+        byte[] bodyBytes;
+
+        try {
+            bodyBytes = inputStream.readNBytes(maxRequestBytes + 1);
+        } catch (IOException exception) {
+            throw invalid("The body could not be read");
+        }
+
+        if (bodyBytes.length > maxRequestBytes) {
+            throw new ConfigurationException(
+                "The body exceeds %d bytes".formatted(maxRequestBytes), AppErrorType.APP_CALL_TOO_LARGE);
+        }
+
+        return bodyBytes;
+    }
+
     private DataTableRowFilter readCondition(JsonNode conditionJsonNode) {
         requireObject(conditionJsonNode, "condition");
         requireFields(conditionJsonNode, Set.of("column", "operation", "value"));
@@ -117,6 +150,10 @@ class ByteChefAppCallRequestReader {
         DataTableRowFilter.Operation operation = readEnum(
             conditionJsonNode, "operation", DataTableRowFilter.Operation.class);
         JsonNode valueJsonNode = conditionJsonNode.get("value");
+
+        if (valueJsonNode != null && valueJsonNode.size() > MAX_FILTER_VALUES) {
+            throw invalid("A condition must have at most %d values".formatted(MAX_FILTER_VALUES));
+        }
 
         try {
             return new DataTableRowFilter(
@@ -129,11 +166,26 @@ class ByteChefAppCallRequestReader {
 
     private List<List<DataTableRowFilter>> readConditions(JsonNode queryJsonNode) {
         List<List<DataTableRowFilter>> conditions = new ArrayList<>();
+        int filterCount = 0;
 
-        for (JsonNode groupJsonNode : readElements(queryJsonNode.get("conditions"), "conditions")) {
+        Collection<JsonNode> groupJsonNodes = readElements(queryJsonNode.get("conditions"), "conditions");
+
+        if (groupJsonNodes.size() > MAX_CONDITION_GROUPS) {
+            throw invalid("'conditions' must have at most %d groups".formatted(MAX_CONDITION_GROUPS));
+        }
+
+        for (JsonNode groupJsonNode : groupJsonNodes) {
             List<DataTableRowFilter> group = new ArrayList<>();
 
-            for (JsonNode conditionJsonNode : readElements(groupJsonNode, "conditions")) {
+            Collection<JsonNode> conditionJsonNodes = readElements(groupJsonNode, "conditions");
+
+            filterCount += conditionJsonNodes.size();
+
+            if (filterCount > MAX_FILTERS) {
+                throw invalid("'conditions' must have at most %d filters".formatted(MAX_FILTERS));
+            }
+
+            for (JsonNode conditionJsonNode : conditionJsonNodes) {
                 group.add(readCondition(conditionJsonNode));
             }
 
@@ -233,7 +285,13 @@ class ByteChefAppCallRequestReader {
     private static List<DataTableRowSort> readSorts(JsonNode queryJsonNode) {
         List<DataTableRowSort> sorts = new ArrayList<>();
 
-        for (JsonNode sortJsonNode : readElements(queryJsonNode.get("sorts"), "sorts")) {
+        Collection<JsonNode> sortJsonNodes = readElements(queryJsonNode.get("sorts"), "sorts");
+
+        if (sortJsonNodes.size() > MAX_SORTS) {
+            throw invalid("'sorts' must have at most %d entries".formatted(MAX_SORTS));
+        }
+
+        for (JsonNode sortJsonNode : sortJsonNodes) {
             requireObject(sortJsonNode, "sort");
             requireFields(sortJsonNode, Set.of("column", "direction"));
 

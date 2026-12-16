@@ -14,6 +14,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
@@ -36,6 +39,7 @@ import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceService.CreatedAppInstance;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.web.rest.ByteChefAppCallApiController;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -77,6 +81,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -88,17 +93,21 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -156,6 +165,9 @@ class ByteChefAppTableExecutionFacadeIntTest {
 
     @Autowired
     private ExternalInvocationRecorder externalInvocationRecorder;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
@@ -1008,6 +1020,47 @@ class ByteChefAppTableExecutionFacadeIntTest {
                 new ByteChefAppTableQueryDTO(
                     null, List.of(new DataTableRowSort(columnName, DataTableRowSort.Direction.ASC)), 10, 0)),
             AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, "'" + columnName + "' is not a column of the data table");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"method\":\"insert\",\"key\":\"requests\",\"values\":{\"amount\":\"%s\"}}",
+        "{\"method\":\"list\",\"key\":\"requests\",\"query\":{\"conditions\":[[" +
+            "{\"column\":\"id\",\"operation\":\"EQUALS\",\"value\":\"%s\"}]]}}",
+        "{\"method\":\"list\",\"key\":\"requests\",\"query\":{\"conditions\":[[" +
+            "{\"column\":\"amount\",\"operation\":\"EQUALS\",\"value\":\"%s\"}]]}}"
+    })
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void testCallWithANumberTextOutOfRangeIs400(String body) throws Exception {
+        ApplicationProperties callApplicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.App app = callApplicationProperties.getApp();
+
+        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
+
+        bytechefHosting.setMaxRequestBytes(1000);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppPrincipal appPrincipal = new AppPrincipal(
+            TENANT_ID, appInstance.getAppId(), appInstanceId, WORKSPACE_ID, Environment.PRODUCTION,
+            new AppUser(USER_A_ID, "user"));
+
+        MockMvc mockMvc = MockMvcBuilders
+            .standaloneSetup(
+                new ByteChefAppCallApiController(
+                    callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class), id -> appPrincipal,
+                    byteChefAppTableExecutionFacade, objectMapper))
+            .build();
+
+        mockMvc.perform(
+            post("/internal/bytechef-app-instances/{id}/calls", appInstanceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted("1e-100000000")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorCode").value("APP_DATA_TABLE_REQUEST_INVALID"));
+
+        assertThat(countRows()).isZero();
     }
 
     private void assertEveryCallIsDenied(long rowId) {

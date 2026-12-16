@@ -67,6 +67,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,7 +122,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 @ContextConfiguration(classes = ByteChefAppCallTestConfiguration.class)
 @TestPropertySource(
     properties = {
-        "bytechef.app.bytechef-hosting.calls-per-minute=600", "bytechef.edition=ee",
+        "bytechef.app.bytechef-hosting.calls-per-minute=600",
+        "bytechef.app.bytechef-hosting.max-request-bytes=1048576", "bytechef.edition=ee",
         "bytechef.security.content-security-policy=default-src 'self'", "bytechef.security.remember-me.key=test",
         "openapi.openAPIDefinition.base-path.automation=/api/automation"
     })
@@ -135,6 +137,7 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String DELETE_BODY = "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":7}";
     private static final String LIST_BODY = "{\"method\":\"list\",\"key\":\"requests\"}";
     private static final String MARKER = "leakedMarker";
+    private static final int MAX_REQUEST_BYTES = 1048576;
     private static final String RUN_WORKFLOW_BODY = "{\"method\":\"runWorkflow\",\"key\":\"approve\"}";
     private static final String SESSION_PRINCIPAL_PATH = "/api/automation/internal/principal";
 
@@ -564,6 +567,39 @@ class ByteChefAppCallApiControllerIntTest {
     }
 
     @Test
+    void testBodyOverTheLimitIs413() throws Exception {
+        String largestBody = LIST_BODY + " ".repeat(MAX_REQUEST_BYTES - LIST_BODY.length());
+
+        MvcResult mvcResult = mockMvc.perform(
+            callRequest(largestBody + " ")
+                .header("Content-Length", "10")
+                .session(session("viewer")))
+            .andExpect(status().isContentTooLarge())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value("APP_CALL_TOO_LARGE"))
+            .andExpect(jsonPath("$.errorKey").value(169))
+            .andReturn();
+
+        assertNothingInternal(mvcResult);
+        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+
+        call(session("viewer"), largestBody).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @MethodSource("queriesAtTheLimits")
+    void testQueryAtItsLimitsIsTaken(String query) throws Exception {
+        call(session("viewer"), listBody(query)).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @MethodSource("queriesOverTheLimits")
+    void testQueryOverItsLimitsIs400(String query) throws Exception {
+        assertMalformed(listBody(query));
+    }
+
+    @Test
     void testOtherContentTypeIsRefused() throws Exception {
         MockHttpServletRequestBuilder requestBuilder = withCsrf(
             post(CALLS_PATH, APP_INSTANCE_ID)
@@ -781,6 +817,17 @@ class ByteChefAppCallApiControllerIntTest {
             Arguments.of(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507));
     }
 
+    static Stream<String> queriesAtTheLimits() {
+        return Stream.of(
+            conditionsQuery(20, 5), conditionsQuery(1, 100), sortsQuery(10), inQuery(500));
+    }
+
+    static Stream<String> queriesOverTheLimits() {
+        return Stream.of(
+            conditionsQuery(21, 1), conditionsQuery(21, 0), conditionsQuery(1, 101), conditionsQuery(17, 6),
+            sortsQuery(11), inQuery(501));
+    }
+
     static Stream<Exception> unexpectedExceptions() {
         return Stream.of(
             new BadSqlGrammarException("read", "SELECT secret", new SQLException("secret")),
@@ -868,6 +915,29 @@ class ByteChefAppCallApiControllerIntTest {
         verify(byteChefAppTableExecutionFacade).list(eq("requests"), queryArgumentCaptor.capture());
 
         return queryArgumentCaptor.getValue();
+    }
+
+    private static String conditionsQuery(int groupCount, int filterCount) {
+        String filter = "{\"column\":\"note\",\"operation\":\"EMPTY\"}";
+
+        String group = "[" + String.join(",", Collections.nCopies(filterCount, filter)) + "]";
+
+        return "{\"conditions\":[" + String.join(",", Collections.nCopies(groupCount, group)) + "]}";
+    }
+
+    private static String inQuery(int valueCount) {
+        return "{\"conditions\":[[{\"column\":\"note\",\"operation\":\"IN\",\"value\":[" +
+            String.join(",", Collections.nCopies(valueCount, "1")) + "]}]]}";
+    }
+
+    private static String listBody(String query) {
+        return "{\"method\":\"list\",\"key\":\"requests\",\"query\":" + query + "}";
+    }
+
+    private static String sortsQuery(int sortCount) {
+        String sort = "{\"column\":\"note\",\"direction\":\"ASC\"}";
+
+        return "{\"sorts\":[" + String.join(",", Collections.nCopies(sortCount, sort)) + "]}";
     }
 
     private String getForbiddenBody(String appInstanceId) throws Exception {

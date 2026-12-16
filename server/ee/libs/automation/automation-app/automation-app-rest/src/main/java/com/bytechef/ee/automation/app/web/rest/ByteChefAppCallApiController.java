@@ -8,12 +8,13 @@
 package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
-import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
@@ -70,12 +71,13 @@ public class ByteChefAppCallApiController {
 
     @SuppressFBWarnings("EI")
     public ByteChefAppCallApiController(
-        AppWorkflowExecutionFacade appWorkflowExecutionFacade, ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
+        ApplicationProperties applicationProperties, AppWorkflowExecutionFacade appWorkflowExecutionFacade,
+        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
         ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade, ObjectMapper objectMapper) {
 
         this.appWorkflowExecutionFacade = appWorkflowExecutionFacade;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
-        this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(objectMapper);
+        this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
         this.byteChefAppTableExecutionFacade = byteChefAppTableExecutionFacade;
     }
 
@@ -101,7 +103,9 @@ public class ByteChefAppCallApiController {
     }
 
     @ExceptionHandler
-    ResponseEntity<ProblemDetail> handleAppCallLimitExceededException(AppCallLimitExceededException exception) {
+    ResponseEntity<ProblemDetail>
+        handleByteChefAppCallLimitExceededException(ByteChefAppCallLimitExceededException exception) {
+
         HttpHeaders httpHeaders = new HttpHeaders();
 
         httpHeaders.set(HttpHeaders.RETRY_AFTER, String.valueOf(exception.getRetryAfterSeconds()));

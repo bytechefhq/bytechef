@@ -14,11 +14,11 @@ import com.bytechef.exception.ConfigurationException;
  *
  * @author Ivica Cardic
  */
-public class AppCallLimitExceededException extends ConfigurationException {
+public class ByteChefAppCallLimitExceededException extends ConfigurationException {
 
     private final long retryAfterSeconds;
 
-    public AppCallLimitExceededException(long retryAfterSeconds) {
+    public ByteChefAppCallLimitExceededException(long retryAfterSeconds) {
         super("Too many calls, try again later", AppErrorType.APP_CALL_LIMIT_EXCEEDED);
 
         this.retryAfterSeconds = retryAfterSeconds;
