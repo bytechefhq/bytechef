@@ -202,6 +202,29 @@ class CopilotSpringAIAgentToolCallEventsTest {
         assertThat(firstOf(events, ToolCallResultEvent.class).getContent()).contains("Workflow w1 does not exist");
     }
 
+    @Test
+    void testACallToAToolTheRunDoesNotHaveKeepsTheTurnRunning() throws Exception {
+        TextToolTextChatModel chatModel = new TextToolTextChatModel();
+        List<BaseEvent> events = new CopyOnWriteArrayList<>();
+        CountDownLatch finalized = new CountDownLatch(1);
+
+        new StreamingCopilotAgent(
+            SpringAIAgent.builder()
+                .agentId("test")
+                .chatModel(chatModel)
+                .systemMessage("system")
+                .state(new State()))
+                    .run(newInput(), collector(events, finalized));
+
+        assertThat(finalized.await(10, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(chatModel.streamCalls.get()).isEqualTo(2);
+        assertThat(events)
+            .extracting(BaseEvent::getType)
+            .doesNotContain(EventType.RUN_ERROR)
+            .endsWith(EventType.TEXT_MESSAGE_CONTENT, EventType.TEXT_MESSAGE_END, EventType.RUN_FINISHED);
+    }
+
     private static void awaitRelease(CountDownLatch releaseTool) {
         try {
             if (!releaseTool.await(10, TimeUnit.SECONDS)) {

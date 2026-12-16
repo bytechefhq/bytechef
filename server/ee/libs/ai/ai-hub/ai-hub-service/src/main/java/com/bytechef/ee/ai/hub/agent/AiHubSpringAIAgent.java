@@ -41,7 +41,6 @@ import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
-import com.bytechef.ee.ai.hub.toolsearch.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
@@ -69,7 +68,6 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.model.tool.DefaultToolCallingManager;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 
@@ -342,9 +340,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
     @Override
     protected ToolCallingManager toolCallingManager() {
-        DefaultToolCallingManager.Builder builder = ToolCallBudget.limit(DefaultToolCallingManager.builder());
-
-        return ToolCallBudget.guard(new UnknownToolRecoveringToolCallingManager(builder.build()));
+        return ToolCallBudget.toolCallingManager();
     }
 
     @Override

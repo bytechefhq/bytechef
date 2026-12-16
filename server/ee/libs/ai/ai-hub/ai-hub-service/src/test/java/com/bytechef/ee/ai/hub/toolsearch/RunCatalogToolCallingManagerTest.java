@@ -15,6 +15,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +81,38 @@ class RunCatalogToolCallingManagerTest {
         assertThat(toolContextCaptor.getValue()
             .getContext()).containsEntry("workspaceId", 7L)
                 .doesNotContainKey(RunCatalogToolCallingManager.RUN_CATALOG_TOOL_CALLBACKS_KEY);
+    }
+
+    @Test
+    void testAToolOnlyInTheRunsCatalogIsKnown() {
+        ToolCallback runCatalogTool = toolCallback("listComponents", "run");
+
+        RunCatalogToolCallingManager runCatalogToolCallingManager = new RunCatalogToolCallingManager(
+            new UnknownToolRecoveringToolCallingManager(
+                new DefaultToolCallingManager(
+                    ObservationRegistry.NOOP, new MapToolCallbackResolver(Map.of()),
+                    new DefaultToolExecutionExceptionProcessor(false))));
+
+        Prompt prompt = new Prompt(
+            List.of(new UserMessage("hi")),
+            ToolCallingChatOptions.builder()
+                .toolContext(
+                    RunCatalogToolCallingManager.RUN_CATALOG_TOOL_CALLBACKS_KEY,
+                    Map.of("listComponents", runCatalogTool))
+                .build());
+
+        ChatResponse chatResponse = new ChatResponse(
+            List.of(
+                new Generation(
+                    AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(
+                            List.of(new AssistantMessage.ToolCall("call-1", "function", "listComponents", "{}")))
+                        .build())));
+
+        runCatalogToolCallingManager.executeToolCalls(prompt, chatResponse);
+
+        verify(runCatalogTool).call(anyString(), any());
     }
 
     private static ToolCallback toolCallback(String name, String result) {
