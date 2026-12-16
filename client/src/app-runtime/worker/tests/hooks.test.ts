@@ -1,5 +1,5 @@
 import {act, render, renderHook, waitFor} from '@testing-library/react';
-import {StrictMode, createElement, useEffect} from 'react';
+import {StrictMode, createElement, useEffect, useState} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import type {CallMessageI} from '../protocol';
@@ -445,6 +445,31 @@ describe('hooks', () => {
                 "useTable('requests') gets different options on every render, so it loads its rows again and again. Keep values such as new Date() in state or useMemo.",
             ]);
             expect(result.current.rows).toEqual(PAGE.rows);
+        });
+
+        it('does not take reading page after page for a loop', async () => {
+            vi.useFakeTimers();
+
+            let setOptions: (options: {limit: number; offset: number}) => void = () => undefined;
+
+            renderHook(() => {
+                const [options, setCurrentOptions] = useState({limit: 50, offset: 0});
+
+                setOptions = setCurrentOptions;
+
+                return hooks.useTable('requests', {filter: {status: 'Waiting'}, ...options});
+            });
+
+            for (let page = 1; page <= 30; page++) {
+                await answer(getCalls('list').at(-1)!, PAGE);
+                await act(async () => setOptions({limit: page % 2 ? 100 : 50, offset: page * 50}));
+                await advance(20);
+            }
+
+            expect(getCalls('list').map(({query}) => query?.offset)).toEqual(
+                Array.from({length: 31}, (_, page) => page * 50)
+            );
+            expect((calls as unknown as {kind: string}[]).filter(({kind}) => kind === 'error')).toEqual([]);
         });
 
         it('stays slow when a clock also draws the component again', async () => {

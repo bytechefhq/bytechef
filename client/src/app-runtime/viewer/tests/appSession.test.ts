@@ -1,0 +1,291 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from '../appSession';
+
+import type {CallRequestI} from '../../worker/protocol';
+
+const WORKER_CODE = 'worker code';
+
+describe('startAppSession', () => {
+    let container: HTMLElement;
+    let ends: AppEndI[];
+    let frame: HTMLIFrameElement;
+    let frameWindow: Window;
+    let isAnsweringPings: boolean;
+    let reports: AppReportI[];
+    let sendCall: ReturnType<typeof vi.fn<(call: CallRequestI) => Promise<unknown>>>;
+    let sentToFrame: Record<string, unknown>[];
+    let session: AppSessionI;
+
+    const receive = (data: unknown, source: unknown = frameWindow) =>
+        window.dispatchEvent(new MessageEvent('message', {data, origin: 'null', source: source as Window}));
+
+    const receiveReady = () => receive({kind: 'ready', version: 1});
+
+    const receiveCall = (id: unknown, fields: Record<string, unknown> = {key: 'requests', method: 'list', query: {}}) =>
+        receive({id, kind: 'call', version: 1, ...fields});
+
+    const getResults = () => sentToFrame.filter(({kind}) => kind === 'result');
+
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+
+        container = document.body.appendChild(document.createElement('div'));
+        ends = [];
+        isAnsweringPings = true;
+        reports = [];
+        sendCall = vi.fn(async () => ({rows: [], total: 0}));
+        sentToFrame = [];
+
+        session = startAppSession({
+            container,
+            frameDocument: '<!doctype html><title>app</title>',
+            onEnd: (end) => ends.push(end),
+            onReport: (report) => reports.push(report),
+            sendCall,
+            title: 'Purchase requests',
+            workerCode: WORKER_CODE,
+        });
+
+        frame = container.querySelector('iframe')!;
+        frameWindow = frame.contentWindow!;
+
+        vi.spyOn(frameWindow, 'postMessage').mockImplementation(((message: Record<string, unknown>) => {
+            sentToFrame.push(message);
+
+            if (message.kind === 'ping' && isAnsweringPings) {
+                setTimeout(() => receive({kind: 'pong', sequence: message.sequence, version: 1}), 5);
+            }
+        }) as typeof frameWindow.postMessage);
+    });
+
+    afterEach(() => {
+        session.stop();
+
+        container.remove();
+
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('creates a frame that may only run scripts, with the given document', () => {
+        expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+        expect(frame.getAttribute('srcdoc')).toBe('<!doctype html><title>app</title>');
+        expect(frame.getAttribute('title')).toBe('Purchase requests');
+        expect(frame.hasAttribute('src')).toBe(false);
+        expect(frame.hasAttribute('allow')).toBe(false);
+    });
+
+    it('starts the app once, when the frame is ready', () => {
+        expect(sentToFrame).toEqual([]);
+
+        receiveReady();
+        receiveReady();
+
+        expect(sentToFrame.filter(({kind}) => kind === 'start')).toEqual([
+            {code: WORKER_CODE, kind: 'start', version: 1},
+        ]);
+    });
+
+    it('listens only to its frame', async () => {
+        const otherFrame = document.body.appendChild(document.createElement('iframe'));
+
+        for (const source of [window, window.parent, otherFrame.contentWindow, null]) {
+            receive({kind: 'ready', version: 1}, source);
+            receive({id: 1, key: 'requests', kind: 'call', method: 'list', query: {}, version: 1}, source);
+            receive({budget: 'elements', kind: 'budgetExceeded', version: 1}, source);
+            receive({kind: 'error', message: 'Sign in again', version: 1, where: 'script'}, source);
+        }
+
+        await settle();
+
+        otherFrame.remove();
+
+        expect(sentToFrame).toEqual([]);
+        expect(sendCall).not.toHaveBeenCalled();
+        expect(ends).toEqual([]);
+        expect(reports).toEqual([]);
+    });
+
+    it.each([
+        null,
+        undefined,
+        'ready',
+        7,
+        [],
+        {},
+        {kind: 'ready'},
+        {kind: 'ready', version: 2},
+        {kind: 'ready', version: '1'},
+        {kind: ['ready'], version: 1},
+        {kind: 'constructor', version: 1},
+        {code: 'x', kind: 'start', version: 1},
+        {id: 1, kind: 'result', value: 1, version: 1},
+        {kind: 'error', message: 7, version: 1},
+        {budget: 'elements', kind: 'budgetExceeded', version: 2},
+    ])('ignores the malformed message %j', async (message) => {
+        receiveReady();
+        receive(message);
+
+        await settle();
+
+        expect(sentToFrame).toEqual([{code: WORKER_CODE, kind: 'start', version: 1}]);
+        expect(ends).toEqual([]);
+        expect(reports).toEqual([]);
+    });
+
+    it('sends calls with their known fields and gives the answer back unchanged', async () => {
+        const answer = {rows: [{amount: '1234567890.123456789', id: '9007199254740993'}], total: 1};
+
+        sendCall.mockResolvedValue(answer);
+
+        receiveReady();
+        receiveCall(4);
+
+        await settle();
+
+        expect(sendCall.mock.calls.map(([call]) => call)).toEqual([{key: 'requests', method: 'list', query: {}}]);
+        expect(getResults()).toEqual([{id: 4, kind: 'result', value: answer, version: 1}]);
+    });
+
+    it('gives the error of a refused or failed call back as text', async () => {
+        sendCall.mockRejectedValue(new Error("The app may not write the column 'owner'"));
+
+        receiveReady();
+        receiveCall(5);
+        receiveCall(6, {key: 'requests', method: 'list', query: {}, url: '/api/users'});
+        receiveCall(7, {key: 'requests', method: 'drop'});
+
+        await settle();
+
+        expect(sendCall).toHaveBeenCalledTimes(1);
+        expect(getResults()).toEqual([
+            {error: 'The viewer does not accept this call.', id: 6, kind: 'result', version: 1},
+            {error: 'The viewer does not accept this call.', id: 7, kind: 'result', version: 1},
+            {error: "The app may not write the column 'owner'", id: 5, kind: 'result', version: 1},
+        ]);
+    });
+
+    it('ignores calls before the app has started and calls without a usable id', async () => {
+        receiveCall(1);
+
+        receiveReady();
+
+        for (const id of [undefined, null, '1', 1.5, Number.MAX_SAFE_INTEGER + 1, {}]) {
+            receiveCall(id);
+        }
+
+        await settle();
+
+        expect(sendCall).not.toHaveBeenCalled();
+        expect(getResults()).toEqual([]);
+    });
+
+    it('ends an app that floods it with calls, by removing its frame', async () => {
+        let answerCall: (value: unknown) => void = () => undefined;
+
+        sendCall.mockImplementation(() => new Promise((resolve) => (answerCall = resolve)));
+
+        receiveReady();
+
+        for (let id = 1; id <= 1000; id++) {
+            receiveCall(id);
+        }
+
+        await settle();
+
+        expect(ends).toEqual([{type: 'overflow'}]);
+        expect(container.querySelector('iframe')).toBeNull();
+        expect(sendCall).toHaveBeenCalledTimes(4);
+
+        const messageCount = sentToFrame.length;
+
+        answerCall({rows: [], total: 0});
+
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(sentToFrame).toHaveLength(messageCount);
+        expect(sendCall).toHaveBeenCalledTimes(4);
+    });
+
+    it('ends the app when a budget is exceeded, with its name', () => {
+        receiveReady();
+        receive({budget: 'layout', kind: 'budgetExceeded', version: 1});
+        receive({budget: 'elements', kind: 'budgetExceeded', version: 1});
+
+        expect(ends).toEqual([{budget: 'layout', type: 'budget'}]);
+        expect(container.querySelector('iframe')).toBeNull();
+    });
+
+    it('names only budgets it knows', () => {
+        receiveReady();
+        receive({budget: 'Your password has expired', kind: 'budgetExceeded', version: 1});
+
+        expect(ends).toEqual([{type: 'budget'}]);
+    });
+
+    it('passes on errors in limited length, with a usable line only', () => {
+        receiveReady();
+        receive({kind: 'error', line: 17, message: 'Broken screen', version: 1, where: 'render'});
+        receive({kind: 'error', line: -3, message: 'x'.repeat(5000), version: 1, where: 'event'});
+        receive({
+            kind: 'renderError',
+            message: "The attribute 'pattern' is not available.",
+            op: 'attributes',
+            version: 1,
+        });
+
+        expect(reports).toEqual([
+            {kind: 'error', line: 17, message: 'Broken screen'},
+            {kind: 'error', message: `${'x'.repeat(500)}...`},
+            {kind: 'renderError', message: "The attribute 'pattern' is not available."},
+        ]);
+    });
+
+    it('ends a frame that stops answering', async () => {
+        receiveReady();
+
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(ends).toEqual([]);
+
+        isAnsweringPings = false;
+
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(ends).toEqual([{type: 'unresponsive'}]);
+        expect(container.querySelector('iframe')).toBeNull();
+    });
+
+    it('ends a frame that never becomes ready', async () => {
+        await vi.advanceTimersByTimeAsync(14_000);
+
+        expect(ends).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(ends).toEqual([{type: 'start'}]);
+        expect(container.querySelector('iframe')).toBeNull();
+    });
+
+    it('removes the frame and goes silent when it is stopped, without sending anything', async () => {
+        receiveReady();
+
+        const messageCount = sentToFrame.length;
+
+        session.stop();
+
+        expect(container.querySelector('iframe')).toBeNull();
+
+        receiveCall(1);
+        receive({budget: 'layout', kind: 'budgetExceeded', version: 1});
+
+        await vi.advanceTimersByTimeAsync(30_000);
+
+        expect(sentToFrame).toHaveLength(messageCount);
+        expect(sendCall).not.toHaveBeenCalled();
+        expect(ends).toEqual([]);
+    });
+});

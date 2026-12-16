@@ -10,7 +10,7 @@ import {isRecord} from './attributes';
 import {MAXIMUMS, createRateLimit} from './budgets';
 import {createCallCheck} from './callData';
 import {listenToEvents} from './events';
-import {type FrameMessageType, type RendererMessageType, isStartMessage} from './frameProtocol';
+import {type FrameMessageType, type RendererMessageType, isPingMessage, isStartMessage} from './frameProtocol';
 import {createRenderer} from './renderer';
 import {createReportFilter, cutText} from './reports';
 
@@ -42,7 +42,9 @@ window.addEventListener('message', ({data, source}) => {
         return;
     }
 
-    if (isStartMessage(data) && !worker) {
+    if (isPingMessage(data)) {
+        post({kind: 'pong', sequence: data.sequence, version: PROTOCOL_VERSION});
+    } else if (isStartMessage(data) && !worker) {
         startWorker(data.code);
     } else if (isResultMessage(data)) {
         worker?.postMessage(data);
