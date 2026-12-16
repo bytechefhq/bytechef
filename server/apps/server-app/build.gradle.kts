@@ -150,6 +150,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-service"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-graphql"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-service"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-skill-service"))
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-graphql"))
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-service"))
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-tool"))

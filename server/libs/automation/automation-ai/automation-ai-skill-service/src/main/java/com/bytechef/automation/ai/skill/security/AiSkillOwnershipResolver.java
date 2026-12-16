@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.ai.skill.security;
+package com.bytechef.automation.ai.skill.security;
 
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.platform.ai.skill.domain.AiSkill;

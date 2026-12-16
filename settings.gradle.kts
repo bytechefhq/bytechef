@@ -109,6 +109,7 @@ include("server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mc
 include("server:libs:automation:automation-ai:automation-ai-mcp-server")
 include("server:libs:automation:automation-ai:automation-ai-mcp-server-api")
 include("server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-tool")
+include("server:libs:automation:automation-ai:automation-ai-skill-service")
 include("server:libs:automation:automation-ai:automation-ai-tool")
 include("server:libs:automation:automation-ai:automation-ai-tool-api")
 include("server:libs:automation:automation-asset-file:automation-asset-file-api")
