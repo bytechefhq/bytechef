@@ -1,9 +1,10 @@
 import DataSyncElementStep from '@/pages/automation/data-syncs/components/wizard/DataSyncElementStep';
 import DataSyncMappingStep from '@/pages/automation/data-syncs/components/wizard/DataSyncMappingStep';
+import DataSyncSummaryStep from '@/pages/automation/data-syncs/components/wizard/DataSyncSummaryStep';
 import DataSyncTestStep from '@/pages/automation/data-syncs/components/wizard/DataSyncTestStep';
 import DataSyncTriggerStep from '@/pages/automation/data-syncs/components/wizard/DataSyncTriggerStep';
-import {findElement} from '@/pages/automation/data-syncs/utils/dataSyncElements';
-import {STEP_LABELS, TOTAL_STEPS} from '@/pages/automation/data-syncs/utils/dataSyncWizardSteps';
+import {findElement, isDataSyncConfigured} from '@/pages/automation/data-syncs/utils/dataSyncElements';
+import {STEP_LABELS, SUMMARY_STEP, TOTAL_STEPS} from '@/pages/automation/data-syncs/utils/dataSyncWizardSteps';
 import DataStreamStepNav from '@/pages/platform/cluster-element-editor/data-stream-editor/components/DataStreamStepNav';
 import DataStreamWizardFooter from '@/pages/platform/cluster-element-editor/data-stream-editor/components/DataStreamWizardFooter';
 import {DataSync, DataSyncElementKind} from '@/shared/middleware/graphql';
@@ -16,7 +17,7 @@ interface DataSyncWizardProps {
 }
 
 export default function DataSyncWizard({dataSync, onFinish}: DataSyncWizardProps) {
-    const [currentStep, setCurrentStep] = useState(0);
+    const [currentStep, setCurrentStep] = useState(() => (isDataSyncConfigured(dataSync) ? SUMMARY_STEP : 0));
 
     const navigate = useNavigate();
 
@@ -33,6 +34,10 @@ export default function DataSyncWizard({dataSync, onFinish}: DataSyncWizardProps
 
         if (findElement(dataSync, DataSyncElementKind.Processor)) {
             steps.add(3);
+        }
+
+        if (isDataSyncConfigured(dataSync)) {
+            steps.add(SUMMARY_STEP);
         }
 
         return steps;
@@ -76,6 +81,8 @@ export default function DataSyncWizard({dataSync, onFinish}: DataSyncWizardProps
                 return <DataSyncMappingStep dataSync={dataSync} />;
             case 4:
                 return <DataSyncTestStep dataSyncId={dataSync.id} draftWorkflowId={dataSync.draftWorkflowId} />;
+            case SUMMARY_STEP:
+                return <DataSyncSummaryStep dataSync={dataSync} />;
             default:
                 return null;
         }
@@ -88,10 +95,11 @@ export default function DataSyncWizard({dataSync, onFinish}: DataSyncWizardProps
                 currentStep={currentStep}
                 onGoToStep={handleGoToStep}
                 stepLabels={STEP_LABELS}
+                stretched
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="mx-auto w-full max-w-2xl px-4">{renderCurrentStep()}</div>
+                <div className="mx-auto w-full max-w-4xl px-4">{renderCurrentStep()}</div>
             </div>
 
             <DataStreamWizardFooter

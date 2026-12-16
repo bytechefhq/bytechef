@@ -7,6 +7,7 @@ interface DataStreamStepNavProps {
     currentStep: number;
     onGoToStep: (step: number) => void;
     stepLabels: string[];
+    stretched?: boolean;
 }
 
 export default function DataStreamStepNav({
@@ -14,9 +15,10 @@ export default function DataStreamStepNav({
     currentStep,
     onGoToStep,
     stepLabels,
+    stretched = false,
 }: DataStreamStepNavProps) {
     return (
-        <div className="@container">
+        <div className={twMerge('@container', stretched && 'mx-auto w-full max-w-4xl')}>
             <div className="flex items-center justify-center gap-2 px-4 py-3">
                 {stepLabels.map((label, index) => {
                     const isConfigured = configuredSteps.has(index);
@@ -24,8 +26,15 @@ export default function DataStreamStepNav({
                     const isClickable = index === 0 || isConfigured || configuredSteps.has(index - 1);
 
                     return (
-                        <div className="flex items-center gap-2" key={label}>
-                            {index > 0 && <div className="h-px w-4 bg-border @2xl:w-8" />}
+                        <div
+                            className={twMerge('flex items-center gap-2', stretched && index > 0 && 'flex-auto')}
+                            key={label}
+                        >
+                            {index > 0 && (
+                                <div
+                                    className={twMerge('h-px bg-border', stretched ? 'min-w-2 flex-1' : 'w-4 @2xl:w-8')}
+                                />
+                            )}
 
                             <Button
                                 className={twMerge(
@@ -53,7 +62,14 @@ export default function DataStreamStepNav({
                                     {isConfigured && !isCurrent ? <CheckIcon className="size-3.5" /> : index + 1}
                                 </div>
 
-                                <span className={twMerge(!isCurrent && 'sr-only @2xl:not-sr-only')}>{label}</span>
+                                <span
+                                    className={twMerge(
+                                        !isCurrent && 'sr-only',
+                                        !isCurrent && (stretched ? '@4xl:not-sr-only' : '@2xl:not-sr-only')
+                                    )}
+                                >
+                                    {label}
+                                </span>
                             </Button>
                         </div>
                     );

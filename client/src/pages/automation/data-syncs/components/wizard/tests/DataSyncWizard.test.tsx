@@ -90,6 +90,10 @@ vi.mock('@/pages/automation/data-syncs/components/wizard/DataSyncMappingStep', (
     default: () => <div data-testid="mapping-step" />,
 }));
 
+vi.mock('@/pages/automation/data-syncs/components/wizard/DataSyncSummaryStep', () => ({
+    default: () => <div data-testid="summary-step" />,
+}));
+
 vi.mock('@/pages/automation/data-syncs/components/wizard/DataSyncTestStep', () => ({
     default: () => <div data-testid="test-step" />,
 }));
@@ -137,6 +141,12 @@ const dataSync = {
     id: '10',
 } as never;
 
+const finishedDataSync = {
+    draftWorkflowId: 'workflow-1',
+    elements: [sourceElement, destinationElement, {...sourceElement, id: '7', kind: DataSyncElementKind.Processor}],
+    id: '10',
+} as never;
+
 const finishWizard = async () => {
     for (let step = 0; step < TOTAL_STEPS - 1; step++) {
         await userEvent.click(screen.getByText('Next'));
@@ -167,6 +177,31 @@ describe('DataSyncWizard', () => {
         );
 
         expect(mismatched).toEqual([]);
+    });
+
+    it('opens a finished data sync on its summary, with the earlier steps still reachable', async () => {
+        render(<DataSyncWizard dataSync={finishedDataSync} />);
+
+        expect(screen.getByTestId('summary-step')).toBeInTheDocument();
+        expect(screen.getByText('Finish')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByText('Trigger'));
+
+        expect(screen.getByTestId('trigger-step')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByText('Summary'));
+
+        expect(screen.getByTestId('summary-step')).toBeInTheDocument();
+    });
+
+    it('opens an unfinished data sync on its first step and stays there when it becomes finished', () => {
+        const {rerender} = render(<DataSyncWizard dataSync={dataSync} />);
+
+        expect(screen.getByTestId('trigger-step')).toBeInTheDocument();
+
+        rerender(<DataSyncWizard dataSync={finishedDataSync} />);
+
+        expect(screen.getByTestId('trigger-step')).toBeInTheDocument();
     });
 
     it('goes to the data sync list on finish, unless the caller handles it', async () => {

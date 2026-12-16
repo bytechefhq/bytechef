@@ -15,6 +15,12 @@ export function findElement<T extends ElementLikeI>(
     return (dataSync.elements ?? []).find((element): element is T => element != null && element.kind === kind);
 }
 
+export function isDataSyncConfigured(dataSync: DataSyncLikeI<ElementLikeI>): boolean {
+    return [DataSyncElementKind.Source, DataSyncElementKind.Destination, DataSyncElementKind.Processor].every(
+        (kind) => !!findElement(dataSync, kind)
+    );
+}
+
 export function elementKindKey(kind: DataSyncElementKind): 'destination' | 'processor' | 'source' {
     if (kind === DataSyncElementKind.Source) {
         return 'source';
