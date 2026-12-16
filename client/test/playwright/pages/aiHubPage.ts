@@ -84,6 +84,22 @@ export class AiHubPage {
         return this.page.getByRole('button', {exact: true, name: chatTitle});
     }
 
+    chatSpinner(chatTitle: string): Locator {
+        return this.page
+            .getByRole('button')
+            .filter({has: this.page.getByText(chatTitle, {exact: true})})
+            .getByLabel('Chat is running');
+    }
+
+    async openChat(chatTitle: string): Promise<void> {
+        await this.page
+            .getByRole('button')
+            .filter({has: this.page.getByText(chatTitle, {exact: true})})
+            .click();
+
+        await expect(this.chatTitle).toHaveText(chatTitle);
+    }
+
     workflowChatIcon(chatTitle: string): Locator {
         return this.page.getByRole('button', {name: chatTitle}).getByRole('img', {name: 'Workflow chat'});
     }

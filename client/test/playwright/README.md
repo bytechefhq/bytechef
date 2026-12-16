@@ -522,7 +522,8 @@ configured. The hub's turns never reach a model:
 - **`pages/aiHubPage.ts`** is the hub page object (composer, Build switch, messages, edit and refresh, chats sidebar,
   workflow tabs, toasts).
 
-`aiHubAgent.spec.ts`, `aiHubDataSync.spec.ts`, `aiHubToolSearch.spec.ts` and `aiHubResources.spec.ts` are the exceptions: their turns run on
+`aiHubAgent.spec.ts`, `aiHubDataSync.spec.ts`, `aiHubParallelChats.spec.ts`, `aiHubToolSearch.spec.ts` and
+`aiHubResources.spec.ts` are the exceptions: their turns run on
 the real server. `utils/scriptedHubModel.ts` starts a small Ollama-compatible server inside the test that answers with
 the tool calls the test queued, and `pointOllamaAt` sets it as the URL of the Ollama provider and puts the old setting
 back afterwards. It needs a server that has the hub enabled and can reach `127.0.0.1` of the machine running Playwright,
@@ -534,6 +535,10 @@ it cleans up, set the Ollama URL again under Settings → AI Providers.
 MCP server, A2A server, knowledge base, file, AI Agent, code workflow, custom component, API connector, agent rule) with
 its `open…Tab` tool and checks what the panel shows, and picks a file and a data table from the panel's own picker. `aiHubResourcesLive.spec.ts` asks a real
 model for resources by name.
+
+`aiHubParallelChats.spec.ts` keeps three chats running at once and checks that each one shows its spinner in the sidebar
+until its own turn ends, also after switching chats and after a reload. `holdAnswer` of the scripted model keeps a turn
+running until the test releases it.
 
 `aiHubWorkflowChats.spec.ts` covers workflow chats: the "Workflow chats" cascade and its search, creating a workflow
 chat and the composer without the model picker, resources and `@` mentions, and Stop sending one cancel.

@@ -18,6 +18,7 @@ import {
 import {useAiHubChatActions} from '@/ee/pages/automation/ai-hub/chats/hooks/useAiHubChatActions';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
 import {useLiveWorkflowLabel} from '@/ee/pages/automation/ai-hub/chats/hooks/useLiveWorkflowLabel';
+import {useRunningChatIds} from '@/ee/pages/automation/ai-hub/chats/hooks/useRunningChatIds';
 import {useSwitchChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
@@ -96,6 +97,7 @@ const ChatTitle = ({className, title}: {className?: string; title: string}) => {
 interface ChatItemProps {
     chat: AiHubChatI;
     isCurrent: boolean;
+    isRunningOnServer: boolean;
     onArchive: () => void;
     onDelete: () => void;
     onRename: () => void;
@@ -107,6 +109,7 @@ interface ChatItemProps {
 const ChatItem = ({
     chat,
     isCurrent,
+    isRunningOnServer,
     onArchive,
     onDelete,
     onRename,
@@ -116,12 +119,13 @@ const ChatItem = ({
 }: ChatItemProps) => {
     const activityState = useAiHubChatsStore((state) => state.chatActivity[chat.threadId]);
     const titleGenerationError = useAiHubChatsStore((state) => state.titleGenerationFailures[chat.id]);
-    const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chat.threadId));
+    const isRunningHere = useAiHubRunStateStore((state) => isChatRunning(state, chat.threadId));
 
     const generateChatTitleMutation = useGenerateAiHubChatTitle();
 
     const liveWorkflowLabel = useLiveWorkflowLabel(chat);
 
+    const isRunning = isRunningHere || isRunningOnServer;
     const isArchived = chat.status === AiHubChatStatus.Archived;
 
     const handleRetryTitleGeneration = (event: MouseEvent<HTMLButtonElement>) => {
@@ -261,6 +265,7 @@ const AiHubChatsSidebar = () => {
 
     const {pathname} = useLocation();
 
+    const runningChatIds = useRunningChatIds();
     const switchChat = useSwitchChat();
     const chatActions = useAiHubChatActions();
 
@@ -367,6 +372,7 @@ const AiHubChatsSidebar = () => {
                         <ChatItem
                             chat={chat}
                             isCurrent={currentChatId === chat.id}
+                            isRunningOnServer={runningChatIds.has(chat.id)}
                             key={chat.id}
                             onArchive={() => chatActions.archiveChat(chat)}
                             onDelete={() => chatActions.requestDelete(chat)}
