@@ -86,7 +86,7 @@ public final class ToolCallBudget implements ToolCallingManager {
     public static ToolCallingManager toolCallingManager() {
         DefaultToolCallingManager.Builder builder = limit(ToolCallingManager.builder());
 
-        return guard(builder.build());
+        return guard(new UnknownToolRecoveringToolCallingManager(builder.build()));
     }
 
     @Override

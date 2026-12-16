@@ -36,6 +36,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
+import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
@@ -58,6 +59,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -275,6 +277,11 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
 
             return false;
         }
+    }
+
+    @Override
+    protected ToolCallingManager toolCallingManager() {
+        return new UnknownToolRecoveringToolCallingManager(super.toolCallingManager());
     }
 
     @Override

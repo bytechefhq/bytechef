@@ -1,13 +1,23 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the ByteChef Enterprise license (the "Enterprise License");
- * you may not use this file except in compliance with the Enterprise License.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
 
-package com.bytechef.ee.ai.hub.toolsearch;
+package com.bytechef.ai.tool.advisor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -17,8 +27,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.micrometer.observation.ObservationRegistry;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -28,6 +38,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.DefaultToolCallingManager;
+import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
@@ -35,10 +46,9 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.metadata.ToolMetadata;
+import org.springframework.ai.tool.resolution.StaticToolCallbackResolver;
 
 /**
- * @version ee
- *
  * @author Ivica Cardic
  */
 class UnknownToolRecoveringToolCallingManagerTest {
@@ -119,25 +129,51 @@ class UnknownToolRecoveringToolCallingManagerTest {
     }
 
     @Test
-    void testAToolOnlyInTheRunsCatalogIsKnown() {
-        ToolCallback runCatalogTool = toolCallback("listComponents");
+    void testTheErrorPointsAskModeToBuildMode() {
+        ToolExecutionResult toolExecutionResult = unknownToolRecoveringToolCallingManager().executeToolCalls(
+            prompt(), chatResponse(
+                toolCallMessage(new AssistantMessage.ToolCall("call_1", "function", "updateWorkflow", "{}"))));
 
-        RunCatalogToolCallingManager runCatalogToolCallingManager = new RunCatalogToolCallingManager(
-            unknownToolRecoveringToolCallingManager());
+        List<ToolResponseMessage.ToolResponse> toolResponses = lastToolResponses(toolExecutionResult);
 
-        Prompt prompt = new Prompt(
-            List.of(new UserMessage("hi")),
-            ToolCallingChatOptions.builder()
-                .toolContext(
-                    RunCatalogToolCallingManager.RUN_CATALOG_TOOL_CALLBACKS_KEY,
-                    Map.of("listComponents", runCatalogTool))
-                .build());
+        assertThat(toolResponses.getFirst()
+            .responseData()).contains("switch to Build mode");
+    }
 
-        runCatalogToolCallingManager.executeToolCalls(
-            prompt,
-            chatResponse(toolCallMessage(new AssistantMessage.ToolCall("call_1", "function", "listComponents", "{}"))));
+    @Test
+    void testATurnThatKeepsCallingUnknownToolsIsStopped() {
+        UnknownToolRecoveringToolCallingManager unknownToolRecoveringToolCallingManager =
+            unknownToolRecoveringToolCallingManager();
 
-        verify(runCatalogTool).call(anyString(), any());
+        List<Message> instructions = List.of(new UserMessage("Change the workflow"));
+
+        for (int round = 0; round < UnknownToolRecoveringToolCallingManager.MAX_UNKNOWN_TOOL_ROUNDS; round++) {
+            ToolExecutionResult toolExecutionResult = unknownToolRecoveringToolCallingManager.executeToolCalls(
+                new Prompt(instructions), unknownToolCallResponse(round));
+
+            instructions = toolExecutionResult.conversationHistory();
+        }
+
+        Prompt exhaustedPrompt = new Prompt(instructions);
+
+        assertThatThrownBy(() -> unknownToolRecoveringToolCallingManager.executeToolCalls(
+            exhaustedPrompt, unknownToolCallResponse(UnknownToolRecoveringToolCallingManager.MAX_UNKNOWN_TOOL_ROUNDS)))
+                .isInstanceOfSatisfying(ToolCallLimitExceededException.class, exception -> {
+                    List<ToolResponseMessage.ToolResponse> toolResponses = lastToolResponses(
+                        exception.getPartialToolExecutionResult());
+
+                    assertThat(toolResponses.getFirst()
+                        .responseData()).contains("not available in this chat (unknownTool5)");
+                });
+
+        List<Message> nextTurnInstructions = new ArrayList<>(instructions);
+
+        nextTurnInstructions.add(new UserMessage("Try again"));
+
+        ToolExecutionResult nextTurnResult = unknownToolRecoveringToolCallingManager.executeToolCalls(
+            new Prompt(nextTurnInstructions), unknownToolCallResponse(0));
+
+        assertThat(lastToolResponses(nextTurnResult)).hasSize(1);
     }
 
     @Test
@@ -187,7 +223,7 @@ class UnknownToolRecoveringToolCallingManagerTest {
     private static UnknownToolRecoveringToolCallingManager unknownToolRecoveringToolCallingManager() {
         return new UnknownToolRecoveringToolCallingManager(
             new DefaultToolCallingManager(
-                ObservationRegistry.NOOP, new MapToolCallbackResolver(Map.of()),
+                ObservationRegistry.NOOP, new StaticToolCallbackResolver(List.of()),
                 new DefaultToolExecutionExceptionProcessor(false)));
     }
 
@@ -204,6 +240,12 @@ class UnknownToolRecoveringToolCallingManagerTest {
             .content("")
             .toolCalls(List.of(toolCalls))
             .build();
+    }
+
+    private static ChatResponse unknownToolCallResponse(int round) {
+        return chatResponse(
+            toolCallMessage(
+                new AssistantMessage.ToolCall("call_" + round, "function", "unknownTool" + round, "{}")));
     }
 
     private static ChatResponse chatResponse(AssistantMessage assistantMessage) {
