@@ -1,6 +1,7 @@
 import {type CallMessageI, type ErrorMessageI, PROTOCOL_VERSION, type ResultMessageI} from '../worker/protocol';
 
-export type BudgetType = 'calls' | 'elements' | 'messages' | 'operations' | 'text' | 'textNodes' | 'work';
+export type BudgetType =
+    'callData' | 'calls' | 'elements' | 'layout' | 'messages' | 'operations' | 'text' | 'textNodes' | 'time' | 'work';
 
 export interface BudgetExceededMessageI {
     budget: BudgetType;

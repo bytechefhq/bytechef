@@ -1,9 +1,11 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {MAXIMUMS, createBudgets, createRateLimit} from '../budgets';
+import {MAXIMUMS, createAllowance, createBudgets, createRateLimit} from '../budgets';
 import {createTestRenderer} from './testRenderer';
 
 import type {BudgetType} from '../frameProtocol';
+
+const STYLE_NAMES = Array.from({length: 60}, (_, index) => `refused${index}`);
 
 describe('budgets', () => {
     beforeEach(() => {
@@ -38,6 +40,23 @@ describe('budgets', () => {
         expect(limit(4)).toBe(true);
         expect(limit(6)).toBe(true);
         expect(limit(1)).toBe(false);
+    });
+
+    it('saves up an allowance while it is not used and never more than the maximum', () => {
+        const takeFromAllowance = createAllowance(10, 30);
+
+        expect(takeFromAllowance(30)).toBe(true);
+        expect(takeFromAllowance(1)).toBe(false);
+
+        vi.advanceTimersByTime(500);
+
+        expect(takeFromAllowance(5)).toBe(true);
+        expect(takeFromAllowance(1)).toBe(false);
+
+        vi.advanceTimersByTime(60_000);
+
+        expect(takeFromAllowance(31)).toBe(false);
+        expect(takeFromAllowance(30)).toBe(true);
     });
 
     it('gives back what is released', () => {
@@ -141,26 +160,131 @@ describe('budgets', () => {
             expect(frame.getBudgets()).toEqual(['textNodes']);
         });
 
-        it('charges the comparison of every option in controlled lists', () => {
+        it('charges the comparison of every option in a controlled list', () => {
             const frame = createTestRenderer();
 
-            frame.draw(
-                Array.from({length: 60}, (_, index) => [
-                    ['create', index + 1, 'select'],
-                    ['attributes', index + 1, {multiple: true, value: ['missing']}],
-                    ['append', index, index + 1],
-                ]).flat()
-            );
+            frame.draw([
+                ['create', 1, 'select'],
+                ['attributes', 1, {multiple: true, value: ['missing']}],
+                ['append', 0, 1],
+            ]);
 
-            frame.draw(
-                Array.from({length: 2000}, (_, index) => [
-                    ['create', index + 100, 'option'],
-                    ['append', 60, index + 100],
-                ]).flat()
-            );
+            for (const firstId of [100, 1100, 2100, 3100]) {
+                frame.draw(
+                    Array.from({length: 1000}, (_, index) => [
+                        ['create', firstId + index, 'option'],
+                        ['append', 1, firstId + index],
+                    ]).flat()
+                );
+            }
 
-            for (let count = 0; count < 20; count++) {
+            for (let count = 0; count < 290 && frame.getBudgets().length === 0; count++) {
+                frame.draw([['attributes', 1, {multiple: true, value: [`missing ${count}`]}]]);
+            }
+
+            expect(frame.getBudgets()).toEqual(['work']);
+        });
+
+        it.each(['value', 'defaultValue'])('charges the text of the options in a list with a %s', (name) => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'optgroup'],
+                ...Array.from({length: 40}, (_, index) => [
+                    ['create', index + 1000, 'option'],
+                    ['createText', index + 2000, ' a'.repeat(5000)],
+                    ['append', index + 1000, index + 2000],
+                    ['append', 1, index + 1000],
+                ]).flat(),
+            ]);
+
+            for (let count = 0; count < 280 && frame.getBudgets().length === 0; count++) {
+                const listId = count + 10;
+
+                frame.draw([
+                    ['create', listId, 'select'],
+                    ['attributes', listId, {multiple: true, [name]: ['missing']}],
+                    ['append', listId, 1],
+                    ['append', 0, listId],
+                ]);
+            }
+
+            expect(frame.getBudgets()).toEqual(['work']);
+        });
+
+        it('does not compare a controlled list again when nothing has changed', () => {
+            const readOption = vi.spyOn(HTMLOptionElement.prototype, 'value', 'get');
+
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['create', 1, 'select'],
+                ['attributes', 1, {multiple: true, value: ['a']}],
+                ['create', 2, 'option'],
+                ['createText', 3, 'a'],
+                ['append', 2, 3],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            const readCount = readOption.mock.calls.length;
+
+            for (let count = 0; count < 100; count++) {
                 frame.draw([]);
+            }
+
+            expect(readCount).toBeGreaterThan(0);
+            expect(readOption.mock.calls).toHaveLength(readCount);
+
+            frame.draw([['setText', 3, 'b']]);
+
+            expect(readOption.mock.calls.length).toBeGreaterThan(readCount);
+
+            readOption.mockRestore();
+        });
+
+        it.each([
+            ['styles', {style: Object.fromEntries(STYLE_NAMES.map((name) => [name, 'x'.repeat(200)]))}],
+            ['attributes', Object.fromEntries(STYLE_NAMES.map((name) => [name, 'x'.repeat(200)]))],
+            ['long names', {['x'.repeat(100_000)]: 1}],
+        ])('charges refused %s before it translates them', (name, attributes) => {
+            const frame = createTestRenderer();
+
+            const readKeys = vi.spyOn(Object, 'keys');
+
+            frame.draw([['create', 1, 'p'], ['append', 0, 1], ...Array(4998).fill(['attributes', 1, attributes])]);
+
+            const translationCount = readKeys.mock.calls.length;
+
+            readKeys.mockRestore();
+
+            expect(frame.getBudgets()).toEqual(['work']);
+            expect(translationCount).toBeLessThan(4000);
+        });
+
+        it('charges the length of the texts it writes', () => {
+            const frame = createTestRenderer();
+
+            frame.draw([
+                ['createText', 1, ''],
+                ['append', 0, 1],
+            ]);
+
+            let count = 0;
+
+            while (count < 290 && frame.getBudgets().length === 0) {
+                frame.draw([['setText', 1, `${count++} ${'a '.repeat(49_000)}`]]);
+            }
+
+            expect(frame.getBudgets()).toEqual(['work']);
+            expect(count).toBeLessThan(150);
+        });
+
+        it('charges every operation, also one that fails', () => {
+            const frame = createTestRenderer();
+
+            for (let count = 0; count < 290 && frame.getBudgets().length === 0; count++) {
+                frame.draw(Array(5000).fill(['append', 0, 1]));
             }
 
             expect(frame.getBudgets()).toEqual(['work']);
@@ -189,18 +313,50 @@ describe('budgets', () => {
             expect(frame.getBudgets()).toEqual(['text']);
         });
 
-        it('takes 60 messages a second and ends at 61', () => {
+        it('takes 60 messages a second for as long as the app runs', () => {
             const frame = createTestRenderer();
 
-            for (let second = 0; second < 2; second++) {
+            for (let second = 0; second < 600; second++) {
                 for (let count = 0; count < 60; count++) {
                     frame.draw([]);
                 }
 
-                vi.advanceTimersByTime(1001);
+                vi.advanceTimersByTime(1000);
             }
 
-            for (let count = 0; count < 60; count++) {
+            expect(frame.messages).toEqual([]);
+        });
+
+        it('ends an app that goes on with 61 messages a second', () => {
+            const frame = createTestRenderer();
+
+            let seconds = 0;
+
+            while (seconds < 600 && frame.getBudgets().length === 0) {
+                for (let count = 0; count < 61; count++) {
+                    frame.draw([]);
+                }
+
+                vi.advanceTimersByTime(1000);
+
+                seconds++;
+            }
+
+            expect(frame.getBudgets()).toEqual(['messages']);
+            expect(seconds).toBeGreaterThan(200);
+            expect(seconds).toBeLessThan(310);
+        });
+
+        it('takes 300 messages at once after a stall and ends at 301', () => {
+            const frame = createTestRenderer();
+
+            for (let count = 0; count < 300; count++) {
+                frame.draw([]);
+            }
+
+            vi.advanceTimersByTime(3_600_000);
+
+            for (let count = 0; count < 300; count++) {
                 frame.draw([]);
             }
 
@@ -214,11 +370,94 @@ describe('budgets', () => {
         it('counts a message that is not valid', () => {
             const frame = createTestRenderer();
 
-            for (let count = 0; count < 61; count++) {
+            for (let count = 0; count < 301; count++) {
                 frame.renderer.apply(null as never);
             }
 
             expect(frame.getBudgets()).toEqual(['messages']);
+        });
+
+        it('ends a burst of 300 expensive messages by another budget', () => {
+            const frame = createTestRenderer();
+
+            let count = 0;
+
+            while (count < 300 && frame.getBudgets().length === 0) {
+                frame.draw(
+                    Array.from({length: 2500}, (_, index) => [
+                        ['create', count * 2500 + index + 1, 'div'],
+                        ['remove', count * 2500 + index + 1],
+                    ]).flat()
+                );
+
+                count++;
+            }
+
+            expect(frame.getBudgets()).toEqual(['work']);
+            expect(count).toBeLessThan(50);
+        });
+
+        it('ends the app in the middle of a message when drawing takes too long', () => {
+            const frame = createTestRenderer();
+
+            let readCount = 0;
+
+            const now = vi.spyOn(performance, 'now').mockImplementation(() => 100 * readCount++);
+
+            frame.draw(createElements(1000));
+
+            now.mockRestore();
+
+            expect(frame.getBudgets()).toEqual(['time']);
+            expect(readCount).toBeLessThan(200);
+        });
+
+        it('counts the time of many short messages together', () => {
+            const frame = createTestRenderer();
+
+            let time = 0;
+
+            const now = vi.spyOn(performance, 'now').mockImplementation(() => (time += 50));
+
+            for (let count = 0; count < 290; count++) {
+                frame.draw([['unknown']]);
+            }
+
+            const budgets = frame.getBudgets();
+
+            now.mockRestore();
+
+            expect(budgets).toEqual(['time']);
+        });
+
+        it('counts the time of the layout', () => {
+            let layoutTime = 800;
+
+            const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
+                vi.advanceTimersByTime(layoutTime);
+
+                return new DOMRect();
+            });
+
+            const frame = createTestRenderer();
+
+            for (let count = 0; count < 20; count++) {
+                frame.draw(createElements(1, count + 1));
+
+                vi.advanceTimersByTime(10_000);
+            }
+
+            expect(frame.messages).toEqual([]);
+
+            layoutTime = 400;
+
+            for (let count = 0; count < 20; count++) {
+                frame.draw(createElements(1, count + 101));
+            }
+
+            expect(frame.getBudgets()).toEqual(['time']);
+
+            measure.mockRestore();
         });
 
         it('bounds the moving of large parts', () => {
@@ -258,6 +497,153 @@ describe('budgets', () => {
             }
 
             expect(frame.getBudgets()).toEqual(['work']);
+        });
+
+        describe('for the layout', () => {
+            const nest = (depth: number, getAttributes: (level: number) => object, tag = 'div') =>
+                Array.from({length: depth}, (_, index) => [
+                    ['create', index + 1, tag],
+                    ['attributes', index + 1, getAttributes(index)],
+                    ['append', index, index + 1],
+                ]).flat();
+
+            it.each([
+                ['grids', () => ({style: {display: 'grid'}})],
+                ['grids in a line', () => ({style: {display: 'inline-grid'}})],
+                ['flex boxes', () => ({style: {display: 'flex'}})],
+                ['flex boxes in a line', () => ({style: {display: 'inline-flex'}})],
+                ['tables and cells', (level: number) => ({style: {display: level % 2 ? 'table-cell' : 'table'}})],
+                ['columns', () => ({className: 'app-columns'})],
+                ['stacks', () => ({className: 'app-stack'})],
+                ['parts that stick', () => ({style: {position: 'sticky'}})],
+                ['percentages', () => ({style: {height: '50%'}})],
+                ['calculated percentages', () => ({style: {width: 'calc(50% + 3px)'}})],
+                ['sizes by content', () => ({style: {maxWidth: 'fit-content'}})],
+            ])('ends an app that nests %s 60 deep', (name, getAttributes) => {
+                const frame = createTestRenderer();
+
+                frame.draw(nest(60, getAttributes));
+
+                expect(frame.getBudgets()).toEqual(['layout']);
+                expect(frame.getErrors()).toEqual([]);
+            });
+
+            it.each(['button', 'fieldset', 'header', 'table'])('ends an app that nests the tag %s 60 deep', (tag) => {
+                const frame = createTestRenderer();
+
+                frame.draw(nest(60, () => ({}), tag));
+
+                expect(frame.getBudgets()).toEqual(['layout']);
+            });
+
+            it('lets plain parts nest 60 deep with thousands of parts in them', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(nest(60, () => ({style: {overflow: 'auto', padding: 4}})));
+                frame.draw(
+                    Array.from({length: 2000}, (_, index) => [
+                        ['create', index + 100, 'p'],
+                        ['append', 60, index + 100],
+                    ]).flat()
+                );
+
+                expect(frame.messages).toEqual([]);
+            });
+
+            it('counts what the innermost part holds', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(nest(5, () => ({style: {display: 'grid'}})));
+
+                expect(frame.messages).toEqual([]);
+
+                frame.draw(
+                    Array.from({length: 2000}, (_, index) => [
+                        ['create', index + 100, 'p'],
+                        ['append', 5, index + 100],
+                    ]).flat()
+                );
+
+                expect(frame.getBudgets()).toEqual(['layout']);
+            });
+
+            it('counts long text as much as many parts', () => {
+                const frame = createTestRenderer();
+
+                frame.draw([
+                    ...nest(5, () => ({style: {display: 'grid'}})),
+                    ['createText', 100, ''],
+                    ['append', 5, 100],
+                ]);
+
+                expect(frame.messages).toEqual([]);
+
+                frame.draw([['setText', 100, 'a '.repeat(50_000)]]);
+
+                expect(frame.getBudgets()).toEqual(['layout']);
+            });
+
+            it('counts again when a style changes and when a part moves', () => {
+                const styled = createTestRenderer();
+
+                styled.draw(nest(60, () => ({})));
+
+                expect(styled.messages).toEqual([]);
+
+                styled.draw(
+                    Array.from({length: 60}, (_, index) => ['attributes', index + 1, {style: {display: 'grid'}}])
+                );
+
+                expect(styled.getBudgets()).toEqual(['layout']);
+
+                const moved = createTestRenderer();
+
+                const branches = Array.from({length: 6}, (_, branch) =>
+                    Array.from({length: 3}, (_, level) => [
+                        ['create', branch * 3 + level + 1, 'div'],
+                        ['attributes', branch * 3 + level + 1, {style: {display: 'grid'}}],
+                        ['append', level === 0 ? 0 : branch * 3 + level, branch * 3 + level + 1],
+                    ]).flat()
+                ).flat();
+
+                moved.draw(branches);
+
+                expect(moved.messages).toEqual([]);
+
+                moved.draw(Array.from({length: 5}, (_, branch) => ['append', branch * 3 + 3, branch * 3 + 4]));
+
+                expect(moved.getBudgets()).toEqual(['layout']);
+            });
+
+            it('gives everything back when parts are removed, moved out or drawn plainly', () => {
+                const frame = createTestRenderer();
+
+                for (let round = 0; round < 50; round++) {
+                    frame.draw([
+                        ...nest(6, () => ({style: {display: 'grid'}})),
+                        ['createText', 100, 'a '.repeat(100)],
+                        ['append', 6, 100],
+                        ['append', 0, 4],
+                        ['append', 3, 4],
+                        ['attributes', 2, {}],
+                        ['setText', 100, ''],
+                        ['remove', 5],
+                        ['remove', 1],
+                    ]);
+                }
+
+                expect(frame.messages).toEqual([]);
+
+                frame.draw([
+                    ...nest(6, () => ({style: {display: 'grid'}})),
+                    ...Array.from({length: 10}, (_, index) => [
+                        ['create', index + 100, 'p'],
+                        ['append', 6, index + 100],
+                    ]).flat(),
+                ]);
+
+                expect(frame.messages).toEqual([]);
+            });
         });
 
         it('reports once and applies nothing more', () => {

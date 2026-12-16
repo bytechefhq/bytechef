@@ -1,6 +1,6 @@
 import {FIELD_TAGS, MAXIMUM_FIELD_LENGTH} from './allowlist';
 import {hasValueAttribute} from './attributes';
-import {type ElementNodeI, listNodes} from './nodes';
+import {type ElementNodeI, findPart, listNodes} from './nodes';
 
 import type {DomFunctionsType} from './domFunctions';
 
@@ -11,10 +11,17 @@ export interface WantedValuesI {
     value?: string | string[];
 }
 
+const CHARACTERS_PER_COMPARISON = 100;
+const CHARACTERS_PER_CHANGE = 10;
 const MAXIMUM_CHOSEN_VALUES = 1000;
 const MAXIMUM_CHOSEN_VALUE_LENGTH = 1000;
 
-export function createFields(dom: DomFunctionsType, refuse: (message: string) => void) {
+export function createFields(
+    dom: DomFunctionsType,
+    refuse: (message: string) => void,
+    work: (amount: number) => boolean
+) {
+    const changedLists = new Set<ElementNodeI>();
     const controlledNodes = new Set<ElementNodeI>();
     const defaultValues = new Map<ElementNodeI, string | string[]>();
 
@@ -37,7 +44,7 @@ export function createFields(dom: DomFunctionsType, refuse: (message: string) =>
 
         const property = dom.fieldValues.get(tag);
 
-        if (property && property.read(node) !== value) {
+        if (property && property.read(node) !== value && work(value.length / CHARACTERS_PER_CHANGE)) {
             property.write(node, value);
         }
     };
@@ -52,7 +59,7 @@ export function createFields(dom: DomFunctionsType, refuse: (message: string) =>
             return isMultiple ? texts : texts.join(',').slice(0, MAXIMUM_FIELD_LENGTH);
         }
 
-        if (typeof value === 'object' && value !== null) {
+        if (value !== null && !['boolean', 'number', 'string'].includes(typeof value)) {
             refuse('The value of a field is not valid.');
 
             return '';
@@ -67,8 +74,23 @@ export function createFields(dom: DomFunctionsType, refuse: (message: string) =>
         return isMultiple ? [text] : text.slice(0, MAXIMUM_FIELD_LENGTH);
     };
 
+    const workOnComparison = (elementNode: ElementNodeI, value: string | string[] | undefined) =>
+        work(
+            elementNode.tag === 'select'
+                ? listNodes(elementNode).reduce((sum, node) => sum + 1 + node.textLength / CHARACTERS_PER_COMPARISON, 0)
+                : 1 + (value || '').length / CHARACTERS_PER_COMPARISON
+        );
+
     return {
+        compareList: (elementNode: ElementNodeI | null) => {
+            const list = elementNode && findPart(elementNode, 'select');
+
+            if (list && controlledNodes.has(list)) {
+                changedLists.add(list);
+            }
+        },
         forget: (elementNode: ElementNodeI) => {
+            changedLists.delete(elementNode);
             controlledNodes.delete(elementNode);
             defaultValues.delete(elementNode);
         },
@@ -110,6 +132,10 @@ export function createFields(dom: DomFunctionsType, refuse: (message: string) =>
                 controlledNodes.delete(elementNode);
             } else {
                 controlledNodes.add(elementNode);
+
+                if (elementNode.tag === 'select') {
+                    changedLists.add(elementNode);
+                }
             }
 
             if (defaultChecked && checked === undefined) {
@@ -120,10 +146,14 @@ export function createFields(dom: DomFunctionsType, refuse: (message: string) =>
                 defaultValues.set(elementNode, defaultValue);
             }
         },
-        write: (acknowledgedSequence: number, work: (amount: number) => boolean) => {
+        write: (acknowledgedSequence: number) => {
             for (const [elementNode, value] of defaultValues) {
                 if (dom.isConnected.read(elementNode.node)) {
                     defaultValues.delete(elementNode);
+
+                    if (!workOnComparison(elementNode, value)) {
+                        return;
+                    }
 
                     writeValue(elementNode, value);
                 }
@@ -132,11 +162,11 @@ export function createFields(dom: DomFunctionsType, refuse: (message: string) =>
             for (const elementNode of controlledNodes) {
                 const {lastSequence, node, tag, wantedChecked, wantedValue} = elementNode;
 
-                if (lastSequence > acknowledgedSequence) {
+                if (lastSequence > acknowledgedSequence || (tag === 'select' && !changedLists.delete(elementNode))) {
                     continue;
                 }
 
-                if (!work(tag === 'select' ? listNodes(elementNode).length : 1)) {
+                if (!workOnComparison(elementNode, wantedValue)) {
                     return;
                 }
 

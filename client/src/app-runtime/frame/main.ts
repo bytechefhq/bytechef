@@ -8,7 +8,7 @@ import {
 } from '../worker/protocol';
 import {isRecord} from './attributes';
 import {MAXIMUMS, createRateLimit} from './budgets';
-import {isPlainData} from './callData';
+import {createCallCheck} from './callData';
 import {listenToEvents} from './events';
 import {type FrameMessageType, type RendererMessageType, isStartMessage} from './frameProtocol';
 import {createRenderer} from './renderer';
@@ -25,6 +25,7 @@ const root = document.createElement('div');
 
 const renderer = createRenderer(root, postFromRenderer);
 
+const checkCall = createCallCheck();
 const shouldReport = createReportFilter(MAXIMUM_ERRORS);
 const takeCall = createRateLimit(MAXIMUMS.calls);
 const takeMessage = createRateLimit(MAXIMUM_MESSAGES);
@@ -86,11 +87,21 @@ function postFromRenderer(message: RendererMessageType) {
 function receiveCall(message: CallMessageI) {
     if (!takeCall()) {
         postFromRenderer({budget: 'calls', kind: 'budgetExceeded', version: PROTOCOL_VERSION});
-    } else if (isPlainData(message)) {
+
+        return;
+    }
+
+    const result = checkCall(message);
+
+    if (result === 'plain') {
         post(message);
+    } else if (result === 'exceeded') {
+        postFromRenderer({budget: 'callData', kind: 'budgetExceeded', version: PROTOCOL_VERSION});
     } else {
         worker?.postMessage({
-            error: 'The app may send only plain data and at most 5,000,000 characters at once.',
+            error:
+                'A call may hold only plain data, no object or list more than once, and at most 100,000 values ' +
+                'and 5,000,000 characters.',
             id: message.id,
             kind: 'result',
             version: PROTOCOL_VERSION,
@@ -125,12 +136,20 @@ function receiveFromWorker(event: MessageEvent) {
 }
 
 function startWorker(code: string) {
-    worker = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})));
+    try {
+        worker = new Worker(URL.createObjectURL(new Blob([code], {type: 'text/javascript'})));
+    } catch (error) {
+        postError(error instanceof Error ? error.message : undefined, 'script');
+
+        return;
+    }
 
     worker.onerror = (event) => {
         event.preventDefault();
 
-        postError(event.message || 'The app could not start.', 'script');
+        if (!isEnded) {
+            postError(event.message || 'The app could not start.', 'script');
+        }
     };
 
     worker.onmessage = receiveFromWorker;
