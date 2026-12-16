@@ -169,11 +169,22 @@ test.describe('OAuth2 sign-in for MCP servers (#3213)', () => {
 
             expect(registeredClient).toBeDefined();
 
+            const {registeredClientGrants} = await adminSession.graphQlData<{
+                registeredClientGrants: {principalName: string}[];
+            }>(
+                `query registeredClientGrants($id: ID!) {
+                    registeredClientGrants(registeredClientId: $id) { principalName }
+                }`,
+                {id: registeredClient!.id}
+            );
+
+            expect(registeredClientGrants).toHaveLength(1);
+
             const revocation = await adminSession.graphQlData<{revokeRegisteredClientGrant: boolean}>(
                 `mutation revokeRegisteredClientGrant($id: ID!, $principalName: String!) {
                     revokeRegisteredClientGrant(registeredClientId: $id, principalName: $principalName)
                 }`,
-                {id: registeredClient!.id, principalName: adminSession.credentials.email}
+                {id: registeredClient!.id, principalName: registeredClientGrants[0].principalName}
             );
 
             expect(revocation.revokeRegisteredClientGrant).toBe(true);
