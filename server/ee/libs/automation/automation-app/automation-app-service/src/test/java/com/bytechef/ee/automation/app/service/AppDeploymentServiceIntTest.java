@@ -394,6 +394,19 @@ class AppDeploymentServiceIntTest {
     }
 
     @Test
+    void testGetAppDeploymentsByIdsReadsThemInOneCallAndSkipsUnknownIds() {
+        AppDeployment first = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.READY, null));
+        AppDeployment second = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.FAILED, null));
+
+        appDeploymentService.create(newAppDeployment(AppDeploymentStatus.READY, null));
+
+        assertThat(appDeploymentService.getAppDeployments(List.of(first.getId(), second.getId(), Long.MAX_VALUE)))
+            .extracting(AppDeployment::getId)
+            .containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(appDeploymentService.getAppDeployments(List.<Long>of())).isEmpty();
+    }
+
+    @Test
     void testGetAppDeploymentsReturnsOnlyTheNewestLimitOfThem() {
         AppDeployment first = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.READY, null));
         AppDeployment second = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.READY, null));
