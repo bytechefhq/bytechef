@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.Authorization;
 import com.bytechef.component.definition.ConnectionDefinition;
 import com.bytechef.component.definition.ConnectionDefinition.BaseUriFunction;
 import com.bytechef.component.definition.Property;
@@ -20,9 +21,13 @@ import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnector;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.apiconnector.file.storage.ApiConnectorFileStorage;
 import com.bytechef.platform.component.definition.ComponentDefinitionWrapper;
+import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -30,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ComponentDefinitionReaderTest {
 
     private static final String LEGACY_DEFINITION = """
@@ -68,7 +74,10 @@ class ComponentDefinitionReaderTest {
           "name": "itemStore",
           "title": "Item Store",
           "connection": {
-            "authorizations": null,
+            "authorizations": [ {
+              "name": "oauth2_authorization_code",
+              "type": "OAUTH2_AUTHORIZATION_CODE"
+            } ],
             "baseUri": null,
             "properties": null,
             "version": 1
@@ -154,6 +163,68 @@ class ComponentDefinitionReaderTest {
             "openapi: 3.0.0\nservers:\n  - url: /v2\npaths: {}\n");
 
         assertThat(connectionDefinition.getBaseUri()).isEmpty();
+    }
+
+    @Test
+    void testReadComponentDefinitionUsesTheServerChosenInTheConnection() throws Exception {
+        ConnectionDefinition connectionDefinition = readConnectionDefinition("""
+            openapi: 3.0.0
+            servers:
+              - url: https://api.example.com
+              - url: https://sandbox.example.com/
+            paths: {}
+            """);
+
+        BaseUriFunction baseUriFunction = connectionDefinition.getBaseUri()
+            .orElseThrow();
+
+        assertThat(
+            baseUriFunction.apply(
+                ParametersFactory.create(Map.of("baseUri", "https://sandbox.example.com/")), null))
+                    .isEqualTo("https://sandbox.example.com");
+        assertThat(baseUriFunction.apply(ParametersFactory.create(Map.of()), null))
+            .isEqualTo("https://api.example.com");
+    }
+
+    @Test
+    void testReadComponentDefinitionTakesTheOAuth2AddressesFromTheSpecification() throws Exception {
+        ConnectionDefinition connectionDefinition = readConnectionDefinition("""
+            openapi: 3.0.0
+            servers:
+              - url: https://api.example.com/v2
+            paths: {}
+            components:
+              securitySchemes:
+                login:
+                  type: oauth2
+                  flows:
+                    authorizationCode:
+                      authorizationUrl: https://login.example.com/authorize
+                      tokenUrl: /oauth/token
+                      refreshUrl: https://login.example.com/refresh
+                      scopes:
+                        items:read: Read items
+            """);
+
+        Authorization authorization = connectionDefinition.getAuthorizations()
+            .getFirst();
+
+        assertThat(
+            authorization.getAuthorizationUrl()
+                .orElseThrow()
+                .apply(null, null)).isEqualTo("https://login.example.com/authorize");
+        assertThat(
+            authorization.getTokenUrl()
+                .orElseThrow()
+                .apply(null, null)).isEqualTo("https://api.example.com/oauth/token");
+        assertThat(
+            authorization.getRefreshUrl()
+                .orElseThrow()
+                .apply(null, null)).isEqualTo("https://login.example.com/refresh");
+        assertThat(
+            authorization.getScopes()
+                .orElseThrow()
+                .apply(null, null)).isEqualTo(Map.of("items:read", false));
     }
 
     private static ConnectionDefinition readConnectionDefinition(String specification) {

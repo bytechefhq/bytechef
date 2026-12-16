@@ -61,6 +61,64 @@ class OpenApiGeneratorTest {
     }
 
     @Test
+    void testGenerateOffersEveryServerOfTheDocument() throws Exception {
+        String definition = generate(
+            SPECIFICATION.replace(
+                "  - url: https://api.example.com\n",
+                "  - url: https://api.example.com\n  - url: https://sandbox.example.com\n"));
+
+        assertThat(definition).contains("baseUri", "https://api.example.com", "https://sandbox.example.com");
+    }
+
+    @Test
+    void testGenerateSupportsEveryOAuth2Flow() throws Exception {
+        String definition = generate(SPECIFICATION + """
+            components:
+              securitySchemes:
+                login:
+                  type: oauth2
+                  flows:
+                    authorizationCode:
+                      authorizationUrl: https://login.example.com/authorize
+                      tokenUrl: https://login.example.com/token
+                      refreshUrl: https://login.example.com/refresh
+                      scopes: {'pets:read': Read pets}
+                    clientCredentials:
+                      tokenUrl: https://login.example.com/token
+                      scopes: {'pets:read': Read pets, 'pets:write': Change pets}
+                    implicit:
+                      authorizationUrl: https://login.example.com/authorize
+                      scopes: {'pets:read': Read pets}
+                    password:
+                      tokenUrl: https://login.example.com/token
+                      scopes: {'pets:read': Read pets}
+            """);
+
+        assertThat(definition).contains(
+            "OAUTH2_AUTHORIZATION_CODE", "OAUTH2_CLIENT_CREDENTIALS", "OAUTH2_IMPLICIT_CODE",
+            "OAUTH2_RESOURCE_OWNER_PASSWORD", "https://login.example.com/token", "pets:read,pets:write");
+    }
+
+    @Test
+    void testGenerateSupportsOAuth2FlowsWithoutScopes() throws Exception {
+        String definition = generate(SPECIFICATION + """
+            components:
+              securitySchemes:
+                login:
+                  type: oauth2
+                  flows:
+                    clientCredentials:
+                      tokenUrl: https://login.example.com/token
+                      scopes: {}
+                    password:
+                      tokenUrl: https://login.example.com/token
+                      scopes: {}
+            """);
+
+        assertThat(definition).contains("OAUTH2_CLIENT_CREDENTIALS", "OAUTH2_RESOURCE_OWNER_PASSWORD");
+    }
+
+    @Test
     void testGenerateDeletesTheTemporaryDirectoriesWhenTheGenerationFails() throws IOException {
         Set<Path> temporaryDirectories = getTemporaryDirectories();
 
@@ -68,6 +126,14 @@ class OpenApiGeneratorTest {
             .isInstanceOf(Exception.class);
 
         assertThat(getTemporaryDirectories()).isSubsetOf(temporaryDirectories);
+    }
+
+    private String generate(String specification) throws Exception {
+        Path specificationPath = tempDir.resolve("specification.yaml");
+
+        Files.writeString(specificationPath, specification);
+
+        return OpenApiGenerator.generate("connector", specificationPath);
     }
 
     private static Set<Path> getTemporaryDirectories() throws IOException {

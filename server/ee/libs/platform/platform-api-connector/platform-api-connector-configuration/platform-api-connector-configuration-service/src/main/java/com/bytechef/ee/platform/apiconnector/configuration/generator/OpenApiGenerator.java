@@ -23,8 +23,8 @@ public class OpenApiGenerator {
 
     private static final String[] LIBS = new String[] {
         "/libs/auto-service-annotations-1.1.1.jar",
-        "/libs/component-api-1.0.jar",
-        "/libs/definition-api-1.0.jar"
+        "/libs/component-api.jar",
+        "/libs/definition-api.jar"
     };
 
     public static String generate(String componentName, Path openApiSpecificationPath) throws Exception {
@@ -42,7 +42,14 @@ public class OpenApiGenerator {
                     "com.bytechef.component", componentName, 1, true, openApiSpecificationPath.toString(),
                     outputPath.toString(), jarsDir.toString());
 
-                generator.generate();
+                try {
+                    generator.generate();
+                } catch (ClassNotFoundException classNotFoundException) {
+                    throw new IllegalStateException(
+                        "No actions could be generated from the document. It uses an OpenAPI feature that API " +
+                            "connectors do not support; the server log says which one.",
+                        classNotFoundException);
+                }
 
                 Path definitionPath = outputPath.resolve(componentName)
                     .resolve("src/test/resources/definition")
