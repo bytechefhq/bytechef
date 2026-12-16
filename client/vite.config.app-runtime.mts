@@ -1,12 +1,12 @@
 import * as path from 'node:path';
 import {defineConfig} from 'vite';
 
-export default defineConfig({
+export default defineConfig(({mode}) => ({
     build: {
-        emptyOutDir: true,
+        emptyOutDir: mode === 'worker',
         lib: {
-            entry: path.resolve(import.meta.dirname, 'src/app-runtime/worker/main.ts'),
-            fileName: () => 'worker.js',
+            entry: path.resolve(import.meta.dirname, `src/app-runtime/${mode}/main.ts`),
+            fileName: () => `${mode}.js`,
             formats: ['iife'],
             name: 'appRuntime',
         },
@@ -17,4 +17,4 @@ export default defineConfig({
         'process.env.NODE_ENV': JSON.stringify('production'),
     },
     publicDir: false,
-});
+}));
