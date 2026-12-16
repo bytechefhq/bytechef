@@ -97,6 +97,7 @@ import resolveFallbackTab from './resolveFallbackTab';
 import resolveMissingDefinitionMessage from './resolveMissingDefinitionMessage';
 import {resolveMissingRequiredPropertiesRefetch} from './resolveMissingRequiredPropertiesRefetch';
 import resolveNodeConnectionFields from './resolveNodeConnectionFields';
+import {resolveNodeOperationType} from './resolveNodeOperationType';
 import resolveShowOutputTab from './resolveShowOutputTab';
 import resolveSyncedOperationName from './resolveSyncedOperationName';
 import useDisplayConditionsRefreshAfterOperationChange from './useDisplayConditionsRefreshAfterOperationChange';
@@ -1339,7 +1340,12 @@ export default function useWorkflowNodeDetailsPanel({
                 ...updatedNode,
                 operationName: currentOperationName,
                 triggerType: currentTriggerDefinition?.type,
-                type: `${currentNode?.componentName}/v${currentComponentDefinition?.version}/${currentOperationName}`,
+                type: resolveNodeOperationType({
+                    componentName: currentNode.componentName,
+                    componentVersion: currentComponentDefinition?.version,
+                    currentType: currentNode.type,
+                    operationName: currentOperationName,
+                }),
             };
         }
 
