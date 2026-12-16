@@ -530,3 +530,20 @@ val generateComponentIndex by tasks.registering(JavaExec::class) {
 tasks.named<ProcessResources>("processResources") {
     from(generateComponentIndex)
 }
+
+tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+    doFirst {
+        val bootJar = this as org.springframework.boot.gradle.tasks.bundling.BootJar
+
+        val duplicateJarNames = bootJar.classpath?.files.orEmpty()
+            .filter { it.isFile }
+            .groupBy { it.name }
+            .filterValues { it.size > 1 }
+
+        if (duplicateJarNames.isNotEmpty()) {
+            throw GradleException(
+                "Jars with the same file name would overwrite each other in BOOT-INF/lib: " +
+                    duplicateJarNames.map { (name, files) -> "$name (${files.joinToString()})" })
+        }
+    }
+}
