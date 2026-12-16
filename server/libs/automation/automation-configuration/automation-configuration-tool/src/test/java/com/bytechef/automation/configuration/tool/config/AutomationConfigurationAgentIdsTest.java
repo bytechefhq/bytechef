@@ -24,8 +24,10 @@ import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
@@ -127,6 +129,7 @@ class AutomationConfigurationAgentIdsTest {
                 PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, mock(WorkflowValidatorTools.class),
                 mock(WorkflowInstructionTools.class), mock(InteractivePickerToolCallbacks.class),
                 mock(ActionDefinitionService.class), mock(ActionDefinitionFacade.class),
+                mock(ClusterElementDefinitionService.class), mock(ClusterElementDefinitionFacade.class),
                 mock(TriggerDefinitionService.class), mock(TriggerDefinitionFacade.class),
                 mock(PropertyOptionsResolver.class), mock(ScopedConnectionGuard.class),
                 emptyAgentToolCallbackContributorProvider()));

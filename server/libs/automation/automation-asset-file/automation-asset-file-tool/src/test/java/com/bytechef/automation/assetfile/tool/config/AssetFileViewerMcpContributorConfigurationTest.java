@@ -17,6 +17,7 @@
 package com.bytechef.automation.assetfile.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,13 +57,15 @@ class AssetFileViewerMcpContributorConfigurationTest {
     }
 
     @Test
-    void testContributesTheListAndReadToolsWorkspaceScoped() {
+    void testContributesTheFileToolsWorkspaceScoped() {
         List<ToolCallback> toolCallbacks = contributor().getToolCallbacks();
 
         assertThat(toolCallbacks)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
-            .containsExactly("listAssetFiles", "getAssetFileContent");
+            .containsExactlyInAnyOrder(
+                "listAssetFiles", "getAssetFileContent", "createAssetFile", "createBinaryAssetFile",
+                "createAssetFileFromUrl", "updateAssetFileContent", "cloneAssetFile");
         assertThat(toolCallbacks)
             .allSatisfy(toolCallback -> {
                 assertThat(toolCallback).isInstanceOf(WorkspaceScopedFlatToolCallback.class);
@@ -100,7 +103,11 @@ class AssetFileViewerMcpContributorConfigurationTest {
 
     @Test
     void testListAssetFilesRefusesAWorkspaceTheCallerCannotAccess() {
-        String result = findToolCallback("listAssetFiles").call("{\"workspaceId\":99}");
+        ToolCallback toolCallback = findToolCallback("listAssetFiles");
+
+        clearInvocations(assetFileFacade);
+
+        String result = toolCallback.call("{\"workspaceId\":99}");
 
         assertThat(result).contains("not accessible");
 
@@ -133,6 +140,20 @@ class AssetFileViewerMcpContributorConfigurationTest {
         assertThat(result).contains("not accessible");
 
         verify(assetFileFacade, never()).findByIdInWorkspace(5L, 99L);
+    }
+
+    @Test
+    void testWriteToolsRefuseAWorkspaceTheCallerCannotAccess() {
+        ToolCallback toolCallback = findToolCallback("createAssetFile");
+
+        clearInvocations(assetFileFacade);
+
+        String result = toolCallback.call(
+            "{\"workspaceId\":99,\"name\":\"notes.txt\",\"content\":\"hello\"}");
+
+        assertThat(result).contains("not accessible");
+
+        verifyNoInteractions(assetFileFacade);
     }
 
     @Test

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -34,6 +35,7 @@ class ApiCollectionMcpContributorConfigurationTest {
         .withConfiguration(AutoConfigurations.of(ApiCollectionToolCallbacksFactoryConfiguration.class))
         .withUserConfiguration(ApiCollectionAgentConfiguration.class, ApiCollectionMcpContributorConfiguration.class)
         .withBean(ProjectFacade.class, () -> mock(ProjectFacade.class))
+        .withBean(ProjectWorkflowFacade.class, () -> mock(ProjectWorkflowFacade.class))
         .withPropertyValues("bytechef.edition=ee");
 
     @Test
@@ -48,14 +50,14 @@ class ApiCollectionMcpContributorConfigurationTest {
 
                 List<ToolCallback> toolCallbacks = mcpServerToolCallbackContributor.getToolCallbacks();
 
-                assertThat(toolCallbacks).hasSize(1);
-
-                ToolCallback toolCallback = toolCallbacks.getFirst();
-
-                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
-
-                assertThat(toolDefinition.name()).isEqualTo("createApiCollection");
-                assertThat(toolDefinition.inputSchema()).doesNotContain("workspaceId");
+                assertThat(toolCallbacks)
+                    .extracting(ToolCallback::getToolDefinition)
+                    .extracting(ToolDefinition::name)
+                    .containsExactly("createApiCollection");
+                assertThat(toolCallbacks)
+                    .extracting(ToolCallback::getToolDefinition)
+                    .extracting(ToolDefinition::inputSchema)
+                    .allSatisfy(inputSchema -> assertThat(inputSchema).doesNotContain("workspaceId"));
             });
     }
 

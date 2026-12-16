@@ -405,6 +405,7 @@ A coding agent can author a workflow itself with these tools, without an AI mode
 | `searchTasks`, `listTasks`, `getTask`, `getTaskProperties`, `getTaskOutputProperty`, `getTaskDefinition` | The same lookups across actions, triggers and task dispatchers |
 | `listConnections` | List a workspace's connections in the current environment, optionally for one component |
 | `lookupPropertyOptions` | Get the real options of a dynamic property, such as a Slack channel, using one of the workspace's connections |
+| `lookupClusterElementPropertyOptions` | The same for a cluster element, such as one side of a Data Sync or a tool of an AI Agent |
 | `searchDocs` | Search the ByteChef documentation; available when the environment has a default embedding model |
 
 ### Workspace resources
@@ -412,12 +413,12 @@ A coding agent can author a workflow itself with these tools, without an AI mode
 | Group | Tools |
 |---|---|
 | Skills (read-only; `authorSkill` creates and changes them) | `getAiSkills`, `getAiSkill`, `getAiSkillFilePaths`, `getAiSkillFileContent` |
-| MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
+| MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `listMcpProjectWorkflows`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
 | Deployments | `listProjectDeployments`, `getProjectDeployment`, `createProjectDeployment`, `updateProjectDeployment`, `updateProjectDeploymentWorkflow`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
 | Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
 | AI Agent evaluations (the AI Agent node by `workflowId` and `workflowNodeName`, tests, scenarios, judges and runs by their id; `deleteAiAgentEvalItem` and `startAiAgentEvalRun` need approval in the AI Hub) | `getAiAgentEvalConfiguration`, `createAiAgentEvalTest`, `updateAiAgentEvalTest`, `createAiAgentEvalScenarios`, `updateAiAgentEvalScenario`, `createAiAgentEvalJudge`, `updateAiAgentEvalJudge`, `saveAiAgentEvalToolSimulation`, `deleteAiAgentEvalItem`, `startAiAgentEvalRun`, `listAiAgentEvalRuns`, `getAiAgentEvalRun`, `getAiAgentEvalTranscript`, `compareAiAgentEvalRuns` |
 | API collections (Enterprise Edition) | `listApiCollections`, `getApiCollection`, `createApiCollection` |
-| Files (read-only) | `listAssetFiles`, `getAssetFileContent` |
+| Files | `listAssetFiles`, `getAssetFileContent`, `createAssetFile`, `createBinaryAssetFile`, `createAssetFileFromUrl`, `updateAssetFileContent`, `cloneAssetFile` |
 | Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
 
 ### Viewers (MCP Apps)

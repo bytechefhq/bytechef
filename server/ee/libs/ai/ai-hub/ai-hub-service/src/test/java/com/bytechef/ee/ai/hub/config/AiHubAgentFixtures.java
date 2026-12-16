@@ -153,7 +153,8 @@ public final class AiHubAgentFixtures {
     public final CustomComponentFacade customComponentFacade = mock(CustomComponentFacade.class);
     public final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
     public final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
-        new ApiCollectionToolCallbacksFactory(mock(ApiCollectionFacade.class), mock(ProjectFacade.class));
+        new ApiCollectionToolCallbacksFactory(
+            mock(ApiCollectionFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowFacade.class));
     public final AiAgentEvalToolCallbacksFactory aiAgentEvalToolCallbacksFactory =
         new AiAgentEvalToolCallbacksFactory(mock(AiAgentEvalFacade.class));
     public final ApiConnectorToolCallbacksFactory apiConnectorToolCallbacksFactory =

@@ -1,9 +1,10 @@
 To copy records from one system to another (a Data Sync: a source, a destination and a field mapping that
 run as a workflow ByteChef generates), use the Data Sync tools, never updateWorkflow: the generated
 workflow cannot be edited. listDataSyncs and createDataSync take a workspaceId and an optional
-environment, searchDataSyncOperations takes a kind, the other tools the dataSyncId. Ask the user for the
-value of a property that needs a lookup, such as an Airtable base or table id, and for the reference to
-the stored file a CSV or JSON side needs; never guess either. Build one in this order: createDataSync;
+environment, searchDataSyncOperations takes a kind, the other tools the dataSyncId. For a property that
+needs a lookup, such as an Airtable base or table id, call lookupClusterElementPropertyOptions and let the
+user choose from the options it returns. Ask the user for the reference to the stored file a CSV or JSON
+side needs. Never guess either. Build one in this order: createDataSync;
 searchDataSyncOperations and setDataSyncElement for the SOURCE, then for the DESTINATION;
 listDataSyncFields for each side and setDataSyncMapping; setDataSyncTrigger for a schedule. Set both
 operations before the mapping: changing the operation of either side deletes the mapping, so it is refused

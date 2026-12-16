@@ -41,10 +41,13 @@ import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.ComponentTools;
+import com.bytechef.platform.component.tool.LookupClusterElementPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCallback;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
@@ -92,7 +95,7 @@ public class WorkflowEditorAgentConfiguration {
 
         ## Asking the user
 
-        When a choice is genuinely the user's and you hold 2 to 4 real options for it (values lookupPropertyOptions
+        When a choice is genuinely the user's and you hold 2 to 4 real options for it (values a lookup tool
         returned in this delegation, or fixed options from the property definition),
         ask ONE question with askUserQuestion and stop. Every option must be one of those values.
         """;
@@ -148,6 +151,8 @@ public class WorkflowEditorAgentConfiguration {
     private final InteractivePickerToolCallbacks interactivePickerToolCallbacks;
     private final ActionDefinitionService actionDefinitionService;
     private final ActionDefinitionFacade actionDefinitionFacade;
+    private final ClusterElementDefinitionService clusterElementDefinitionService;
+    private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final TriggerDefinitionService triggerDefinitionService;
     private final TriggerDefinitionFacade triggerDefinitionFacade;
     private final PropertyOptionsResolver propertyOptionsResolver;
@@ -166,6 +171,8 @@ public class WorkflowEditorAgentConfiguration {
         InteractivePickerToolCallbacks interactivePickerToolCallbacks,
         ActionDefinitionService actionDefinitionService,
         ActionDefinitionFacade actionDefinitionFacade,
+        ClusterElementDefinitionService clusterElementDefinitionService,
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade,
         TriggerDefinitionService triggerDefinitionService,
         TriggerDefinitionFacade triggerDefinitionFacade,
         PropertyOptionsResolver propertyOptionsResolver,
@@ -177,6 +184,8 @@ public class WorkflowEditorAgentConfiguration {
         this.scopedConnectionGuard = scopedConnectionGuard;
         this.actionDefinitionService = actionDefinitionService;
         this.actionDefinitionFacade = actionDefinitionFacade;
+        this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.triggerDefinitionService = triggerDefinitionService;
         this.triggerDefinitionFacade = triggerDefinitionFacade;
         this.propertyOptionsResolver = propertyOptionsResolver;
@@ -380,6 +389,10 @@ public class WorkflowEditorAgentConfiguration {
             new LookupComponentPropertyOptionsToolCallback(
                 actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
                 propertyOptionsResolver, ToolStateVisibilityMetrics.NOOP, scopedConnectionGuard));
+        toolCallbacks.add(
+            new LookupClusterElementPropertyOptionsToolCallback(
+                clusterElementDefinitionService, clusterElementDefinitionFacade, propertyOptionsResolver,
+                ToolStateVisibilityMetrics.NOOP, scopedConnectionGuard));
         toolCallbacks.addAll(webSearchToolCallbacks);
         toolCallbacks.addAll(workflowBuilderToolCallbacks());
 

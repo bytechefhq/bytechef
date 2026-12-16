@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnEEVersion
 public class ApiCollectionMcpContributorConfiguration {
 
-    private static final Set<String> VIEWER_TOOL_NAMES = Set.of("listApiCollections");
+    private static final Set<String> VIEWER_TOOL_NAMES = Set.of("getApiCollection", "listApiCollections");
 
     @Bean
     McpServerToolCallbackContributor apiCollectionFlatCrudMcpContributor(
