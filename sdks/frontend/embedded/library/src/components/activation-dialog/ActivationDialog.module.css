@@ -1,3 +1,7 @@
+.activationDialog.activationDialog {
+    max-width: 40rem;
+}
+
 .steps {
     display: flex;
     flex-direction: column;
