@@ -26,6 +26,7 @@ dependencies {
     testImplementation(project(":server:ee:libs:automation:automation-security-web:automation-security-web-impl"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:config:security-config"))
+    testImplementation(project(":server:libs:config:static-resources-config"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     testImplementation(project(":server:libs:platform:platform-security:platform-security-api"))
