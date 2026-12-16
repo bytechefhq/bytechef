@@ -43,7 +43,7 @@ test.describe('Property formula modes', () => {
     });
 
     test.describe('Formula switch visibility', () => {
-        test('should show the Formula switch on string, number, integer, boolean, select and date properties', async () => {
+        test('should show the Formula switch on string, number, integer, boolean, select, date and file entry properties', async () => {
             for (const propertyName of [
                 'stringMinLength',
                 'numberPrecision',
@@ -51,16 +51,10 @@ test.describe('Property formula modes', () => {
                 'bool',
                 'optionsNoMultiselect',
                 'date',
+                'fileEntry',
             ]) {
                 await expect(getFormulaSwitch(getProperty(configurationPanel, propertyName))).toBeVisible();
             }
-        });
-
-        test('should hide the Formula switch on a file entry property', async () => {
-            const fileEntryProperty = getProperty(configurationPanel, 'fileEntry');
-
-            await expect(getPropertyEditor(fileEntryProperty)).toBeVisible();
-            await expect(getFormulaSwitch(fileEntryProperty)).toHaveCount(0);
         });
     });
 
