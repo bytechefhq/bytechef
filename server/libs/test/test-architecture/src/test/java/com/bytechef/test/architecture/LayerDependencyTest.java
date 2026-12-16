@@ -28,26 +28,35 @@ import org.junit.jupiter.api.Test;
 /**
  * @author Ivica Cardic
  */
-class PlatformModuleDependencyTest {
+class LayerDependencyTest {
 
-    private static final Pattern AUTOMATION_PATTERN = Pattern.compile("^:server:(?:ee:)?libs:automation:.+");
-    private static final Pattern PLATFORM_PATTERN = Pattern.compile("^:server:(?:ee:)?libs:platform:.+");
+    private static final Pattern LAYER_PATTERN = Pattern.compile("^:server:(?:ee:)?libs:([^:]+):.+");
 
     @Test
     void testPlatformModulesDoNotDependOnAutomationModules() throws IOException {
+        assertNoDependencies("platform", "automation");
+    }
+
+    @Test
+    void testPlatformModulesDoNotDependOnEmbeddedModules() throws IOException {
+        assertNoDependencies("platform", "embedded");
+    }
+
+    @Test
+    void testAutomationModulesDoNotDependOnEmbeddedModules() throws IOException {
+        assertNoDependencies("automation", "embedded");
+    }
+
+    private static void assertNoDependencies(String layer, String forbiddenLayer) throws IOException {
         Set<String> violations = new TreeSet<>();
 
         for (ServerModule serverModule : ServerModule.readAll()) {
-            Matcher platformMatcher = PLATFORM_PATTERN.matcher(serverModule.projectPath());
-
-            if (!platformMatcher.matches()) {
+            if (!isInLayer(serverModule.projectPath(), layer)) {
                 continue;
             }
 
             for (String dependency : serverModule.dependencies()) {
-                Matcher automationMatcher = AUTOMATION_PATTERN.matcher(dependency);
-
-                if (automationMatcher.matches()) {
+                if (isInLayer(dependency, forbiddenLayer)) {
                     violations.add(serverModule.projectPath() + " -> " + dependency);
                 }
             }
@@ -55,8 +64,15 @@ class PlatformModuleDependencyTest {
 
         assertThat(violations)
             .as(
-                "Platform modules do not depend on automation modules. Declare an interface in the platform -api " +
-                    "module and implement it in an automation module.")
+                "Modules in %s do not depend on modules in %s. Declare an interface in an -api module of %s and " +
+                    "implement it in %s.",
+                layer, forbiddenLayer, layer, forbiddenLayer)
             .isEmpty();
+    }
+
+    private static boolean isInLayer(String projectPath, String layer) {
+        Matcher matcher = LAYER_PATTERN.matcher(projectPath);
+
+        return matcher.matches() && layer.equals(matcher.group(1));
     }
 }

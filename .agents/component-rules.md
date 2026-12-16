@@ -204,7 +204,8 @@ enforcer resolves the workspace through `JobPrincipalWorkspaceResolver`
 When that yields nothing, as in a workflow editor test run, which carries no job principal, it falls back to
 `ToolCall.workflowId` → the workflow's project → project workspace (`resolveByWorkflowId`), so workspace rules also
 apply in the editor. Only a run that has no workspace resolves to `null`, which is exactly the tenant-wide query: a
-non-automation run, a null principal and workflow, or a workflow outside any project. **A lookup that fails
+non-automation run (so only tenant-wide rules apply to an Embedded run), a null principal and workflow, or a
+workflow outside any project. **A lookup that fails
 throws**, a deleted deployment included, and the enforcer then denies the call; it never narrows to tenant-wide
 rules, which would silently skip the workspace's own. Failed lookups are not cached. On worker-app the workflow
 lookup goes to configuration-app through `RemoteProjectServiceClient.fetchWorkflowProject`, and the principal lookup
@@ -282,9 +283,9 @@ The enforcement side lives in `platform-component-rule-enforcer`: `ComponentRule
 `ComponentRuleServiceImpl`, `ComponentRuleSettingsServiceImpl`, the repository, the changelog and the facade, stays in
 `platform-component-rule-service`. The audit event names both sides record live in `platform-component-rule-api`.
 `JobPrincipalWorkspaceResolver` looks the workspace up through `ComponentRuleWorkspaceResolver`, which
-`automation-component-rule-enforcer` implements on `ProjectService`; an app with the enforcer module needs that module
+`automation-component-rule-workspace` implements on `ProjectService`; an app with the enforcer module needs that module
 too, or it does not start. server-app takes all three modules; configuration-app takes only the data side, since it runs
-no agent tool calls; worker-app takes the two enforcer modules plus `platform-component-rule-remote-client`.
+no agent tool calls; worker-app takes the enforcer and workspace modules plus `platform-component-rule-remote-client`.
 
 On a distributed EE deployment configuration-app owns the rule data (service, GraphQL and
 `platform-component-rule-remote-rest`). worker-app's `RemoteComponentRuleServiceClient` reads the enabled rules

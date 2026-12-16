@@ -318,7 +318,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-promotion"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-agent-eval-service"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-usage-service"))
-    implementation(project(":server:ee:libs:automation:automation-component-rule:automation-component-rule-enforcer"))
+    implementation(project(":server:ee:libs:automation:automation-component-rule:automation-component-rule-workspace"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-rest"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-service"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-handler:automation-api-platform-handler-rest"))
