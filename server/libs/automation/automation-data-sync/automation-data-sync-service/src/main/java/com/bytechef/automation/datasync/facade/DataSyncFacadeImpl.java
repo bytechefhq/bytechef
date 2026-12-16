@@ -100,6 +100,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -416,7 +417,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_SYNC_VIEW')")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<DataSyncDTO> getDataSyncs(long workspaceId) {
         return workspaceDataSyncs(workspaceId)
             .stream()
@@ -662,7 +663,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
 
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_SYNC_VIEW')")
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<DataSyncDeploymentDTO> getDataSyncDeployments(long workspaceId) {
         List<DataSyncDeploymentDTO> dataSyncDeploymentDTOs = new ArrayList<>();
 
