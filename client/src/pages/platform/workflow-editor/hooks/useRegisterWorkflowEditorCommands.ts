@@ -1,7 +1,7 @@
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import {type CommandType} from '@/shared/command-bar/types';
 import {useRegisterCommands} from '@/shared/command-bar/useRegisterCommands';
-import {CodeIcon, PanelBottomIcon, SettingsIcon, SquareArrowDownIcon, SquareArrowUpIcon} from 'lucide-react';
+import {CodeIcon, PanelBottomIcon, SettingsIcon, SquareArrowDownIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
 const GROUP = 'Workflow Editor';
@@ -13,7 +13,6 @@ export function useRegisterWorkflowEditorCommands(): void {
             setShowEditWorkflowDialog,
             setShowWorkflowCodeEditorSheet,
             setShowWorkflowInputsSheet,
-            setShowWorkflowOutputsSheet,
         } = useWorkflowEditorStore.getState();
 
         return [
@@ -23,13 +22,6 @@ export function useRegisterWorkflowEditorCommands(): void {
                 icon: SquareArrowDownIcon,
                 id: 'workflowEditor.inputs',
                 title: 'Edit workflow inputs',
-            },
-            {
-                actions: [{run: () => setShowWorkflowOutputsSheet(true), type: 'callback'}],
-                group: GROUP,
-                icon: SquareArrowUpIcon,
-                id: 'workflowEditor.outputs',
-                title: 'Edit workflow outputs',
             },
             {
                 actions: [{run: () => setShowWorkflowCodeEditorSheet(true), type: 'callback'}],
