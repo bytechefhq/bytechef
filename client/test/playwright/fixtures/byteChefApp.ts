@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/rules-of-hooks, no-empty-pattern -- Playwright fixtures use 'use' callback, not React hooks */
-import {type APIRequestContext, expect, test as base} from '@playwright/test';
+import {type APIRequestContext, type Page, expect, test as base} from '@playwright/test';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 
@@ -70,8 +70,14 @@ export function createCompileBombSource(nesting: number, sizeInBytes: number): s
     return `${source}export default function App(){ return null; }\n`;
 }
 
-export function toViewerPath(instanceId: string, preview = false): string {
+function toViewerPath(instanceId: string, preview = false): string {
     return `/app-viewer.html?instance=${instanceId}${preview ? '&mode=preview' : ''}`;
+}
+
+export async function openViewer(page: Page, instanceId: string, preview = false): Promise<void> {
+    await expect(async () => {
+        await page.goto(toViewerPath(instanceId, preview));
+    }).toPass({timeout: 30000});
 }
 
 export async function uploadAssetFile(
