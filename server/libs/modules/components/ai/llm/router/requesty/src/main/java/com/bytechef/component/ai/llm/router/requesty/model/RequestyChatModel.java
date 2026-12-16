@@ -20,9 +20,6 @@ import static com.bytechef.component.ai.llm.router.requesty.constant.RequestyCon
 
 import com.bytechef.component.ai.llm.router.model.RouterChatModel;
 import com.bytechef.component.ai.llm.util.ModelUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -44,6 +41,9 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Requesty builds its own chat completions request instead of the one from {@link RouterChatModel}: the Requesty router
@@ -54,7 +54,7 @@ import reactor.core.publisher.Flux;
  */
 public class RequestyChatModel extends RouterChatModel {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final JsonMapper JSON_MAPPER = new JsonMapper();
 
     private final RestClient restClient;
     private final WebClient webClient;
@@ -217,10 +217,10 @@ public class RequestyChatModel extends RouterChatModel {
         }
 
         try {
-            String content = getContent(OBJECT_MAPPER.readValue(data, new TypeReference<>() {}), "delta");
+            String content = getContent(JSON_MAPPER.readValue(data, new TypeReference<>() {}), "delta");
 
             return content == null ? null : new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             return null;
         }
     }

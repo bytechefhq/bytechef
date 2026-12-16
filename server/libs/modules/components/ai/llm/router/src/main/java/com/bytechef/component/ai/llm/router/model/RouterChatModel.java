@@ -17,8 +17,6 @@
 package com.bytechef.component.ai.llm.router.model;
 
 import com.bytechef.component.ai.llm.util.ModelUtils;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -40,13 +38,16 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Marko Kriskovic
  */
 public abstract class RouterChatModel implements org.springframework.ai.chat.model.ChatModel {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final JsonMapper JSON_MAPPER = new JsonMapper();
 
     private final RestClient restClient;
     private final WebClient webClient;
@@ -214,8 +215,8 @@ public abstract class RouterChatModel implements org.springframework.ai.chat.mod
     @SuppressWarnings("unchecked")
     private static ChatResponse parseStreamChunk(String data) {
         try {
-            Map<String, Object> chunk = OBJECT_MAPPER.readValue(
-                data, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+            Map<String, Object> chunk = JSON_MAPPER.readValue(
+                data, new TypeReference<Map<String, Object>>() {});
             List<Map<String, Object>> choices = (List<Map<String, Object>>) chunk.get("choices");
 
             if (choices == null || choices.isEmpty()) {
@@ -236,7 +237,7 @@ public abstract class RouterChatModel implements org.springframework.ai.chat.mod
             }
 
             return new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
-        } catch (JsonProcessingException ignored) {
+        } catch (JacksonException ignored) {
             return null;
         }
     }
