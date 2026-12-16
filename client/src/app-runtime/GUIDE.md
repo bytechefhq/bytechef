@@ -13,21 +13,15 @@ transitions, animations, `aspectRatio`, `font` shorthand or CSS variables. Margi
 `inherit`, `initial` and `unset` work for colors and text, not for sizes, borders, `display`, `position` or `overflow`.
 
 An app is stopped when it draws too much: more than 5,000 elements, more than 500,000 characters in its texts, attributes
-and fields, or drawing that keeps the computer busy for seconds. Show long lists in pages. Layouts inside layouts count too: each grid or `Columns`
-makes everything in it about six times as expensive, each flex box, table, `Stack`, `Row` or `Card` about two and a half
-times, and sizes in percent add to it. Put at most two `Columns` inside each other. A `select` can't hold another one.
+and fields, more than 10,000 in one `option`, or drawing that keeps the computer busy for seconds. Show long lists in
+pages. Layouts inside layouts count too: each grid or `Columns` makes everything in it about six times as expensive, each
+flex box, table, `Stack`, `Row` or `Card` about two and a half times, and sizes in percent add to it. Put at most two
+`Columns` inside each other. A `select` can't hold another one.
 
-Text above these limits is cut and the app goes on: 25,000 characters in one block (a `p`, `div`, `td` or `li`, with the
-`span`, `strong` and `a` elements in it, also those shown as blocks) and 250,000 on screen, with the values of fields. Of
-these, 100,000 can be in scripts other than Latin, Greek and Cyrillic, with Chinese, Japanese, Korean and emoji, and only
-25,000 in scripts such as Arabic, Hebrew, Hindi and Thai or in symbols such as arrows. Show a longer text in several blocks or
-pages. A field holds 100,000 characters; don't edit a longer text in one, because saving it would store the cut text.
-With more than 100,000 characters on screen, or 5,000 of Arabic, Hebrew, Hindi or Thai, `wordBreak` and `overflowWrap`
-have no effect. A screen can show 200 different fonts (size, weight, family and style together), and a text can be inside
-at most 10 inline elements.
+Text is shown exactly as you send it. Only a text with more than 30,000 characters without a space or line break in one
+block is replaced by "This text is too long to show." A field with more than 100,000 characters can only be read.
 
-A grid can have 60 columns and 60 rows in its template, and a cell can span 60 columns. `gridAutoFlow` takes `row` or
-`column`, not `dense`, `display` takes no `inline` or `contents`, and `textAlign` takes no `justify`.
+A grid can have 60 columns and 60 rows in its template, and a cell can span 60 columns. `gridAutoFlow` takes no `dense`.
 
 Events work as in React: `onClick`, `onChange`, `onInput`, `onSubmit`, `onKeyDown`, `onFocus`, `onBlur`, `onDoubleClick`.
 An event has `type`, `target` (`value`, `checked`, `name`, `id`, `type`), `stopPropagation()` and, for `onKeyDown`, `key`,

@@ -1,4 +1,4 @@
-import {ATTRS, CHOICE_TYPES, CLASS_TALLIES, FIELD_TAGS, MAXIMUM_FIELD_LENGTH, toText} from './allowlist';
+import {ATTRS, CHOICE_TYPES, CLASS_TALLIES, FIELD_TAGS, toText} from './allowlist';
 import {cutText} from './reports';
 import {toStyleDeclaration} from './styles';
 
@@ -11,7 +11,6 @@ interface TranslationOptionsI {
 
 const CHARACTERS_PER_WORK = 10;
 const MAXIMUM_CLASS_LENGTH = 1000;
-const MAXIMUM_LISTED_VALUES = 1000;
 const MAXIMUM_NAMES = 60;
 const MAXIMUM_QUOTE_LENGTH = 50;
 
@@ -59,13 +58,16 @@ export function createAttributeCheck(work: (amount: number) => boolean) {
         const names = readNames(values);
         const styleNames = names && isRecord(values.style) ? readNames(values.style) : [];
 
+        const lists = LIST_NAMES.map((name) => values[name]).filter(Array.isArray);
+
         return (
             names !== undefined &&
             styleNames !== undefined &&
+            work(lists.reduce((sum, list) => sum + list.length, 0)) &&
             work(
                 measureRecord(values, names) +
                     (isRecord(values.style) ? measureRecord(values.style, styleNames) : 0) +
-                    measureLists(values)
+                    lists.reduce((sum, list) => sum + measureTexts(list), 0)
             )
         );
     };
@@ -78,7 +80,6 @@ export function getDefaultAttributes(tag: string) {
         attributes.set('role', 'button');
     } else if (tag === 'input' || tag === 'textarea') {
         attributes.set('autocomplete', 'off');
-        attributes.set('maxlength', String(MAXIMUM_FIELD_LENGTH));
     }
 
     return attributes;
@@ -148,12 +149,6 @@ function isWithoutEffect(name: string, value: unknown) {
         name === 'style' ||
         name.startsWith('data-')
     );
-}
-
-function measureLists(values: Record<string, unknown>) {
-    return LIST_NAMES.map((name) => values[name])
-        .filter(Array.isArray)
-        .reduce((sum, list) => sum + measureTexts(list.slice(0, MAXIMUM_LISTED_VALUES)), 0);
 }
 
 function measureRecord(values: Record<string, unknown>, names: string[]) {

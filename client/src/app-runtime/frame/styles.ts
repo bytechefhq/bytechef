@@ -159,7 +159,9 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
     }),
     ...createRules('display', {
         hasLimit: true,
-        words: 'block flex grid inline-block inline-flex inline-grid list-item none table table-cell table-row',
+        words:
+            'block contents flex grid inline inline-block inline-flex inline-grid list-item none table table-cell ' +
+            'table-row',
     }),
     ...createRules('flexDirection flexWrap', {
         words: 'column column-reverse nowrap row row-reverse wrap wrap-reverse',
@@ -188,7 +190,7 @@ const STYLE_RULES = new Map<string, StyleRuleI>([
     }),
     ...createRules('resize', {words: 'both horizontal none vertical'}),
     ...createRules('tableLayout', {words: 'auto fixed'}),
-    ...createRules('textAlign', {words: 'center end left right start'}),
+    ...createRules('textAlign', {words: 'center end justify left right start'}),
     ...createRules('textDecoration textDecorationLine', {
         functions: COLOR_FUNCTIONS,
         words: `line-through none overline solid underline ${COLOR_WORDS}`,

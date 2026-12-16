@@ -111,6 +111,50 @@ export default function App() {
 }
 `;
 
+const EDIT_APP = `
+import {useState} from 'react';
+import {Button, Dialog, Page, Table, Textarea, useTable} from '@bytechef/app';
+
+export default function App() {
+    const {rows, update} = useTable('rows', {limit: 200});
+    const [row, setRow] = useState(null);
+
+    return (
+        <Page title="Rows">
+            <Table rows={rows} columns={Array.from({length: 10}, (_, index) => ({key: 'c' + index, title: 'C' + index}))}
+                onRowClick={setRow} />
+            <Dialog open={row !== null} title="Edit" onClose={() => setRow(null)}
+                actions={<Button onClick={() => update(row.id, {note: row.note})}>Save</Button>}>
+                <Textarea label="Note" value={row ? row.note : ''}
+                    onChange={(event) => setRow({...row, note: event.target.value})} />
+            </Dialog>
+        </Page>
+    );
+}
+`;
+
+const FILTER_APP = `
+import {useState} from 'react';
+import {Input, Page, Table} from '@bytechef/app';
+
+const ROWS = Array.from({length: 300}, (_, index) => ({
+    id: index,
+    ...Object.fromEntries(Array.from({length: 5}, (_, column) => ['c' + column, index + ' ' + column + ' ' + 'text '.repeat(50)])),
+}));
+
+export default function App() {
+    const [filter, setFilter] = useState('');
+
+    return (
+        <Page title="Rows">
+            <Input label="Filter" value={filter} onChange={(event) => setFilter(event.target.value)} />
+            <Table rows={ROWS.filter((row) => String(row.id).includes(filter))}
+                columns={Array.from({length: 5}, (_, index) => ({key: 'c' + index, title: 'C' + index}))} />
+        </Page>
+    );
+}
+`;
+
 describe('the renderer with the runtime of the worker', () => {
     afterEach(stopTestRuntime);
 
@@ -218,6 +262,92 @@ describe('the renderer with the runtime of the worker', () => {
         expect(root.querySelectorAll('td')).toHaveLength(2000);
         expect(refusals).toEqual([]);
     });
+
+    const createRows = (text: string) =>
+        Array.from({length: 200}, (_, index) => ({
+            id: index + 1,
+            note: 'n'.repeat(399),
+            ...Object.fromEntries(
+                Array.from({length: 10}, (_, column) => [`c${column}`, `${index} ${column} ${text}`])
+            ),
+        }));
+
+    it('saves the whole value of a dialog over a full table, and one more character', async () => {
+        const rows = createRows('text '.repeat(28));
+
+        const {getCalls, refusals, screen} = await startRuntime(EDIT_APP, ({method}) =>
+            method === 'list' ? {rows, total: 200} : rows[0]
+        );
+
+        fireEvent.click(await screen.findByText(/^0 0/, {}, {timeout: 10_000}));
+
+        const area = await screen.findByLabelText('Note', {}, {timeout: 10_000});
+
+        expect(area).toHaveValue('n'.repeat(399));
+
+        fireEvent.input(area, {target: {value: `${(area as HTMLTextAreaElement).value}x`}});
+
+        await waitFor(() => expect(area).toHaveValue(`${'n'.repeat(399)}x`));
+
+        fireEvent.click(screen.getByText('Save'));
+
+        await waitFor(() =>
+            expect(JSON.stringify(getCalls().filter(({method}) => method === 'update'))).toContain(
+                `"${'n'.repeat(399)}x"`
+            )
+        );
+
+        expect(refusals).toEqual([]);
+    }, 30_000);
+
+    it('fills every cell again after a filter', async () => {
+        const {refusals, root, screen} = await startRuntime(FILTER_APP);
+
+        const readCells = () => [...root.querySelectorAll('td')].map((cell) => cell.textContent);
+
+        await waitFor(() => expect(readCells()).toHaveLength(1500), {timeout: 10_000});
+
+        const cells = readCells();
+
+        expect(
+            cells.every((text, index) => text === `${Math.floor(index / 5)} ${index % 5} ${'text '.repeat(50)}`)
+        ).toBe(true);
+
+        for (const [filter, count] of [
+            ['1', 138 * 5],
+            ['', 1500],
+        ] as const) {
+            fireEvent.input(screen.getByLabelText('Filter'), {target: {value: filter}});
+
+            await waitFor(() => expect(readCells()).toHaveLength(count), {timeout: 10_000});
+        }
+
+        expect(readCells()).toEqual(cells);
+        expect(refusals).toEqual([]);
+    }, 30_000);
+
+    it.each([
+        ['Arabic', '\u0645\u0631\u062d\u0628\u0627 '],
+        ['Hindi', '\u0928\u092e\u0938\u094d\u0924\u0947 '],
+        ['Thai', '\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35'],
+    ])(
+        'draws the largest page of a table in %s',
+        async (name, word) => {
+            const rows = createRows(word.repeat(15));
+
+            const {refusals, root, screen} = await startRuntime(TABLE_APP, () => ({rows, total: 200}));
+
+            await screen.findByText(/^199 9/, {}, {timeout: 10_000});
+
+            const cells = [...root.querySelectorAll('td')].map((cell) => cell.textContent);
+
+            expect(cells).toEqual(
+                rows.flatMap((row) => Object.entries(row).flatMap(([key, text]) => (/^c/.test(key) ? text : [])))
+            );
+            expect(refusals).toEqual([]);
+        },
+        30_000
+    );
 
     it.each([
         ['expenses', 'Lunch'],

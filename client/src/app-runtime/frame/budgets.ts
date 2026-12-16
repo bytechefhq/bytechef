@@ -2,19 +2,7 @@ import type {BudgetType} from './frameProtocol';
 
 export type CountType = 'elements' | 'text' | 'textNodes';
 
-export type TallyType =
-    | 'characters'
-    | 'complexCharacters'
-    | 'directionMarks'
-    | 'gridSpans'
-    | 'groups'
-    | 'layers'
-    | 'mergedCells'
-    | 'rareCharacters'
-    | 'scriptChanges'
-    | 'shapedCharacters'
-    | 'tabs'
-    | 'variationSelectors';
+export type TallyType = 'gridSpans' | 'groups' | 'layers' | 'mergedCells';
 
 export const MAXIMUMS: Record<BudgetType, number> = {
     callData: 10_000_000,
@@ -30,21 +18,16 @@ export const MAXIMUMS: Record<BudgetType, number> = {
 };
 
 const TALLY_MAXIMUMS: Record<TallyType, number> = {
-    characters: 250_000,
-    complexCharacters: 100_000,
-    directionMarks: 100,
     gridSpans: 20_000,
     groups: 250,
     layers: 100,
     mergedCells: 20_000,
-    rareCharacters: 1000,
-    scriptChanges: 15_000,
-    shapedCharacters: 25_000,
-    tabs: 20_000,
-    variationSelectors: 1000,
 };
 
+const MAXIMUM_OPTION_LENGTH = 10_000;
+const MAXIMUM_RARE_CHARACTERS = 5000;
 const MESSAGES_PER_SECOND = 60;
+const RARE_CHARACTER_PATTERN = /[\u{10000}-\u{10ffff}]/gu;
 const TIME_PER_SECOND = 500;
 const WINDOW_LENGTH = 1000;
 
@@ -101,19 +84,13 @@ export function createRateLimit(maximum: number, windowLength = WINDOW_LENGTH) {
 export function createBudgets(onExceeded: (budget: BudgetType) => void) {
     const counts: Record<CountType, number> = {elements: 0, text: 0, textNodes: 0};
     const tallies: Record<TallyType, number> = {
-        characters: 0,
-        complexCharacters: 0,
-        directionMarks: 0,
         gridSpans: 0,
         groups: 0,
         layers: 0,
         mergedCells: 0,
-        rareCharacters: 0,
-        scriptChanges: 0,
-        shapedCharacters: 0,
-        tabs: 0,
-        variationSelectors: 0,
     };
+
+    const rareCharacters = new Set<string>();
 
     let busyTime = 0;
 
@@ -138,10 +115,17 @@ export function createBudgets(onExceeded: (budget: BudgetType) => void) {
     const work = (amount: number) => check('work', takeWork(amount));
 
     return {
-        getAvailable: (tally: TallyType) => TALLY_MAXIMUMS[tally] - tallies[tally],
-        getTaken: (tally: TallyType) => tallies[tally],
+        getCount: (count: CountType) => counts[count],
         isExceeded: () => isExceeded,
         layout: (cost: number) => check('layout', cost <= MAXIMUMS.layout),
+        option: (textLength: number) => check('text', textLength <= MAXIMUM_OPTION_LENGTH),
+        rareCharacters: (text: string) => {
+            for (const [character] of text.matchAll(RARE_CHARACTER_PATTERN)) {
+                rareCharacters.add(character);
+            }
+
+            return check('text', rareCharacters.size <= MAXIMUM_RARE_CHARACTERS);
+        },
         release: (tally: TallyType, amount: number) => {
             tallies[tally] -= amount;
         },

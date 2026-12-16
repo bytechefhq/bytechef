@@ -261,8 +261,8 @@ describe('renderer', () => {
             expect(getAttributes(frame.drawElement('p', {id: 'a b'}, 3))).toEqual({});
         });
 
-        it('cuts long text in attributes', () => {
-            expect(createTestRenderer().drawElement('p', {title: 'a'.repeat(5000)}).title).toHaveLength(1000);
+        it('keeps long text in attributes whole', () => {
+            expect(createTestRenderer().drawElement('p', {title: 'a'.repeat(5000)}).title).toHaveLength(5000);
         });
 
         it('refuses a set with too many names before it draws any', () => {
@@ -394,12 +394,12 @@ describe('renderer', () => {
             expect([...multiple.selectedOptions].map(({value}) => value)).toEqual(['a', 'b']);
         });
 
-        it('does not let a person type more than it sends', () => {
+        it('limits typing only as the app asks', () => {
             const frame = createTestRenderer();
 
-            expect(frame.drawElement('textarea', {}, 1)).toHaveAttribute('maxlength', '100000');
+            expect(frame.drawElement('textarea', {}, 1)).not.toHaveAttribute('maxlength');
             expect(frame.drawElement('input', {maxLength: 5}, 2)).toHaveAttribute('maxlength', '5');
-            expect(frame.drawElement('input', {maxLength: 5_000_000}, 3)).toHaveAttribute('maxlength', '100000');
+            expect(frame.drawElement('input', {maxLength: 5_000_000}, 3)).toHaveAttribute('maxlength', '5000000');
         });
 
         it('turns off the suggestions of the browser in text fields', () => {
@@ -423,13 +423,58 @@ describe('renderer', () => {
             writeOut.mockRestore();
         });
 
-        it('cuts a value that is too long and says so', () => {
+        it.each(['value', 'defaultValue'])('shows a long %s whole and lets nobody change it', (name) => {
             const frame = createTestRenderer();
 
-            const area = frame.drawElement('textarea', {value: 'a'.repeat(100_001)}) as HTMLTextAreaElement;
+            const area = frame.drawElement('textarea', {[name]: 'a'.repeat(100_000)}) as HTMLTextAreaElement;
 
-            expect(area.value).toHaveLength(100_000);
+            expect(area.readOnly).toBe(false);
+            expect(frame.messages).toEqual([]);
+
+            const longValue = 'b'.repeat(100_001);
+
+            const longArea = frame.drawElement('textarea', {[name]: longValue}, 2) as HTMLTextAreaElement;
+
+            expect(longArea.value === longValue).toBe(true);
+            expect(longArea.readOnly).toBe(true);
+            expect(frame.renderer.readTarget(frame.renderer.findElement(longArea)!).value === longValue).toBe(true);
             expect(frame.getErrors()).toHaveLength(1);
+
+            frame.draw([['attributes', 2, {[name]: longValue, title: 'x'}]]);
+
+            expect(longArea.readOnly).toBe(true);
+        });
+
+        it('lets a person change a value again once it is short', () => {
+            const frame = createTestRenderer();
+
+            const input = frame.drawElement('input', {value: 'b'.repeat(100_001)}) as HTMLInputElement;
+
+            frame.draw([['attributes', 1, {value: 'b'}]]);
+
+            expect(input).toHaveValue('b');
+            expect(input.readOnly).toBe(false);
+        });
+
+        it('chooses and sends every option whole', () => {
+            const frame = createTestRenderer();
+
+            const values = Array.from({length: 1200}, (_, index) => `${index}`);
+
+            values[0] = 'y'.repeat(3000);
+
+            const select = frame.drawElement('select', {multiple: true, value: values}) as HTMLSelectElement;
+
+            frame.draw(
+                values.flatMap((value, index) => [
+                    ['create', index + 10, 'option'],
+                    ['attributes', index + 10, {value}],
+                    ['append', 1, index + 10],
+                ])
+            );
+
+            expect(select.selectedOptions).toHaveLength(1200);
+            expect(frame.renderer.readTarget(frame.renderer.findElement(select)!).value).toEqual(values);
         });
     });
 
@@ -681,38 +726,6 @@ describe('renderer', () => {
             expect(frame.getErrors()).toHaveLength(1);
         });
 
-        it('refuses an option with too much text, however the text gets there', () => {
-            const frame = createTestRenderer();
-
-            const text = 'a'.repeat(6000);
-
-            frame.draw([
-                ['create', 1, 'option'],
-                ['createText', 2, text],
-                ['append', 1, 2],
-                ['append', 0, 1],
-                ['createText', 3, text],
-                ['append', 1, 3],
-                ['createText', 4, ''],
-                ['append', 1, 4],
-                ['setText', 4, text],
-                ['create', 5, 'span'],
-                ['append', 5, 3],
-                ['append', 1, 5],
-            ]);
-
-            expect(frame.root.textContent).toHaveLength(6000);
-            expect(frame.getErrors()).toHaveLength(2);
-
-            frame.draw([
-                ['append', 1, 2],
-                ['setText', 2, 'b'.repeat(9000)],
-            ]);
-
-            expect(frame.root.textContent).toHaveLength(9000);
-            expect(frame.getErrors()).toHaveLength(2);
-        });
-
         it('bounds the depth of the tree, however it is built', () => {
             const frame = createTestRenderer();
 
@@ -783,18 +796,6 @@ describe('renderer', () => {
 
             expect(frame.root.innerHTML).toBe('<p></p>');
             expect(frame.getErrors()).toHaveLength(1);
-        });
-
-        it('cuts long text and says so', () => {
-            const frame = createTestRenderer();
-
-            frame.draw([
-                ['createText', 1, 'a'.repeat(200_000)],
-                ['append', 0, 1],
-            ]);
-
-            expect(frame.root.textContent.replaceAll('\u200b', '')).toHaveLength(25_000);
-            expect(frame.getErrors()).toHaveLength(2);
         });
 
         it('limits reports in number and length', () => {
