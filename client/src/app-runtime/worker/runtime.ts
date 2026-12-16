@@ -15,6 +15,8 @@ export type CompiledAppType = (
     react: typeof React
 ) => void;
 
+const COMPONENT_TYPES = ['react.forward_ref', 'react.lazy', 'react.memo'].map((name) => Symbol.for(name));
+
 const MODULES: Record<string, unknown> = {
     '@bytechef/app': appModule,
     react: React,
@@ -37,14 +39,29 @@ export function startApp(user: AppUserI, compiledApp: CompiledAppType, firstAppL
 
         compiledApp(requireModule, exports, React);
 
-        if (typeof exports.default !== 'function') {
+        const {default: App} = exports;
+
+        if (!isComponent(App)) {
             throw new Error('App.tsx must export a component as default.');
         }
 
-        renderApp(React.createElement(exports.default as React.ComponentType));
+        renderApp(React.createElement(App));
     } catch (error) {
         reportError(error, 'script');
     }
+}
+
+function isComponent(value: unknown): value is React.ComponentType {
+    if (typeof value === 'function') {
+        return true;
+    }
+
+    return (
+        typeof value === 'object' &&
+        value !== null &&
+        '$$typeof' in value &&
+        COMPONENT_TYPES.some((type) => type === value.$$typeof)
+    );
 }
 
 function requireModule(name: string) {

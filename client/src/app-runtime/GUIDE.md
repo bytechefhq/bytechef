@@ -13,7 +13,7 @@ take no `type="password"`, `pattern` or `autoComplete`.
 Events work as in React: `onClick`, `onChange`, `onInput`, `onSubmit`, `onKeyDown`, `onFocus`, `onBlur`, `onDoubleClick`.
 An event has `type`, `target` (`value`, `checked`, `name`, `id`, `type`), `stopPropagation()` and, for `onKeyDown`, `key`,
 `shiftKey`, `ctrlKey` and `metaKey`. A form never leaves the page, and `preventDefault()` does nothing. There are no
-hover, pointer or drag events.
+hover, pointer or drag events. Use `onSubmit`; a function as a form's `action` has no effect.
 
 Use controlled inputs. A `ref` to an element or to `Input`, `Textarea`, `Select`, `Checkbox` or `Button` has only
 `focus()` and `scrollIntoView()`; it can't read a value.
@@ -24,16 +24,22 @@ Use controlled inputs. A `ref` to an element or to `Input`, `Textarea`, `Select`
 update(id, values), remove(id)}`.
 
 - `rows` is the current page, `total` the number of rows that match the filter. `isLoading` is true until the first
-  answer; a later reload keeps the old rows on screen until the new ones arrive.
+  answer; a later reload keeps the old rows on screen until the new ones arrive. Another `key` starts again without rows.
 - `error` is `null` or an `Error` from loading the rows. Show `error.message`, not `error` itself.
 - `filter`: `{column: value}` or `{column: {contains | ne | gt | gte | lt | lte: value}}`; all must match. `contains` works
-  on text columns and ignores upper and lower case. `{column: null}` finds rows without a value and `{column: {ne: null}}`
-  rows with one. A column that is `undefined` is left out, and so is `contains`, `gt`, `gte`, `lt` or `lte` with nothing to
-  compare, such as an empty search field.
+  on text columns and ignores upper and lower case. `{column: null}` and `{column: ''}` find rows without a value;
+  `{column: {ne: null}}` and `{column: {ne: ''}}` find rows with one. A column that is `undefined` is left out, and so is
+  `contains`, `gt`, `gte`, `lt` or `lte` with nothing to compare, such as an empty search field. For an "All" option whose
+  value is `''`, write `{status: status || undefined}`; `{status}` would find only the rows without a status.
+- Options must stay the same from one render to the next until something really changes. `new Date()` or `Date.now()` in
+  the component body makes new options on every render, so the rows load again and again. Keep such a value in state or
+  `useMemo`: `const [now] = useState(() => new Date().toISOString())`. After ten such reloads in a row the app gets an
+  error and loads the rows only every two seconds.
 - `sort`: `{column, direction: 'asc' | 'desc'}`. `limit` is 50 by default; the server refuses a `limit` below 1 or above 200.
-- `insert`, `update` and `remove` return promises. They reload the rows once and then resolve: `insert` and `update` with
-  the stored row, or only its `id` if the app may not read the table. They reject with an `Error` when the server refuses
-  the write, so catch it and show its message.
+- `insert`, `update` and `remove` return promises. They reload the rows of every `useTable` with the same key that is on
+  screen, whatever its options, and then resolve, so don't call `reload` after them. Writes that run at the same time
+  share one reload. `insert` and `update` resolve with the stored row, or only its `id` if the app may not read the
+  table. All three reject with an `Error` when the server refuses the write, so catch it and show its message.
 - A table lists its writable columns. Send only those in `insert` and `update`; the server sets the others, and a write
   naming any other column is refused with an error.
 - Every row has an `id`. Pass it back as you received it. Use only operations listed for the table. If the app may not
@@ -46,13 +52,14 @@ update(id, values), remove(id)}`.
 `useWorkflow(key)` returns `{run(input), data, error, isRunning}`. `input` is an object. `run` resolves with the workflow's
 output, however long it takes, or with `{status: 'WAITING', runId}` when a person has to decide first; the app can't
 follow the run after that. It rejects with an `Error` when the run fails or is cancelled. `data` and `error` (`null` or
-an `Error`) are those of the last run. Call `useWorkflow` in a component that stays on screen: when the component is
+an `Error`) are those of the last run. `onClick={workflow.run}` runs it without input; to send input, write
+`onClick={() => workflow.run({id: row.id})}`. Call `useWorkflow` in a component that stays on screen: when the component is
 removed, a run that still goes on is no longer followed and its promise never settles.
 
 `useUser()` returns `{id, login, name}`.
 
-An app that makes more than 20 calls in one second is stopped. Every write counts twice, because it also reloads the
-rows. Don't write many rows at once.
+Calls are paced: at most 20 start in one second and 4 run at the same time, the others wait their turn. An app with more
+than 100 waiting calls is stopped, so write many rows in groups of at most 50 and wait for each group.
 
 ## Components
 

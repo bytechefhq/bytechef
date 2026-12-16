@@ -12,7 +12,6 @@ export type OperationType =
     | ['create', nodeId: number, tag: string]
     | ['createText', nodeId: number, text: string]
     | ['focus', nodeId: number]
-    | ['hide', nodeId: number, isHidden: boolean]
     | ['insertBefore', parentId: number, childId: number, beforeId: number]
     | ['remove', nodeId: number]
     | ['scrollIntoView', nodeId: number]

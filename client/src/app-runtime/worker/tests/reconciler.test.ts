@@ -319,4 +319,395 @@ describe('reconciler', () => {
         expect(laptopMessages).toHaveLength(1);
         expect(laptopMessages[0].acknowledgedSequence).toBeGreaterThan(3);
     });
+
+    it('shows updates of useTransition and useDeferredValue', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {useDeferredValue, useState, useTransition} from 'react';
+
+            export default function App() {
+                const [count, setCount] = useState(0);
+                const [isPending, startTransition] = useTransition();
+                const [text, setText] = useState('');
+                const deferredText = useDeferredValue(text);
+
+                return (
+                    <div>
+                        <button onClick={() => startTransition(() => setCount(count + 1))}>Add</button>
+                        <input aria-label="Text" onChange={(event) => setText(event.target.value)} value={text} />
+                        <p>count {count} {isPending ? 'pending' : 'ready'}</p>
+                        <p>deferred {deferredText}</p>
+                    </div>
+                );
+            }
+        `);
+
+        const screen = within(runtime.root);
+
+        fireEvent.click(await screen.findByText('Add'));
+
+        await screen.findByText('count 1 ready');
+
+        fireEvent.input(screen.getByLabelText('Text'), {target: {value: 'lap'}});
+
+        await screen.findByText('deferred lap');
+
+        expect(runtime.getErrors()).toEqual([]);
+    });
+
+    it('shows a fallback, then content that uses a promise, and hides content that waits again', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {Suspense, use, useState} from 'react';
+
+            const promises = {};
+
+            window.resolvers = {};
+
+            function load(name) {
+                promises[name] ||= new Promise((resolve) => { window.resolvers[name] = () => resolve('Loaded ' + name); });
+
+                return promises[name];
+            }
+
+            const Content = ({name}) => <b>{use(load(name))}</b>;
+
+            export default function App() {
+                const [name, setName] = useState('first');
+
+                return (
+                    <div>
+                        <button onClick={() => setName('second')}>Next</button>
+                        <Suspense fallback={<i>Waiting</i>}>
+                            <p title={name}>Beside</p>
+                            Plain
+                            <Content name={name} />
+                        </Suspense>
+                    </div>
+                );
+            }
+        `);
+
+        const {resolvers} = window as unknown as {resolvers: Record<string, () => void>};
+
+        const screen = within(runtime.root);
+
+        await screen.findByText('Waiting');
+
+        expect(screen.queryByText('Beside')).not.toBeInTheDocument();
+
+        resolvers.first();
+
+        await screen.findByText('Loaded first');
+
+        expect(screen.queryByText('Waiting')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('Next'));
+
+        await screen.findByText('Waiting');
+
+        expect(screen.getByText('Beside')).not.toBeVisible();
+        expect(screen.getByText('Loaded first')).not.toBeVisible();
+        expect(runtime.root).not.toHaveTextContent('Plain');
+
+        resolvers.second();
+
+        await screen.findByText('Loaded second');
+
+        expect(screen.getByText('Beside')).toBeVisible();
+        expect(screen.getByText('Beside')).toHaveAttribute('title', 'second');
+        expect(runtime.root).toHaveTextContent('Plain');
+        expect(runtime.getNodeCounts().known).toBe(runtime.getNodeCounts().live);
+        expect(runtime.getErrors()).toEqual([]);
+    });
+
+    it('keeps content hidden that is first drawn hidden, until the app shows it', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {Activity, useState} from 'react';
+
+            export default function App() {
+                const [isOpen, setIsOpen] = useState(false);
+
+                return (
+                    <section>
+                        <button onClick={() => setIsOpen(!isOpen)}>Toggle</button>
+                        <Activity mode={isOpen ? 'visible' : 'hidden'}><p hidden={false}>Details</p></Activity>
+                    </section>
+                );
+            }
+        `);
+
+        const details = await within(runtime.root).findByText('Details');
+
+        expect(details).not.toBeVisible();
+
+        fireEvent.click(within(runtime.root).getByText('Toggle'));
+
+        await waitFor(() => expect(details).toBeVisible());
+
+        fireEvent.click(within(runtime.root).getByText('Toggle'));
+
+        await waitFor(() => expect(details).not.toBeVisible());
+    });
+
+    it('creates nothing for renders that React abandons', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {Suspense, use, useDeferredValue, useState} from 'react';
+
+            const endless = new Promise(() => undefined);
+
+            window.renderedTexts = [];
+
+            function Last({text}) {
+                window.renderedTexts.push(text);
+
+                if (text && text !== 'done') {
+                    use(endless);
+                }
+
+                return <b>last {text}</b>;
+            }
+
+            const List = ({text}) => (
+                <ul>
+                    {Array.from({length: 50}, (_, index) => <li key={text + index}>{text} {index}</li>)}
+                    <Last text={text} />
+                </ul>
+            );
+
+            export default function App() {
+                const [text, setText] = useState('');
+                const deferredText = useDeferredValue(text);
+
+                return (
+                    <div>
+                        <input aria-label="Text" onChange={(event) => setText(event.target.value)} value={text} />
+                        <Suspense fallback="Waiting"><List text={deferredText} /></Suspense>
+                    </div>
+                );
+            }
+        `);
+
+        const screen = within(runtime.root);
+
+        const input = await screen.findByLabelText('Text');
+
+        const {renderedTexts} = window as unknown as {renderedTexts: string[]};
+
+        for (const text of ['a', 'ab', 'abc', 'done']) {
+            fireEvent.input(input, {target: {value: text}});
+
+            await waitFor(() => expect(renderedTexts).toContain(text));
+        }
+
+        await screen.findByText('last done');
+
+        const created = getOperations(runtime).filter(([name]) => name === 'create');
+
+        expect(created.filter(([, , tag]) => tag === 'li')).toHaveLength(100);
+        expect(runtime.root.querySelectorAll('li')).toHaveLength(50);
+        expect(runtime.getNodeCounts().known).toBe(runtime.getNodeCounts().live);
+        expect(runtime.getErrors()).toEqual([]);
+    });
+
+    it('acknowledges an event only together with its state when the handler moves the focus', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {useRef, useState} from 'react';
+
+            export default function App() {
+                const [text, setText] = useState('');
+                const inputRef = useRef(null);
+
+                return (
+                    <input
+                        aria-label="Code"
+                        onChange={(event) => {
+                            setText(event.target.value.toUpperCase());
+                            inputRef.current.focus();
+                            inputRef.current.scrollIntoView();
+                        }}
+                        ref={inputRef}
+                        value={text}
+                    />
+                );
+            }
+        `);
+
+        const input = await within(runtime.root).findByLabelText<HTMLInputElement>('Code');
+
+        const messageCount = runtime.getUiMessages().length;
+
+        fireEvent.input(input, {target: {value: 'ab'}});
+
+        await waitFor(() => expect(input).toHaveValue('AB'));
+
+        const [firstMessage] = runtime.getUiMessages().slice(messageCount);
+
+        const inputId = firstMessage.operations[0][1];
+
+        expect(firstMessage.operations).toEqual([
+            ['focus', inputId],
+            ['scrollIntoView', inputId],
+            ['attributes', inputId, {'aria-label': 'Code', value: 'AB'}],
+        ]);
+    });
+
+    it('sends the state that a layout effect sets in the message that acknowledges the event', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {useLayoutEffect, useState} from 'react';
+
+            export default function App() {
+                const [text, setText] = useState('');
+
+                useLayoutEffect(() => { setText(text.toUpperCase()); }, [text]);
+
+                return <input aria-label="Code" onChange={(event) => setText(event.target.value)} value={text} />;
+            }
+        `);
+
+        const input = await within(runtime.root).findByLabelText('Code');
+
+        const messageCount = runtime.getUiMessages().length;
+
+        fireEvent.input(input, {target: {value: 'ab'}});
+
+        await waitFor(() => expect(input).toHaveValue('AB'));
+
+        expect(runtime.getUiMessages().slice(messageCount)).toHaveLength(1);
+    });
+
+    it('ignores the focus of an element that is gone', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {useRef, useState} from 'react';
+
+            export default function App() {
+                const [isOpen, setIsOpen] = useState(true);
+                const keptRef = useRef(null);
+
+                return (
+                    <div>
+                        {isOpen && <i ref={(handle) => { keptRef.current ||= handle; }}>Gone</i>}
+                        <button onClick={() => setIsOpen(false)}>Close</button>
+                        <button onClick={() => keptRef.current.focus()}>Focus</button>
+                    </div>
+                );
+            }
+        `);
+
+        const screen = within(runtime.root);
+
+        fireEvent.click(await screen.findByText('Close'));
+
+        await waitFor(() => expect(screen.queryByText('Gone')).not.toBeInTheDocument());
+
+        const sequence = runtime.getUiMessages().at(-1)!.acknowledgedSequence;
+
+        fireEvent.click(screen.getByText('Focus'));
+
+        await waitFor(() => expect(runtime.getUiMessages().at(-1)!.acknowledgedSequence).toBeGreaterThan(sequence));
+
+        expect(getOperations(runtime).filter(([name]) => name === 'focus')).toEqual([]);
+    });
+
+    it('runs every hook of React', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import * as ReactModule from 'react';
+
+            const TextContext = ReactModule.createContext('none');
+            const subscribe = () => () => undefined;
+
+            const Child = ({ref}) => {
+                ReactModule.useImperativeHandle(ref, () => ({answer: 42}), []);
+
+                return <i>{ReactModule.useContext(TextContext)}</i>;
+            };
+
+            export default function App() {
+                const [steps, addStep] = ReactModule.useReducer((previous, step) => [...previous, step], []);
+                const [saved, save, isSaving] = ReactModule.useActionState(async (previous, text) => previous + text, '');
+                const [optimisticText, setOptimisticText] = ReactModule.useOptimistic(saved, (previous, text) => text);
+                const [, startTransition] = ReactModule.useTransition();
+                const childRef = ReactModule.useRef(null);
+                const id = ReactModule.useId();
+                const external = ReactModule.useSyncExternalStore(subscribe, () => 'external');
+                const deferred = ReactModule.useDeferredValue('deferred', 'early');
+                const memo = ReactModule.useMemo(() => 'memo', []);
+                const onEffect = ReactModule.useEffectEvent((step) => addStep(step));
+                const click = ReactModule.useCallback(() => startTransition(() => {
+                    setOptimisticText('guess');
+                    save('saved');
+                }), []);
+
+                ReactModule.useDebugValue('debug');
+                ReactModule.useInsertionEffect(() => undefined, []);
+                ReactModule.useLayoutEffect(() => addStep('layout ' + childRef.current.answer), []);
+                ReactModule.useEffect(() => onEffect('effect'), []);
+
+                return (
+                    <TextContext value="context">
+                        <Child ref={childRef} />
+                        <p id={id}>{[steps.join(), external, deferred, memo, optimisticText, isSaving].join(' ')}</p>
+                        <button onClick={click}>Save</button>
+                    </TextContext>
+                );
+            }
+        `);
+
+        const screen = within(runtime.root);
+
+        await screen.findByText('layout 42,effect external deferred memo false');
+        await screen.findByText('context');
+
+        fireEvent.click(screen.getByText('Save'));
+
+        await screen.findByText('layout 42,effect external deferred memo saved false');
+
+        expect(runtime.getErrors()).toEqual([]);
+    });
+
+    it('draws ViewTransition and a Fragment with a ref as plain content', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {Fragment, ViewTransition, startTransition, useState} from 'react';
+
+            export default function App() {
+                const [names, setNames] = useState(['Ana', 'Ben']);
+
+                return (
+                    <div>
+                        {names.map((name) => (
+                            <ViewTransition key={name} onEnter={() => undefined}>
+                                <Fragment ref={() => undefined}><p>{name}</p></Fragment>
+                            </ViewTransition>
+                        ))}
+                        <button onClick={() => startTransition(() => setNames(['Cleo', 'Ana']))}>Change</button>
+                    </div>
+                );
+            }
+        `);
+
+        const screen = within(runtime.root);
+
+        fireEvent.click(await screen.findByText('Change'));
+
+        await screen.findByText('Cleo');
+
+        expect([...runtime.root.querySelectorAll('p')].map((item) => item.textContent)).toEqual(['Cleo', 'Ana']);
+        expect(runtime.getErrors()).toEqual([]);
+    });
 });
