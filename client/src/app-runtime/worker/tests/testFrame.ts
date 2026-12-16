@@ -10,6 +10,7 @@ const PROPERTY_NAMES: Record<string, string> = {className: 'class', colSpan: 'co
 
 export interface TestFrameI {
     apply: (message: UiMessageI) => void;
+    getCounts: () => {known: number; live: number};
     getSequence: () => number;
     root: HTMLElement;
 }
@@ -160,16 +161,18 @@ export function createTestFrame(post: (message: EventMessageI) => void): TestFra
                     (node as HTMLElement).focus();
 
                     break;
-                case 'hide':
-                    (node as HTMLElement).hidden = operation[2];
-
-                    break;
                 case 'insertBefore':
                     node.insertBefore(nodes.get(operation[2])!, nodes.get(operation[3])!);
 
                     break;
                 case 'remove':
                     node.parentNode!.removeChild(node);
+
+                    for (const [nodeId, knownNode] of nodes) {
+                        if (node.contains(knownNode)) {
+                            nodes.delete(nodeId);
+                        }
+                    }
 
                     break;
                 case 'setText':
@@ -192,5 +195,13 @@ export function createTestFrame(post: (message: EventMessageI) => void): TestFra
         }
     };
 
-    return {apply, getSequence: () => sequence, root};
+    const countNodes = (node: Node): number =>
+        [...node.childNodes].reduce((count, child) => count + countNodes(child), 1);
+
+    return {
+        apply,
+        getCounts: () => ({known: nodes.size, live: countNodes(root)}),
+        getSequence: () => sequence,
+        root,
+    };
 }

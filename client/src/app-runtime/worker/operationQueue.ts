@@ -8,6 +8,7 @@ const MESSAGE_INTERVAL = 30;
 const operations: OperationType[] = [];
 
 let acknowledgedSequence = 0;
+let isHoldingMessages = false;
 let sentAcknowledgedSequence = 0;
 let reservedUntil = 0;
 let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -16,12 +17,26 @@ export function acknowledgeEvent(sequence: number) {
     acknowledgedSequence = sequence;
 }
 
+export function getAcknowledgedSequence() {
+    return acknowledgedSequence;
+}
+
+export function holdMessages() {
+    isHoldingMessages = true;
+
+    return () => {
+        isHoldingMessages = false;
+
+        sendOperations();
+    };
+}
+
 export function queueOperation(operation: OperationType) {
     operations.push(operation);
 }
 
 export function sendOperations() {
-    if (timeoutId !== undefined) {
+    if (isHoldingMessages || timeoutId !== undefined) {
         return;
     }
 

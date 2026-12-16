@@ -1,5 +1,5 @@
-import {act, renderHook} from '@testing-library/react';
-import {StrictMode} from 'react';
+import {act, render, renderHook, waitFor} from '@testing-library/react';
+import {StrictMode, createElement, useEffect} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import type {CallMessageI} from '../protocol';
@@ -83,7 +83,8 @@ describe('hooks', () => {
             await answer(calls[1], {id: 2, item: 'x'});
 
             expect(inserted).not.toHaveBeenCalled();
-            expect(getCalls('list')).toHaveLength(2);
+
+            await waitFor(() => expect(getCalls('list')).toHaveLength(2));
 
             const rows = [...PAGE.rows, {id: 2, item: 'x'}];
 
@@ -203,11 +204,13 @@ describe('hooks', () => {
 
             await answer(getCalls('delete')[0], {});
 
-            expect(getCalls('list').map(({query}) => query!.conditions![0][0].value)).toEqual([
-                'Waiting',
-                'Approved',
-                'Approved',
-            ]);
+            await waitFor(() =>
+                expect(getCalls('list').map(({query}) => query!.conditions![0][0].value)).toEqual([
+                    'Waiting',
+                    'Approved',
+                    'Approved',
+                ])
+            );
         });
 
         it('loads with the filter of now when an older reload is called', async () => {
@@ -257,7 +260,8 @@ describe('hooks', () => {
             await answer(calls[0], PAGE);
             await answer(calls[1], {});
 
-            expect(removed).toHaveBeenCalled();
+            await waitFor(() => expect(removed).toHaveBeenCalled());
+
             expect(result.current.isLoading).toBe(true);
             expect(calls).toHaveLength(2);
         });
@@ -276,7 +280,238 @@ describe('hooks', () => {
             await answer(getCalls('delete')[0], {});
 
             expect(result.current.rows).toEqual(PAGE.rows);
-            expect(getCalls('list')).toHaveLength(listCount + 1);
+
+            await waitFor(() => expect(getCalls('list')).toHaveLength(listCount + 1));
+        });
+
+        it('drops the rows of the old table in the render that changes the key', async () => {
+            const renders: unknown[] = [];
+
+            const {rerender, result} = renderHook(
+                ({tableKey}) => {
+                    const table = hooks.useTable(tableKey);
+
+                    renders.push([tableKey, table.isLoading, table.rows.length, table.total]);
+
+                    return table;
+                },
+                {initialProps: {tableKey: 'requests'}}
+            );
+
+            await answer(calls[0], PAGE);
+
+            const {update: updateRequest} = result.current;
+
+            renders.length = 0;
+
+            rerender({tableKey: 'tasks'});
+
+            expect(renders.length).toBeGreaterThan(0);
+            expect(renders.every((render) => JSON.stringify(render) === '["tasks",true,0,0]')).toBe(true);
+
+            act(() => {
+                void updateRequest(1, {item: 'y'});
+            });
+
+            expect(calls.at(-1)).toMatchObject({key: 'requests', method: 'update', rowId: 1});
+
+            await refuse(getCalls('list')[1], 'The call failed');
+
+            expect(result.current).toMatchObject({isLoading: false, rows: [], total: 0});
+            expect(result.current.error!.message).toBe('The call failed');
+        });
+
+        it('keeps the rows when only the options change', async () => {
+            const {rerender, result} = renderHook(({offset}) => hooks.useTable('requests', {offset}), {
+                initialProps: {offset: 0},
+            });
+
+            await answer(calls[0], PAGE);
+
+            rerender({offset: 50});
+
+            expect(result.current).toMatchObject({...PAGE, isLoading: false});
+        });
+
+        it('refreshes every mounted table with the key once after writes that finish together', async () => {
+            const first = renderHook(() => hooks.useTable('requests'));
+            const second = renderHook(() => hooks.useTable('requests', {limit: 5}));
+            const gone = renderHook(() => hooks.useTable('requests', {limit: 7}));
+
+            renderHook(() => hooks.useTable('tasks'));
+
+            for (const call of [...calls]) {
+                await answer(call, PAGE);
+            }
+
+            gone.unmount();
+
+            const written = vi.fn();
+
+            act(() => {
+                void first.result.current.insert({item: 'a'}).then(written);
+                void first.result.current.insert({item: 'b'}).then(written);
+                void second.result.current.remove(1).then(written);
+            });
+
+            const writeCalls = calls.slice(4);
+
+            calls.length = 0;
+
+            for (const call of writeCalls) {
+                await answer(call, {});
+            }
+
+            await waitFor(() => expect(calls).toHaveLength(2));
+
+            expect(calls.map(({key, method, query}) => [key, method, query!.limit])).toEqual([
+                ['requests', 'list', undefined],
+                ['requests', 'list', 5],
+            ]);
+
+            const rows = [{id: 2, item: 'b'}];
+
+            await answer(calls[0], {rows, total: 1});
+
+            expect(written).not.toHaveBeenCalled();
+
+            await answer(calls[1], {rows, total: 1});
+
+            await waitFor(() => expect(written).toHaveBeenCalledTimes(3));
+
+            expect(first.result.current.rows).toEqual(rows);
+            expect(second.result.current.rows).toEqual(rows);
+            expect(calls).toHaveLength(2);
+        });
+
+        it('refreshes the other tables when the writing component is gone', async () => {
+            const list = renderHook(() => hooks.useTable('requests'));
+            const dialog = renderHook(() => hooks.useTable('requests', {limit: 1}));
+
+            act(() => {
+                void dialog.result.current.insert({item: 'a'});
+            });
+
+            dialog.unmount();
+
+            const [insertCall] = getCalls('insert');
+
+            calls.length = 0;
+
+            await answer(insertCall, {id: 2});
+            await waitFor(() => expect(calls).toHaveLength(1));
+            await answer(calls[0], PAGE);
+
+            expect(list.result.current.rows).toEqual(PAGE.rows);
+        });
+
+        it('slows down options that change on every render and says so once', async () => {
+            vi.useFakeTimers();
+
+            let renderCount = 0;
+
+            const {result} = renderHook(() => hooks.useTable('requests', {filter: {createdAt: {lt: ++renderCount}}}));
+
+            const answered = new Set<number>();
+
+            const answerAll = async (milliseconds: number) => {
+                for (let elapsed = 0; elapsed < milliseconds; elapsed += 20) {
+                    const openCall = getCalls('list').find(({id}) => !answered.has(id));
+
+                    if (openCall) {
+                        answered.add(openCall.id);
+
+                        await answer(openCall, PAGE);
+                    }
+
+                    await advance(20);
+                }
+            };
+
+            await answerAll(2000);
+
+            expect(getCalls('list').length).toBeLessThanOrEqual(12);
+
+            const listCount = getCalls('list').length;
+
+            await answerAll(20_000);
+
+            expect(getCalls('list').length - listCount).toBeGreaterThanOrEqual(9);
+            expect(getCalls('list').length - listCount).toBeLessThanOrEqual(11);
+
+            const errors = (calls as unknown as {kind: string; message: string}[]).filter(({kind}) => kind === 'error');
+
+            expect(errors.map(({message}) => message)).toEqual([
+                "useTable('requests') gets different options on every render, so it loads its rows again and again. Keep values such as new Date() in state or useMemo.",
+            ]);
+            expect(result.current.rows).toEqual(PAGE.rows);
+        });
+
+        it('stays slow when a clock also draws the component again', async () => {
+            vi.useFakeTimers();
+
+            let renderCount = 0;
+
+            const {rerender} = renderHook(() => hooks.useTable('requests', {filter: {createdAt: {lt: ++renderCount}}}));
+
+            for (let elapsed = 0; elapsed < 30_000; elapsed += 20) {
+                await answer(getCalls('list').at(-1)!, PAGE);
+                await advance(20);
+
+                if (elapsed % 1500 === 0) {
+                    rerender();
+                }
+            }
+
+            expect(getCalls('list').length).toBeLessThanOrEqual(30);
+        });
+
+        it('does not wait for a slow write for more than a second', async () => {
+            vi.useFakeTimers();
+
+            const {result} = renderHook(() => hooks.useTable('requests'));
+
+            await answer(calls[0], PAGE);
+
+            const refused = vi.fn();
+
+            act(() => {
+                void result.current.insert({item: 'a'});
+                result.current.insert({item: 'b'}).catch(refused);
+            });
+
+            await answer(getCalls('insert')[0], {id: 2});
+
+            expect(getCalls('list')).toHaveLength(1);
+
+            await advance(1000);
+
+            expect(getCalls('list')).toHaveLength(2);
+
+            await refuse(getCalls('insert')[1], 'Refused');
+
+            expect(refused).toHaveBeenCalledWith(new Error('Refused'));
+            expect(getCalls('list')).toHaveLength(2);
+        });
+
+        it('loads without delay while a person types', async () => {
+            vi.useFakeTimers();
+
+            const {acknowledgeEvent} = await import('../operationQueue');
+
+            const {rerender} = renderHook(({text}) => hooks.useTable('requests', {filter: {item: {contains: text}}}), {
+                initialProps: {text: 'x'},
+            });
+
+            for (let length = 2; length <= 60; length++) {
+                acknowledgeEvent(length);
+
+                rerender({text: 'x'.repeat(length)});
+
+                expect(getCalls('list')).toHaveLength(length);
+
+                await advance(50);
+            }
         });
 
         it('translates filter, sort, limit and offset', () => {
@@ -321,6 +556,7 @@ describe('hooks', () => {
                         amount: {gte: '', lt: undefined},
                         assignee: null,
                         closedAt: {ne: null},
+                        comment: {ne: ''},
                         item: {contains: ' '},
                         note: '',
                         status: undefined,
@@ -334,6 +570,7 @@ describe('hooks', () => {
                     [
                         {column: 'assignee', operation: 'EMPTY'},
                         {column: 'closedAt', operation: 'NOT_EMPTY'},
+                        {column: 'comment', operation: 'NOT_EMPTY'},
                         {column: 'note', operation: 'EMPTY'},
                     ],
                 ],
@@ -524,6 +761,112 @@ describe('hooks', () => {
 
             await expect(outputs!).resolves.toEqual(['first', 'second']);
             expect(result.current.data).toBe('second');
+        });
+
+        it('forgets the output of the old workflow in the render that changes the key', async () => {
+            const renders: unknown[] = [];
+
+            const {rerender, result} = renderHook(
+                ({workflowKey}) => {
+                    const workflow = hooks.useWorkflow(workflowKey);
+
+                    renders.push([workflowKey, workflow.data, workflow.isRunning]);
+
+                    return workflow;
+                },
+                {initialProps: {workflowKey: 'approve'}}
+            );
+
+            act(() => {
+                void result.current.run();
+            });
+
+            await answer(calls[0], {...RUN, result: 'first', status: 'COMPLETED'});
+
+            act(() => {
+                void result.current.run();
+            });
+
+            renders.length = 0;
+
+            rerender({workflowKey: 'reject'});
+
+            expect(renders.length).toBeGreaterThan(0);
+            expect(renders.every((render) => JSON.stringify(render) === '["reject",null,false]')).toBe(true);
+
+            await answer(calls[1], {...RUN, result: 'second', status: 'COMPLETED'});
+
+            expect(result.current).toMatchObject({data: null, error: null, isRunning: false});
+        });
+
+        it.each([false, true])(
+            'stops a run that a child started when it appeared, strict mode %s',
+            async (isStrict) => {
+                vi.useFakeTimers();
+
+                const settled = vi.fn();
+
+                const Child = ({run}: {run: () => Promise<unknown>}) => {
+                    useEffect(() => {
+                        void run().then(settled, settled);
+                    }, [run]);
+
+                    return null;
+                };
+
+                const Parent = () => createElement(Child, {run: hooks.useWorkflow('approve').run});
+
+                const {unmount} = render(createElement(Parent), {wrapper: isStrict ? StrictMode : undefined});
+
+                const runCalls = [...calls];
+
+                expect(runCalls).toHaveLength(isStrict ? 2 : 1);
+
+                for (const call of runCalls) {
+                    await answer(call, {...RUN, status: 'RUNNING'});
+                }
+
+                await advance(1000);
+
+                expect(getCalls('getRun')).toHaveLength(runCalls.length);
+
+                for (const call of getCalls('getRun')) {
+                    await answer(call, {...RUN, status: 'RUNNING'});
+                }
+
+                unmount();
+
+                const callCount = calls.length;
+
+                await advance(60_000);
+
+                expect(calls).toHaveLength(callCount);
+                expect(vi.getTimerCount()).toBe(0);
+                expect(settled).not.toHaveBeenCalled();
+            }
+        );
+
+        it('leaves no abort listener behind after a question', async () => {
+            vi.useFakeTimers();
+
+            const addSpy = vi.spyOn(AbortSignal.prototype, 'addEventListener');
+            const removeSpy = vi.spyOn(AbortSignal.prototype, 'removeEventListener');
+
+            const {result} = renderHook(() => hooks.useWorkflow('approve'));
+
+            act(() => {
+                void result.current.run();
+            });
+
+            for (let count = 0; count < 5; count++) {
+                await answer(calls.at(-1)!, {...RUN, status: 'RUNNING'});
+                await advance(10_000);
+            }
+
+            expect(addSpy).toHaveBeenCalledTimes(5);
+            expect(removeSpy.mock.calls.map(([, listener]) => listener)).toEqual(
+                addSpy.mock.calls.map(([, listener]) => listener)
+            );
         });
 
         it('rejects when the input cannot be sent', async () => {

@@ -92,6 +92,57 @@ describe('runtime', () => {
         ]);
     });
 
+    it.each([
+        ['memo', `memo(() => <p>Started</p>)`],
+        ['forwardRef', `forwardRef(() => <p>Started</p>)`],
+        ['memo of forwardRef', `memo(forwardRef(() => <p>Started</p>))`],
+        ['lazy', `lazy(async () => ({default: () => <p>Started</p>}))`],
+    ])('takes a default export made with %s', async (name, component) => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`import {forwardRef, lazy, memo} from 'react';\nexport default ${component};`);
+
+        await within(runtime.root).findByText('Started');
+
+        expect(runtime.getErrors()).toEqual([]);
+    });
+
+    it.each(['<p>Started</p>', '{title: "App"}', 'null'])('refuses %s as the default export', async (value) => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`export default ${value};`);
+
+        expect(runtime.getErrors().map(({message}) => message)).toEqual([
+            'App.tsx must export a component as default.',
+        ]);
+    });
+
+    it('runs a workflow without input when a button passes its event', async () => {
+        const runtime = await createTestRuntime(() => ({
+            errorMessage: null,
+            result: 'Done',
+            runId: 'run-1',
+            status: 'COMPLETED',
+            workflowKey: 'sync',
+        }));
+
+        runtime.start(`
+            import {Button, useWorkflow} from '@bytechef/app';
+
+            export default function App() {
+                const workflow = useWorkflow('sync');
+
+                return <div><Button onClick={workflow.run}>Sync</Button><p>{workflow.data}</p></div>;
+            }
+        `);
+
+        fireEvent.click(await within(runtime.root).findByText('Sync'));
+
+        await within(runtime.root).findByText('Done');
+
+        expect(runtime.getCalls().map(({input}) => input)).toEqual([{}]);
+    });
+
     it.each(['lodash', 'toString'])('reports the import of %s, with its line', async (name) => {
         const runtime = await createTestRuntime();
 
