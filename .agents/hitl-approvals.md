@@ -82,6 +82,12 @@ Tasks inbox section). Load-bearing pieces:
   On `GONE`, `ApprovalResolutionLookup.describe` words the reply by how the approval closed: `EXPIRED` (the job's
   `expiredJobResumeId` marker), `RESOLVED` (consumed id, or the run moved past it) or `UNAVAILABLE` (cancelled via the
   `cancelledJobResumeId` marker, failed, or not found). Twilio/Infobip and Rocket.Chat stay on URL buttons.
+
+  A run waits on one suspend at a time, so a second approval raised in parallel waits in `QUEUED_SUSPENDS`. A decision
+  on it answers `INVALID_ID` although it is still open. The controllers check `ApprovalResolutionLookup.isQueued` for
+  that outcome: they keep the message with its buttons and tell only the person who pressed to try again once the
+  other step is done. Every other `INVALID_ID` closes the message. The WhatsApp handler
+  never edits a message, so there only the reply differs.
 - **Resume contract** (`JobResumeController` `/job/resume/{id}` → `JobResumeFacadeImpl`):
   - An approval resume requires a **signed** token, whatever `bytechef.approval.signed-token.required` is set to, and
     `approved` must be a JSON boolean. Otherwise the result is `INVALID_ID` → 400.

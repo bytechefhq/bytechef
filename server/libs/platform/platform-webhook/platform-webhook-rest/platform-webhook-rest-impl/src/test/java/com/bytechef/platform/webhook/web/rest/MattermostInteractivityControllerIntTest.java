@@ -188,6 +188,34 @@ class MattermostInteractivityControllerIntTest {
     }
 
     @Test
+    void testQueuedApprovalKeepsTheMessage() throws Exception {
+        String queuedJobResumeId = String.valueOf(JobResumeId.of(TENANT_ID, JOB_ID));
+
+        String signedToken = approvalTokens.toSignedToken(queuedJobResumeId, Duration.ofHours(1));
+
+        Job job = new Job(JOB_ID);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, String.valueOf(JobResumeId.of(TENANT_ID, JOB_ID)),
+                MetadataConstants.QUEUED_SUSPENDS,
+                List.of(Map.of(MetadataConstants.JOB_RESUME_ID, queuedJobResumeId))));
+        job.setStatus(Job.Status.STOPPED);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
+        when(jobResumeFacade.resumeJob(eq(signedToken), eq(Map.of("approved", true))))
+            .thenReturn(JobResumeOutcome.INVALID_ID);
+
+        perform(signedToken, true)
+            .andExpect(status().isOk())
+            .andExpect(
+                content().json(
+                    "{\"ephemeral_text\":\"This approval is still open, but the run is waiting for another step first. "
+                        + "Try again once that step is done.\"}",
+                    JsonCompareMode.STRICT));
+    }
+
+    @Test
     void testTamperedTokenIsRejectedWithoutResuming() throws Exception {
         String signedToken = signedToken();
 

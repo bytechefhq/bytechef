@@ -52,6 +52,9 @@ public class DiscordInteractivityHandler {
     private static final String NOT_YET_SUSPENDED_TEXT = "Still preparing — try again in a moment.";
     private static final String REVIEWER_REQUIRED_TEXT =
         "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
+    private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
+        "This approval is still open, but the run is waiting for another step first. "
+            + "Try again once that step is done.";
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
     private final JobResumeFacade jobResumeFacade;
@@ -133,6 +136,10 @@ public class DiscordInteractivityHandler {
         JobResumeOutcome outcome = TenantContext.callWithTenantId(
             tenantId,
             () -> jobResumeFacade.resumeJob(resumeId, Map.of("approved", approved), asApprovedBy(userName)));
+
+        if (outcome == JobResumeOutcome.INVALID_ID && approvalResolutionLookup.isQueued(resumeId)) {
+            return new Response(200, ephemeralReply(WAITING_FOR_ANOTHER_STEP_TEXT));
+        }
 
         if (outcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
             return new Response(200, ephemeralReply(NOT_YET_SUSPENDED_TEXT));

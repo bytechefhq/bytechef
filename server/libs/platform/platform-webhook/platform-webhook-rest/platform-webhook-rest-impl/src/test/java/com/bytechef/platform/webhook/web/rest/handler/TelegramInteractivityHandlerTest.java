@@ -221,6 +221,28 @@ class TelegramInteractivityHandlerTest {
     }
 
     @Test
+    void testQueuedApprovalAnswersTheCallbackAndKeepsTheMessage() {
+        when(approvalResolutionLookup.isQueued(RESUME_ID)).thenReturn(true);
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), eq(Map.of("approved", true)), eq("@jane")))
+            .thenReturn(JobResumeOutcome.INVALID_ID);
+
+        mockRestServiceServer.expect(requestTo(TELEGRAM_API + "answerCallbackQuery"))
+            .andExpect(
+                content().json(
+                    "{\"callback_query_id\":\"cb-1\",\"text\":\"This approval is still open, but the run is waiting "
+                        + "for another step first. Try again once that step is done.\"}",
+                    JsonCompareMode.STRICT))
+            .andRespond(withSuccess());
+
+        TelegramInteractivityHandler.Result result = telegramInteractivityHandler.handle(
+            callbackBody(SHORT_ID + ":a"), SECRET_TOKEN);
+
+        assertThat(result).isEqualTo(TelegramInteractivityHandler.Result.HANDLED);
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
     void testWrongSecretTokenIsRejectedWithoutResuming() {
         TelegramInteractivityHandler.Result result = telegramInteractivityHandler.handle(
             callbackBody(SHORT_ID + ":a"), "wrong-secret");
