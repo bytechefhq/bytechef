@@ -70,9 +70,16 @@ test.describe('Copilot and AI agents', () => {
         await test.step('Ask mode', async () => {
             await expect(copilotPanel.buildModeSwitch).not.toBeChecked();
 
-            await callTool('updateWorkflow', await updateWorkflowArguments(), 'Call the second agent');
+            const unknownToolResult = await callTool(
+                'updateWorkflow',
+                await updateWorkflowArguments(),
+                'Call the second agent'
+            );
 
-            await expect(copilotPanel.runErrors).toHaveText('No ToolCallback found for tool name: updateWorkflow');
+            expect(unknownToolResult).toContain('The tool is not available in this chat');
+            expect(unknownToolResult).toContain('switch to Build mode');
+
+            await expect(copilotPanel.runErrors).toHaveCount(0);
 
             expect(scriptedAssistant.offeredToolNames()).not.toContain('updateWorkflow');
 
