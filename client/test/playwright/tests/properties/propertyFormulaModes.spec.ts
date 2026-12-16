@@ -752,14 +752,23 @@ test.describe('Property formula modes', () => {
                 await saveResponsePromise;
             });
 
-            await test.step('Type $ on the select', async () => {
+            await test.step('Type $ on the select without saving it', async () => {
                 await boolProperty.getByRole('combobox').focus();
+
+                const isDollarSavedPromise = page
+                    .waitForRequest((request) => !!request.postData()?.includes('"$"'), {timeout: 3000})
+                    .then(
+                        () => true,
+                        () => false
+                    );
 
                 await page.keyboard.press('$');
 
                 await expect(getPropertyEditor(boolProperty)).toBeFocused();
                 await expect(getPropertyEditor(boolProperty)).toHaveText('$');
                 await expect(getDynamicSwitch(boolProperty)).toBeChecked();
+
+                expect(await isDollarSavedPromise).toBe(false);
             });
 
             await test.step('Erase the $ and turn Dynamic off', async () => {
