@@ -183,6 +183,7 @@ Requirements:
 
 ## Creating and editing over the MCP server
 
+<!-- transport: mcp uses: listCustomComponents, getCustomComponentSource, createCustomComponent, updateCustomComponentSource, publishCustomComponent -->
 With the ByteChef MCP server connected as an admin, a JavaScript or Python component needs no upload:
 
 1. Find an existing component with `listCustomComponents` and read it with `getCustomComponentSource`.
@@ -190,6 +191,7 @@ With the ByteChef MCP server connected as an admin, a JavaScript or Python compo
 2. Write the whole source and save it with `updateCustomComponentSource`. The save evaluates the source
    first and saves nothing on an error. It returns the id of the resulting draft; use that id from then on.
 3. Release the draft with `publishCustomComponent`, after confirming with the user.
+<!-- /transport -->
 
 Java jars, and deploys from a script or CI, go through the upload below.
 
