@@ -8,6 +8,8 @@ import {defineConfig, loadEnv} from 'vite';
 import svgr from 'vite-plugin-svgr';
 import {lingui} from '@lingui/vite-plugin';
 
+import {appRuntime} from './vite.app-runtime-plugin.mjs';
+
 // https://vitejs.dev/config/
 export default ({mode}) => {
     // Make Vite env vars available.
@@ -20,6 +22,7 @@ export default ({mode}) => {
         build: {
             rollupOptions: {
                 input: {
+                    appViewer: resolve(__dirname, 'app-viewer.html'),
                     automationHub: resolve(__dirname, 'automation-hub.html'),
                     connect: resolve(__dirname, 'connect.html'),
                     integrationMarketplace: resolve(__dirname, 'integration-marketplace.html'),
@@ -56,6 +59,7 @@ export default ({mode}) => {
             lingui(),
             svgr(),
             isHttps() && basicSsl(),
+            appRuntime(),
         ],
         resolve: {
             dedupe: ['react', 'react-dom'],

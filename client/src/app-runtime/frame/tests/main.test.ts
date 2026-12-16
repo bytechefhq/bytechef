@@ -106,6 +106,23 @@ describe('main', () => {
         expect(workers).toEqual([]);
     });
 
+    it('answers a ping of its parent only, also before the app starts', () => {
+        sendFromParent({kind: 'ping', sequence: 3, version: 1});
+        sendFromParent({kind: 'ping', sequence: 4, version: 1}, null);
+        sendFromParent({kind: 'ping', sequence: 'x', version: 1});
+        sendFromParent({kind: 'ping', sequence: 5, version: 2});
+
+        startApp();
+
+        sendFromParent({kind: 'ping', sequence: 6, version: 1});
+
+        expect(messages.slice(1)).toEqual([
+            {kind: 'pong', sequence: 3, version: 1},
+            {kind: 'pong', sequence: 6, version: 1},
+        ]);
+        expect(workers[0].received).toEqual([]);
+    });
+
     it('passes calls up and results down without changing them', () => {
         const worker = startApp();
 

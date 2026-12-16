@@ -56,9 +56,11 @@ update(id, values), remove(id)}`.
   error and loads the rows only every two seconds.
 - `sort`: `{column, direction: 'asc' | 'desc'}`. `limit` is 50 by default; the server refuses a `limit` below 1 or above 200.
 - `insert`, `update` and `remove` return promises. They reload the rows of every `useTable` with the same key that is on
-  screen, whatever its options, and then resolve, so don't call `reload` after them. Writes that run at the same time
-  share one reload. `insert` and `update` resolve with the stored row, or only its `id` if the app may not read the
-  table. All three reject with an `Error` when the server refuses the write, so catch it and show its message.
+  screen, whatever its options, and then resolve, so don't call `reload` after them. Writes share one reload only when
+  they end within about a second of each other. Don't write in an effect that depends on `rows`: each write loads the rows
+  again, which runs the effect again. `insert` and `update` resolve with the stored row, or only its `id` if the app may
+  not read the table. All three reject with an `Error` when the server refuses the write, so catch it and show its
+  message.
 - A table lists its writable columns. Send only those in `insert` and `update`; the server sets the others, and a write
   naming any other column is refused with an error.
 - Every row has an `id`. Pass it back as you received it. Use only operations listed for the table. If the app may not
@@ -78,8 +80,10 @@ removed, a run that still goes on is no longer followed and its promise never se
 `useUser()` returns `{id, login, name}`.
 
 Calls are paced: at most 20 start in one second and 4 run at the same time, the others wait their turn. An app with more
-than 100 waiting calls is stopped, so write many rows in groups of at most 50 and wait for each group. One call can send
-at most 100,000 values and 5,000,000 characters, and the same object or list only once; copy it to send it twice.
+than 100 waiting calls is stopped, so write many rows in groups of at most 50 and wait for each group. The server takes
+600 calls a minute from one person in one app. Above that a call waits as long as the server asks, up to a minute, and
+is tried again three times before it fails. One call can send at most 1 MB and 100,000 values, and the same object or
+list only once; copy it to send it twice.
 
 ## Components
 

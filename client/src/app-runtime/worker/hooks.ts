@@ -65,10 +65,11 @@ export function setUser(user: AppUserI) {
 export function useTable(key: string, options: TableOptionsI = {}) {
     const [keyedState, setKeyedState] = useState({key, state: INITIAL_TABLE_STATE});
 
-    const lastLoadRef = useRef({quickReloads: 0, sequence: 0, startedAt: -Infinity});
+    const lastLoadRef = useRef({quickReloads: 0, selection: '', sequence: 0, startedAt: -Infinity});
     const latestRequestRef = useRef(0);
     const loadRef = useRef<(() => Promise<void>) | null>(null);
 
+    const selection = JSON.stringify([key, options.filter, options.sort]);
     const serializedOptions = JSON.stringify(options);
 
     const load = useCallback(async () => {
@@ -121,9 +122,12 @@ export function useTable(key: string, options: TableOptionsI = {}) {
         const isSlowedDown = lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS;
 
         const isQuickReload =
-            sequence === lastLoad.sequence && passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
+            selection !== lastLoad.selection &&
+            sequence === lastLoad.sequence &&
+            passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
 
         lastLoad.quickReloads = isQuickReload ? lastLoad.quickReloads + 1 : 0;
+        lastLoad.selection = selection;
         lastLoad.sequence = sequence;
 
         loadRef.current = load;
@@ -149,7 +153,7 @@ export function useTable(key: string, options: TableOptionsI = {}) {
 
             loadRef.current = null;
         };
-    }, [key, load]);
+    }, [key, load, selection]);
 
     return {...(keyedState.key === key ? keyedState.state : INITIAL_TABLE_STATE), ...actions};
 }
