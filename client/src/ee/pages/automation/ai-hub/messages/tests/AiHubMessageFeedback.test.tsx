@@ -29,16 +29,18 @@ const MESSAGES: ThreadMessageLike[] = [
 
 const Harness = ({
     feedback,
+    messages = MESSAGES,
     onNew = async () => {},
 }: {
     feedback?: FeedbackAdapter;
+    messages?: ThreadMessageLike[];
     onNew?: (message: AppendMessage) => Promise<void>;
 }) => {
     const runtime = useExternalStoreRuntime({
         adapters: feedback ? {feedback} : undefined,
         convertMessage: (message: ThreadMessageLike) => message,
         isRunning: false,
-        messages: MESSAGES,
+        messages,
         onNew,
     });
 
@@ -115,6 +117,37 @@ describe('AI Hub message feedback', () => {
         await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
 
         expect(onNew.mock.calls[0][0].content[0].text).toContain('reportProblem');
+        expect(onNew.mock.calls[0][0].content[0].text).toContain('Your last answer was not right.');
+    });
+
+    it('reports an earlier answer by its opening words', async () => {
+        setReportBugUrl('https://github.com/bytechefhq/bytechef/issues');
+
+        const onNew = vi.fn();
+
+        render(
+            <Harness
+                feedback={{submit: vi.fn()}}
+                messages={[
+                    ...MESSAGES,
+                    {content: 'and the other one?', id: 'user-2', role: 'user'},
+                    {content: 'It sends a daily summary.', id: 'assistant-2', role: 'assistant'},
+                ]}
+                onNew={onNew}
+            />
+        );
+
+        await userEvent.hover(screen.getAllByTestId('message-content')[1]);
+        await userEvent.click(screen.getAllByRole('button', {name: 'Bad response'})[0]);
+        await userEvent.click(await screen.findByRole('button', {name: 'Report a problem'}));
+
+        await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+
+        const prompt = onNew.mock.calls[0][0].content[0].text;
+
+        expect(prompt).toContain('Your earlier answer that starts with "It posts new issues to Slack." was not right.');
+        expect(prompt).toContain('reportProblem');
+        expect(prompt).not.toContain('It sends a daily summary.');
     });
 
     it('offers no report after a positive rating', async () => {
