@@ -1,12 +1,42 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {render, screen} from '@testing-library/react';
+import {environmentStore} from '@/shared/stores/useEnvironmentStore';
+import {fireEvent, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubDataTableViewer, {formatDataTableCellValue} from '../AiHubDataTableViewer';
 
 const hoisted = vi.hoisted(() => ({
+    handleOpenDeleteRowsDialog: vi.fn(),
+    selectedRowsCount: {value: 0},
     useDataTableRowsInfiniteQuery: vi.fn(),
     useDataTablesQuery: vi.fn(),
+}));
+
+vi.mock('@/pages/automation/datatable/components/DataTableGrid', () => ({
+    default: ({tableId}: {tableId: string}) => <div data-testid="editable-grid">{tableId}</div>,
+}));
+
+vi.mock('@/pages/automation/datatable/components/AddDataTableColumnDialog', () => ({
+    default: () => <div data-testid="add-column-dialog" />,
+}));
+
+vi.mock('@/pages/automation/datatable/components/RenameDataTableColumnDialog', () => ({
+    default: () => <div data-testid="rename-column-dialog" />,
+}));
+
+vi.mock('@/pages/automation/datatable/components/DeleteDataTableColumnDialog', () => ({
+    default: () => <div data-testid="delete-column-dialog" />,
+}));
+
+vi.mock('@/pages/automation/datatable/components/DeleteDataTableRowsDialog', () => ({
+    default: () => <div data-testid="delete-rows-dialog" />,
+}));
+
+vi.mock('@/pages/automation/datatable/hooks/useDataTableHeader', () => ({
+    default: () => ({
+        handleOpenDeleteRowsDialog: hoisted.handleOpenDeleteRowsDialog,
+        selectedRowsCount: hoisted.selectedRowsCount.value,
+    }),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -62,6 +92,10 @@ describe('AiHubDataTableViewer', () => {
         hoisted.useDataTablesQuery.mockReset();
         hoisted.useDataTableRowsInfiniteQuery.mockReset();
 
+        hoisted.handleOpenDeleteRowsDialog.mockReset();
+        hoisted.selectedRowsCount.value = 0;
+
+        environmentStore.setState({currentEnvironmentId: 9});
         useWorkspaceStore.setState({currentWorkspaceId: 3});
 
         hoisted.useDataTableRowsInfiniteQuery.mockReturnValue(rowsResult([]));
@@ -119,6 +153,40 @@ describe('AiHubDataTableViewer', () => {
         screen.getByRole('button', {name: 'Load more rows'}).click();
 
         expect(result.fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the editable grid with its column and row dialogs in the current environment', () => {
+        environmentStore.setState({currentEnvironmentId: 1});
+
+        render(<AiHubDataTableViewer dataTableId="5" environmentId={1} />);
+
+        expect(screen.getByTestId('editable-grid')).toHaveTextContent('5');
+        expect(screen.getByTestId('add-column-dialog')).toBeInTheDocument();
+        expect(screen.getByTestId('rename-column-dialog')).toBeInTheDocument();
+        expect(screen.getByTestId('delete-column-dialog')).toBeInTheDocument();
+        expect(screen.getByTestId('delete-rows-dialog')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /delete/i})).not.toBeInTheDocument();
+        expect(hoisted.useDataTablesQuery).not.toHaveBeenCalled();
+    });
+
+    it('offers to delete the selected rows in the editable grid', () => {
+        environmentStore.setState({currentEnvironmentId: 1});
+
+        hoisted.selectedRowsCount.value = 2;
+
+        render(<AiHubDataTableViewer dataTableId="5" environmentId={1} />);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Delete (2)'}));
+
+        expect(hoisted.handleOpenDeleteRowsDialog).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays read-only for a table opened in another environment', () => {
+        hoisted.useDataTablesQuery.mockReturnValue({data: {dataTables: [ORDERS_TABLE]}, error: null, isLoading: false});
+
+        render(<AiHubDataTableViewer dataTableId="5" environmentId={1} />);
+
+        expect(screen.queryByTestId('editable-grid')).not.toBeInTheDocument();
     });
 
     it('formats empty and structured cell values for display', () => {

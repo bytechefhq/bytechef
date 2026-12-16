@@ -1,9 +1,17 @@
 import Button from '@/components/Button/Button';
 import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
+import AddDataTableColumnDialog from '@/pages/automation/datatable/components/AddDataTableColumnDialog';
+import DataTableGrid from '@/pages/automation/datatable/components/DataTableGrid';
+import DeleteDataTableColumnDialog from '@/pages/automation/datatable/components/DeleteDataTableColumnDialog';
+import DeleteDataTableRowsDialog from '@/pages/automation/datatable/components/DeleteDataTableRowsDialog';
+import RenameDataTableColumnDialog from '@/pages/automation/datatable/components/RenameDataTableColumnDialog';
+import useDataTableHeader from '@/pages/automation/datatable/hooks/useDataTableHeader';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useDataTablesQuery} from '@/shared/middleware/graphql';
 import {useDataTableRowsInfiniteQuery} from '@/shared/queries/automation/datatables.queries';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {Trash2Icon} from 'lucide-react';
 import {useMemo} from 'react';
 import {type Column, DataGrid} from 'react-data-grid';
 
@@ -30,7 +38,37 @@ export function formatDataTableCellValue(value: unknown): string {
     return String(value);
 }
 
-const AiHubDataTableViewer = ({dataTableId, environmentId}: AiHubDataTableViewerProps) => {
+const AiHubEditableDataTable = ({dataTableId}: {dataTableId: string}) => {
+    const {handleOpenDeleteRowsDialog, selectedRowsCount} = useDataTableHeader();
+
+    return (
+        <div className="flex size-full flex-col">
+            {selectedRowsCount > 0 && (
+                <div className="flex justify-end px-2 pt-2">
+                    <Button
+                        icon={<Trash2Icon />}
+                        label={`Delete (${selectedRowsCount})`}
+                        onClick={handleOpenDeleteRowsDialog}
+                        size="sm"
+                        variant="destructive"
+                    />
+                </div>
+            )}
+
+            <DataTableGrid className="grid min-h-0 flex-1 p-2" tableId={dataTableId} />
+
+            <AddDataTableColumnDialog />
+
+            <RenameDataTableColumnDialog />
+
+            <DeleteDataTableColumnDialog />
+
+            <DeleteDataTableRowsDialog />
+        </div>
+    );
+};
+
+const AiHubReadOnlyDataTable = ({dataTableId, environmentId}: AiHubDataTableViewerProps) => {
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const {
@@ -118,6 +156,16 @@ const AiHubDataTableViewer = ({dataTableId, environmentId}: AiHubDataTableViewer
             )}
         </div>
     );
+};
+
+const AiHubDataTableViewer = ({dataTableId, environmentId}: AiHubDataTableViewerProps) => {
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    if (environmentId === currentEnvironmentId) {
+        return <AiHubEditableDataTable dataTableId={dataTableId} />;
+    }
+
+    return <AiHubReadOnlyDataTable dataTableId={dataTableId} environmentId={environmentId} />;
 };
 
 export default AiHubDataTableViewer;
