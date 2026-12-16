@@ -63,6 +63,8 @@ update(id, values), remove(id)}`.
   message.
 - A table lists its writable columns. Send only those in `insert` and `update`; the server sets the others, and a write
   naming any other column is refused with an error.
+- Column names are lower case, and rows carry them that way: a column made as `createdAt` is `row.createdat`. A filter, a
+  sort or a write that names it in another case is refused with an error that gives the right name.
 - Every row has an `id`. Pass it back as you received it. Use only operations listed for the table. If the app may not
   read a table, `rows` stays empty and `error` says so.
 - If a table has an owner column, the server fills it and returns only the person's own rows. Never set it.
