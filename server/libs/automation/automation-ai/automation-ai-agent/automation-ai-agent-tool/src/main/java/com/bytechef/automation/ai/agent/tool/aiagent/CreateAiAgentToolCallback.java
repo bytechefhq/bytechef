@@ -46,8 +46,15 @@ public class CreateAiAgentToolCallback implements ToolCallback {
         project first and pass its id: never call createProject and createAiAgent in the same step, or the
         agent lands in a second project of its own.
         The agent starts with no MODEL, no tools, and only the two permanent channels (chat,
-        workflowCall), so it cannot be published until a MODEL element is added via addAiAgentElement.
-        Returns the new agent's id, name (slugified from the title), title, and projectId.""";
+        workflowCall), so it cannot answer or be published until a MODEL element is added via
+        addAiAgentElement. Add the MODEL right after this call, before you work on anything else.
+        Returns the new agent's id, name (slugified from the title), title, projectId, and nextStep (what the
+        agent still needs).""";
+
+    private static final String NEXT_STEP =
+        "This agent has no MODEL, so it cannot answer yet. Find a connection to the model provider and add a MODEL " +
+            "element with addAiAgentElement before you work on anything else. If the user must choose or create the " +
+            "connection first, ask for it now.";
 
     private static final String INPUT_SCHEMA =
         """
@@ -111,7 +118,7 @@ public class CreateAiAgentToolCallback implements ToolCallback {
                         .getName(),
                     agentDTO.agent()
                         .getTitle(),
-                    agentDTO.projectId()));
+                    agentDTO.projectId(), NEXT_STEP));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | AbstractException exception) {
@@ -128,7 +135,7 @@ public class CreateAiAgentToolCallback implements ToolCallback {
     public record CreateAiAgentInput(String title, @Nullable String description, @Nullable Long projectId) {
     }
 
-    public record CreateAiAgentOutput(Long id, String name, String title, long projectId) {
+    public record CreateAiAgentOutput(Long id, String name, String title, long projectId, String nextStep) {
     }
 
     private String writeResult(Object result) {
