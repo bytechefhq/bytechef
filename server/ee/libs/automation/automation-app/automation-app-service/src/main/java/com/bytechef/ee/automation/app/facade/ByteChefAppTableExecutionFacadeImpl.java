@@ -47,7 +47,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -169,7 +168,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
                 throw newRequestInvalidException("offset must not be negative");
             }
 
-            Map<String, String> columnNames = getFilterableColumnNames(checkDataTable(tableCall, Set.of()));
+            AppDataTableColumnNames columnNames = getFilterableColumnNames(checkDataTable(tableCall, Set.of()));
 
             DataTableRowConditions conditions = toConditions(
                 tableCall, toFilterGroups(columnNames, query.conditions()));
@@ -336,16 +335,16 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         return service;
     }
 
-    private static Map<String, String> getFilterableColumnNames(DataTableInfo dataTableInfo) {
-        Map<String, String> columnNames = new HashMap<>();
+    private static AppDataTableColumnNames getFilterableColumnNames(DataTableInfo dataTableInfo) {
+        List<String> columnNames = new ArrayList<>();
 
-        columnNames.put(ReservedColumns.ID, ReservedColumns.ID);
+        columnNames.add(ReservedColumns.ID);
 
         for (ColumnSpec columnSpec : dataTableInfo.columns()) {
-            columnNames.put(AppDataTableBindingRules.toColumnKey(columnSpec.name()), columnSpec.name());
+            columnNames.add(columnSpec.name());
         }
 
-        return columnNames;
+        return new AppDataTableColumnNames(columnNames);
     }
 
     private static String getLogMessage(RuntimeException runtimeException) {
@@ -487,8 +486,8 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
         }
     }
 
-    private static String resolveColumnName(Map<String, String> columnNames, String columnName) {
-        String resolvedColumnName = columnNames.get(AppDataTableBindingRules.toColumnKey(columnName));
+    private static String resolveColumnName(AppDataTableColumnNames columnNames, String columnName) {
+        String resolvedColumnName = columnNames.fetchColumnName(columnName);
 
         if (resolvedColumnName == null) {
             throw newRequestInvalidException(
@@ -526,7 +525,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     }
 
     private static List<List<DataTableRowFilter>> toFilterGroups(
-        Map<String, String> columnNames, @Nullable List<List<DataTableRowFilter>> conditions) {
+        AppDataTableColumnNames columnNames, @Nullable List<List<DataTableRowFilter>> conditions) {
 
         if (conditions == null || conditions.isEmpty()) {
             return List.of(List.of());
@@ -577,7 +576,7 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
     }
 
     private static List<DataTableRowSort> toSorts(
-        Map<String, String> columnNames, @Nullable List<DataTableRowSort> sorts) {
+        AppDataTableColumnNames columnNames, @Nullable List<DataTableRowSort> sorts) {
 
         List<DataTableRowSort> resolvedSorts = new ArrayList<>();
 
@@ -602,24 +601,16 @@ public class ByteChefAppTableExecutionFacadeImpl implements ByteChefAppTableExec
 
         AppDataTable binding = tableCall.binding();
 
-        Map<String, String> writableColumnNames = new HashMap<>();
-
-        for (String writableColumn : binding.getWritableColumns()) {
-            writableColumnNames.put(AppDataTableBindingRules.toColumnKey(writableColumn), writableColumn);
-        }
+        AppDataTableColumnNames writableColumnNames = new AppDataTableColumnNames(binding.getWritableColumns());
 
         Map<String, Object> writableValues = new LinkedHashMap<>();
 
         for (Map.Entry<String, Object> entry : values.entrySet()) {
-            String columnName = writableColumnNames.get(AppDataTableBindingRules.toColumnKey(entry.getKey()));
+            String columnName = writableColumnNames.fetchColumnName(entry.getKey());
 
             if (columnName == null) {
                 throw newRequestInvalidException(
                     "The app may not write the column '%s'".formatted(AppInvocationTexts.toName(entry.getKey())));
-            }
-
-            if (writableValues.containsKey(columnName)) {
-                throw newRequestInvalidException("The column '%s' is given more than once".formatted(columnName));
             }
 
             writableValues.put(columnName, entry.getValue());
