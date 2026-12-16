@@ -64,6 +64,7 @@ import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.repository.DataSyncElementRepository;
 import com.bytechef.automation.datasync.repository.DataSyncRepository;
+import com.bytechef.automation.datasync.service.DataSyncService;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import com.bytechef.automation.datasync.util.DataSyncWorkflowUtils;
 import com.bytechef.commons.util.JsonUtils;
@@ -123,6 +124,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -196,6 +198,9 @@ class DataSyncFacadeIntTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @MockitoSpyBean
+    private DataSyncService dataSyncService;
 
     private Long workspaceId;
 
@@ -387,6 +392,35 @@ class DataSyncFacadeIntTest {
         assertThat(dataSyncFacade.getDataSyncs(workspaceId))
             .extracting(DataSyncDTO::draftWorkflowId)
             .containsExactlyInAnyOrder(first.draftWorkflowId(), second.draftWorkflowId());
+    }
+
+    @Test
+    void testGetDataSyncsWhileADataSyncIsBeingDeleted() {
+        long id = createFullyConfigured();
+        long deletedId = createFullyConfigured();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            deleteDataSyncBeforeProjectIdsAreRead(deletedId, executorService);
+
+            assertThat(dataSyncFacade.getDataSyncs(workspaceId)).extracting(this::dataSyncId)
+                .containsExactlyInAnyOrder(id, deletedId);
+        }
+
+        assertThat(dataSyncFacade.getDataSyncs(workspaceId)).extracting(this::dataSyncId)
+            .containsExactly(id);
+    }
+
+    @Test
+    void testGetDataSyncDeploymentsWhileADataSyncIsBeingDeleted() {
+        long deletedId = createFullyConfigured();
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            deleteDataSyncBeforeProjectIdsAreRead(deletedId, executorService);
+
+            assertThat(dataSyncFacade.getDataSyncDeployments(workspaceId)).isEmpty();
+        }
+
+        assertThat(dataSyncRepository.existsById(deletedId)).isFalse();
     }
 
     @Test
@@ -1884,6 +1918,25 @@ class DataSyncFacadeIntTest {
                 Mockito.anyMap(), Mockito.anyList(), Mockito.any(), Mockito.any(), Mockito.anyMap(), Mockito.anyMap(),
                 Mockito.anyString()))
             .thenReturn(options);
+    }
+
+    private void deleteDataSyncBeforeProjectIdsAreRead(long id, ExecutorService executorService) {
+        Mockito.doAnswer(invocation -> {
+            Future<?> deletion = executorService.submit(() -> dataSyncFacade.deleteDataSync(id));
+
+            deletion.get(30, TimeUnit.SECONDS);
+
+            return invocation.callRealMethod();
+        })
+            .doCallRealMethod()
+            .when(dataSyncService)
+            .getProjectIds(Mockito.anyCollection());
+    }
+
+    private long dataSyncId(DataSyncDTO dataSyncDTO) {
+        DataSync dataSync = dataSyncDTO.dataSync();
+
+        return dataSync.getId();
     }
 
     private long createFullyConfigured() {
