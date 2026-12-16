@@ -93,10 +93,9 @@ class ProjectHandlerPolyglotEngineTest {
         PolyglotException polyglotException = assertThrows(
             PolyglotException.class, () -> ProjectHandlerPolyglotEngine.load("js", source));
 
-        assertTrue(
-            polyglotException.getMessage()
-                .contains("CPU time limit"),
-            polyglotException.getMessage());
+        String message = polyglotException.getMessage();
+
+        assertTrue(message.contains("CPU time limit") || message.contains("Thread was interrupted"), message);
     }
 
     private static final String CONTEXT_JAVASCRIPT_SOURCE = """

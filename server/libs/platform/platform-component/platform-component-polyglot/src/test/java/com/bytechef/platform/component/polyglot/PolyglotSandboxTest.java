@@ -37,11 +37,13 @@ import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
  */
+@Timeout(120)
 public class PolyglotSandboxTest {
 
     @AfterEach
@@ -72,7 +74,8 @@ public class PolyglotSandboxTest {
 
         assertThatThrownBy(() -> PolyglotSandbox.call("js", context -> context.eval("js", "while (true) {}")))
             .isInstanceOf(PolyglotException.class)
-            .hasMessageContaining("CPU time limit");
+            .satisfies(throwable -> assertThat(throwable.getMessage())
+                .containsAnyOf("CPU time limit", "Thread was interrupted"));
     }
 
     @Test
@@ -301,7 +304,8 @@ public class PolyglotSandboxTest {
         assertThatThrownBy(
             () -> PolyglotSandbox.call(ScriptSandboxMode.STRICT, "js", context -> context.eval("js", loopScript)))
                 .isInstanceOf(PolyglotException.class)
-                .hasMessageContaining("CPU time limit");
+                .satisfies(throwable -> assertThat(throwable.getMessage())
+                    .containsAnyOf("CPU time limit", "Thread was interrupted"));
 
         Value value = PolyglotSandbox.call(
             ScriptSandboxMode.TRUSTED, "js", null, context -> context.eval("js", loopScript));

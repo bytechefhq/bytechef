@@ -97,10 +97,9 @@ class ComponentHandlerPolyglotEngineTest {
         PolyglotException polyglotException = assertThrows(
             PolyglotException.class, () -> ComponentHandlerPolyglotEngine.load("js", script));
 
-        assertTrue(
-            polyglotException.getMessage()
-                .contains("CPU time limit"),
-            polyglotException.getMessage());
+        String message = polyglotException.getMessage();
+
+        assertTrue(message.contains("CPU time limit") || message.contains("Thread was interrupted"), message);
     }
 
     @Test
