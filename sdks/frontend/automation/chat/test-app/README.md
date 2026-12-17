@@ -77,7 +77,7 @@ test-app/
 ### Basic Configuration
 
 ```tsx
-<ByteChefChat
+<AutomationChat
     config={{
         webhookUrl: 'https://your-bytechef-instance.com/webhooks/your-webhook-id/sse',
     }}
@@ -87,7 +87,7 @@ test-app/
 ### With Custom Header
 
 ```tsx
-<ByteChefChat
+<AutomationChat
     config={{
         webhookUrl: 'https://your-bytechef-instance.com/webhooks/your-webhook-id/sse',
     }}
@@ -99,7 +99,7 @@ test-app/
 ### Modal with Custom Trigger
 
 ```tsx
-<ByteChefChatModal
+<AutomationChatModal
     config={{
         webhookUrl: 'https://your-bytechef-instance.com/webhooks/your-webhook-id/sse',
         title: 'Support Chat',
@@ -197,7 +197,7 @@ Check that:
 
 ## Learn More
 
-- [ByteChef Documentation](https://docs.bytechef.com)
+- [ByteChef Documentation](https://docs.bytechef.io/platform/automation/build/hub/workflow-chats/chat-widget)
 - [Next.js Documentation](https://nextjs.org/docs)
 - [SDK README](../library/README.md)
 
