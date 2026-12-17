@@ -3,6 +3,18 @@
 TypeScript type definitions for ByteChef script code workflows. They describe the project object the ByteChef loader
 reads, so the compiler catches a missing `name` or a misspelled `perform` before you deploy.
 
+## Install
+
+```bash
+npm install --save-dev @bytechef/workflow-api
+```
+
+`satisfies` needs TypeScript 4.9 or later. The package is `0.x`, so a minor version can contain breaking changes.
+[Typed authoring](https://docs.bytechef.io/platform/automation/build/workflows/code-workflows#typed-authoring) in the
+ByteChef docs covers using it with the sample projects, and the Python counterpart.
+
+## Usage
+
 The package only carries types. ByteChef evaluates a code workflow as a plain script, so the script can't `import`
 anything: reference the types with a triple-slash directive and use the global `ByteChef` namespace instead.
 
@@ -40,9 +52,11 @@ anything: reference the types with a triple-slash directive and use the global `
 - `context` calls component actions (`context.component`) and writes to the execution log (`context.log`).
 
 The three-parameter form is typed inside `perform` without annotations. TypeScript can't infer the two-parameter
-form's types from the union of both forms, so annotate them: `(input: ByteChef.TaskInput, context: ByteChef.TaskContext)`. Compile the file with `tsc` and deploy the emitted `.js`
-file. `satisfies` and the directive leave nothing behind, so the
-output is the plain object literal ByteChef expects. Plain JavaScript files get the same checks through `// @ts-check`
+form's types from the union of both forms, so annotate them: `(input: ByteChef.TaskInput, context: ByteChef.TaskContext)`.
+
+Compile the file with `tsc` and deploy the emitted `.js` file. `satisfies` and the directive leave nothing behind, so
+the output is the plain object literal ByteChef expects. Don't `import` or `export` anything in the `.ts` file: either
+one turns it into a module, and the output stops being a bare expression. Plain JavaScript files get the same checks through `// @ts-check`
 and a JSDoc `@type {ByteChef.ProjectDefinition}` annotation.
 
 ## Component tasks
@@ -54,7 +68,7 @@ component's connection. A component task can stand at the top level or inside a 
 
 This is how a code workflow backs an API Platform endpoint: an `apiPlatform/v1/newApiRequest` trigger, `perform` tasks
 for the logic, and a final `apiPlatform/v1/responseToAPIRequest` component task that returns the response
-(see [`examples/api-endpoint.ts`](examples/api-endpoint.ts)):
+(see [`examples/api-endpoint.ts`](https://github.com/bytechefhq/bytechef/tree/master/sdks/backend/typescript/workflow-api/examples/api-endpoint.ts)):
 
 ```ts
 {
@@ -79,13 +93,7 @@ message naming the task when one doesn't.
 | `TaskContext`, `TaskInput`, `TaskConnections` | The `context`, `input` and `connection` passed to `perform`; `context` carries `component` and `log` |
 | `ConnectionRequirement`, `ClusterElement` | A task's declared connections, and cluster elements composed at a call site |
 
-See [`examples/`](examples) for a project, an API endpoint and an integration.
-
-## Install
-
-```bash
-npm install --save-dev @bytechef/workflow-api
-```
+See [`examples/`](https://github.com/bytechefhq/bytechef/tree/master/sdks/backend/typescript/workflow-api/examples) for a project, an API endpoint and an integration.
 
 ## Development
 
