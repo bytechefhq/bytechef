@@ -47,6 +47,7 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -98,6 +99,7 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
     private final TriggerSubscriptionManager triggerSubscriptionManager;
     private final ComponentConnectionFacade componentConnectionFacade;
     private final WorkflowService workflowService;
+    private final ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider;
     private final String webhookUrl;
 
     @SuppressFBWarnings("EI")
@@ -117,7 +119,8 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         IntegrationWorkflowService integrationWorkflowService, JobService jobService,
         PrincipalJobService principalJobService, TriggerLifecycleFacade triggerLifecycleFacade,
         TriggerSubscriptionManager triggerSubscriptionManager, ComponentConnectionFacade componentConnectionFacade,
-        WorkflowService workflowService) {
+        WorkflowService workflowService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         this.componentConnectionFacade = componentConnectionFacade;
         this.connectedUserConnectionFacade = connectedUserConnectionFacade;
@@ -141,6 +144,7 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         this.triggerSubscriptionManager = triggerSubscriptionManager;
         this.webhookUrl = applicationProperties.getWebhookUrl();
         this.workflowService = workflowService;
+        this.workflowVariablesResolverObjectProvider = workflowVariablesResolverObjectProvider;
     }
 
     @Override
@@ -535,9 +539,7 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
             triggerLifecycleFacade.executeTriggerDisable(
                 workflow.getId(), workflowExecutionId, WorkflowNodeType.ofType(workflowTrigger.getType()),
                 workflowTrigger.evaluateParameters(
-                    IntegrationWorkflowInputUtils.mergeInputs(
-                        workflow, integrationInstanceConfigurationWorkflow.getInputs(),
-                        integrationInstanceWorkflow.getInputs()),
+                    getTriggerInputs(workflow, integrationInstanceConfigurationWorkflow, integrationInstanceWorkflow),
                     evaluator),
                 getConnectionId(
                     integrationInstanceConfiguration.getIntegrationId(), integrationInstanceConfigurationWorkflow,
@@ -580,9 +582,8 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
                 triggerLifecycleFacade.executeTriggerEnable(
                     workflow.getId(), workflowExecutionId, WorkflowNodeType.ofType(workflowTrigger.getType()),
                     workflowTrigger.evaluateParameters(
-                        IntegrationWorkflowInputUtils.mergeInputs(
-                            workflow, integrationInstanceConfigurationWorkflow.getInputs(),
-                            integrationInstanceWorkflow.getInputs()),
+                        getTriggerInputs(workflow, integrationInstanceConfigurationWorkflow,
+                            integrationInstanceWorkflow),
                         evaluator),
                     getConnectionId(
                         integrationInstanceConfiguration.getIntegrationId(), integrationInstanceConfigurationWorkflow,
@@ -601,6 +602,18 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         }
     }
 
+    private Map<String, ?> getTriggerInputs(
+        Workflow workflow, IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow,
+        IntegrationInstanceWorkflow integrationInstanceWorkflow) {
+
+        return WorkflowVariablesResolver.withVariables(
+            workflowVariablesResolverObjectProvider.getIfAvailable(),
+            IntegrationWorkflowInputUtils.mergeInputs(
+                workflow, integrationInstanceConfigurationWorkflow.getInputs(),
+                integrationInstanceWorkflow.getInputs()),
+            integrationInstanceWorkflow.getIntegrationInstanceId(), PlatformType.EMBEDDED);
+    }
+
     private void disableEnabledWorkflowTriggers(
         IntegrationInstanceWorkflow integrationInstanceWorkflow,
         IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow,
@@ -616,9 +629,8 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
                 triggerLifecycleFacade.executeTriggerDisable(
                     workflow.getId(), workflowExecutionId, WorkflowNodeType.ofType(enabledWorkflowTrigger.getType()),
                     enabledWorkflowTrigger.evaluateParameters(
-                        IntegrationWorkflowInputUtils.mergeInputs(
-                            workflow, integrationInstanceConfigurationWorkflow.getInputs(),
-                            integrationInstanceWorkflow.getInputs()),
+                        getTriggerInputs(workflow, integrationInstanceConfigurationWorkflow,
+                            integrationInstanceWorkflow),
                         evaluator),
                     getConnectionId(
                         integrationInstanceConfiguration.getIntegrationId(), integrationInstanceConfigurationWorkflow,
