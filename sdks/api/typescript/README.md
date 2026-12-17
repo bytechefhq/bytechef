@@ -121,14 +121,17 @@ The ByteChef client (`client/`) imports `@bytechef/embedded-api` from these sour
 
 ### Publish to npm
 
-Publish from this folder, with publish rights on the `@bytechef` npm scope. The package has no `prepublishOnly`
-script and ships only `dist/`, so build it first:
+`@bytechef/embedded-api` is published by someone with publish rights on the `@bytechef` npm scope, with
+[`sdks/publish-npm.sh`](https://github.com/bytechefhq/bytechef/blob/master/sdks/publish-npm.sh). Regenerate the client
+from the specs of the server version you target. Set the new version in `package.json` and merge it to master. Then,
+from the root of a clean checkout at the tip of master:
 
 ```bash
-# Regenerate from the specs of the server version you target, set the new version in package.json, then
-npm run build
-npm publish
+sdks/publish-npm.sh --dry-run embedded-api
+sdks/publish-npm.sh embedded-api
 ```
 
-`publishConfig.access` is `public`, so no `--access` flag is needed. Update the minimum server version under
+The script refuses to run from any other commit, because npm takes the README from the checkout. It installs the
+dependencies, runs the type check, builds the package and publishes it, and it skips a version that is already on npm.
+Run it without a package name to publish every SDK package whose version is new. Update the minimum server version under
 [Install](#install) when the specs gain operations that older servers lack.
