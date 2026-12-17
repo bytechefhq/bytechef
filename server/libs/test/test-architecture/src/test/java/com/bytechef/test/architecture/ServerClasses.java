@@ -21,6 +21,9 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
+import com.tngtech.archunit.library.freeze.TextFileBasedViolationStore;
+import com.tngtech.archunit.library.freeze.ViolationStore;
+import java.util.Locale;
 
 /**
  * @author Ivica Cardic
@@ -32,6 +35,8 @@ final class ServerClasses {
     static final String REPOSITORY_PACKAGE = "com.bytechef..repository..";
     static final String SERVICE_PACKAGE = "com.bytechef..service..";
 
+    private static final int MAX_FILE_NAME_LENGTH = 80;
+
     private ServerClasses() {
     }
 
@@ -40,9 +45,23 @@ final class ServerClasses {
     }
 
     static void checkFrozen(ArchRule archRule) {
-        FreezingArchRule freezingArchRule = FreezingArchRule.freeze(archRule);
+        FreezingArchRule freezingArchRule = FreezingArchRule.freeze(archRule)
+            .persistIn(Holder.VIOLATION_STORE);
 
         freezingArchRule.check(Holder.JAVA_CLASSES);
+    }
+
+    private static String createRuleFileName(String ruleDescription) {
+        String fileName = ruleDescription.toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9]+", "-")
+            .replaceAll("^-|-$", "");
+
+        if (fileName.length() > MAX_FILE_NAME_LENGTH) {
+            fileName = fileName.substring(0, MAX_FILE_NAME_LENGTH)
+                .replaceAll("-$", "");
+        }
+
+        return fileName + ".txt";
     }
 
     private static final class Holder {
@@ -50,5 +69,7 @@ final class ServerClasses {
         private static final JavaClasses JAVA_CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.bytechef");
+        private static final ViolationStore VIOLATION_STORE = new TextFileBasedViolationStore(
+            ServerClasses::createRuleFileName);
     }
 }
