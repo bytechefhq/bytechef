@@ -215,20 +215,21 @@ cd test-apps && npm run build
 
 ### Publishing to npm
 
-`@bytechef/embedded` is published from `library/` by someone with publish rights on the `@bytechef` npm scope. The
-package has no `prepublishOnly` script and ships only `dist/`, so build it first:
+`@bytechef/embedded` is published by someone with publish rights on the `@bytechef` npm scope, with
+[`sdks/publish-npm.sh`](https://github.com/bytechefhq/bytechef/blob/master/sdks/publish-npm.sh). Add the new version's
+notes to `library/README.md` ("What's new" and "Upgrading to") and to the Installing the SDK docs page. Set the new
+version in `package.json` and merge it to master. Then, from the root of a clean checkout at the tip of master:
 
 ```bash
-cd library
-
-# Set the new version in package.json and add its notes to README.md
-# ("What's new" and "Upgrading to") and to the Installing the SDK docs page, then
-npm run build
-npm publish
+sdks/publish-npm.sh --dry-run embedded
+sdks/publish-npm.sh embedded
 ```
 
-`publishConfig.access` is `public`, so no `--access` flag is needed. Check the result with
-`npm view @bytechef/embedded versions`.
+The script refuses to run from any other commit, because npm takes the README from the checkout. It installs the
+dependencies, runs the lint, the type check and the tests, builds the package and publishes it, and it skips a version
+that is already on npm. Run it without a package name to publish every SDK package whose version is new.
+
+npm checks a new version before listing it, so `npm view @bytechef/embedded versions` can take a few minutes to show it.
 
 ## Project Structure
 

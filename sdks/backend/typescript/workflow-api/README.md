@@ -123,15 +123,17 @@ you open a pull request.
 
 ### Publish to npm
 
-Publish from this folder, with publish rights on the `@bytechef` npm scope. The package has no `prepublishOnly`
-script and ships only `dist/`, so build it first:
+`@bytechef/workflow-api` is published by someone with publish rights on the `@bytechef` npm scope, with
+[`sdks/publish-npm.sh`](https://github.com/bytechefhq/bytechef/blob/master/sdks/publish-npm.sh). Set the new version in
+`package.json` and merge it to master. Then, from the root of a clean checkout at the tip of master:
 
 ```bash
-# Set the new version in package.json, then
-npm run build
-npm publish
+sdks/publish-npm.sh --dry-run workflow-api
+sdks/publish-npm.sh workflow-api
 ```
 
-`publishConfig.access` is `public`, so no `--access` flag is needed. The JavaScript sample repositories depend on
-`@bytechef/workflow-api` with a caret range (`^0.1.0`), so a new `0.1.x` reaches them on their next install, while
-`0.2.0` needs their `package.json` updated.
+The script refuses to run from any other commit, because npm takes the README from the checkout. It installs the
+dependencies, runs `check:examples`, builds the package and publishes it, and it skips a version that is already on npm.
+Run it without a package name to publish every SDK package whose version is new. The JavaScript sample repositories
+depend on `@bytechef/workflow-api` with a caret range (`^0.1.0`), so a new `0.1.x` reaches them on their next install,
+while `0.2.0` needs their `package.json` updated.

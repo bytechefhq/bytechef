@@ -215,19 +215,20 @@ cd test-app && npm run build
 
 ### Publishing to npm
 
-`@bytechef/chat` is published from `library/` by someone with publish rights on the `@bytechef` npm scope. The
-package has no `prepublishOnly` script and ships only `dist/`, so build it first:
+`@bytechef/chat` is published by someone with publish rights on the `@bytechef` npm scope, with
+[`sdks/publish-npm.sh`](https://github.com/bytechefhq/bytechef/blob/master/sdks/publish-npm.sh). Set the new version in
+`package.json` and merge it to master. Then, from the root of a clean checkout at the tip of master:
 
 ```bash
-cd library
-
-# Set the new version in package.json, then
-npm run build
-npm publish
+sdks/publish-npm.sh --dry-run chat
+sdks/publish-npm.sh chat
 ```
 
-`publishConfig.access` is `public`, so no `--access` flag is needed. Check the result with
-`npm view @bytechef/chat versions`.
+The script refuses to run from any other commit, because npm takes the README from the checkout. It installs the
+dependencies, runs the lint and the tests, builds the package and publishes it, and it skips a version that is already
+on npm. Run it without a package name to publish every SDK package whose version is new.
+
+npm checks a new version before listing it, so `npm view @bytechef/chat versions` can take a few minutes to show it.
 
 ## Project Structure
 
