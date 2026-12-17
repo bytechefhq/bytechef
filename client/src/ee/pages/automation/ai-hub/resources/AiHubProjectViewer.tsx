@@ -21,7 +21,6 @@ import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/compo
 import {useGetProjectTagsQuery} from '@/shared/queries/automation/projectTags.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useState} from 'react';
 
 interface OpenedProjectTabI {
@@ -33,8 +32,6 @@ const AiHubProjectViewer = ({resourceId}: AiHubResourceViewerProps) => {
     const [openedTab, setOpenedTab] = useState<OpenedProjectTabI | undefined>({tab: 'workflows'});
 
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-
-    const ff_1039 = useFeatureFlagsStore()('ff-1039');
 
     const {agents} = useAgents();
     const {dataSyncs} = useDataSyncs();
@@ -48,7 +45,7 @@ const AiHubProjectViewer = ({resourceId}: AiHubResourceViewerProps) => {
 
     const {data: projectGitConfigurations} = getProjectGitApi().useWorkspaceProjectGitConfigurationsQuery(
         workspaceId!,
-        ff_1039 && workspaceId != null
+        workspaceId != null
     );
 
     const {data: tags} = useGetProjectTagsQuery();

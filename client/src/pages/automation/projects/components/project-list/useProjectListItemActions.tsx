@@ -37,7 +37,6 @@ import {ProjectTagKeys} from '@/shared/queries/automation/projectTags.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {
     ChevronDownIcon,
@@ -118,8 +117,6 @@ export const useProjectListItemActions = ({
         },
         false
     );
-
-    const ff_1039 = useFeatureFlagsStore()('ff-1039');
 
     const queryClient = useQueryClient();
 
@@ -339,26 +336,24 @@ export const useProjectListItemActions = ({
 
                 <DropdownMenuSeparator />
 
-                {ff_1039 && (
-                    <EEVersion hidden={true}>
-                        <DropdownMenuItem
-                            aria-label="Pull Project from Git"
-                            disabled={!projectGitConfiguration?.enabled}
-                            icon={<GitPullRequestArrowIcon />}
-                            label="Pull Project from Git"
-                            onClick={handlePullProjectFromGitClick}
-                        />
+                <EEVersion hidden={true}>
+                    <DropdownMenuItem
+                        aria-label="Pull Project from Git"
+                        disabled={!projectGitConfiguration?.enabled}
+                        icon={<GitPullRequestArrowIcon />}
+                        label="Pull Project from Git"
+                        onClick={handlePullProjectFromGitClick}
+                    />
 
-                        <DropdownMenuItem
-                            aria-label="Git Configuration"
-                            icon={<GitBranchIcon />}
-                            label="Git Configuration"
-                            onClick={() => setShowProjectGitConfigurationDialog(true)}
-                        />
+                    <DropdownMenuItem
+                        aria-label="Git Configuration"
+                        icon={<GitBranchIcon />}
+                        label="Git Configuration"
+                        onClick={() => setShowProjectGitConfigurationDialog(true)}
+                    />
 
-                        <DropdownMenuSeparator />
-                    </EEVersion>
-                )}
+                    <DropdownMenuSeparator />
+                </EEVersion>
 
                 <DropdownMenuItem
                     aria-label="Delete Project"

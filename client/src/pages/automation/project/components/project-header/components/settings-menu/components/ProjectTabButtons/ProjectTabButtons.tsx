@@ -2,7 +2,6 @@ import {DropdownMenuItem, DropdownMenuSeparator} from '@/components/DropdownMenu
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import EEVersion from '@/shared/edition/EEVersion';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {
     CopyPlusIcon,
     DownloadIcon,
@@ -52,8 +51,6 @@ const ProjectTabButtons = ({
 }) => {
     const templatesSubmissionForm = useApplicationInfoStore((state) => state.templatesSubmissionForm.projects);
     const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
-
-    const ff_1039 = useFeatureFlagsStore()('ff-1039');
 
     return (
         <>
@@ -116,7 +113,7 @@ const ProjectTabButtons = ({
 
             <DropdownMenuSeparator />
 
-            {ff_1039 && !codeWorkflow && (
+            {!codeWorkflow && (
                 <EEVersion hidden={true}>
                     <DropdownMenuItem
                         disabled={!projectGitConfigurationEnabled}

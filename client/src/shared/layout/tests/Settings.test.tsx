@@ -63,7 +63,7 @@ describe('Settings', () => {
         renderSettings([
             {href: '/automation/settings/workspaces', title: 'Workspaces'},
             {title: 'Current Workspace'},
-            {href: 'git-configuration', title: 'Git Configuration'},
+            {href: 'identity-providers', title: 'Identity Providers'},
             {title: 'Organization'},
             {href: 'users', title: 'Users'},
         ]);
@@ -84,7 +84,7 @@ describe('Settings', () => {
         expect(screen.getByRole('link', {name: 'Users'})).toBeInTheDocument();
     });
 
-    it('shows the workspace API Keys page without any feature flag', () => {
+    it('shows the workspace API Keys and Git Configuration pages without any feature flag', () => {
         renderSettings([
             {title: 'Current Workspace'},
             {href: 'git-configuration', title: 'Git Configuration'},
@@ -93,21 +93,21 @@ describe('Settings', () => {
 
         expect(screen.getByText('Current Workspace')).toBeInTheDocument();
         expect(screen.getByText('API Keys')).toBeInTheDocument();
-        expect(screen.queryByText('Git Configuration')).not.toBeInTheDocument();
+        expect(screen.getByText('Git Configuration')).toBeInTheDocument();
     });
 
     it('keeps a section heading when an item below it is visible', () => {
-        hoisted.enabledFeatureFlags = ['ff-1039'];
+        hoisted.enabledFeatureFlags = ['ff-1040'];
 
         renderSettings([
             {title: 'Current Workspace'},
-            {href: 'git-configuration', title: 'Git Configuration'},
+            {href: 'identity-providers', title: 'Identity Providers'},
             {title: 'Organization'},
             {href: 'users', title: 'Users'},
         ]);
 
         expect(screen.getByText('Current Workspace')).toBeInTheDocument();
-        expect(screen.getByText('Git Configuration')).toBeInTheDocument();
+        expect(screen.getByText('Identity Providers')).toBeInTheDocument();
     });
 
     it('hides a trailing section heading that has no items at all', () => {
@@ -155,11 +155,11 @@ describe('Settings', () => {
         renderSettings([
             {title: 'Organization'},
             {href: 'users', title: 'Users'},
-            {items: [{href: 'git-configuration', title: 'Git Configuration'}], title: 'AI'},
+            {items: [{href: 'identity-providers', title: 'Identity Providers'}], title: 'AI'},
         ]);
 
         expect(screen.queryByText('AI')).not.toBeInTheDocument();
-        expect(screen.queryByText('Git Configuration')).not.toBeInTheDocument();
+        expect(screen.queryByText('Identity Providers')).not.toBeInTheDocument();
         expect(screen.getByText('Users')).toBeInTheDocument();
     });
 
