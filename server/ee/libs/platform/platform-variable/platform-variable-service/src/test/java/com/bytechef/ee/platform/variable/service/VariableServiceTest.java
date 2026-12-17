@@ -64,6 +64,16 @@ class VariableServiceTest {
     }
 
     @Test
+    void testGetVariableMapUsesEmbeddedScopeWithNullScopeId() {
+        when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.EMBEDDED, null, 2L))
+            .thenReturn(List.of(property(1L, "variable.REGION", "eu", Property.Scope.EMBEDDED, null, 2)));
+
+        Map<String, String> map = variableService.getVariableMap(VariableScope.embedded(), 2L);
+
+        assertThat(map).containsExactly(Map.entry("REGION", "eu"));
+    }
+
+    @Test
     void testCreateStoresPrefixedKeyInWorkspaceScope() {
         Property property = property(5L, "variable.API_URL", "https://api", Property.Scope.WORKSPACE, 7L, 1);
 
@@ -84,6 +94,18 @@ class VariableServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> variableService.create(VariableScope.workspace(7L), 1L, "API_URL", "x"))
+            .asInstanceOf(type(ConfigurationException.class))
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
+    }
+
+    @Test
+    void testCreateRejectsExistingNameInEmbeddedScope() {
+        when(propertyService.tryCreateProperty(
+            "variable.API_URL", Map.of("value", "x"), Property.Scope.EMBEDDED, null, 2L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> variableService.create(VariableScope.embedded(), 2L, "API_URL", "x"))
             .asInstanceOf(type(ConfigurationException.class))
             .extracting(ConfigurationException::getErrorKey)
             .isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
