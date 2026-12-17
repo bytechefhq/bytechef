@@ -161,7 +161,7 @@ for package in $packages; do
     step "$name@$version"
 
     if [ "$(npm view "$name@$version" version 2> /dev/null)" = "$version" ]; then
-        echo "$name@$version is already on npm, skipping. Set a new version in $package_dir/package.json to publish it."
+        echo "$name@$version is already on npm, skipping. Set a new version in sdks/$package_dir/package.json to publish it."
 
         skipped="$skipped $name@$version"
 
