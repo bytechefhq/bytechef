@@ -124,6 +124,10 @@ hover fallbacks.
 The three modes are exclusive: TypeScript rejects `connectionOnly` together with `reauthorizeConnectionId`, and
 `onConnected` / `onReauthorized` outside their mode.
 
+## 0.5.1
+
+0.5.1 has the same code as 0.5.0. It republishes the package with this README, which 0.5.0 shipped without.
+
 ## What's new in 0.5.0
 
 0.5.0 needs ByteChef server 0.40.0 or later.
