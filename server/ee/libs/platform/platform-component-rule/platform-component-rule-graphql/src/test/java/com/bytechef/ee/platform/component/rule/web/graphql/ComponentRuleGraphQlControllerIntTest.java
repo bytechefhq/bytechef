@@ -48,14 +48,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 @ContextConfiguration(
     classes = {
-        ComponentRuleGraphQlController.class, ComponentRuleGraphQlControllerTest.GraphQlScalarConfiguration.class
+        ComponentRuleGraphQlController.class, ComponentRuleGraphQlControllerIntTest.GraphQlScalarConfiguration.class
     })
 @GraphQlTest(
     controllers = ComponentRuleGraphQlController.class,
     properties = {
         "bytechef.edition=ee", "spring.graphql.schema.locations=classpath*:/graphql/"
     })
-class ComponentRuleGraphQlControllerTest {
+class ComponentRuleGraphQlControllerIntTest {
 
     private static final String SAVE_COMPONENT_RULE = """
         mutation saveComponentRule(
