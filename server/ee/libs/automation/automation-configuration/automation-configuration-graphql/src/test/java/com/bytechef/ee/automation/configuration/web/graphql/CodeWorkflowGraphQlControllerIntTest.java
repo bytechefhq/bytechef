@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.automation.configuration.web.graphql.config.AutomationConfigurationGraphQlTestConfiguration;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
@@ -50,7 +51,8 @@ class CodeWorkflowGraphQlControllerIntTest {
 
     @Test
     void testCodeWorkflowSource() {
-        when(projectCodeWorkflowFacade.getCodeWorkflowSource(42L)).thenReturn("console.log('hi');");
+        when(projectCodeWorkflowFacade.getCodeWorkflowSource(42L))
+            .thenReturn(new CodeWorkflowSourceDTO(42L, Language.JAVASCRIPT, "console.log('hi');", 1));
 
         graphQlTester
             .document("query { codeWorkflowSource(projectId: 42) }")
@@ -69,7 +71,7 @@ class CodeWorkflowGraphQlControllerIntTest {
             .entity(Boolean.class)
             .isEqualTo(true);
 
-        verify(projectCodeWorkflowFacade).updateCodeWorkflowSource(42L, "console.log('updated');");
+        verify(projectCodeWorkflowFacade).updateCodeWorkflowSource(42L, "console.log('updated');", null);
     }
 
     @Test

@@ -53,6 +53,11 @@ class IntegrationInstanceConfigurationSearchAssetProvider implements EmbeddedSea
         return EmbeddedSearchAssetType.INTEGRATION_INSTANCE_CONFIGURATION;
     }
 
+    @Override
+    public String getViewScope() {
+        return "INTEGRATION_INSTANCE_CONFIGURATION_VIEW";
+    }
+
     private static boolean containsIgnoreCase(@Nullable String text, String query) {
         if (text == null) {
             return false;

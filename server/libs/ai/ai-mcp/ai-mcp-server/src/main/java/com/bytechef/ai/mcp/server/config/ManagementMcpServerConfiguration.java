@@ -307,7 +307,7 @@ public class ManagementMcpServerConfiguration {
             }
         }
 
-        return ManagementMcpInstructions.build(contributedInstructions, viewerInstructions);
+        return ManagementMcpInstructions.build(toolNames, contributedInstructions, viewerInstructions);
     }
 
     private FilterableMcpAsyncServer createMcpAsyncServer(

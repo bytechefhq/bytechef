@@ -49,7 +49,7 @@ The language comes from the file extension.
 | Language | Artifact | Extension | Create in ByteChef | Edit source in ByteChef |
 |---|---|---|---|---|
 | JavaScript | one source file | `.js` | Yes | Yes |
-| Python | one source file | `.py` | No, upload only | Yes |
+| Python | one source file | `.py` | Yes | Yes |
 | Java | jar | `.jar` | No, upload only | No |
 
 JavaScript and Python components run in the GraalVM polyglot sandbox. Java components run in the server JVM behind an
@@ -1010,7 +1010,7 @@ The **New Custom Component** dialog ("Create an empty custom component and start
 | Field | |
 |---|---|
 | **Name** | Required, up to 128 characters: a letter followed by letters and digits, for example `acmeTasks`. It becomes the component's `name` and `title`. It must not be taken by another custom component (in any version) or by a built-in component. The name is part of every step type that uses the component. |
-| **Language** | **JavaScript**, the only language that can be created in ByteChef. To start in Python, write the file and import it. |
+| **Language** | **JavaScript** (the default) or **Python**. It cannot change later. |
 
 **Create** generates a starter component, version 1, as a **draft**, and opens it in the source editor. The starter
 declares one action, `myAction`, with one `input` property, a `perform(input, connection, context)` that returns its
@@ -1095,7 +1095,7 @@ An upload, through the import dialog or the API, works by name and version inste
 | `LANGUAGE_MISMATCH` | An upload replaces a published version with a file in a different language. |
 | `SOURCE_RENAME_UNSUPPORTED` | The edited source declares a different `name`. |
 | `JAVA_SOURCE_NOT_EDITABLE` | Reading or saving the source of a Java component. |
-| `LANGUAGE_NOT_SUPPORTED` | Creating a component in a language other than JavaScript, or uploading a Ruby file. |
+| `LANGUAGE_NOT_SUPPORTED` | Creating a component in a language other than JavaScript or Python, or uploading a Ruby file. |
 | `JAVA_CUSTOM_COMPONENT_UPLOAD_DISABLED` | Uploading a `.jar` while Java uploads are off. |
 
 ---
@@ -1206,6 +1206,17 @@ bytechef component init --name my-component --open-api-path ./openapi.yaml --out
 The generated code is yours to edit. Build it into a jar that meets [the Java contract](#the-java-contract) and upload
 it. For a REST API that needs no code at all, an [API connector](/platform/settings/components/api-connectors) turns
 the specification into a component directly.
+
+## Deploying with the CLI
+
+The CLI sends the same request as [Deploying through the API](#deploying-through-the-api):
+
+```bash
+bytechef component deploy --file ./my-component.js
+```
+
+The profile token must be an [Admin API key](/platform/settings/admin-api-keys), and the file extension (`.jar`, `.js`
+or `.py`) selects the language server-side.
 
 ## See also
 

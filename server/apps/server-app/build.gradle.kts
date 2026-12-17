@@ -149,6 +149,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-service"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-graphql"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-auto-memory:automation-ai-auto-memory-service"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-skill-service"))
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-graphql"))
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-service"))
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-tool"))
@@ -323,6 +324,14 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-service"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-handler:automation-api-platform-handler-rest"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-promotion"))
+    implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-tool"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-deployment:automation-app-deployment-hook"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-deployment:automation-app-deployment-vercel"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-graphql"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-promotion"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-public-rest"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-rest"))
+    implementation(project(":server:ee:libs:automation:automation-app:automation-app-service"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-graphql"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-promotion"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-public-rest"))
@@ -416,6 +425,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-file-storage:platform-custom-component-file-storage-impl"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-tool"))
+    implementation(project(":server:ee:libs:platform:platform-resource-grant:platform-resource-grant-service"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-aws"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-impl"))
     implementation(project(":server:ee:libs:platform:platform-security-web:platform-security-web-impl"))
@@ -452,6 +462,7 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly(project(":server:ee:libs:platform:platform-ai:platform-ai-stt:platform-ai-stt-openai"))
 
+    testImplementation(project(":claude-code-plugin:plugin-tools"))
     testImplementation(libs.io.swagger.parser.v3.swagger.parser)
     testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     testImplementation(project(":sdks:backend:java:component-api"))
@@ -459,7 +470,9 @@ dependencies {
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-tool"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
+    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool-api"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
+    testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-test-int-support"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
@@ -485,7 +498,7 @@ configure<com.gorylenko.GitPropertiesPluginExtension> {
 }
 
 tasks.named<Test>("testIntegration") {
-    maxHeapSize = "1g"
+    maxHeapSize = "2g"
 }
 
 // Task to build component JARs for the fast IntelliJ startup (respects includeComponents/excludeComponents)

@@ -30,4 +30,29 @@ public interface EnvironmentPromotionContributor {
     EnvironmentPromotionResult promote(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash);
+
+    default EnvironmentPromotionPreview preview(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment, Map<String, String> parameters) {
+
+        requireNoParameters(parameters);
+
+        return preview(sourceId, sourceEnvironment, targetEnvironment);
+    }
+
+    default EnvironmentPromotionResult promote(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters) {
+
+        requireNoParameters(parameters);
+
+        return promote(
+            sourceId, sourceEnvironment, targetEnvironment, connectionMappings, expectedDestructiveChangesHash);
+    }
+
+    private static void requireNoParameters(Map<String, String> parameters) {
+        if (!parameters.isEmpty()) {
+            throw new IllegalStateException("This contributor does not accept promotion parameters");
+        }
+    }
 }

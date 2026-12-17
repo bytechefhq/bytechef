@@ -24,6 +24,8 @@ export interface McpServerWorkflowDialogProps {
 
 export interface McpServerToolsContentProps {
     activeToolsTab: McpServerToolsTabType;
+    canAddWorkflows?: boolean;
+    canEdit?: boolean;
     mcpServer: McpServer;
     mcpServerToolsTabEnabled?: boolean;
     onAddComponentClick: () => void;
@@ -32,6 +34,8 @@ export interface McpServerToolsContentProps {
 }
 
 export interface McpServerTabsProps {
+    canAddWorkflows?: boolean;
+    canEdit?: boolean;
     connectContent: ReactNode;
     mcpComponentDialog: ComponentType<McpServerComponentDialogProps>;
     mcpServer: McpServer;
@@ -43,6 +47,8 @@ export interface McpServerTabsProps {
 }
 
 const McpServerTabs = ({
+    canAddWorkflows,
+    canEdit = true,
     connectContent,
     mcpComponentDialog: McpComponentDialog,
     mcpServer,
@@ -81,6 +87,10 @@ const McpServerTabs = ({
         setShowMcpComponentDialog(true);
     };
 
+    const workflowsAddable = canAddWorkflows ?? canEdit;
+
+    const addButtonShown = currentTab === 'workflows' ? workflowsAddable : canEdit;
+
     const handleAddClick = () => {
         if (currentTab === 'components') {
             openMcpComponentDialog('components');
@@ -117,21 +127,25 @@ const McpServerTabs = ({
                         <TabsTrigger value="connect">Connect</TabsTrigger>
                     </TabsList>
 
-                    {currentTab !== 'connect' && !(currentTab === 'workflows' && workflowsAddButtonHidden) && (
-                        <Button
-                            icon={<PlusIcon />}
-                            label={addButtonLabels[currentTab]}
-                            onClick={handleAddClick}
-                            size="sm"
-                            variant="secondary"
-                        />
-                    )}
+                    {addButtonShown &&
+                        currentTab !== 'connect' &&
+                        !(currentTab === 'workflows' && workflowsAddButtonHidden) && (
+                            <Button
+                                icon={<PlusIcon />}
+                                label={addButtonLabels[currentTab]}
+                                onClick={handleAddClick}
+                                size="sm"
+                                variant="secondary"
+                            />
+                        )}
                 </div>
 
                 {toolsTabs.map((toolsTab) => (
                     <TabsContent className="flex flex-col" key={toolsTab} value={toolsTab}>
                         <ToolsContent
                             activeToolsTab={toolsTab}
+                            canAddWorkflows={workflowsAddable}
+                            canEdit={canEdit}
                             mcpServer={mcpServer}
                             mcpServerToolsTabEnabled={mcpServerToolsTabEnabled}
                             onAddComponentClick={() => openMcpComponentDialog('components')}

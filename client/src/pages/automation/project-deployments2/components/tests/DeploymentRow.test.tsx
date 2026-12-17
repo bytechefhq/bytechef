@@ -7,6 +7,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import DeploymentRow from '../DeploymentRow';
 
 const hoisted = vi.hoisted(() => ({
+    canUpdateDeployment: true,
     dataSyncDeployments: [] as {dataSyncId: string; id: string; workflowId: string}[],
     dataSyncs: [] as {id: string; projectWorkflowUuid: string}[],
     openChangeProjectVersion: vi.fn(),
@@ -35,6 +36,8 @@ vi.mock(
     '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions',
     () => ({
         useProjectDeploymentListItemActions: () => ({
+            canEditDeployment: true,
+            canUpdateDeployment: hoisted.canUpdateDeployment,
             dialogs: null,
             enabledSwitch: null,
             menu: null,
@@ -97,6 +100,10 @@ beforeEach(() => {
 });
 
 describe('DeploymentRow', () => {
+    beforeEach(() => {
+        hoisted.canUpdateDeployment = true;
+    });
+
     it.each([false, true])('frames the open workflow list (embedded: %s)', (embedded) => {
         renderRow(embedded);
 
@@ -203,5 +210,14 @@ describe('DeploymentRow', () => {
         await userEvent.click(updateButton);
 
         expect(hoisted.openChangeProjectVersion).toHaveBeenCalledExactlyOnceWith(12);
+    });
+
+    it('offers no newer version to a member who may not update the deployment', () => {
+        hoisted.canUpdateDeployment = false;
+
+        renderRow(false);
+
+        expect(screen.getByText('TextHelper 2')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Update TextHelper 2 to V12'})).not.toBeInTheDocument();
     });
 });

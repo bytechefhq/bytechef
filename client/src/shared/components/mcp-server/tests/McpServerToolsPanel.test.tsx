@@ -75,6 +75,27 @@ describe('McpServerToolsPanel', () => {
         expect(screen.queryByText('Workflow list')).not.toBeInTheDocument();
     });
 
+    it.each(['components', 'servers', 'workflows'] as const)(
+        'offers no add button on an empty %s tab without edit access',
+        (activeToolsTab) => {
+            render(
+                <McpServerToolsPanel
+                    activeToolsTab={activeToolsTab}
+                    canEdit={false}
+                    componentList={null}
+                    isComponentListEmpty
+                    isServerListEmpty
+                    isWorkflowListEmpty
+                    onAddComponentClick={vi.fn()}
+                    onAddWorkflowsClick={vi.fn()}
+                    workflowList={null}
+                />
+            );
+
+            expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        }
+    );
+
     it('offers Add MCP Server when the server has no MCP server tools', async () => {
         const {onAddMcpServerClick} = renderPanel('servers', {isServerListEmpty: true});
 

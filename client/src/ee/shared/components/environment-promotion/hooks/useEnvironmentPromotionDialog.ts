@@ -30,6 +30,10 @@ const ENVIRONMENT_PROMOTION_ERROR_ENTITY_CLASS = 'EnvironmentPromotionErrorType'
 
 const PROMOTION_PREVIEW_STALE_ERROR_KEY = 107;
 
+const CONNECTION_MAPPING_PARAMETER_PREFIX = 'connectionMapping:';
+
+const RESOURCE_TYPES_WITH_MAPPINGS_IN_PREVIEW: PromotionResourceType[] = [PromotionResourceType.AppInstance];
+
 export const isPromotionPreviewStaleError = (error: unknown): boolean =>
     error instanceof GraphQLResponseError &&
     error.extensions?.entityClass === ENVIRONMENT_PROMOTION_ERROR_ENTITY_CLASS &&
@@ -47,6 +51,8 @@ export const countDestructiveChanges = (preview: EnvironmentPromotionPreviewType
 };
 
 export interface UseEnvironmentPromotionDialogProps {
+    isParametersReady?: boolean;
+    parameters?: Record<string, string>;
     resourceType: PromotionResourceType;
     sourceEnvironmentId: number;
     sourceId: string;
@@ -81,6 +87,24 @@ export const computeDefaultTargetEnvironmentId = (
     return undefined;
 };
 
+const toPromotionParameters = (
+    parameters: Record<string, string>,
+    connectionMappings: Record<string, string | undefined>
+): {key: string; value: string}[] | undefined => {
+    const promotionParameters = [
+        ...Object.entries(parameters).map(([key, value]) => ({key, value})),
+        ...Object.entries(connectionMappings)
+            .filter((entry): entry is [string, string] => entry[1] != null)
+            .sort(([firstSourceId], [secondSourceId]) => firstSourceId.localeCompare(secondSourceId))
+            .map(([sourceConnectionId, targetConnectionId]) => ({
+                key: `${CONNECTION_MAPPING_PARAMETER_PREFIX}${sourceConnectionId}`,
+                value: targetConnectionId,
+            })),
+    ];
+
+    return promotionParameters.length > 0 ? promotionParameters : undefined;
+};
+
 const removeEnvironmentPromotionPreviewQueries = (
     queryClient: QueryClient,
     {resourceType, sourceEnvironmentId, sourceId}: UseEnvironmentPromotionDialogProps
@@ -93,6 +117,8 @@ const removeEnvironmentPromotionPreviewQueries = (
     });
 
 export function useEnvironmentPromotionDialog({
+    isParametersReady = true,
+    parameters,
     resourceType,
     sourceEnvironmentId,
     sourceId,
@@ -101,6 +127,7 @@ export function useEnvironmentPromotionDialog({
     const [isPreviewStale, setPreviewStale] = useState(false);
     const [isReturnToReviewPending, setReturnToReviewPending] = useState(false);
     const [mappings, setMappings] = useState<Record<string, string | undefined>>({});
+    const [previewMappings, setPreviewMappings] = useState<Record<string, string | undefined>>({});
     const [targetEnvironmentId, setTargetEnvironmentId] = useState<number | undefined>(undefined);
 
     const previousWizardResetKeyRef = useRef<string | undefined>(undefined);
@@ -129,15 +156,35 @@ export function useEnvironmentPromotionDialog({
         }, []);
     }, [environmentsData?.environments, sourceEnvironmentId]);
 
+    const hasMappingsInPreview = RESOURCE_TYPES_WITH_MAPPINGS_IN_PREVIEW.includes(resourceType);
+
+    const parametersKey = JSON.stringify(parameters ?? {});
+
+    const previewMappingsKey = JSON.stringify(
+        Object.entries(previewMappings)
+            .filter((entry) => entry[1] != null)
+            .sort(([firstSourceId], [secondSourceId]) => firstSourceId.localeCompare(secondSourceId))
+    );
+
+    const previewParameters = toPromotionParameters(parameters ?? {}, hasMappingsInPreview ? previewMappings : {});
+
     const previewQueryResult = useEnvironmentPromotionPreviewQuery(
         {
+            parameters: previewParameters,
             resourceType,
             sourceEnvironmentId: sourceEnvironmentId.toString(),
             sourceId,
             targetEnvironmentId: targetEnvironmentId ?? 0,
         },
         {
-            enabled: targetEnvironmentId != null,
+            enabled: targetEnvironmentId != null && isParametersReady,
+            placeholderData: hasMappingsInPreview
+                ? (previousData, previousQuery) =>
+                      (previousQuery?.queryKey[1] as {targetEnvironmentId?: number | string} | undefined)
+                          ?.targetEnvironmentId === (targetEnvironmentId ?? 0)
+                          ? previousData
+                          : undefined
+                : undefined,
             refetchOnReconnect: false,
             refetchOnWindowFocus: false,
             staleTime: Infinity,
@@ -148,9 +195,13 @@ export function useEnvironmentPromotionDialog({
 
     const destructiveChangeCount = countDestructiveChanges(preview);
 
-    const wizardResetKey = `${targetEnvironmentId}:${preview?.destructiveChangesHash || ''}`;
+    const previewHash = preview?.destructiveChangesHash || '';
 
-    const isDestructiveAcknowledged = acknowledgedResetKey === wizardResetKey;
+    const wizardResetKey = hasMappingsInPreview ? `${targetEnvironmentId}` : `${targetEnvironmentId}:${previewHash}`;
+
+    const acknowledgementKey = `${targetEnvironmentId}:${previewHash}:${parametersKey}:${previewMappingsKey}`;
+
+    const isDestructiveAcknowledged = acknowledgedResetKey === acknowledgementKey;
 
     const targetEnvironmentLabel = useMemo(() => {
         if (targetEnvironmentId == null) {
@@ -200,17 +251,27 @@ export function useEnvironmentPromotionDialog({
             ...currentMappings,
             [sourceConnectionId]: targetConnectionId,
         }));
+
+        if (hasMappingsInPreview) {
+            setPreviewMappings((currentPreviewMappings) => ({
+                ...currentPreviewMappings,
+                [sourceConnectionId]:
+                    targetConnectionId === KEEP_EXISTING_CONNECTIONS_VALUE ? undefined : targetConnectionId,
+            }));
+        }
     };
 
     const handleTargetEnvironmentIdChange = (nextTargetEnvironmentId: number) => {
         setPreviewStale(false);
         setReturnToReviewPending(false);
+        setPreviewMappings({});
         setTargetEnvironmentId(nextTargetEnvironmentId);
     };
 
     const completeReturnToReview = () => setReturnToReviewPending(false);
 
-    const setDestructiveAcknowledged = (value: boolean) => setAcknowledgedResetKey(value ? wizardResetKey : undefined);
+    const setDestructiveAcknowledged = (value: boolean) =>
+        setAcknowledgedResetKey(value ? acknowledgementKey : undefined);
 
     const handlePromote = async () => {
         if (targetEnvironmentId == null) {
@@ -220,18 +281,24 @@ export function useEnvironmentPromotionDialog({
         setPreviewStale(false);
         setReturnToReviewPending(false);
 
-        const connectionMappings = Object.entries(mappings)
-            .filter(
-                (entry): entry is [string, string] =>
-                    entry[1] != null && (targetCandidateIdsBySourceConnectionId[entry[0]] ?? []).includes(entry[1])
-            )
-            .map(([sourceConnectionId, targetConnectionId]) => ({sourceConnectionId, targetConnectionId}));
+        const connectionMappings = hasMappingsInPreview
+            ? Object.entries(previewMappings)
+                  .filter((entry): entry is [string, string] => entry[1] != null)
+                  .map(([sourceConnectionId, targetConnectionId]) => ({sourceConnectionId, targetConnectionId}))
+            : Object.entries(mappings)
+                  .filter(
+                      (entry): entry is [string, string] =>
+                          entry[1] != null &&
+                          (targetCandidateIdsBySourceConnectionId[entry[0]] ?? []).includes(entry[1])
+                  )
+                  .map(([sourceConnectionId, targetConnectionId]) => ({sourceConnectionId, targetConnectionId}));
 
         try {
             const {promoteToEnvironment} = await promoteMutation.mutateAsync({
                 input: {
                     connectionMappings,
                     expectedDestructiveChangesHash: preview?.destructiveChangesHash,
+                    parameters: previewParameters,
                     resourceType,
                     sourceEnvironmentId: sourceEnvironmentId.toString(),
                     sourceId,
@@ -245,7 +312,7 @@ export function useEnvironmentPromotionDialog({
         } catch (error) {
             if (isPromotionPreviewStaleError(error)) {
                 setPreviewStale(true);
-                setReturnToReviewPending(true);
+                setReturnToReviewPending(!hasMappingsInPreview);
 
                 void previewQueryResult.refetch();
             }
@@ -277,14 +344,20 @@ export function useEnvironmentPromotionDialog({
     );
 
     useEffect(() => {
-        if (previousWizardResetKeyRef.current === wizardResetKey) {
+        const mappingResetKey = hasMappingsInPreview ? `${targetEnvironmentId}` : wizardResetKey;
+
+        if (previousWizardResetKeyRef.current === mappingResetKey) {
+            if (hasMappingsInPreview) {
+                setMappings((currentMappings) => ({...suggestedMappings, ...currentMappings}));
+            }
+
             return;
         }
 
-        previousWizardResetKeyRef.current = wizardResetKey;
+        previousWizardResetKeyRef.current = mappingResetKey;
 
         setMappings(suggestedMappings);
-    }, [suggestedMappings, wizardResetKey]);
+    }, [hasMappingsInPreview, suggestedMappings, targetEnvironmentId, wizardResetKey]);
 
     return {
         completeReturnToReview,

@@ -1,7 +1,9 @@
 import Button from '@/components/Button/Button';
 import CreateDataTableDialog from '@/pages/automation/datatables/components/CreateDataTableDialog';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useOnEnvironmentChange} from '@/shared/hooks/useOnEnvironmentChange';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -25,9 +27,12 @@ import useDataTablesListPath from './hooks/useDataTablesListPath';
 const DataTable = () => {
     const {id} = useParams<{id: string}>();
     const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const navigate = useNavigate();
     const listPath = useDataTablesListPath();
+
+    const canCreateDataTable = useHasWorkspaceScope(currentWorkspaceId, 'DATA_TABLE_CREATE');
 
     useOnEnvironmentChange(() => void navigate(listPath, {replace: true}));
 
@@ -48,17 +53,19 @@ const DataTable = () => {
                 <Header
                     position="sidebar"
                     right={
-                        <CreateDataTableDialog
-                            trigger={
-                                <Button
-                                    aria-label="Create table"
-                                    className="hover:bg-surface-neutral-secondary-hover dark:hover:bg-surface-neutral-secondary-hover"
-                                    icon={<Plus className="h-4 w-4" />}
-                                    size="icon"
-                                    variant="ghost"
-                                />
-                            }
-                        />
+                        canCreateDataTable && (
+                            <CreateDataTableDialog
+                                trigger={
+                                    <Button
+                                        aria-label="Create table"
+                                        className="hover:bg-surface-neutral-secondary-hover dark:hover:bg-surface-neutral-secondary-hover"
+                                        icon={<Plus className="h-4 w-4" />}
+                                        size="icon"
+                                        variant="ghost"
+                                    />
+                                }
+                            />
+                        )
                     }
                     title="Data Tables"
                 />

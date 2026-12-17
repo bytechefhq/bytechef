@@ -32,7 +32,10 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
+import com.bytechef.platform.connection.security.ConnectionOwnershipExemption;
+import com.bytechef.platform.connection.security.ConnectionSecrets;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.connection.usage.ConnectionUsageChecker;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.BaseProperty;
 import com.bytechef.platform.oauth2.domain.OAuth2AuthorizationContext;
@@ -40,12 +43,15 @@ import com.bytechef.platform.oauth2.exception.OAuth2ErrorType;
 import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.net.URI;
 import java.util.Collection;
 import java.util.Collections;
@@ -61,6 +67,8 @@ import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,32 +89,93 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         Authorization.TOKEN_ENDPOINT_AUTH_METHOD, Authorization.RESOURCE);
 
     private final ConnectionDefinitionService connectionDefinitionService;
+    private final ObjectProvider<ConnectionOwnershipExemption> connectionOwnershipExemptionProvider;
     private final ConnectionService connectionService;
+    private final List<ConnectionUsageChecker> connectionUsageCheckers;
+    private final boolean eeEdition;
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
+    private final MeterRegistry meterRegistry;
     private final OAuth2AuthorizationContextService oAuth2AuthorizationContextService;
     private final OAuth2Service oAuth2Service;
     private final TagService tagService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
 
-    @SuppressFBWarnings("EI2")
+    @SuppressFBWarnings({
+        "CT_CONSTRUCTOR_THROW", "EI2"
+    })
     public ConnectionFacadeImpl(
-        ConnectionDefinitionService connectionDefinitionService, ConnectionService connectionService,
+        ConnectionDefinitionService connectionDefinitionService,
+        ObjectProvider<ConnectionOwnershipExemption> connectionOwnershipExemptionProvider,
+        ConnectionService connectionService, @Value("${bytechef.edition:CE}") String edition,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
         OAuth2AuthorizationContextService oAuth2AuthorizationContextService, OAuth2Service oAuth2Service,
-        TagService tagService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        TagService tagService, WorkflowTestConfigurationService workflowTestConfigurationService,
+        ObjectProvider<MeterRegistry> meterRegistryProvider,
+        ObjectProvider<ConnectionUsageChecker> connectionUsageCheckerProvider) {
 
         this.connectionDefinitionService = connectionDefinitionService;
+        this.connectionOwnershipExemptionProvider = connectionOwnershipExemptionProvider;
         this.connectionService = connectionService;
+        this.connectionUsageCheckers = connectionUsageCheckerProvider.orderedStream()
+            .toList();
+        validateEdition(edition);
+        this.eeEdition = "EE".equalsIgnoreCase(edition);
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
+        this.meterRegistry = meterRegistryProvider.getIfAvailable();
         this.oAuth2AuthorizationContextService = oAuth2AuthorizationContextService;
         this.oAuth2Service = oAuth2Service;
         this.tagService = tagService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
     }
 
+    /**
+     * Overwrite the requested visibility, logging when the two differ so the divergence from the request body shows up
+     * in audit/ops review rather than being silent.
+     */
+    private void forceVisibility(Connection connection, ResourceVisibility forced, PlatformType type) {
+        ResourceVisibility requested = connection.getVisibility();
+
+        if (requested != forced && log.isInfoEnabled()) {
+            log.info(
+                "Forcing {} visibility for connection (requested={}, platformType={}, eeEdition={})",
+                forced, requested, type, eeEdition);
+        }
+
+        connection.setVisibility(forced);
+    }
+
+    /**
+     * Fail loud at startup when {@code bytechef.edition} is set to an unknown value so an accidental misconfiguration
+     * (e.g. {@code Enterprise}, {@code ee }, a typo) does not silently disable EE features by falling through the
+     * {@code "EE".equalsIgnoreCase(edition)} check.
+     */
+    private static void validateEdition(String edition) {
+        if (edition == null
+            || !("CE".equalsIgnoreCase(edition) || "EE".equalsIgnoreCase(edition))) {
+            throw new IllegalStateException(
+                "bytechef.edition must be CE or EE (case-insensitive); got '" + edition + "'");
+        }
+    }
+
     @Override
     public long create(ConnectionDTO connectionDTO, PlatformType type) {
         Connection connection = connectionDTO.toConnection();
+
+        // Two overrides that ignore the request body entirely. The UI gates these surfaces too, but only a
+        // facade-level override stops a hand-crafted request.
+        //
+        // EMBEDDED: a connection belongs to a connected user — an end user of a customer's product — not to a
+        // workspace member, so "visible to the whole workspace" has no meaning and WORKSPACE would be wrong in a
+        // way that crosses customers. PRIVATE is the value that cannot widen anything if a query reaches the row
+        // by another path.
+        //
+        // CE: there is no authorization boundary between workspace members and no visibility picker, so every
+        // connection is workspace-visible.
+        if (type == PlatformType.EMBEDDED) {
+            forceVisibility(connection, ResourceVisibility.PRIVATE, type);
+        } else if (!eeEdition) {
+            forceVisibility(connection, ResourceVisibility.WORKSPACE, type);
+        }
 
         connection.setType(type);
 
@@ -132,22 +201,34 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
         validateOwnerOrAdmin(connection);
 
-        if (isConnectionUsed(id, connection.getType())) {
+        List<String> usages = describeUsages(id);
+
+        if (!usages.isEmpty() || isUsedByWorkflows(id, connection.getType())) {
             throw new ConfigurationException(
-                "Connection id=%s is used".formatted(id), ConnectionErrorType.CONNECTION_IS_USED);
+                usages.isEmpty()
+                    ? "Connection id=%s is used".formatted(id)
+                    : "Connection id=%s is used by %s".formatted(id, String.join(", ", usages)),
+                ConnectionErrorType.CONNECTION_IS_USED);
         }
     }
 
     @Override
     public void delete(Long id) {
+        delete(id, () -> {});
+    }
+
+    @Override
+    public void delete(Long id, Runnable releaseReferences) {
         checkDeletable(id);
+
+        releaseReferences.run();
 
         connectionService.delete(id);
     }
 
     @Override
     public void replaceAuthorizationParameters(long id, Map<String, ?> parameters) {
-        validateOwnerOrAdmin(connectionService.getConnection(id));
+        validateSecretOwner(connectionService.getConnection(id));
 
         connectionService.replaceConnectionParameters(
             id, getResolvedAuthorizationParameters(id, parameters));
@@ -599,9 +680,25 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         connectionService.update(id, name, CollectionUtils.map(tags, Tag::getId), replacedParameters, version);
     }
 
-    private static void validateOwnerOrAdmin(Connection connection) {
+    private boolean isConnectedUserOwned(Connection connection) {
+        if (connection.getType() != PlatformType.EMBEDDED) {
+            return false;
+        }
+
+        ConnectionOwnershipExemption connectionOwnershipExemption =
+            connectionOwnershipExemptionProvider.getIfAvailable();
+
+        return connectionOwnershipExemption != null &&
+            connectionOwnershipExemption.isConnectedUserOwned(Validate.notNull(connection.getId(), "id"));
+    }
+
+    private void validateOwnerOrAdmin(Connection connection) {
         if (!SecurityUtils.isAuthenticated()) {
             throw new AccessDeniedException("Authentication required to modify connection " + connection.getId());
+        }
+
+        if (isConnectedUserOwned(connection)) {
+            return;
         }
 
         String currentUserLogin = SecurityUtils.getCurrentUserLogin();
@@ -611,6 +708,33 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
             throw new AccessDeniedException(
                 "Only the connection creator or an admin can modify connection " + connection.getId());
+        }
+    }
+
+    private void validateSecretOwner(Connection connection) {
+        if (!SecurityUtils.isAuthenticated()) {
+            throw new AccessDeniedException(
+                "Authentication required to replace the credentials of connection " + connection.getId());
+        }
+
+        if (isConnectedUserOwned(connection)) {
+            ConnectionOwnershipExemption connectionOwnershipExemption =
+                connectionOwnershipExemptionProvider.getObject();
+
+            if (connectionOwnershipExemption.isOwnedByCurrentConnectedUser(
+                Validate.notNull(connection.getId(), "id"))) {
+
+                return;
+            }
+
+            throw new AccessDeniedException(
+                "Only the owning connected user can replace the credentials of connection " + connection.getId());
+        }
+
+        if (!ConnectionSecrets.canCurrentUserReplaceSecrets(connection.getCreatedBy())) {
+            throw new AccessDeniedException(
+                "Only the connection owner or a tenant admin can replace the credentials of connection " +
+                    connection.getId());
         }
     }
 
@@ -625,6 +749,10 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     }
 
     private boolean isConnectionUsed(long connectionId, PlatformType type) {
+        return isUsedByWorkflows(connectionId, type) || !describeUsages(connectionId).isEmpty();
+    }
+
+    private boolean isUsedByWorkflows(long connectionId, PlatformType type) {
         boolean connectionUsed;
 
         JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(type);
@@ -636,6 +764,13 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         }
 
         return connectionUsed;
+    }
+
+    private List<String> describeUsages(long connectionId) {
+        return connectionUsageCheckers.stream()
+            .flatMap(connectionUsageChecker -> connectionUsageChecker.describeUsages(connectionId)
+                .stream())
+            .toList();
     }
 
     private List<Tag> filterTags(List<Tag> tags, Connection connection) {
@@ -699,6 +834,15 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
                             connectionId, connection.getComponentName());
                     }
 
+                    if (meterRegistry != null) {
+                        Counter.builder("bytechef_connection_list_dto_failed")
+                            .description("Number of connections returned as degraded placeholders from list "
+                                + "responses due to DTO mapping errors")
+                            .tag("componentName", String.valueOf(connection.getComponentName()))
+                            .register(meterRegistry)
+                            .increment();
+                    }
+
                     return buildDegradedConnectionDTO(connection, filterTags(tags, connection), exception);
                 }
             })
@@ -723,6 +867,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
             .status(connection.getStatus())
             .tags(tags)
             .version(connection.getVersion())
+            .visibility(connection.getVisibility())
             .build();
     }
 

@@ -26,6 +26,7 @@ import com.bytechef.ai.copilot.service.CopilotVectorStoreService;
 import com.bytechef.ai.copilot.web.rest.CopilotApiController;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerRegistry;
+import com.bytechef.automation.ai.skill.security.AiSkillOwnershipResolver;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
 import com.bytechef.automation.assetfile.service.AssetFileService;
@@ -156,6 +157,11 @@ class ServerApplicationIntTest {
     }
 
     @Test
+    void testAiSkillOwnershipResolverPresent() {
+        assertThat(applicationContext.getBeanNamesForType(AiSkillOwnershipResolver.class)).hasSize(1);
+    }
+
+    @Test
     void testCopilotBeansNotPresentWhenFeatureDisabled() {
         // Verify that Copilot beans are not present when bytechef.ai.copilot.enabled is false
         assertThat(applicationContext.getBeanNamesForType(CopilotConfiguration.class)).isEmpty();
@@ -281,6 +287,8 @@ class ServerApplicationIntTest {
                 .isEmpty();
             assertThat(communityEditionApplicationContext.getBeanNamesForType(SingleCoordinatorCheck.class))
                 .isNotEmpty();
+            assertThat(communityEditionApplicationContext.getBeanNamesForType(AiSkillOwnershipResolver.class))
+                .hasSize(1);
         }
     }
 

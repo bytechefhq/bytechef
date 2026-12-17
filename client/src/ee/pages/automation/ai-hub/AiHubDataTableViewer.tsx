@@ -8,6 +8,7 @@ import DeleteDataTableRowsDialog from '@/pages/automation/datatable/components/D
 import RenameDataTableColumnDialog from '@/pages/automation/datatable/components/RenameDataTableColumnDialog';
 import useDataTableHeader from '@/pages/automation/datatable/hooks/useDataTableHeader';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useDataTablesQuery} from '@/shared/middleware/graphql';
 import {useDataTableRowsInfiniteQuery} from '@/shared/queries/automation/datatables.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -39,11 +40,14 @@ export function formatDataTableCellValue(value: unknown): string {
 }
 
 const AiHubEditableDataTable = ({dataTableId}: {dataTableId: string}) => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canEditDataTable = useHasWorkspaceScope(currentWorkspaceId, 'DATA_TABLE_EDIT');
     const {handleOpenDeleteRowsDialog, selectedRowsCount} = useDataTableHeader();
 
     return (
         <div className="flex size-full flex-col">
-            {selectedRowsCount > 0 && (
+            {selectedRowsCount > 0 && canEditDataTable && (
                 <div className="flex justify-end px-2 pt-2">
                     <Button
                         icon={<Trash2Icon />}

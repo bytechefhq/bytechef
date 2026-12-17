@@ -18,5 +18,6 @@ public enum AssetFilePermissionScope implements PermissionScopeType {
 
     ASSET_FILE_VIEW,
     ASSET_FILE_CREATE,
-    ASSET_FILE_EDIT
+    ASSET_FILE_EDIT,
+    ASSET_FILE_DELETE
 }

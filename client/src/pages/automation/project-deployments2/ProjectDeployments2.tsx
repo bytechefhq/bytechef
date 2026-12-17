@@ -27,6 +27,7 @@ import {type ListSortI, getNextSort, parseListFilter, parseSort} from '@/shared/
 import {LIST_VIEW_TRANSITION_CSS, runListViewTransition} from '@/shared/components/list2/listViewTransition';
 import {useListSearchParams} from '@/shared/components/list2/useListSearchParams';
 import {useSlashToSearch} from '@/shared/components/list2/useSlashToSearch';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -103,6 +104,8 @@ const ProjectDeployments2 = () => {
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canCreateDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_CREATE');
 
     useSlashToSearch(searchInputRef);
 
@@ -493,12 +496,16 @@ const ProjectDeployments2 = () => {
                                         <TooltipContent>Refresh</TooltipContent>
                                     </Tooltip>
 
-                                    <ProjectDeploymentDialog
-                                        onSuccess={handleDeploymentCreated}
-                                        projectDeployment={{environmentId: currentEnvironmentId} as ProjectDeployment}
-                                        redirectOnSubmit={false}
-                                        triggerNode={<Button label="New Deployment" />}
-                                    />
+                                    {canCreateDeployment && (
+                                        <ProjectDeploymentDialog
+                                            onSuccess={handleDeploymentCreated}
+                                            projectDeployment={
+                                                {environmentId: currentEnvironmentId} as ProjectDeployment
+                                            }
+                                            redirectOnSubmit={false}
+                                            triggerNode={<Button label="New Deployment" />}
+                                        />
+                                    )}
                                 </div>
                             )
                         }
@@ -663,7 +670,10 @@ const ProjectDeployments2 = () => {
                 ) : hasSidebarFilter ? (
                     <EmptyFilterResult entityName="project deployments" entityTitle="Project Deployments" />
                 ) : (
-                    <ProjectDeploymentsEmptyState onDeploymentCreated={handleDeploymentCreated} />
+                    <ProjectDeploymentsEmptyState
+                        canCreateDeployment={canCreateDeployment}
+                        onDeploymentCreated={handleDeploymentCreated}
+                    />
                 )}
             </PageLoader>
         </LayoutContainer>

@@ -10,7 +10,6 @@ package com.bytechef.ee.embedded.configuration.facade;
 import com.bytechef.atlas.configuration.exception.WorkflowErrorType;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
-import com.bytechef.automation.configuration.security.SkipAutomationAuthorization;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
@@ -39,7 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 @ConditionalOnEEVersion
-@SkipAutomationAuthorization
 public class ConnectedUserWorkflowExecutionFacadeImpl implements ConnectedUserWorkflowExecutionFacade {
 
     private final ConnectedUserProjectService connectedUserProjectService;

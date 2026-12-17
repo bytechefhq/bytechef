@@ -5,6 +5,10 @@ import {describe, expect, it, vi} from 'vitest';
 
 import {useProjectDeploymentListItemActions} from '../useProjectDeploymentListItemActions';
 
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
+}));
+
 vi.mock('../../project-deployment-dialog/ProjectDeploymentDialog', () => ({
     default: ({initialProjectVersion, onClose}: {initialProjectVersion?: number; onClose: () => void}) => (
         <div role="dialog">

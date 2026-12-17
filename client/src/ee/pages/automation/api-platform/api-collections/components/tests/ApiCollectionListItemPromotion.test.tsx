@@ -69,7 +69,12 @@ vi.mock('@/components/Tooltip/Tooltip', () => ({
     TooltipTrigger: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
 }));
 
-vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
+}));
+
+vi.mock('@/shared/stores/useApplicationInfoStore', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/stores/useApplicationInfoStore')>()),
     useApplicationInfoStore: (selector: (state: Record<string, unknown>) => unknown) =>
         selector({application: {edition: 'EE'}}),
 }));

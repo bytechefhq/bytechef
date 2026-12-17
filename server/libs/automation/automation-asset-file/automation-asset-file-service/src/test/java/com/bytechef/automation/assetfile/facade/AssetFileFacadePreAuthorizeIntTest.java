@@ -55,6 +55,7 @@ class AssetFileFacadePreAuthorizeIntTest extends AbstractAssetFileIntTest {
 
     private static final String ASSET_FILE = "AssetFile";
     private static final String ASSET_FILE_CREATE = "ASSET_FILE_CREATE";
+    private static final String ASSET_FILE_DELETE = "ASSET_FILE_DELETE";
     private static final String ASSET_FILE_EDIT = "ASSET_FILE_EDIT";
     private static final String ASSET_FILE_VIEW = "ASSET_FILE_VIEW";
     private static final int ENVIRONMENT = 0;
@@ -113,8 +114,23 @@ class AssetFileFacadePreAuthorizeIntTest extends AbstractAssetFileIntTest {
         AssetFile assetFile = createFile(workspaceId, "source.txt", "content");
 
         assertRequiresScope(
-            () -> assetFileFacade.cloneToEnvironment(assetFile.getId(), workspaceId, 1, null),
+            () -> {
+                when(permissionService.hasResourceScope(assetFile.getId(), ASSET_FILE, ASSET_FILE_VIEW))
+                    .thenReturn(true);
+
+                return assetFileFacade.cloneToEnvironment(assetFile.getId(), workspaceId, 1, null);
+            },
             workspaceId, WORKSPACE, ASSET_FILE_CREATE, ASSET_FILE_VIEW);
+    }
+
+    @Test
+    void testCloneToEnvironmentRequiresViewScopeOnTheFile() {
+        AssetFile assetFile = createFile(workspaceId, "source.txt", "content");
+
+        when(permissionService.hasResourceScope(workspaceId, WORKSPACE, ASSET_FILE_CREATE)).thenReturn(true);
+
+        assertThatThrownBy(() -> assetFileFacade.cloneToEnvironment(assetFile.getId(), workspaceId, 1, null))
+            .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -253,7 +269,7 @@ class AssetFileFacadePreAuthorizeIntTest extends AbstractAssetFileIntTest {
     }
 
     @Test
-    void testDeleteRequiresEditScopeOnTheFile() {
+    void testDeleteRequiresDeleteScopeOnTheFile() {
         AssetFile assetFile = createFile(workspaceId, "deleted.txt", "content");
 
         assertRequiresScope(
@@ -262,7 +278,7 @@ class AssetFileFacadePreAuthorizeIntTest extends AbstractAssetFileIntTest {
 
                 return null;
             },
-            assetFile.getId(), ASSET_FILE, ASSET_FILE_EDIT, ASSET_FILE_VIEW);
+            assetFile.getId(), ASSET_FILE, ASSET_FILE_DELETE, ASSET_FILE_EDIT);
 
         assertThat(assetFileRepository.findById(assetFile.getId())).isEmpty();
     }

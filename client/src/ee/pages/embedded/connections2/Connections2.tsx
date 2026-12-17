@@ -30,6 +30,7 @@ import {useNewConnectionDialog} from '@/pages/automation/connections2/hooks/useN
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -58,6 +59,8 @@ export const Connections2 = () => {
         parsedConnectedUserId !== undefined && !(Number.isInteger(parsedConnectedUserId) && parsedConnectedUserId > 0);
 
     const connectedUserId = connectedUserIdInvalid ? undefined : parsedConnectedUserId;
+
+    const canCreateConnection = useHasEmbeddedScope('CONNECTION_CREATE');
 
     const connectedUserView = connectedUserId !== undefined;
 
@@ -290,7 +293,7 @@ export const Connections2 = () => {
                                         />
                                     )}
 
-                                    {!connectedUserView && componentDefinitions && (
+                                    {!connectedUserView && canCreateConnection && componentDefinitions && (
                                         <Button
                                             aria-label="New Connection"
                                             onClick={(event) => openNewConnectionDialog(event.currentTarget)}
@@ -378,6 +381,7 @@ export const Connections2 = () => {
                 ) : (
                     <EmptyState
                         actions={
+                            canCreateConnection &&
                             componentDefinitions && (
                                 <Button
                                     label="Create Connection"

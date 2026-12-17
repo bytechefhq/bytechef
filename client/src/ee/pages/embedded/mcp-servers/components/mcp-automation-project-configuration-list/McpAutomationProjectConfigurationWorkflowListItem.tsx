@@ -6,6 +6,7 @@ import useAutomationExecutionsSheetStore from '@/ee/pages/embedded/automations/s
 import McpToolActionsMenu from '@/shared/components/mcp-server/McpToolActionsMenu';
 import McpToolConfigureButton from '@/shared/components/mcp-server/McpToolConfigureButton';
 import WorkflowToolRowLabel from '@/shared/components/mcp-server/WorkflowToolRowLabel';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 
 import McpAutomationProjectConfigurationWorkflowPropertiesPopover from './McpAutomationProjectConfigurationWorkflowPropertiesPopover';
 import {McpAutomationProjectConfigurationWorkflowItemType} from './hooks/useMcpAutomationProjectConfigurationList';
@@ -36,6 +37,8 @@ const McpAutomationProjectConfigurationWorkflowListItem = ({
         showDeleteDialog,
         showPropertiesPopover,
     } = useMcpAutomationProjectConfigurationWorkflowListItem(workflow);
+
+    const canEditMcpServer = useHasEmbeddedScope('MCP_EDIT');
 
     const label = workflow.label || workflow.workflowUuid;
     const workflowId = workflow.workflowId;
@@ -77,17 +80,21 @@ const McpAutomationProjectConfigurationWorkflowListItem = ({
                             <Badge label="Not available" styleType="secondary-filled" weight="semibold" />
                         )}
 
-                        <McpToolConfigureButton label={label} onClick={() => setShowPropertiesPopover(true)} />
+                        {canEditMcpServer && (
+                            <McpToolConfigureButton label={label} onClick={() => setShowPropertiesPopover(true)} />
+                        )}
 
                         <Switch
                             aria-label={`Enable ${label}`}
                             checked={workflow.enabled}
                             className="mr-1"
-                            disabled={isEnablePending}
+                            disabled={isEnablePending || !canEditMcpServer}
                             onCheckedChange={handleEnabledChange}
                         />
 
-                        <McpToolActionsMenu label={label} onDeleteClick={() => setShowDeleteDialog(true)} />
+                        {canEditMcpServer && (
+                            <McpToolActionsMenu label={label} onDeleteClick={() => setShowDeleteDialog(true)} />
+                        )}
                     </div>
                 </PopoverAnchor>
 

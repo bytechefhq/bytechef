@@ -139,6 +139,8 @@ const CreateCustomComponentDialog = ({trigger}: CreateCustomComponentDialogProps
                                             <SelectItem value={CustomComponentLanguage.Javascript}>
                                                 JavaScript
                                             </SelectItem>
+
+                                            <SelectItem value={CustomComponentLanguage.Python}>Python</SelectItem>
                                         </SelectContent>
                                     </Select>
 

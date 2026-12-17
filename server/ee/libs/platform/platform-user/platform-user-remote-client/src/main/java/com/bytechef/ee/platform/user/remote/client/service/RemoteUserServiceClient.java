@@ -11,6 +11,7 @@ import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.service.UserService;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -117,6 +118,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public List<User> getUsersByAuthorityName(String authorityName) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public User getCurrentUser() {
         throw new UnsupportedOperationException();
     }
@@ -128,6 +134,11 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public User getUser(String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<User> getUsers(Collection<Long> ids) {
         throw new UnsupportedOperationException();
     }
 

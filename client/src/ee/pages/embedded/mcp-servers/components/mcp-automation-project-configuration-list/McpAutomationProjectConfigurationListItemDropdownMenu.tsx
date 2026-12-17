@@ -7,6 +7,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
 
 import {McpAutomationProjectConfigurationItemType} from './hooks/useMcpAutomationProjectConfigurationList';
@@ -23,6 +24,12 @@ const McpAutomationProjectConfigurationListItemDropdownMenu = ({
 }: McpAutomationProjectConfigurationListItemDropdownMenuProps) => {
     const {handleConfirmDelete, isDeletePending, setShowDeleteDialog, showDeleteDialog} =
         useMcpAutomationProjectConfigurationListItemDropdownMenu(mcpAutomationProjectConfiguration.id);
+
+    const canEditMcpServer = useHasEmbeddedScope('MCP_EDIT');
+
+    if (!canEditMcpServer) {
+        return null;
+    }
 
     return (
         <>

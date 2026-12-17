@@ -869,7 +869,7 @@ class ApiCollectionPromotionContributorIntTest {
         apiCollectionPromotionContributor.preview(apiCollectionId, Environment.DEVELOPMENT, Environment.STAGING);
 
         assertThat(permissionService.getResourceScopeChecks())
-            .contains(new ResourceScopeCheck(projectId, "Project", "DEPLOYMENT_PUSH"));
+            .contains(new ResourceScopeCheck(projectId, "Project", "API_PLATFORM_CREATE"));
 
         permissionService.setGranted(false);
 
@@ -1201,7 +1201,9 @@ class ApiCollectionPromotionContributorIntTest {
         projectWorkflowFacade.addWorkflow(
             createdProjectId,
             "{\"label\": \"Test Workflow\", \"description\": \"Test\", \"triggers\": [{\"name\": " +
-                "\"trigger_1\", \"type\": \"workflow/v1/newWorkflowCall\"}], \"tasks\": []}");
+                "\"trigger_1\", \"type\": \"apiPlatform/v1/newApiRequest\", \"parameters\": " +
+                "{\"request\": {}}}], \"tasks\": [{\"name\": \"responseToAPIRequest_1\", \"type\": " +
+                "\"apiPlatform/v1/responseToAPIRequest\", \"parameters\": {\"response\": {}}}]}");
 
         projectFacade.publishProject(createdProjectId, "v1", false);
 

@@ -30,7 +30,8 @@ vi.mock('@/pages/automation/project-deployments/hooks/useAgentDeployments', () =
     default: () => ({agentDeployments: hoisted.agentDeployments, agentDeploymentsIsLoading: false}),
 }));
 
-vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+vi.mock('@/shared/stores/useApplicationInfoStore', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/stores/useApplicationInfoStore')>()),
     useApplicationInfoStore: () => ({
         ai: {copilot: {enabled: true}},
         analytics: {enabled: false, postHog: {apiKey: '', host: ''}},

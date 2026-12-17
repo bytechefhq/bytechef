@@ -78,6 +78,7 @@ const Automations = () => {
     const isFirstRun = !projectsIsLoading && !hasActiveFilter && !hasProjects;
 
     const {
+        canCreateProject,
         createMenuItems,
         dialogs,
         handleCreateWorkflow,
@@ -100,19 +101,21 @@ const Automations = () => {
                         centerTitle={true}
                         position="main"
                         right={
-                            <ButtonGroup>
-                                <Button aria-label="New Project" label="New Project" onClick={handleNewProject} />
+                            canCreateProject && (
+                                <ButtonGroup>
+                                    <Button aria-label="New Project" label="New Project" onClick={handleNewProject} />
 
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button aria-label="More project options">
-                                            <ChevronDownIcon />
-                                        </Button>
-                                    </DropdownMenuTrigger>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button aria-label="More project options">
+                                                <ChevronDownIcon />
+                                            </Button>
+                                        </DropdownMenuTrigger>
 
-                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-                                </DropdownMenu>
-                            </ButtonGroup>
+                                        <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
+                                    </DropdownMenu>
+                                </ButtonGroup>
+                            )
                         }
                         title={
                             <ProjectsFilterTitle
@@ -161,7 +164,7 @@ const Automations = () => {
                         icon={<FilterXIcon />}
                         title="No matching projects"
                     />
-                ) : (
+                ) : canCreateProject ? (
                     <EmptyState
                         actions={
                             <ButtonGroup className="mx-auto">
@@ -185,6 +188,8 @@ const Automations = () => {
                     >
                         <JourneySteps aria-label="Getting started" steps={AUTOMATION_STEPS} />
                     </EmptyState>
+                ) : (
+                    <EmptyState description="There are no projects yet." icon={<FolderIcon />} title="No Projects" />
                 )}
             </PageLoader>
 

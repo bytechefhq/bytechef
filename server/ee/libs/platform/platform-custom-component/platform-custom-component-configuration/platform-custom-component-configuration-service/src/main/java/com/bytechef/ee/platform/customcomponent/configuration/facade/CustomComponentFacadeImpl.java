@@ -90,9 +90,9 @@ public class CustomComponentFacadeImpl implements CustomComponentFacade {
     public CustomComponent createEmptyCustomComponent(String name, Language language) {
         validateComponentName(name);
 
-        if (language != Language.JAVASCRIPT) {
+        if (language != Language.JAVASCRIPT && language != Language.PYTHON) {
             throw new ConfigurationException(
-                "Create-empty currently supports JavaScript only",
+                "Only JavaScript and Python custom components can be created empty",
                 CustomComponentErrorType.LANGUAGE_NOT_SUPPORTED);
         }
 
@@ -135,6 +135,16 @@ public class CustomComponentFacadeImpl implements CustomComponentFacade {
         customComponentService.delete(id);
 
         customComponentFileStorage.deleteCustomComponentFile(customComponent.getComponent());
+    }
+
+    @Override
+    @Audited(event = CustomComponentAuditEvents.CUSTOM_COMPONENT_ENABLED_UPDATED, data = {
+        @AuditData(key = "customComponentId", value = "#id"),
+        @AuditData(key = "enabled", value = "#enable")
+    })
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public void enableCustomComponent(long id, boolean enable) {
+        customComponentService.enableCustomComponent(id, enable);
     }
 
     @Transactional(readOnly = true)

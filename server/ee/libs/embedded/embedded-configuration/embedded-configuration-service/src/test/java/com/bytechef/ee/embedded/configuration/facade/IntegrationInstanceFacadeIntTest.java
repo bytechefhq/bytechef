@@ -36,6 +36,7 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
+import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.ee.embedded.ai.mcp.facade.McpAutomationRowFacade;
@@ -385,7 +386,7 @@ class IntegrationInstanceFacadeIntTest {
     }
 
     @Test
-    void testEnableIntegrationInstanceWorkflowAllowsTenantAdminOnAnyInstance() {
+    void testEnableIntegrationInstanceWorkflowAllowsAMemberWithTheManageScopeOnAnyInstance() {
         authenticate(createTenantAdminAuthentication());
 
         integrationInstanceFacade.enableIntegrationInstanceWorkflow(integrationInstanceBId, workflowId, true);
@@ -396,7 +397,7 @@ class IntegrationInstanceFacadeIntTest {
     }
 
     @Test
-    void testEnableIntegrationInstanceWorkflowDeniesCallerWhoIsNeitherTenantAdminNorConnectedUser() {
+    void testEnableIntegrationInstanceWorkflowDeniesCallerWhoIsNeitherAMemberNorConnectedUser() {
         authenticate(
             new UsernamePasswordAuthenticationToken(
                 "user@localhost.com", "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
@@ -600,7 +601,7 @@ class IntegrationInstanceFacadeIntTest {
     }
 
     @Test
-    void testUpdateIntegrationInstanceWorkflowAllowsTenantAdminOnAnyInstance() {
+    void testUpdateIntegrationInstanceWorkflowAllowsAMemberWithTheManageScopeOnAnyInstance() {
         authenticate(createTenantAdminAuthentication());
 
         integrationInstanceFacade.updateIntegrationInstanceWorkflow(
@@ -852,7 +853,12 @@ class IntegrationInstanceFacadeIntTest {
     }
 
     private Authentication createTenantAdminAuthentication() {
-        when(permissionService.isTenantAdmin()).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("IntegrationInstance"), eq("CONNECTED_USER_VIEW")))
+            .thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("IntegrationInstance"), eq("CONNECTED_USER_MANAGE")))
+            .thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("IntegrationInstance"), eq("CONNECTED_USER_DELETE")))
+            .thenReturn(true);
 
         return new UsernamePasswordAuthenticationToken(
             "admin@localhost.com", "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
@@ -880,7 +886,7 @@ class IntegrationInstanceFacadeIntTest {
         private ConnectedUserIntegrationFacade connectedUserIntegrationFacade;
 
         @Test
-        void testProvisionIntegrationInstanceIsDeniedForConnectedUsersAndNonAdmins() {
+        void testProvisionIntegrationInstanceIsDeniedForConnectedUsersAndMembersWithoutTheManageScope() {
             authenticate(createConnectedUserAuthentication(Environment.PRODUCTION, connectedUserA));
 
             assertThatThrownBy(
@@ -888,6 +894,8 @@ class IntegrationInstanceFacadeIntTest {
                     .isInstanceOf(AccessDeniedException.class);
 
             authenticate(createNonAdminAuthentication());
+
+            when(permissionService.hasResourceScope(1L, "ConnectedUser", "CONNECTED_USER_MANAGE")).thenReturn(false);
 
             assertThatThrownBy(
                 () -> integrationInstanceFacade.provisionIntegrationInstance(1L, 2L, Map.of("key", "v"), List.of()))
@@ -897,23 +905,27 @@ class IntegrationInstanceFacadeIntTest {
         }
 
         @Test
-        void testProvisionIntegrationInstanceDelegatesForTenantAdmin() {
-            authenticate(createTenantAdminAuthentication());
+        void testProvisionIntegrationInstanceDelegatesForAMemberWithTheManageScope() {
+            authenticate(createNonAdminAuthentication());
+
+            when(permissionService.hasResourceScope(1L, "ConnectedUser", "CONNECTED_USER_MANAGE")).thenReturn(true);
 
             integrationInstanceFacade.provisionIntegrationInstance(1L, 2L, Map.of("key", "v"), List.of());
 
             verify(connectedUserIntegrationFacade).provisionIntegrationInstance(
-                1L, 2L, Map.of("key", "v"), List.of(), "admin@localhost.com");
+                1L, 2L, Map.of("key", "v"), List.of(), "user");
         }
 
         @Test
-        void testGetProvisionableIntegrationsIsDeniedForConnectedUsersAndNonAdmins() {
+        void testGetProvisionableIntegrationsIsDeniedForConnectedUsersAndMembersWithoutTheViewScope() {
             authenticate(createConnectedUserAuthentication(Environment.PRODUCTION, connectedUserA));
 
             assertThatThrownBy(() -> integrationInstanceFacade.getProvisionableIntegrations(1L))
                 .isInstanceOf(AccessDeniedException.class);
 
             authenticate(createNonAdminAuthentication());
+
+            when(permissionService.hasResourceScope(1L, "ConnectedUser", "CONNECTED_USER_VIEW")).thenReturn(false);
 
             assertThatThrownBy(() -> integrationInstanceFacade.getProvisionableIntegrations(1L))
                 .isInstanceOf(AccessDeniedException.class);
@@ -922,8 +934,10 @@ class IntegrationInstanceFacadeIntTest {
         }
 
         @Test
-        void testGetProvisionableIntegrationsDelegatesForTenantAdmin() {
-            authenticate(createTenantAdminAuthentication());
+        void testGetProvisionableIntegrationsDelegatesForAMemberWithTheViewScope() {
+            authenticate(createNonAdminAuthentication());
+
+            when(permissionService.hasResourceScope(1L, "ConnectedUser", "CONNECTED_USER_VIEW")).thenReturn(true);
 
             integrationInstanceFacade.getProvisionableIntegrations(1L);
 
@@ -1347,8 +1361,12 @@ class IntegrationInstanceFacadeIntTest {
             @Lazy PermissionService permissionService,
             ObjectProvider<MethodSecurityExpressionContributor> methodSecurityExpressionContributorProvider) {
 
-            return new AutomationMethodSecurityExpressionHandler(
+            AutomationMethodSecurityExpressionHandler handler = new AutomationMethodSecurityExpressionHandler(
                 permissionService, methodSecurityExpressionContributorProvider);
+
+            handler.setPermissionEvaluator(new AutomationPermissionEvaluator(permissionService));
+
+            return handler;
         }
     }
 

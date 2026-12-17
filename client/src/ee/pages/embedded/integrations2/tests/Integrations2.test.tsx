@@ -42,8 +42,14 @@ const INTEGRATIONS = [
 ];
 
 const hoisted = vi.hoisted(() => ({
+    hasScope: true,
     integrations: undefined as unknown[] | undefined,
     integrationsLoading: false,
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/ee/shared/queries/embedded/integrations.queries', () => ({
@@ -146,8 +152,18 @@ const getRow = (integrationId: string) =>
 
 describe('Integrations2', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.integrations = INTEGRATIONS;
         hoisted.integrationsLoading = false;
+    });
+
+    it('hides the create button from a member who may not create an integration', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'Create Integration'})).not.toBeInTheDocument();
     });
 
     it('lists the integrations by name with their counts and publish state', () => {

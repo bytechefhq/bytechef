@@ -121,36 +121,36 @@ class EnvironmentFacadeAuthorizationIntTest {
         assertDenied("WORKFLOW_VIEW", () -> environmentProjectFacade.getProject(WORKSPACE_ID, 1L));
         assertDenied("WORKFLOW_VIEW", () -> environmentProjectFacade.getProjectWorkflows(WORKSPACE_ID, 1L));
         assertDenied("WORKFLOW_VIEW", () -> environmentProjectFacade.getProjects(WORKSPACE_ID));
-        assertDenied(
-            "DEPLOYMENT_PUSH",
+        assertDeniedInEnvironment(
+            "DEPLOYMENT_CREATE",
             () -> environmentProjectDeploymentFacade.createProjectDeployment(
                 WORKSPACE_ID, ENVIRONMENT, 1L, null, null, null, false, List.of()));
-        assertDenied(
-            "DEPLOYMENT_PUSH",
+        assertDeniedInEnvironment(
+            "DEPLOYMENT_EDIT",
             () -> environmentProjectDeploymentFacade.createWorkflowExecution(
                 WORKSPACE_ID, ENVIRONMENT, 1L, "workflow"));
-        assertDenied(
-            "DEPLOYMENT_PUSH",
+        assertDeniedInEnvironment(
+            "DEPLOYMENT_DELETE",
             () -> environmentProjectDeploymentFacade.deleteProjectDeployment(WORKSPACE_ID, ENVIRONMENT, 1L));
-        assertDenied(
-            "DEPLOYMENT_PUSH",
+        assertDeniedInEnvironment(
+            "DEPLOYMENT_EDIT",
             () -> environmentProjectDeploymentFacade.enableProjectDeployment(WORKSPACE_ID, ENVIRONMENT, 1L, true));
-        assertDenied(
-            "DEPLOYMENT_PUSH",
+        assertDeniedInEnvironment(
+            "DEPLOYMENT_CREATE",
             () -> environmentProjectDeploymentFacade.updateProjectDeploymentVersion(
                 WORKSPACE_ID, ENVIRONMENT, 1L, 1, List.of()));
-        assertDenied(
-            "WORKFLOW_VIEW",
+        assertDeniedInEnvironment(
+            "DEPLOYMENT_VIEW",
             () -> environmentProjectDeploymentFacade.getProjectDeployment(WORKSPACE_ID, ENVIRONMENT, 1L));
-        assertDenied(
-            "WORKFLOW_VIEW",
+        assertDeniedInEnvironment(
+            "DEPLOYMENT_VIEW",
             () -> environmentProjectDeploymentFacade.getProjectDeployments(WORKSPACE_ID, ENVIRONMENT, null));
-        assertDenied(
-            "WORKFLOW_EDIT",
+        assertDeniedInEnvironment(
+            "CONNECTION_CREATE",
             () -> environmentConnectionFacade.createConnection(
                 WORKSPACE_ID, ENVIRONMENT, "name", "acme", null, null, Map.of()));
-        assertDenied(
-            "WORKFLOW_EDIT",
+        assertDeniedInEnvironment(
+            "CONNECTION_DELETE",
             () -> environmentConnectionFacade.deleteConnection(WORKSPACE_ID, ENVIRONMENT, 1L));
 
         verifyNoInteractions(
@@ -172,6 +172,15 @@ class EnvironmentFacadeAuthorizationIntTest {
 
         verify(permissionService, atLeastOnce())
             .hasResourceScope(WORKSPACE_ID, "Workspace", scope);
+
+        reset(permissionService);
+    }
+
+    private void assertDeniedInEnvironment(String scope, ThrowingCallable throwingCallable) {
+        assertThatThrownBy(throwingCallable).isInstanceOf(AccessDeniedException.class);
+
+        verify(permissionService, atLeastOnce())
+            .hasWorkspaceScope(WORKSPACE_ID, scope, ENVIRONMENT);
 
         reset(permissionService);
     }

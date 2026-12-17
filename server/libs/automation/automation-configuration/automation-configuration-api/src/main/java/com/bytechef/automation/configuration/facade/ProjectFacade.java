@@ -16,8 +16,11 @@
 
 package com.bytechef.automation.configuration.facade;
 
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
@@ -57,10 +60,22 @@ public interface ProjectFacade {
 
     ProjectDTO getProject(long id);
 
+    /**
+     * Returns the stored project, without the versions, workflows and categories {@link #getProject} assembles.
+     */
+    Project getProjectEntity(long id);
+
     List<ProjectTemplateDTO> getPreBuiltProjectTemplates(String query, String category);
 
     List<ProjectDTO> getProjects(
         @Nullable Long categoryId, @Nullable Boolean projectDeployments, @Nullable Long tagId, @Nullable Status status);
+
+    List<ProjectVersion> getProjectVersions(long id);
+
+    /**
+     * Returns every project in the tenant except the system projects, as stored.
+     */
+    List<Project> getNonSystemProjects();
 
     SharedProjectDTO getSharedProject(String projectUuid);
 
@@ -75,6 +90,9 @@ public interface ProjectFacade {
     long importProjectTemplate(String id, long workspaceId, boolean sharedProject);
 
     int publishProject(long id, @Nullable String description, boolean syncWithGit);
+
+    ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, @Nullable String description, boolean syncWithGit);
 
     void restoreProjectVersion(long id, int projectVersion);
 

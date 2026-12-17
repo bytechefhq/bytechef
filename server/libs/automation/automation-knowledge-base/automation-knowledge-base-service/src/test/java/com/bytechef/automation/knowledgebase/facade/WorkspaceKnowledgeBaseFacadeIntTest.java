@@ -289,6 +289,7 @@ class WorkspaceKnowledgeBaseFacadeIntTest {
     class PreAuthorizeEnforcement {
 
         private static final String KNOWLEDGE_BASE_CREATE = "KNOWLEDGE_BASE_CREATE";
+        private static final String KNOWLEDGE_BASE_DELETE = "KNOWLEDGE_BASE_DELETE";
         private static final String KNOWLEDGE_BASE_EDIT = "KNOWLEDGE_BASE_EDIT";
         private static final String KNOWLEDGE_BASE_VIEW = "KNOWLEDGE_BASE_VIEW";
 
@@ -396,7 +397,7 @@ class WorkspaceKnowledgeBaseFacadeIntTest {
         }
 
         @Test
-        void testDeleteWorkspaceKnowledgeBaseRequiresEditScopeOnTheKnowledgeBase() {
+        void testDeleteWorkspaceKnowledgeBaseRequiresDeleteScopeOnTheKnowledgeBase() {
             KnowledgeBase knowledgeBase = createKnowledgeBase("Support articles");
 
             assertRequiresScope(
@@ -405,7 +406,7 @@ class WorkspaceKnowledgeBaseFacadeIntTest {
 
                     return null;
                 },
-                knowledgeBase.getId(), "KnowledgeBase", KNOWLEDGE_BASE_EDIT, KNOWLEDGE_BASE_VIEW);
+                knowledgeBase.getId(), "KnowledgeBase", KNOWLEDGE_BASE_DELETE, KNOWLEDGE_BASE_EDIT);
 
             assertThat(knowledgeBaseRepository.findById(knowledgeBase.getId())).isEmpty();
         }

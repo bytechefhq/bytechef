@@ -21,6 +21,7 @@ import {
 import {useGetIntegrationVersionsQuery} from '@/ee/shared/queries/embedded/integrationVersions.queries';
 import {IntegrationKeys} from '@/ee/shared/queries/embedded/integrations.queries';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {ReactNode, useMemo, useState} from 'react';
@@ -29,6 +30,7 @@ import IntegrationInstanceConfigurationDialog from '../integration-instance-conf
 import IntegrationInstanceConfigurationMoveUsersDialog from './IntegrationInstanceConfigurationMoveUsersDialog';
 
 interface IntegrationInstanceConfigurationListItemActionsI {
+    canEditConfiguration: boolean;
     dialogs: ReactNode;
     enabledSwitch: ReactNode;
     latestPublishedVersion?: number;
@@ -54,6 +56,10 @@ export const useIntegrationInstanceConfigurationListItemActions = (
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const {captureIntegrationInstanceConfigurationEnabled} = useAnalytics();
+
+    const canDeleteConfiguration = useHasEmbeddedScope('INTEGRATION_INSTANCE_CONFIGURATION_DELETE');
+    const canEditConfiguration = useHasEmbeddedScope('INTEGRATION_INSTANCE_CONFIGURATION_EDIT');
+    const canViewConnectedUsers = useHasEmbeddedScope('CONNECTED_USER_VIEW');
 
     const queryClient = useQueryClient();
 
@@ -161,7 +167,7 @@ export const useIntegrationInstanceConfigurationListItemActions = (
             <Switch
                 aria-label={`Enable ${integrationInstanceConfiguration.name}`}
                 checked={integrationInstanceConfiguration.enabled}
-                disabled={enableIntegrationInstanceConfigurationMutation.isPending}
+                disabled={!canEditConfiguration || enableIntegrationInstanceConfigurationMutation.isPending}
                 onCheckedChange={handleOnCheckedChange}
             />
         </div>
@@ -169,6 +175,9 @@ export const useIntegrationInstanceConfigurationListItemActions = (
 
     const menu = (
         <IntegrationInstanceConfigurationListItemDropdownMenu
+            canDelete={canDeleteConfiguration}
+            canEdit={canEditConfiguration}
+            canMoveUsers={canEditConfiguration && canViewConnectedUsers}
             integrationInstanceConfigurationId={integrationInstanceConfiguration.id!}
             integrationInstanceConfigurationName={integrationInstanceConfiguration.name}
             moveUsersDisabled={!integrationConfigurations}
@@ -222,6 +231,7 @@ export const useIntegrationInstanceConfigurationListItemActions = (
     );
 
     return {
+        canEditConfiguration,
         dialogs,
         enabledSwitch,
         latestPublishedVersion,

@@ -32,19 +32,19 @@ class ApiCollectionPromotionContributorAuthorizationTest {
     };
 
     @Test
-    void testApiCollectionPromotionContributorPreviewRequiresProjectDeploymentPush() {
+    void testApiCollectionPromotionContributorPreviewRequiresProjectApiPlatformCreate() {
         assertPreAuthorize(
             ApiCollectionPromotionContributor.class, "preview", PREVIEW_PARAMETER_TYPES,
             "hasPermission(@apiCollectionPromotionAuthorizer.projectIdOfApiCollection(#sourceId), 'Project', " +
-                "'DEPLOYMENT_PUSH')");
+                "'API_PLATFORM_CREATE')");
     }
 
     @Test
-    void testApiCollectionPromotionContributorPromoteRequiresProjectDeploymentPush() {
+    void testApiCollectionPromotionContributorPromoteRequiresProjectApiPlatformCreate() {
         assertPreAuthorize(
             ApiCollectionPromotionContributor.class, "promote", PROMOTE_PARAMETER_TYPES,
             "hasPermission(@apiCollectionPromotionAuthorizer.projectIdOfApiCollection(#sourceId), 'Project', " +
-                "'DEPLOYMENT_PUSH')");
+                "'API_PLATFORM_CREATE')");
     }
 
     @Test

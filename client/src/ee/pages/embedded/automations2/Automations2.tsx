@@ -99,6 +99,7 @@ const Automations2 = () => {
     const allProjects = useMemo(() => projects ?? [], [projects]);
 
     const {
+        canCreateProject,
         createMenuItems,
         dialogs: pageDialogs,
         handleCreateWorkflow,
@@ -206,21 +207,22 @@ const Automations2 = () => {
         openPublishDialog,
     } = useAutomationProjectListDialogs((projectId) => handleTabChange(projectId, 'configurations'));
 
-    const renderCreateButton = (label: string, className?: string) => (
-        <ButtonGroup className={className}>
-            <Button aria-label="Create Project" label={label} onClick={handleNewProject} />
+    const renderCreateButton = (label: string, className?: string) =>
+        canCreateProject && (
+            <ButtonGroup className={className}>
+                <Button aria-label="Create Project" label={label} onClick={handleNewProject} />
 
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button aria-label="More ways to create a project">
-                        <ChevronDownIcon />
-                    </Button>
-                </DropdownMenuTrigger>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button aria-label="More ways to create a project">
+                            <ChevronDownIcon />
+                        </Button>
+                    </DropdownMenuTrigger>
 
-                <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-            </DropdownMenu>
-        </ButtonGroup>
-    );
+                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
+                </DropdownMenu>
+            </ButtonGroup>
+        );
 
     const renderProjectRow = (entry: AutomationProjectListEntryI) => (
         <AutomationProjectRow
