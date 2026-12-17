@@ -28,4 +28,8 @@ public record VariableScope(VariableScopeType type, @Nullable Long workspaceId) 
     public static VariableScope workspace(long workspaceId) {
         return new VariableScope(VariableScopeType.WORKSPACE, workspaceId);
     }
+
+    public static VariableScope embedded() {
+        return new VariableScope(VariableScopeType.EMBEDDED, null);
+    }
 }
