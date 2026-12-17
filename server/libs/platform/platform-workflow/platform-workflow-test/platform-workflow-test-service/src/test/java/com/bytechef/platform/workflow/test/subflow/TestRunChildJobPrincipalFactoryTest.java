@@ -29,6 +29,7 @@ import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.constant.JobInputConstants;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,7 +92,43 @@ class TestRunChildJobPrincipalFactoryTest {
     }
 
     @Test
+    void testAgentChildGetsTheVariablesOfItsAgent() {
+        mockAgentJob(
+            Map.of(MetadataConstants.TASK_EXECUTION_RESUME_ID, SUSPENDED_TASK_EXECUTION_ID),
+            Map.of("trigger_1", "value", JobInputConstants.VARIABLES_INPUT, Map.of("API_URL", "https://x")));
+
+        assertThat(createPrincipalLinkedJob().getInputs()).isEqualTo(
+            Map.of(
+                "newWorkflowCall", Map.of("amount", 5), JobInputConstants.VARIABLES_INPUT,
+                Map.of("API_URL", "https://x")));
+    }
+
+    @Test
+    void testChildJobGetsTheVariablesOfItsParent() {
+        mockAgentJob(
+            Map.of(),
+            Map.of("trigger_1", "value", JobInputConstants.VARIABLES_INPUT, Map.of("API_URL", "https://x")));
+
+        when(jobFacade.createJob(any())).thenReturn(CHILD_JOB_ID);
+
+        long childJobId = testRunChildJobPrincipalFactory.createChildJob(
+            AGENT_JOB_ID, new JobParametersDTO("child", 5L, Map.of("inputs", Map.of("name", "a"))));
+
+        assertThat(childJobId).isEqualTo(CHILD_JOB_ID);
+
+        JobParametersDTO childJobParametersDTO = captureCreatedJob();
+
+        assertThat(childJobParametersDTO.getWorkflowId()).isEqualTo("child");
+        assertThat(childJobParametersDTO.getParentTaskExecutionId()).isEqualTo(5L);
+        assertThat(childJobParametersDTO.getInputs()).isEqualTo(
+            Map.of(
+                "inputs", Map.of("name", "a"), JobInputConstants.VARIABLES_INPUT, Map.of("API_URL", "https://x")));
+    }
+
+    @Test
     void testChildJobIsCreatedAsRequested() {
+        mockAgentJob(Map.of());
+
         JobParametersDTO jobParametersDTO = createJobParametersDTO();
 
         when(jobFacade.createJob(jobParametersDTO)).thenReturn(CHILD_JOB_ID);
@@ -112,6 +149,10 @@ class TestRunChildJobPrincipalFactoryTest {
         assertThat(testRunChildJobPrincipalFactory.createPrincipalLinkedJob(AGENT_JOB_ID, createJobParametersDTO()))
             .isEqualTo(CHILD_JOB_ID);
 
+        return captureCreatedJob();
+    }
+
+    private JobParametersDTO captureCreatedJob() {
         ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
 
         verify(jobFacade).createJob(jobParametersArgumentCaptor.capture());
@@ -120,6 +161,10 @@ class TestRunChildJobPrincipalFactoryTest {
     }
 
     private void mockAgentJob(Map<String, ?> metadata) {
+        mockAgentJob(metadata, Map.of());
+    }
+
+    private void mockAgentJob(Map<String, ?> metadata, Map<String, ?> inputs) {
         Map<String, Object> jobMetadata = new HashMap<>(metadata);
 
         jobMetadata.put(MetadataConstants.JOB_RESUME_ID, "agent-resume-id");
@@ -127,6 +172,7 @@ class TestRunChildJobPrincipalFactoryTest {
         Job agentJob = new Job();
 
         agentJob.setId(AGENT_JOB_ID);
+        agentJob.setInputs(inputs);
         agentJob.setMetadata(jobMetadata);
 
         when(jobService.getJob(AGENT_JOB_ID)).thenReturn(agentJob);

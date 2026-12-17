@@ -8,13 +8,10 @@
 package com.bytechef.ee.platform.variable.resolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.ee.platform.variable.domain.VariableScope;
 import com.bytechef.ee.platform.variable.provider.VariableScopeProvider;
 import com.bytechef.ee.platform.variable.service.VariableService;
@@ -26,7 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 
 /**
  * @version ee
@@ -91,47 +87,50 @@ class WorkflowVariablesResolverTest {
     }
 
     @Test
-    void testResolverFailsOpenOnException() {
-        when(automationProvider.getVariableScopeByWorkflowId("wf")).thenThrow(new UnsupportedOperationException());
+    void testResolveForWorkflowPropagatesProviderFailure() {
+        when(automationProvider.getVariableScopeByWorkflowId("wf")).thenThrow(new IllegalStateException("boom"));
 
-        assertThat(resolver.resolveForWorkflow("wf", 0L)).isEmpty();
+        assertThatThrownBy(() -> resolver.resolveForWorkflow("wf", 0L))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("boom");
     }
 
     @Test
-    void testFailureIsLoggedOnceAcrossMultipleFailingCalls() {
-        when(automationProvider.getVariableScopeByWorkflowId("wf")).thenThrow(new UnsupportedOperationException());
+    void testResolveForWorkflowPropagatesVariableServiceFailure() {
+        when(automationProvider.getVariableScopeByWorkflowId("wf"))
+            .thenReturn(Optional.of(VariableScope.workspace(7L)));
+        when(variableService.getVariableMap(VariableScope.workspace(7L), 0L))
+            .thenThrow(new IllegalStateException("database unavailable"));
 
-        ListAppender<ILoggingEvent> appender = attachAppenderToResolverLogger();
-
-        try {
-            assertThat(resolver.resolveForWorkflow("wf", 0L)).isEmpty();
-            assertThat(resolver.resolveForWorkflow("wf", 0L)).isEmpty();
-            assertThat(resolver.resolveForWorkflow("wf", 0L)).isEmpty();
-
-            assertThat(appender.list)
-                .as("only the first failure logs at WARN; later failures in the same JVM stay at DEBUG")
-                .filteredOn(event -> event.getLevel() == Level.WARN)
-                .hasSize(1);
-        } finally {
-            detachAppenderFromResolverLogger(appender);
-        }
+        assertThatThrownBy(() -> resolver.resolveForWorkflow("wf", 0L))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("database unavailable");
     }
 
-    private static ListAppender<ILoggingEvent> attachAppenderToResolverLogger() {
-        Logger logger = (Logger) LoggerFactory.getLogger(WorkflowVariablesResolverImpl.class);
+    @Test
+    void testResolveForJobPrincipalPropagatesAccessorFailure() {
+        when(automationProvider.getVariableScope(42L)).thenReturn(Optional.of(VariableScope.workspace(7L)));
+        when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.AUTOMATION))
+            .thenThrow(new IllegalArgumentException("no accessor"));
 
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-        appender.start();
-        logger.addAppender(appender);
-
-        return appender;
+        assertThatThrownBy(() -> resolver.resolveForJobPrincipal(42L, PlatformType.AUTOMATION))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("no accessor");
     }
 
-    private static void detachAppenderFromResolverLogger(ListAppender<ILoggingEvent> appender) {
-        Logger logger = (Logger) LoggerFactory.getLogger(WorkflowVariablesResolverImpl.class);
+    @Test
+    void testResolveForWorkflowUsesTheFirstProviderThatClaimsTheWorkflow() {
+        VariableScopeProvider embeddedProvider = mock(VariableScopeProvider.class);
 
-        logger.detachAppender(appender);
-        appender.stop();
+        when(embeddedProvider.getType()).thenReturn(PlatformType.EMBEDDED);
+        when(automationProvider.getVariableScopeByWorkflowId("wf"))
+            .thenReturn(Optional.of(VariableScope.workspace(7L)));
+        when(embeddedProvider.getVariableScopeByWorkflowId("wf")).thenReturn(Optional.of(VariableScope.workspace(8L)));
+        when(variableService.getVariableMap(VariableScope.workspace(7L), 0L)).thenReturn(Map.of("A", "1"));
+
+        WorkflowVariablesResolverImpl orderedResolver = new WorkflowVariablesResolverImpl(
+            jobPrincipalAccessorRegistry, variableService, List.of(automationProvider, embeddedProvider));
+
+        assertThat(orderedResolver.resolveForWorkflow("wf", 0L)).containsExactly(Map.entry("A", "1"));
     }
 }

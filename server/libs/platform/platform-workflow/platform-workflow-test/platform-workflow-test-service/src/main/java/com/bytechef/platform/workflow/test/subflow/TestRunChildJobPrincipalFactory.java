@@ -22,6 +22,7 @@ import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
@@ -49,7 +50,7 @@ public class TestRunChildJobPrincipalFactory implements ChildJobPrincipalFactory
 
     @Override
     public long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO) {
-        return jobFacade.createJob(jobParametersDTO);
+        return jobFacade.createJob(withParentVariables(jobService.getJob(parentJobId), jobParametersDTO));
     }
 
     @Override
@@ -74,10 +75,27 @@ public class TestRunChildJobPrincipalFactory implements ChildJobPrincipalFactory
 
         metadata.put(MetadataConstants.TEST_RUN_ROOT_JOB_ID, rootJobId == null ? referenceJobId : rootJobId);
 
-        return jobFacade.createJob(
-            new JobParametersDTO(
-                jobParametersDTO.getWorkflowId(), suspendedTaskExecutionId, jobParametersDTO.getInputs(),
-                jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(),
-                metadata));
+        JobParametersDTO childJobParametersDTO = new JobParametersDTO(
+            jobParametersDTO.getWorkflowId(), suspendedTaskExecutionId, jobParametersDTO.getInputs(),
+            jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(), metadata);
+
+        return jobFacade.createJob(withParentVariables(agentJob, childJobParametersDTO));
+    }
+
+    private static JobParametersDTO withParentVariables(Job parentJob, JobParametersDTO jobParametersDTO) {
+        Map<String, ?> parentInputs = parentJob.getInputs();
+
+        if (!parentInputs.containsKey(JobInputConstants.VARIABLES_INPUT)) {
+            return jobParametersDTO;
+        }
+
+        Map<String, Object> inputs = new HashMap<>(jobParametersDTO.getInputs());
+
+        inputs.put(JobInputConstants.VARIABLES_INPUT, parentInputs.get(JobInputConstants.VARIABLES_INPUT));
+
+        return new JobParametersDTO(
+            jobParametersDTO.getWorkflowId(), jobParametersDTO.getParentTaskExecutionId(), inputs,
+            jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(),
+            jobParametersDTO.getMetadata());
     }
 }
