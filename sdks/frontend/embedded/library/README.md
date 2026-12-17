@@ -106,9 +106,33 @@ hover fallbacks.
 The three modes are exclusive: TypeScript rejects `connectionOnly` together with `reauthorizeConnectionId`, and
 `onConnected` / `onReauthorized` outside their mode.
 
+## What's new in 0.5.0
+
+0.5.0 needs ByteChef server 0.40.0 or later.
+
+- **Activation dialog.** `useActivationDialog` and `ActivationDialog` open one automation template from your own page.
+  The connected user connects accounts, fills in inputs and turns the automation on. Opened again, the dialog edits the
+  activated automation's connections and inputs, and can deactivate it. When an MCP server offers the automation, an
+  **Available to AI agents** switch makes it available to AI agents.
+- **Copies and references.** **Edit workflow** copies a template and calls `onEditWorkflow` with the copy's uuid; a user
+  who already copied the template gets that copy back. A template that allows many copies offers **Create a copy**, and
+  a copy-only template offers only a copy, without **Activate**.
+- **Connect dialog modes.** `connectionOnly` with `onConnected` creates a connection and closes,
+  `reauthorizeConnectionId` with `onReauthorized` replaces an existing connection's credentials, and `toolsOnly` shows
+  only the integration's MCP tools, without the **Workflows** tab.
+- **Connect dialog.** Connection properties with options render as a select with their defaults preselected, and an
+  input that references a component input loads that input's options. The connect and activation dialogs show a
+  webhook URL to copy. Integration instances use their own connection config and workflows, and invalid instances can
+  be reconnected.
+- **OAuth 2.0.** The PKCE code verifier is sent with the authorization code instead of in the authorization URL, and the
+  sealed authorization context the server returns is passed back on the code exchange.
+- **Theming.** `--bytechef-dialog-*` CSS variables restyle the connect and activation dialogs, including the primary
+  button text.
+- **Types.** `ActivationDialogProps`, `UseActivationDialogProps` and `UseConnectDialogProps` are exported.
+
 ## Upgrading to 0.5.0
 
-- Use a ByteChef server that returns `automationUuid` in `GET /api/embedded/v1/automation/workflows` (it replaces `automationWorkflowUuid`). With an older server the activation dialog cannot find automations the user already activated, so it always offers **Activate** instead of **Save** and **Deactivate**.
+- Use ByteChef server 0.40.0 or later. 0.5.0 reads `automationUuid` from `GET /api/embedded/v1/automation/workflows` (it replaces `automationWorkflowUuid`). With an older server the activation dialog cannot find automations the user already activated, so it always offers **Activate** instead of **Save** and **Deactivate**, and copy-only templates fail on **Activate**.
 - `connectionDialogAllowed` on `AutomationHub` and `EmbeddedWorkflowBuilder` is deprecated. Set the `connectionDialogAllowed` claim in the embed JWT instead; the server enforces the claim.
 
 ## Upgrading to 0.4.0
