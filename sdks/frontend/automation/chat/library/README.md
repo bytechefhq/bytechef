@@ -19,13 +19,14 @@ ByteChef Automation Chat SDK - A React-based embeddable chat widget for workflow
 npm install @bytechef/chat
 ```
 
+The package needs React and React DOM 19.2 or later. It is `0.x`, so a minor version can contain breaking changes.
+
 ## Quick Start
 
 ### Embeddable Chat
 
 ```tsx
 import {AutomationChat} from '@bytechef/chat';
-import '@bytechef/chat/dist/style.css';
 
 function App() {
     return (
@@ -42,7 +43,6 @@ function App() {
 
 ```tsx
 import {AutomationChatModal} from '@bytechef/chat';
-import '@bytechef/chat/dist/style.css';
 
 function App() {
     return (
@@ -168,10 +168,12 @@ function CustomChat() {
 
 ## Styling
 
-The SDK uses TailwindCSS and CSS variables for theming. Import the stylesheet:
+The SDK uses TailwindCSS and CSS variables for theming. Its JavaScript imports its own stylesheet, so a bundler that
+handles CSS imports (Vite, webpack, Next.js) loads the styles with the components. If yours doesn't, import the
+stylesheet once in your app:
 
 ```tsx
-import '@bytechef/chat/dist/style.css';
+import '@bytechef/chat/style.css';
 ```
 
 ### Customizing Theme
@@ -224,11 +226,11 @@ const {messages, reset} = useChatStore();
 
 ## API Reference
 
-See the [TypeScript definitions](./src/types/index.ts) for complete API documentation.
+See the [TypeScript definitions](https://github.com/bytechefhq/bytechef/blob/master/sdks/frontend/automation/chat/library/src/types/index.ts) for complete API documentation.
 
 ## Examples
 
-Check out the [test-app](../test-app) directory for complete working examples of both embedded and modal implementations.
+Check out the [test-app](https://github.com/bytechefhq/bytechef/tree/master/sdks/frontend/automation/chat/test-app) directory for complete working examples of both embedded and modal implementations.
 
 ## Browser Support
 
@@ -251,5 +253,5 @@ MIT
 For issues and questions:
 
 - [GitHub Issues](https://github.com/bytechefhq/bytechef/issues)
-- [Documentation](https://docs.bytechef.com)
+- [Documentation](https://docs.bytechef.io/platform/automation/build/hub/workflow-chats/chat-widget)
 - Email: support@bytechef.io
