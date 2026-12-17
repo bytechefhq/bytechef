@@ -14,8 +14,8 @@ const MCP_APP_NAMES = [
     'custom-component-viewer',
     'data-table-viewer',
     'file-viewer',
-    'workflow-editor',
     'workflow-execution-viewer',
+    'workflow-viewer',
 ];
 
 export default defineConfig(({mode}) => {

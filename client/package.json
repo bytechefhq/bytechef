@@ -49,8 +49,8 @@
         "build:mcp-custom-component-viewer": "vite build --config vite.config.mcp-app.mts --mode custom-component-viewer",
         "build:mcp-data-table-viewer": "vite build --config vite.config.mcp-app.mts --mode data-table-viewer",
         "build:mcp-file-viewer": "vite build --config vite.config.mcp-app.mts --mode file-viewer",
-        "build:mcp-workflow-editor": "vite build --config vite.config.mcp-app.mts --mode workflow-editor",
-        "build:mcp-workflow-execution-viewer": "vite build --config vite.config.mcp-app.mts --mode workflow-execution-viewer"
+        "build:mcp-workflow-execution-viewer": "vite build --config vite.config.mcp-app.mts --mode workflow-execution-viewer",
+        "build:mcp-workflow-viewer": "vite build --config vite.config.mcp-app.mts --mode workflow-viewer"
     },
     "dependencies": {
         "@ag-ui/client": "^1.0.5",

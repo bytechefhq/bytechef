@@ -50,7 +50,7 @@ jobs:
         run: |
           npm ci
 
-          for viewer in workflow-editor workflow-execution-viewer api-collection-viewer ai-agent-viewer \
+          for viewer in workflow-viewer workflow-execution-viewer api-collection-viewer ai-agent-viewer \
               data-table-viewer file-viewer code-workflow-viewer custom-component-viewer; do
             npm run "build:mcp-$viewer"
           done
