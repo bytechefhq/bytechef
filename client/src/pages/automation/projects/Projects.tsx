@@ -26,7 +26,6 @@ import {useGetProjectCategoriesQuery} from '@/shared/queries/automation/projectC
 import {useGetProjectTagsQuery} from '@/shared/queries/automation/projectTags.queries';
 import {ProjectKeys, useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {FilterXIcon, FolderIcon} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
@@ -52,8 +51,6 @@ const Projects = () => {
     const queryClient = useQueryClient();
 
     const newProjectActions = useNewProjectActions({onProjectCreated: setNewlyCreatedProjectId});
-
-    const ff_1039 = useFeatureFlagsStore()('ff-1039');
 
     const categoryId = searchParams.get('categoryId');
     const tagId = searchParams.get('tagId');
@@ -86,7 +83,7 @@ const Projects = () => {
         data: projectGitConfigurations,
         error: projectGitConfigurationsError,
         isLoading: projectGitConfigurationsIsLoading,
-    } = getProjectGitApi().useWorkspaceProjectGitConfigurationsQuery(currentWorkspaceId!, ff_1039);
+    } = getProjectGitApi().useWorkspaceProjectGitConfigurationsQuery(currentWorkspaceId!, true);
 
     const {
         data: projects,
