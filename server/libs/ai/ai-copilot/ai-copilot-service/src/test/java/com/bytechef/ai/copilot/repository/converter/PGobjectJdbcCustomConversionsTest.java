@@ -37,18 +37,21 @@ import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
  */
 class PGobjectJdbcCustomConversionsTest {
 
-    private final Logger customConversionsLogger = (Logger) LoggerFactory.getLogger(CustomConversions.class);
     private final ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
 
     @BeforeEach
     void beforeEach() {
         listAppender.start();
 
+        Logger customConversionsLogger = getCustomConversionsLogger();
+
         customConversionsLogger.addAppender(listAppender);
     }
 
     @AfterEach
     void afterEach() {
+        Logger customConversionsLogger = getCustomConversionsLogger();
+
         customConversionsLogger.detachAppender(listAppender);
     }
 
@@ -77,5 +80,9 @@ class PGobjectJdbcCustomConversionsTest {
             .toList();
 
         assertThat(warnings).isNotEmpty();
+    }
+
+    private static Logger getCustomConversionsLogger() {
+        return (Logger) LoggerFactory.getLogger(CustomConversions.class);
     }
 }
