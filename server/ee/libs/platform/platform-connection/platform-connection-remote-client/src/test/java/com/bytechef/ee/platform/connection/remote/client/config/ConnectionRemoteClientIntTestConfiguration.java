@@ -65,6 +65,7 @@ import com.bytechef.platform.oauth2.service.OAuth2ServiceImpl;
 import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.tag.service.TagServiceImpl;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
@@ -186,7 +187,8 @@ public class ConnectionRemoteClientIntTestConfiguration {
     JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry(
         ApplicationProperties applicationProperties,
         ObjectProvider<ConnectedUserProjectDeploymentResolver> connectedUserProjectDeploymentResolverProvider,
-        ProjectDeploymentWorkflowRepository projectDeploymentWorkflowRepository) {
+        ProjectDeploymentWorkflowRepository projectDeploymentWorkflowRepository,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         return new JobPrincipalAccessorRegistry(
             List.of(
@@ -194,7 +196,8 @@ public class ConnectionRemoteClientIntTestConfiguration {
                     applicationProperties, connectedUserProjectDeploymentResolverProvider,
                     Mockito.mock(ProjectDeploymentService.class),
                     new ProjectDeploymentWorkflowServiceImpl(projectDeploymentWorkflowRepository),
-                    Mockito.mock(ProjectService.class), Mockito.mock(ProjectWorkflowService.class))));
+                    Mockito.mock(ProjectService.class), Mockito.mock(ProjectWorkflowService.class),
+                    workflowVariablesResolverObjectProvider)));
     }
 
     @Bean
