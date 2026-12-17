@@ -223,6 +223,18 @@ class PermissionScopeRegistryTest {
         }
 
         @Test
+        void testVariablesAreViewedFromViewerAndManagedByAdminOnly() {
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER)).contains("VARIABLE_VIEW");
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER)).doesNotContain(
+                "VARIABLE_MANAGE");
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.EDITOR)).contains("VARIABLE_VIEW");
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.EDITOR)).doesNotContain(
+                "VARIABLE_MANAGE");
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.ADMIN)).contains(
+                "VARIABLE_VIEW", "VARIABLE_MANAGE");
+        }
+
+        @Test
         void testApiKeyScopesAreGrantedFromEditorOnly() {
             assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.EDITOR)).contains(
                 "API_KEY_VIEW", "API_KEY_CREATE", "API_KEY_DELETE");
