@@ -133,7 +133,7 @@ public class ToolSearchAdvisorConfiguration {
         if (clusterElementDefinitionService == null || clusterElementDefinitionFacade == null ||
             connectionDefinitionService == null || workspaceAgentConnectionLister == null) {
 
-            log.warn("AI Hub cluster element tools are unavailable: the component and connection services are missing");
+            log.warn("AI Hub component tools are unavailable: the component and connection services are missing");
 
             return null;
         }
@@ -218,7 +218,7 @@ public class ToolSearchAdvisorConfiguration {
         if (toolSearchPgVectorStore == null) {
             log.warn(
                 "AI Hub tool search is unavailable, so the agent gets the {} catalog tools of session {} directly " +
-                    "and no cluster element tools",
+                    "and no component tools",
                 aiHubGlobalToolCatalog.toolCallbacks()
                     .size(),
                 aiHubGlobalToolCatalog.sessionId());
