@@ -17,6 +17,41 @@ You can drive the same flow from your backend with an API Key against the `{exte
 
 Mint tokens as described in [Installing the SDK](/platform/embedded/get-started/initial-setup/installing-the-sdk#2-generate-a-user-token-in-your-backend). The private key stays on your server and the token is short-lived.
 
+## The TypeScript client
+
+The steps below call the endpoints with `fetch`. In TypeScript or JavaScript you can use `@bytechef/embedded-api` instead, a client generated from the same OpenAPI specifications. It has no runtime dependencies and runs in the browser and in Node.js 18 or later.
+
+```package-install
+npm install @bytechef/embedded-api
+```
+
+Pass the JWT as `accessToken`. The client sends it as the `Authorization: Bearer` header, and each call takes the environment as `xEnvironment`:
+
+```ts
+import {Configuration, IntegrationApi} from '@bytechef/embedded-api';
+
+const integrationApi = new IntegrationApi(
+    new Configuration({
+        accessToken: jwtToken,
+        basePath: `${baseUrl}/api/embedded/v1`,
+    })
+);
+
+const integration = await integrationApi.getFrontendIntegration({id: integrationId, xEnvironment: 'PRODUCTION'});
+```
+
+Operations without an `externalUserId` parameter are the Frontend ones and take the JWT. Operations with `externalUserId` are the Backend ones: give those clients your API Key as `accessToken`, and create them only on your server. A response other than `2xx` throws a `ResponseError` whose `response` holds the status and body.
+
+The package has three entry points, each with its own `Configuration`:
+
+| Import | Covers |
+|---|---|
+| `@bytechef/embedded-api` | Integrations, integration instances and their workflows, connections, connected users, user workflows, the workflow catalog and code workflows |
+| `@bytechef/embedded-api/execution` | Actions, tools, trigger subscriptions, workflow executions and external invocations |
+| `@bytechef/embedded-api/webhook` | App Events and the Request Trigger |
+
+The package is `0.x`. The API it is generated from is not frozen, so a minor version can contain breaking changes.
+
 ## The flow
 
 ### 1. Fetch the integration
