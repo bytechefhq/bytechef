@@ -92,19 +92,24 @@ describe('getSettingsNavItems', () => {
     it('lists the Embedded section pages first', () => {
         const hrefs = flattenHrefs(getSettingsNavItems(PlatformType.EMBEDDED));
 
-        expect(hrefs.slice(0, 4)).toEqual([
+        expect(hrefs.slice(0, 5)).toEqual([
             '/embedded/settings/signing-keys',
             '/embedded/settings/api-keys',
+            '/embedded/settings/variables',
             '/embedded/settings/trigger-events',
             '/embedded/settings/ai/memories',
         ]);
     });
 
-    it('lists the Variables page after the workspace API Keys page', () => {
+    it('lists the Variables page of each section after its API Keys page', () => {
         const automationHrefs = flattenHrefs(getSettingsNavItems(PlatformType.AUTOMATION));
+        const embeddedHrefs = flattenHrefs(getSettingsNavItems(PlatformType.EMBEDDED));
 
         expect(automationHrefs.indexOf('/automation/settings/variables')).toBe(
             automationHrefs.indexOf('/automation/settings/workspace-api-keys') + 1
+        );
+        expect(embeddedHrefs.indexOf('/embedded/settings/variables')).toBe(
+            embeddedHrefs.indexOf('/embedded/settings/api-keys') + 1
         );
     });
 

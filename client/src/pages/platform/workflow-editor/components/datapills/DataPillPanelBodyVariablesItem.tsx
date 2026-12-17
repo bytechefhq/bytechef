@@ -1,3 +1,4 @@
+import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import DataPill from '@/pages/platform/workflow-editor/components/datapills/DataPill';
 import useWorkflowVariables from '@/pages/platform/workflow-editor/hooks/useWorkflowVariables';
 import {VARIABLES_NODE_NAME} from '@/pages/platform/workflow-editor/utils/getWorkflowInputAndVariableDataPills';
@@ -10,9 +11,11 @@ interface DataPillPanelBodyVariablesItemProps {
     dataPillFilterQuery: string;
 }
 
-const VARIABLES_SETTINGS_PATH = '/automation/settings/variables';
+const AUTOMATION_VARIABLES_SETTINGS_PATH = '/automation/settings/variables';
+const EMBEDDED_VARIABLES_SETTINGS_PATH = '/embedded/settings/variables';
 
 const DataPillPanelBodyVariablesItem = ({dataPillFilterQuery}: DataPillPanelBodyVariablesItemProps) => {
+    const currentType = usePlatformTypeStore((state) => state.currentType);
     const variables = useWorkflowVariables();
 
     if (variables === undefined) {
@@ -22,6 +25,9 @@ const DataPillPanelBodyVariablesItem = ({dataPillFilterQuery}: DataPillPanelBody
     const filteredVariables = variables.filter((variable) =>
         variable.name.toLowerCase().includes(dataPillFilterQuery.toLowerCase())
     );
+
+    const variablesSettingsPath =
+        currentType === PlatformType.EMBEDDED ? EMBEDDED_VARIABLES_SETTINGS_PATH : AUTOMATION_VARIABLES_SETTINGS_PATH;
 
     return (
         <>
@@ -40,7 +46,7 @@ const DataPillPanelBodyVariablesItem = ({dataPillFilterQuery}: DataPillPanelBody
                     <p className="text-sm">
                         <span>No variables defined.&nbsp;</span>
 
-                        <Link className="text-content-brand-primary underline" to={VARIABLES_SETTINGS_PATH}>
+                        <Link className="text-content-brand-primary underline" to={variablesSettingsPath}>
                             Manage variables
                         </Link>
                     </p>
