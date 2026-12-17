@@ -1,6 +1,8 @@
 #
-#Thu Dec 17 11:05:49 CET 2026
+#Thu Dec 17 11:16:19 CET 2026
 @PreAuthorize\ and\ @PostAuthorize\ are\ set\ on\ facade\ methods\ only.=12783a72-8003-4424-852b-f12b7e5ec48a
+@Transactional\ is\ set\ on\ service\ and\ facade\ methods\ only.=a9168804-be80-4419-b2d1-618c1a9eb753
+@Transactional\ is\ set\ on\ services\ and\ facades\ only.=b6e85109-47fb-4cde-a590-bb82ffc5ae3b
 Classes\ annotated\ with\ @Table\ are\ in\ a\ domain\ package.=1d97d21a-58d2-4101-8f47-2517c3b9b45b
 Classes\ named\ *DTO\ are\ in\ a\ dto\ package.=eba49629-5503-4b4b-b2e4-92864de8be61
 Classes\ named\ *ErrorType\ are\ in\ an\ exception\ package.=410b84cc-577b-4466-935f-4734fa0af4f4
@@ -11,6 +13,7 @@ Classes\ that\ implement\ a\ *Service\ interface\ are\ named\ *ServiceImpl,\ Rem
 Controllers\ are\ in\ a\ web.rest\ or\ web.graphql\ package.=99213d8c-a78e-436f-8494-c541c798b4df
 Controllers\ call\ facades,\ not\ services.\ Remote\ controllers,\ which\ expose\ a\ service\ to\ the\ other\ apps,\ are\ the\ exception.=7b14bcbd-8a68-4520-86a9-c63f789f4c13
 Facades\ do\ not\ use\ repositories.\ Call\ a\ service.=d0845883-237a-46bc-b205-c25ede0726db
+Methods\ are\ not\ @Autowired.\ Inject\ through\ the\ constructor.=f522fcfd-a783-4796-97d7-999cc70f8250
 Packages\ do\ not\ depend\ on\ each\ other\ in\ a\ cycle.=1e5bf88f-e094-437c-b89c-e45d8e32bd17
 Repositories\ are\ used\ only\ by\ services,\ other\ repositories\ and\ configuration\ classes.=4ff34676-df0a-4b22-a94e-a3c35919d601
 Services\ do\ not\ use\ facades.=3b44cba3-d8ba-46ed-aa2f-10b7709315e2
