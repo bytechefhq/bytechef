@@ -1,0 +1,16 @@
+#
+#Thu Dec 17 09:49:26 CET 2026
+@PreAuthorize\ and\ @PostAuthorize\ are\ set\ on\ facade\ methods\ only.=12783a72-8003-4424-852b-f12b7e5ec48a
+Classes\ annotated\ with\ @Table\ are\ in\ a\ domain\ package.=1d97d21a-58d2-4101-8f47-2517c3b9b45b
+Classes\ named\ *DTO\ are\ in\ a\ dto\ package.=eba49629-5503-4b4b-b2e4-92864de8be61
+Classes\ named\ *ErrorType\ are\ in\ an\ exception\ package.=410b84cc-577b-4466-935f-4734fa0af4f4
+Classes\ named\ *Exception\ are\ in\ an\ exception\ package.=cf65bbf4-1ac8-4cf9-9593-4537690acd08
+Classes\ named\ *Facade\ or\ *FacadeImpl\ are\ in\ a\ facade\ package.=c2bdbb69-da06-4c17-afd7-a079410e5c4d
+Classes\ named\ *Service\ or\ *ServiceImpl\ are\ in\ a\ service\ package.=645534a4-acc7-410f-bec4-c416b8202ff2
+Controllers\ are\ in\ a\ web.rest\ or\ web.graphql\ package.=99213d8c-a78e-436f-8494-c541c798b4df
+Controllers\ call\ facades,\ not\ services.\ Remote\ controllers,\ which\ expose\ a\ service\ to\ the\ other\ apps,\ are\ the\ exception.=7b14bcbd-8a68-4520-86a9-c63f789f4c13
+Facades\ do\ not\ use\ repositories.\ Call\ a\ service.=d0845883-237a-46bc-b205-c25ede0726db
+Packages\ do\ not\ depend\ on\ each\ other\ in\ a\ cycle.=1e5bf88f-e094-437c-b89c-e45d8e32bd17
+Repositories\ are\ used\ only\ by\ services,\ other\ repositories\ and\ configuration\ classes.=4ff34676-df0a-4b22-a94e-a3c35919d601
+Services\ do\ not\ use\ facades.=3b44cba3-d8ba-46ed-aa2f-10b7709315e2
+no\ classes\ should\ use\ field\ injection,\ because\ field\ injection\ is\ considered\ harmful;\ use\ constructor\ injection\ or\ setter\ injection\ instead;\ see\ https\://stackoverflow.com/q/39890849\ for\ detailed\ explanations=9c0899db-0a14-49d6-b5c1-2c30be1da01c

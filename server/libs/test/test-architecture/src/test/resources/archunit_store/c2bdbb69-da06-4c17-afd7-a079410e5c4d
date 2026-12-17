@@ -1,0 +1,4 @@
+Class <com.bytechef.ee.embedded.configuration.search.EmbeddedSearchFacade> does not reside in a package '..facade..' in (EmbeddedSearchFacade.java:0)
+Class <com.bytechef.ee.embedded.configuration.search.EmbeddedSearchFacadeImpl> does not reside in a package '..facade..' in (EmbeddedSearchFacadeImpl.java:0)
+Class <com.bytechef.platform.workflow.validator.WorkflowValidatorFacade> does not reside in a package '..facade..' in (WorkflowValidatorFacade.java:0)
+Class <com.bytechef.platform.workflow.validator.WorkflowValidatorFacadeImpl> does not reside in a package '..facade..' in (WorkflowValidatorFacadeImpl.java:0)

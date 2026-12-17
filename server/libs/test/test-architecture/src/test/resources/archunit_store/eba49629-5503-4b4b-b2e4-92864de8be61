@@ -1,0 +1,2 @@
+Class <com.bytechef.automation.configuration.web.graphql.ProjectDeploymentGraphQlController$EnvironmentDTO> does not reside in a package '..dto..' in (ProjectDeploymentGraphQlController.java:0)
+Class <com.bytechef.ee.platform.user.web.graphql.IdentityProviderGraphQlController$IdentityProviderDTO> does not reside in a package '..dto..' in (IdentityProviderGraphQlController.java:0)
