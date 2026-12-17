@@ -78,7 +78,8 @@ public class PrincipalJobFacadeImpl implements PrincipalJobFacade {
         long childJobId = jobFacade.createJob(jobParametersDTO);
 
         log.warn(
-            "No principal found for parent job {} -- child job {} will have no principal association",
+            "No principal found for parent job {} -- child job {} will have no principal association and no " +
+                "workflow variables",
             parentJobId, childJobId);
 
         return childJobId;

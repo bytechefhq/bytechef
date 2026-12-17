@@ -18,6 +18,7 @@ package com.bytechef.platform.configuration.facade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -72,5 +73,62 @@ class WorkflowEvaluationInputsFacadeTest {
 
         assertFalse(facade.getEvaluationInputs("wf", 0L)
             .containsKey(JobInputConstants.VARIABLES_INPUT));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testResolvedVarsReplaceAStaleVarsTestInput() {
+        WorkflowVariablesResolver resolver = mock(WorkflowVariablesResolver.class);
+        ObjectProvider<WorkflowVariablesResolver> objectProvider = mock(ObjectProvider.class);
+
+        when(objectProvider.getIfAvailable()).thenReturn(resolver);
+        doReturn(Map.of(JobInputConstants.VARIABLES_INPUT, Map.of("STALE", "old")))
+            .when(workflowTestConfigurationService)
+            .getWorkflowTestConfigurationInputs("wf", 0L);
+        when(resolver.resolveForWorkflow("wf", 0L)).thenReturn(Map.of("A", "1"));
+
+        WorkflowEvaluationInputsFacadeImpl facade = new WorkflowEvaluationInputsFacadeImpl(
+            objectProvider, workflowTestConfigurationService);
+
+        assertEquals(
+            Map.of("A", "1"), facade.getEvaluationInputs("wf", 0L)
+                .get(JobInputConstants.VARIABLES_INPUT));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testMissingTestConfigurationInputsStillGetVars() {
+        WorkflowVariablesResolver resolver = mock(WorkflowVariablesResolver.class);
+        ObjectProvider<WorkflowVariablesResolver> objectProvider = mock(ObjectProvider.class);
+
+        when(objectProvider.getIfAvailable()).thenReturn(resolver);
+        doReturn(null)
+            .when(workflowTestConfigurationService)
+            .getWorkflowTestConfigurationInputs("wf", 0L);
+        when(resolver.resolveForWorkflow("wf", 0L)).thenReturn(Map.of("A", "1"));
+
+        WorkflowEvaluationInputsFacadeImpl facade = new WorkflowEvaluationInputsFacadeImpl(
+            objectProvider, workflowTestConfigurationService);
+
+        assertEquals(
+            Map.of(JobInputConstants.VARIABLES_INPUT, Map.of("A", "1")), facade.getEvaluationInputs("wf", 0L));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testAResolverFailureSurfacesInsteadOfEvaluatingWithoutVars() {
+        WorkflowVariablesResolver resolver = mock(WorkflowVariablesResolver.class);
+        ObjectProvider<WorkflowVariablesResolver> objectProvider = mock(ObjectProvider.class);
+
+        when(objectProvider.getIfAvailable()).thenReturn(resolver);
+        doReturn(Map.of())
+            .when(workflowTestConfigurationService)
+            .getWorkflowTestConfigurationInputs("wf", 0L);
+        when(resolver.resolveForWorkflow("wf", 0L)).thenThrow(new IllegalStateException("database unavailable"));
+
+        WorkflowEvaluationInputsFacadeImpl facade = new WorkflowEvaluationInputsFacadeImpl(
+            objectProvider, workflowTestConfigurationService);
+
+        assertThrows(IllegalStateException.class, () -> facade.getEvaluationInputs("wf", 0L));
     }
 }
