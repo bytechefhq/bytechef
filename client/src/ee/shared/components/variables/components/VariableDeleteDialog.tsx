@@ -21,7 +21,7 @@ const VariableDeleteDialog = () => {
         }))
     );
 
-    const {handleDelete} = useVariables();
+    const {deletePending, handleDelete} = useVariables();
 
     const handleOpenChange = () => {
         setShowDeleteDialog(false);
@@ -43,7 +43,11 @@ const VariableDeleteDialog = () => {
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
 
                     {currentVariable && (
-                        <AlertDialogAction className="bg-destructive" onClick={() => handleDelete(currentVariable.id)}>
+                        <AlertDialogAction
+                            className="bg-destructive"
+                            disabled={deletePending}
+                            onClick={() => handleDelete(currentVariable.id)}
+                        >
                             Delete
                         </AlertDialogAction>
                     )}

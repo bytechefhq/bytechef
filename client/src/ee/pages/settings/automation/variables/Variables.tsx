@@ -5,16 +5,15 @@ import {
     VariablesProvider,
 } from '@/ee/shared/components/variables/providers/variablesProvider';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {
-    Variable,
     useCreateWorkspaceVariableMutation,
     useDeleteWorkspaceVariableMutation,
     useUpdateWorkspaceVariableMutation,
     useWorkspaceVariablesQuery,
 } from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {UseMutationResult, UseQueryResult, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 
 const Variables = () => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -22,10 +21,10 @@ const Variables = () => {
 
     const queryClient = useQueryClient();
 
+    const canManage = useHasWorkspaceScope(currentWorkspaceId, 'VARIABLE_MANAGE');
+
     const environmentId = `${currentEnvironmentId}`;
     const workspaceId = `${currentWorkspaceId}`;
-
-    const canManage = useIsTenantAdmin();
 
     const invalidateWorkspaceVariables = () => {
         void queryClient.invalidateQueries({queryKey: ['workspaceVariables']});
@@ -37,24 +36,25 @@ const Variables = () => {
                 canManage,
                 useCreateVariableMutation: (props?: SimpleMutationProps) => {
                     const createWorkspaceVariableMutation = useCreateWorkspaceVariableMutation({
-                        onError: (error) => props?.onError?.(error as unknown as Error),
+                        onError: (error) => props?.onError?.(error as Error),
                         onSuccess: (data) => {
                             invalidateWorkspaceVariables();
 
                             props?.onSuccess?.(data.createWorkspaceVariable);
                         },
-                    }) as UseMutationResult<unknown, Error>;
+                    });
 
                     return {
+                        isPending: createWorkspaceVariableMutation.isPending,
                         mutate: (input: VariableFormValuesI) => {
                             createWorkspaceVariableMutation.mutate({environmentId, input, workspaceId});
                         },
-                    } as UseMutationResult<unknown, Error>;
+                    };
                 },
 
                 useDeleteVariableMutation: (props?: SimpleMutationProps) => {
                     const deleteWorkspaceVariableMutation = useDeleteWorkspaceVariableMutation({
-                        onError: (error) => props?.onError?.(error as unknown as Error),
+                        onError: (error) => props?.onError?.(error as Error),
                         onSuccess: (data) => {
                             invalidateWorkspaceVariables();
 
@@ -63,15 +63,16 @@ const Variables = () => {
                     });
 
                     return {
+                        isPending: deleteWorkspaceVariableMutation.isPending,
                         mutate: ({id}: {id: string}) => {
                             deleteWorkspaceVariableMutation.mutate({environmentId, id, workspaceId});
                         },
-                    } as UseMutationResult<unknown, Error>;
+                    };
                 },
 
                 useUpdateVariableMutation: (props?: SimpleMutationProps) => {
                     const updateWorkspaceVariableMutation = useUpdateWorkspaceVariableMutation({
-                        onError: (error) => props?.onError?.(error as unknown as Error),
+                        onError: (error) => props?.onError?.(error as Error),
                         onSuccess: (data) => {
                             invalidateWorkspaceVariables();
 
@@ -80,6 +81,7 @@ const Variables = () => {
                     });
 
                     return {
+                        isPending: updateWorkspaceVariableMutation.isPending,
                         mutate: ({id, name, value}: {id: string} & VariableFormValuesI) => {
                             updateWorkspaceVariableMutation.mutate({
                                 environmentId,
@@ -88,7 +90,7 @@ const Variables = () => {
                                 workspaceId,
                             });
                         },
-                    } as UseMutationResult<unknown, Error>;
+                    };
                 },
 
                 useVariablesQuery: () => {
@@ -96,13 +98,16 @@ const Variables = () => {
                         data: {workspaceVariables} = {},
                         error,
                         isLoading,
-                    } = useWorkspaceVariablesQuery({environmentId, workspaceId});
+                    } = useWorkspaceVariablesQuery(
+                        {environmentId, workspaceId},
+                        {enabled: currentWorkspaceId !== undefined}
+                    );
 
                     return {
                         data: workspaceVariables,
-                        error,
+                        error: error as Error | null,
                         isLoading,
-                    } as UseQueryResult<Variable[], Error>;
+                    };
                 },
             }}
         >

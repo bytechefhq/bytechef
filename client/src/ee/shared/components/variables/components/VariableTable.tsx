@@ -37,8 +37,7 @@ const ValueCell = ({value}: {value: string}) => {
 };
 
 const ReferenceCell = ({name}: {name: string}) => {
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
+    const [, copyToClipboard] = useCopyToClipboard();
 
     const reference = toReference(name);
 

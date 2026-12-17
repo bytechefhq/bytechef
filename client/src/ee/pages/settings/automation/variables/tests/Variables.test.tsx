@@ -1,5 +1,4 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {fireEvent, render, screen} from '@/shared/util/test-utils';
 import {QueryClient} from '@tanstack/react-query';
@@ -17,11 +16,17 @@ const hoisted = vi.hoisted(() => ({
     createOptions: undefined as MutationOptionsI | undefined,
     deleteMutate: vi.fn(),
     deleteOptions: undefined as MutationOptionsI | undefined,
+    hasWorkspaceScope: vi.fn(),
     onError: vi.fn(),
     onSuccess: vi.fn(),
+    queryOptions: vi.fn(),
     queryVariables: vi.fn(),
     updateMutate: vi.fn(),
     updateOptions: undefined as MutationOptionsI | undefined,
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: hoisted.hasWorkspaceScope,
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -40,8 +45,9 @@ vi.mock('@/shared/middleware/graphql', () => ({
 
         return {mutate: hoisted.updateMutate};
     },
-    useWorkspaceVariablesQuery: (variables: Record<string, string>) => {
+    useWorkspaceVariablesQuery: (variables: Record<string, string>, options: {enabled: boolean}) => {
         hoisted.queryVariables(variables);
+        hoisted.queryOptions(options);
 
         return {
             data: {workspaceVariables: [{environmentId: '2', id: '1', name: 'API_URL', value: 'https://api'}]},
@@ -99,10 +105,7 @@ describe('Workspace Variables', () => {
     beforeEach(() => {
         environmentStore.setState({currentEnvironmentId: 2});
         useWorkspaceStore.setState({currentWorkspaceId: 3});
-        authenticationStore.setState({
-            account: {authorities: ['ROLE_ADMIN'], login: 'user'},
-            authenticated: true,
-        });
+        hoisted.hasWorkspaceScope.mockReturnValue(true);
     });
 
     afterEach(() => {
@@ -114,19 +117,29 @@ describe('Workspace Variables', () => {
         render(<Variables />);
 
         expect(hoisted.queryVariables).toHaveBeenCalledWith({environmentId: '2', workspaceId: '3'});
+        expect(hoisted.queryOptions).toHaveBeenCalledWith({enabled: true});
         expect(screen.getByText('API_URL')).toBeInTheDocument();
         expect(screen.getByText('Variables')).toBeInTheDocument();
         expect(screen.getByText(/every workflow in this workspace/)).toBeInTheDocument();
     });
 
-    it('allows managing variables for a tenant admin', () => {
+    it('does not query before a workspace is selected', () => {
+        useWorkspaceStore.setState({currentWorkspaceId: undefined});
+
         render(<Variables />);
 
+        expect(hoisted.queryOptions).toHaveBeenCalledWith({enabled: false});
+    });
+
+    it('allows managing variables with the variable manage scope of the current workspace', () => {
+        render(<Variables />);
+
+        expect(hoisted.hasWorkspaceScope).toHaveBeenCalledWith(3, 'VARIABLE_MANAGE');
         expect(screen.getByText('can manage')).toBeInTheDocument();
     });
 
-    it('is read only without the tenant admin authority', () => {
-        authenticationStore.setState({account: {authorities: ['ROLE_USER'], login: 'user'}, authenticated: true});
+    it('is read only without the variable manage scope', () => {
+        hoisted.hasWorkspaceScope.mockReturnValue(false);
 
         render(<Variables />);
 
