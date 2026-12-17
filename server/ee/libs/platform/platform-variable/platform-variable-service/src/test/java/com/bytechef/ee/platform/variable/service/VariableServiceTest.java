@@ -10,7 +10,8 @@ package com.bytechef.ee.platform.variable.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
  * @version ee
@@ -62,16 +64,6 @@ class VariableServiceTest {
     }
 
     @Test
-    void testGetVariableMapUsesEmbeddedScopeWithNullScopeId() {
-        when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.EMBEDDED, null, 2L))
-            .thenReturn(List.of(property(1L, "variable.REGION", "eu", Property.Scope.EMBEDDED, null, 2)));
-
-        Map<String, String> map = variableService.getVariableMap(VariableScope.embedded(), 2L);
-
-        assertThat(map).containsExactly(Map.entry("REGION", "eu"));
-    }
-
-    @Test
     void testCreateStoresPrefixedKeyInWorkspaceScope() {
         Property property = property(5L, "variable.API_URL", "https://api", Property.Scope.WORKSPACE, 7L, 1);
 
@@ -98,18 +90,6 @@ class VariableServiceTest {
     }
 
     @Test
-    void testCreateRejectsExistingNameInEmbeddedScope() {
-        when(propertyService.tryCreateProperty(
-            "variable.API_URL", Map.of("value", "x"), Property.Scope.EMBEDDED, null, 2L))
-                .thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> variableService.create(VariableScope.embedded(), 2L, "API_URL", "x"))
-            .asInstanceOf(type(ConfigurationException.class))
-            .extracting(ConfigurationException::getErrorKey)
-            .isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
-    }
-
-    @Test
     void testCreateRejectsInvalidName() {
         assertThatThrownBy(() -> variableService.create(VariableScope.workspace(7L), 1L, "1bad", "x"))
             .isInstanceOf(ConfigurationException.class);
@@ -118,46 +98,88 @@ class VariableServiceTest {
     }
 
     @Test
-    void testUpdateRenamesByCreatingNewKeyAndDeletingOld() {
+    void testUpdateRenamesTheExistingRowInPlace() {
+        Property existingProperty = property(5L, "variable.OLD", "a", Property.Scope.WORKSPACE, 7L, 1);
+
         when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(List.of(property(5L, "variable.OLD", "a", Property.Scope.WORKSPACE, 7L, 1)));
-        when(propertyService.tryCreateProperty(
-            "variable.NEW", Map.of("value", "b"), Property.Scope.WORKSPACE, 7L, 1L))
-                .thenReturn(Optional.of(property(9L, "variable.NEW", "b", Property.Scope.WORKSPACE, 7L, 1)));
+            .thenReturn(List.of(existingProperty));
+        when(propertyService.tryUpdateProperty(existingProperty, "variable.NEW", Map.of("value", "b")))
+            .thenReturn(Optional.of(property(5L, "variable.NEW", "b", Property.Scope.WORKSPACE, 7L, 1)));
 
         Variable variable = variableService.update(VariableScope.workspace(7L), 1L, 5L, "NEW", "b");
 
-        verify(propertyService).delete("variable.OLD", Property.Scope.WORKSPACE, 7L, 1L);
+        assertThat(variable.id()).isEqualTo(5L);
         assertThat(variable.name()).isEqualTo("NEW");
+        assertThat(variable.value()).isEqualTo("b");
+
+        verify(propertyService, never()).delete(any(), any(), any(), any());
+        verify(propertyService, never()).tryCreateProperty(any(), any(), any(), any(), any());
     }
 
     @Test
-    void testUpdateKeepsOldKeyWhenNewNameExists() {
+    void testUpdateRejectsRenameOntoAnExistingName() {
+        Property existingProperty = property(5L, "variable.OLD", "a", Property.Scope.WORKSPACE, 7L, 1);
+
         when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(List.of(property(5L, "variable.OLD", "a", Property.Scope.WORKSPACE, 7L, 1)));
-        when(propertyService.tryCreateProperty(
-            "variable.NEW", Map.of("value", "b"), Property.Scope.WORKSPACE, 7L, 1L))
-                .thenReturn(Optional.empty());
+            .thenReturn(List.of(existingProperty));
+        when(propertyService.tryUpdateProperty(existingProperty, "variable.NEW", Map.of("value", "b")))
+            .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> variableService.update(VariableScope.workspace(7L), 1L, 5L, "NEW", "b"))
             .asInstanceOf(type(ConfigurationException.class))
             .extracting(ConfigurationException::getErrorKey)
             .isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
-
-        verify(propertyService, never()).delete("variable.OLD", Property.Scope.WORKSPACE, 7L, 1L);
     }
 
     @Test
-    void testUpdateWithSameNameOnlySaves() {
+    void testUpdateOfAConcurrentlyDeletedVariableReportsNotFound() {
+        Property existingProperty = property(5L, "variable.SAME", "a", Property.Scope.WORKSPACE, 7L, 1);
+
         when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(List.of(property(5L, "variable.SAME", "a", Property.Scope.WORKSPACE, 7L, 1)));
-        when(propertyService.fetchProperty("variable.SAME", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(Optional.of(property(5L, "variable.SAME", "b", Property.Scope.WORKSPACE, 7L, 1)));
+            .thenReturn(List.of(existingProperty));
+        when(propertyService.tryUpdateProperty(existingProperty, "variable.SAME", Map.of("value", "b")))
+            .thenThrow(new OptimisticLockingFailureException("row is gone"));
 
-        variableService.update(VariableScope.workspace(7L), 1L, 5L, "SAME", "b");
+        assertThatThrownBy(() -> variableService.update(VariableScope.workspace(7L), 1L, 5L, "SAME", "b"))
+            .asInstanceOf(type(ConfigurationException.class))
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(VariableErrorType.VARIABLE_NOT_FOUND.getErrorKey());
+    }
 
-        verify(propertyService, never()).delete(eq("variable.SAME"), eq(Property.Scope.WORKSPACE), eq(7L), eq(1L));
-        verify(propertyService).save("variable.SAME", Map.of("value", "b"), Property.Scope.WORKSPACE, 7L, 1L);
+    @Test
+    void testUnknownEnvironmentIsRejectedEverywhere() {
+        VariableScope scope = VariableScope.workspace(7L);
+
+        for (long environmentId : new long[] {
+            -1L, 3L, 42L
+        }) {
+            assertThatThrownBy(() -> variableService.getVariables(scope, environmentId))
+                .asInstanceOf(type(ConfigurationException.class))
+                .extracting(ConfigurationException::getErrorKey)
+                .isEqualTo(VariableErrorType.VARIABLE_ENVIRONMENT_INVALID.getErrorKey());
+            assertThatThrownBy(() -> variableService.create(scope, environmentId, "A", "1"))
+                .isInstanceOf(ConfigurationException.class);
+            assertThatThrownBy(() -> variableService.update(scope, environmentId, 5L, "A", "1"))
+                .isInstanceOf(ConfigurationException.class);
+            assertThatThrownBy(() -> variableService.delete(scope, environmentId, 5L))
+                .isInstanceOf(ConfigurationException.class);
+        }
+
+        verifyNoInteractions(propertyService);
+    }
+
+    @Test
+    void testGetVariablesSortsNamesCaseInsensitively() {
+        when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
+            .thenReturn(List.of(
+                property(1L, "variable.beta", "b", Property.Scope.WORKSPACE, 7L, 1),
+                property(2L, "variable.Alpha", "a", Property.Scope.WORKSPACE, 7L, 1),
+                property(3L, "variable.GAMMA", "c", Property.Scope.WORKSPACE, 7L, 1)));
+
+        List<Variable> variables = variableService.getVariables(VariableScope.workspace(7L), 1L);
+
+        assertThat(variables).extracting(Variable::name)
+            .containsExactly("Alpha", "beta", "GAMMA");
     }
 
     @Test
@@ -176,13 +198,32 @@ class VariableServiceTest {
     }
 
     @Test
-    void testDeleteRemovesRow() {
+    void testDeleteRemovesTheCheckedRowById() {
+        Property existingProperty = property(5L, "variable.GONE", "a", Property.Scope.WORKSPACE, 7L, 1);
+
         when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(List.of(property(5L, "variable.GONE", "a", Property.Scope.WORKSPACE, 7L, 1)));
+            .thenReturn(List.of(existingProperty));
 
         variableService.delete(VariableScope.workspace(7L), 1L, 5L);
 
-        verify(propertyService).delete("variable.GONE", Property.Scope.WORKSPACE, 7L, 1L);
+        verify(propertyService).deleteProperty(existingProperty);
+        verify(propertyService, never()).delete(any(), any(), any(), any());
+    }
+
+    @Test
+    void testDeleteOfAConcurrentlyChangedVariableReportsNotFound() {
+        Property existingProperty = property(5L, "variable.GONE", "a", Property.Scope.WORKSPACE, 7L, 1);
+
+        when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
+            .thenReturn(List.of(existingProperty));
+        doThrow(new OptimisticLockingFailureException("row changed"))
+            .when(propertyService)
+            .deleteProperty(existingProperty);
+
+        assertThatThrownBy(() -> variableService.delete(VariableScope.workspace(7L), 1L, 5L))
+            .asInstanceOf(type(ConfigurationException.class))
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(VariableErrorType.VARIABLE_NOT_FOUND.getErrorKey());
     }
 
     private static Property property(

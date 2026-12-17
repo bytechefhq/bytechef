@@ -17,6 +17,7 @@
 package com.bytechef.platform.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -49,6 +50,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -224,6 +226,93 @@ class PropertyServiceIntTest {
         assertThat(propertyOptional).isEmpty();
         assertThat(property.get("secretKey")).isEqualTo("stored");
         assertThat(propertyRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void testTryUpdatePropertyRenamesTheRowInPlace() {
+        Property property = createWorkspaceProperty("variable.OLD", "1");
+
+        Optional<Property> updatedPropertyOptional = propertyService.tryUpdateProperty(
+            property, "variable.NEW", Map.of("value", "2"));
+
+        assertThat(updatedPropertyOptional).isPresent();
+        assertThat(updatedPropertyOptional.get()
+            .getId()).isEqualTo(property.getId());
+        assertThat(propertyService.fetchProperty("variable.OLD", Scope.WORKSPACE, 7L, ENVIRONMENT)).isEmpty();
+        assertThat(propertyService.getProperty("variable.NEW", Scope.WORKSPACE, 7L, ENVIRONMENT)
+            .get("value")).isEqualTo("2");
+        assertThat(propertyRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void testTryUpdatePropertyOntoAnExistingKeyKeepsBothRowsAndTheTransactionUsable() {
+        propertyService.save("variable.TAKEN", Map.of("value", "taken"), Scope.WORKSPACE, 7L, ENVIRONMENT);
+
+        Property property = createWorkspaceProperty("variable.MINE", "mine");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        Optional<Property> updatedPropertyOptional = transactionTemplate.execute(status -> {
+            Optional<Property> result = propertyService.tryUpdateProperty(
+                property, "variable.TAKEN", Map.of("value", "changed"));
+
+            propertyService.save("variable.AFTER", Map.of("value", "after"), Scope.WORKSPACE, 7L, ENVIRONMENT);
+
+            return result;
+        });
+
+        assertThat(updatedPropertyOptional).isEmpty();
+        assertThat(propertyService.getProperty("variable.TAKEN", Scope.WORKSPACE, 7L, ENVIRONMENT)
+            .get("value")).isEqualTo("taken");
+        assertThat(propertyService.getProperty("variable.MINE", Scope.WORKSPACE, 7L, ENVIRONMENT)
+            .get("value")).isEqualTo("mine");
+        assertThat(propertyService.fetchProperty("variable.AFTER", Scope.WORKSPACE, 7L, ENVIRONMENT)).isPresent();
+    }
+
+    @Test
+    void testTryUpdatePropertyOfADeletedRowFailsInsteadOfReinserting() {
+        Property property = createWorkspaceProperty("variable.GONE", "1");
+
+        propertyService.delete("variable.GONE", Scope.WORKSPACE, 7L, ENVIRONMENT);
+
+        assertThatThrownBy(() -> propertyService.tryUpdateProperty(property, "variable.GONE", Map.of("value", "2")))
+            .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(propertyRepository.count()).isZero();
+    }
+
+    @Test
+    void testDeletePropertyRemovesOnlyTheGivenRow() {
+        Property property = createWorkspaceProperty("variable.ONE", "1");
+
+        createWorkspaceProperty("variable.TWO", "2");
+
+        propertyService.deleteProperty(property);
+
+        assertThat(propertyService.fetchProperty("variable.ONE", Scope.WORKSPACE, 7L, ENVIRONMENT)).isEmpty();
+        assertThat(propertyService.fetchProperty("variable.TWO", Scope.WORKSPACE, 7L, ENVIRONMENT)).isPresent();
+    }
+
+    @Test
+    void testDeletePropertyWithAStaleVersionKeepsTheChangedRow() {
+        Property staleProperty = createWorkspaceProperty("variable.OLD", "1");
+        Property currentProperty = propertyService.getProperty("variable.OLD", Scope.WORKSPACE, 7L, ENVIRONMENT);
+
+        propertyService.tryUpdateProperty(currentProperty, "variable.RENAMED", Map.of("value", "1"));
+
+        assertThatThrownBy(() -> propertyService.deleteProperty(staleProperty))
+            .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(propertyService.fetchProperty("variable.RENAMED", Scope.WORKSPACE, 7L, ENVIRONMENT)).isPresent();
+    }
+
+    private Property createWorkspaceProperty(String key, String value) {
+        Optional<Property> propertyOptional = propertyService.tryCreateProperty(
+            key, Map.of("value", value), Scope.WORKSPACE, 7L, ENVIRONMENT);
+
+        assertThat(propertyOptional).isPresent();
+
+        return propertyOptional.get();
     }
 
     private PropertyService createPropertyServiceThatMissesTheStoredPropertyOnce() {
