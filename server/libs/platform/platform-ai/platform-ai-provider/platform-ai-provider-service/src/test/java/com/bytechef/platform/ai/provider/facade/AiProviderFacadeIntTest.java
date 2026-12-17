@@ -378,7 +378,9 @@ class AiProviderFacadeIntTest {
 
     @Test
     void testDeleteOfAnUnconfiguredProviderFails() {
-        assertThatThrownBy(() -> aiProviderFacade.deleteAiProvider(Provider.OLLAMA.getId(), ENVIRONMENT))
+        int ollamaId = Provider.OLLAMA.getId();
+
+        assertThatThrownBy(() -> aiProviderFacade.deleteAiProvider(ollamaId, ENVIRONMENT))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
