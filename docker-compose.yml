@@ -16,11 +16,24 @@ services:
 #      interval: 10s
 #      timeout: 5s
 #      retries: 5
+  pgvector:
+    container_name: pgvector
+    image: pgvector/pgvector:pg16
+    ports:
+      - "5433:5432"
+    volumes:
+      - storage_vectorstore:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_USER=postgres
+      - POSTGRES_DB=bytechef_vectorstore
   bytechef:
     container_name: bytechef
     image: docker.bytechef.io/bytechef/bytechef:latest
     depends_on:
       postgres:
+        condition: service_started
+      pgvector:
         condition: service_started
     environment:
       - BYTECHEF_DATASOURCE_URL=jdbc:postgresql://postgres:5432/bytechef
@@ -28,6 +41,15 @@ services:
       - BYTECHEF_DATASOURCE_PASSWORD=postgres
       - BYTECHEF_FEATURE_FLAGS
       - BYTECHEF_SECURITY_REMEMBER_ME_KEY=e48keep1this1safe3ffb2
+      - BYTECHEF_AI_VECTORSTORE_PROVIDER=pgvector
+      - BYTECHEF_AI_VECTORSTORE_PGVECTOR_URL=jdbc:postgresql://pgvector:5432/bytechef_vectorstore
+      - BYTECHEF_AI_VECTORSTORE_PGVECTOR_USERNAME=postgres
+      - BYTECHEF_AI_VECTORSTORE_PGVECTOR_PASSWORD=postgres
+      - BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER
+      - BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY
+      - BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL
+      - BYTECHEF_AI_PROVIDER_OLLAMA_URL
+      - BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS
     volumes:
       - ~/.bytechef:/root/.bytechef
     ports:
@@ -36,4 +58,6 @@ volumes:
   storage_db:
     driver: "local"
   storage_cache:
+    driver: "local"
+  storage_vectorstore:
     driver: "local"
