@@ -17,8 +17,8 @@
 package com.bytechef.platform.configuration.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.platform.component.log.EditorLogFileStorage;
 import com.bytechef.platform.component.log.domain.LogEntry;
+import com.bytechef.platform.component.log.facade.EditorLogFileFacade;
 import com.bytechef.platform.component.log.web.graphql.LogFileGraphQlController;
 import com.bytechef.platform.component.log.web.graphql.LogFileGraphQlController.LogFilterInput;
 import com.bytechef.platform.component.log.web.graphql.LogFileGraphQlController.LogPage;
@@ -38,18 +38,18 @@ import org.springframework.stereotype.Controller;
 @ConditionalOnCoordinator
 public class EditorLogFileGraphQlController {
 
-    private final EditorLogFileStorage editorLogFileStorage;
+    private final EditorLogFileFacade editorLogFileFacade;
 
     @SuppressFBWarnings("EI")
-    public EditorLogFileGraphQlController(EditorLogFileStorage editorLogFileStorage) {
-        this.editorLogFileStorage = editorLogFileStorage;
+    public EditorLogFileGraphQlController(EditorLogFileFacade editorLogFileFacade) {
+        this.editorLogFileFacade = editorLogFileFacade;
     }
 
     @QueryMapping
     public LogPage editorJobFileLogs(
         @Argument long jobId, @Argument LogFilterInput filter, @Argument Integer page, @Argument Integer size) {
 
-        List<LogEntry> allEntries = LogFileGraphQlController.readLogEntries(editorLogFileStorage, jobId, filter);
+        List<LogEntry> allEntries = LogFileGraphQlController.readLogEntries(editorLogFileFacade, jobId, filter);
 
         List<LogEntry> filteredEntries = applyFilters(allEntries, filter);
 
@@ -75,12 +75,12 @@ public class EditorLogFileGraphQlController {
 
     @QueryMapping
     public List<LogEntry> editorTaskExecutionFileLogs(@Argument long jobId, @Argument long taskExecutionId) {
-        return editorLogFileStorage.readLogEntries(jobId, taskExecutionId);
+        return editorLogFileFacade.readLogEntries(jobId, taskExecutionId);
     }
 
     @QueryMapping
     public boolean editorJobFileLogsExist(@Argument long jobId) {
-        return editorLogFileStorage.logsExist(jobId);
+        return editorLogFileFacade.logsExist(jobId);
     }
 
     private List<LogEntry> applyFilters(List<LogEntry> entries, LogFilterInput filter) {

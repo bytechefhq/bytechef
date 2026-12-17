@@ -18,10 +18,7 @@ package com.bytechef.platform.mcp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -30,8 +27,6 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.mcp.config.PlatformMcpIntTestConfiguration;
-import com.bytechef.platform.mcp.config.PlatformMcpMethodSecurityTestConfiguration;
-import com.bytechef.platform.mcp.config.PlatformMcpMethodSecurityTestConfiguration.TenantAdminCheck;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -42,18 +37,11 @@ import java.util.NoSuchElementException;
 import javax.sql.DataSource;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.PermissionEvaluator;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
@@ -412,64 +400,6 @@ class McpServerServiceIntTest {
             assertThat(updatedMcpServer.isEnabled()).isFalse();
 
             verifyNoInteractions(mcpServerEnablementValidator);
-        }
-    }
-
-    @Nested
-    @Import(PlatformMcpMethodSecurityTestConfiguration.class)
-    class MethodSecurity {
-
-        @Autowired
-        private PermissionEvaluator permissionEvaluator;
-
-        @Autowired
-        private TenantAdminCheck tenantAdminCheck;
-
-        @BeforeEach
-        void setAuthentication() {
-            SecurityContextHolder.getContext()
-                .setAuthentication(
-                    new UsernamePasswordAuthenticationToken(
-                        "viewer", "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
-        }
-
-        @AfterEach
-        void clearAuthentication() {
-            SecurityContextHolder.clearContext();
-
-            reset(permissionEvaluator, tenantAdminCheck);
-        }
-
-        @Test
-        void testGetMcpServerRequiresViewer() {
-            assertThatThrownBy(() -> mcpServerService.getMcpServer(7L))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(permissionEvaluator).hasPermission(any(), eq(7L), eq("McpServer"), eq("MCP_VIEW"));
-        }
-
-        @Test
-        void testGetSecretKeyRequiresEditor() {
-            assertThatThrownBy(() -> mcpServerService.getMcpServerSecretKey(7L))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(permissionEvaluator).hasPermission(any(), eq(7L), eq("McpServer"), eq("MCP_EDIT"));
-        }
-
-        @Test
-        void testRotateSecretKeyRequiresEditor() {
-            assertThatThrownBy(() -> mcpServerService.rotateSecretKey(7L))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(permissionEvaluator).hasPermission(any(), eq(7L), eq("McpServer"), eq("MCP_EDIT"));
-        }
-
-        @Test
-        void testUpdateRequiresEditor() {
-            assertThatThrownBy(() -> mcpServerService.update(7L, "name", true))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(permissionEvaluator).hasPermission(any(), eq(7L), eq("McpServer"), eq("MCP_EDIT"));
         }
     }
 }

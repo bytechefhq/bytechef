@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.mcp.server.security.web.config;
 import com.bytechef.automation.ai.mcp.server.security.web.configurer.AutomationMcpServerJwtAccessConfigurer;
 import com.bytechef.automation.ai.mcp.server.security.web.filter.AutomationMcpServerJwtAccessFilter;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.mcp.service.McpServerService;
@@ -38,16 +39,18 @@ public class AutomationMcpServerJwtAccessSecurityConfigurerContributor implement
     private final McpServerService mcpServerService;
     private final PermissionService permissionService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
+    private final PermissionFacade permissionFacade;
 
     @SuppressFBWarnings("EI")
     public AutomationMcpServerJwtAccessSecurityConfigurerContributor(
         EnvironmentService environmentService, McpServerService mcpServerService, PermissionService permissionService,
-        WorkspaceMcpServerService workspaceMcpServerService) {
+        WorkspaceMcpServerService workspaceMcpServerService, PermissionFacade permissionFacade) {
 
         this.environmentService = environmentService;
         this.mcpServerService = mcpServerService;
         this.permissionService = permissionService;
         this.workspaceMcpServerService = workspaceMcpServerService;
+        this.permissionFacade = permissionFacade;
     }
 
     @Override
@@ -55,6 +58,6 @@ public class AutomationMcpServerJwtAccessSecurityConfigurerContributor implement
     public <T extends AbstractHttpConfigurer<T, B>, B extends HttpSecurityBuilder<B>> T getSecurityConfigurerAdapter() {
         return (T) new AutomationMcpServerJwtAccessConfigurer(
             new AutomationMcpServerJwtAccessFilter(
-                environmentService, mcpServerService, permissionService, workspaceMcpServerService));
+                environmentService, mcpServerService, permissionService, workspaceMcpServerService, permissionFacade));
     }
 }

@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowServi
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectCodeWorkflowSourceDTO;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectCodeWorkflowStateDTO;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectConfigurationDTO;
+import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowErrorType;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
@@ -206,6 +207,13 @@ public class AutomationProjectCodeWorkflowFacadeImpl implements AutomationProjec
                     codeWorkflowContainer.getLanguage(),
                     projectCodeWorkflow.getProjectVersion() == project.getLastProjectVersion());
             });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public List<AutomationProjectDTO> getPublishedProjects() {
+        return automationProjectFacade.getPublishedProjects();
     }
 
     @Override

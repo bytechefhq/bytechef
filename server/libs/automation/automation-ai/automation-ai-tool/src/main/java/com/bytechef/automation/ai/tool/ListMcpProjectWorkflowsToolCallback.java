@@ -21,8 +21,8 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -70,24 +70,24 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
             "required": ["mcpServerId"]
         }""";
 
-    private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final WorkflowService workflowService;
     private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public ListMcpProjectWorkflowsToolCallback(
-        McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
+        McpProjectAccessFacade mcpProjectAccessFacade, McpProjectWorkflowService mcpProjectWorkflowService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService,
         WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
-        this.mcpProjectService = mcpProjectService;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.workflowService = workflowService;
         this.workspaceMcpServerFacade = workspaceMcpServerFacade;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
     }
 
     @Override
@@ -131,7 +131,7 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
 
             List<McpProjectWorkflowSummary> summaries = new ArrayList<>();
 
-            for (McpProject mcpProject : mcpProjectService.getMcpServerMcpProjects(mcpServerId)) {
+            for (McpProject mcpProject : mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId)) {
                 for (McpProjectWorkflow mcpProjectWorkflow : mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(
                     mcpProject.getId())) {
 

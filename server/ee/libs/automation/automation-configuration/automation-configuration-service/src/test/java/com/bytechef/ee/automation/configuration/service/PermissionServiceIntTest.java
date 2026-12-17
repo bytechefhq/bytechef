@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacadeImpl;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
@@ -131,6 +132,9 @@ class PermissionServiceIntTest {
 
     @Autowired
     private PermissionScopeRegistry permissionScopeRegistry;
+
+    @Autowired
+    private PermissionFacade permissionFacade;
 
     @Autowired
     private PermissionService permissionService;
@@ -384,31 +388,31 @@ class PermissionServiceIntTest {
     }
 
     @Test
-    void testEePermissionServiceMyScopeReadsRequireAuthentication() {
+    void testEePermissionFacadeMyScopeReadsRequireAuthentication() {
         SecurityContextHolder.getContext()
             .setAuthentication(
                 new AnonymousAuthenticationToken(
                     "key", "anonymousUser", List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
 
-        assertThatThrownBy(() -> permissionService.getMyWorkspaceScopes(workspaceId))
+        assertThatThrownBy(() -> permissionFacade.getMyWorkspaceScopes(workspaceId))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> permissionService.getMyWorkspaceRole(workspaceId))
+        assertThatThrownBy(() -> permissionFacade.getMyWorkspaceRole(workspaceId))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> permissionService.getMyWorkspaceScopes(workspaceId, Environment.PRODUCTION))
+        assertThatThrownBy(() -> permissionFacade.getMyWorkspaceScopes(workspaceId, Environment.PRODUCTION))
             .isInstanceOf(AccessDeniedException.class);
 
         SecurityContextHolder.clearContext();
 
-        assertThatThrownBy(() -> permissionService.getMyWorkspaceScopes(workspaceId))
+        assertThatThrownBy(() -> permissionFacade.getMyWorkspaceScopes(workspaceId))
             .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
-        assertThatThrownBy(() -> permissionService.getMyWorkspaceRole(workspaceId))
+        assertThatThrownBy(() -> permissionFacade.getMyWorkspaceRole(workspaceId))
             .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
         authenticate(LOGIN, AuthorityConstants.USER);
 
-        assertThatCode(() -> permissionService.getMyWorkspaceScopes(workspaceId)).doesNotThrowAnyException();
-        assertThatCode(() -> permissionService.getMyWorkspaceRole(workspaceId)).doesNotThrowAnyException();
-        assertThatCode(() -> permissionService.getMyWorkspaceScopes(workspaceId, Environment.PRODUCTION))
+        assertThatCode(() -> permissionFacade.getMyWorkspaceScopes(workspaceId)).doesNotThrowAnyException();
+        assertThatCode(() -> permissionFacade.getMyWorkspaceRole(workspaceId)).doesNotThrowAnyException();
+        assertThatCode(() -> permissionFacade.getMyWorkspaceScopes(workspaceId, Environment.PRODUCTION))
             .doesNotThrowAnyException();
     }
 

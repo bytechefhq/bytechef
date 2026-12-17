@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.platform.customcomponent.configuration.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,7 +24,6 @@ import com.bytechef.file.storage.domain.FileEntry;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * @version ee
@@ -149,15 +147,5 @@ class CustomComponentServiceTest {
         assertEquals(CustomComponentErrorType.COMPONENT_NOT_DRAFT.getErrorKey(), exception.getErrorKey());
         verify(customComponentRepository, never()).save(any());
         assertEquals(CustomComponent.Status.PUBLISHED, storedCustomComponent.getStatus());
-    }
-
-    @Test
-    void testEnableCustomComponentRequiresAdmin() throws NoSuchMethodException {
-        PreAuthorize preAuthorize = CustomComponentServiceImpl.class
-            .getDeclaredMethod("enableCustomComponent", long.class, boolean.class)
-            .getAnnotation(PreAuthorize.class);
-
-        assertThat(preAuthorize).isNotNull();
-        assertThat(preAuthorize.value()).isEqualTo("hasAuthority(\"ROLE_ADMIN\")");
     }
 }

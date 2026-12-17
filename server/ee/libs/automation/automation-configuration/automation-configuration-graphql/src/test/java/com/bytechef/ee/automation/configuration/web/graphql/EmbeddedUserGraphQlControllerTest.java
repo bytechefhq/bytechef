@@ -12,7 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.ee.automation.configuration.domain.EmbeddedUser;
 import com.bytechef.ee.automation.configuration.facade.EmbeddedUserFacade;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -33,10 +33,10 @@ import org.junit.jupiter.api.Test;
 class EmbeddedUserGraphQlControllerTest {
 
     private final EmbeddedUserFacade embeddedUserFacade = mock(EmbeddedUserFacade.class);
-    private final PermissionService permissionService = mock(PermissionService.class);
+    private final PermissionFacade permissionFacade = mock(PermissionFacade.class);
     private final UserService userService = mock(UserService.class);
     private final EmbeddedUserGraphQlController controller =
-        new EmbeddedUserGraphQlController(embeddedUserFacade, permissionService, userService);
+        new EmbeddedUserGraphQlController(embeddedUserFacade, permissionFacade, userService);
 
     @Test
     void testEmbeddedUsersListsMembersAndInheritedTenantAdmins() {
@@ -64,14 +64,14 @@ class EmbeddedUserGraphQlControllerTest {
 
     @Test
     void testMyEmbeddedScopesPassesTheEnvironmentThrough() {
-        when(permissionService.getMyEmbeddedScopes(Environment.PRODUCTION)).thenReturn(Set.of("WORKFLOW_VIEW"));
-        when(permissionService.getMyEmbeddedScopes(null)).thenReturn(Set.of("WORKFLOW_EDIT"));
+        when(permissionFacade.getMyEmbeddedScopes(Environment.PRODUCTION)).thenReturn(Set.of("WORKFLOW_VIEW"));
+        when(permissionFacade.getMyEmbeddedScopes(null)).thenReturn(Set.of("WORKFLOW_EDIT"));
 
         assertThat(controller.myEmbeddedScopes(Environment.PRODUCTION)).containsExactly("WORKFLOW_VIEW");
         assertThat(controller.myEmbeddedScopes(null)).containsExactly("WORKFLOW_EDIT");
 
-        verify(permissionService).getMyEmbeddedScopes(Environment.PRODUCTION);
-        verify(permissionService).getMyEmbeddedScopes(null);
+        verify(permissionFacade).getMyEmbeddedScopes(Environment.PRODUCTION);
+        verify(permissionFacade).getMyEmbeddedScopes(null);
     }
 
     @Test

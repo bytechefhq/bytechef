@@ -28,6 +28,7 @@ import com.bytechef.automation.ai.mcp.config.McpProjectIntTestConfiguration;
 import com.bytechef.automation.ai.mcp.config.McpProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.repository.McpProjectRepository;
 import com.bytechef.automation.ai.mcp.repository.McpProjectWorkflowRepository;
 import com.bytechef.automation.configuration.domain.Project;
@@ -309,6 +310,9 @@ class McpProjectWorkflowServiceIntTest {
     class MethodSecurity {
 
         @Autowired
+        private McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
+
+        @Autowired
         private PermissionEvaluator permissionEvaluator;
 
         @AfterEach
@@ -320,7 +324,7 @@ class McpProjectWorkflowServiceIntTest {
         void testCreateRequiresProjectEditor() {
             when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.create(5L, 6L))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.create(5L, 6L))
                 .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -330,7 +334,7 @@ class McpProjectWorkflowServiceIntTest {
 
             when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.create(mcpProjectWorkflow))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.create(mcpProjectWorkflow))
                 .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -339,7 +343,7 @@ class McpProjectWorkflowServiceIntTest {
             when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_VIEW")))
                 .thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.fetchMcpProjectWorkflow(8L))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(8L))
                 .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -348,7 +352,7 @@ class McpProjectWorkflowServiceIntTest {
             when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_EDIT")))
                 .thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.delete(8L))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.delete(8L))
                 .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -357,14 +361,14 @@ class McpProjectWorkflowServiceIntTest {
             when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_EDIT")))
                 .thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.update(8L, 5L, 6L))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.update(8L, 5L, 6L))
                 .isInstanceOf(AccessDeniedException.class);
 
             reset(permissionEvaluator);
 
             when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.update(8L, 5L, 6L))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.update(8L, 5L, 6L))
                 .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -377,14 +381,14 @@ class McpProjectWorkflowServiceIntTest {
             when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_EDIT")))
                 .thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.update(mcpProjectWorkflow))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.update(mcpProjectWorkflow))
                 .isInstanceOf(AccessDeniedException.class);
 
             reset(permissionEvaluator);
 
             when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.update(mcpProjectWorkflow))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.update(mcpProjectWorkflow))
                 .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -393,7 +397,7 @@ class McpProjectWorkflowServiceIntTest {
             when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_EDIT")))
                 .thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.updateParameters(8L, Map.of()))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.updateParameters(8L, Map.of()))
                 .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -402,7 +406,7 @@ class McpProjectWorkflowServiceIntTest {
             when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_EDIT")))
                 .thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectWorkflowService.updateEnabled(8L, false))
+            assertThatThrownBy(() -> mcpProjectWorkflowAccessFacade.updateEnabled(8L, false))
                 .isInstanceOf(AccessDeniedException.class);
         }
     }

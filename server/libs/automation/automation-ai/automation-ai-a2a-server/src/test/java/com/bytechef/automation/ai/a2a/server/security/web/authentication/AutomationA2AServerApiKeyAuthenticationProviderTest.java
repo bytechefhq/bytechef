@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.service.A2aServerService;
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -59,13 +59,13 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
     private final ApiKeyService apiKeyService = mock(ApiKeyService.class);
     private final AuthorityService authorityService = mock(AuthorityService.class);
     private final A2aServerService a2aServerService = mock(A2aServerService.class);
-    private final PermissionService permissionService = mock(PermissionService.class);
+    private final PermissionFacade permissionFacade = mock(PermissionFacade.class);
     private final UserService userService = mock(UserService.class);
     private final WorkspaceApiKeyService workspaceApiKeyService = mock(WorkspaceApiKeyService.class);
 
     private final AutomationA2AServerApiKeyAuthenticationProvider provider =
         new AutomationA2AServerApiKeyAuthenticationProvider(
-            apiKeyService, authorityService, a2aServerService, permissionService, userService,
+            apiKeyService, authorityService, a2aServerService, permissionFacade, userService,
             workspaceApiKeyService);
 
     @Test
@@ -102,7 +102,7 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
 
         assertThat(authentication.isAuthenticated()).isTrue();
         assertThat(securityContext.getAuthentication()).isNull();
-        verify(permissionService).getMyWorkspaceRole(1L);
+        verify(permissionFacade).getMyWorkspaceRole(1L);
     }
 
     @Test
@@ -110,7 +110,7 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockA2aServer(Environment.PRODUCTION);
 
-        when(permissionService.getMyWorkspaceRole(1L)).thenReturn(null);
+        when(permissionFacade.getMyWorkspaceRole(1L)).thenReturn(null);
 
         assertThatExceptionOfType(BadCredentialsException.class)
             .isThrownBy(() -> provider.authenticate(getUnauthenticatedToken()))
@@ -345,7 +345,7 @@ class AutomationA2AServerApiKeyAuthenticationProviderTest {
         when(a2aServer.isAuthenticationRequired()).thenReturn(true);
         when(a2aServerService.fetchA2aServer("server-secret")).thenReturn(Optional.of(a2aServer));
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(1L));
-        when(permissionService.getMyWorkspaceRole(1L)).thenAnswer(invocation -> SecurityUtils.fetchCurrentUserLogin()
+        when(permissionFacade.getMyWorkspaceRole(1L)).thenAnswer(invocation -> SecurityUtils.fetchCurrentUserLogin()
             .filter("admin@localhost.com"::equals)
             .map(login -> "EDITOR")
             .orElse(null));

@@ -146,6 +146,7 @@ import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.facade.McpServerFacadeImpl;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
@@ -1055,7 +1056,8 @@ class EmbeddedGatesIntTest {
             type = FilterType.REGEX, pattern = "com\\.bytechef\\.ee\\.embedded\\.ai\\.mcp\\.config\\..*"))
     @Import({
         McpComponentEnvironmentResolver.class, McpComponentServiceImpl.class, McpServerEnvironmentResolver.class,
-        McpServerFacadeImpl.class, McpServerServiceImpl.class, McpToolEnvironmentResolver.class,
+        McpServerFacadeImpl.class, McpServerAccessFacadeImpl.class, McpServerServiceImpl.class,
+        McpToolEnvironmentResolver.class,
         McpToolServiceImpl.class
     })
     static class EmbeddedMcpConfiguration {

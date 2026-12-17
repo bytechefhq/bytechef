@@ -30,6 +30,7 @@ import com.bytechef.automation.ai.mcp.server.config.AutomationMcpServerSecurityI
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -732,6 +733,15 @@ class AutomationMcpServerSecurityConfigurerIntTest {
             }
 
             @Bean
+            PermissionFacade permissionFacade() {
+                PermissionFacade permissionFacade = mock(PermissionFacade.class);
+
+                when(permissionFacade.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+
+                return permissionFacade;
+            }
+
+            @Bean
             PermissionService permissionService() {
                 PermissionService permissionService = mock(PermissionService.class);
 
@@ -769,7 +779,7 @@ class AutomationMcpServerSecurityConfigurerIntTest {
             @Bean
             SecurityFilterChain securityFilterChain(
                 HttpSecurity http, ApiKeyService apiKeyService, AuthorityService authorityService,
-                McpServerService mcpServerService, PermissionService permissionService, UserService userService,
+                McpServerService mcpServerService, PermissionFacade permissionFacade, UserService userService,
                 WorkspaceApiKeyService workspaceApiKeyService,
                 WorkspaceMcpServerService workspaceMcpServerService) throws Exception {
 
@@ -779,7 +789,7 @@ class AutomationMcpServerSecurityConfigurerIntTest {
                     .with(
                         new AutomationMcpServerSecurityConfigurer(
                             apiKeyService, authorityService, () -> List.of(Environment.values()), mcpServerService,
-                            permissionService, userService, workspaceApiKeyService, workspaceMcpServerService),
+                            permissionFacade, userService, workspaceApiKeyService, workspaceMcpServerService),
                         Customizer.withDefaults())
                     .build();
             }

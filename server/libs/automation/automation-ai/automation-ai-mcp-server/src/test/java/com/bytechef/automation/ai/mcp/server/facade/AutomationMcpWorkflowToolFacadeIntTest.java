@@ -27,8 +27,8 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.server.config.AutomationMcpServerMethodSecurityIntTestConfiguration;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -39,9 +39,8 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
-import com.bytechef.platform.mcp.service.McpServerService;
-import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -75,13 +74,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class AutomationMcpWorkflowToolFacadeIntTest {
 
     @Autowired
-    private McpProjectService mcpProjectService;
+    private McpProjectAccessFacade mcpProjectAccessFacade;
 
     @Autowired
-    private McpServerService mcpServerService;
-
-    @Autowired
-    private McpToolService mcpToolService;
+    private McpServerAccessFacade mcpServerAccessFacade;
 
     private final McpProjectWorkflowService mcpProjectWorkflowService = mock(McpProjectWorkflowService.class);
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService =
@@ -101,11 +97,11 @@ class AutomationMcpWorkflowToolFacadeIntTest {
         automationMcpToolFacade = new AutomationMcpToolFacade(
             (ObjectProvider<ApprovalTokens>) mock(ObjectProvider.class), mock(ClusterElementDefinitionFacade.class),
             mock(ClusterElementDefinitionService.class), mock(Evaluator.class), mock(JobCompletionAwaiter.class),
-            mock(JobResumeFacade.class), mock(JobService.class), mock(McpComponentService.class), mcpProjectService,
-            mcpProjectWorkflowService, mcpServerService, mcpToolService, mock(PrincipalJobFacade.class),
+            mock(JobResumeFacade.class), mock(JobService.class), mock(McpComponentService.class),
+            mcpProjectWorkflowService, mock(PrincipalJobFacade.class),
             projectDeploymentWorkflowService, "https://example.com", mock(TaskExecutionService.class),
             mock(TaskFileStorage.class), mock(ExternalInvocationRecorder.class), workflowService,
-            workspaceMcpServerService);
+            workspaceMcpServerService, mcpServerAccessFacade, mcpProjectAccessFacade);
     }
 
     @AfterEach

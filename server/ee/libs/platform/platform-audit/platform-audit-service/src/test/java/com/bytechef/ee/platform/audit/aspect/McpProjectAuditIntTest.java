@@ -16,8 +16,10 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.mcp.audit.McpProjectAuditEvents;
 import com.bytechef.automation.ai.mcp.audit.McpProjectAuditMapper;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacadeImpl;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacadeImpl;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacadeImpl;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
@@ -33,6 +35,7 @@ import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -61,11 +64,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(classes = AuditIntTestConfiguration.class)
 @ActiveProfiles("testint")
 @Import({
-    McpProjectAuditMapper.class, McpProjectFacadeImpl.class, PostgreSQLContainerConfiguration.class
+    McpProjectAuditMapper.class, McpProjectAccessFacadeImpl.class, McpProjectFacadeImpl.class,
+    McpProjectWorkflowAccessFacadeImpl.class, PostgreSQLContainerConfiguration.class
 })
 @MockitoBean(types = {
     ComponentConnectionFacade.class, ConnectionService.class, McpProjectService.class,
-    McpProjectWorkflowService.class, McpServerService.class, ProjectDeploymentFacade.class,
+    McpProjectWorkflowService.class, McpServerAccessFacade.class, McpServerService.class,
+    ProjectDeploymentFacade.class,
     ProjectDeploymentService.class, ProjectDeploymentWorkflowService.class, ProjectService.class,
     ProjectWorkflowService.class, WorkflowService.class, WorkflowTestConfigurationService.class,
     WorkspaceMcpServerService.class

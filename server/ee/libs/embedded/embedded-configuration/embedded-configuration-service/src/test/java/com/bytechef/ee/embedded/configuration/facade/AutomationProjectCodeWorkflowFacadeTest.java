@@ -309,8 +309,8 @@ class AutomationProjectCodeWorkflowFacadeTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "createEmptyCodeWorkflow", "getCodeWorkflowSource", "getCodeWorkflowState", "updateCodeWorkflowSource",
-        "save"
+        "createEmptyCodeWorkflow", "getCodeWorkflowSource", "getCodeWorkflowState", "getPublishedProjects",
+        "updateCodeWorkflowSource", "save"
     })
     void testCodeWorkflowMethodsAreAdminOnly(String methodName) {
         Method method = Arrays.stream(AutomationProjectCodeWorkflowFacadeImpl.class.getDeclaredMethods())

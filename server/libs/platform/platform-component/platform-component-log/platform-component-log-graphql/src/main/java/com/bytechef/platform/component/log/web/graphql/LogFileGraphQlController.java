@@ -17,10 +17,10 @@
 package com.bytechef.platform.component.log.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorageReader;
-import com.bytechef.platform.component.log.TriggerLogFileStorage;
 import com.bytechef.platform.component.log.domain.LogEntry;
+import com.bytechef.platform.component.log.facade.LogFileFacade;
+import com.bytechef.platform.component.log.facade.TriggerLogFileFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.Comparator;
@@ -41,20 +41,20 @@ import org.springframework.stereotype.Controller;
 @ConditionalOnCoordinator
 public class LogFileGraphQlController {
 
-    private final LogFileStorage logFileStorage;
-    private final TriggerLogFileStorage triggerLogFileStorage;
+    private final LogFileFacade logFileFacade;
+    private final TriggerLogFileFacade triggerLogFileFacade;
 
     @SuppressFBWarnings("EI")
-    public LogFileGraphQlController(LogFileStorage logFileStorage, TriggerLogFileStorage triggerLogFileStorage) {
-        this.logFileStorage = logFileStorage;
-        this.triggerLogFileStorage = triggerLogFileStorage;
+    public LogFileGraphQlController(LogFileFacade logFileFacade, TriggerLogFileFacade triggerLogFileFacade) {
+        this.logFileFacade = logFileFacade;
+        this.triggerLogFileFacade = triggerLogFileFacade;
     }
 
     @QueryMapping
     public LogPage jobFileLogs(
         @Argument long jobId, @Argument LogFilterInput filter, @Argument Integer page, @Argument Integer size) {
 
-        return toLogPage(readLogEntries(logFileStorage, jobId, filter), filter, page, size);
+        return toLogPage(readLogEntries(logFileFacade, jobId, filter), filter, page, size);
     }
 
     @QueryMapping
@@ -62,27 +62,27 @@ public class LogFileGraphQlController {
         @Argument long triggerExecutionId, @Argument LogFilterInput filter, @Argument Integer page,
         @Argument Integer size) {
 
-        return toLogPage(triggerLogFileStorage.readLogEntriesByJobId(triggerExecutionId), filter, page, size);
+        return toLogPage(triggerLogFileFacade.readLogEntriesByJobId(triggerExecutionId), filter, page, size);
     }
 
     @QueryMapping
     public boolean triggerExecutionFileLogsExist(@Argument long triggerExecutionId) {
-        return triggerLogFileStorage.logsExist(triggerExecutionId);
+        return triggerLogFileFacade.logsExist(triggerExecutionId);
     }
 
     @QueryMapping
     public List<LogEntry> taskExecutionFileLogs(@Argument long jobId, @Argument long taskExecutionId) {
-        return logFileStorage.readLogEntries(jobId, taskExecutionId);
+        return logFileFacade.readLogEntries(jobId, taskExecutionId);
     }
 
     @QueryMapping
     public boolean jobFileLogsExist(@Argument long jobId) {
-        return logFileStorage.logsExist(jobId);
+        return logFileFacade.logsExist(jobId);
     }
 
     @MutationMapping
     public boolean deleteJobFileLogs(@Argument long jobId) {
-        logFileStorage.deleteLogEntries(jobId);
+        logFileFacade.deleteLogEntries(jobId);
 
         return true;
     }

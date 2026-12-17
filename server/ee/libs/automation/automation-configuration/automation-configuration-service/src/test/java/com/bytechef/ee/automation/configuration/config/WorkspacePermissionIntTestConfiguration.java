@@ -17,6 +17,7 @@ import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditMapper;
+import com.bytechef.ee.automation.configuration.facade.PermissionFacadeImpl;
 import com.bytechef.ee.automation.configuration.security.scope.A2aPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ApiKeyPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ConnectionPermissionScopeProvider;
@@ -72,7 +73,8 @@ import tools.jackson.databind.ObjectMapper;
     ConnectionPermissionScopeProvider.class, CurrentUserResolver.class, DeploymentPermissionScopeProvider.class,
     EmbeddedOwnerContributorsTestConfiguration.class, EmbeddedScopeCacheService.class,
     ExecutionPermissionScopeProvider.class, LiquibaseConfiguration.class, McpPermissionScopeProvider.class,
-    PermissionScopeRegistry.class, PermissionServiceImpl.class, PostgreSQLContainerConfiguration.class,
+    PermissionFacadeImpl.class, PermissionScopeRegistry.class, PermissionServiceImpl.class,
+    PostgreSQLContainerConfiguration.class,
     ProjectCallback.class, ProjectPermissionScopeProvider.class, ProjectWorkflowCallback.class,
     WorkflowPermissionScopeProvider.class,
     WorkspacePermissionIntTestConfiguration.WorkspacePermissionJdbcConfiguration.class,

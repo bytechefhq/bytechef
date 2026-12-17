@@ -84,6 +84,8 @@ class McpServerFacadeTest {
                 }),
                 mock(TagService.class, invocation -> {
                     throw new IllegalStateException(BODY_REACHED);
+                }), mock(McpServerAccessFacade.class, invocation -> {
+                    throw new IllegalStateException(BODY_REACHED);
                 })));
 
         @BeforeEach

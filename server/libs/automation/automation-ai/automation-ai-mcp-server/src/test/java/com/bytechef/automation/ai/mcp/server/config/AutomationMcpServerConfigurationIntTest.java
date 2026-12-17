@@ -25,9 +25,9 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade;
 import com.bytechef.automation.ai.mcp.server.spi.McpServerWorkspaceToolCallbackContributor;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -65,7 +65,7 @@ import org.springframework.test.util.AopTestUtils;
 class AutomationMcpServerConfigurationIntTest {
 
     @Autowired
-    private McpProjectService mcpProjectService;
+    private McpProjectAccessFacade mcpProjectAccessFacade;
 
     @Autowired
     private McpServerService mcpServerService;
@@ -74,7 +74,7 @@ class AutomationMcpServerConfigurationIntTest {
     private McpToolService mcpToolService;
 
     private McpComponentService mcpComponentService;
-    private McpProjectService mcpProjectServiceTarget;
+    private McpProjectAccessFacade mcpProjectAccessFacadeTarget;
     private McpServerService mcpServerServiceTarget;
     private AutomationMcpToolFacade mcpToolFacade;
     private McpToolService mcpToolServiceTarget;
@@ -89,11 +89,11 @@ class AutomationMcpServerConfigurationIntTest {
                 new UsernamePasswordAuthenticationToken(
                     "viewer", "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
 
-        mcpProjectServiceTarget = AopTestUtils.getUltimateTargetObject(mcpProjectService);
+        mcpProjectAccessFacadeTarget = AopTestUtils.getUltimateTargetObject(mcpProjectAccessFacade);
         mcpServerServiceTarget = AopTestUtils.getUltimateTargetObject(mcpServerService);
         mcpToolServiceTarget = AopTestUtils.getUltimateTargetObject(mcpToolService);
 
-        reset(mcpProjectServiceTarget, mcpServerServiceTarget, mcpToolServiceTarget);
+        reset(mcpProjectAccessFacadeTarget, mcpServerServiceTarget, mcpToolServiceTarget);
 
         mcpComponentService = mock(McpComponentService.class);
         mcpToolFacade = mock(AutomationMcpToolFacade.class);
@@ -109,7 +109,7 @@ class AutomationMcpServerConfigurationIntTest {
 
     @Test
     void testMcpServerProjectsAreDeniedOutsideTheToolListing() {
-        assertThatThrownBy(() -> mcpProjectService.getMcpServerMcpProjects(1L))
+        assertThatThrownBy(() -> mcpProjectAccessFacade.getMcpServerMcpProjects(1L))
             .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -121,14 +121,14 @@ class AutomationMcpServerConfigurationIntTest {
 
         when(mcpServerServiceTarget.getMcpServer("secret")).thenReturn(mcpServer);
         when(mcpComponentService.getMcpServerMcpComponents(1L)).thenReturn(List.of());
-        when(mcpProjectServiceTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
+        when(mcpProjectAccessFacadeTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(1L)).thenReturn(Optional.empty());
 
         List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
 
         assertThat(toolSpecifications).isEmpty();
         assertThat(AutomationAuthorizationContext.isSkipChecks()).isFalse();
-        verify(mcpProjectServiceTarget).getMcpServerMcpProjects(1L);
+        verify(mcpProjectAccessFacadeTarget).getMcpServerMcpProjects(1L);
     }
 
     @Test
@@ -199,7 +199,7 @@ class AutomationMcpServerConfigurationIntTest {
             buildToolSpecifications(Set.of("ROLE_ADMIN"));
 
         assertThat(toolSpecifications).isEmpty();
-        verify(mcpProjectServiceTarget, never()).getMcpServerMcpProjects(1L);
+        verify(mcpProjectAccessFacadeTarget, never()).getMcpServerMcpProjects(1L);
         verify(workspaceMcpServerService, never()).fetchMcpServerWorkspaceId(1L);
     }
 
@@ -215,7 +215,7 @@ class AutomationMcpServerConfigurationIntTest {
 
         assertThat(toolSpecifications).isEmpty();
         verify(mcpComponentService, never()).getMcpServerMcpComponents(1L);
-        verify(mcpProjectServiceTarget, never()).getMcpServerMcpProjects(1L);
+        verify(mcpProjectAccessFacadeTarget, never()).getMcpServerMcpProjects(1L);
         verify(workspaceMcpServerService, never()).fetchMcpServerWorkspaceId(1L);
     }
 
@@ -232,7 +232,7 @@ class AutomationMcpServerConfigurationIntTest {
 
         assertThat(toolSpecifications).isEmpty();
         verify(mcpComponentService, never()).getMcpServerMcpComponents(1L);
-        verify(mcpProjectServiceTarget, never()).getMcpServerMcpProjects(1L);
+        verify(mcpProjectAccessFacadeTarget, never()).getMcpServerMcpProjects(1L);
         verify(workspaceMcpServerService, never()).fetchMcpServerWorkspaceId(1L);
     }
 
@@ -258,7 +258,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(mcpServerServiceTarget.getMcpServer("secret")).thenReturn(mcpServer);
         when(mcpComponentService.getMcpServerMcpComponents(1L)).thenReturn(List.of(mcpComponent));
         when(mcpToolServiceTarget.getMcpComponentMcpTools(2L)).thenReturn(List.of(enabledMcpTool, disabledMcpTool));
-        when(mcpProjectServiceTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
+        when(mcpProjectAccessFacadeTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(1L)).thenReturn(Optional.empty());
         when(mcpToolFacade.getFunctionToolCallback(enabledMcpTool)).thenReturn(functionToolCallback("enabledTool"));
 
@@ -279,7 +279,7 @@ class AutomationMcpServerConfigurationIntTest {
 
         when(mcpServerServiceTarget.getMcpServer("secret")).thenReturn(mcpServer);
         when(mcpComponentService.getMcpServerMcpComponents(1L)).thenReturn(List.of());
-        when(mcpProjectServiceTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
+        when(mcpProjectAccessFacadeTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(1L)).thenReturn(Optional.of(99L));
         when(workspaceToolProviders.orderedStream()).thenReturn(Stream.of(workspaceToolProvider));
         when(workspaceToolProvider.getFunctionToolCallbacks(99L))
@@ -305,7 +305,7 @@ class AutomationMcpServerConfigurationIntTest {
 
         when(mcpServerServiceTarget.getMcpServer("secret")).thenReturn(mcpServer);
         when(mcpComponentService.getMcpServerMcpComponents(1L)).thenReturn(List.of());
-        when(mcpProjectServiceTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
+        when(mcpProjectAccessFacadeTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(1L)).thenReturn(Optional.empty());
         when(workspaceToolProviders.orderedStream()).thenReturn(Stream.of(workspaceToolProvider));
 
@@ -317,7 +317,8 @@ class AutomationMcpServerConfigurationIntTest {
 
     private List<McpServerFeatures.AsyncToolSpecification> buildToolSpecifications(Set<String> principalAuthorities) {
         return AutomationMcpServerConfiguration.buildToolSpecifications(
-            "secret", principalAuthorities, mcpComponentService, mcpProjectService, mcpServerService, mcpToolService,
+            "secret", principalAuthorities, mcpComponentService, mcpProjectAccessFacade, mcpServerService,
+            mcpToolService,
             mcpToolFacade, workspaceToolProviders, workspaceMcpServerService);
     }
 

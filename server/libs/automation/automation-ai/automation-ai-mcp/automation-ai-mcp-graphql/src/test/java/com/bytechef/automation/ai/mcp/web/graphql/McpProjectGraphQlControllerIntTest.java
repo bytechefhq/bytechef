@@ -23,9 +23,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.web.graphql.config.AutomationMcpGraphQlConfigurationSharedMocks;
 import com.bytechef.automation.ai.mcp.web.graphql.config.AutomationMcpGraphQlTestConfiguration;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
@@ -67,7 +67,7 @@ class McpProjectGraphQlControllerIntTest {
     private McpProjectFacade mcpProjectFacade;
 
     @Autowired
-    private McpProjectService mcpProjectService;
+    private McpProjectAccessFacade mcpProjectAccessFacade;
 
     @Autowired
     private ProjectDeploymentService projectDeploymentService;
@@ -81,7 +81,7 @@ class McpProjectGraphQlControllerIntTest {
         Long projectId = 1L;
         McpProject mockProject = createMockMcpProject(projectId, 123L, 1L);
 
-        when(mcpProjectService.fetchMcpProject(projectId)).thenReturn(Optional.of(mockProject));
+        when(mcpProjectAccessFacade.fetchMcpProject(projectId)).thenReturn(Optional.of(mockProject));
 
         // When & Then
         this.graphQlTester
@@ -105,7 +105,7 @@ class McpProjectGraphQlControllerIntTest {
             .entity(String.class)
             .isEqualTo("1");
 
-        verify(mcpProjectService).fetchMcpProject(projectId);
+        verify(mcpProjectAccessFacade).fetchMcpProject(projectId);
     }
 
     @Test
@@ -113,7 +113,7 @@ class McpProjectGraphQlControllerIntTest {
         // Given
         Long projectId = 1L;
 
-        when(mcpProjectService.fetchMcpProject(projectId)).thenReturn(Optional.empty());
+        when(mcpProjectAccessFacade.fetchMcpProject(projectId)).thenReturn(Optional.empty());
 
         // When & Then
         this.graphQlTester
@@ -128,7 +128,7 @@ class McpProjectGraphQlControllerIntTest {
             .path("mcpProject")
             .valueIsNull();
 
-        verify(mcpProjectService).fetchMcpProject(projectId);
+        verify(mcpProjectAccessFacade).fetchMcpProject(projectId);
     }
 
     @Test
@@ -167,7 +167,7 @@ class McpProjectGraphQlControllerIntTest {
             createMockMcpProject(1L, 123L, serverId),
             createMockMcpProject(2L, 456L, serverId));
 
-        when(mcpProjectService.getMcpServerMcpProjects(serverId)).thenReturn(mockProjects);
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(serverId)).thenReturn(mockProjects);
 
         // When & Then
         this.graphQlTester
@@ -185,7 +185,7 @@ class McpProjectGraphQlControllerIntTest {
             .entityList(Object.class)
             .hasSize(2);
 
-        verify(mcpProjectService).getMcpServerMcpProjects(serverId);
+        verify(mcpProjectAccessFacade).getMcpServerMcpProjects(serverId);
     }
 
     @Test
@@ -393,7 +393,7 @@ class McpProjectGraphQlControllerIntTest {
 
         mockDeployment.setProjectVersion(2);
 
-        when(mcpProjectService.fetchMcpProject(projectId)).thenReturn(Optional.of(mockProject));
+        when(mcpProjectAccessFacade.fetchMcpProject(projectId)).thenReturn(Optional.of(mockProject));
         when(projectDeploymentService.getProjectDeployment(123L)).thenReturn(mockDeployment);
 
         // When & Then

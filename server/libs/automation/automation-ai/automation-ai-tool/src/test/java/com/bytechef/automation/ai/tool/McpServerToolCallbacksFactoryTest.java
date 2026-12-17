@@ -20,9 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import java.util.List;
@@ -35,9 +36,9 @@ import org.springframework.ai.tool.ToolCallback;
 final class McpServerToolCallbacksFactoryTest {
 
     private final McpServerToolCallbacksFactory factory = new McpServerToolCallbacksFactory(
-        mock(McpProjectFacade.class), mock(McpProjectService.class), mock(McpProjectWorkflowService.class),
+        mock(McpProjectFacade.class), mock(McpProjectAccessFacade.class), mock(McpProjectWorkflowService.class),
         mock(ProjectDeploymentWorkflowService.class), mock(WorkflowService.class),
-        mock(WorkspaceMcpServerFacade.class));
+        mock(WorkspaceMcpServerFacade.class), mock(McpProjectWorkflowAccessFacade.class));
 
     @Test
     void readListContainsListMcpServersAndListMcpProjectWorkflows() {

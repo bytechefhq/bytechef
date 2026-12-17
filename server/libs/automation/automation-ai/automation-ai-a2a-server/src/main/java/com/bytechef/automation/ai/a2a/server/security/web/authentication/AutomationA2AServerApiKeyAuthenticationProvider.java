@@ -18,7 +18,7 @@ package com.bytechef.automation.ai.a2a.server.security.web.authentication;
 
 import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.service.A2aServerService;
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -51,18 +51,18 @@ public class AutomationA2AServerApiKeyAuthenticationProvider implements Authenti
     private final ApiKeyService apiKeyService;
     private final A2aServerService a2aServerService;
     private final McpApiKeyEntityRepository mcpApiKeyEntityRepository;
-    private final PermissionService permissionService;
+    private final PermissionFacade permissionFacade;
     private final WorkspaceApiKeyService workspaceApiKeyService;
 
     @SuppressFBWarnings("EI")
     public AutomationA2AServerApiKeyAuthenticationProvider(
         ApiKeyService apiKeyService, AuthorityService authorityService, A2aServerService a2aServerService,
-        PermissionService permissionService, UserService userService, WorkspaceApiKeyService workspaceApiKeyService) {
+        PermissionFacade permissionFacade, UserService userService, WorkspaceApiKeyService workspaceApiKeyService) {
 
         this.apiKeyService = apiKeyService;
         this.a2aServerService = a2aServerService;
         this.mcpApiKeyEntityRepository = new McpApiKeyEntityRepository(apiKeyService, authorityService, userService);
-        this.permissionService = permissionService;
+        this.permissionFacade = permissionFacade;
         this.workspaceApiKeyService = workspaceApiKeyService;
     }
 
@@ -145,7 +145,7 @@ public class AutomationA2AServerApiKeyAuthenticationProvider implements Authenti
 
     private boolean isWorkspaceMember(Authentication apiKeyAuthentication, long workspaceId) {
         return SecurityUtils.runAs(
-            apiKeyAuthentication, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+            apiKeyAuthentication, () -> permissionFacade.getMyWorkspaceRole(workspaceId) != null);
     }
 
     private A2aServer getA2aServer(@Nullable String a2aServerSecretKey) {

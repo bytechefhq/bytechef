@@ -32,6 +32,7 @@ import com.bytechef.automation.ai.a2a.server.security.web.configurer.AutomationA
 import com.bytechef.automation.ai.a2a.service.A2aServerService;
 import com.bytechef.automation.ai.mcp.server.security.web.configurer.AutomationMcpServerSecurityConfigurer;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -550,6 +551,15 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             }
 
             @Bean
+            PermissionFacade permissionFacade() {
+                PermissionFacade permissionFacade = mock(PermissionFacade.class);
+
+                when(permissionFacade.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+
+                return permissionFacade;
+            }
+
+            @Bean
             PermissionService permissionService() {
                 PermissionService permissionService = mock(PermissionService.class);
 
@@ -885,6 +895,15 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             }
 
             @Bean
+            PermissionFacade permissionFacade() {
+                PermissionFacade permissionFacade = mock(PermissionFacade.class);
+
+                when(permissionFacade.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+
+                return permissionFacade;
+            }
+
+            @Bean
             PermissionService permissionService() {
                 PermissionService permissionService = mock(PermissionService.class);
 
@@ -925,7 +944,7 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             SecurityFilterChain securityFilterChain(
                 HttpSecurity http, A2aServerService a2aServerService, ApiKeyService apiKeyService,
                 AuthorityService authorityService, McpServerService mcpServerService, PropertyService propertyService,
-                PermissionService permissionService, UserService userService,
+                PermissionFacade permissionFacade, UserService userService,
                 WorkspaceApiKeyService workspaceApiKeyService,
                 WorkspaceMcpServerService workspaceMcpServerService) throws Exception {
 
@@ -936,13 +955,13 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                         .permitAll())
                     .with(
                         new AutomationMcpServerSecurityConfigurer(
-                            apiKeyService, authorityService, environmentService, mcpServerService, permissionService,
+                            apiKeyService, authorityService, environmentService, mcpServerService, permissionFacade,
                             userService,
                             workspaceApiKeyService, workspaceMcpServerService),
                         Customizer.withDefaults())
                     .with(
                         new AutomationA2AServerSecurityConfigurer(
-                            apiKeyService, authorityService, environmentService, a2aServerService, permissionService,
+                            apiKeyService, authorityService, environmentService, a2aServerService, permissionFacade,
                             userService,
                             workspaceApiKeyService),
                         Customizer.withDefaults())

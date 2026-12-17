@@ -26,7 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
-import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import java.util.Optional;
@@ -41,13 +41,13 @@ import org.mockito.ArgumentCaptor;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class UpdateMcpProjectWorkflowParametersToolCallbackTest {
 
-    private McpProjectWorkflowService mcpProjectWorkflowService;
+    private McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
     private UpdateMcpProjectWorkflowParametersToolCallback toolCallback;
 
     @BeforeEach
     void beforeEach() {
-        mcpProjectWorkflowService = mock(McpProjectWorkflowService.class);
-        toolCallback = new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowService);
+        mcpProjectWorkflowAccessFacade = mock(McpProjectWorkflowAccessFacade.class);
+        toolCallback = new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowAccessFacade);
     }
 
     @Test
@@ -64,7 +64,7 @@ class UpdateMcpProjectWorkflowParametersToolCallbackTest {
             .contains("error")
             .contains("mcpProjectWorkflowId is required");
 
-        verify(mcpProjectWorkflowService, never()).updateParameters(anyLong(), anyMap());
+        verify(mcpProjectWorkflowAccessFacade, never()).updateParameters(anyLong(), anyMap());
     }
 
     @Test
@@ -75,12 +75,12 @@ class UpdateMcpProjectWorkflowParametersToolCallbackTest {
             .contains("error")
             .contains("toolName must not be blank");
 
-        verify(mcpProjectWorkflowService, never()).updateParameters(anyLong(), anyMap());
+        verify(mcpProjectWorkflowAccessFacade, never()).updateParameters(anyLong(), anyMap());
     }
 
     @Test
     void testUnknownIdReturnsError() {
-        when(mcpProjectWorkflowService.fetchMcpProjectWorkflow(99L)).thenReturn(Optional.empty());
+        when(mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(99L)).thenReturn(Optional.empty());
 
         String result = toolCallback.call("{\"mcpProjectWorkflowId\": 99, \"toolName\": \"get_weather\"}");
 
@@ -88,7 +88,7 @@ class UpdateMcpProjectWorkflowParametersToolCallbackTest {
             .contains("error")
             .contains("McpProjectWorkflow not found");
 
-        verify(mcpProjectWorkflowService, never()).updateParameters(anyLong(), anyMap());
+        verify(mcpProjectWorkflowAccessFacade, never()).updateParameters(anyLong(), anyMap());
     }
 
     @Test
@@ -100,9 +100,9 @@ class UpdateMcpProjectWorkflowParametersToolCallbackTest {
 
         McpProjectWorkflow updatedMcpProjectWorkflow = new McpProjectWorkflow();
 
-        when(mcpProjectWorkflowService.fetchMcpProjectWorkflow(7L))
+        when(mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(7L))
             .thenReturn(Optional.of(existingMcpProjectWorkflow));
-        when(mcpProjectWorkflowService.updateParameters(eq(7L), anyMap())).thenAnswer(invocation -> {
+        when(mcpProjectWorkflowAccessFacade.updateParameters(eq(7L), anyMap())).thenAnswer(invocation -> {
             updatedMcpProjectWorkflow.setParameters(invocation.getArgument(1));
 
             return updatedMcpProjectWorkflow;
@@ -114,7 +114,7 @@ class UpdateMcpProjectWorkflowParametersToolCallbackTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> parametersCaptor = ArgumentCaptor.forClass(Map.class);
 
-        verify(mcpProjectWorkflowService).updateParameters(eq(7L), parametersCaptor.capture());
+        verify(mcpProjectWorkflowAccessFacade).updateParameters(eq(7L), parametersCaptor.capture());
 
         Map<String, Object> mergedParameters = parametersCaptor.getValue();
 
@@ -132,9 +132,9 @@ class UpdateMcpProjectWorkflowParametersToolCallbackTest {
 
         existingMcpProjectWorkflow.setParameters(Map.of("toolName", "get_weather", "city", "Berlin", "unit", "C"));
 
-        when(mcpProjectWorkflowService.fetchMcpProjectWorkflow(7L))
+        when(mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(7L))
             .thenReturn(Optional.of(existingMcpProjectWorkflow));
-        when(mcpProjectWorkflowService.updateParameters(eq(7L), anyMap()))
+        when(mcpProjectWorkflowAccessFacade.updateParameters(eq(7L), anyMap()))
             .thenAnswer(invocation -> {
                 McpProjectWorkflow updatedMcpProjectWorkflow = new McpProjectWorkflow();
 
@@ -150,7 +150,7 @@ class UpdateMcpProjectWorkflowParametersToolCallbackTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> parametersCaptor = ArgumentCaptor.forClass(Map.class);
 
-        verify(mcpProjectWorkflowService).updateParameters(eq(7L), parametersCaptor.capture());
+        verify(mcpProjectWorkflowAccessFacade).updateParameters(eq(7L), parametersCaptor.capture());
 
         Map<String, Object> mergedParameters = parametersCaptor.getValue();
 

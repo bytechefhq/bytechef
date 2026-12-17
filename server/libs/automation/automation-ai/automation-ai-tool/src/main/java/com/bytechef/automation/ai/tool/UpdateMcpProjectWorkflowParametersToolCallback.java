@@ -18,7 +18,7 @@ package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
-import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -77,12 +77,13 @@ public class UpdateMcpProjectWorkflowParametersToolCallback implements ToolCallb
                 "required": ["mcpProjectWorkflowId"]
             }""";
 
-    private final McpProjectWorkflowService mcpProjectWorkflowService;
+    private final McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public UpdateMcpProjectWorkflowParametersToolCallback(McpProjectWorkflowService mcpProjectWorkflowService) {
-        this.mcpProjectWorkflowService = mcpProjectWorkflowService;
+    public UpdateMcpProjectWorkflowParametersToolCallback(
+        McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade) {
+        this.mcpProjectWorkflowAccessFacade = mcpProjectWorkflowAccessFacade;
     }
 
     @Override
@@ -117,7 +118,7 @@ public class UpdateMcpProjectWorkflowParametersToolCallback implements ToolCallb
                 return ToolErrors.toolError(jsonMapper, "toolName must not be blank when supplied");
             }
 
-            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService
+            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowAccessFacade
                 .fetchMcpProjectWorkflow(mcpProjectWorkflowId)
                 .orElse(null);
 
@@ -144,7 +145,7 @@ public class UpdateMcpProjectWorkflowParametersToolCallback implements ToolCallb
                 mergedParameters.putAll(inputParameters);
             }
 
-            McpProjectWorkflow updatedMcpProjectWorkflow = mcpProjectWorkflowService.updateParameters(
+            McpProjectWorkflow updatedMcpProjectWorkflow = mcpProjectWorkflowAccessFacade.updateParameters(
                 mcpProjectWorkflowId, mergedParameters);
 
             Map<String, ?> updatedParameters = updatedMcpProjectWorkflow.getParameters();
