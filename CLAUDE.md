@@ -187,10 +187,11 @@ the compiled classes of every server library except the components.
 - Coding: no `java.util.logging`, and no `System.out`, `System.err` or `printStackTrace()`. Use SLF4J.
 
 A rule checked with `ServerClasses.checkFrozen` has existing violations, recorded in
-`src/test/resources/archunit_store`. Only a violation that is not in the store fails the build, and a fixed one is
-removed from the store on the next local run, so commit the store when it changes. A recorded line includes the
-member's signature: changing the constructor of a recorded class counts as a new violation. Fix the class, or record
-it again with `./gradlew :server:libs:test:test-architecture:test -PfreezeArchitectureViolations`.
+`src/test/resources/archunit_store`, one file per rule, named after the rule. Only a violation that is not in the
+store fails the build, and a fixed one is removed from the store on the next local run, so commit the store when it
+changes. A recorded line includes the member's signature: changing the constructor of a recorded class counts as a new
+violation. Fix the class, or record it again with `./gradlew :server:libs:test:test-architecture:test
+-PfreezeArchitectureViolations`.
 
 ### Available Components
 ByteChef includes 250+ built-in components in `server/libs/modules/components/` covering CRM, project management, communication, e-commerce, cloud storage, AI/ML, databases, and custom code execution.
