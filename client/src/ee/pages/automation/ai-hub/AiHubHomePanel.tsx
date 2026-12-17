@@ -1,5 +1,5 @@
-import LoadingDots from '@/components/LoadingDots';
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
+import AiHubHomeSkeleton from '@/ee/pages/automation/ai-hub/AiHubHomeSkeleton';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
 import useAiHubChatLaunchers from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
@@ -45,7 +45,7 @@ const AiHubHomePanel = () => {
             </div>
 
             <div className="flex flex-1 items-center justify-center px-4">
-                {isProviderCatalogPending && <LoadingDots />}
+                {isProviderCatalogPending && <AiHubHomeSkeleton />}
 
                 {!isProviderCatalogPending && showNoProvidersEnabled && (
                     <NoAiProvidersEmptyState description="Basil needs a model from an AI provider, such as OpenAI or Anthropic, to answer questions and build workflows. Set one up for this environment before you start chatting.">

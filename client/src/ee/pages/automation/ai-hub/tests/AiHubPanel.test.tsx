@@ -240,6 +240,7 @@ describe('AiHubPanel', () => {
         expect(threadPropsRef.current?.showSuggestions).toBe(false);
         expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
         expect(screen.queryByTestId('no-ai-providers')).toBeNull();
+        expect(screen.getByTestId('ai-hub-composer-skeleton')).toBeInTheDocument();
     });
 
     it('shows the composer of a workflow chat before the provider catalog has loaded', () => {

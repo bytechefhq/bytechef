@@ -175,6 +175,7 @@ describe('AiHubHomePanel', () => {
         expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
         expect(screen.queryByTestId('suggestion-chips')).toBeNull();
         expect(screen.queryByText('No AI provider set up')).toBeNull();
+        expect(screen.getByTestId('ai-hub-home-skeleton')).toBeInTheDocument();
 
         catalogQueryRef.current = {data: {aiProviderCatalog: DISABLED_CATALOG}, isPending: false};
 
