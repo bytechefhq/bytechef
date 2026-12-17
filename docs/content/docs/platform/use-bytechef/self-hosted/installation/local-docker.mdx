@@ -15,7 +15,7 @@ unavailable.
 <Tabs items={['Docker Compose', 'Single container (H2)', 'Docker (manual)']}>
 <Tab value="Docker Compose">
 
-This starts PostgreSQL and ByteChef with one command.
+This starts PostgreSQL, a pgvector database and ByteChef with one command.
 
 **Requirement:** [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
@@ -69,6 +69,33 @@ services:
       BYTECHEF_DATASOURCE_USERNAME: postgres
       BYTECHEF_DATASOURCE_PASSWORD: your_password
 ```
+
+The `pgvector` container holds the vector index that AI Hub tool search and the Copilot
+documentation search use, in its own volume, `storage_vectorstore`. The index also needs an
+embedding model. Pass the provider and its key from your shell, and Compose hands them to the
+`bytechef` service:
+
+```bash
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OPENAI \
+BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY=your_openai_api_key \
+docker compose -f docker-compose.yml up
+```
+
+Without them ByteChef starts normally, logs that AI Hub tool search is disabled, and AI Hub agents
+get their catalog tools but no component tools.
+
+To embed with an Ollama server on your machine instead, pass its URL, the embedding model and the
+model's vector width, which replaces the default of `1536`:
+
+```bash
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OLLAMA \
+BYTECHEF_AI_PROVIDER_OLLAMA_URL=http://host.docker.internal:11434 \
+BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=nomic-embed-text \
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=768 \
+docker compose -f docker-compose.yml up
+```
+
+See [AI Vectorstore Configuration](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-vectorstore-configuration).
 
 To drop the database server altogether, run ByteChef on H2 with a Compose file holding a single
 service. The `~/.bytechef` mount carries both the encryption key and the H2 database, so there is no
