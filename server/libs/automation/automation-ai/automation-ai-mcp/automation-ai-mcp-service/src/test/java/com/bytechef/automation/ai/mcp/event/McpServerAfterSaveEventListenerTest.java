@@ -26,10 +26,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -47,15 +47,15 @@ public class McpServerAfterSaveEventListenerTest {
 
     private static final long MCP_SERVER_ID = 1L;
 
-    private final McpProjectService mcpProjectService = mock(McpProjectService.class);
-    private final McpServerService mcpServerService = mock(McpServerService.class);
+    private final McpProjectAccessFacade mcpProjectAccessFacade = mock(McpProjectAccessFacade.class);
+    private final McpServerAccessFacade mcpServerAccessFacade = mock(McpServerAccessFacade.class);
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
 
     @Test
     public void testOnAfterSaveEnabledServerEnablesProjectDeployments() {
         // Given
         McpServerAfterSaveEventListener listener = new McpServerAfterSaveEventListener(
-            mcpProjectService, mcpServerService, projectDeploymentFacade);
+            projectDeploymentFacade, mcpServerAccessFacade, mcpProjectAccessFacade);
 
         McpServer mcpServer = new McpServer();
         mcpServer.setId(1L);
@@ -65,7 +65,7 @@ public class McpServerAfterSaveEventListenerTest {
         McpProject mcpProject2 = new McpProject(200L, 1L);
         List<McpProject> mcpProjects = Arrays.asList(mcpProject1, mcpProject2);
 
-        when(mcpProjectService.getMcpServerMcpProjects(1L)).thenReturn(mcpProjects);
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(1L)).thenReturn(mcpProjects);
 
         @SuppressWarnings("unchecked")
         AfterSaveEvent<McpServer> event = mock(AfterSaveEvent.class);
@@ -75,7 +75,7 @@ public class McpServerAfterSaveEventListenerTest {
         listener.onAfterSave(event);
 
         // Then
-        verify(mcpProjectService).getMcpServerMcpProjects(1L);
+        verify(mcpProjectAccessFacade).getMcpServerMcpProjects(1L);
         verify(projectDeploymentFacade).enableProjectDeployment(eq(100L), eq(true));
         verify(projectDeploymentFacade).enableProjectDeployment(eq(200L), eq(true));
     }
@@ -84,7 +84,7 @@ public class McpServerAfterSaveEventListenerTest {
     public void testOnAfterSaveDisabledServerDisablesProjectDeployments() {
         // Given
         McpServerAfterSaveEventListener listener = new McpServerAfterSaveEventListener(
-            mcpProjectService, mcpServerService, projectDeploymentFacade);
+            projectDeploymentFacade, mcpServerAccessFacade, mcpProjectAccessFacade);
 
         McpServer mcpServer = new McpServer();
         mcpServer.setId(1L);
@@ -94,7 +94,7 @@ public class McpServerAfterSaveEventListenerTest {
         McpProject mcpProject2 = new McpProject(200L, 1L);
         List<McpProject> mcpProjects = Arrays.asList(mcpProject1, mcpProject2);
 
-        when(mcpProjectService.getMcpServerMcpProjects(1L)).thenReturn(mcpProjects);
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(1L)).thenReturn(mcpProjects);
 
         @SuppressWarnings("unchecked")
         AfterSaveEvent<McpServer> event = mock(AfterSaveEvent.class);
@@ -104,7 +104,7 @@ public class McpServerAfterSaveEventListenerTest {
         listener.onAfterSave(event);
 
         // Then
-        verify(mcpProjectService).getMcpServerMcpProjects(1L);
+        verify(mcpProjectAccessFacade).getMcpServerMcpProjects(1L);
         verify(projectDeploymentFacade).enableProjectDeployment(eq(100L), eq(false));
         verify(projectDeploymentFacade).enableProjectDeployment(eq(200L), eq(false));
     }
@@ -113,13 +113,13 @@ public class McpServerAfterSaveEventListenerTest {
     public void testOnAfterSaveServerWithNoProjectsNoFacadeCalls() {
         // Given
         McpServerAfterSaveEventListener listener = new McpServerAfterSaveEventListener(
-            mcpProjectService, mcpServerService, projectDeploymentFacade);
+            projectDeploymentFacade, mcpServerAccessFacade, mcpProjectAccessFacade);
 
         McpServer mcpServer = new McpServer();
         mcpServer.setId(1L);
         mcpServer.setEnabled(true);
 
-        when(mcpProjectService.getMcpServerMcpProjects(1L)).thenReturn(Collections.emptyList());
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(1L)).thenReturn(Collections.emptyList());
 
         @SuppressWarnings("unchecked")
         AfterSaveEvent<McpServer> event = mock(AfterSaveEvent.class);
@@ -129,7 +129,7 @@ public class McpServerAfterSaveEventListenerTest {
         listener.onAfterSave(event);
 
         // Then
-        verify(mcpProjectService).getMcpServerMcpProjects(1L);
+        verify(mcpProjectAccessFacade).getMcpServerMcpProjects(1L);
         verify(projectDeploymentFacade, times(0)).enableProjectDeployment(eq(100L), eq(true));
         verify(projectDeploymentFacade, times(0)).enableProjectDeployment(eq(200L), eq(true));
     }
@@ -138,7 +138,7 @@ public class McpServerAfterSaveEventListenerTest {
     public void testOnAfterSaveMultipleProjectsWithDifferentDeployments() {
         // Given
         McpServerAfterSaveEventListener listener = new McpServerAfterSaveEventListener(
-            mcpProjectService, mcpServerService, projectDeploymentFacade);
+            projectDeploymentFacade, mcpServerAccessFacade, mcpProjectAccessFacade);
 
         McpServer mcpServer = new McpServer();
         mcpServer.setId(2L);
@@ -149,7 +149,7 @@ public class McpServerAfterSaveEventListenerTest {
         McpProject mcpProject3 = new McpProject(500L, 2L);
         List<McpProject> mcpProjects = Arrays.asList(mcpProject1, mcpProject2, mcpProject3);
 
-        when(mcpProjectService.getMcpServerMcpProjects(2L)).thenReturn(mcpProjects);
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(2L)).thenReturn(mcpProjects);
 
         @SuppressWarnings("unchecked")
         AfterSaveEvent<McpServer> event = mock(AfterSaveEvent.class);
@@ -159,7 +159,7 @@ public class McpServerAfterSaveEventListenerTest {
         listener.onAfterSave(event);
 
         // Then
-        verify(mcpProjectService).getMcpServerMcpProjects(2L);
+        verify(mcpProjectAccessFacade).getMcpServerMcpProjects(2L);
         verify(projectDeploymentFacade).enableProjectDeployment(eq(300L), eq(true));
         verify(projectDeploymentFacade).enableProjectDeployment(eq(400L), eq(true));
         verify(projectDeploymentFacade).enableProjectDeployment(eq(500L), eq(true));
@@ -195,7 +195,7 @@ public class McpServerAfterSaveEventListenerTest {
         givenProjectDeployments(100L);
 
         McpServerAfterSaveEventListener mcpServerAfterSaveEventListener = new McpServerAfterSaveEventListener(
-            mcpProjectService, mcpServerService, projectDeploymentFacade);
+            projectDeploymentFacade, mcpServerAccessFacade, mcpProjectAccessFacade);
 
         mcpServerAfterSaveEventListener.onBeforeConvert(new BeforeConvertEvent<>(mcpServer(true)));
 
@@ -232,16 +232,16 @@ public class McpServerAfterSaveEventListenerTest {
             mcpProjects.add(new McpProject(projectDeploymentId, MCP_SERVER_ID));
         }
 
-        when(mcpProjectService.getMcpServerMcpProjects(MCP_SERVER_ID)).thenReturn(mcpProjects);
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(MCP_SERVER_ID)).thenReturn(mcpProjects);
     }
 
     private void givenStoredMcpServer(boolean enabled) {
-        when(mcpServerService.getMcpServer(MCP_SERVER_ID)).thenReturn(mcpServer(enabled));
+        when(mcpServerAccessFacade.getMcpServer(MCP_SERVER_ID)).thenReturn(mcpServer(enabled));
     }
 
     private void saveThroughListener(McpServer mcpServer) {
         McpServerAfterSaveEventListener mcpServerAfterSaveEventListener = new McpServerAfterSaveEventListener(
-            mcpProjectService, mcpServerService, projectDeploymentFacade);
+            projectDeploymentFacade, mcpServerAccessFacade, mcpProjectAccessFacade);
 
         mcpServerAfterSaveEventListener.onBeforeConvert(new BeforeConvertEvent<>(mcpServer));
 

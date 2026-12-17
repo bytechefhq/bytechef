@@ -48,6 +48,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -100,6 +101,7 @@ public class ConnectedUserMcpServerFacadeImpl implements ConnectedUserMcpServerF
     private final McpToolService mcpToolService;
     private final PrincipalJobService principalJobService;
     private final WorkflowService workflowService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
 
     @SuppressFBWarnings("EI")
     @SuppressWarnings("PMD.ExcessiveParameterList")
@@ -115,7 +117,8 @@ public class ConnectedUserMcpServerFacadeImpl implements ConnectedUserMcpServerF
         McpIntegrationInstanceRowFacade mcpIntegrationInstanceRowFacade,
         McpIntegrationInstanceToolService mcpIntegrationInstanceToolService,
         McpIntegrationInstanceWorkflowService mcpIntegrationInstanceWorkflowService, McpServerService mcpServerService,
-        McpToolService mcpToolService, PrincipalJobService principalJobService, WorkflowService workflowService) {
+        McpToolService mcpToolService, PrincipalJobService principalJobService, WorkflowService workflowService,
+        McpServerAccessFacade mcpServerAccessFacade) {
 
         this.connectedUserMcpAutomations = connectedUserMcpAutomations;
         this.connectedUserService = connectedUserService;
@@ -136,6 +139,7 @@ public class ConnectedUserMcpServerFacadeImpl implements ConnectedUserMcpServerF
         this.mcpToolService = mcpToolService;
         this.principalJobService = principalJobService;
         this.workflowService = workflowService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
     }
 
     @Override
@@ -158,7 +162,7 @@ public class ConnectedUserMcpServerFacadeImpl implements ConnectedUserMcpServerF
                 .getMcpIntegrationInstanceTools(integrationInstance.getId());
 
             for (McpIntegrationInstanceTool toolRow : toolRows) {
-                Optional<McpTool> mcpToolOptional = mcpToolService.fetchMcpTool(toolRow.getMcpToolId());
+                Optional<McpTool> mcpToolOptional = mcpServerAccessFacade.fetchMcpTool(toolRow.getMcpToolId());
 
                 if (mcpToolOptional.isEmpty()) {
                     continue;
@@ -216,7 +220,7 @@ public class ConnectedUserMcpServerFacadeImpl implements ConnectedUserMcpServerF
                 .getMcpIntegrationInstanceTools(integrationInstance.getId());
 
             for (McpIntegrationInstanceTool toolRow : toolRows) {
-                Optional<McpTool> mcpToolOptional = mcpToolService.fetchMcpTool(toolRow.getMcpToolId());
+                Optional<McpTool> mcpToolOptional = mcpServerAccessFacade.fetchMcpTool(toolRow.getMcpToolId());
 
                 if (mcpToolOptional.isEmpty()) {
                     continue;
@@ -304,7 +308,7 @@ public class ConnectedUserMcpServerFacadeImpl implements ConnectedUserMcpServerF
                 .getMcpIntegrationInstanceTools(integrationInstance.getId());
 
             for (McpIntegrationInstanceTool toolRow : toolRows) {
-                Optional<McpTool> mcpToolOptional = mcpToolService.fetchMcpTool(toolRow.getMcpToolId());
+                Optional<McpTool> mcpToolOptional = mcpServerAccessFacade.fetchMcpTool(toolRow.getMcpToolId());
 
                 if (mcpToolOptional.isEmpty()) {
                     continue;
@@ -340,7 +344,7 @@ public class ConnectedUserMcpServerFacadeImpl implements ConnectedUserMcpServerF
         List<ConnectedUserMcpServerDTO> connectedUserMcpServers = new ArrayList<>();
 
         for (Long mcpServerId : mcpServerIds) {
-            McpServer mcpServer = mcpServerService.getMcpServer(mcpServerId);
+            McpServer mcpServer = mcpServerAccessFacade.getMcpServer(mcpServerId);
 
             List<ConnectedUserMcpServerToolDTO> tools = new ArrayList<>(
                 toolsByServerId.getOrDefault(mcpServerId, List.of()));

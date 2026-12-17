@@ -8,7 +8,7 @@
 package com.bytechef.ee.automation.configuration.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.ee.automation.configuration.domain.EmbeddedUser;
 import com.bytechef.ee.automation.configuration.facade.EmbeddedUserFacade;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -44,14 +44,14 @@ import org.springframework.stereotype.Controller;
 public class EmbeddedUserGraphQlController {
 
     private final EmbeddedUserFacade embeddedUserFacade;
-    private final PermissionService permissionService;
+    private final PermissionFacade permissionFacade;
     private final UserService userService;
 
     public EmbeddedUserGraphQlController(
-        EmbeddedUserFacade embeddedUserFacade, PermissionService permissionService, UserService userService) {
+        EmbeddedUserFacade embeddedUserFacade, PermissionFacade permissionFacade, UserService userService) {
 
         this.embeddedUserFacade = embeddedUserFacade;
-        this.permissionService = permissionService;
+        this.permissionFacade = permissionFacade;
         this.userService = userService;
     }
 
@@ -79,7 +79,7 @@ public class EmbeddedUserGraphQlController {
 
     @QueryMapping
     public Set<String> myEmbeddedScopes(@Argument @Nullable Environment environment) {
-        return permissionService.getMyEmbeddedScopes(environment);
+        return permissionFacade.getMyEmbeddedScopes(environment);
     }
 
     @MutationMapping

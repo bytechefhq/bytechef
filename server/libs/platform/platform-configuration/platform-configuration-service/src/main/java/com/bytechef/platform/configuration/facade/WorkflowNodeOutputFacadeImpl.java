@@ -148,6 +148,15 @@ public class WorkflowNodeOutputFacadeImpl implements WorkflowNodeOutputFacade {
         return clusterElementOutputDTO;
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_VIEW', #environmentId)")
+    @Override
+    @Nullable
+    public WorkflowNodeOutputDTO getViewableWorkflowNodeOutput(
+        String workflowId, String workflowNodeName, long environmentId) {
+
+        return getWorkflowNodeOutput(workflowId, workflowNodeName, environmentId);
+    }
+
     @Override
     @Nullable
     public WorkflowNodeOutputDTO getWorkflowNodeOutput(String workflowId, String workflowNodeName, long environmentId) {

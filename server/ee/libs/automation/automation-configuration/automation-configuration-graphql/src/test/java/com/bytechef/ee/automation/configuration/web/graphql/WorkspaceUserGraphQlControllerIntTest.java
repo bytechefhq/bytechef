@@ -10,7 +10,7 @@ package com.bytechef.ee.automation.configuration.web.graphql;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.service.UserService;
@@ -44,11 +44,11 @@ class WorkspaceUserGraphQlControllerIntTest {
     private GraphQlTester graphQlTester;
 
     @MockitoBean
-    private PermissionService permissionService;
+    private PermissionFacade permissionFacade;
 
     @Test
     void testMyWorkspaceScopesReturnsTheCallersScopes() {
-        when(permissionService.getMyWorkspaceScopes(7L, Environment.PRODUCTION))
+        when(permissionFacade.getMyWorkspaceScopes(7L, Environment.PRODUCTION))
             .thenReturn(Set.of("API_KEY_VIEW", "API_KEY_CREATE"));
 
         graphQlTester.document("{ myWorkspaceScopes(workspaceId: \"7\", environment: PRODUCTION) }")
@@ -58,12 +58,12 @@ class WorkspaceUserGraphQlControllerIntTest {
             .hasSize(2)
             .contains("API_KEY_VIEW", "API_KEY_CREATE");
 
-        verify(permissionService).getMyWorkspaceScopes(7L, Environment.PRODUCTION);
+        verify(permissionFacade).getMyWorkspaceScopes(7L, Environment.PRODUCTION);
     }
 
     @Test
     void testMyWorkspaceScopesWithoutAnEnvironment() {
-        when(permissionService.getMyWorkspaceScopes(7L)).thenReturn(Set.of());
+        when(permissionFacade.getMyWorkspaceScopes(7L)).thenReturn(Set.of());
 
         graphQlTester.document("{ myWorkspaceScopes(workspaceId: \"7\") }")
             .execute()
@@ -74,7 +74,7 @@ class WorkspaceUserGraphQlControllerIntTest {
 
     @Test
     void testMyWorkspaceRole() {
-        when(permissionService.getMyWorkspaceRole(7L)).thenReturn("VIEWER");
+        when(permissionFacade.getMyWorkspaceRole(7L)).thenReturn("VIEWER");
 
         graphQlTester.document("{ myWorkspaceRole(workspaceId: \"7\") }")
             .execute()
@@ -85,7 +85,7 @@ class WorkspaceUserGraphQlControllerIntTest {
 
     @Test
     void testMyWorkspaceScopesIsDeniedWhenTheServiceDenies() {
-        when(permissionService.getMyWorkspaceScopes(7L)).thenThrow(new AccessDeniedException("Access Denied"));
+        when(permissionFacade.getMyWorkspaceScopes(7L)).thenThrow(new AccessDeniedException("Access Denied"));
 
         graphQlTester.document("{ myWorkspaceScopes(workspaceId: \"7\") }")
             .execute()

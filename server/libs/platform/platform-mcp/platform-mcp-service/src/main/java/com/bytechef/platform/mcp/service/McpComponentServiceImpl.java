@@ -40,7 +40,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,7 +77,6 @@ public class McpComponentServiceImpl implements McpComponentService {
         @AuditData(key = "componentName", value = "#mcpComponent.componentName"),
         @AuditData(key = "componentVersion", value = "#mcpComponent.componentVersion")
     })
-    @PreAuthorize("hasPermission(#mcpComponent.mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpComponent create(McpComponent mcpComponent) {
         checkConnectionAccess(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
 
@@ -95,7 +93,6 @@ public class McpComponentServiceImpl implements McpComponentService {
         @AuditData(key = "componentName", value = "#mcpComponent.componentName"),
         @AuditData(key = "componentVersion", value = "#mcpComponent.componentVersion")
     })
-    @PreAuthorize("hasPermission(#mcpComponent.mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpComponent create(McpComponent mcpComponent, List<McpTool> mcpTools) {
         checkConnectionAccess(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
 
@@ -118,7 +115,6 @@ public class McpComponentServiceImpl implements McpComponentService {
         @AuditData(key = "componentName", value = "#result?.componentName"),
         @AuditData(key = "componentVersion", value = "#result?.componentVersion")
     })
-    @PreAuthorize("hasPermission(#mcpComponent.id, 'McpComponent', 'MCP_EDIT')")
     public McpComponent update(
         McpComponent mcpComponent, @Nullable Set<String> requiredAuthorities, List<McpTool> mcpTools) {
 
@@ -198,7 +194,6 @@ public class McpComponentServiceImpl implements McpComponentService {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
     public List<McpComponent> getMcpComponents() {
         if (NonPlatformUserAuthentication.isCurrent()) {
             throw new AccessDeniedException("A connected user may not list every MCP component");

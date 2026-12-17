@@ -125,6 +125,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
 import com.bytechef.platform.mcp.facade.McpServerFacadeImpl;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
@@ -986,7 +987,7 @@ class EmbeddedMcpGatesIntTest {
         applicationProperties.setPublicUrl("http://localhost");
 
         McpServerGraphQlController mcpServerGraphQlController = new McpServerGraphQlController(
-            applicationProperties, mcpServerFacade, mcpServerService, List.of(new EmbeddedMcpServerTypeDefinition()));
+            applicationProperties, mcpServerFacade, List.of(new EmbeddedMcpServerTypeDefinition()));
 
         McpServer productionServer = mcpServerRepository.findById(productionServerId)
             .orElseThrow();
@@ -1104,7 +1105,8 @@ class EmbeddedMcpGatesIntTest {
             type = FilterType.REGEX, pattern = "com\\.bytechef\\.ee\\.embedded\\.ai\\.mcp\\.config\\..*"))
     @Import({
         McpComponentEnvironmentResolver.class, McpComponentServiceImpl.class, McpServerEnvironmentResolver.class,
-        McpServerFacadeImpl.class, McpServerServiceImpl.class, McpToolEnvironmentResolver.class,
+        McpServerFacadeImpl.class, McpServerAccessFacadeImpl.class, McpServerServiceImpl.class,
+        McpToolEnvironmentResolver.class,
         McpToolServiceImpl.class
     })
     static class EmbeddedMcpConfiguration {

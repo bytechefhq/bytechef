@@ -22,8 +22,8 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.Workspace;
@@ -55,9 +55,8 @@ import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
-import com.bytechef.platform.mcp.service.McpServerService;
-import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -131,8 +130,7 @@ public class AutomationMcpToolFacadeComponentRuleIntTest {
     private final ClusterElementDefinitionService clusterElementDefinitionService = mock(
         ClusterElementDefinitionService.class);
     private final McpComponentService mcpComponentService = mock(McpComponentService.class);
-    private final McpServerService mcpServerService = mock(McpServerService.class);
-    private final McpToolService mcpToolService = mock(McpToolService.class);
+    private final McpServerAccessFacade mcpServerAccessFacade = mock(McpServerAccessFacade.class);
     private final WorkspaceMcpServerService workspaceMcpServerService = mock(WorkspaceMcpServerService.class);
     private long otherWorkspaceId;
     private long workspaceId;
@@ -173,9 +171,9 @@ public class AutomationMcpToolFacadeComponentRuleIntTest {
                 .thenReturn(Map.of("ok", true));
         when(mcpComponentService.getMcpComponent(MCP_COMPONENT_ID))
             .thenReturn(new McpComponent(COMPONENT_NAME, 1, MCP_SERVER_ID, null));
-        when(mcpServerService.getMcpServer(MCP_SERVER_ID))
+        when(mcpServerAccessFacade.getMcpServer(MCP_SERVER_ID))
             .thenReturn(new McpServer("rules server", PlatformType.AUTOMATION, Environment.DEVELOPMENT, true));
-        when(mcpToolService.fetchMcpTool(MCP_TOOL_ID)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacade.fetchMcpTool(MCP_TOOL_ID)).thenReturn(Optional.of(mcpTool));
     }
 
     @AfterEach
@@ -244,7 +242,7 @@ public class AutomationMcpToolFacadeComponentRuleIntTest {
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(MCP_SERVER_ID))
             .thenReturn(Optional.of(mcpServerWorkspaceId));
 
-        McpTool mcpTool = mcpToolService.fetchMcpTool(MCP_TOOL_ID)
+        McpTool mcpTool = mcpServerAccessFacade.fetchMcpTool(MCP_TOOL_ID)
             .orElseThrow();
 
         FunctionToolCallback<Map<String, Object>, Object> functionToolCallback =
@@ -258,11 +256,11 @@ public class AutomationMcpToolFacadeComponentRuleIntTest {
             (ObjectProvider<ApprovalTokens>) mock(ObjectProvider.class), clusterElementDefinitionFacade,
             clusterElementDefinitionService, mock(ConnectionService.class), mock(Evaluator.class),
             mock(JobCompletionAwaiter.class), mock(JobResumeFacade.class), mock(JobService.class),
-            mcpComponentService, mock(McpProjectService.class), mock(McpProjectWorkflowService.class),
-            mcpServerService, mcpToolService, mock(PrincipalJobFacade.class),
+            mcpComponentService, mock(McpProjectWorkflowService.class), mock(PrincipalJobFacade.class),
             mock(ProjectDeploymentWorkflowService.class), "https://example.com", mock(TaskExecutionService.class),
             mock(TaskFileStorage.class), new PassThroughExternalInvocationRecorder(), mock(WorkflowService.class),
-            workspaceMcpServerService, Runnable::run, List.of(componentRuleEnforcer));
+            workspaceMcpServerService, Runnable::run, List.of(componentRuleEnforcer),
+            mcpServerAccessFacade, mock(McpProjectAccessFacade.class));
     }
 
     private ComponentRule saveComponentRule(

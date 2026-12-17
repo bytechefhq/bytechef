@@ -21,9 +21,9 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade;
 import com.bytechef.automation.ai.mcp.server.spi.McpServerWorkspaceToolCallbackContributor;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
@@ -39,6 +39,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.server.FilterableMcpAsyncServer;
 import com.bytechef.platform.mcp.server.FilterableMcpServerBuilder;
 import com.bytechef.platform.mcp.server.McpToolAuthorizationEvaluator;
@@ -125,28 +126,29 @@ public class AutomationMcpServerConfiguration {
         ClusterElementDefinitionService clusterElementDefinitionService, ConnectionService connectionService,
         TaskFileStorage durableTaskFileStorage, Evaluator evaluator, JobCompletionAwaiter jobCompletionAwaiter,
         JobResumeFacade jobResumeFacade,
-        JobService jobService, McpComponentService mcpComponentService, McpProjectService mcpProjectService,
-        McpProjectWorkflowService mcpProjectWorkflowService, McpServerService mcpServerService,
-        McpToolService mcpToolService, PrincipalJobFacade principalJobFacade,
+        JobService jobService, McpComponentService mcpComponentService, McpProjectAccessFacade mcpProjectAccessFacade,
+        McpProjectWorkflowService mcpProjectWorkflowService,
+        PrincipalJobFacade principalJobFacade,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         @Value("${bytechef.public-url}") @Nullable String publicUrl,
         TaskExecutionService taskExecutionService, ExternalInvocationRecorder externalInvocationRecorder,
         WorkflowService workflowService, WorkspaceMcpServerService workspaceMcpServerService,
-        @Qualifier("workerExecutor") Executor workerExecutor, List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        @Qualifier("workerExecutor") Executor workerExecutor, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        McpServerAccessFacade mcpServerAccessFacade) {
 
         return new AutomationMcpToolFacade(
             approvalTokensObjectProvider, clusterElementDefinitionFacade, clusterElementDefinitionService,
             connectionService, evaluator,
-            jobCompletionAwaiter, jobResumeFacade, jobService, mcpComponentService, mcpProjectService,
-            mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
+            jobCompletionAwaiter, jobResumeFacade, jobService, mcpComponentService,
+            mcpProjectWorkflowService, principalJobFacade,
             projectDeploymentWorkflowService, publicUrl, taskExecutionService,
             durableTaskFileStorage, externalInvocationRecorder, workflowService, workspaceMcpServerService,
-            workerExecutor, componentRuleEnforcers);
+            workerExecutor, componentRuleEnforcers, mcpServerAccessFacade, mcpProjectAccessFacade);
     }
 
     @Bean
     FilterableMcpAsyncServer automationMcpAsyncServer(
-        McpComponentService mcpComponentService, McpProjectService mcpProjectService,
+        McpComponentService mcpComponentService, McpProjectAccessFacade mcpProjectAccessFacade,
         McpServerService mcpServerService, McpToolService mcpToolService, AutomationMcpToolFacade mcpToolFacade,
         ObjectProvider<McpServerWorkspaceToolCallbackContributor> workspaceToolProviders,
         WorkspaceMcpServerService workspaceMcpServerService) {
@@ -172,7 +174,7 @@ public class AutomationMcpServerConfiguration {
 
                 return buildToolSpecifications(
                     secretKeyObject.toString(), authorities(mcpTransportContext), mcpComponentService,
-                    mcpProjectService, mcpServerService, mcpToolService, mcpToolFacade, workspaceToolProviders,
+                    mcpProjectAccessFacade, mcpServerService, mcpToolService, mcpToolFacade, workspaceToolProviders,
                     workspaceMcpServerService);
             })
             .build();
@@ -209,7 +211,7 @@ public class AutomationMcpServerConfiguration {
 
     static List<McpServerFeatures.AsyncToolSpecification> buildToolSpecifications(
         String secretKey, Set<String> principalAuthorities, McpComponentService mcpComponentService,
-        McpProjectService mcpProjectService, McpServerService mcpServerService, McpToolService mcpToolService,
+        McpProjectAccessFacade mcpProjectAccessFacade, McpServerService mcpServerService, McpToolService mcpToolService,
         AutomationMcpToolFacade mcpToolFacade,
         ObjectProvider<McpServerWorkspaceToolCallbackContributor> workspaceToolProviders,
         WorkspaceMcpServerService workspaceMcpServerService) {
@@ -249,7 +251,7 @@ public class AutomationMcpServerConfiguration {
         }
 
         List<McpProject> mcpProjects = readMcpServerConfiguration(
-            () -> mcpProjectService.getMcpServerMcpProjects(mcpServer.getId()));
+            () -> mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServer.getId()));
 
         for (McpProject mcpProject : sortById(mcpProjects, McpProject::getId)) {
             String source = "workflow tools of MCP project " + mcpProject.getId();

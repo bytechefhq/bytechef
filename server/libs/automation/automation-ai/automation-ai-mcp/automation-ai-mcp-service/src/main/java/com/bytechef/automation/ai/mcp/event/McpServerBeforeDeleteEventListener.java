@@ -17,7 +17,7 @@
 package com.bytechef.automation.ai.mcp.event;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.platform.mcp.domain.McpServer;
@@ -38,15 +38,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class McpServerBeforeDeleteEventListener extends AbstractRelationalEventListener<McpServer> {
 
-    private final McpProjectService mcpProjectService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpServerBeforeDeleteEventListener(
-        McpProjectService mcpProjectService, ProjectDeploymentFacade projectDeploymentFacade) {
+        ProjectDeploymentFacade projectDeploymentFacade, McpProjectAccessFacade mcpProjectAccessFacade) {
 
-        this.mcpProjectService = mcpProjectService;
         this.projectDeploymentFacade = projectDeploymentFacade;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
     }
 
     @Override
@@ -62,7 +62,7 @@ public class McpServerBeforeDeleteEventListener extends AbstractRelationalEventL
     }
 
     private void deleteMcpProjects(long mcpServerId) {
-        List<McpProject> mcpProjects = mcpProjectService.getMcpServerMcpProjects(mcpServerId);
+        List<McpProject> mcpProjects = mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId);
 
         for (McpProject mcpProject : mcpProjects) {
             projectDeploymentFacade.deleteProjectDeployment(

@@ -15,7 +15,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -42,32 +42,32 @@ class WorkspaceUserGraphQlControllerTest {
     private static final long USER_ID = 1L;
     private static final long WORKSPACE_ID = 7L;
 
-    private final PermissionService permissionService = mock(PermissionService.class);
+    private final PermissionFacade permissionFacade = mock(PermissionFacade.class);
     private final UserService userService = mock(UserService.class);
     private final WorkspaceUserFacade workspaceUserFacade = mock(WorkspaceUserFacade.class);
     private final WorkspaceUserGraphQlController controller =
-        new WorkspaceUserGraphQlController(permissionService, userService, workspaceUserFacade);
+        new WorkspaceUserGraphQlController(permissionFacade, userService, workspaceUserFacade);
 
     @Test
     void testMyWorkspaceScopesWithAnEnvironmentAsksForThatEnvironment() {
-        when(permissionService.getMyWorkspaceScopes(WORKSPACE_ID, Environment.PRODUCTION))
+        when(permissionFacade.getMyWorkspaceScopes(WORKSPACE_ID, Environment.PRODUCTION))
             .thenReturn(Set.of("WORKFLOW_VIEW"));
 
         assertThat(controller.myWorkspaceScopes(WORKSPACE_ID, Environment.PRODUCTION))
             .containsExactly("WORKFLOW_VIEW");
 
-        verify(permissionService, never()).getMyWorkspaceScopes(anyLong());
+        verify(permissionFacade, never()).getMyWorkspaceScopes(anyLong());
     }
 
     @Test
     void testMyWorkspaceScopesWithoutAnEnvironmentKeepsTheWorkspaceWideAnswer() {
-        when(permissionService.getMyWorkspaceScopes(WORKSPACE_ID))
+        when(permissionFacade.getMyWorkspaceScopes(WORKSPACE_ID))
             .thenReturn(Set.of("WORKFLOW_EDIT", "WORKFLOW_VIEW"));
 
         assertThat(controller.myWorkspaceScopes(WORKSPACE_ID, null))
             .containsExactlyInAnyOrder("WORKFLOW_EDIT", "WORKFLOW_VIEW");
 
-        verify(permissionService, never()).getMyWorkspaceScopes(anyLong(), any(Environment.class));
+        verify(permissionFacade, never()).getMyWorkspaceScopes(anyLong(), any(Environment.class));
     }
 
     @Test

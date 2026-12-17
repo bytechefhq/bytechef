@@ -21,9 +21,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.platform.component.log.LogFileStorage;
-import com.bytechef.platform.component.log.TriggerLogFileStorage;
 import com.bytechef.platform.component.log.domain.LogEntry;
+import com.bytechef.platform.component.log.facade.LogFileFacade;
+import com.bytechef.platform.component.log.facade.TriggerLogFileFacade;
 import com.bytechef.platform.component.log.web.graphql.config.PlatformComponentLogGraphQlTestConfiguration;
 import java.time.Instant;
 import java.util.List;
@@ -90,16 +90,16 @@ public class LogFileGraphQlControllerIntTest {
     private GraphQlTester graphQlTester;
 
     @MockitoBean
-    private LogFileStorage logFileStorage;
+    private LogFileFacade logFileFacade;
 
     @MockitoBean
-    private TriggerLogFileStorage triggerLogFileStorage;
+    private TriggerLogFileFacade triggerLogFileFacade;
 
     @Test
     void testTriggerExecutionFileLogsReadTheTriggerStoreSortedByTimeAndPaged() {
         Instant now = Instant.parse("2026-09-04T10:00:00Z");
 
-        when(triggerLogFileStorage.readLogEntriesByJobId(77L)).thenReturn(List.of(
+        when(triggerLogFileFacade.readLogEntriesByJobId(77L)).thenReturn(List.of(
             logEntry(now.plusSeconds(2), LogEntry.Level.INFO, "third"),
             logEntry(now, LogEntry.Level.DEBUG, "first"),
             logEntry(now.plusSeconds(1), LogEntry.Level.WARN, "second")));
@@ -131,14 +131,14 @@ public class LogFileGraphQlControllerIntTest {
             .entity(Boolean.class)
             .isEqualTo(false);
 
-        verifyNoInteractions(logFileStorage);
+        verifyNoInteractions(logFileFacade);
     }
 
     @Test
     void testTriggerExecutionFileLogsApplyTheLevelFilter() {
         Instant now = Instant.parse("2026-09-04T10:00:00Z");
 
-        when(triggerLogFileStorage.readLogEntriesByJobId(77L)).thenReturn(List.of(
+        when(triggerLogFileFacade.readLogEntriesByJobId(77L)).thenReturn(List.of(
             logEntry(now, LogEntry.Level.DEBUG, "noise"),
             logEntry(now.plusSeconds(1), LogEntry.Level.ERROR, "the one that matters")));
 
@@ -159,7 +159,7 @@ public class LogFileGraphQlControllerIntTest {
 
     @Test
     void testTriggerExecutionFileLogsExistAsksTheTriggerStore() {
-        when(triggerLogFileStorage.logsExist(77L)).thenReturn(true);
+        when(triggerLogFileFacade.logsExist(77L)).thenReturn(true);
 
         graphQlTester.document("""
             query {
@@ -171,13 +171,13 @@ public class LogFileGraphQlControllerIntTest {
             .entity(Boolean.class)
             .isEqualTo(true);
 
-        verify(triggerLogFileStorage).logsExist(77L);
-        verifyNoInteractions(logFileStorage);
+        verify(triggerLogFileFacade).logsExist(77L);
+        verifyNoInteractions(logFileFacade);
     }
 
     @Test
     void testJobFileLogsStillReadTheJobStore() {
-        when(logFileStorage.readLogEntriesByJobId(1L)).thenReturn(
+        when(logFileFacade.readLogEntriesByJobId(1L)).thenReturn(
             List.of(logEntry(Instant.parse("2026-09-04T10:00:00Z"), LogEntry.Level.INFO, "job entry")));
 
         graphQlTester.document(JOB_FILE_LOGS_DOCUMENT)
@@ -193,14 +193,14 @@ public class LogFileGraphQlControllerIntTest {
             .entity(Integer.class)
             .isEqualTo(100);
 
-        verifyNoInteractions(triggerLogFileStorage);
+        verifyNoInteractions(triggerLogFileFacade);
     }
 
     @Test
     void testFiltersByClusterElementCallId() {
         Instant now = Instant.parse("2026-09-04T10:00:00Z");
 
-        when(logFileStorage.readLogEntriesByJobId(1L)).thenReturn(List.of(
+        when(logFileFacade.readLogEntriesByJobId(1L)).thenReturn(List.of(
             logEntry(now, LogEntry.Level.INFO, "from a", "a"),
             logEntry(now.plusSeconds(1), LogEntry.Level.INFO, "from b", "b"),
             logEntry(now.plusSeconds(2), LogEntry.Level.INFO, "from nobody", null)));
@@ -234,7 +234,7 @@ public class LogFileGraphQlControllerIntTest {
     void testTaskExecutionFilterReadsOnlyThatTasksEntries() {
         Instant now = Instant.parse("2026-09-04T10:00:00Z");
 
-        when(logFileStorage.readLogEntries(1L, 77L)).thenReturn(
+        when(logFileFacade.readLogEntries(1L, 77L)).thenReturn(
             List.of(logEntry(now, LogEntry.Level.INFO, "task entry")));
 
         graphQlTester.document(JOB_FILE_LOGS_DOCUMENT)
@@ -245,14 +245,14 @@ public class LogFileGraphQlControllerIntTest {
             .entityList(String.class)
             .containsExactly("task entry");
 
-        verify(logFileStorage, never()).readLogEntriesByJobId(1L);
+        verify(logFileFacade, never()).readLogEntriesByJobId(1L);
     }
 
     @Test
     void testClusterElementCallFilterReadsOnlyThatCallsEntries() {
         Instant now = Instant.parse("2026-09-04T10:00:00Z");
 
-        when(logFileStorage.readLogEntries(1L, 77L, "a")).thenReturn(
+        when(logFileFacade.readLogEntries(1L, 77L, "a")).thenReturn(
             List.of(logEntry(now, LogEntry.Level.INFO, "from a", "a")));
 
         graphQlTester.document(JOB_FILE_LOGS_DOCUMENT)
@@ -263,8 +263,8 @@ public class LogFileGraphQlControllerIntTest {
             .entityList(String.class)
             .containsExactly("from a");
 
-        verify(logFileStorage, never()).readLogEntriesByJobId(1L);
-        verify(logFileStorage, never()).readLogEntries(1L, 77L);
+        verify(logFileFacade, never()).readLogEntriesByJobId(1L);
+        verify(logFileFacade, never()).readLogEntries(1L, 77L);
     }
 
     private static LogEntry logEntry(Instant timestamp, LogEntry.Level level, String message) {

@@ -16,7 +16,9 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.mcp.audit.McpProjectAuditEvents;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacadeImpl;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacadeImpl;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacadeImpl;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
@@ -40,6 +42,7 @@ import com.bytechef.platform.mcp.audit.McpToolAuditEvents;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
@@ -72,13 +75,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(classes = AuditIntTestConfiguration.class)
 @ActiveProfiles("testint")
 @Import({
-    McpProjectWorkflowFacadeImpl.class, PostgreSQLContainerConfiguration.class, WorkspaceMcpServerFacadeImpl.class
+    McpProjectAccessFacadeImpl.class, McpProjectWorkflowAccessFacadeImpl.class, McpProjectWorkflowFacadeImpl.class,
+    PostgreSQLContainerConfiguration.class, WorkspaceMcpServerFacadeImpl.class
 })
 @MockitoBean(types = {
     McpComponentService.class, McpProjectFacade.class, McpProjectService.class, McpProjectWorkflowService.class,
-    McpProjectWorkspaceGuard.class, McpServerFacade.class, McpServerService.class, McpToolService.class,
-    ProjectDeploymentFacade.class, ProjectDeploymentService.class, ProjectDeploymentWorkflowService.class,
-    ProjectWorkflowService.class, TagService.class, WorkflowService.class, WorkspaceMcpServerService.class
+    McpProjectWorkspaceGuard.class, McpServerAccessFacade.class, McpServerFacade.class, McpServerService.class,
+    McpToolService.class, ProjectDeploymentFacade.class, ProjectDeploymentService.class,
+    ProjectDeploymentWorkflowService.class, ProjectWorkflowService.class, TagService.class, WorkflowService.class,
+    WorkspaceMcpServerService.class
 })
 class McpProjectWorkflowAuditIntTest {
 
@@ -103,7 +108,7 @@ class McpProjectWorkflowAuditIntTest {
     private McpProjectWorkflowService mcpProjectWorkflowService;
 
     @Autowired
-    private McpServerService mcpServerService;
+    private McpServerAccessFacade mcpServerAccessFacade;
 
     @Autowired
     private McpToolService mcpToolService;
@@ -218,9 +223,9 @@ class McpProjectWorkflowAuditIntTest {
 
         mcpComponent.setId(MCP_COMPONENT_ID);
 
-        when(mcpToolService.fetchMcpTool(MCP_TOOL_ID)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacade.fetchMcpTool(MCP_TOOL_ID)).thenReturn(Optional.of(mcpTool));
         when(mcpComponentService.getMcpComponent(MCP_COMPONENT_ID)).thenReturn(mcpComponent);
-        when(mcpServerService.getMcpServer(MCP_SERVER_ID))
+        when(mcpServerAccessFacade.getMcpServer(MCP_SERVER_ID))
             .thenReturn(new McpServer("automation", PlatformType.AUTOMATION, Environment.DEVELOPMENT));
 
         workspaceMcpServerFacade.updateWorkspaceMcpToolEnabled(MCP_TOOL_ID, false);
@@ -241,7 +246,7 @@ class McpProjectWorkflowAuditIntTest {
 
     @Test
     void testUpdateWorkspaceMcpToolEnabledOfAnUnknownToolRecordsAnError() {
-        when(mcpToolService.fetchMcpTool(MCP_TOOL_ID)).thenReturn(Optional.empty());
+        when(mcpServerAccessFacade.fetchMcpTool(MCP_TOOL_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> workspaceMcpServerFacade.updateWorkspaceMcpToolEnabled(MCP_TOOL_ID, true))
             .isInstanceOf(IllegalArgumentException.class);

@@ -18,7 +18,7 @@ package com.bytechef.automation.ai.mcp.server.security.web.configurer;
 
 import com.bytechef.automation.ai.mcp.server.security.web.authentication.AutomationMcpServerApiKeyAuthenticationProvider;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.mcp.service.McpServerService;
@@ -39,14 +39,14 @@ public class AutomationMcpServerSecurityConfigurer extends McpApiKeyHttpConfigur
 
     public AutomationMcpServerSecurityConfigurer(
         ApiKeyService apiKeyService, AuthorityService authorityService, EnvironmentService environmentService,
-        McpServerService mcpServerService, PermissionService permissionService, UserService userService,
+        McpServerService mcpServerService, PermissionFacade permissionFacade, UserService userService,
         WorkspaceApiKeyService workspaceApiKeyService, WorkspaceMcpServerService workspaceMcpServerService) {
 
         super(
             PATH_PATTERN, MCP_SERVER_SECRET_PATTERN, null,
             new McpApiKeyAuthenticationConverter(environmentService, "/api/automation/"),
             new AutomationMcpServerApiKeyAuthenticationProvider(
-                apiKeyService, authorityService, mcpServerService, permissionService, userService,
+                apiKeyService, authorityService, mcpServerService, permissionFacade, userService,
                 workspaceApiKeyService, workspaceMcpServerService),
             AUTHENTICATED_OR_ANONYMOUS_TYPES);
     }
