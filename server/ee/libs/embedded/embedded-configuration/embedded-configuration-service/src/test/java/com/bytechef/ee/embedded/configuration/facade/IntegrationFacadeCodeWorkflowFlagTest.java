@@ -49,7 +49,7 @@ import org.springframework.beans.factory.ObjectProvider;
  * @author Ivica Cardic
  */
 @ExtendWith(MockitoExtension.class)
-class IntegrationFacadeImplCodeWorkflowFlagTest {
+class IntegrationFacadeCodeWorkflowFlagTest {
 
     private static final long INTEGRATION_ID = 42L;
 

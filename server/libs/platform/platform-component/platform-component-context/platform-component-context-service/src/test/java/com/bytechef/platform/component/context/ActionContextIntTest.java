@@ -59,9 +59,9 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
  */
 @MockitoBean(types = DataStorage.class)
 @SpringJUnitConfig({
-    ContextFactoryImpl.class, ActionContextImplIntTest.ActionContextImplTestConfiguration.class
+    ContextFactoryImpl.class, ActionContextIntTest.ActionContextImplTestConfiguration.class
 })
-class ActionContextImplIntTest {
+class ActionContextIntTest {
 
     private static final String PUBLIC_URL = "https://example.com";
     private static final String TENANT_ID = "000001";

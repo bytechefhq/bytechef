@@ -53,9 +53,9 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * @author Ivica Cardic
  */
 @SpringBootTest(
-    classes = CurrentUserResolverImplIntTest.Config.class, properties = "spring.liquibase.contexts=mono,dev")
+    classes = CurrentUserResolverIntTest.Config.class, properties = "spring.liquibase.contexts=mono,dev")
 @Import(PostgreSQLContainerConfiguration.class)
-class CurrentUserResolverImplIntTest {
+class CurrentUserResolverIntTest {
 
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
@@ -115,7 +115,7 @@ class CurrentUserResolverImplIntTest {
     @EnableAutoConfiguration
     @Import({
         LiquibaseConfiguration.class, UserCallback.class,
-        CurrentUserResolverImplIntTest.Config.UserJdbcConfiguration.class
+        CurrentUserResolverIntTest.Config.UserJdbcConfiguration.class
     })
     static class Config {
 

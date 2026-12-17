@@ -43,7 +43,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class ConnectedUserWorkflowDetailsResolverImplTest {
+class ConnectedUserWorkflowDetailsResolverTest {
 
     private static final long CONNECTED_USER_ID = 42;
     private static final long PROJECT_DEPLOYMENT_ID = 11;
