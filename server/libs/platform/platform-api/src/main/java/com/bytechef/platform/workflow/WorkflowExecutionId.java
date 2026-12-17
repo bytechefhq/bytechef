@@ -67,6 +67,12 @@ public class WorkflowExecutionId implements Serializable {
             items[0], PlatformType.values()[Integer.parseInt(items[1])], Long.parseLong(items[2]), items[3], items[4]);
     }
 
+    public WorkflowExecutionId withTriggerName(String triggerName) {
+        Assert.hasText(triggerName, "'triggerName' must not be blank");
+
+        return new WorkflowExecutionId(getTenantId(), getType(), jobPrincipalId, getWorkflowUuid(), triggerName);
+    }
+
     public long getJobPrincipalId() {
         return jobPrincipalId;
     }
