@@ -17,9 +17,10 @@
 package com.bytechef.automation.ai.tool;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -33,25 +34,28 @@ import org.springframework.ai.tool.ToolCallback;
 public class McpServerToolCallbacksFactory {
 
     private final McpProjectFacade mcpProjectFacade;
-    private final McpProjectService mcpProjectService;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final WorkflowService workflowService;
     private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
+    private final McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public McpServerToolCallbacksFactory(
-        McpProjectFacade mcpProjectFacade, McpProjectService mcpProjectService,
+        McpProjectFacade mcpProjectFacade, McpProjectAccessFacade mcpProjectAccessFacade,
         McpProjectWorkflowService mcpProjectWorkflowService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService,
-        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        WorkspaceMcpServerFacade workspaceMcpServerFacade,
+        McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade) {
 
         this.mcpProjectFacade = mcpProjectFacade;
-        this.mcpProjectService = mcpProjectService;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.workflowService = workflowService;
         this.workspaceMcpServerFacade = workspaceMcpServerFacade;
+        this.mcpProjectWorkflowAccessFacade = mcpProjectWorkflowAccessFacade;
     }
 
     public List<ToolCallback> readToolCallbacks() {
@@ -59,7 +63,7 @@ public class McpServerToolCallbacksFactory {
 
         toolCallbacks.add(new ListMcpServersToolCallback(workspaceMcpServerFacade));
         toolCallbacks.add(new ListMcpProjectWorkflowsToolCallback(
-            mcpProjectService, mcpProjectWorkflowService, projectDeploymentWorkflowService, workflowService,
+            mcpProjectAccessFacade, mcpProjectWorkflowService, projectDeploymentWorkflowService, workflowService,
             workspaceMcpServerFacade));
 
         return toolCallbacks;
@@ -72,7 +76,7 @@ public class McpServerToolCallbacksFactory {
         toolCallbacks.add(new UpdateMcpServerToolCallback(workspaceMcpServerFacade));
         toolCallbacks.add(new CreateMcpProjectToolCallback(mcpProjectFacade));
         toolCallbacks.add(new CloneMcpProjectToolCallback(mcpProjectFacade));
-        toolCallbacks.add(new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowService));
+        toolCallbacks.add(new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowAccessFacade));
 
         return toolCallbacks;
     }

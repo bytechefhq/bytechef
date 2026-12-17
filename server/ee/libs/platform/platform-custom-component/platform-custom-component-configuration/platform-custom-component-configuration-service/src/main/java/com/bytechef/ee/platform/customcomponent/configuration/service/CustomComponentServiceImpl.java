@@ -13,13 +13,11 @@ import com.bytechef.ee.platform.customcomponent.configuration.exception.CustomCo
 import com.bytechef.ee.platform.customcomponent.configuration.repository.CustomComponentRepository;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.security.constant.AuthorityConstants;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Sort;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
@@ -55,7 +53,6 @@ public class CustomComponentServiceImpl implements CustomComponentService {
     }
 
     @Override
-    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public void enableCustomComponent(long id, boolean enable) {
         CustomComponent customComponent = getCustomComponent(id);
 
@@ -92,7 +89,6 @@ public class CustomComponentServiceImpl implements CustomComponentService {
     }
 
     @Override
-    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public CustomComponent publishCustomComponent(long id) {
         CustomComponent customComponent = getCustomComponent(id);
 

@@ -92,6 +92,22 @@ public interface McpServerFacade {
 
     List<McpTool> getMcpTools();
 
+    /**
+     * Returns the secret key of an MCP server whose type lets its editors read the key.
+     *
+     * @param mcpServerId the MCP server ID
+     * @return the secret key
+     */
+    String getEditableMcpServerSecretKey(long mcpServerId);
+
+    /**
+     * Returns the secret key of an MCP server.
+     *
+     * @param mcpServerId the MCP server ID
+     * @return the secret key
+     */
+    String getMcpServerSecretKey(long mcpServerId);
+
     McpServer rotateMcpServerSecretKey(long mcpServerId);
 
     /**

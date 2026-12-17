@@ -45,7 +45,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -734,7 +733,6 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
-    @PreAuthorize("isAuthenticated()")
     public String getMyWorkspaceRole(long workspaceId) {
         if (isGovernedPrincipal()) {
             return null;
@@ -766,7 +764,6 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
-    @PreAuthorize("isAuthenticated()")
     public Set<String> getMyWorkspaceScopes(long workspaceId) {
         if (isGovernedPrincipal()) {
             return Collections.emptySet();
@@ -786,7 +783,6 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
-    @PreAuthorize("isAuthenticated()")
     public Set<String> getMyWorkspaceScopes(long workspaceId, Environment environment) {
         if (isGovernedPrincipal()) {
             return Collections.emptySet();
@@ -885,7 +881,6 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
-    @PreAuthorize("isAuthenticated()")
     public Set<String> getMyEmbeddedScopes(@Nullable Environment environment) {
         if (isGovernedPrincipal()) {
             return Collections.emptySet();

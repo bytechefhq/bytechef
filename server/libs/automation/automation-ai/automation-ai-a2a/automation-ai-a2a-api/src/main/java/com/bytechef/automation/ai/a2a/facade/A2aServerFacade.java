@@ -52,6 +52,14 @@ public interface A2aServerFacade {
     List<Tag> getA2aServerTags(long workspaceId);
 
     /**
+     * Returns the secret key of an A2A server.
+     *
+     * @param a2aServerId the A2A server ID
+     * @return the secret key
+     */
+    String getA2aServerSecretKey(long a2aServerId);
+
+    /**
      * Returns the tags of each of the given A2A servers.
      *
      * @param a2aServers the A2A servers to return the tags of

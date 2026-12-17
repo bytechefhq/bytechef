@@ -20,8 +20,8 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.util.McpWorkflowUtils;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -55,25 +55,24 @@ import org.springframework.stereotype.Controller;
 public class McpProjectWorkflowGraphQlController {
 
     private final McpProjectWorkflowFacade mcpProjectWorkflowFacade;
-    private final McpProjectWorkflowService mcpProjectWorkflowService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final WorkflowService workflowService;
+    private final McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
 
     McpProjectWorkflowGraphQlController(
         McpProjectWorkflowFacade mcpProjectWorkflowFacade,
-        McpProjectWorkflowService mcpProjectWorkflowService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
-        WorkflowService workflowService) {
+        WorkflowService workflowService, McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade) {
 
         this.mcpProjectWorkflowFacade = mcpProjectWorkflowFacade;
-        this.mcpProjectWorkflowService = mcpProjectWorkflowService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.workflowService = workflowService;
+        this.mcpProjectWorkflowAccessFacade = mcpProjectWorkflowAccessFacade;
     }
 
     @QueryMapping
     McpProjectWorkflow mcpProjectWorkflow(@Argument long id) {
-        return mcpProjectWorkflowService.fetchMcpProjectWorkflow(id)
+        return mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(id)
             .orElse(null);
     }
 
@@ -96,8 +95,9 @@ public class McpProjectWorkflowGraphQlController {
 
     @QueryMapping
     List<Property> mcpProjectWorkflowProperties(@Argument long mcpProjectWorkflowId) {
-        McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService.fetchMcpProjectWorkflow(mcpProjectWorkflowId)
-            .orElse(null);
+        McpProjectWorkflow mcpProjectWorkflow =
+            mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(mcpProjectWorkflowId)
+                .orElse(null);
 
         if (mcpProjectWorkflow == null) {
             return List.of();
@@ -190,7 +190,7 @@ public class McpProjectWorkflowGraphQlController {
 
             Map<String, ?> parameters = parametersObject != null ? (Map<String, ?>) parametersObject : Map.of();
 
-            mcpProjectWorkflow = mcpProjectWorkflowService.updateParameters(id, parameters);
+            mcpProjectWorkflow = mcpProjectWorkflowAccessFacade.updateParameters(id, parameters);
         }
 
         if (input.get("enabled") instanceof Boolean enabled) {

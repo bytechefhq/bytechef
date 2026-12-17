@@ -18,6 +18,8 @@ package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
@@ -50,7 +52,8 @@ public class McpServerSubAgentConfiguration {
         McpProjectService.class, McpProjectWorkflowService.class, WorkspaceMcpServerFacade.class
     })
     ChatClient mcpServerBuildSubAgentChatClient(
-        ChatModel chatModel, McpProjectService mcpProjectService,
+        ChatModel chatModel, McpProjectAccessFacade mcpProjectAccessFacade,
+        McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade,
         McpProjectWorkflowService mcpProjectWorkflowService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService,
         WorkspaceMcpServerFacade workspaceMcpServerFacade) {
@@ -59,9 +62,10 @@ public class McpServerSubAgentConfiguration {
             .defaultSystem(readPrompt(promptResource))
             .defaultTools(
                 new ListMcpProjectWorkflowsToolCallback(
-                    mcpProjectService, mcpProjectWorkflowService, projectDeploymentWorkflowService, workflowService,
+                    mcpProjectAccessFacade, mcpProjectWorkflowService, projectDeploymentWorkflowService,
+                    workflowService,
                     workspaceMcpServerFacade),
-                new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowService))
+                new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowAccessFacade))
             .build();
     }
 

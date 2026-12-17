@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.embedded.configuration.public_.web.rest;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -53,8 +52,6 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.MultipartBodyBuilder;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -179,7 +176,7 @@ class AutomationProjectCodeWorkflowApiControllerIntTest {
         ConnectedUserWorkflowTemplateDTO workflowTemplate = new ConnectedUserWorkflowTemplateDTO(
             "workflow-uuid", "Greet on Request", null, null, List.of(), List.of(), List.of(), null, null);
 
-        when(automationProjectFacade.getPublishedProjects())
+        when(automationProjectCodeWorkflowFacade.getPublishedProjects())
             .thenReturn(List.of(
                 new AutomationProjectDTO(
                     42L, "Sample Catalog Greeting", null, null, List.of(), true, 1, 1, List.of(workflowTemplate), null,
@@ -260,40 +257,6 @@ class AutomationProjectCodeWorkflowApiControllerIntTest {
         return requestBodySpec
             .bodyValue(multipartBodyBuilder.build())
             .exchange();
-    }
-
-    @Nested
-    @ContextConfiguration(classes = MethodSecurity.MethodSecurityTestConfiguration.class)
-    class MethodSecurity {
-
-        @Test
-        @WithMockUser(authorities = "ROLE_USER")
-        void testListIsForbiddenForNonAdmin() {
-            assertThatThrownBy(() -> webTestClient
-                .get()
-                .uri("/v1/automation-project-code-workflows")
-                .exchange())
-                    .hasRootCauseInstanceOf(AccessDeniedException.class);
-
-            verify(automationProjectFacade, never()).getPublishedProjects();
-        }
-
-        @Test
-        @WithMockUser(authorities = "ROLE_ADMIN")
-        void testListIsAllowedForAdmin() {
-            when(automationProjectFacade.getPublishedProjects()).thenReturn(List.of());
-
-            webTestClient
-                .get()
-                .uri("/v1/automation-project-code-workflows")
-                .exchange()
-                .expectStatus()
-                .isOk();
-        }
-
-        @EnableMethodSecurity(proxyTargetClass = true)
-        static class MethodSecurityTestConfiguration {
-        }
     }
 
     @Nested

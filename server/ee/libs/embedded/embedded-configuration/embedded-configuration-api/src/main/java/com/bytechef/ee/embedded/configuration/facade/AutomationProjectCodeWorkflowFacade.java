@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.facade;
 
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectCodeWorkflowSourceDTO;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectCodeWorkflowStateDTO;
+import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
@@ -29,6 +30,8 @@ public interface AutomationProjectCodeWorkflowFacade {
     AutomationProjectCodeWorkflowSourceDTO getCodeWorkflowSource(long automationProjectId);
 
     Optional<AutomationProjectCodeWorkflowStateDTO> getCodeWorkflowState(long automationProjectId);
+
+    List<AutomationProjectDTO> getPublishedProjects();
 
     List<String> save(byte[] bytes, Language language, Environment environment, boolean release);
 

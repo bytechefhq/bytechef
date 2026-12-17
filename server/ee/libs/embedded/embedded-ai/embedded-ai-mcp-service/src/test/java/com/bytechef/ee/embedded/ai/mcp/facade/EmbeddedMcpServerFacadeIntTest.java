@@ -36,6 +36,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -843,7 +844,9 @@ class EmbeddedMcpServerFacadeIntTest {
     @Configuration
     @EnableMethodSecurity
     @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
-    @Import(EmbeddedMcpServerFacadeImpl.class)
+    @Import({
+        EmbeddedMcpServerFacadeImpl.class, McpServerAccessFacadeImpl.class
+    })
     static class MethodSecurityConfiguration {
 
         @Bean("permissionService")

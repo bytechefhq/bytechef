@@ -26,7 +26,6 @@ import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,8 +63,6 @@ public class McpProjectServiceImpl implements McpProjectService {
         @AuditData(key = "mcpServerId", value = "#mcpProject.mcpServerId"),
         @AuditData(key = "projectDeploymentId", value = "#mcpProject.projectDeploymentId")
     })
-    @PreAuthorize("hasPermission(#mcpProject.id, 'McpProject', 'MCP_EDIT') and " +
-        "hasPermission(#mcpProject.mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpProject update(McpProject mcpProject) {
         mcpProjectWorkspaceGuard.requireDeploymentInServerWorkspace(
             mcpProject.getMcpServerId(), mcpProject.getProjectDeploymentId());
@@ -85,13 +82,11 @@ public class McpProjectServiceImpl implements McpProjectService {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#mcpProjectId, 'McpProject', 'MCP_VIEW')")
     public Optional<McpProject> fetchMcpProject(long mcpProjectId) {
         return mcpProjectRepository.findById(mcpProjectId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
     public List<McpProject> getMcpServerMcpProjects(long mcpServerId) {
         return mcpProjectRepository.findAllByMcpServerId(mcpServerId);
     }

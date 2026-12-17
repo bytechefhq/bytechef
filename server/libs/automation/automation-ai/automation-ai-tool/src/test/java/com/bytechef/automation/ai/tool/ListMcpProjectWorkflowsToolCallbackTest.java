@@ -29,8 +29,8 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -52,7 +52,7 @@ import org.springframework.ai.chat.model.ToolContext;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ListMcpProjectWorkflowsToolCallbackTest {
 
-    private McpProjectService mcpProjectService;
+    private McpProjectAccessFacade mcpProjectAccessFacade;
     private McpProjectWorkflowService mcpProjectWorkflowService;
     private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private WorkflowService workflowService;
@@ -61,13 +61,13 @@ class ListMcpProjectWorkflowsToolCallbackTest {
 
     @BeforeEach
     void beforeEach() {
-        mcpProjectService = mock(McpProjectService.class);
+        mcpProjectAccessFacade = mock(McpProjectAccessFacade.class);
         mcpProjectWorkflowService = mock(McpProjectWorkflowService.class);
         projectDeploymentWorkflowService = mock(ProjectDeploymentWorkflowService.class);
         workflowService = mock(WorkflowService.class);
         workspaceMcpServerFacade = mock(WorkspaceMcpServerFacade.class);
         toolCallback = new ListMcpProjectWorkflowsToolCallback(
-            mcpProjectService, mcpProjectWorkflowService, projectDeploymentWorkflowService, workflowService,
+            mcpProjectAccessFacade, mcpProjectWorkflowService, projectDeploymentWorkflowService, workflowService,
             workspaceMcpServerFacade);
     }
 
@@ -107,7 +107,7 @@ class ListMcpProjectWorkflowsToolCallbackTest {
 
         mockWorkspaceMcpServer(7L, 5L);
 
-        when(mcpProjectService.getMcpServerMcpProjects(5L)).thenReturn(List.of(mcpProject));
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(5L)).thenReturn(List.of(mcpProject));
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(300L))
             .thenReturn(List.of(mcpProjectWorkflow));
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflow(500L))
@@ -150,7 +150,7 @@ class ListMcpProjectWorkflowsToolCallbackTest {
 
         mockWorkspaceMcpServer(7L, 5L);
 
-        when(mcpProjectService.getMcpServerMcpProjects(5L)).thenReturn(List.of(mcpProject));
+        when(mcpProjectAccessFacade.getMcpServerMcpProjects(5L)).thenReturn(List.of(mcpProject));
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(300L))
             .thenReturn(List.of(mcpProjectWorkflow));
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflow(500L))
@@ -170,7 +170,7 @@ class ListMcpProjectWorkflowsToolCallbackTest {
             String result = toolCallback.call("{\"mcpServerId\": 5}");
 
             assertThat(result).contains("Workspace context unavailable");
-            verify(mcpProjectService, never()).getMcpServerMcpProjects(anyLong());
+            verify(mcpProjectAccessFacade, never()).getMcpServerMcpProjects(anyLong());
         }
 
         @Test
@@ -180,19 +180,19 @@ class ListMcpProjectWorkflowsToolCallbackTest {
             String result = toolCallback.call("{\"mcpServerId\": 5}", workspaceToolContext(7L));
 
             assertThat(result).contains("MCP server 5 not found in the current workspace");
-            verify(mcpProjectService, never()).getMcpServerMcpProjects(anyLong());
+            verify(mcpProjectAccessFacade, never()).getMcpServerMcpProjects(anyLong());
         }
 
         @Test
         void testListsAnMcpServerOfTheWorkspace() {
             mockWorkspaceMcpServer(7L, 5L);
 
-            when(mcpProjectService.getMcpServerMcpProjects(5L)).thenReturn(List.of());
+            when(mcpProjectAccessFacade.getMcpServerMcpProjects(5L)).thenReturn(List.of());
 
             String result = toolCallback.call("{\"mcpServerId\": 5}", workspaceToolContext(7L));
 
             assertThat(result).isEqualTo("[]");
-            verify(mcpProjectService).getMcpServerMcpProjects(5L);
+            verify(mcpProjectAccessFacade).getMcpServerMcpProjects(5L);
         }
     }
 

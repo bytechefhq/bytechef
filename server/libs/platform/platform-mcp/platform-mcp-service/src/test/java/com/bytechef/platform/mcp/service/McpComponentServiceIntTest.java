@@ -18,11 +18,6 @@ package com.bytechef.platform.mcp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -31,8 +26,6 @@ import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.mcp.config.PlatformMcpIntTestConfiguration;
-import com.bytechef.platform.mcp.config.PlatformMcpMethodSecurityTestConfiguration;
-import com.bytechef.platform.mcp.config.PlatformMcpMethodSecurityTestConfiguration.TenantAdminCheck;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
@@ -47,12 +40,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.PermissionEvaluator;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
@@ -294,90 +281,6 @@ class McpComponentServiceIntTest {
             mcpComponent.setRequiredAuthorities(requiredAuthorities);
 
             return mcpComponentRepository.save(mcpComponent);
-        }
-    }
-
-    @Nested
-    @Import(PlatformMcpMethodSecurityTestConfiguration.class)
-    class MethodSecurity {
-
-        @Autowired
-        private PermissionEvaluator permissionEvaluator;
-
-        @Autowired
-        private TenantAdminCheck tenantAdminCheck;
-
-        @BeforeEach
-        void setAuthentication() {
-            SecurityContextHolder.getContext()
-                .setAuthentication(
-                    new UsernamePasswordAuthenticationToken(
-                        "viewer", "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
-        }
-
-        @AfterEach
-        void clearAuthentication() {
-            SecurityContextHolder.clearContext();
-
-            reset(permissionEvaluator, tenantAdminCheck);
-        }
-
-        @Test
-        void testCreateMcpComponentServiceRequiresServerEditor() {
-            McpComponent mcpComponent = new McpComponent("component", 1, 3L, null);
-
-            assertThatThrownBy(() -> mcpComponentService.create(mcpComponent))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(permissionEvaluator).hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_EDIT"));
-        }
-
-        @Test
-        void testUpdateIsDeniedWhenTheComponentBelongsToAnotherServer() {
-            McpComponent existingMcpComponent = mcpComponentRepository.save(getMcpComponent());
-
-            McpServer otherMcpServer = mcpServerRepository.save(
-                new McpServer("other-server", PlatformType.AUTOMATION, Environment.DEVELOPMENT));
-
-            long otherMcpServerId = Validate.notNull(otherMcpServer.getId(), "id");
-
-            when(permissionEvaluator.hasPermission(any(), eq(otherMcpServerId), eq("McpServer"), eq("MCP_EDIT")))
-                .thenReturn(true);
-
-            McpComponent mcpComponent = new McpComponent("test-component", 1, otherMcpServerId, null);
-
-            mcpComponent.setId(existingMcpComponent.getId());
-
-            assertThatThrownBy(() -> mcpComponentService.update(mcpComponent, Set.of("ROLE_TAMPERED"), List.of()))
-                .isInstanceOf(AccessDeniedException.class);
-
-            McpComponent storedMcpComponent = mcpComponentRepository.findById(existingMcpComponent.getId())
-                .orElseThrow();
-
-            assertThat(storedMcpComponent.getRequiredAuthorities()).isEmpty();
-        }
-
-        @Test
-        void testUpdateIsAllowedForAnEditorOfTheComponent() {
-            McpComponent existingMcpComponent = mcpComponentRepository.save(getMcpComponent());
-
-            long mcpComponentId = Validate.notNull(existingMcpComponent.getId(), "id");
-
-            when(permissionEvaluator.hasPermission(any(), eq(mcpComponentId), eq("McpComponent"), eq("MCP_EDIT")))
-                .thenReturn(true);
-
-            McpComponent updatedMcpComponent = mcpComponentService.update(
-                existingMcpComponent, Set.of("ROLE_REVIEWER"), List.of());
-
-            assertThat(updatedMcpComponent.getRequiredAuthorities()).containsExactly("ROLE_REVIEWER");
-        }
-
-        @Test
-        void testGetMcpComponentsRequiresTenantAdmin() {
-            assertThatThrownBy(() -> mcpComponentService.getMcpComponents())
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(tenantAdminCheck).isTenantAdmin();
         }
     }
 }

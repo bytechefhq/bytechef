@@ -26,6 +26,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpToolService;
 import java.util.ArrayList;
@@ -59,6 +60,7 @@ class McpServerMembership {
     private final McpIntegrationInstanceToolService mcpIntegrationInstanceToolService;
     private final McpIntegrationInstanceWorkflowService mcpIntegrationInstanceWorkflowService;
     private final McpToolService mcpToolService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
 
     @SuppressWarnings("PMD.ExcessiveParameterList")
     McpServerMembership(
@@ -71,7 +73,7 @@ class McpServerMembership {
         McpIntegrationInstanceConfigurationWorkflowService mcpIntegrationInstanceConfigurationWorkflowService,
         McpIntegrationInstanceToolService mcpIntegrationInstanceToolService,
         McpIntegrationInstanceWorkflowService mcpIntegrationInstanceWorkflowService,
-        McpToolService mcpToolService) {
+        McpToolService mcpToolService, McpServerAccessFacade mcpServerAccessFacade) {
 
         this.integrationInstanceService = integrationInstanceService;
         this.mcpAutomationProjectConfigurationService = mcpAutomationProjectConfigurationService;
@@ -83,6 +85,7 @@ class McpServerMembership {
         this.mcpIntegrationInstanceToolService = mcpIntegrationInstanceToolService;
         this.mcpIntegrationInstanceWorkflowService = mcpIntegrationInstanceWorkflowService;
         this.mcpToolService = mcpToolService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
     }
 
     Set<Long> getConnectedUserIds(long mcpServerId) {
@@ -265,7 +268,7 @@ class McpServerMembership {
     }
 
     private Optional<Long> fetchToolMcpServerId(long mcpToolId) {
-        Optional<McpTool> mcpToolOptional = mcpToolService.fetchMcpTool(mcpToolId);
+        Optional<McpTool> mcpToolOptional = mcpServerAccessFacade.fetchMcpTool(mcpToolId);
 
         if (mcpToolOptional.isEmpty()) {
             return Optional.empty();

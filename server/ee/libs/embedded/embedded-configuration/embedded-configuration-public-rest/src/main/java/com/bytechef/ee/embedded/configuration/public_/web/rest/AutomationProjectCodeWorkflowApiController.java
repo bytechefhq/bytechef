@@ -10,7 +10,6 @@ package com.bytechef.ee.embedded.configuration.public_.web.rest;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectCodeWorkflowFacade;
-import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.AutomationProjectCodeWorkflowDeployResultModel;
 import com.bytechef.ee.embedded.configuration.public_.web.rest.model.AutomationProjectCodeWorkflowModel;
@@ -19,13 +18,11 @@ import com.bytechef.ee.embedded.configuration.public_.web.rest.model.Environment
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.service.EnvironmentService;
-import com.bytechef.platform.security.constant.AuthorityConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,16 +40,14 @@ import org.springframework.web.multipart.MultipartFile;
 public class AutomationProjectCodeWorkflowApiController implements AutomationProjectCodeWorkflowApi {
 
     private final AutomationProjectCodeWorkflowFacade automationProjectCodeWorkflowFacade;
-    private final AutomationProjectFacade automationProjectFacade;
     private final EnvironmentService environmentService;
 
     @SuppressFBWarnings("EI")
     public AutomationProjectCodeWorkflowApiController(
         AutomationProjectCodeWorkflowFacade automationProjectCodeWorkflowFacade,
-        AutomationProjectFacade automationProjectFacade, EnvironmentService environmentService) {
+        EnvironmentService environmentService) {
 
         this.automationProjectCodeWorkflowFacade = automationProjectCodeWorkflowFacade;
-        this.automationProjectFacade = automationProjectFacade;
         this.environmentService = environmentService;
     }
 
@@ -76,10 +71,9 @@ public class AutomationProjectCodeWorkflowApiController implements AutomationPro
     }
 
     @Override
-    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public ResponseEntity<List<AutomationProjectCodeWorkflowModel>> listAutomationProjectCodeWorkflows() {
         List<AutomationProjectCodeWorkflowModel> automationProjectCodeWorkflowModels =
-            automationProjectFacade.getPublishedProjects()
+            automationProjectCodeWorkflowFacade.getPublishedProjects()
                 .stream()
                 .map(this::toModel)
                 .toList();

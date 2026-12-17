@@ -22,6 +22,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.a2a.server.security.web.configurer.AutomationA2AServerSecurityConfigurer;
 import com.bytechef.automation.ai.a2a.service.A2aServerService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
@@ -80,6 +81,15 @@ public class AutomationA2AServerSecurityIntTestConfiguration {
     }
 
     @Bean
+    PermissionFacade permissionFacade() {
+        PermissionFacade permissionFacade = mock(PermissionFacade.class);
+
+        when(permissionFacade.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+
+        return permissionFacade;
+    }
+
+    @Bean
     PermissionService permissionService() {
         PermissionService permissionService = mock(PermissionService.class);
 
@@ -100,7 +110,7 @@ public class AutomationA2AServerSecurityIntTestConfiguration {
     @Bean
     SecurityFilterChain securityFilterChain(
         HttpSecurity http, ApiKeyService apiKeyService, AuthorityService authorityService,
-        A2aServerService a2aServerService, PermissionService permissionService, UserService userService,
+        A2aServerService a2aServerService, PermissionFacade permissionFacade, UserService userService,
         WorkspaceApiKeyService workspaceApiKeyService)
         throws Exception {
 
@@ -110,7 +120,7 @@ public class AutomationA2AServerSecurityIntTestConfiguration {
             .with(
                 new AutomationA2AServerSecurityConfigurer(
                     apiKeyService, authorityService, () -> List.of(Environment.values()), a2aServerService,
-                    permissionService, userService, workspaceApiKeyService),
+                    permissionFacade, userService, workspaceApiKeyService),
                 Customizer.withDefaults())
             .build();
     }

@@ -149,11 +149,11 @@ class A2aServerGraphQlControllerIntTest {
 
     @Test
     @WithMockUser
-    void testA2aServersResolvesTheSecretKeyThroughTheGatedServiceMethod() {
+    void testA2aServersResolvesTheSecretKeyThroughTheGatedFacadeMethod() {
         A2aServer a2aServer = createA2aServer(5L, "agent", Environment.PRODUCTION);
 
         when(a2aServerFacade.getWorkspaceA2aServers(1L)).thenReturn(List.of(a2aServer));
-        when(a2aServerService.getA2aServerSecretKey(5L)).thenReturn("gated-secret");
+        when(a2aServerFacade.getA2aServerSecretKey(5L)).thenReturn("gated-secret");
 
         graphQlTester
             .document("""
@@ -184,7 +184,7 @@ class A2aServerGraphQlControllerIntTest {
             .entity(String.class)
             .isEqualTo("gated-secret");
 
-        verify(a2aServerService).getA2aServerSecretKey(5L);
+        verify(a2aServerFacade).getA2aServerSecretKey(5L);
     }
 
     @Test
@@ -216,7 +216,7 @@ class A2aServerGraphQlControllerIntTest {
         A2aServer a2aServer = createA2aServer(5L, "agent", Environment.PRODUCTION);
 
         when(a2aServerFacade.getWorkspaceA2aServers(1L)).thenReturn(List.of(a2aServer));
-        when(a2aServerService.getA2aServerSecretKey(5L)).thenThrow(new AccessDeniedException("denied"));
+        when(a2aServerFacade.getA2aServerSecretKey(5L)).thenThrow(new AccessDeniedException("denied"));
 
         graphQlTester
             .document("""

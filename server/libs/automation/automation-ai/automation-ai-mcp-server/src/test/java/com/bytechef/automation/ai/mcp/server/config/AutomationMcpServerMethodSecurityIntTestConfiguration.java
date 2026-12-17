@@ -20,12 +20,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
 import java.util.List;
@@ -45,18 +46,23 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 public class AutomationMcpServerMethodSecurityIntTestConfiguration {
 
     @Bean
-    McpProjectService mcpProjectService() {
-        return mock(GuardedMcpProjectService.class);
+    McpProjectAccessFacade mcpProjectAccessFacade() {
+        return mock(GuardedMcpProjectAccessFacade.class);
+    }
+
+    @Bean
+    McpServerAccessFacade mcpServerAccessFacade() {
+        return mock(GuardedMcpServerAccessFacade.class);
     }
 
     @Bean
     McpServerService mcpServerService() {
-        return mock(GuardedMcpServerService.class);
+        return mock(McpServerService.class);
     }
 
     @Bean
     McpToolService mcpToolService() {
-        return mock(GuardedMcpToolService.class);
+        return mock(McpToolService.class);
     }
 
     @Bean
@@ -69,24 +75,21 @@ public class AutomationMcpServerMethodSecurityIntTestConfiguration {
         return permissionService;
     }
 
-    public abstract static class GuardedMcpProjectService implements McpProjectService {
+    public abstract static class GuardedMcpProjectAccessFacade implements McpProjectAccessFacade {
 
         @Override
         @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
         public abstract List<McpProject> getMcpServerMcpProjects(long mcpServerId);
     }
 
-    public abstract static class GuardedMcpServerService implements McpServerService {
-
-        @Override
-        @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
-        public abstract McpServer getMcpServer(long mcpServerId);
-    }
-
-    public abstract static class GuardedMcpToolService implements McpToolService {
+    public abstract static class GuardedMcpServerAccessFacade implements McpServerAccessFacade {
 
         @Override
         @PreAuthorize("hasPermission(#mcpToolId, 'McpTool', 'MCP_VIEW')")
         public abstract Optional<McpTool> fetchMcpTool(long mcpToolId);
+
+        @Override
+        @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
+        public abstract McpServer getMcpServer(long mcpServerId);
     }
 }

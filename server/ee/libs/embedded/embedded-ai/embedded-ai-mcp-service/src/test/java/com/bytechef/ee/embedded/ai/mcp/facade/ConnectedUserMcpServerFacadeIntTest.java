@@ -67,6 +67,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.repository.McpToolRepository;
@@ -1269,7 +1270,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
         IntegrationInstanceWorkflowServiceImpl.class, IntegrationServiceImpl.class, McpComponentServiceImpl.class,
         McpIntegrationInstanceConfigurationServiceImpl.class,
         McpIntegrationInstanceConfigurationWorkflowServiceImpl.class, McpIntegrationInstanceRowFacadeImpl.class,
-        McpServerMembership.class,
+        McpServerMembership.class, McpServerAccessFacadeImpl.class,
         McpServerServiceImpl.class, EmbeddedMcpAuditIntTestConfiguration.class,
         IntegrationWorkflowServiceImpl.class, AutomationProjectConfigurationServiceImpl.class,
         ConnectedUserProjectConfigurationServiceImpl.class, ConnectedUserProjectServiceImpl.class,

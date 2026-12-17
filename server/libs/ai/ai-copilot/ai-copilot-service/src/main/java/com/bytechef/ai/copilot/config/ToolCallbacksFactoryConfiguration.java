@@ -17,7 +17,9 @@
 package com.bytechef.ai.copilot.config;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
@@ -67,13 +69,14 @@ public class ToolCallbacksFactoryConfiguration {
         ProjectDeploymentWorkflowService.class, WorkflowService.class, WorkspaceMcpServerFacade.class
     })
     McpServerToolCallbacksFactory mcpServerToolCallbacksFactory(
-        McpProjectFacade mcpProjectFacade, McpProjectService mcpProjectService,
+        McpProjectFacade mcpProjectFacade, McpProjectAccessFacade mcpProjectAccessFacade,
         McpProjectWorkflowService mcpProjectWorkflowService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService,
-        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        WorkspaceMcpServerFacade workspaceMcpServerFacade,
+        McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade) {
 
         return new McpServerToolCallbacksFactory(
-            mcpProjectFacade, mcpProjectService, mcpProjectWorkflowService, projectDeploymentWorkflowService,
-            workflowService, workspaceMcpServerFacade);
+            mcpProjectFacade, mcpProjectAccessFacade, mcpProjectWorkflowService, projectDeploymentWorkflowService,
+            workflowService, workspaceMcpServerFacade, mcpProjectWorkflowAccessFacade);
     }
 }

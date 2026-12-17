@@ -108,7 +108,7 @@ public class McpServerGraphQlControllerIntTest {
             1L, "Test Server", PlatformType.AUTOMATION, Environment.DEVELOPMENT, true);
 
         when(mcpServerFacade.getMcpServer(1L)).thenReturn(mockServer);
-        when(mcpServerService.getMcpServerSecretKey(1L)).thenThrow(new AccessDeniedException("Access Denied"));
+        when(mcpServerFacade.getMcpServerSecretKey(1L)).thenThrow(new AccessDeniedException("Access Denied"));
 
         this.graphQlTester
             .document("""
@@ -133,7 +133,7 @@ public class McpServerGraphQlControllerIntTest {
             1L, "Test Server", PlatformType.AUTOMATION, Environment.DEVELOPMENT, true);
 
         when(mcpServerFacade.getMcpServer(1L)).thenReturn(mockServer);
-        when(mcpServerService.getMcpServerSecretKey(1L)).thenReturn("secret-key-1");
+        when(mcpServerFacade.getMcpServerSecretKey(1L)).thenReturn("secret-key-1");
 
         this.graphQlTester
             .document("""

@@ -22,7 +22,6 @@ import com.bytechef.automation.ai.mcp.audit.McpProjectAuditEvents;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
 import com.bytechef.automation.ai.mcp.security.McpProjectWorkspaceGuard;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.util.McpWorkflowUtils;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -52,26 +51,29 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     private static final String INVALID_PROJECT_DEPLOYMENT_WORKFLOW =
         "Invalid projectDeploymentWorkflowId for the given MCP project";
 
-    private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
     private final McpProjectWorkspaceGuard mcpProjectWorkspaceGuard;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowService workflowService;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
+    private final McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpProjectWorkflowFacadeImpl(
-        McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
+        McpProjectWorkflowService mcpProjectWorkflowService,
         McpProjectWorkspaceGuard mcpProjectWorkspaceGuard,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
-        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
+        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
+        McpProjectAccessFacade mcpProjectAccessFacade, McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade) {
 
-        this.mcpProjectService = mcpProjectService;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
         this.mcpProjectWorkspaceGuard = mcpProjectWorkspaceGuard;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectWorkflowService = projectWorkflowService;
         this.workflowService = workflowService;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
+        this.mcpProjectWorkflowAccessFacade = mcpProjectWorkflowAccessFacade;
     }
 
     @Override
@@ -84,7 +86,7 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     public McpProjectWorkflow createMcpProjectWorkflow(long mcpProjectId, long projectDeploymentWorkflowId) {
         validateProjectDeploymentWorkflow(mcpProjectId, projectDeploymentWorkflowId);
 
-        return mcpProjectWorkflowService.create(mcpProjectId, projectDeploymentWorkflowId);
+        return mcpProjectWorkflowAccessFacade.create(mcpProjectId, projectDeploymentWorkflowId);
     }
 
     @Override
@@ -93,11 +95,12 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT')")
     public void deleteMcpProjectWorkflow(long mcpProjectWorkflowId) {
-        McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService.fetchMcpProjectWorkflow(mcpProjectWorkflowId)
-            .orElseThrow(
-                () -> new IllegalArgumentException("McpProjectWorkflow not found: " + mcpProjectWorkflowId));
+        McpProjectWorkflow mcpProjectWorkflow =
+            mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(mcpProjectWorkflowId)
+                .orElseThrow(
+                    () -> new IllegalArgumentException("McpProjectWorkflow not found: " + mcpProjectWorkflowId));
 
-        mcpProjectWorkflowService.delete(mcpProjectWorkflowId);
+        mcpProjectWorkflowAccessFacade.delete(mcpProjectWorkflowId);
 
         projectDeploymentWorkflowService.delete(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
     }
@@ -147,7 +150,7 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT')")
     public McpProjectWorkflow updateMcpProjectWorkflowEnabled(long mcpProjectWorkflowId, boolean enabled) {
-        return mcpProjectWorkflowService.updateEnabled(mcpProjectWorkflowId, enabled);
+        return mcpProjectWorkflowAccessFacade.updateEnabled(mcpProjectWorkflowId, enabled);
     }
 
     @Override
@@ -156,8 +159,9 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     public McpProjectWorkflow updateMcpProjectWorkflow(
         long mcpProjectWorkflowId, @Nullable Long mcpProjectId, @Nullable Long projectDeploymentWorkflowId) {
 
-        Optional<McpProjectWorkflow> mcpProjectWorkflowOptional = mcpProjectWorkflowService.fetchMcpProjectWorkflow(
-            mcpProjectWorkflowId);
+        Optional<McpProjectWorkflow> mcpProjectWorkflowOptional =
+            mcpProjectWorkflowAccessFacade.fetchMcpProjectWorkflow(
+                mcpProjectWorkflowId);
 
         McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowOptional.orElseThrow(
             () -> new IllegalArgumentException("McpProjectWorkflow not found with id: " + mcpProjectWorkflowId));
@@ -168,7 +172,7 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
 
         validateProjectDeploymentWorkflow(targetMcpProjectId, targetProjectDeploymentWorkflowId);
 
-        return mcpProjectWorkflowService.update(mcpProjectWorkflowId, mcpProjectId, projectDeploymentWorkflowId);
+        return mcpProjectWorkflowAccessFacade.update(mcpProjectWorkflowId, mcpProjectId, projectDeploymentWorkflowId);
     }
 
     private void validateProjectDeploymentWorkflow(
@@ -178,7 +182,7 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
             throw new IllegalArgumentException(INVALID_PROJECT_DEPLOYMENT_WORKFLOW);
         }
 
-        Optional<McpProject> mcpProjectOptional = mcpProjectService.fetchMcpProject(mcpProjectId);
+        Optional<McpProject> mcpProjectOptional = mcpProjectAccessFacade.fetchMcpProject(mcpProjectId);
 
         McpProject mcpProject = mcpProjectOptional.orElseThrow(
             () -> new IllegalArgumentException(INVALID_PROJECT_DEPLOYMENT_WORKFLOW));
