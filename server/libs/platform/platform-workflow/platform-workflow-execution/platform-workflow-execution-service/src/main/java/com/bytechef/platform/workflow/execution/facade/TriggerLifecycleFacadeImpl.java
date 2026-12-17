@@ -29,7 +29,9 @@ import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +43,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
+
+    private static final String ENABLE_PARAMETERS_SUFFIX = "#enableParameters";
 
     private static final Logger log = LoggerFactory.getLogger(TriggerLifecycleFacadeImpl.class);
 
@@ -75,6 +79,8 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
                 triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
                 triggerWorkflowNodeType.operation());
 
+            Map<String, ?> enableParameters = fetchEnableParameters(workflowExecutionId, triggerParameters);
+
             switch (triggerDefinition.getType()) {
                 case HYBRID, DYNAMIC_WEBHOOK -> {
                     Map<String, ?> parameters = OptionalUtils.mapOrElse(
@@ -85,16 +91,21 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
                     triggerDefinitionFacade.executeWebhookDisable(
                         triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
-                        triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
+                        triggerWorkflowNodeType.operation(), enableParameters, workflowExecutionId.toString(),
                         parameters, connectionId, getEnvironmentId(workflowExecutionId));
 
                     triggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString());
                     triggerStateFacade.delete(workflowExecutionId);
+                    triggerStateFacade.delete(getEnableParametersId(workflowExecutionId));
                 }
-                case LISTENER -> triggerDefinitionFacade.executeListenerDisable(
-                    triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
-                    triggerWorkflowNodeType.operation(), triggerParameters,
-                    workflowExecutionId.toString(), connectionId, getEnvironmentId(workflowExecutionId));
+                case LISTENER -> {
+                    triggerDefinitionFacade.executeListenerDisable(
+                        triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
+                        triggerWorkflowNodeType.operation(), enableParameters,
+                        workflowExecutionId.toString(), connectionId, getEnvironmentId(workflowExecutionId));
+
+                    triggerStateFacade.delete(getEnableParametersId(workflowExecutionId));
+                }
                 case POLLING -> triggerScheduler.cancelPollingTrigger(workflowExecutionId.toString());
                 default -> {
                 }
@@ -134,6 +145,10 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
                         stateSaved = true;
 
+                        if (triggerDefinition.getType() != TriggerType.STATIC_WEBHOOK) {
+                            saveEnableParameters(workflowExecutionId, triggerParameters);
+                        }
+
                         if (output.webhookExpirationDate() != null) {
                             triggerScheduler.scheduleDynamicWebhookTriggerRefresh(
                                 output.webhookExpirationDate(), triggerWorkflowNodeType.name(),
@@ -148,10 +163,22 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
                     }
                 }
             }
-            case LISTENER -> triggerDefinitionFacade.executeListenerEnable(
-                triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
-                triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
-                connectionId, environmentId);
+            case LISTENER -> {
+                triggerDefinitionFacade.executeListenerEnable(
+                    triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
+                    triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
+                    connectionId, environmentId);
+
+                try {
+                    saveEnableParameters(workflowExecutionId, triggerParameters);
+                } catch (RuntimeException exception) {
+                    rollbackListenerEnable(
+                        workflowExecutionId, triggerWorkflowNodeType, triggerParameters, connectionId, environmentId,
+                        exception);
+
+                    throw exception;
+                }
+            }
             case POLLING -> triggerScheduler.schedulePollingTrigger(workflowExecutionId);
             default -> {
             }
@@ -179,6 +206,19 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
 
             throw exception;
         }
+    }
+
+    private Map<String, ?> fetchEnableParameters(
+        WorkflowExecutionId workflowExecutionId, Map<String, ?> triggerParameters) {
+
+        Optional<Map<String, ?>> enableParametersOptional = triggerStateFacade.fetchValue(
+            getEnableParametersId(workflowExecutionId));
+
+        return enableParametersOptional.orElse(triggerParameters);
+    }
+
+    private static WorkflowExecutionId getEnableParametersId(WorkflowExecutionId workflowExecutionId) {
+        return workflowExecutionId.withTriggerName(workflowExecutionId.getTriggerName() + ENABLE_PARAMETERS_SUFFIX);
     }
 
     private long getEnvironmentId(WorkflowExecutionId workflowExecutionId) {
@@ -220,6 +260,30 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
             } catch (RuntimeException exception) {
                 enableFailure.addSuppressed(exception);
             }
+
+            try {
+                triggerStateFacade.delete(getEnableParametersId(workflowExecutionId));
+            } catch (RuntimeException exception) {
+                enableFailure.addSuppressed(exception);
+            }
         }
+    }
+
+    private void rollbackListenerEnable(
+        WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
+        Map<String, ?> triggerParameters, Long connectionId, long environmentId, RuntimeException enableFailure) {
+
+        try {
+            triggerDefinitionFacade.executeListenerDisable(
+                triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),
+                triggerWorkflowNodeType.operation(), triggerParameters, workflowExecutionId.toString(),
+                connectionId, environmentId);
+        } catch (RuntimeException exception) {
+            enableFailure.addSuppressed(exception);
+        }
+    }
+
+    private void saveEnableParameters(WorkflowExecutionId workflowExecutionId, Map<String, ?> triggerParameters) {
+        triggerStateFacade.save(getEnableParametersId(workflowExecutionId), new HashMap<>(triggerParameters));
     }
 }

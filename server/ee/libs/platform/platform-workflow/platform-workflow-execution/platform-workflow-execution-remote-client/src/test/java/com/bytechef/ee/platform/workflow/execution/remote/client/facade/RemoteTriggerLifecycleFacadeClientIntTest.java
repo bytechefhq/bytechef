@@ -9,8 +9,12 @@ package com.bytechef.ee.platform.workflow.execution.remote.client.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
@@ -77,6 +81,9 @@ import tools.jackson.databind.ObjectMapper;
         "spring.quartz.auto-startup=false"
     })
 class RemoteTriggerLifecycleFacadeClientIntTest {
+
+    private static final WorkflowExecutionId ENABLE_PARAMETERS_ID = WorkflowExecutionId.of(
+        PlatformType.AUTOMATION, 1051L, "workflow-uuid", "trigger_1#enableParameters");
 
     private static final WorkflowExecutionId WORKFLOW_EXECUTION_ID = WorkflowExecutionId.of(
         PlatformType.AUTOMATION, 1051L, "workflow-uuid", "trigger_1");
@@ -158,7 +165,12 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
             Map.of("expression", "30 9 ? * MON-FRI", "timezone", "Europe/Zagreb"), null);
 
         assertThat(scheduler.checkExists(jobKey)).isFalse();
-        verifyNoInteractions(triggerStateFacade);
+
+        verify(triggerStateFacade).save(
+            matchEnableParametersId(), eq(Map.of("expression", "30 9 ? * MON-FRI", "timezone", "Europe/Zagreb")));
+        verify(triggerStateFacade).fetchValue(matchEnableParametersId());
+        verify(triggerStateFacade).delete(matchEnableParametersId());
+        verifyNoMoreInteractions(triggerStateFacade);
     }
 
     @Test
@@ -180,7 +192,9 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
             "workflow-1", WORKFLOW_EXECUTION_ID, new WorkflowNodeType("beamer", 1, "newPost"), Map.of(), null);
 
         assertThat(scheduler.checkExists(jobKey)).isFalse();
-        verifyNoInteractions(triggerStateFacade);
+
+        verify(triggerStateFacade).fetchValue(matchEnableParametersId());
+        verifyNoMoreInteractions(triggerStateFacade);
     }
 
     @Test
@@ -210,6 +224,12 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
             Map.of(), null);
 
         verifyNoInteractions(triggerStateFacade);
+    }
+
+    private static WorkflowExecutionId matchEnableParametersId() {
+        String enableParametersId = ENABLE_PARAMETERS_ID.toString();
+
+        return argThat(workflowExecutionId -> enableParametersId.equals(workflowExecutionId.toString()));
     }
 
     @TestConfiguration
