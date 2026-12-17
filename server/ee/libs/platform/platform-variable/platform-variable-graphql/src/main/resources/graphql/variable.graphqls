@@ -1,0 +1,15 @@
+type Variable {
+    id: ID!
+    name: String!
+    value: String!
+    environmentId: ID!
+    createdBy: String
+    createdDate: String
+    lastModifiedBy: String
+    lastModifiedDate: String
+}
+
+input VariableInput {
+    name: String!
+    value: String!
+}
