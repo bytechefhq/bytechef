@@ -8,14 +8,12 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Textarea} from '@/components/ui/textarea';
 import useVariables from '@/ee/shared/components/variables/hooks/useVariables';
 import {useVariablesStore} from '@/ee/shared/components/variables/stores/useVariablesStore';
 import {zodResolver} from '@hookform/resolvers/zod';
-import {ReactNode, useState} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {z} from 'zod';
 import {useShallow} from 'zustand/react/shallow';
@@ -32,14 +30,7 @@ const formSchema = z.object({
     value: z.string().max(4096, 'Value cannot be longer than 4096 characters'),
 });
 
-interface VariableDialogProps {
-    onClose?: () => void;
-    triggerNode?: ReactNode;
-}
-
-const VariableDialog = ({onClose, triggerNode}: VariableDialogProps) => {
-    const [isOpen, setIsOpen] = useState(!triggerNode);
-
+const VariableDialog = () => {
     const {currentVariable, setCurrentVariable, setShowEditDialog} = useVariablesStore(
         useShallow((state) => ({
             currentVariable: state.currentVariable,
@@ -48,7 +39,7 @@ const VariableDialog = ({onClose, triggerNode}: VariableDialogProps) => {
         }))
     );
 
-    const {handleSave} = useVariables();
+    const {handleSave, savePending} = useVariables();
 
     const form = useForm<z.infer<typeof formSchema>>({
         defaultValues: {
@@ -66,9 +57,6 @@ const VariableDialog = ({onClose, triggerNode}: VariableDialogProps) => {
         reset();
         setCurrentVariable(undefined);
         setShowEditDialog(false);
-        setIsOpen(false);
-
-        onClose?.();
     }
 
     function saveVariable(values: z.infer<typeof formSchema>) {
@@ -77,17 +65,13 @@ const VariableDialog = ({onClose, triggerNode}: VariableDialogProps) => {
 
     return (
         <Dialog
-            onOpenChange={(isOpen) => {
-                if (isOpen) {
-                    setIsOpen(isOpen);
-                } else {
+            onOpenChange={(open) => {
+                if (!open) {
                     closeDialog();
                 }
             }}
-            open={isOpen}
+            open
         >
-            {triggerNode && <DialogTrigger asChild>{triggerNode}</DialogTrigger>}
-
             <DialogContent>
                 <Form {...form}>
                     <form className="flex flex-col gap-4" onSubmit={handleSubmit(saveVariable)}>
@@ -140,7 +124,9 @@ const VariableDialog = ({onClose, triggerNode}: VariableDialogProps) => {
                                 </Button>
                             </DialogClose>
 
-                            <Button type="submit">Save</Button>
+                            <Button disabled={savePending} type="submit">
+                                Save
+                            </Button>
                         </DialogFooter>
                     </form>
                 </Form>

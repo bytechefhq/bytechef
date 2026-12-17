@@ -1270,8 +1270,10 @@ export default function useWorkflowNodeDetailsPanel({
     }, [calculatedDataPills, setDataPills]);
 
     useEffect(() => {
-        setDataPillPanelHasContent(hasDataPillPanelContent(workflowNodeOutputs, currentNode?.name, workflow.inputs));
-    }, [currentNode?.name, setDataPillPanelHasContent, workflow.inputs, workflowNodeOutputs]);
+        setDataPillPanelHasContent(
+            hasDataPillPanelContent(workflowNodeOutputs, currentNode?.name, workflow.inputs, variables)
+        );
+    }, [currentNode?.name, setDataPillPanelHasContent, variables, workflow.inputs, workflowNodeOutputs]);
 
     // Set sample outputs only when the calculated sample outputs change
     useEffect(() => {

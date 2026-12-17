@@ -47,7 +47,16 @@ const useVariables = () => {
     const handleSave = (values: VariableFormValuesI, id?: string) =>
         id ? updateVariableMutation.mutate({id, ...values}) : createVariableMutation.mutate(values);
 
-    return {canManage, handleDelete, handleSave, variables, variablesError, variablesLoading};
+    return {
+        canManage,
+        deletePending: deleteVariableMutation.isPending,
+        handleDelete,
+        handleSave,
+        savePending: createVariableMutation.isPending || updateVariableMutation.isPending,
+        variables,
+        variablesError,
+        variablesLoading,
+    };
 };
 
 export default useVariables;

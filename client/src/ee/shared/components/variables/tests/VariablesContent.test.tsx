@@ -30,11 +30,13 @@ const createMutationSpies = (): MutationSpiesI => ({
 const renderContent = (
     canManage = true,
     data: Variable[] = variables,
-    mutationSpies: MutationSpiesI = createMutationSpies()
+    mutationSpies: MutationSpiesI = createMutationSpies(),
+    isPending = false
 ) => {
     const value: VariablesProviderStateI = {
         canManage,
         useCreateVariableMutation: (props) => ({
+            isPending,
             mutate: (input) => {
                 mutationSpies.create(input);
 
@@ -42,6 +44,7 @@ const renderContent = (
             },
         }),
         useDeleteVariableMutation: (props) => ({
+            isPending,
             mutate: (input) => {
                 mutationSpies.delete(input);
 
@@ -49,6 +52,7 @@ const renderContent = (
             },
         }),
         useUpdateVariableMutation: (props) => ({
+            isPending,
             mutate: (input) => {
                 mutationSpies.update(input);
 
@@ -144,6 +148,40 @@ describe('VariablesContent', () => {
 
         expect(mutationSpies.update).not.toHaveBeenCalled();
         expect(useVariablesStore.getState().showEditDialog).toBe(false);
+    });
+
+    it('creates a variable from the header button when variables exist and closes the dialog', async () => {
+        const mutationSpies = createMutationSpies();
+
+        renderContent(true, variables, mutationSpies);
+
+        await userEvent.click(screen.getByRole('button', {name: 'New Variable'}));
+        await userEvent.type(screen.getByLabelText('Name'), 'SECOND');
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(mutationSpies.create).toHaveBeenCalledWith({name: 'SECOND', value: ''});
+        });
+
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+    });
+
+    it('disables saving while the save is in flight', async () => {
+        useVariablesStore.setState({showEditDialog: true});
+
+        renderContent(true, variables, createMutationSpies(), true);
+
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+    });
+
+    it('disables deleting while the delete is in flight', () => {
+        useVariablesStore.setState({currentVariable: variables[0], showDeleteDialog: true});
+
+        renderContent(true, variables, createMutationSpies(), true);
+
+        expect(screen.getByRole('button', {name: 'Delete'})).toBeDisabled();
     });
 
     it('edits a variable from the row actions', async () => {

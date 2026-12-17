@@ -41,7 +41,7 @@ const VariablesContent = ({description, title}: VariablesContentProps) => {
                                 <div className="flex items-center gap-4">
                                     <EnvironmentSelect />
 
-                                    <VariableDialog triggerNode={<Button>New Variable</Button>} />
+                                    <Button onClick={() => setShowEditDialog(true)}>New Variable</Button>
                                 </div>
                             ) : (
                                 <EnvironmentSelect />

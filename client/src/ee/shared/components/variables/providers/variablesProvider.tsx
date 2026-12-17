@@ -11,13 +11,16 @@ export interface SimpleMutationProps {
     onError?: (error: Error) => void;
 }
 
+interface VariableMutationI<InputType> {
+    isPending: boolean;
+    mutate: (input: InputType) => void;
+}
+
 export interface VariablesProviderStateI {
     canManage: boolean;
-    useCreateVariableMutation: (props?: SimpleMutationProps) => {mutate: (input: VariableFormValuesI) => void};
-    useDeleteVariableMutation: (props?: SimpleMutationProps) => {mutate: (input: {id: string}) => void};
-    useUpdateVariableMutation: (props?: SimpleMutationProps) => {
-        mutate: (input: {id: string} & VariableFormValuesI) => void;
-    };
+    useCreateVariableMutation: (props?: SimpleMutationProps) => VariableMutationI<VariableFormValuesI>;
+    useDeleteVariableMutation: (props?: SimpleMutationProps) => VariableMutationI<{id: string}>;
+    useUpdateVariableMutation: (props?: SimpleMutationProps) => VariableMutationI<{id: string} & VariableFormValuesI>;
     useVariablesQuery: () => {data: Variable[] | undefined; error: Error | null; isLoading: boolean};
 }
 
