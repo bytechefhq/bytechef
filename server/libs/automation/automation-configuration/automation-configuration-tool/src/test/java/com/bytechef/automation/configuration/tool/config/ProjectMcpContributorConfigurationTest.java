@@ -100,7 +100,7 @@ class ProjectMcpContributorConfigurationTest {
 
         McpAppUiDescriptor descriptor = descriptors.get("getWorkflow");
 
-        assertThat(descriptor.resourceUri()).isEqualTo(ProjectMcpContributorConfiguration.WORKFLOW_EDITOR_URI);
+        assertThat(descriptor.resourceUri()).isEqualTo(ProjectMcpContributorConfiguration.WORKFLOW_VIEWER_URI);
         assertThat(descriptor.viewerInstruction()).startsWith("getWorkflow shows a workflow's canvas");
     }
 

@@ -202,7 +202,7 @@ class EmbeddedMcpContributorConfigurationTest {
         assertThat(
             List.of(descriptors.get("getEmbeddedAutomationWorkflow"), descriptors.get("getIntegrationWorkflow")))
                 .extracting(McpAppUiDescriptor::resourceUri)
-                .containsOnly(EmbeddedMcpContributorConfiguration.WORKFLOW_EDITOR_URI);
+                .containsOnly(EmbeddedMcpContributorConfiguration.WORKFLOW_VIEWER_URI);
         assertThat(
             List.of(
                 descriptors.get("getEmbeddedAutomationCodeWorkflowSource"),

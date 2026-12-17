@@ -1,6 +1,6 @@
 val mcpAppNames = listOf(
     "ai-agent-viewer", "api-collection-viewer", "code-workflow-viewer", "custom-component-viewer", "data-table-viewer",
-    "file-viewer", "workflow-editor", "workflow-execution-viewer")
+    "file-viewer", "workflow-execution-viewer", "workflow-viewer")
 
 val clientDirectory = rootProject.layout.projectDirectory.dir("client")
 

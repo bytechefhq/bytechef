@@ -52,7 +52,7 @@ class EmbeddedMcpContributorConfiguration {
 
     static final String CODE_WORKFLOW_VIEWER_URI = "ui://bytechef/code-workflow-viewer";
 
-    static final String WORKFLOW_EDITOR_URI = "ui://bytechef/workflow-editor";
+    static final String WORKFLOW_VIEWER_URI = "ui://bytechef/workflow-viewer";
 
     private static final String DEFINITION = "definition";
 
@@ -137,7 +137,7 @@ class EmbeddedMcpContributorConfiguration {
                         EmbeddedMcpContributorConfiguration::shapeCodeWorkflow),
                     "getEmbeddedAutomationWorkflow",
                     new McpAppUiDescriptor(
-                        WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor",
+                        WORKFLOW_VIEWER_URI, "ByteChef Workflow Viewer",
                         "Read-only workflow canvas rendered while workflows are built via MCP tools",
                         "getEmbeddedAutomationWorkflow shows the canvas of an Embedded automation workflow (find its " +
                             "id by name with listEmbeddedAutomationWorkflows)",
@@ -151,7 +151,7 @@ class EmbeddedMcpContributorConfiguration {
                         EmbeddedMcpContributorConfiguration::shapeCodeWorkflow),
                     "getIntegrationWorkflow",
                     new McpAppUiDescriptor(
-                        WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor",
+                        WORKFLOW_VIEWER_URI, "ByteChef Workflow Viewer",
                         "Read-only workflow canvas rendered while workflows are built via MCP tools",
                         "getIntegrationWorkflow shows the canvas of an integration workflow (find its id by name " +
                             "with listIntegrationWorkflows or searchIntegrationWorkflows)",

@@ -96,7 +96,7 @@ class McpAppToolSpecificationsTest {
     @Test
     void testWithShapedStructuredContentLeavesTheResultUntouchedWhenTheShaperFails() {
         McpAppUiDescriptor descriptor = new McpAppUiDescriptor(
-            "ui://bytechef/workflow-editor", "Workflow Editor", "Workflow", "Workflow editor",
+            "ui://bytechef/workflow-viewer", "Workflow Viewer", "Workflow", "Workflow viewer",
             text -> {
                 throw new IllegalArgumentException("not json");
             });
