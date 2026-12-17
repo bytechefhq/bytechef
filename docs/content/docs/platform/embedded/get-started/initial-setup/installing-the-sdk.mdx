@@ -11,7 +11,7 @@ The `@bytechef/embedded` SDK renders ByteChef's embedded surfaces inside your ow
 npm install @bytechef/embedded
 ```
 
-The package (version `0.4.0`) exports these surfaces:
+The package (version `0.5.0`, for ByteChef server 0.40.0 or later) exports these surfaces:
 
 - **`useConnectDialog`** - a React hook that opens the hosted [Connect dialog](/platform/embedded/get-started/initial-setup/displaying-the-connect-dialog) so an end user can authorize an integration.
 - **`AutomationHub`** - a React component that embeds the [Automation Hub](/platform/embedded/build/automations/automation-hub), a catalog of automation templates the end user activates, with tabs, an activation dialog and a `theme` prop.
@@ -19,7 +19,7 @@ The package (version `0.4.0`) exports these surfaces:
 - **`IntegrationMarketplace`** - a React component that embeds the [Integration Marketplace](/platform/embedded/build/integration-marketplace), an integration catalog that opens the Connect dialog in your page.
 - **`EmbeddedWorkflowBuilder`** - a React component that embeds the [workflow editor](/platform/embedded/build/automations/automation-workflows#the-embeddable-workflow-builder) so end users can build their own automations.
 
-The package also exports the `AutomationHubTabsConfig` and `AutomationHubTheme` types for the hub's `tabs` and `theme` props, and the `ActivationDialogProps` and `UseActivationDialogProps` types.
+The package also exports the `AutomationHubTabsConfig` and `AutomationHubTheme` types for the hub's `tabs` and `theme` props, and the `ActivationDialogProps`, `UseActivationDialogProps` and `UseConnectDialogProps` types.
 
 All surfaces take the same three values:
 
@@ -29,12 +29,24 @@ All surfaces take the same three values:
 | `environment` | `'DEVELOPMENT' \| 'STAGING' \| 'PRODUCTION'` | `'PRODUCTION'` | Environment whose integrations, connections and workflows the surface uses. |
 | `jwtToken` | `string` | - | JWT that identifies the current end user. Required. |
 
+### What's new in 0.5.0
+
+- **Activation dialog.** `useActivationDialog` and `ActivationDialog` open the [activation dialog](/platform/embedded/build/automations/activation-dialog) for one template from your own page. Opened again, the dialog [edits the activated automation](/platform/embedded/build/automations/activation-dialog#edit-an-activated-automation) and can deactivate it, and an **Available to AI agents** switch appears when an MCP server offers the automation.
+- **Copies and references.** **Edit workflow** copies a template, or opens the copy the user already made. Templates that allow many copies offer **Create a copy**, and copy-only templates offer only a copy. See [Copies and references](/platform/embedded/build/automations/automation-hub#copies-and-references).
+- **Connect dialog modes.** `connectionOnly`, `reauthorizeConnectionId` and `toolsOnly`; see [Connection-only and reconnect modes](/platform/embedded/get-started/initial-setup/displaying-the-connect-dialog#connection-only-and-reconnect-modes).
+- **Connect dialog.** Connection properties with options render as a select with their defaults preselected, and an input that references a component input loads that input's options. The connect and activation dialogs show a webhook URL to copy. Invalid integration instances can be reconnected.
+- **OAuth 2.0.** The PKCE code verifier is sent with the authorization code instead of in the authorization URL, and the sealed authorization context the server returns is passed back on the code exchange.
+- **Theming.** `--bytechef-dialog-*` CSS variables restyle the connect and activation dialogs.
+
+### Upgrading to 0.5.0
+
+- Use ByteChef server 0.40.0 or later. 0.5.0 reads `automationUuid` from `GET /api/embedded/v1/automation/workflows` (it replaces `automationWorkflowUuid`). With an older server the activation dialog cannot find automations the user already activated, so it always offers **Activate** instead of **Save** and **Deactivate**, and copy-only templates fail on **Activate**.
+- The `connectionDialogAllowed` prop of `AutomationHub` and `EmbeddedWorkflowBuilder` is deprecated. Set the `connectionDialogAllowed` claim in the JWT instead (see [JWT claims](#jwt-claims)). Until the prop is removed, `false` still hides the connection dialog, but `true` cannot grant what the token denies.
+
 ### Upgrading to 0.4.0
 
 - `sharedConnectionIds` is removed from `AutomationHub` and `EmbeddedWorkflowBuilder`. It had no effect, because the server never added the connections it named. Connected users see their own connections plus the ones a tenant admin marks as shared. Delete the prop from your code.
 - `EmbeddedWorkflowBuilder` now loads `workflow-builder.html#/embedded/builder/:workflowUuid`. Iframes created by 0.3.0 and earlier that still point at `/embedded/workflow-builder/:workflowUuid` are redirected there.
-
-The `connectionDialogAllowed` prop of `AutomationHub` and `EmbeddedWorkflowBuilder` is deprecated. Set the `connectionDialogAllowed` claim in the JWT instead (see [JWT claims](#jwt-claims)). Until the prop is removed, `false` still hides the connection dialog, but `true` cannot grant what the token denies.
 
 ## Setup
 
