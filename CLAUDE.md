@@ -182,8 +182,9 @@ the compiled classes of every server library except the components.
   services, not repositories. Services do not call facades. Only services, repositories and `config` classes use a
   repository. Domain classes do not depend on the other layers. Classes outside `com.bytechef.ee` do not depend on
   `com.bytechef.ee`. Packages do not form cycles.
-- Annotations: `@PreAuthorize` and `@PostAuthorize` only on facades. No `@Transactional` on controllers. No field
-  injection.
+- Annotations: `@PreAuthorize` and `@PostAuthorize` only on facades. `@Transactional` only on services and facades,
+  never on controllers. No field injection and no `@Autowired` methods: inject through the constructor.
+- Coding: no `java.util.logging`, and no `System.out`, `System.err` or `printStackTrace()`. Use SLF4J.
 
 A rule checked with `ServerClasses.checkFrozen` has existing violations, recorded in
 `src/test/resources/archunit_store`. Only a violation that is not in the store fails the build, and a fixed one is
