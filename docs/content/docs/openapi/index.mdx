@@ -15,6 +15,9 @@ The public REST API your application calls to manage and run integrations on beh
 Each embedded resource is reachable two ways, and the reference documents them separately because
 the credential decides which one you can use.
 
+From TypeScript or JavaScript, call it through the `@bytechef/embedded-api` client, generated from the same
+specifications; see [The TypeScript client](/platform/embedded/build/headless-embedding#the-typescript-client).
+
 **Backend - API Key**
 
 Called from your own server. The connected user is named by the `{externalUserId}` path segment.
