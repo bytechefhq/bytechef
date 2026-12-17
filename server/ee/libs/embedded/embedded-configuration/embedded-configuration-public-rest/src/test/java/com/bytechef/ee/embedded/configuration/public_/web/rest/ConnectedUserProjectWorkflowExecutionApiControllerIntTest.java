@@ -46,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @TestPropertySource(properties = "bytechef.edition=ee")
 @WebMvcTest(ConnectedUserProjectWorkflowApiController.class)
 @EmbeddedConfigurationPublicRestSharedMocks
-class ConnectedUserProjectWorkflowExecutionApiControllerTest {
+class ConnectedUserProjectWorkflowExecutionApiControllerIntTest {
 
     private static final String EXTERNAL_USER_ID = "ext-user-1";
     private static final String WORKFLOW_UUID = "workflow-uuid-1";
