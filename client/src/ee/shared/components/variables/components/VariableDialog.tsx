@@ -26,7 +26,7 @@ const formSchema = z.object({
         .min(1, 'Name is required')
         .max(50, 'Name cannot be longer than 50 characters')
         .regex(
-            /^[A-Za-z_][A-Za-z0-9_]*$/,
+            /^[A-Za-z_]\w*$/,
             'Name must start with a letter or underscore and contain only letters, digits and underscores'
         ),
     value: z.string().max(4096, 'Value cannot be longer than 4096 characters'),
