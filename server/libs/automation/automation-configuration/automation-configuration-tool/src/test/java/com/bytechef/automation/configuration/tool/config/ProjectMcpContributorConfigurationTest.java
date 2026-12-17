@@ -61,7 +61,7 @@ class ProjectMcpContributorConfigurationTest {
         List<ToolCallback> toolCallbacks = createContributor(true).getToolCallbacks();
 
         assertThat(toolCallbacks)
-            .filteredOn(toolCallback -> toolCallback instanceof EnvironmentScopedToolCallback)
+            .filteredOn(EnvironmentScopedToolCallback.class::isInstance)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
