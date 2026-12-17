@@ -15,6 +15,11 @@ vi.mock('../../../hooks/useWorkflowVariables', () => ({
     default: useWorkflowVariablesMock,
 }));
 
+vi.mock('@/pages/home/stores/usePlatformTypeStore', () => ({
+    PlatformType: {AUTOMATION: 0, EMBEDDED: 1},
+    usePlatformTypeStore: (selector: (state: {currentType: number}) => unknown) => selector({currentType: 0}),
+}));
+
 const renderVariablesItem = (dataPillFilterQuery: string) =>
     render(
         <MemoryRouter>
