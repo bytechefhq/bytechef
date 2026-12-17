@@ -46,6 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -313,8 +314,10 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
     public void updateAiProvider(int id, String apiKey, String url, int environment) {
         Provider provider = getProvider(id);
 
-        Map<String, Object> values = propertyService
-            .fetchProperty(provider.getKey(), Scope.PLATFORM, null, (long) environment)
+        Optional<Property> propertyOptional = propertyService.fetchProperty(
+            provider.getKey(), Scope.PLATFORM, null, (long) environment);
+
+        Map<String, Object> values = propertyOptional
             .map(property -> new HashMap<String, Object>(property.getValue()))
             .orElseGet(HashMap::new);
 
@@ -332,7 +335,25 @@ public class AiProviderFacadeImpl implements AiProviderFacade {
             values.put("url", url);
         }
 
+        if (values.isEmpty()) {
+            clearAiProvider(provider, propertyOptional.orElse(null), environment);
+
+            return;
+        }
+
         propertyService.save(provider.getKey(), values, Scope.PLATFORM, null, (long) environment);
+    }
+
+    private void clearAiProvider(Provider provider, @Nullable Property property, int environment) {
+        if (property == null) {
+            return;
+        }
+
+        propertyService.delete(provider.getKey(), Scope.PLATFORM, null, (long) environment);
+
+        if (!property.isEnabled()) {
+            propertyService.update(provider.getKey(), false, Scope.PLATFORM, null, (long) environment);
+        }
     }
 
     private static List<AiProviderCatalogItemDTO.Model> extractModelOptions(ActionDefinition actionDefinition) {
