@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.mcp.server.config.AutomationMcpServerSecurityIntTestConfiguration;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -82,7 +82,7 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
     private McpServerService mcpServerService;
 
     @MockitoBean
-    private PermissionService permissionService;
+    private PermissionFacade permissionFacade;
 
     @MockitoBean
     private UserService userService;
@@ -99,7 +99,7 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
     @BeforeEach
     void beforeEach() {
         automationMcpServerApiKeyAuthenticationProvider = new AutomationMcpServerApiKeyAuthenticationProvider(
-            apiKeyService, authorityService, mcpServerService, permissionService, userService, workspaceApiKeyService,
+            apiKeyService, authorityService, mcpServerService, permissionFacade, userService, workspaceApiKeyService,
             workspaceMcpServerService);
     }
 
@@ -156,7 +156,7 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
 
         assertThat(authentication.isAuthenticated()).isTrue();
         assertThat(securityContext.getAuthentication()).isNull();
-        verify(permissionService).getMyWorkspaceRole(1L);
+        verify(permissionFacade).getMyWorkspaceRole(1L);
     }
 
     @Test
@@ -164,7 +164,7 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockMcpServer(Environment.PRODUCTION);
 
-        when(permissionService.getMyWorkspaceRole(1L)).thenReturn(null);
+        when(permissionFacade.getMyWorkspaceRole(1L)).thenReturn(null);
 
         assertThatExceptionOfType(BadCredentialsException.class)
             .isThrownBy(() -> automationMcpServerApiKeyAuthenticationProvider.authenticate(getUnauthenticatedToken()))
@@ -416,7 +416,7 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
         when(mcpServerService.fetchMcpServer("server-secret")).thenReturn(Optional.of(mcpServer));
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(apiKeyId)).thenReturn(Optional.of(1L));
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(9L)).thenReturn(Optional.of(1L));
-        when(permissionService.getMyWorkspaceRole(1L)).thenAnswer(invocation -> SecurityUtils.fetchCurrentUserLogin()
+        when(permissionFacade.getMyWorkspaceRole(1L)).thenAnswer(invocation -> SecurityUtils.fetchCurrentUserLogin()
             .filter("admin@localhost.com"::equals)
             .map(login -> "EDITOR")
             .orElse(null));

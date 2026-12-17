@@ -31,6 +31,7 @@ import com.bytechef.platform.mcp.audit.McpToolAuditEvents;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -69,6 +70,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
     private final McpToolService mcpToolService;
     private final PermissionService permissionService;
     private final TagService tagService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
 
     @SuppressFBWarnings("EI")
     public EmbeddedMcpServerFacadeImpl(
@@ -79,7 +81,8 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
         McpIntegrationComponentService mcpIntegrationComponentService,
         McpIntegrationInstanceRowFacade mcpIntegrationInstanceRowFacade,
         McpIntegrationInstanceToolService mcpIntegrationInstanceToolService, McpServerService mcpServerService,
-        McpToolService mcpToolService, @Lazy PermissionService permissionService, TagService tagService) {
+        McpToolService mcpToolService, @Lazy PermissionService permissionService, TagService tagService,
+        McpServerAccessFacade mcpServerAccessFacade) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentDefinitionService = componentDefinitionService;
@@ -93,6 +96,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
         this.mcpToolService = mcpToolService;
         this.permissionService = permissionService;
         this.tagService = tagService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
     }
 
     @Override
@@ -419,7 +423,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
     }
 
     private McpServer getEmbeddedMcpServer(long mcpServerId) {
-        McpServer mcpServer = mcpServerService.getMcpServer(mcpServerId);
+        McpServer mcpServer = mcpServerAccessFacade.getMcpServer(mcpServerId);
 
         if (mcpServer.getType() != PlatformType.EMBEDDED) {
             throw new IllegalArgumentException("MCP server %s is not an embedded MCP server".formatted(mcpServerId));
@@ -429,7 +433,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
     }
 
     private McpTool getEmbeddedMcpTool(long mcpToolId) {
-        McpTool mcpTool = mcpToolService.fetchMcpTool(mcpToolId)
+        McpTool mcpTool = mcpServerAccessFacade.fetchMcpTool(mcpToolId)
             .orElseThrow(() -> new IllegalArgumentException("MCP tool not found: " + mcpToolId));
 
         checkEmbeddedMcpComponent(mcpTool.getMcpComponentId());

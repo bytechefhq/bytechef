@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.security.ProjectDeploymentEnvironmentResolver;
 import com.bytechef.automation.configuration.security.ProjectDeploymentOwnershipResolver;
@@ -23,6 +24,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.configuration.config.EeAutomationConfigurationIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.EmbeddedUser;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
+import com.bytechef.ee.automation.configuration.facade.PermissionFacadeImpl;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.PermissionScopeSide;
@@ -107,6 +109,9 @@ class EmbeddedPermissionServiceIntTest {
     private PermissionScopeRegistry permissionScopeRegistry;
 
     @Autowired
+    private PermissionFacade permissionFacade;
+
+    @Autowired
     private PermissionService permissionService;
 
     @Autowired
@@ -150,7 +155,7 @@ class EmbeddedPermissionServiceIntTest {
         assertThat(permissionService.hasWorkspaceScope(workspaceId, EMBEDDED_VIEW_SCOPE)).isTrue();
         assertThat(permissionService.hasEmbeddedScope(EMBEDDED_VIEW_SCOPE)).isFalse();
         assertThat(permissionService.hasEmbeddedScope(EMBEDDED_VIEW_SCOPE, Environment.DEVELOPMENT)).isFalse();
-        assertThat(permissionService.getMyEmbeddedScopes(null)).isEmpty();
+        assertThat(permissionFacade.getMyEmbeddedScopes(null)).isEmpty();
     }
 
     @Test
@@ -170,7 +175,7 @@ class EmbeddedPermissionServiceIntTest {
         assertThat(permissionService.hasEmbeddedScope(EMBEDDED_EDIT_SCOPE, Environment.STAGING)).isFalse();
         assertThat(permissionService.hasEmbeddedScope(EMBEDDED_EDIT_SCOPE, Environment.PRODUCTION)).isFalse();
         assertThat(permissionService.hasEmbeddedScopeInEveryEnvironment(EMBEDDED_EDIT_SCOPE)).isFalse();
-        assertThat(permissionService.getMyEmbeddedScopes(Environment.PRODUCTION)).isEmpty();
+        assertThat(permissionFacade.getMyEmbeddedScopes(Environment.PRODUCTION)).isEmpty();
     }
 
     @Test
@@ -180,10 +185,10 @@ class EmbeddedPermissionServiceIntTest {
         Set<String> allScopeNames = permissionScopeRegistry.getAllScopeNames(PermissionScopeSide.EMBEDDED);
 
         assertThat(allScopeNames).contains(EMBEDDED_VIEW_SCOPE, EMBEDDED_EDIT_SCOPE);
-        assertThat(permissionService.getMyEmbeddedScopes(null)).isEqualTo(allScopeNames);
+        assertThat(permissionFacade.getMyEmbeddedScopes(null)).isEqualTo(allScopeNames);
 
         for (Environment environment : Environment.values()) {
-            assertThat(permissionService.getMyEmbeddedScopes(environment)).isEqualTo(allScopeNames);
+            assertThat(permissionFacade.getMyEmbeddedScopes(environment)).isEqualTo(allScopeNames);
 
             for (String scopeName : allScopeNames) {
                 assertThat(permissionService.hasEmbeddedScope(scopeName, environment)).isTrue();
@@ -199,9 +204,9 @@ class EmbeddedPermissionServiceIntTest {
     void testAnUnauthenticatedCallerGetsNoEmbeddedScopes() {
         SecurityContextHolder.clearContext();
 
-        assertThatThrownBy(() -> permissionService.getMyEmbeddedScopes(null))
+        assertThatThrownBy(() -> permissionFacade.getMyEmbeddedScopes(null))
             .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
-        assertThatThrownBy(() -> permissionService.getMyEmbeddedScopes(Environment.DEVELOPMENT))
+        assertThatThrownBy(() -> permissionFacade.getMyEmbeddedScopes(Environment.DEVELOPMENT))
             .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
     }
 
@@ -238,7 +243,8 @@ class EmbeddedPermissionServiceIntTest {
         EmbeddedSharedPermissionScopeProvider.class,
         ExecutionPermissionScopeProvider.class, IntegrationInstanceConfigurationPermissionScopeProvider.class,
         IntegrationPermissionScopeProvider.class, KnowledgeBasePermissionScopeProvider.class,
-        McpPermissionScopeProvider.class, PermissionScopeRegistry.class, PermissionServiceImpl.class,
+        McpPermissionScopeProvider.class, PermissionFacadeImpl.class, PermissionScopeRegistry.class,
+        PermissionServiceImpl.class,
         ProjectDeploymentEnvironmentResolver.class, ProjectDeploymentOwnershipResolver.class,
         ProjectDeploymentServiceImpl.class, ProjectOwnershipResolver.class, ProjectPermissionScopeProvider.class,
         WorkflowPermissionScopeProvider.class, WorkspacePermissionScopeProvider.class,

@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.mcp.server.security.web.filter;
 
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -48,16 +49,18 @@ public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
     private final McpServerService mcpServerService;
     private final PermissionService permissionService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
+    private final PermissionFacade permissionFacade;
 
     @SuppressFBWarnings("EI2")
     public AutomationMcpServerJwtAccessFilter(
         EnvironmentService environmentService, McpServerService mcpServerService, PermissionService permissionService,
-        WorkspaceMcpServerService workspaceMcpServerService) {
+        WorkspaceMcpServerService workspaceMcpServerService, PermissionFacade permissionFacade) {
 
         this.environmentService = environmentService;
         this.mcpServerService = mcpServerService;
         this.permissionService = permissionService;
         this.workspaceMcpServerService = workspaceMcpServerService;
+        this.permissionFacade = permissionFacade;
     }
 
     @Override
@@ -113,7 +116,7 @@ public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
         }
 
         return workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServer.getId())
-            .map(workspaceId -> permissionService.getMyWorkspaceRole(workspaceId) != null)
+            .map(workspaceId -> permissionFacade.getMyWorkspaceRole(workspaceId) != null)
             .orElse(false);
     }
 }

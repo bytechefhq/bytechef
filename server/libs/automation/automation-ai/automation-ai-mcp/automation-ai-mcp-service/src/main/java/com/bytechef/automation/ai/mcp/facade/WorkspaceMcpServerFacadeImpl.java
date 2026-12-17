@@ -18,7 +18,6 @@ package com.bytechef.automation.ai.mcp.facade;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.WorkspaceMcpServer;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.platform.audit.AuditData;
@@ -29,6 +28,7 @@ import com.bytechef.platform.mcp.audit.McpToolAuditEvents;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -55,25 +55,28 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
 
     private final McpComponentService mcpComponentService;
     private final McpProjectFacade mcpProjectFacade;
-    private final McpProjectService mcpProjectService;
     private final McpServerService mcpServerService;
     private final McpToolService mcpToolService;
     private final TagService tagService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
 
     @SuppressFBWarnings("EI")
     public WorkspaceMcpServerFacadeImpl(
-        McpComponentService mcpComponentService, McpProjectFacade mcpProjectFacade,
-        McpProjectService mcpProjectService, McpServerService mcpServerService, McpToolService mcpToolService,
-        TagService tagService, WorkspaceMcpServerService workspaceMcpServerService) {
+        McpComponentService mcpComponentService, McpProjectFacade mcpProjectFacade, McpServerService mcpServerService,
+        McpToolService mcpToolService,
+        TagService tagService, WorkspaceMcpServerService workspaceMcpServerService,
+        McpServerAccessFacade mcpServerAccessFacade, McpProjectAccessFacade mcpProjectAccessFacade) {
 
         this.mcpComponentService = mcpComponentService;
         this.mcpProjectFacade = mcpProjectFacade;
-        this.mcpProjectService = mcpProjectService;
         this.mcpServerService = mcpServerService;
         this.mcpToolService = mcpToolService;
         this.tagService = tagService;
         this.workspaceMcpServerService = workspaceMcpServerService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
     }
 
     @Override
@@ -86,7 +89,7 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
             .collect(Collectors.toSet());
 
         return mcpServerIds.stream()
-            .flatMap(mcpServerId -> mcpProjectService.getMcpServerMcpProjects(mcpServerId)
+            .flatMap(mcpServerId -> mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId)
                 .stream())
             .toList();
     }
@@ -98,7 +101,7 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
         List<WorkspaceMcpServer> workspaceMcpServers = workspaceMcpServerService.getWorkspaceMcpServers(workspaceId);
 
         return workspaceMcpServers.stream()
-            .map(workspaceMcpServer -> mcpServerService.getMcpServer(workspaceMcpServer.getMcpServerId()))
+            .map(workspaceMcpServer -> mcpServerAccessFacade.getMcpServer(workspaceMcpServer.getMcpServerId()))
             .toList();
     }
 
@@ -108,7 +111,7 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
     public List<Tag> getWorkspaceMcpServerTags(Long workspaceId) {
         List<Long> tagIds = workspaceMcpServerService.getWorkspaceMcpServers(workspaceId)
             .stream()
-            .map(workspaceMcpServer -> mcpServerService.getMcpServer(workspaceMcpServer.getMcpServerId()))
+            .map(workspaceMcpServer -> mcpServerAccessFacade.getMcpServer(workspaceMcpServer.getMcpServerId()))
             .flatMap(mcpServer -> CollectionUtils.stream(mcpServer.getTagIds()))
             .distinct()
             .toList();
@@ -190,7 +193,7 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
     @Override
     @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_DELETE')")
     public void deleteWorkspaceMcpServer(Long mcpServerId) {
-        for (McpProject mcpProject : mcpProjectService.getMcpServerMcpProjects(mcpServerId)) {
+        for (McpProject mcpProject : mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId)) {
             mcpProjectFacade.deleteMcpProject(mcpProject.getId());
         }
 
@@ -198,12 +201,12 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
     }
 
     private McpTool getAutomationMcpTool(long mcpToolId) {
-        McpTool mcpTool = mcpToolService.fetchMcpTool(mcpToolId)
+        McpTool mcpTool = mcpServerAccessFacade.fetchMcpTool(mcpToolId)
             .orElseThrow(() -> new IllegalArgumentException("MCP tool not found: " + mcpToolId));
 
         McpComponent mcpComponent = mcpComponentService.getMcpComponent(mcpTool.getMcpComponentId());
 
-        McpServer mcpServer = mcpServerService.getMcpServer(mcpComponent.getMcpServerId());
+        McpServer mcpServer = mcpServerAccessFacade.getMcpServer(mcpComponent.getMcpServerId());
 
         if (mcpServer.getType() != PlatformType.AUTOMATION) {
             throw new IllegalArgumentException(

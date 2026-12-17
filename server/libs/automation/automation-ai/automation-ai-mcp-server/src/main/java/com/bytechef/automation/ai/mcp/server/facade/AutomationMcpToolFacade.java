@@ -25,8 +25,8 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.server.exception.McpServerErrorType;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.ai.mcp.util.McpWorkflowUtils;
@@ -69,10 +69,9 @@ import com.bytechef.platform.external.invocation.WorkflowToolRunResult;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.facade.McpToolNameResolver;
 import com.bytechef.platform.mcp.service.McpComponentService;
-import com.bytechef.platform.mcp.service.McpServerService;
-import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.JobExecutionErrors;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -144,10 +143,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
     private final JobService jobService;
     private final @Nullable String publicUrl;
     private final McpComponentService mcpComponentService;
-    private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
-    private final McpServerService mcpServerService;
-    private final McpToolService mcpToolService;
     private final PrincipalJobFacade principalJobFacade;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache;
@@ -157,6 +153,8 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
     private final ToolOptionsResolver toolOptionsResolver;
     private final WorkflowService workflowService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
 
     @SuppressFBWarnings("EI")
     public AutomationMcpToolFacade(
@@ -165,14 +163,15 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         ClusterElementDefinitionService clusterElementDefinitionService, ConnectionService connectionService,
         Evaluator evaluator, JobCompletionAwaiter jobCompletionAwaiter, JobResumeFacade jobResumeFacade,
         JobService jobService,
-        McpComponentService mcpComponentService, McpProjectService mcpProjectService,
-        McpProjectWorkflowService mcpProjectWorkflowService, McpServerService mcpServerService,
-        McpToolService mcpToolService, PrincipalJobFacade principalJobFacade,
+        McpComponentService mcpComponentService,
+        McpProjectWorkflowService mcpProjectWorkflowService,
+        PrincipalJobFacade principalJobFacade,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         @Nullable String publicUrl, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
         ExternalInvocationRecorder externalInvocationRecorder, WorkflowService workflowService,
         WorkspaceMcpServerService workspaceMcpServerService, Executor remoteToolsExecutor,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers, McpServerAccessFacade mcpServerAccessFacade,
+        McpProjectAccessFacade mcpProjectAccessFacade) {
 
         super(evaluator);
 
@@ -186,10 +185,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         this.jobService = jobService;
         this.publicUrl = publicUrl;
         this.mcpComponentService = mcpComponentService;
-        this.mcpProjectService = mcpProjectService;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
-        this.mcpServerService = mcpServerService;
-        this.mcpToolService = mcpToolService;
         this.principalJobFacade = principalJobFacade;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.remoteToolsCache =
@@ -200,6 +196,8 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         this.toolOptionsResolver = new ToolOptionsResolver(clusterElementDefinitionFacade);
         this.workflowService = workflowService;
         this.workspaceMcpServerService = workspaceMcpServerService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
     }
 
     public FunctionToolCallback<Map<String, Object>, Object> getFunctionToolCallback(McpTool mcpTool) {
@@ -440,13 +438,13 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         long mcpToolId, @Nullable Long workspaceId) {
 
         try {
-            McpServer mcpServer = readMcpServerConfiguration(() -> mcpServerService.getMcpServer(mcpServerId));
+            McpServer mcpServer = readMcpServerConfiguration(() -> mcpServerAccessFacade.getMcpServer(mcpServerId));
 
             if (!mcpServer.isEnabled()) {
                 throw new ConfigurationException("MCP server is disabled", McpServerErrorType.MCP_SERVER_DISABLED);
             }
 
-            boolean toolEnabled = readMcpServerConfiguration(() -> mcpToolService.fetchMcpTool(mcpToolId))
+            boolean toolEnabled = readMcpServerConfiguration(() -> mcpServerAccessFacade.fetchMcpTool(mcpToolId))
                 .map(McpTool::isEnabled)
                 .orElse(false);
 
@@ -574,13 +572,13 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
             .orElse(null);
 
         return request -> {
-            McpServer mcpServer = readMcpServerConfiguration(() -> mcpServerService.getMcpServer(mcpServerId));
+            McpServer mcpServer = readMcpServerConfiguration(() -> mcpServerAccessFacade.getMcpServer(mcpServerId));
 
             if (!mcpServer.isEnabled()) {
                 throw new ConfigurationException("MCP server is disabled", McpServerErrorType.MCP_SERVER_DISABLED);
             }
 
-            boolean toolEnabled = readMcpServerConfiguration(() -> mcpToolService.fetchMcpTool(mcpToolId))
+            boolean toolEnabled = readMcpServerConfiguration(() -> mcpServerAccessFacade.fetchMcpTool(mcpToolId))
                 .map(McpTool::isEnabled)
                 .orElse(false);
 
@@ -642,7 +640,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         long projectDeploymentWorkflowId = Objects.requireNonNull(projectDeploymentWorkflow.getId());
 
         return inputParameters -> {
-            McpServer mcpServer = readMcpServerConfiguration(() -> mcpServerService.getMcpServer(mcpServerId));
+            McpServer mcpServer = readMcpServerConfiguration(() -> mcpServerAccessFacade.getMcpServer(mcpServerId));
 
             if (!mcpServer.isEnabled()) {
                 throw new ConfigurationException("MCP server is disabled", McpServerErrorType.MCP_SERVER_DISABLED);
@@ -818,7 +816,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         }
 
         List<McpProject> mcpProjects = readMcpServerConfiguration(
-            () -> mcpProjectService.getMcpServerMcpProjects(mcpServerId));
+            () -> mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId));
 
         for (McpProject mcpProject : mcpProjects) {
             for (McpProjectWorkflow mcpProjectWorkflow : mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(

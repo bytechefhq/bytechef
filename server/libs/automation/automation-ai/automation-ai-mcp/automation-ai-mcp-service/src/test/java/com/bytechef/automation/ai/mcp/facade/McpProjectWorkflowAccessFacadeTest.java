@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.mcp.service;
+package com.bytechef.automation.ai.mcp.facade;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -24,7 +24,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
-import com.bytechef.automation.ai.mcp.repository.McpProjectWorkflowRepository;
+import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -50,7 +50,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 /**
  * @author Ivica Cardic
  */
-class McpProjectWorkflowServiceTest {
+class McpProjectWorkflowAccessFacadeTest {
 
     private static final long MCP_PROJECT_ID = 3L;
     private static final String MCP_PROJECT_TYPE = "McpProject";
@@ -207,7 +207,7 @@ class McpProjectWorkflowServiceTest {
         }
 
         private void assertResourceGuard(
-            Consumer<McpProjectWorkflowService> invocation, long expectedId, String expectedType,
+            Consumer<McpProjectWorkflowAccessFacade> invocation, long expectedId, String expectedType,
             String expectedScope, boolean granted) {
 
             PermissionService permissionService = mock(PermissionService.class);
@@ -221,7 +221,7 @@ class McpProjectWorkflowServiceTest {
         }
 
         private void assertCompoundGuard(
-            Consumer<McpProjectWorkflowService> invocation, boolean workflowGranted, boolean projectGranted) {
+            Consumer<McpProjectWorkflowAccessFacade> invocation, boolean workflowGranted, boolean projectGranted) {
 
             PermissionService permissionService = mock(PermissionService.class);
 
@@ -239,18 +239,18 @@ class McpProjectWorkflowServiceTest {
         }
 
         private void assertInvocationOutcome(
-            Consumer<McpProjectWorkflowService> invocation, PermissionService permissionService, boolean allowed) {
+            Consumer<McpProjectWorkflowAccessFacade> invocation, PermissionService permissionService, boolean allowed) {
 
-            McpProjectWorkflowService securedMcpProjectWorkflowService = secure(
-                new McpProjectWorkflowServiceImpl(bodyReachedMock(McpProjectWorkflowRepository.class)),
+            McpProjectWorkflowAccessFacade securedMcpProjectWorkflowAccessFacade = secure(
+                new McpProjectWorkflowAccessFacadeImpl(bodyReachedMock(McpProjectWorkflowService.class)),
                 permissionService);
 
             if (allowed) {
-                assertThatThrownBy(() -> invocation.accept(securedMcpProjectWorkflowService))
+                assertThatThrownBy(() -> invocation.accept(securedMcpProjectWorkflowAccessFacade))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage(BODY_REACHED);
             } else {
-                assertThatThrownBy(() -> invocation.accept(securedMcpProjectWorkflowService))
+                assertThatThrownBy(() -> invocation.accept(securedMcpProjectWorkflowAccessFacade))
                     .isInstanceOf(AccessDeniedException.class);
             }
         }

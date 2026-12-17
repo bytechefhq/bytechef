@@ -18,8 +18,8 @@ package com.bytechef.platform.configuration.web.graphql;
 
 import static org.mockito.Mockito.when;
 
-import com.bytechef.platform.component.log.EditorLogFileStorage;
 import com.bytechef.platform.component.log.domain.LogEntry;
+import com.bytechef.platform.component.log.facade.EditorLogFileFacade;
 import com.bytechef.platform.configuration.web.graphql.config.PlatformConfigurationGraphQlConfigurationSharedMocks;
 import com.bytechef.platform.configuration.web.graphql.config.PlatformConfigurationGraphQlTestConfiguration;
 import java.time.Instant;
@@ -64,13 +64,13 @@ public class EditorLogFileGraphQlControllerIntTest {
     private GraphQlTester graphQlTester;
 
     @MockitoBean
-    private EditorLogFileStorage editorLogFileStorage;
+    private EditorLogFileFacade editorLogFileFacade;
 
     @Test
     void testFiltersByClusterElementCallId() {
         Instant now = Instant.parse("2026-09-04T10:00:00Z");
 
-        when(editorLogFileStorage.readLogEntriesByJobId(1L)).thenReturn(List.of(
+        when(editorLogFileFacade.readLogEntriesByJobId(1L)).thenReturn(List.of(
             logEntry(now, "from a", "a"),
             logEntry(now.plusSeconds(1), "from b", "b"),
             logEntry(now.plusSeconds(2), "from nobody", null)));

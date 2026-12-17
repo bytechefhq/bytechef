@@ -34,7 +34,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
@@ -112,7 +111,6 @@ public class McpServerServiceImpl implements McpServerService {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
     public McpServer getMcpServer(long mcpServerId) {
         return mcpServerRepository.findById(mcpServerId)
             .orElseThrow(() -> new NoSuchElementException("MCP server with id " + mcpServerId + " not found"));
@@ -128,7 +126,6 @@ public class McpServerServiceImpl implements McpServerService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT')")
     public String getEditableMcpServerSecretKey(long mcpServerId) {
         McpServer mcpServer = mcpServerRepository.findById(mcpServerId)
             .orElseThrow(() -> new IllegalArgumentException("MCP server with id " + mcpServerId + " not found"));
@@ -210,7 +207,6 @@ public class McpServerServiceImpl implements McpServerService {
         @AuditData(key = "name", value = "#result?.name"),
         @AuditData(key = "enabled", value = "#result?.enabled")
     })
-    @PreAuthorize("hasPermission(#mcpServer.id, 'McpServer', 'MCP_EDIT')")
     public McpServer update(McpServer mcpServer) {
         checkAuthenticationRequiredForEnforcement(mcpServer);
 
@@ -238,7 +234,6 @@ public class McpServerServiceImpl implements McpServerService {
         @AuditData(key = "name", value = "#result?.name"),
         @AuditData(key = "type", value = "#result?.type")
     })
-    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpServer rotateSecretKey(long mcpServerId) {
         McpServer mcpServer = mcpServerRepository.findById(mcpServerId)
             .orElseThrow(() -> new NoSuchElementException("MCP server with id " + mcpServerId + " not found"));
@@ -267,7 +262,6 @@ public class McpServerServiceImpl implements McpServerService {
         @AuditData(key = "name", value = "#result?.name"),
         @AuditData(key = "enabled", value = "#result?.enabled")
     })
-    @PreAuthorize("hasPermission(#id, 'McpServer', 'MCP_EDIT')")
     public McpServer update(long id, String name, Boolean enabled) {
         return update(id, name, enabled, null, null);
     }
@@ -280,7 +274,6 @@ public class McpServerServiceImpl implements McpServerService {
         @AuditData(key = "authenticationRequired", value = "#authenticationRequired"),
         @AuditData(key = "enforceToolAuthorization", value = "#enforceToolAuthorization")
     })
-    @PreAuthorize("hasPermission(#id, 'McpServer', 'MCP_EDIT')")
     public McpServer update(
         long id, String name, Boolean enabled, Boolean enforceToolAuthorization, Boolean authenticationRequired) {
 
