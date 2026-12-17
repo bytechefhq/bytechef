@@ -19,6 +19,7 @@ package com.bytechef.server.config;
 import com.bytechef.ai.copilot.repository.converter.ListDoubleToPGObjectConverter;
 import com.bytechef.ai.copilot.repository.converter.MapToPGObjectConverter;
 import com.bytechef.ai.copilot.repository.converter.PGObjectToListDoubleConverter;
+import com.bytechef.ai.copilot.repository.converter.PGobjectJdbcCustomConversions;
 import com.bytechef.ai.copilot.repository.converter.PGobjectToMapConverter;
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
@@ -60,9 +61,11 @@ import org.springframework.data.jdbc.core.convert.DataAccessStrategy;
 import org.springframework.data.jdbc.core.convert.DefaultDataAccessStrategy;
 import org.springframework.data.jdbc.core.convert.InsertStrategyFactory;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
+import org.springframework.data.jdbc.core.convert.JdbcCustomConversions;
 import org.springframework.data.jdbc.core.convert.QueryMappingConfiguration;
 import org.springframework.data.jdbc.core.convert.SqlGeneratorSource;
 import org.springframework.data.jdbc.core.convert.SqlParametersFactory;
+import org.springframework.data.jdbc.core.dialect.JdbcDialect;
 import org.springframework.data.jdbc.core.mapping.JdbcMappingContext;
 import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration;
 import org.springframework.data.relational.core.dialect.Dialect;
@@ -81,14 +84,17 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration
 public class JdbcConfiguration extends AbstractJdbcConfiguration {
 
+    private final ApplicationContext applicationContext;
     private final DataSourceProperties dataSourceProperties;
     private final Encryption encryption;
     private final ObjectMapper objectMapper;
 
     @SuppressFBWarnings("EI2")
     public JdbcConfiguration(
-        DataSourceProperties dataSourceProperties, Encryption encryption, ObjectMapper objectMapper) {
+        ApplicationContext applicationContext, DataSourceProperties dataSourceProperties, Encryption encryption,
+        ObjectMapper objectMapper) {
 
+        this.applicationContext = applicationContext;
         this.dataSourceProperties = dataSourceProperties;
         this.encryption = encryption;
         this.objectMapper = objectMapper;
@@ -149,6 +155,12 @@ public class JdbcConfiguration extends AbstractJdbcConfiguration {
     @Primary
     PlatformTransactionManager transactionManager(DataSource dataSource) {
         return new JdbcTransactionManager(dataSource);
+    }
+
+    @Bean
+    @Override
+    public JdbcCustomConversions jdbcCustomConversions() {
+        return PGobjectJdbcCustomConversions.create(applicationContext.getBean(JdbcDialect.class), userConverters());
     }
 
     @Override
