@@ -100,8 +100,12 @@ public class SpaWebFilter extends OncePerRequestFilter {
         return matcher.find();
     }
 
+    private static boolean hasPathPrefix(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/");
+    }
+
     private boolean isNonSpaPath(String path) {
         return nonSpaPathPrefixes.stream()
-            .noneMatch(path::startsWith);
+            .noneMatch(prefix -> hasPathPrefix(path, prefix));
     }
 }
