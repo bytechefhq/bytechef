@@ -8,23 +8,41 @@
 npm install @bytechef/embedded
 ```
 
-Requires `react` and `react-dom` >= 19.2.3 as peer dependencies.
+Requires `react` and `react-dom` >= 19.2.3 as peer dependencies, and ByteChef server 0.40.0 or later. The
+components load their own styles.
 
-## Features
+The package is `0.x`, so a minor version can contain breaking changes.
 
-- ⚛️ **React** component library with **TypeScript**.
+## Documentation
 
-- 🏗️ **Vite** as development environment.
+[Installing the SDK](https://docs.bytechef.io/platform/embedded/get-started/initial-setup/installing-the-sdk) covers installing the package and signing the
+JWT that identifies your end user. Every surface takes that `jwtToken`, plus `baseUrl` (default
+`https://app.bytechef.io`) and `environment` (`DEVELOPMENT`, `STAGING` or `PRODUCTION`, default `PRODUCTION`).
 
-- 🌳 **Tree shaking**, for not distributing dead-code.
+| Export | What it does | Docs |
+|---|---|---|
+| `useConnectDialog` | Opens the Connect dialog, where an end user authorizes an integration | [Connect dialog](https://docs.bytechef.io/platform/embedded/get-started/initial-setup/displaying-the-connect-dialog) |
+| `useActivationDialog`, `ActivationDialog` | Activates or edits one automation template from your own page | [Activation dialog](https://docs.bytechef.io/platform/embedded/build/automations/activation-dialog) |
+| `AutomationHub` | Embeds the Automation Hub: the template catalog, the user's automations and connections | [Automation Hub](https://docs.bytechef.io/platform/embedded/build/automations/automation-hub) |
+| `IntegrationMarketplace` | Embeds an integration catalog that opens the Connect dialog | [Integration Marketplace](https://docs.bytechef.io/platform/embedded/build/integration-marketplace) |
+| `EmbeddedWorkflowBuilder` | Embeds the workflow editor so end users build their own automations | [Workflow builder](https://docs.bytechef.io/platform/embedded/build/automations/automation-workflows) |
 
-- 📚 **Storybook** for live viewing the components.
+## Quick start
 
-- 🖌️ **CSS Modules** in development, compiled CSS for production builds.
+```tsx
+import {useConnectDialog} from '@bytechef/embedded';
 
-- 🧪 Testing with **Vitest** and **React Testing Library**.
+function ConnectButton({jwtToken}: {jwtToken: string}) {
+    const {openDialog} = useConnectDialog({
+        baseUrl: 'https://app.bytechef.io',
+        environment: 'PRODUCTION',
+        integrationId: 1050,
+        jwtToken,
+    });
 
-- ✅ Code quality tools with **ESLint**, **Prettier** and **Stylelint**.
+    return <button onClick={openDialog}>Connect</button>;
+}
+```
 
 ## Components
 
@@ -178,7 +196,7 @@ concurrently with the `test-apps` Next.js dev server.
 
 #### Suggested workflow steps
 
-Develop against the embedded sample app in [`../test-apps`](../test-apps) -- a standalone Next.js
+Develop against the embedded sample app in [`test-apps`](https://github.com/bytechefhq/bytechef/tree/master/sdks/frontend/embedded/test-apps) -- a standalone Next.js
 consumer that calls `useConnectDialog` the same way a customer's app would. Do **not** wire the SDK
 into the ByteChef client (`client/`) itself; that is not a consumer of this package.
 
@@ -193,8 +211,8 @@ into the ByteChef client (`client/`) itself; that is not a consumer of this pack
 
 The sample app's `useConnectDialog({baseUrl, environment, integrationId, jwtToken})` call in
 `test-apps/app/page.tsx` is the reference usage -- all options are described in
-`UseConnectDialogProps`. See [`../test-apps/README.md`](../test-apps/README.md) for how it generates
-JWTs server-side, and [`../DEVELOPMENT.md`](../DEVELOPMENT.md) for the full development guide.
+`UseConnectDialogProps`. See [`test-apps/README.md`](https://github.com/bytechefhq/bytechef/tree/master/sdks/frontend/embedded/test-apps/README.md) for how it generates
+JWTs server-side, and [`DEVELOPMENT.md`](https://github.com/bytechefhq/bytechef/tree/master/sdks/frontend/embedded/DEVELOPMENT.md) for the full development guide.
 
 #### Troubleshooting
 

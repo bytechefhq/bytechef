@@ -41,23 +41,24 @@ npm run install:test-app
 
 - [DEVELOPMENT.md](DEVELOPMENT.md) - Detailed development guide with hot reload setup
 - [library/README.md](library/README.md) - Library documentation
+- [Embedded docs](https://docs.bytechef.io/platform/embedded/get-started/initial-setup/installing-the-sdk) - Installing the SDK and using each component
 
 ## Package Versions
 
 All packages are synchronized with the following versions:
 
-- **Storybook**: 10.1.11
-- **Vite**: 7.3.1
-- **React**: 19.2.3
-- **Next.js**: 16.1.1
-- **TypeScript**: 5.7.3
+- **Storybook**: 10.4
+- **Vite**: 8.0
+- **React**: 19.2
+- **Next.js**: 16.2
+- **TypeScript**: 5.7
 
 ## Key Features
 
 - ✅ Hot reload development with npm link
 - ✅ Local registry support with Verdaccio
 - ✅ Storybook 10 for component development
-- ✅ Vite 7 for fast builds
+- ✅ Vite 8 for fast builds
 - ✅ TypeScript support
 - ✅ Testing with Vitest
 
