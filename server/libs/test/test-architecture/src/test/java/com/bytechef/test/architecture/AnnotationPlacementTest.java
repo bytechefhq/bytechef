@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
  */
 class AnnotationPlacementTest {
 
+    private static final String AUTOWIRED = "org.springframework.beans.factory.annotation.Autowired";
     private static final String POST_AUTHORIZE = "org.springframework.security.access.prepost.PostAuthorize";
     private static final String PRE_AUTHORIZE = "org.springframework.security.access.prepost.PreAuthorize";
     private static final String TRANSACTIONAL = "org.springframework.transaction.annotation.Transactional";
@@ -85,5 +86,37 @@ class AnnotationPlacementTest {
     @Test
     void testFieldsAreNotInjected() {
         ServerClasses.checkFrozen(GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION);
+    }
+
+    @Test
+    void testMethodsAreNotInjected() {
+        ServerClasses.checkFrozen(
+            noMethods()
+                .should()
+                .beAnnotatedWith(AUTOWIRED)
+                .as("Methods are not @Autowired. Inject through the constructor."));
+    }
+
+    @Test
+    void testTransactionsAreOnServiceAndFacadeClassesOnly() {
+        ServerClasses.checkFrozen(
+            noClasses()
+                .that()
+                .resideOutsideOfPackages("..facade..", "..service..")
+                .should()
+                .beAnnotatedWith(TRANSACTIONAL)
+                .as("@Transactional is set on services and facades only."));
+    }
+
+    @Test
+    void testTransactionsAreOnServiceAndFacadeMethodsOnly() {
+        ServerClasses.checkFrozen(
+            noMethods()
+                .that()
+                .areDeclaredInClassesThat()
+                .resideOutsideOfPackages("..facade..", "..service..")
+                .should()
+                .beAnnotatedWith(TRANSACTIONAL)
+                .as("@Transactional is set on service and facade methods only."));
     }
 }
