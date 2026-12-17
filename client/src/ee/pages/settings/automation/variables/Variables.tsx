@@ -27,7 +27,9 @@ const Variables = () => {
 
     const canManage = useIsTenantAdmin();
 
-    const invalidateWorkspaceVariables = () => queryClient.invalidateQueries({queryKey: ['workspaceVariables']});
+    const invalidateWorkspaceVariables = () => {
+        void queryClient.invalidateQueries({queryKey: ['workspaceVariables']});
+    };
 
     return (
         <VariablesProvider
