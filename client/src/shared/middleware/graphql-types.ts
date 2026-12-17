@@ -2983,6 +2983,7 @@ export type Mutation = {
   createDataTable: Scalars['Boolean']['output'];
   createEmbeddedMcpComponent?: Maybe<McpComponent>;
   createEmbeddedMcpServer?: Maybe<McpServer>;
+  createEmbeddedVariable: Variable;
   createIdentityProvider: IdentityProviderType;
   createIntegrationCodeWorkflow: Scalars['ID']['output'];
   createKnowledgeBase?: Maybe<KnowledgeBase>;
@@ -3066,6 +3067,7 @@ export type Mutation = {
   deleteEmbeddedMcpComponent?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpTool?: Maybe<Scalars['Boolean']['output']>;
+  deleteEmbeddedVariable: Scalars['Boolean']['output'];
   deleteIdentityProvider: Scalars['Boolean']['output'];
   deleteJobFileLogs: Scalars['Boolean']['output'];
   deleteKnowledgeBase?: Maybe<Scalars['Boolean']['output']>;
@@ -3273,6 +3275,7 @@ export type Mutation = {
   updateEmbeddedMcpServerUrl?: Maybe<McpServer>;
   updateEmbeddedMcpTool?: Maybe<McpTool>;
   updateEmbeddedMcpToolEnabled?: Maybe<McpTool>;
+  updateEmbeddedVariable: Variable;
   updateIdentityProvider: IdentityProviderType;
   updateIntegrationCodeWorkflowSource: Scalars['Boolean']['output'];
   updateIntegrationWorkflowPermissionExpression?: Maybe<IntegrationWorkflow>;
@@ -3537,6 +3540,12 @@ export type MutationCreateEmbeddedMcpComponentArgs = {
 
 export type MutationCreateEmbeddedMcpServerArgs = {
   input: CreateEmbeddedMcpServerInput;
+};
+
+
+export type MutationCreateEmbeddedVariableArgs = {
+  environmentId: Scalars['ID']['input'];
+  input: VariableInput;
 };
 
 
@@ -3811,6 +3820,12 @@ export type MutationDeleteEmbeddedMcpServerArgs = {
 
 
 export type MutationDeleteEmbeddedMcpToolArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteEmbeddedVariableArgs = {
+  environmentId: Scalars['ID']['input'];
   id: Scalars['ID']['input'];
 };
 
@@ -4693,6 +4708,13 @@ export type MutationUpdateEmbeddedMcpToolEnabledArgs = {
 };
 
 
+export type MutationUpdateEmbeddedVariableArgs = {
+  environmentId: Scalars['ID']['input'];
+  id: Scalars['ID']['input'];
+  input: VariableInput;
+};
+
+
 export type MutationUpdateIdentityProviderArgs = {
   id: Scalars['ID']['input'];
   input: IdentityProviderInput;
@@ -5504,6 +5526,7 @@ export type Query = {
   embeddedMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   embeddedMcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
   embeddedSearch: Array<EmbeddedSearchResult>;
+  embeddedVariables: Array<Variable>;
   endpointDiscoveryStatus?: Maybe<EndpointDiscoveryResult>;
   /**
    * Preview what promoting a resource into another environment will do (create vs. update, the changes to its assets,
@@ -6358,6 +6381,11 @@ export type QueryEmbeddedSearchArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   query: Scalars['String']['input'];
   types?: InputMaybe<Array<EmbeddedSearchAssetType>>;
+};
+
+
+export type QueryEmbeddedVariablesArgs = {
+  environmentId: Scalars['ID']['input'];
 };
 
 

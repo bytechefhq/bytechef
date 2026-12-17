@@ -3870,6 +3870,14 @@ export type UsersQueryVariables = Exact<{
 
 export type UsersQuery = { users: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string | null, login: string | null, email: string | null, externalId: string | null, firstName: string | null, lastName: string | null, activated: boolean | null, authorities: Array<string | null> | null } | null> } | null };
 
+export type CreateEmbeddedVariableMutationVariables = Exact<{
+  environmentId: string | number;
+  input: Types.VariableInput;
+}>;
+
+
+export type CreateEmbeddedVariableMutation = { createEmbeddedVariable: { id: string, name: string, value: string } };
+
 export type CreateWorkspaceVariableMutationVariables = Exact<{
   workspaceId: string | number;
   environmentId: string | number;
@@ -3879,6 +3887,14 @@ export type CreateWorkspaceVariableMutationVariables = Exact<{
 
 export type CreateWorkspaceVariableMutation = { createWorkspaceVariable: { id: string, name: string, value: string } };
 
+export type DeleteEmbeddedVariableMutationVariables = Exact<{
+  environmentId: string | number;
+  id: string | number;
+}>;
+
+
+export type DeleteEmbeddedVariableMutation = { deleteEmbeddedVariable: boolean };
+
 export type DeleteWorkspaceVariableMutationVariables = Exact<{
   workspaceId: string | number;
   environmentId: string | number;
@@ -3887,6 +3903,22 @@ export type DeleteWorkspaceVariableMutationVariables = Exact<{
 
 
 export type DeleteWorkspaceVariableMutation = { deleteWorkspaceVariable: boolean };
+
+export type EmbeddedVariablesQueryVariables = Exact<{
+  environmentId: string | number;
+}>;
+
+
+export type EmbeddedVariablesQuery = { embeddedVariables: Array<{ id: string, name: string, value: string, environmentId: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null }> };
+
+export type UpdateEmbeddedVariableMutationVariables = Exact<{
+  environmentId: string | number;
+  id: string | number;
+  input: Types.VariableInput;
+}>;
+
+
+export type UpdateEmbeddedVariableMutation = { updateEmbeddedVariable: { id: string, name: string, value: string } };
 
 export type UpdateWorkspaceVariableMutationVariables = Exact<{
   workspaceId: string | number;
@@ -18152,6 +18184,29 @@ export const useUsersQuery = <
   }
     )};
 
+export const CreateEmbeddedVariableDocument = new TypedDocumentString(`
+    mutation createEmbeddedVariable($environmentId: ID!, $input: VariableInput!) {
+  createEmbeddedVariable(environmentId: $environmentId, input: $input) {
+    id
+    name
+    value
+  }
+}
+    `);
+
+export const useCreateEmbeddedVariableMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateEmbeddedVariableMutation, TError, CreateEmbeddedVariableMutationVariables, TContext>) => {
+    
+    return useMutation<CreateEmbeddedVariableMutation, TError, CreateEmbeddedVariableMutationVariables, TContext>(
+      {
+    mutationKey: ['createEmbeddedVariable'],
+    mutationFn: (variables?: CreateEmbeddedVariableMutationVariables) => fetcher<CreateEmbeddedVariableMutation, CreateEmbeddedVariableMutationVariables>(CreateEmbeddedVariableDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const CreateWorkspaceVariableDocument = new TypedDocumentString(`
     mutation createWorkspaceVariable($workspaceId: ID!, $environmentId: ID!, $input: VariableInput!) {
   createWorkspaceVariable(
@@ -18179,6 +18234,25 @@ export const useCreateWorkspaceVariableMutation = <
   }
     )};
 
+export const DeleteEmbeddedVariableDocument = new TypedDocumentString(`
+    mutation deleteEmbeddedVariable($environmentId: ID!, $id: ID!) {
+  deleteEmbeddedVariable(environmentId: $environmentId, id: $id)
+}
+    `);
+
+export const useDeleteEmbeddedVariableMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteEmbeddedVariableMutation, TError, DeleteEmbeddedVariableMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteEmbeddedVariableMutation, TError, DeleteEmbeddedVariableMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteEmbeddedVariable'],
+    mutationFn: (variables?: DeleteEmbeddedVariableMutationVariables) => fetcher<DeleteEmbeddedVariableMutation, DeleteEmbeddedVariableMutationVariables>(DeleteEmbeddedVariableDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const DeleteWorkspaceVariableDocument = new TypedDocumentString(`
     mutation deleteWorkspaceVariable($workspaceId: ID!, $environmentId: ID!, $id: ID!) {
   deleteWorkspaceVariable(
@@ -18198,6 +18272,60 @@ export const useDeleteWorkspaceVariableMutation = <
       {
     mutationKey: ['deleteWorkspaceVariable'],
     mutationFn: (variables?: DeleteWorkspaceVariableMutationVariables) => fetcher<DeleteWorkspaceVariableMutation, DeleteWorkspaceVariableMutationVariables>(DeleteWorkspaceVariableDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const EmbeddedVariablesDocument = new TypedDocumentString(`
+    query embeddedVariables($environmentId: ID!) {
+  embeddedVariables(environmentId: $environmentId) {
+    id
+    name
+    value
+    environmentId
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+  }
+}
+    `);
+
+export const useEmbeddedVariablesQuery = <
+      TData = EmbeddedVariablesQuery,
+      TError = unknown
+    >(
+      variables: EmbeddedVariablesQueryVariables,
+      options?: Omit<UseQueryOptions<EmbeddedVariablesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<EmbeddedVariablesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<EmbeddedVariablesQuery, TError, TData>(
+      {
+    queryKey: ['embeddedVariables', variables],
+    queryFn: fetcher<EmbeddedVariablesQuery, EmbeddedVariablesQueryVariables>(EmbeddedVariablesDocument, variables),
+    ...options
+  }
+    )};
+
+export const UpdateEmbeddedVariableDocument = new TypedDocumentString(`
+    mutation updateEmbeddedVariable($environmentId: ID!, $id: ID!, $input: VariableInput!) {
+  updateEmbeddedVariable(environmentId: $environmentId, id: $id, input: $input) {
+    id
+    name
+    value
+  }
+}
+    `);
+
+export const useUpdateEmbeddedVariableMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateEmbeddedVariableMutation, TError, UpdateEmbeddedVariableMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateEmbeddedVariableMutation, TError, UpdateEmbeddedVariableMutationVariables, TContext>(
+      {
+    mutationKey: ['updateEmbeddedVariable'],
+    mutationFn: (variables?: UpdateEmbeddedVariableMutationVariables) => fetcher<UpdateEmbeddedVariableMutation, UpdateEmbeddedVariableMutationVariables>(UpdateEmbeddedVariableDocument, variables)(),
     ...options
   }
     )};
