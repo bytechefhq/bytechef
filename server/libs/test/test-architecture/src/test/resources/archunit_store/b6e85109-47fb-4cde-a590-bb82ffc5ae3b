@@ -1,0 +1,2 @@
+Class <com.bytechef.ee.embedded.configuration.search.EmbeddedSearchFacadeImpl> is annotated with @Transactional in (EmbeddedSearchFacadeImpl.java:0)
+Class <com.bytechef.platform.ai.auto.memory.AiAutoMemoryServiceImpl> is annotated with @Transactional in (AiAutoMemoryServiceImpl.java:0)
