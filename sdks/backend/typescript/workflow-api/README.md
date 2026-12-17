@@ -97,8 +97,41 @@ See [`examples/`](https://github.com/bytechefhq/bytechef/tree/master/sdks/backen
 
 ## Development
 
+The types live in one hand-written file, `src/index.ts`. They describe the object the server's code workflow loaders
+read, so a change to what a loader accepts needs a matching change here:
+
+- `server/ee/libs/platform/platform-code-workflow/platform-code-workflow-loader/platform-code-workflow-loader-api`
+  (`AbstractHandlerPolyglotEngine`), shared by both loaders
+- `server/ee/libs/automation/automation-code-workflow-loader` for `ProjectDefinition`
+- `server/ee/libs/embedded/embedded-code-workflow-loader` for `IntegrationDefinition`
+
+The Python package, `sdks/backend/python/workflow-api`, carries the same types as `bytechef-workflow-api`. Change both
+together.
+
+### Build and check
+
 ```bash
+cd sdks/backend/typescript/workflow-api
 npm install
 npm run build
 npm run check:examples
 ```
+
+`check:examples` builds the package, installs it into `examples/` from this folder (`file:..`) and compiles the three
+examples with `tsc`. A type change that breaks an example fails here. No CI job runs these checks, so run them before
+you open a pull request.
+
+### Publish to npm
+
+Publish from this folder, with publish rights on the `@bytechef` npm scope. The package has no `prepublishOnly`
+script and ships only `dist/`, so build it first:
+
+```bash
+# Set the new version in package.json, then
+npm run build
+npm publish
+```
+
+`publishConfig.access` is `public`, so no `--access` flag is needed. The JavaScript sample repositories depend on
+`@bytechef/workflow-api` with a caret range (`^0.1.0`), so a new `0.1.x` reaches them on their next install, while
+`0.2.0` needs their `package.json` updated.
