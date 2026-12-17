@@ -15,13 +15,7 @@ import DataSyncsFilterLeftSidebarNav, {
 import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import getProjectDataSyncSummaries from '@/pages/automation/data-syncs/utils/getProjectDataSyncSummaries';
 import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/automation/journey/automationJourneySteps';
-import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import loadProject from '@/pages/automation/project/loadProject';
-import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
-import ProjectAgentList from '@/pages/automation/projects/components/project-agent-list/ProjectAgentList';
-import ProjectDataSyncCreationActions from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncCreationActions';
-import ProjectDataSyncList from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncList';
-import ProjectWorkflowList from '@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowList';
 import {FIRST_RUN_JOURNEY, useNewProjectActions} from '@/pages/automation/projects/components/useNewProjectActions';
 import {useOpenProjects} from '@/pages/automation/projects/hooks/useOpenProjects';
 import getContentFilterTitle from '@/pages/automation/projects/utils/getContentFilterTitle';
@@ -48,9 +42,8 @@ import {useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import CategoryGroupedRows from './components/CategoryGroupedRows';
-import ProjectDeploymentRows from './components/ProjectDeploymentRows';
+import ProjectListRow from './components/ProjectListRow';
 import ProjectListSkeleton, {ProjectListColumnHeader} from './components/ProjectListSkeleton';
-import ProjectRow from './components/ProjectRow';
 import {useProjectListControls} from './hooks/useProjectListControls';
 import {
     EMPTY_PROJECT_STATUS_FILTER_MESSAGES,
@@ -243,75 +236,25 @@ const Projects2 = () => {
 
     const dataSyncSummariesByProjectId = useMemo(() => getProjectDataSyncSummaries(dataSyncs), [dataSyncs]);
 
-    const renderProjectRow = (project: Project) => {
-        const openProject = openProjects.get(project.id!);
-        const projectTagIds = project.tags?.map((tag) => tag.id);
-        const agentSummary = agentSummariesByProjectId.get(project.id!);
-        const agentCount = agentSummary?.count ?? 0;
-        const dataSyncSummary = dataSyncSummariesByProjectId.get(project.id!);
-        const dataSyncCount = dataSyncSummary?.count ?? 0;
-
-        return (
-            <ProjectRow
-                activeTab={openProject?.tab}
-                agentCount={agentCount}
-                agentsActions={
-                    agentCount > 0 ? <ProjectAgentCreationActions placement="tabRow" project={project} /> : undefined
-                }
-                agentsContent={<ProjectAgentList project={project} />}
-                dataSyncCount={dataSyncCount}
-                dataSyncsActions={
-                    dataSyncCount > 0 ? (
-                        <ProjectDataSyncCreationActions placement="tabRow" project={project} />
-                    ) : undefined
-                }
-                dataSyncsContent={<ProjectDataSyncList project={project} />}
-                dateKind={sort.key === 'published' ? 'published' : 'modified'}
-                defaultTab={defaultTab}
-                deploymentsContent={
-                    <ProjectDeploymentsPanel
-                        enabled
-                        expandAll
-                        expandedProjectDeploymentId={openProject?.expandedProjectDeploymentId}
-                        onProjectDeploymentSaved={(projectDeploymentId) =>
-                            handleTabChange(project.id!, 'deployments', projectDeploymentId)
-                        }
-                        project={project}
-                        renderDeployments={(projectDeployments, deploymentContext) => (
-                            <ProjectDeploymentRows
-                                componentDefinitions={deploymentContext.componentDefinitions}
-                                expandAll
-                                expandedProjectDeploymentId={openProject?.expandedProjectDeploymentId}
-                                project={project}
-                                projectDeployments={projectDeployments}
-                                tags={deploymentContext.tags}
-                                taskDispatcherDefinitions={deploymentContext.taskDispatcherDefinitions}
-                            />
-                        )}
-                    />
-                }
-                firstAgentPath={agentSummary?.firstAgentPath}
-                firstDataSyncPath={dataSyncSummary?.firstDataSyncPath}
-                key={project.id}
-                onTabChange={(tab, expandedProjectDeploymentId) =>
-                    handleTabChange(project.id!, tab, expandedProjectDeploymentId)
-                }
-                project={project}
-                projectGitConfiguration={projectGitConfigurations?.find(
-                    (projectGitConfiguration) => projectGitConfiguration.projectId === project.id
-                )}
-                remainingTags={tags?.filter((tag) => !projectTagIds?.includes(tag.id))}
-                workflowsContent={
-                    <ProjectWorkflowList
-                        componentDefinitions={componentDefinitions}
-                        project={project}
-                        queryEnabled={!isRefetchingProjects}
-                        taskDispatcherDefinitions={taskDispatcherDefinitions}
-                    />
-                }
-            />
-        );
-    };
+    const renderProjectRow = (project: Project) => (
+        <ProjectListRow
+            agentSummary={agentSummariesByProjectId.get(project.id!)}
+            componentDefinitions={componentDefinitions}
+            dataSyncSummary={dataSyncSummariesByProjectId.get(project.id!)}
+            dateKind={sort.key === 'published' ? 'published' : 'modified'}
+            defaultTab={defaultTab}
+            key={project.id}
+            onTabChange={handleTabChange}
+            openProject={openProjects.get(project.id!)}
+            project={project}
+            projectGitConfiguration={projectGitConfigurations?.find(
+                (projectGitConfiguration) => projectGitConfiguration.projectId === project.id
+            )}
+            tags={tags}
+            taskDispatcherDefinitions={taskDispatcherDefinitions}
+            workflowsQueryEnabled={!isRefetchingProjects}
+        />
+    );
 
     const showList = !isFirstRun && !(hasSidebarFilter && projects?.length === 0);
 
