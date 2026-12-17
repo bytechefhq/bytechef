@@ -164,12 +164,20 @@ implement it in the higher layer, as `ComponentRuleWorkspaceResolver` (`platform
 `ProjectComponentRuleWorkspaceResolver` (`automation-component-rule-workspace`) do.
 
 ### Class Rules
-The same module holds ArchUnit tests (`ClassPlacementTest`, `ClassDependencyTest`, `AnnotationPlacementTest`) that read
+The same module holds ArchUnit tests (`ClassPlacementTest`, `ClassNamingTest`, `ClassDependencyTest`, `AnnotationPlacementTest`) that read
 the compiled classes of every server library except the components.
 
 - Placement: `*DTO` in `dto`, `*ErrorType` and `*Exception` in `exception`, `@Table` classes in `domain`, `*Facade` in
   `facade`, `*Service` in `service`, Spring Data repository interfaces in `repository`, controllers in `web.rest` or
   `web.graphql`.
+- Naming: a class that implements a `*Service` or `*Facade` interface is named `*ServiceImpl` or `*FacadeImpl`. Two
+  other forms are allowed: `Remote*Client` for the EE remote-client stubs, and `<Variant><Interface>` when one interface
+  has several implementations (`FilesystemFileStorageService`, `NoOpOcrService`).
+- Tests (`TestClassNamingTest`, which reads file names): a test class is named after the interface it tests,
+  `XServiceTest`, not `XServiceImplTest`. A repository, service or facade has one unit test class and one integration
+  test class, `XServiceTest` and `XServiceIntTest`: add cases to that class instead of creating `XServiceAuditIntTest`.
+  The second test classes that exist today are listed in `src/test/resources/extra_test_classes.txt`; remove a name
+  from it when its class is merged or deleted.
 - Calls: controllers call facades, not services or repositories (remote controllers may call services). Facades call
   services, not repositories. Services do not call facades. Only services, repositories and `config` classes use a
   repository. Domain classes do not depend on the other layers. Classes outside `com.bytechef.ee` do not depend on
