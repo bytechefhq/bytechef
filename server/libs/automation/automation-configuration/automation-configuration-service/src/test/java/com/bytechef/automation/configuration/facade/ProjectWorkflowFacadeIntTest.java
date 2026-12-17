@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,6 +62,7 @@ import com.bytechef.platform.githubproxy.client.model.WorkflowTemplate;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateSummary;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.tag.repository.TagRepository;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -131,6 +133,9 @@ class ProjectWorkflowFacadeIntTest {
 
     @Autowired
     private WorkflowService workflowService;
+
+    @Autowired
+    private WorkflowValidatorFacade workflowValidatorFacade;
 
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -660,6 +665,41 @@ class ProjectWorkflowFacadeIntTest {
         projectWorkflowFacade.deleteWorkflow(workflowId);
 
         assertThat(projectWorkflowService.fetchWorkflowProjectWorkflow(workflowId)).isEmpty();
+    }
+
+    @Test
+    public void testAddAndUpdateWorkflowRejectTheReservedVarsInputName() {
+        doCallRealMethod().when(workflowValidatorFacade)
+            .validateNoReservedInputNames(anyString());
+
+        try {
+            Project project = saveProject("Test Project");
+
+            String reservedInputDefinition =
+                "{\"label\":\"Reserved\",\"inputs\":[{\"name\":\"vars\",\"type\":\"string\"}],\"tasks\":[]}";
+
+            assertThatThrownBy(() -> projectWorkflowFacade.addWorkflow(project.getId(), reservedInputDefinition))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("vars");
+
+            ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+                project.getId(), "{\"label\":\"User workflow\",\"tasks\":[]}");
+
+            String workflowId = projectWorkflow.getWorkflowId();
+
+            Workflow workflow = workflowService.getWorkflow(workflowId);
+
+            assertThatThrownBy(
+                () -> projectWorkflowFacade.updateWorkflow(workflowId, reservedInputDefinition, workflow.getVersion()))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("vars");
+
+            assertThat(workflowService.getWorkflow(workflowId)
+                .getLabel()).isEqualTo("User workflow");
+            assertThat(projectWorkflowRepository.count()).isEqualTo(1);
+        } finally {
+            reset(workflowValidatorFacade);
+        }
     }
 
     @Test
