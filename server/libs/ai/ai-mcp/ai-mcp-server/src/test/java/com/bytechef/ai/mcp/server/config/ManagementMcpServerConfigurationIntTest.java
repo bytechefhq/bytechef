@@ -210,7 +210,7 @@ class ManagementMcpServerConfigurationIntTest {
                 .orElseThrow();
 
             assertThat(getWorkflowTool.meta()).containsEntry("ui",
-                Map.of("resourceUri", "ui://bytechef/workflow-editor"));
+                Map.of("resourceUri", "ui://bytechef/workflow-viewer"));
             assertThat(getWorkflowTool.annotations()
                 .readOnlyHint()).isTrue();
             assertThat(configuration.instructions()).contains("getWorkflow shows a workflow's canvas");

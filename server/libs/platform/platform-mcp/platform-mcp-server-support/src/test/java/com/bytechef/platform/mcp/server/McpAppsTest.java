@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 class McpAppsTest {
 
     private static final String DATA_TABLE_VIEWER_URI = "ui://bytechef/data-table-viewer";
-    private static final String WORKFLOW_EDITOR_URI = "ui://bytechef/workflow-editor";
+    private static final String WORKFLOW_VIEWER_URI = "ui://bytechef/workflow-viewer";
 
     @Test
     void testGetResourceSpecificationsServesBundledHtml() {
@@ -68,22 +68,22 @@ class McpAppsTest {
     @Test
     void testGetResourceSpecificationsWithoutPublicUrlAddsNoIconBaseUrlOrCsp() {
         List<McpServerFeatures.AsyncResourceSpecification> specifications = McpApps.getResourceSpecifications(
-            WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor", "Read-only workflow canvas");
+            WORKFLOW_VIEWER_URI, "ByteChef Workflow Viewer", "Read-only workflow canvas");
 
         assertThat(specifications).hasSize(1);
 
         McpSchema.Resource resource = specifications.getFirst()
             .resource();
 
-        assertThat(resource.uri()).isEqualTo(WORKFLOW_EDITOR_URI);
-        assertThat(resource.name()).isEqualTo("workflow-editor");
-        assertThat(resource.title()).isEqualTo("ByteChef Workflow Editor");
+        assertThat(resource.uri()).isEqualTo(WORKFLOW_VIEWER_URI);
+        assertThat(resource.name()).isEqualTo("workflow-viewer");
+        assertThat(resource.title()).isEqualTo("ByteChef Workflow Viewer");
         assertThat(resource.mimeType()).isEqualTo("text/html;profile=mcp-app");
         assertThat(resource.meta()).isNull();
 
         McpSchema.ReadResourceResult readResourceResult = specifications.getFirst()
             .readHandler()
-            .apply(null, new McpSchema.ReadResourceRequest(WORKFLOW_EDITOR_URI))
+            .apply(null, new McpSchema.ReadResourceRequest(WORKFLOW_VIEWER_URI))
             .block();
 
         assertThat(readResourceResult).isNotNull();
@@ -93,7 +93,7 @@ class McpAppsTest {
             .contents()
             .getFirst();
 
-        assertThat(textResourceContents.uri()).isEqualTo(WORKFLOW_EDITOR_URI);
+        assertThat(textResourceContents.uri()).isEqualTo(WORKFLOW_VIEWER_URI);
         assertThat(textResourceContents.mimeType()).isEqualTo("text/html;profile=mcp-app");
         assertThat(textResourceContents.text()).contains("<!doctype html>");
         assertThat(textResourceContents.text()).doesNotContain("__BYTECHEF_ICON_BASE_URL__");
@@ -103,7 +103,7 @@ class McpAppsTest {
     @Test
     void testGetResourceSpecificationsInjectsIconBaseUrlAndCspForPublicUrl() {
         List<McpServerFeatures.AsyncResourceSpecification> specifications = McpApps.getResourceSpecifications(
-            WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor", "Read-only workflow canvas",
+            WORKFLOW_VIEWER_URI, "ByteChef Workflow Viewer", "Read-only workflow canvas",
             "https://bytechef.example.com:8443/");
 
         assertThat(specifications).hasSize(1);
@@ -117,7 +117,7 @@ class McpAppsTest {
 
         McpSchema.ReadResourceResult readResourceResult = specifications.getFirst()
             .readHandler()
-            .apply(null, new McpSchema.ReadResourceRequest(WORKFLOW_EDITOR_URI))
+            .apply(null, new McpSchema.ReadResourceRequest(WORKFLOW_VIEWER_URI))
             .block();
 
         assertThat(readResourceResult).isNotNull();
@@ -135,8 +135,8 @@ class McpAppsTest {
 
     @Test
     void testGetToolMetaUsesModernNestedFormat() {
-        Map<String, Object> toolMeta = McpApps.getToolMeta(WORKFLOW_EDITOR_URI);
+        Map<String, Object> toolMeta = McpApps.getToolMeta(WORKFLOW_VIEWER_URI);
 
-        assertThat(toolMeta).containsEntry("ui", Map.of("resourceUri", WORKFLOW_EDITOR_URI));
+        assertThat(toolMeta).containsEntry("ui", Map.of("resourceUri", WORKFLOW_VIEWER_URI));
     }
 }
