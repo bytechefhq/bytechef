@@ -163,6 +163,26 @@ When a lower layer needs something from a higher one, declare an interface in th
 implement it in the higher layer, as `ComponentRuleWorkspaceResolver` (`platform-component-rule-api`) and
 `ProjectComponentRuleWorkspaceResolver` (`automation-component-rule-workspace`) do.
 
+### Class Rules
+The same module holds ArchUnit tests (`ClassPlacementTest`, `ClassDependencyTest`, `AnnotationPlacementTest`) that read
+the compiled classes of every server library except the components.
+
+- Placement: `*DTO` in `dto`, `*ErrorType` and `*Exception` in `exception`, `@Table` classes in `domain`, `*Facade` in
+  `facade`, `*Service` in `service`, Spring Data repository interfaces in `repository`, controllers in `web.rest` or
+  `web.graphql`.
+- Calls: controllers call facades, not services or repositories (remote controllers may call services). Facades call
+  services, not repositories. Services do not call facades. Only services, repositories and `config` classes use a
+  repository. Domain classes do not depend on the other layers. Classes outside `com.bytechef.ee` do not depend on
+  `com.bytechef.ee`. Packages do not form cycles.
+- Annotations: `@PreAuthorize` and `@PostAuthorize` only on facades. No `@Transactional` on controllers. No field
+  injection.
+
+A rule checked with `ServerClasses.checkFrozen` has existing violations, recorded in
+`src/test/resources/archunit_store`. Only a violation that is not in the store fails the build, and a fixed one is
+removed from the store on the next local run, so commit the store when it changes. A recorded line includes the
+member's signature: changing the constructor of a recorded class counts as a new violation. Fix the class, or record
+it again with `./gradlew :server:libs:test:test-architecture:test -PfreezeArchitectureViolations`.
+
 ### Available Components
 ByteChef includes 250+ built-in components in `server/libs/modules/components/` covering CRM, project management, communication, e-commerce, cloud storage, AI/ML, databases, and custom code execution.
 
