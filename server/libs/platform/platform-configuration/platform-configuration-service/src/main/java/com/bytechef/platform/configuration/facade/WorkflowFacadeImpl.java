@@ -89,6 +89,8 @@ public class WorkflowFacadeImpl implements WorkflowFacade {
         workflowValidatorFacade.validateNoDuplicateNodeNames(definition);
         workflowValidatorFacade.validateHasEnabledTrigger(definition);
         workflowValidatorFacade.validateInputNames(definition);
+        workflowValidatorFacade.validateNoReservedInputNames(definition);
+        workflowValidatorFacade.validateNoReservedNodeNames(definition);
 
         workflowService.update(id, definition, version);
     }
