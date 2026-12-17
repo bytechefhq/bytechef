@@ -173,6 +173,23 @@ public class PropertyServiceImpl implements PropertyService {
     }
 
     @Override
+    public void deleteProperty(Property property) {
+        propertyRepository.delete(property);
+    }
+
+    @Override
+    public Optional<Property> tryUpdateProperty(Property property, String key, Map<String, ?> value) {
+        property.setKey(key);
+        property.setValue(value);
+
+        try {
+            return Optional.ofNullable(nestedTransactionTemplate.execute(status -> propertyRepository.save(property)));
+        } catch (DuplicateKeyException duplicateKeyException) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public void update(String key, boolean enabled, Property.Scope scope, @Nullable Long scopeId) {
         update(key, enabled, scope, scopeId, null);
     }

@@ -35,6 +35,8 @@ public interface PropertyService {
 
     void delete(String key, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);
 
+    void deleteProperty(Property property);
+
     Optional<Property> fetchProperty(String key, Scope scope, @Nullable Long scopeId);
 
     Optional<Property> fetchProperty(String key, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);
@@ -57,6 +59,8 @@ public interface PropertyService {
 
     Optional<Property> tryCreateProperty(
         String key, Map<String, ?> value, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);
+
+    Optional<Property> tryUpdateProperty(Property property, String key, Map<String, ?> value);
 
     void update(String key, boolean enabled, Scope scope, @Nullable Long scopeId);
 

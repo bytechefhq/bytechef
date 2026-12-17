@@ -13,14 +13,17 @@ import com.bytechef.ee.platform.variable.exception.VariableErrorType;
 import com.bytechef.ee.platform.variable.validator.VariableNameValidator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
+import java.util.Optional;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +44,7 @@ public class VariableServiceImpl implements VariableService {
 
     @Override
     public Variable create(VariableScope scope, long environmentId, String name, String value) {
+        validateEnvironment(environmentId);
         VariableNameValidator.validate(name, value);
 
         String key = Variable.KEY_PREFIX + name;
@@ -51,9 +55,16 @@ public class VariableServiceImpl implements VariableService {
 
     @Override
     public void delete(VariableScope scope, long environmentId, long id) {
+        validateEnvironment(environmentId);
+
         Property property = getProperty(scope, environmentId, id);
 
-        propertyService.delete(property.getKey(), toPropertyScope(scope), scope.workspaceId(), environmentId);
+        try {
+            propertyService.deleteProperty(property);
+        } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
+            throw new ConfigurationException(
+                "Variable changed or was deleted concurrently: " + id, VariableErrorType.VARIABLE_NOT_FOUND);
+        }
     }
 
     @Override
@@ -71,47 +82,53 @@ public class VariableServiceImpl implements VariableService {
     @Override
     @Transactional(readOnly = true)
     public List<Variable> getVariables(VariableScope scope, long environmentId) {
+        validateEnvironment(environmentId);
+
         List<Property> properties = propertyService.getPropertiesByKeyPrefix(
             Variable.KEY_PREFIX, toPropertyScope(scope), scope.workspaceId(), environmentId);
 
         return properties.stream()
             .map(VariableServiceImpl::toVariable)
-            .sorted((firstVariable, secondVariable) -> firstVariable.name()
-                .compareToIgnoreCase(secondVariable.name()))
+            .sorted(Comparator.comparing(Variable::name, String.CASE_INSENSITIVE_ORDER))
             .toList();
     }
 
     @Override
     public Variable update(VariableScope scope, long environmentId, long id, String name, String value) {
+        validateEnvironment(environmentId);
         VariableNameValidator.validate(name, value);
 
-        Property existing = getProperty(scope, environmentId, id);
-        Property.Scope propertyScope = toPropertyScope(scope);
-        String newKey = Variable.KEY_PREFIX + name;
+        Property property = getProperty(scope, environmentId, id);
 
-        if (!Objects.equals(existing.getKey(), newKey)) {
-            Property property = createProperty(newKey, value, propertyScope, scope, environmentId, name);
+        Optional<Property> updatedPropertyOptional;
 
-            propertyService.delete(existing.getKey(), propertyScope, scope.workspaceId(), environmentId);
-
-            return toVariable(property);
+        try {
+            updatedPropertyOptional = propertyService.tryUpdateProperty(
+                property, Variable.KEY_PREFIX + name, Map.of(Variable.VALUE_KEY, value));
+        } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
+            throw new ConfigurationException(
+                "Variable not found: " + id, optimisticLockingFailureException, VariableErrorType.VARIABLE_NOT_FOUND);
         }
 
-        propertyService.save(
-            newKey, Map.of(Variable.VALUE_KEY, value), propertyScope, scope.workspaceId(), environmentId);
+        if (updatedPropertyOptional.isEmpty()) {
+            throw nameAlreadyExists(name);
+        }
 
-        return toVariable(fetchSavedProperty(newKey, propertyScope, scope.workspaceId(), environmentId));
+        return toVariable(updatedPropertyOptional.get());
     }
 
     private Property createProperty(
         String key, String value, Property.Scope propertyScope, VariableScope scope, long environmentId,
         String name) {
 
-        return propertyService
-            .tryCreateProperty(
-                key, Map.of(Variable.VALUE_KEY, value), propertyScope, scope.workspaceId(), environmentId)
-            .orElseThrow(() -> new ConfigurationException(
-                "Variable '" + name + "' already exists", VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS));
+        Optional<Property> createdPropertyOptional = propertyService.tryCreateProperty(
+            key, Map.of(Variable.VALUE_KEY, value), propertyScope, scope.workspaceId(), environmentId);
+
+        if (createdPropertyOptional.isEmpty()) {
+            throw nameAlreadyExists(name);
+        }
+
+        return createdPropertyOptional.get();
     }
 
     private Property getProperty(VariableScope scope, long environmentId, long id) {
@@ -125,19 +142,22 @@ public class VariableServiceImpl implements VariableService {
                 "Variable not found: " + id, VariableErrorType.VARIABLE_NOT_FOUND));
     }
 
-    private Property fetchSavedProperty(
-        String key, Property.Scope propertyScope, @Nullable Long workspaceId, long environmentId) {
-
-        return propertyService.fetchProperty(key, propertyScope, workspaceId, environmentId)
-            .orElseThrow(
-                () -> new IllegalStateException("Variable '" + key + "' was not found right after being saved"));
-    }
-
     private static Property.Scope toPropertyScope(VariableScope scope) {
         return switch (scope.type()) {
             case WORKSPACE -> Property.Scope.WORKSPACE;
-            case EMBEDDED -> Property.Scope.EMBEDDED;
         };
+    }
+
+    private static ConfigurationException nameAlreadyExists(String name) {
+        return new ConfigurationException(
+            "Variable '" + name + "' already exists", VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS);
+    }
+
+    private static void validateEnvironment(long environmentId) {
+        if (environmentId < 0 || environmentId >= Environment.values().length) {
+            throw new ConfigurationException(
+                "Unknown environment: " + environmentId, VariableErrorType.VARIABLE_ENVIRONMENT_INVALID);
+        }
     }
 
     private static Variable toVariable(Property property) {
