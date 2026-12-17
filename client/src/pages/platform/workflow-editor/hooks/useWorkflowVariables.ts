@@ -11,7 +11,7 @@ export default function useWorkflowVariables(): VariableI[] | undefined {
 
     const scope = useMemo<VariableScopeType | undefined>(() => {
         if (currentType === PlatformType.EMBEDDED) {
-            return undefined;
+            return {type: 'EMBEDDED'};
         }
 
         return currentWorkspaceId != null ? {type: 'WORKSPACE', workspaceId: currentWorkspaceId} : undefined;
