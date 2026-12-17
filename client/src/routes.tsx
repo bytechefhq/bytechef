@@ -1,5 +1,6 @@
 import ImportApp from '@/ImportApp';
 import AiHubEnabled from '@/ee/pages/automation/ai-hub/AiHubEnabled';
+import AiHubPageSkeleton from '@/ee/pages/automation/ai-hub/AiHubPageSkeleton';
 import AppEventListSkeleton from '@/ee/pages/embedded/app-events2/components/AppEventListSkeleton';
 import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/automation-configurations/DevelopmentAutomationConfigurationsRedirect';
 import ConnectedUserListSkeleton from '@/ee/pages/embedded/connected-users2/components/ConnectedUserListSkeleton';
@@ -1610,7 +1611,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <EEVersion>
                                                 <AiHubEnabled>
-                                                    <LazyLoadWrapper>
+                                                    <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
                                                         <AiHub />
                                                     </LazyLoadWrapper>
                                                 </AiHubEnabled>
@@ -1624,7 +1625,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <EEVersion>
                                                 <AiHubEnabled>
-                                                    <LazyLoadWrapper>
+                                                    <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
                                                         <AiHub />
                                                     </LazyLoadWrapper>
                                                 </AiHubEnabled>

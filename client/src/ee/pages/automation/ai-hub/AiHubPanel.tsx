@@ -1,7 +1,7 @@
 import Button from '@/components/Button/Button';
-import LoadingDots from '@/components/LoadingDots';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
+import AiHubComposerSkeleton from '@/ee/pages/automation/ai-hub/AiHubComposerSkeleton';
 import AiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/AiHubArtifactsCard';
 import useAiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/useAiHubArtifactsCard';
 import {getChatDisplayTitle, isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
@@ -143,11 +143,7 @@ const AiHubPanel = () => {
                         artifactsCardVisible && 'pr-68'
                     )}
                 >
-                    {showProviderCatalogLoader && (
-                        <div className="flex justify-center px-4 py-6">
-                            <LoadingDots />
-                        </div>
-                    )}
+                    {showProviderCatalogLoader && <AiHubComposerSkeleton />}
 
                     {showNoProvidersEnabled && (
                         <div className="flex justify-center px-4 py-6">
