@@ -37,6 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class WorkflowValidator {
 
+    private static final Pattern VARIABLE_REFERENCE_PATTERN = Pattern.compile("\\$\\{\\s*vars\\b");
+
     static final List<String> VALID_INPUT_TYPES = List.of(
         "boolean", "date", "date_time", "time", "integer", "number", "string");
 
@@ -143,6 +145,7 @@ public class WorkflowValidator {
             }
 
             validateTriggerEnablement(workflowJsonNode, errors, warnings);
+            validateNoTriggerVariables(workflowJsonNode, errors);
 
             List<JsonNode> inputJsonNodes = new ArrayList<>();
             List<JsonNode> taskJsonNodes = new ArrayList<>();
@@ -1110,6 +1113,32 @@ public class WorkflowValidator {
             StringUtils.appendWithNewline(
                 "[" + (firstTriggerName == null ? "trigger" : firstTriggerName) +
                     "] A workflow must have at least one enabled trigger.",
+                errors);
+        }
+    }
+
+    private static void validateNoTriggerVariables(JsonNode workflowJsonNode, StringBuilder errors) {
+        JsonNode triggersJsonNode = workflowJsonNode.get("triggers");
+
+        if (triggersJsonNode == null || !triggersJsonNode.isArray()) {
+            return;
+        }
+
+        for (JsonNode triggerJsonNode : triggersJsonNode) {
+            JsonNode parametersJsonNode = triggerJsonNode.get("parameters");
+
+            if (parametersJsonNode == null ||
+                !VARIABLE_REFERENCE_PATTERN.matcher(parametersJsonNode.toString())
+                    .find()) {
+
+                continue;
+            }
+
+            JsonNode nameJsonNode = triggerJsonNode.get("name");
+
+            StringUtils.appendWithNewline(
+                "[" + (nameJsonNode != null && nameJsonNode.isString() ? nameJsonNode.asString() : "trigger") +
+                    "] Workflow variables cannot be used in trigger parameters.",
                 errors);
         }
     }

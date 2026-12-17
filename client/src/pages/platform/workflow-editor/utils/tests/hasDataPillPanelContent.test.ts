@@ -35,4 +35,19 @@ describe('hasDataPillPanelContent', () => {
     it('treats missing outputs and inputs as no content', () => {
         expect(hasDataPillPanelContent(undefined, undefined, undefined)).toBe(false);
     });
+
+    it('reports content when only workspace variables are available', () => {
+        expect(
+            hasDataPillPanelContent(
+                [manualTrigger],
+                'activeCampaign_1',
+                [],
+                [{id: '1', name: 'API_URL', value: 'https://api'}]
+            )
+        ).toBe(true);
+    });
+
+    it('treats an empty variable list as no content', () => {
+        expect(hasDataPillPanelContent([manualTrigger], 'activeCampaign_1', [], [])).toBe(false);
+    });
 });
