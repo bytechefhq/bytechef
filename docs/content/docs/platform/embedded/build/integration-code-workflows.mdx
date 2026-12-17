@@ -269,8 +269,8 @@ a sample email:
 
 The JavaScript and Python checks need only Node.js or Python 3.9 or later. The JavaScript sample also has a TypeScript
 version, `src/sample_code_integration.ts`, typed with `ByteChef.IntegrationDefinition`; `npm run check:ts` compiles and
-checks it, but needs the type package, which is
-[not published yet](/platform/automation/build/workflows/code-workflows#typed-authoring). The Java sample compiles
+checks it with the [`@bytechef/workflow-api`](/platform/automation/build/workflows/code-workflows#typed-authoring)
+type package from npm. The Java sample compiles
 against `integration-api-1.0.jar` and `workflow-api-1.0.jar` in its `libs/` folder, built from
 `sdks/backend/java/embedded/integration-api` and `sdks/backend/java/workflow-api` in the ByteChef repository; they are
 `compileOnly`, because the server provides them.
