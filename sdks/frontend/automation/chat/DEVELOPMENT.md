@@ -24,7 +24,7 @@ This approach creates a symlink between the library and test app, allowing immed
 ### Initial Setup
 
 ```bash
-# From the automation/chat directory
+# From the sdks/frontend/automation/chat directory
 npm install
 
 # Build the library and create a global symlink
@@ -83,7 +83,7 @@ This approach sets up a local npm registry, useful for testing the full publish/
 Install dependencies:
 
 ```bash
-# From the automation/chat directory
+# From the sdks/frontend/automation/chat directory
 npm install
 ```
 
@@ -213,10 +213,26 @@ npm run install:test-app
 cd test-app && npm run build
 ```
 
+### Publishing to npm
+
+`@bytechef/chat` is published from `library/` by someone with publish rights on the `@bytechef` npm scope. The
+package has no `prepublishOnly` script and ships only `dist/`, so build it first:
+
+```bash
+cd library
+
+# Set the new version in package.json, then
+npm run build
+npm publish
+```
+
+`publishConfig.access` is `public`, so no `--access` flag is needed. Check the result with
+`npm view @bytechef/chat versions`.
+
 ## Project Structure
 
 ```
-automation/chat/
+sdks/frontend/automation/chat/
 ├── library/                    # The main SDK library
 │   ├── src/                   # Source code
 │   ├── dist/                  # Built output (generated)
@@ -232,7 +248,7 @@ automation/chat/
 
 ## Available Scripts
 
-### Workspace Root (`automation/chat/`)
+### Workspace Root (`sdks/frontend/automation/chat/`)
 
 | Script                     | Description                                           |
 | -------------------------- | ----------------------------------------------------- |
@@ -256,6 +272,13 @@ automation/chat/
 | `npm run publish:local` | Publish to local registry                |
 | `npm run test`          | Run tests                                |
 | `npm run test:watch`    | Run tests in watch mode                  |
+| `npm run test:ui`       | Run tests with the Vitest UI             |
+| `npm run coverage`      | Run tests once with a coverage report    |
+| `npm run lint`          | Lint the sources with ESLint             |
+| `npm run lint:fix`      | Lint and fix the sources                 |
+| `npm run format`        | Check formatting with Prettier           |
+| `npm run format:fix`    | Format with Prettier and fix ESLint      |
+| `npm run storybook`     | Start Storybook on port 6006             |
 
 ### Test App (`test-app/`)
 
@@ -266,6 +289,7 @@ automation/chat/
 | `npm run unlink:library` | Unlink from global package               |
 | `npm run install:local`  | Install from local registry              |
 | `npm run build`          | Build production test app                |
+| `npm run start`          | Serve the production build               |
 
 ## Troubleshooting
 
@@ -370,4 +394,4 @@ npm run dev
 3. Start development servers
 4. Make changes and see them live!
 
-For more information about the library itself, see the main [README.md](README.md).
+For more information about the library itself, see [library/README.md](library/README.md).
