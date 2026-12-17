@@ -12,24 +12,28 @@ specifications. It uses the platform `fetch`, has no runtime dependencies and ru
 npm install @bytechef/embedded-api
 ```
 
+The package is an ES module only: load it with `import`, not `require`. It is generated from the API of ByteChef
+server 0.40.0 and works with that version or later.
+
 ## Entry points
 
 | Import | Covers |
 |---|---|
-| `@bytechef/embedded-api` | Integrations, integration instances, connections, connected users, automation workflows and templates |
-| `@bytechef/embedded-api/execution` | Running component actions and listing tools for a connected user |
-| `@bytechef/embedded-api/webhook` | App events and request triggers |
+| `@bytechef/embedded-api` | Integrations, integration instances and their workflows, connections, connected users, user workflows, the workflow catalog, code workflows and MCP |
+| `@bytechef/embedded-api/execution` | Actions, tools, trigger subscriptions, workflow executions and external invocations |
+| `@bytechef/embedded-api/webhook` | App Events and the Request Trigger |
 
 Each entry point is self-contained and has its own `Configuration`.
 
 ## Authentication
 
-Operations come in two flavours:
+Operations come in two flavours, and both take their credential as `accessToken`, which the client sends as the
+`Authorization: Bearer` header:
 
 - **Frontend operations** (no `externalUserId` parameter) run as the connected user. Authenticate them with the
   connected user's signed JWT.
-- **Server-to-server operations** (with an `externalUserId` parameter) authenticate with your environment's API secret
-  key. Call them from your backend only and never expose the key to a browser.
+- **Backend operations** (with an `externalUserId` parameter) authenticate with your environment's API Key. Call them
+  from your backend only and never expose the key to a browser.
 
 ```ts
 import {Configuration, IntegrationApi} from '@bytechef/embedded-api';
@@ -41,8 +45,38 @@ const integrationApi = new IntegrationApi(
     })
 );
 
-const integrations = await integrationApi.getFrontendIntegrations();
+const integrations = await integrationApi.getFrontendIntegrations({xEnvironment: 'PRODUCTION'});
 ```
+
+For a self-hosted instance, set `basePath` to `<your ByteChef URL>/api/embedded/v1`.
+
+## Environments
+
+Every operation takes an optional `xEnvironment` (`DEVELOPMENT`, `STAGING` or `PRODUCTION`), sent as the
+`X-Environment` header. It picks the environment whose integrations, connections and workflows the call uses.
+
+## Errors
+
+A response other than `2xx` throws a `ResponseError`. Its `response` is the `fetch` `Response`, with the status and
+body:
+
+```ts
+import {ResponseError} from '@bytechef/embedded-api';
+
+try {
+    await integrationApi.getFrontendIntegration({id: integrationId, xEnvironment: 'PRODUCTION'});
+} catch (error) {
+    if (error instanceof ResponseError && error.response.status === 404) {
+        // The integration does not exist, or its permission expression hides it from this user.
+    }
+}
+```
+
+## Documentation
+
+- [API reference](https://docs.bytechef.io/openapi) - every operation, grouped by Frontend and Backend.
+- [The TypeScript client](https://docs.bytechef.io/platform/embedded/build/headless-embedding#the-typescript-client) -
+  using this package to build your own connect UI.
 
 ## Development
 
