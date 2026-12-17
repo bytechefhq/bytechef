@@ -24,7 +24,6 @@ import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFacto
 import com.bytechef.atlas.coordinator.task.dispatcher.ControlTaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
-import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
 import com.bytechef.atlas.execution.factory.JobFacadeFactory;
@@ -284,17 +283,7 @@ public class WorkflowTestConfiguration {
         JobFacade jobFacade = jobFacadeFactory.createJobFacade(
             eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
 
-        ChildJobPrincipalFactory childJobPrincipalFactory = new ChildJobPrincipalFactory() {
-            @Override
-            public long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO) {
-                return jobFacade.createJob(jobParametersDTO);
-            }
-
-            @Override
-            public long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO) {
-                return jobFacade.createJob(jobParametersDTO);
-            }
-        };
+        ChildJobPrincipalFactory childJobPrincipalFactory = new TestChildJobPrincipalFactory(jobFacade, jobService);
 
         return List.of(
             (taskDispatcher) -> new BranchTaskDispatcher(

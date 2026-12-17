@@ -19,11 +19,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,12 +28,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class WorkflowVariablesResolverImpl implements WorkflowVariablesResolver {
 
-    private static final Logger log = LoggerFactory.getLogger(WorkflowVariablesResolverImpl.class);
-
-    private final AtomicBoolean failureLogged = new AtomicBoolean();
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final VariableService variableService;
-    private final Map<PlatformType, VariableScopeProvider> variableScopeProviderMap;
+    private final List<VariableScopeProvider> variableScopeProviders;
 
     @SuppressFBWarnings("EI")
     public WorkflowVariablesResolverImpl(
@@ -47,65 +39,44 @@ public class WorkflowVariablesResolverImpl implements WorkflowVariablesResolver 
 
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
         this.variableService = variableService;
-        this.variableScopeProviderMap = variableScopeProviders.stream()
-            .collect(Collectors.toMap(VariableScopeProvider::getType, Function.identity()));
+        this.variableScopeProviders = List.copyOf(variableScopeProviders);
     }
 
     @Override
     public Map<String, String> resolveForJobPrincipal(long jobPrincipalId, PlatformType type) {
-        try {
-            VariableScopeProvider variableScopeProvider = variableScopeProviderMap.get(type);
+        Optional<VariableScopeProvider> variableScopeProviderOptional = variableScopeProviders.stream()
+            .filter(variableScopeProvider -> variableScopeProvider.getType() == type)
+            .findFirst();
 
-            if (variableScopeProvider == null) {
-                return Map.of();
-            }
-
-            Optional<VariableScope> variableScope = variableScopeProvider.getVariableScope(jobPrincipalId);
-
-            if (variableScope.isEmpty()) {
-                return Map.of();
-            }
-
-            JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(type);
-
-            long environmentId = jobPrincipalAccessor.getEnvironmentId(jobPrincipalId);
-
-            return variableService.getVariableMap(variableScope.get(), environmentId);
-        } catch (RuntimeException runtimeException) {
-            logFailure(runtimeException);
-
+        if (variableScopeProviderOptional.isEmpty()) {
             return Map.of();
         }
+
+        VariableScopeProvider variableScopeProvider = variableScopeProviderOptional.get();
+
+        Optional<VariableScope> variableScope = variableScopeProvider.getVariableScope(jobPrincipalId);
+
+        if (variableScope.isEmpty()) {
+            return Map.of();
+        }
+
+        JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(type);
+
+        long environmentId = jobPrincipalAccessor.getEnvironmentId(jobPrincipalId);
+
+        return variableService.getVariableMap(variableScope.get(), environmentId);
     }
 
     @Override
     public Map<String, String> resolveForWorkflow(String workflowId, long environmentId) {
-        try {
-            for (VariableScopeProvider variableScopeProvider : variableScopeProviderMap.values()) {
-                Optional<VariableScope> variableScope =
-                    variableScopeProvider.getVariableScopeByWorkflowId(workflowId);
+        for (VariableScopeProvider variableScopeProvider : variableScopeProviders) {
+            Optional<VariableScope> variableScope = variableScopeProvider.getVariableScopeByWorkflowId(workflowId);
 
-                if (variableScope.isPresent()) {
-                    return variableService.getVariableMap(variableScope.get(), environmentId);
-                }
+            if (variableScope.isPresent()) {
+                return variableService.getVariableMap(variableScope.get(), environmentId);
             }
-
-            return Map.of();
-        } catch (RuntimeException runtimeException) {
-            logFailure(runtimeException);
-
-            return Map.of();
         }
-    }
 
-    private void logFailure(RuntimeException runtimeException) {
-        if (failureLogged.compareAndSet(false, true)) {
-            log.warn(
-                "Unable to resolve workflow variables; jobs will run without a 'vars' snapshot. Further failures " +
-                    "in this JVM are logged at debug level.",
-                runtimeException);
-        } else if (log.isDebugEnabled()) {
-            log.debug("Unable to resolve workflow variables", runtimeException);
-        }
+        return Map.of();
     }
 }
