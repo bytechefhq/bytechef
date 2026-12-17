@@ -52,7 +52,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class ContextImplIntTest {
+class ContextIntTest {
 
     private static final long JOB_ID = 42L;
     private static final long TASK_EXECUTION_ID = 4200L;

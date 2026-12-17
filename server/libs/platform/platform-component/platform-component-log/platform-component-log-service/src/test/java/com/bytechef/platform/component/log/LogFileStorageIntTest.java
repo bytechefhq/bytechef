@@ -59,7 +59,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class LogFileStorageImplIntTest {
+class LogFileStorageIntTest {
 
     private static final long JOB_ID = 1L;
     private static final String JOB_DIR = "logs/component_execution/1";

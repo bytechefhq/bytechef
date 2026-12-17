@@ -66,7 +66,7 @@ import org.springframework.beans.factory.ObjectProvider;
 @ExtendWith({
     MockitoExtension.class, ObjectMapperSetupExtension.class
 })
-class ProjectFacadeImplCodeWorkflowFlagTest {
+class ProjectFacadeCodeWorkflowFlagTest {
 
     private static final long PROJECT_ID = 42L;
 

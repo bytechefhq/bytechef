@@ -42,7 +42,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = JdbcOperationIntTestConfiguration.class)
-public class JdbcComponentHandlerImplPollIntTest {
+public class JdbcComponentHandlerPollIntTest {
 
     private static final int BATCH_SIZE = QueryJdbcOperation.DEFAULT_MAX_ROWS;
 
