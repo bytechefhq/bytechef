@@ -1,0 +1,4 @@
+Class <com.bytechef.ai.agent.ChatModelErrorType> does not reside in a package '..exception..' in (ChatModelErrorType.java:0)
+Class <com.bytechef.ee.platform.component.rule.ComponentRuleErrorType> does not reside in a package '..exception..' in (ComponentRuleErrorType.java:0)
+Class <com.bytechef.graphql.error.GraphQlErrorType> does not reside in a package '..exception..' in (GraphQlErrorType.java:0)
+Class <com.bytechef.platform.component.util.OpenApiClientUtils$ActionDefinitionErrorType> does not reside in a package '..exception..' in (OpenApiClientUtils.java:0)
