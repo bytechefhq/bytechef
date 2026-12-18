@@ -157,21 +157,36 @@ fragment while this heading was hidden - give it back.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_MODEL` | Anthropic chat model name | `claude-sonnet-4-6` |
+| `BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_MODEL` | Anthropic chat model name | `claude-opus-5-5` |
+| `BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_REASONING_EFFORT` | Anthropic reasoning effort for the AI Hub and Copilot chats (`OFF`, `LOW`, `MEDIUM`, `HIGH`, `EXTRA`, `MAX`); unset turns extended thinking off, the same as `OFF`, except on models that always reason (`claude-opus-5-5`, Fable, Mythos) or reason between tool calls (`claude-sonnet-5-5`) | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_ANTHROPIC_OPTIONS_TEMPERATURE` | Anthropic chat temperature (0.0-1.0) | `0.5` |
 | `BYTECHEF_AI_PROVIDER_CHAT_AZURE_OPEN_AI_OPTIONS_MODEL` | Azure OpenAI chat model name (e.g., `gpt-4o`) | - |
+| `BYTECHEF_AI_PROVIDER_CHAT_AZURE_OPEN_AI_OPTIONS_REASONING_EFFORT` | Azure OpenAI reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`, `EXTRA`); unset uses the model's own default | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_DEEP_SEEK_OPTIONS_MODEL` | DeepSeek chat model name | `deepseek-chat` |
 | `BYTECHEF_AI_PROVIDER_CHAT_GROK_OPTIONS_MODEL` | xAI Grok chat model name | `grok-4.7` |
+| `BYTECHEF_AI_PROVIDER_CHAT_GROK_OPTIONS_REASONING_EFFORT` | xAI Grok reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`); unset uses the model's own default | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_GROQ_OPTIONS_MODEL` | Groq chat model name | `llama-3.3-70b-versatile` |
+| `BYTECHEF_AI_PROVIDER_CHAT_GROQ_OPTIONS_REASONING_EFFORT` | Groq reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`); unset uses the model's own default | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_MISTRAL_OPTIONS_MODEL` | Mistral chat model name | `mistral-large-latest` |
 | `BYTECHEF_AI_PROVIDER_CHAT_NVIDIA_OPTIONS_MODEL` | NVIDIA chat model name | `meta/llama-3.1-70b-instruct` |
+| `BYTECHEF_AI_PROVIDER_CHAT_NVIDIA_OPTIONS_REASONING_EFFORT` | NVIDIA reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`); unset uses the model's own default | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_OLLAMA_OPTIONS_MODEL` | Ollama chat model name (e.g., `qwen3:8b`); the model must be pulled on your Ollama instance | First local chat model installed on the Ollama server |
+| `BYTECHEF_AI_PROVIDER_CHAT_OLLAMA_OPTIONS_REASONING_EFFORT` | Ollama reasoning effort for the AI Hub and Copilot chats (`OFF`, `LOW`, `MEDIUM`, `HIGH`); unset leaves thinking off | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_MODEL` | OpenAI chat model name | `gpt-5.1` |
 | `BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_TEMPERATURE` | OpenAI chat temperature (0.0-2.0) | `1` |
-| `BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_REASONING_EFFECT` | OpenAI reasoning effect (NONE, LOW, MEDIUM, HIGH) | `MEDIUM` |
+| `BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_REASONING_EFFORT` | OpenAI reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`, `EXTRA`); the old `..._REASONING_EFFECT` still works, and its `NONE` sends no effort, so the model uses its own default | `MEDIUM` |
 | `BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_VERBOSITY` | OpenAI response verbosity (NONE, LOW, MEDIUM, HIGH) | `LOW` |
 | `BYTECHEF_AI_PROVIDER_CHAT_PERPLEXITY_OPTIONS_MODEL` | Perplexity chat model name | `sonar` |
+| `BYTECHEF_AI_PROVIDER_CHAT_PERPLEXITY_OPTIONS_REASONING_EFFORT` | Perplexity reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`); unset uses the model's own default | - |
 | `BYTECHEF_AI_PROVIDER_CHAT_VERTEX_GEMINI_OPTIONS_MODEL` | Vertex Gemini chat model name | `gemini-2.5-pro` |
+| `BYTECHEF_AI_PROVIDER_CHAT_VERTEX_GEMINI_OPTIONS_REASONING_EFFORT` | Vertex Gemini reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`); unset uses the model's own default | - |
+
+Effort is sent only to models the model catalog marks as reasoning models, to models it doesn't list, and to every model
+when no catalog is available. On Ollama it is sent only to installed models with the thinking capability. A level the
+provider lacks drops to its highest (`MAX` becomes `EXTRA` on OpenAI), and no temperature is sent with a `LOW` to `MAX`
+effort. `OFF` turns reasoning off only on Ollama thinking models and on Anthropic models whose thinking can be turned off
+(not `claude-opus-5-5`, `claude-sonnet-5-5`, Fable or Mythos). Elsewhere a chat's `OFF` falls back to the configured
+effort, so the model picker offers `OFF` only where it works. Users can pick another model and effort per chat.
 
 ## AI Embedding Model Configuration
 
