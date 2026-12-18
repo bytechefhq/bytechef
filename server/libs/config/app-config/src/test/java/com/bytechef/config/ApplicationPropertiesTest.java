@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.config.ApplicationProperties.Ai.Memory.Redis;
 import com.bytechef.config.ApplicationProperties.Oauth2;
 import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.platform.ai.llm.Provider;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -65,8 +66,36 @@ class ApplicationPropertiesTest {
 
         ApplicationProperties.Ai.Provider.Chat chat = provider.getChat();
 
-        assertThat(provider.getApiKey("grok")).isEqualTo("grok-api-key");
+        assertThat(provider.getApiKey(Provider.GROK.getName())).isEqualTo("grok-api-key");
         assertThat(chat.getModel("grok")).isEqualTo("grok-4.7");
+    }
+
+    @Test
+    void testResolvesTheAzureOpenAiAndStabilityApiKeysByProviderName() {
+        ApplicationProperties.Ai.Provider provider = new ApplicationProperties.Ai.Provider();
+
+        ApplicationProperties.Ai.Provider.AzureOpenAi azureOpenAi = provider.getAzureOpenAi();
+
+        azureOpenAi.setApiKey("azure-open-ai-api-key");
+
+        ApplicationProperties.Ai.Provider.Stability stability = provider.getStability();
+
+        stability.setApiKey("stability-api-key");
+
+        assertThat(provider.getApiKey(Provider.AZURE_OPEN_AI.getName())).isEqualTo("azure-open-ai-api-key");
+        assertThat(provider.getApiKey(Provider.STABILITY.getName())).isEqualTo("stability-api-key");
+    }
+
+    @Test
+    void testResolvesABlankOrUnknownApiKeyAsNull() {
+        ApplicationProperties.Ai.Provider provider = new ApplicationProperties.Ai.Provider();
+
+        ApplicationProperties.Ai.Provider.OpenAi openAi = provider.getOpenAi();
+
+        openAi.setApiKey("  ");
+
+        assertThat(provider.getApiKey(Provider.OPEN_AI.getName())).isNull();
+        assertThat(provider.getApiKey("unknown")).isNull();
     }
 
     @Test

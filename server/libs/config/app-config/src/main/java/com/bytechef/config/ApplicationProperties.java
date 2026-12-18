@@ -16,6 +16,19 @@
 
 package com.bytechef.config;
 
+import static com.bytechef.platform.ai.llm.Provider.ANTHROPIC;
+import static com.bytechef.platform.ai.llm.Provider.AZURE_OPEN_AI;
+import static com.bytechef.platform.ai.llm.Provider.DEEPSEEK;
+import static com.bytechef.platform.ai.llm.Provider.GROK;
+import static com.bytechef.platform.ai.llm.Provider.GROQ;
+import static com.bytechef.platform.ai.llm.Provider.MISTRAL;
+import static com.bytechef.platform.ai.llm.Provider.NVIDIA;
+import static com.bytechef.platform.ai.llm.Provider.OLLAMA;
+import static com.bytechef.platform.ai.llm.Provider.OPEN_AI;
+import static com.bytechef.platform.ai.llm.Provider.PERPLEXITY;
+import static com.bytechef.platform.ai.llm.Provider.STABILITY;
+import static com.bytechef.platform.ai.llm.Provider.VERTEX_GEMINI;
+
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -2008,17 +2021,19 @@ public class ApplicationProperties {
              */
             private VertexGemini vertexGemini = new VertexGemini();
 
-            private final Map<String, Supplier<String>> apiKeySuppliers = Map.of(
-                "anthropic", () -> anthropic.getApiKey(),
-                "deepseek", () -> deepSeek.getApiKey(),
-                "grok", () -> grok.getApiKey(),
-                "groq", () -> groq.getApiKey(),
-                "mistral", () -> mistral.getApiKey(),
-                "nvidia", () -> nvidia.getApiKey(),
-                "ollama", () -> ollama.getApiKey(),
-                "openAi", () -> openAi.getApiKey(),
-                "perplexity", () -> perplexity.getApiKey(),
-                "vertexGemini", () -> vertexGemini.getApiKey());
+            private final Map<String, Supplier<String>> apiKeySuppliers = Map.ofEntries(
+                Map.entry(ANTHROPIC.getName(), () -> anthropic.getApiKey()),
+                Map.entry(AZURE_OPEN_AI.getName(), () -> azureOpenAi.getApiKey()),
+                Map.entry(DEEPSEEK.getName(), () -> deepSeek.getApiKey()),
+                Map.entry(GROK.getName(), () -> grok.getApiKey()),
+                Map.entry(GROQ.getName(), () -> groq.getApiKey()),
+                Map.entry(MISTRAL.getName(), () -> mistral.getApiKey()),
+                Map.entry(NVIDIA.getName(), () -> nvidia.getApiKey()),
+                Map.entry(OLLAMA.getName(), () -> ollama.getApiKey()),
+                Map.entry(OPEN_AI.getName(), () -> openAi.getApiKey()),
+                Map.entry(PERPLEXITY.getName(), () -> perplexity.getApiKey()),
+                Map.entry(STABILITY.getName(), () -> stability.getApiKey()),
+                Map.entry(VERTEX_GEMINI.getName(), () -> vertexGemini.getApiKey()));
 
 //            public AmazonBedrockAnthropic2 getAmazonBedrockAnthropic2() {
 //                return amazonBedrockAnthropic2;

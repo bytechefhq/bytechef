@@ -18,9 +18,6 @@ package com.bytechef.component.ai.universal.image.action.definition;
 
 import static com.bytechef.component.ai.llm.constant.LLMConstants.PROVIDER;
 import static com.bytechef.component.definition.Authorization.TOKEN;
-import static com.bytechef.platform.ai.llm.Provider.AZURE_OPEN_AI;
-import static com.bytechef.platform.ai.llm.Provider.OPEN_AI;
-import static com.bytechef.platform.ai.llm.Provider.STABILITY;
 
 import com.bytechef.component.ai.llm.ImageModel;
 import com.bytechef.component.ai.llm.azure.openai.action.AzureOpenAiCreateImageAction;
@@ -112,64 +109,31 @@ public class AiImageActionDefinition extends AbstractActionDefinitionWrapper {
             .orElse(null);
     }
 
-    private ImageModel getImageModel(
+    ImageModel getImageModel(
         Parameters inputParameters, List<String> activeProviderKeys,
         Map<String, String> modelConnectionParametersMap, Long environmentId) {
 
-        return switch (Provider.valueOf(inputParameters.getRequiredString(PROVIDER))) {
-            case AZURE_OPEN_AI ->
-                getAzureOpenAiImageModel(activeProviderKeys, modelConnectionParametersMap, environmentId);
-            case OPEN_AI -> getOpenAiImageModel(activeProviderKeys, modelConnectionParametersMap, environmentId);
-            case STABILITY -> getStabilityImageModel(activeProviderKeys, modelConnectionParametersMap, environmentId);
+        Provider provider = Provider.valueOf(inputParameters.getRequiredString(PROVIDER));
+
+        ImageModel imageModel = switch (provider) {
+            case AZURE_OPEN_AI -> AzureOpenAiCreateImageAction.IMAGE_MODEL;
+            case OPEN_AI -> OpenAiCreateImageAction.IMAGE_MODEL;
+            case STABILITY -> StabilityCreateImageAction.IMAGE_MODEL;
             default -> throw new IllegalArgumentException("Invalid provider");
         };
+
+        modelConnectionParametersMap.put(TOKEN, getToken(provider, activeProviderKeys, environmentId));
+
+        return imageModel;
     }
 
-    private ImageModel getAzureOpenAiImageModel(
-        List<String> activeProviderKeys, Map<String, String> modelConnectionParametersMap, Long environmentId) {
-
-        String token = getAiProviderToken(AZURE_OPEN_AI.getKey(), activeProviderKeys, environmentId);
+    private String getToken(Provider provider, List<String> activeProviderKeys, Long environmentId) {
+        String token = getAiProviderToken(provider.getKey(), activeProviderKeys, environmentId);
 
         if (token == null) {
-            ApplicationProperties.Ai.Provider.AzureOpenAi azureOpenAi = aiProvider.getAzureOpenAi();
-
-            token = azureOpenAi.getApiKey();
+            token = aiProvider.getApiKey(provider.getName());
         }
 
-        modelConnectionParametersMap.put(TOKEN, token);
-
-        return AzureOpenAiCreateImageAction.IMAGE_MODEL;
-    }
-
-    private ImageModel getOpenAiImageModel(
-        List<String> activeProviderKeys, Map<String, String> modelConnectionParametersMap, Long environmentId) {
-
-        String token = getAiProviderToken(OPEN_AI.getKey(), activeProviderKeys, environmentId);
-
-        if (token == null) {
-            ApplicationProperties.Ai.Provider.OpenAi openAi = aiProvider.getOpenAi();
-
-            token = openAi.getApiKey();
-        }
-
-        modelConnectionParametersMap.put(TOKEN, token);
-
-        return OpenAiCreateImageAction.IMAGE_MODEL;
-    }
-
-    private ImageModel getStabilityImageModel(
-        List<String> activeProviderKeys, Map<String, String> modelConnectionParametersMap, Long environmentId) {
-
-        String token = getAiProviderToken(STABILITY.getKey(), activeProviderKeys, environmentId);
-
-        if (token == null) {
-            ApplicationProperties.Ai.Provider.Stability stability = aiProvider.getStability();
-
-            token = stability.getApiKey();
-        }
-
-        modelConnectionParametersMap.put(TOKEN, token);
-
-        return StabilityCreateImageAction.IMAGE_MODEL;
+        return token;
     }
 }
