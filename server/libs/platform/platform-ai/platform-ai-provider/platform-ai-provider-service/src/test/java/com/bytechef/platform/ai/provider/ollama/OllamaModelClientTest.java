@@ -25,6 +25,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +58,17 @@ class OllamaModelClientTest {
         ]}
         """;
 
+    private static final String SLOW_TAGS = """
+        {"models":[
+          {"name":"first:latest"},
+          {"name":"second:latest"},
+          {"name":"third:latest"},
+          {"name":"fourth:latest"}
+        ]}
+        """;
+
+    private static final Duration SLOW_SHOW_DELAY = Duration.ofSeconds(5);
+
     private final AtomicInteger requestCount = new AtomicInteger();
     private final AtomicInteger showRequestCount = new AtomicInteger();
     private final OllamaModelClient ollamaModelClient = new OllamaModelClient();
@@ -64,6 +78,8 @@ class OllamaModelClientTest {
     @BeforeEach
     void beforeEach() throws IOException {
         ollamaServer = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+
+        ollamaServer.setExecutor(Executors.newCachedThreadPool());
 
         ollamaServer.createContext("/api/tags", exchange -> {
             requestCount.incrementAndGet();
@@ -119,6 +135,19 @@ class OllamaModelClientTest {
             } else {
                 writeJson(exchange, "{\"capabilities\":[\"completion\"]}");
             }
+        });
+
+        ollamaServer.createContext("/slow/api/tags", exchange -> writeJson(exchange, SLOW_TAGS));
+
+        ollamaServer.createContext("/slow/api/show", exchange -> {
+            try {
+                Thread.sleep(SLOW_SHOW_DELAY.toMillis());
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread()
+                    .interrupt();
+            }
+
+            writeJson(exchange, "{\"capabilities\":[\"completion\",\"thinking\"]}");
         });
 
         ollamaServer.start();
@@ -179,6 +208,19 @@ class OllamaModelClientTest {
             .containsExactly("qwen3:8b", "llama3.2:latest", "deepseek-v4-pro:cloud");
 
         assertThat(showRequestCount).hasValue(2);
+    }
+
+    @Test
+    void testGetChatModelsBoundsTheTotalWaitForSlowShowRequests() {
+        long start = System.nanoTime();
+
+        List<String> chatModels = ollamaModelClient.getChatModels(getUrl() + "/slow", null);
+
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+
+        assertThat(chatModels).containsExactlyInAnyOrder(
+            "first:latest", "second:latest", "third:latest", "fourth:latest");
+        assertThat(elapsed).isLessThan(Duration.ofSeconds(4));
     }
 
     @Test

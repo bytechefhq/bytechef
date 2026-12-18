@@ -28,8 +28,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -99,10 +104,7 @@ public class OllamaModelClient {
                 return List.of();
             }
 
-            return parseTagEntries(httpResponse.body())
-                .stream()
-                .map(tagEntry -> toOllamaModel(tagEntry, baseUrl, apiKey))
-                .toList();
+            return toOllamaModels(parseTagEntries(httpResponse.body()), baseUrl, apiKey);
         } catch (IOException | IllegalArgumentException exception) {
             log.debug("Unable to list the models of the Ollama server {}: {}", baseUrl, exception.getMessage());
 
@@ -115,17 +117,56 @@ public class OllamaModelClient {
         }
     }
 
-    private OllamaModel toOllamaModel(TagEntry tagEntry, String baseUrl, @Nullable String apiKey) {
-        List<String> capabilities = tagEntry.capabilities();
+    private List<OllamaModel> toOllamaModels(List<TagEntry> tagEntries, String baseUrl, @Nullable String apiKey)
+        throws InterruptedException {
 
-        if (capabilities == null) {
-            capabilities = fetchCapabilities(baseUrl, apiKey, tagEntry.name());
+        Map<String, CompletableFuture<List<String>>> capabilityFutures = new HashMap<>();
+
+        for (TagEntry tagEntry : tagEntries) {
+            if (tagEntry.capabilities() == null) {
+                capabilityFutures.put(tagEntry.name(), fetchCapabilities(baseUrl, apiKey, tagEntry.name()));
+            }
         }
 
-        return new OllamaModel(tagEntry.name(), capabilities, tagEntry.remote());
+        awaitCapabilities(capabilityFutures.values(), baseUrl);
+
+        List<OllamaModel> models = new ArrayList<>();
+
+        for (TagEntry tagEntry : tagEntries) {
+            List<String> capabilities = tagEntry.capabilities();
+
+            if (capabilities == null) {
+                CompletableFuture<List<String>> capabilityFuture = capabilityFutures.get(tagEntry.name());
+
+                capabilities = capabilityFuture.getNow(List.of());
+            }
+
+            models.add(new OllamaModel(tagEntry.name(), capabilities, tagEntry.remote()));
+        }
+
+        return models;
     }
 
-    private List<String> fetchCapabilities(String baseUrl, @Nullable String apiKey, String modelName) {
+    private static void awaitCapabilities(Collection<CompletableFuture<List<String>>> capabilityFutures, String baseUrl)
+        throws InterruptedException {
+
+        if (capabilityFutures.isEmpty()) {
+            return;
+        }
+
+        CompletableFuture<Void> allCapabilitiesFuture = CompletableFuture.allOf(
+            capabilityFutures.toArray(CompletableFuture[]::new));
+
+        try {
+            allCapabilitiesFuture.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (ExecutionException | TimeoutException exception) {
+            log.debug("Not every model capability of the Ollama server {} arrived in time", baseUrl, exception);
+        }
+    }
+
+    private CompletableFuture<List<String>> fetchCapabilities(
+        String baseUrl, @Nullable String apiKey, String modelName) {
+
         HttpRequest.Builder httpRequestBuilder = HttpRequest.newBuilder(URI.create(baseUrl + "/api/show"))
             .timeout(TIMEOUT)
             .header("Content-Type", "application/json")
@@ -137,34 +178,34 @@ public class OllamaModelClient {
 
         HttpRequest httpRequest = httpRequestBuilder.build();
 
-        try {
-            HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-
-            if (httpResponse.statusCode() != 200) {
+        return httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofString())
+            .thenApply(httpResponse -> parseCapabilities(httpResponse, baseUrl, modelName))
+            .exceptionally(throwable -> {
                 log.debug(
-                    "Ollama server {} returned status {} for /api/show of {}", baseUrl, httpResponse.statusCode(),
-                    modelName);
+                    "Unable to read the capabilities of {} from the Ollama server {}: {}", modelName, baseUrl,
+                    throwable.getMessage());
 
                 return List.of();
-            }
+            });
+    }
 
-            Map<String, ?> modelInfo = JsonUtils.read(httpResponse.body(), Map.class);
+    @SuppressWarnings("unchecked")
+    private static List<String> parseCapabilities(
+        HttpResponse<String> httpResponse, String baseUrl, String modelName) {
 
-            List<String> capabilities = toCapabilities(modelInfo.get("capabilities"));
-
-            return capabilities == null ? List.of() : capabilities;
-        } catch (IOException | IllegalArgumentException exception) {
+        if (httpResponse.statusCode() != 200) {
             log.debug(
-                "Unable to read the capabilities of {} from the Ollama server {}: {}", modelName, baseUrl,
-                exception.getMessage());
-
-            return List.of();
-        } catch (InterruptedException interruptedException) {
-            Thread.currentThread()
-                .interrupt();
+                "Ollama server {} returned status {} for /api/show of {}", baseUrl, httpResponse.statusCode(),
+                modelName);
 
             return List.of();
         }
+
+        Map<String, ?> modelInfo = JsonUtils.read(httpResponse.body(), Map.class);
+
+        List<String> capabilities = toCapabilities(modelInfo.get("capabilities"));
+
+        return capabilities == null ? List.of() : capabilities;
     }
 
     private static List<String> filterModelNames(List<OllamaModel> models, Predicate<OllamaModel> predicate) {
