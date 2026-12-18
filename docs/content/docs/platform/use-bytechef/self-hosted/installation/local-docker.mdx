@@ -215,6 +215,22 @@ docker run --name bytechef -it -p 8080:8080 \
 </Tab>
 </Tabs>
 
+## Default chat models
+
+Add an Anthropic or OpenAI key under **Settings → AI → Providers** to use a hosted model. The Compose
+file makes `claude-opus-5-5` the Anthropic default and `gpt-5.6-sol` the OpenAI default; the AI Hub
+and the Copilot use them unless you pick another model. `ANTHROPIC_CHAT_MODEL` and
+`OPENAI_CHAT_MODEL` set other defaults:
+
+```bash
+ANTHROPIC_CHAT_MODEL=claude-sonnet-5-5 OPENAI_CHAT_MODEL=gpt-5.6-terra docker compose -f docker-compose.yml up
+```
+
+`ANTHROPIC_REASONING_EFFORT` and `OPENAI_REASONING_EFFORT` set how much the models reason (`LOW`, `MEDIUM`,
+`HIGH` and `EXTRA`, plus `OFF` and `MAX` on Anthropic). Unset, Anthropic models run without extended thinking,
+except those that always reason, such as the default `claude-opus-5-5`, where `OFF` has no effect either; OpenAI
+defaults to `MEDIUM`. Users can pick another model and effort per chat in the model picker.
+
 ## Run on a local LLM (Ollama)
 
 The Compose file runs an [Ollama](https://ollama.com) server next to ByteChef, so AI steps can run
