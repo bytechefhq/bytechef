@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.ai.provider.catalog;
 
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
@@ -40,7 +41,13 @@ public interface CatalogChatClientResolver {
      * @return a configured {@link ChatClient}, or {@code null} when the selection can't be resolved
      */
     @Nullable
-    ChatClient resolve(String providerKey, String model, int environment);
+    default ChatClient resolve(String providerKey, String model, int environment) {
+        return resolve(providerKey, model, null, environment);
+    }
+
+    @Nullable
+    ChatClient resolve(
+        String providerKey, String model, @Nullable ReasoningEffort chatReasoningEffort, int environment);
 
     /**
      * Resolves a {@link ChatClient} bound to the environment's default (first enabled) chat provider, resolved eagerly
@@ -50,7 +57,12 @@ public interface CatalogChatClientResolver {
      * @return a configured {@link ChatClient}, or {@code null} when no chat provider is enabled for the environment
      */
     @Nullable
-    ChatClient resolveDefault(int environment);
+    default ChatClient resolveDefault(int environment) {
+        return resolveDefault(null, environment);
+    }
+
+    @Nullable
+    ChatClient resolveDefault(@Nullable ReasoningEffort chatReasoningEffort, int environment);
 
     /**
      * Resolves a {@link ChatClient} for a specific preferred provider, using that provider's configured default chat
@@ -62,7 +74,13 @@ public interface CatalogChatClientResolver {
      * @return a configured {@link ChatClient}, or {@code null} when the preferred provider can't be resolved
      */
     @Nullable
-    ChatClient resolvePreferred(String providerKey, int environment);
+    default ChatClient resolvePreferred(String providerKey, int environment) {
+        return resolvePreferred(providerKey, null, environment);
+    }
+
+    @Nullable
+    ChatClient resolvePreferred(
+        String providerKey, @Nullable ReasoningEffort chatReasoningEffort, int environment);
 
     /**
      * Resolves the environment-default {@link ChatModel} (same provider/model selection as
@@ -75,8 +93,20 @@ public interface CatalogChatClientResolver {
      * @return the resolved {@link ChatModel}, or {@code null} when nothing is resolvable
      */
     @Nullable
-    ChatModel resolveDefaultChatModel(@Nullable String preferredProviderKey, int environment);
+    default ChatModel resolveDefaultChatModel(@Nullable String preferredProviderKey, int environment) {
+        return resolveDefaultChatModel(preferredProviderKey, null, environment);
+    }
 
     @Nullable
-    ChatModel resolveChatModel(String providerKey, String model, int environment);
+    ChatModel resolveDefaultChatModel(
+        @Nullable String preferredProviderKey, @Nullable ReasoningEffort chatReasoningEffort, int environment);
+
+    @Nullable
+    default ChatModel resolveChatModel(String providerKey, String model, int environment) {
+        return resolveChatModel(providerKey, model, null, environment);
+    }
+
+    @Nullable
+    ChatModel resolveChatModel(
+        String providerKey, String model, @Nullable ReasoningEffort chatReasoningEffort, int environment);
 }

@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.ai.provider.dto;
 
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 
@@ -25,8 +26,20 @@ import java.util.List;
 @SuppressFBWarnings("EI")
 public record AiProviderCatalogItemDTO(
     String key, String componentName, String name, String icon, boolean enabled, boolean supportsModelById,
-    List<Model> models) {
+    List<Model> models, List<ReasoningEffort> reasoningEffortLevels) {
 
-    public record Model(String name, String label) {
+    public AiProviderCatalogItemDTO(
+        String key, String componentName, String name, String icon, boolean enabled, boolean supportsModelById,
+        List<Model> models) {
+
+        this(key, componentName, name, icon, enabled, supportsModelById, models, List.of());
+    }
+
+    public record Model(String name, String label, boolean supportsReasoningEffort,
+        boolean supportsReasoningEffortOff) {
+
+        public Model(String name, String label) {
+            this(name, label, true, false);
+        }
     }
 }

@@ -30,6 +30,7 @@ import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.model.catalog.CatalogModel;
 import com.bytechef.platform.ai.model.catalog.Limit;
 import com.bytechef.platform.ai.model.catalog.Modalities;
@@ -223,8 +224,70 @@ class AiProviderFacadeIntTest {
 
         assertThat(ollama.enabled()).isTrue();
         assertThat(ollama.models()).containsExactly(
-            new AiProviderCatalogItemDTO.Model("qwen3:8b", "qwen3:8b"),
-            new AiProviderCatalogItemDTO.Model("deepseek-v4-pro:cloud", "deepseek-v4-pro:cloud"));
+            new AiProviderCatalogItemDTO.Model("qwen3:8b", "qwen3:8b", true, true),
+            new AiProviderCatalogItemDTO.Model("deepseek-v4-pro:cloud", "deepseek-v4-pro:cloud", false, false));
+    }
+
+    @Test
+    void testOllamaSupportsReasoningEffortOnlyForThinkingModels() {
+        enableOllama();
+
+        assertThat(aiProviderFacade.supportsReasoningEffort(Provider.OLLAMA.getKey(), "qwen3:8b", ENVIRONMENT))
+            .isTrue();
+        assertThat(
+            aiProviderFacade.supportsReasoningEffort(Provider.OLLAMA.getKey(), "deepseek-v4-pro:cloud", ENVIRONMENT))
+                .isFalse();
+        assertThat(aiProviderFacade.supportsReasoningEffort(Provider.OLLAMA.getKey(), "llama3:8b", ENVIRONMENT))
+            .isFalse();
+    }
+
+    @Test
+    void testUnreachableOllamaCatalogOffersNoReasoningEffort() {
+        ComponentDefinition ollamaDefinition = mockChatComponentDefinition(
+            "ollama", "ollama-icon", List.of(mockOption("qwen3:8b", "qwen3:8b")));
+
+        when(componentDefinitionService.getComponentDefinitions()).thenReturn(List.of(ollamaDefinition));
+
+        aiProviderFacade.updateAiProvider(Provider.OLLAMA.getId(), null, "http://localhost:1", ENVIRONMENT);
+
+        AiProviderCatalogItemDTO ollama = getCatalogItem(Provider.OLLAMA);
+
+        assertThat(ollama.models()).containsExactly(
+            new AiProviderCatalogItemDTO.Model("qwen3:8b", "qwen3:8b", false, false));
+    }
+
+    @Test
+    void testOllamaSupportsReasoningEffortOffOnlyForThinkingModels() {
+        enableOllama();
+
+        assertThat(aiProviderFacade.supportsReasoningEffortOff(Provider.OLLAMA.getKey(), "qwen3:8b", ENVIRONMENT))
+            .isTrue();
+        assertThat(
+            aiProviderFacade.supportsReasoningEffortOff(
+                Provider.OLLAMA.getKey(), "deepseek-v4-pro:cloud", ENVIRONMENT))
+                    .isFalse();
+    }
+
+    @Test
+    void testSupportsReasoningEffortOffOnlyForAnthropicModelsThatCanTurnThinkingOff() {
+        when(modelCatalog.fetchModel("anthropic", "claude-opus-4-7"))
+            .thenReturn(Optional.of(catalogModel("claude-opus-4-7", "Claude Opus 4.7", true)));
+        when(modelCatalog.fetchModel("anthropic", "claude-opus-5-5"))
+            .thenReturn(Optional.of(catalogModel("claude-opus-5-5", "Claude Opus 5.5", true)));
+        when(modelCatalog.fetchModel("anthropic", "claude-3-haiku"))
+            .thenReturn(Optional.of(catalogModel("claude-3-haiku", "Claude Haiku 3", false)));
+
+        assertThat(
+            aiProviderFacade.supportsReasoningEffortOff(Provider.ANTHROPIC.getKey(), "claude-opus-4-7", ENVIRONMENT))
+                .isTrue();
+        assertThat(
+            aiProviderFacade.supportsReasoningEffortOff(Provider.ANTHROPIC.getKey(), "claude-opus-5-5", ENVIRONMENT))
+                .isFalse();
+        assertThat(
+            aiProviderFacade.supportsReasoningEffortOff(Provider.ANTHROPIC.getKey(), "claude-3-haiku", ENVIRONMENT))
+                .isFalse();
+        assertThat(aiProviderFacade.supportsReasoningEffortOff(Provider.OPEN_AI.getKey(), "gpt-5.6-sol", ENVIRONMENT))
+            .isFalse();
     }
 
     @Test
@@ -237,6 +300,133 @@ class AiProviderFacadeIntTest {
         AiDefaultModelDTO defaultModel = aiProviderFacade.getAiDefaultChatModel(ENVIRONMENT);
 
         assertThat(defaultModel).isEqualTo(new AiDefaultModelDTO(Provider.OLLAMA.getKey(), "qwen3:8b"));
+    }
+
+    @Test
+    void testReasoningEffortFromProperty() {
+        configureAnthropic("claude-opus-5-5");
+
+        applicationProperties.getAi()
+            .getProvider()
+            .getChat()
+            .getAnthropic()
+            .getOptions()
+            .setReasoningEffort("LOW");
+
+        assertThat(aiProviderFacade.getChatReasoningEffort(Provider.ANTHROPIC.getKey()))
+            .isEqualTo(ReasoningEffort.LOW);
+    }
+
+    @Test
+    void testReasoningEffortClampedToProvider() {
+        configureOpenAi("gpt-5.6-sol");
+
+        applicationProperties.getAi()
+            .getProvider()
+            .getChat()
+            .getOpenAi()
+            .getOptions()
+            .setReasoningEffort("MAX");
+
+        assertThat(aiProviderFacade.getChatReasoningEffort(Provider.OPEN_AI.getKey()))
+            .isEqualTo(ReasoningEffort.EXTRA);
+    }
+
+    @Test
+    void testInvalidPropertyReasoningEffortIgnored() {
+        configureAnthropic("claude-opus-5-5");
+
+        applicationProperties.getAi()
+            .getProvider()
+            .getChat()
+            .getAnthropic()
+            .getOptions()
+            .setReasoningEffort("ultra");
+
+        assertThat(aiProviderFacade.getChatReasoningEffort(Provider.ANTHROPIC.getKey())).isNull();
+    }
+
+    @Test
+    void testBlankPropertyReasoningEffortIsNull() {
+        configureAnthropic("claude-opus-5-5");
+
+        applicationProperties.getAi()
+            .getProvider()
+            .getChat()
+            .getAnthropic()
+            .getOptions()
+            .setReasoningEffort("");
+
+        assertThat(aiProviderFacade.getChatReasoningEffort(Provider.ANTHROPIC.getKey())).isNull();
+    }
+
+    @Test
+    void testNoReasoningEffortWhenNothingIsSet() {
+        configureAnthropic("claude-opus-5-5");
+
+        assertThat(aiProviderFacade.getChatReasoningEffort(Provider.ANTHROPIC.getKey())).isNull();
+    }
+
+    @Test
+    void testNoReasoningEffortForProviderWithoutLevels() {
+        assertThat(aiProviderFacade.getChatReasoningEffort(Provider.DEEPSEEK.getKey())).isNull();
+    }
+
+    @Test
+    void testSupportsReasoningEffort() {
+        when(modelCatalog.fetchModel("anthropic", "claude-opus-5-5"))
+            .thenReturn(Optional.of(catalogModel("claude-opus-5-5", "Claude Opus 5.5", true)));
+        when(modelCatalog.fetchModel("anthropic", "claude-3-haiku"))
+            .thenReturn(Optional.of(catalogModel("claude-3-haiku", "Claude Haiku 3", false)));
+
+        assertThat(
+            aiProviderFacade.supportsReasoningEffort(Provider.ANTHROPIC.getKey(), "claude-opus-5-5", ENVIRONMENT))
+                .isTrue();
+        assertThat(aiProviderFacade.supportsReasoningEffort(Provider.ANTHROPIC.getKey(), "claude-3-haiku", ENVIRONMENT))
+            .isFalse();
+        assertThat(
+            aiProviderFacade.supportsReasoningEffort(Provider.ANTHROPIC.getKey(), "claude-typed-id", ENVIRONMENT))
+                .isTrue();
+        assertThat(aiProviderFacade.supportsReasoningEffort(Provider.DEEPSEEK.getKey(), "deepseek-chat", ENVIRONMENT))
+            .isFalse();
+    }
+
+    @Test
+    void testGetChatProviderCatalogMarksReasoningModels() {
+        ComponentDefinition anthropicDefinition = mockChatComponentDefinition(
+            "anthropic", "anthropic-icon",
+            List.of(
+                mockOption("claude-opus-5-5", "claude-opus-5-5"), mockOption("claude-opus-4-7", "claude-opus-4-7"),
+                mockOption("claude-3-haiku", "claude-3-haiku")));
+
+        when(componentDefinitionService.getComponentDefinitions()).thenReturn(List.of(anthropicDefinition));
+        when(modelCatalog.fetchModel("anthropic", "claude-opus-5-5"))
+            .thenReturn(Optional.of(catalogModel("claude-opus-5-5", "Claude Opus 5.5", true)));
+        when(modelCatalog.fetchModel("anthropic", "claude-opus-4-7"))
+            .thenReturn(Optional.of(catalogModel("claude-opus-4-7", "Claude Opus 4.7", true)));
+        when(modelCatalog.fetchModel("anthropic", "claude-3-haiku"))
+            .thenReturn(Optional.of(catalogModel("claude-3-haiku", "Claude Haiku 3", false)));
+
+        AiProviderCatalogItemDTO anthropic = getCatalogItem(Provider.ANTHROPIC);
+
+        assertThat(anthropic.reasoningEffortLevels()).hasSize(5);
+        assertThat(anthropic.models()).extracting(AiProviderCatalogItemDTO.Model::supportsReasoningEffort)
+            .containsExactly(true, true, false);
+        assertThat(anthropic.models()).extracting(AiProviderCatalogItemDTO.Model::supportsReasoningEffortOff)
+            .containsExactly(false, true, false);
+    }
+
+    @Test
+    void testGetChatTemperature() {
+        applicationProperties.getAi()
+            .getProvider()
+            .getChat()
+            .getAnthropic()
+            .getOptions()
+            .setTemperature(0.5);
+
+        assertThat(aiProviderFacade.getChatTemperature(Provider.ANTHROPIC.getKey())).isEqualTo(0.5);
+        assertThat(aiProviderFacade.getChatTemperature(Provider.GROQ.getKey())).isNull();
     }
 
     @Test
@@ -848,8 +1038,12 @@ class AiProviderFacadeIntTest {
     }
 
     private static CatalogModel catalogModel(String id, String name) {
+        return catalogModel(id, name, false);
+    }
+
+    private static CatalogModel catalogModel(String id, String name, boolean reasoning) {
         return new CatalogModel(
-            id, name, null, null, false, false, false, false, false, false, null, null, null,
+            id, name, null, null, false, reasoning, false, false, false, false, null, null, null,
             CatalogModel.Status.ACTIVE, new Modalities(List.of(Modality.TEXT), List.of(Modality.TEXT)),
             new Limit(null, null, null), null);
     }
