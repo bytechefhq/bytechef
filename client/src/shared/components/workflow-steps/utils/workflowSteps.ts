@@ -104,7 +104,9 @@ const getElementTitle = ({parameters, type}: RawStepI) => {
 
     const model = parameters?.model;
 
-    if (operationName === 'model' && typeof model === 'string' && model && !/^=|\$\{/.test(model)) {
+    const isModelName = typeof model === 'string' && model !== '' && !model.startsWith('=') && !model.includes('${');
+
+    if (operationName === 'model' && isModelName) {
         return model;
     }
 

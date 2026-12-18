@@ -468,7 +468,7 @@ const WorkflowStepsCanvas = ({
                                 )
                         )}
 
-                        <ol aria-label="Steps">{layout.nodes.map(renderStep)}</ol>
+                        <ol aria-label="Steps">{layout.nodes.map((node, nodeIndex) => renderStep(node, nodeIndex))}</ol>
                     </div>
                 </div>
             </div>
