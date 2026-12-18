@@ -61,7 +61,7 @@ services:
     restart: "on-failure:5"
   bytechef:
     container_name: bytechef
-    image: docker.bytechef.io/bytechef/bytechef:latest
+    image: ${BYTECHEF_IMAGE:-docker.bytechef.io/bytechef/bytechef:latest}
     depends_on:
       postgres:
         condition: service_started
