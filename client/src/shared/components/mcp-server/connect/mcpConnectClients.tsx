@@ -17,12 +17,19 @@ const BYTECHEF_SKILLS_REPOSITORY = 'bytechefhq/bytechef';
 
 const BYTECHEF_SKILLS_PATH = 'claude-code-plugin/bytechef/skills';
 
-const CLAUDE_CODE_PLUGIN_STEP: McpConnectStepI = {
-    codeSnippet: `/plugin marketplace add ${BYTECHEF_SKILLS_REPOSITORY}\n/plugin install bytechef@bytechef`,
-    description:
-        'In Claude Code, run these to install the ByteChef skills. They teach Claude Code how to build, connect and publish workflows with these tools.',
-    title: 'Install the ByteChef plugin',
-};
+const CLAUDE_CODE_PLUGIN_STEPS: McpConnectStepI[] = [
+    {
+        codeSnippet: `/plugin marketplace add ${BYTECHEF_SKILLS_REPOSITORY}`,
+        description: 'In Claude Code, run this to add the marketplace that holds the ByteChef plugin.',
+        title: 'Add the ByteChef plugin marketplace',
+    },
+    {
+        codeSnippet: '/plugin install bytechef@bytechef',
+        description:
+            'Then run this to install the ByteChef skills. They teach Claude Code how to build, connect and publish workflows with these tools.',
+        title: 'Install the ByteChef plugin',
+    },
+];
 
 const CODEX_SKILLS_STEP: McpConnectStepI = {
     codeSnippet: [
@@ -154,7 +161,7 @@ const getClaudeCodeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
 
     const addCommand = `claude mcp add --transport http bytechef ${url}`;
 
-    const pluginSteps = bytechefSkills ? [CLAUDE_CODE_PLUGIN_STEP] : [];
+    const pluginSteps = bytechefSkills ? CLAUDE_CODE_PLUGIN_STEPS : [];
 
     if (mode === 'URL_ONLY') {
         return [
