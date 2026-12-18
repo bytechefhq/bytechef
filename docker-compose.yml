@@ -27,6 +27,38 @@ services:
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_USER=postgres
       - POSTGRES_DB=bytechef_vectorstore
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    volumes:
+      - ollama_models:/root/.ollama
+    environment:
+      - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:-30m}
+    healthcheck:
+      test: [ "CMD", "ollama", "list" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  ollama-pull-embedding-model:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: [ "/bin/sh", "-c" ]
+    command: [ "ollama show \"$$OLLAMA_MODEL\" > /dev/null 2>&1 || ollama pull \"$$OLLAMA_MODEL\"" ]
+    environment:
+      - OLLAMA_HOST=${OLLAMA_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+  ollama-pull-chat-model:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: [ "/bin/sh", "-c" ]
+    command: [ "ollama show \"$$OLLAMA_MODEL\" > /dev/null 2>&1 || ollama pull \"$$OLLAMA_MODEL\"" ]
+    environment:
+      - OLLAMA_HOST=${OLLAMA_URL:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_CHAT_MODEL:-qwen3:8b}
+    restart: "on-failure:5"
   bytechef:
     container_name: bytechef
     image: docker.bytechef.io/bytechef/bytechef:latest
@@ -35,6 +67,8 @@ services:
         condition: service_started
       pgvector:
         condition: service_started
+      ollama-pull-embedding-model:
+        condition: service_completed_successfully
     environment:
       - BYTECHEF_DATASOURCE_URL=jdbc:postgresql://postgres:5432/bytechef
       - BYTECHEF_DATASOURCE_USERNAME=postgres
@@ -45,16 +79,19 @@ services:
       - BYTECHEF_AI_VECTORSTORE_PGVECTOR_URL=jdbc:postgresql://pgvector:5432/bytechef_vectorstore
       - BYTECHEF_AI_VECTORSTORE_PGVECTOR_USERNAME=postgres
       - BYTECHEF_AI_VECTORSTORE_PGVECTOR_PASSWORD=postgres
-      - BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER
+      - BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=${BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS:-768}
+      - BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=${BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER:-OLLAMA}
       - BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY
-      - BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL
-      - BYTECHEF_AI_PROVIDER_OLLAMA_URL
-      - BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS
+      - BYTECHEF_AI_PROVIDER_OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+      - BYTECHEF_AI_PROVIDER_CHAT_OLLAMA_OPTIONS_MODEL=${OLLAMA_CHAT_MODEL:-qwen3:8b}
+      - BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
     volumes:
       - ~/.bytechef:/root/.bytechef
     ports:
       - "8080:8080"
 volumes:
+  ollama_models:
+    driver: "local"
   storage_db:
     driver: "local"
   storage_cache:
