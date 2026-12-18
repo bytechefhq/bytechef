@@ -47,6 +47,77 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 class ApplicationPropertiesTest {
 
     @Test
+    void testChatReasoningEffortBinds() {
+        ApplicationProperties.Ai.Provider.Chat chat = bindChat(
+            Map.of(
+                "bytechef.ai.provider.chat.anthropic.options.reasoning-effort", "HIGH",
+                "bytechef.ai.provider.chat.vertex-gemini.options.reasoning-effort", "LOW"));
+
+        assertThat(chat.getReasoningEffort("anthropic")).isEqualTo("HIGH");
+        assertThat(chat.getReasoningEffort("vertexGemini")).isEqualTo("LOW");
+        assertThat(chat.getReasoningEffort("groq")).isNull();
+        assertThat(chat.getReasoningEffort("deepseek")).isNull();
+    }
+
+    @Test
+    void testOpenAiReasoningEffectStillBinds() {
+        ApplicationProperties.Ai.Provider.Chat chat = bindChat(
+            Map.of("bytechef.ai.provider.chat.openai.options.reasoning-effect", "LOW"));
+
+        assertThat(chat.getReasoningEffort("openAi")).isEqualTo("LOW");
+    }
+
+    @Test
+    void testOpenAiReasoningEffectNoneMeansOff() {
+        ApplicationProperties.Ai.Provider.Chat chat = bindChat(
+            Map.of("bytechef.ai.provider.chat.openai.options.reasoning-effect", "NONE"));
+
+        assertThat(chat.getReasoningEffort("openAi")).isEqualTo("OFF");
+    }
+
+    @Test
+    void testOpenAiReasoningEffortWinsOverReasoningEffect() {
+        ApplicationProperties.Ai.Provider.Chat chat = bindChat(
+            Map.of(
+                "bytechef.ai.provider.chat.openai.options.reasoning-effect", "LOW",
+                "bytechef.ai.provider.chat.openai.options.reasoning-effort", "EXTRA"));
+
+        assertThat(chat.getReasoningEffort("openAi")).isEqualTo("EXTRA");
+    }
+
+    @Test
+    void testOpenAiEnvironmentVariablesBind() {
+        SystemEnvironmentPropertySource systemEnvironmentPropertySource = new SystemEnvironmentPropertySource(
+            StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, Map.of(
+                "BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_MODEL", "gpt-5.6-sol",
+                "BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_REASONING_EFFORT", "EXTRA"));
+
+        Binder binder = new Binder(ConfigurationPropertySources.from(systemEnvironmentPropertySource));
+
+        ApplicationProperties applicationProperties = binder.bind("bytechef", Bindable.of(ApplicationProperties.class))
+            .get();
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Provider provider = ai.getProvider();
+
+        ApplicationProperties.Ai.Provider.Chat chat = provider.getChat();
+
+        assertThat(chat.getModel("openAi")).isEqualTo("gpt-5.6-sol");
+        assertThat(chat.getReasoningEffort("openAi")).isEqualTo("EXTRA");
+    }
+
+    @Test
+    void testChatTemperatureByProviderName() {
+        ApplicationProperties.Ai.Provider.Chat chat = bindChat(
+            Map.of("bytechef.ai.provider.chat.anthropic.options.temperature", "0.5"));
+
+        assertThat(chat.getTemperature("anthropic")).isEqualTo(0.5);
+        assertThat(chat.getTemperature("openAi")).isNull();
+        assertThat(chat.getTemperature("groq")).isNull();
+    }
+
+    @Test
     void testBindsTheAiProviderGrokSettingsAndResolvesThemByProviderName() {
         MapConfigurationPropertySource mapConfigurationPropertySource = new MapConfigurationPropertySource(
             Map.of(
@@ -396,5 +467,19 @@ class ApplicationPropertiesTest {
             .bindOrCreate(
                 "bytechef", Bindable.of(ApplicationProperties.class),
                 new NoUnboundElementsBindHandler(BindHandler.DEFAULT, new UnboundElementsSourceFilter()));
+    }
+
+    private static ApplicationProperties.Ai.Provider.Chat bindChat(Map<String, String> properties) {
+        Binder binder = new Binder(new MapConfigurationPropertySource(properties));
+
+        ApplicationProperties applicationProperties = binder.bind(
+            "bytechef", Bindable.of(ApplicationProperties.class), new NoUnboundElementsBindHandler(BindHandler.DEFAULT))
+            .get();
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Provider provider = ai.getProvider();
+
+        return provider.getChat();
     }
 }
