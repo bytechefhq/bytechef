@@ -14,8 +14,11 @@ services:
       - "11435:11434"
     volumes:
       - ollama_models:/root/.ollama
+    entrypoint: [ "/bin/sh", "-c" ]
+    command: [ "export LLAMA_ARG_THREADS=\"$${OLLAMA_NUM_THREADS:-$$(( $$(nproc) / 2 ))}\" && exec /bin/ollama serve" ]
     environment:
       - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:-30m}
+      - OLLAMA_NUM_THREADS
     healthcheck:
       test: [ "CMD", "ollama", "list" ]
       interval: 10s
