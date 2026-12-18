@@ -124,6 +124,8 @@ Pull requests are the best way to propose changes to the codebase. We actively w
     ```bash
     docker compose -f docker-compose.dev.infra.yml up -d
     ```
+
+    This also starts Ollama on port `11435` and downloads its models on first start: `nomic-embed-text` for the Copilot embedding (the `dev` profile uses it) and `qwen3:8b` for chat, about 5 GB. To use OpenAI embeddings instead, see [AI models](https://docs.bytechef.io/platform/use-bytechef/self-hosted/installation/local-docker#ai-models).
 5. Make sure `java -version` and `JAVA_HOME` references Java JDK 25+
 6. Compile codebase:
 
