@@ -254,6 +254,20 @@ Ollama's port is not published on the host, so the stack does not clash with an 
 run there. The models live in the `ollama_models` volume, so `docker compose down -v` deletes them
 along with the database.
 
+To run without Ollama, for example with OpenAI embeddings, set `OLLAMA_REPLICAS=0`. The `ollama`
+container and both pull services then do not start, and nothing is downloaded:
+
+```bash
+OLLAMA_REPLICAS=0 \
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OPENAI \
+BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY=your_openai_api_key \
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=1536 \
+docker compose -f docker-compose.yml up
+```
+
+Without Ollama, ByteChef needs another embedding model: OpenAI, as above, or a native Ollama set
+through `OLLAMA_URL`. The same switch works in both development compose files.
+
 <Callout type="warn">
 Docker on macOS (Docker Desktop, OrbStack) cannot give containers the Apple GPU, so Ollama in a
 container runs on the CPU and is many times slower. On a Mac, install Ollama natively and point the
@@ -317,10 +331,12 @@ key. The vector store lives in the `pgvector-ollama` volume.
 
 - `docker-compose.dev.server.yml` passes the settings to the server container. Override them in
   `server/.env`, not `server/local.env`: the stack's own variables take precedence over `local.env`.
-  Set `OLLAMA_URL=http://host.docker.internal:11434` there to use a native Ollama instead.
+  Set `OLLAMA_URL=http://host.docker.internal:11434` there to use a native Ollama instead, and
+  `OLLAMA_REPLICAS=0` to leave the Ollama containers out.
 - `docker-compose.dev.infra.yml` publishes Ollama on port `11435`, so it does not clash with a native
   Ollama on `11434`, and `application-dev.yml` points the server at it. To use a native Ollama, set
-  `bytechef.ai.provider.ollama.url: http://localhost:11434` in `application-local.yml`.
+  `bytechef.ai.provider.ollama.url: http://localhost:11434` in `application-local.yml`, and start the
+  stack with `OLLAMA_REPLICAS=0` (or put it in `server/.env`) to leave the Ollama containers out.
 
 To embed with OpenAI instead, set the provider, its key and the width `1536`. With
 `docker-compose.dev.server.yml` put them in `server/.env`:
