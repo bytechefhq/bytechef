@@ -1,3 +1,4 @@
+import {ReasoningEffort} from '@/shared/middleware/graphql';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
@@ -5,7 +6,11 @@ import {MODE, Source, useCopilotStore} from './useCopilotStore';
 
 function resetStore() {
     useCopilotStore.getState().resetMessages();
-    useCopilotStore.setState({conversationStack: [], globalPanelConversationToken: null});
+    useCopilotStore.setState({
+        conversationStack: [],
+        globalPanelConversationToken: null,
+        selectedReasoningEffort: undefined,
+    });
 }
 
 function contentOf(message: ThreadMessageLike | undefined): string {
@@ -14,6 +19,32 @@ function contentOf(message: ThreadMessageLike | undefined): string {
 
 describe('useCopilotStore', () => {
     afterEach(resetStore);
+
+    describe('reasoning effort', () => {
+        it('stores the selected reasoning effort', () => {
+            useCopilotStore.getState().setSelectedReasoningEffort(ReasoningEffort.Extra);
+
+            expect(useCopilotStore.getState().selectedReasoningEffort).toBe('EXTRA');
+        });
+
+        it('resets the reasoning effort for a new conversation', () => {
+            useCopilotStore.getState().setSelectedReasoningEffort(ReasoningEffort.High);
+            useCopilotStore.getState().generateConversationId();
+
+            expect(useCopilotStore.getState().selectedReasoningEffort).toBeUndefined();
+        });
+
+        it('restores the reasoning effort with the saved conversation', () => {
+            useCopilotStore.getState().setSelectedReasoningEffort(ReasoningEffort.Low);
+
+            const token = useCopilotStore.getState().saveConversationState();
+
+            useCopilotStore.getState().setSelectedReasoningEffort(ReasoningEffort.Max);
+            useCopilotStore.getState().restoreConversationState(token);
+
+            expect(useCopilotStore.getState().selectedReasoningEffort).toBe('LOW');
+        });
+    });
 
     describe('message ids', () => {
         it('should give an added message without an id a stable id', () => {

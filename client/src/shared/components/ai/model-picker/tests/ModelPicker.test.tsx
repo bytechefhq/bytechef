@@ -1,3 +1,4 @@
+import {ReasoningEffort} from '@/shared/middleware/graphql';
 import {render, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -13,7 +14,8 @@ vi.mock('react-router-dom', async (importOriginal) => ({
     useNavigate: () => navigateMock,
 }));
 
-vi.mock('@/shared/middleware/graphql', () => ({
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useAiProviderCatalogQuery: useAiProviderCatalogQueryMock,
 }));
 
@@ -184,5 +186,303 @@ describe('ModelPicker', () => {
         await userEvent.click(screen.getByText('Configure credentials'));
 
         expect(navigateMock).toHaveBeenCalledWith('/settings/ai-providers');
+    });
+
+    it('says so when an enabled provider has no chat models', async () => {
+        useAiProviderCatalogQueryMock.mockReturnValue({
+            data: {
+                aiProviderCatalog: [
+                    {
+                        enabled: true,
+                        icon: null,
+                        key: 'ai.provider.ollama',
+                        models: [],
+                        name: 'Ollama',
+                        supportsModelById: true,
+                    },
+                ],
+            },
+        });
+
+        render(<ModelPicker environment={1} onChange={vi.fn()} selectedModel={null} selectedProvider={null} />);
+
+        await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+        await userEvent.click(screen.getByText('Ollama'));
+
+        expect(screen.getByText('No chat models installed')).toBeInTheDocument();
+        expect(screen.getByText('Choose model by ID')).toBeInTheDocument();
+    });
+
+    describe('reasoning effort', () => {
+        const reasoningCatalog = [
+            {
+                enabled: true,
+                icon: '<svg>anthropic</svg>',
+                key: 'ai.provider.anthropic',
+                models: [
+                    {
+                        label: 'Claude Opus 4.7',
+                        name: 'claude-opus-4-7',
+                        supportsReasoningEffort: true,
+                        supportsReasoningEffortOff: true,
+                    },
+                    {
+                        label: 'Claude Opus 5.5',
+                        name: 'claude-opus-5-5',
+                        supportsReasoningEffort: true,
+                        supportsReasoningEffortOff: false,
+                    },
+                ],
+                name: 'Anthropic',
+                reasoningEffortLevels: ['LOW', 'MEDIUM', 'HIGH', 'EXTRA', 'MAX'],
+                supportsModelById: false,
+            },
+            {
+                enabled: true,
+                icon: '<svg>openai</svg>',
+                key: 'ai.provider.openAi',
+                models: [
+                    {
+                        label: 'GPT-4o',
+                        name: 'gpt-4o',
+                        supportsReasoningEffort: false,
+                        supportsReasoningEffortOff: false,
+                    },
+                    {
+                        label: 'GPT-5.6 Sol',
+                        name: 'gpt-5.6-sol',
+                        supportsReasoningEffort: true,
+                        supportsReasoningEffortOff: false,
+                    },
+                ],
+                name: 'Open AI',
+                reasoningEffortLevels: ['LOW', 'MEDIUM', 'HIGH', 'EXTRA'],
+                supportsModelById: false,
+            },
+        ];
+
+        const renderPicker = ({
+            onChange = vi.fn(),
+            onReasoningEffortChange = vi.fn(),
+            selectedModel,
+            selectedProvider,
+            selectedReasoningEffort = null,
+        }: {
+            onChange?: (provider: string | null, model: string | null) => void;
+            onReasoningEffortChange?: (reasoningEffort: ReasoningEffort | null) => void;
+            selectedModel: string;
+            selectedProvider: string;
+            selectedReasoningEffort?: ReasoningEffort | null;
+        }) =>
+            render(
+                <ModelPicker
+                    environment={1}
+                    onChange={onChange}
+                    onReasoningEffortChange={onReasoningEffortChange}
+                    selectedModel={selectedModel}
+                    selectedProvider={selectedProvider}
+                    selectedReasoningEffort={selectedReasoningEffort}
+                />
+            );
+
+        beforeEach(() => {
+            useAiProviderCatalogQueryMock.mockReturnValue({data: {aiProviderCatalog: reasoningCatalog}});
+        });
+
+        it('shows effort row for a reasoning model', async () => {
+            renderPicker({selectedModel: 'gpt-5.6-sol', selectedProvider: 'ai.provider.openAi'});
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+
+            expect(screen.getByRole('menuitem', {name: 'Effort, Default'})).toBeInTheDocument();
+        });
+
+        it('hides effort row for a non-reasoning model', async () => {
+            renderPicker({selectedModel: 'gpt-4o', selectedProvider: 'ai.provider.openAi'});
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+
+            expect(screen.queryByText('Effort')).not.toBeInTheDocument();
+        });
+
+        it('lists only the provider levels', async () => {
+            renderPicker({selectedModel: 'gpt-5.6-sol', selectedProvider: 'ai.provider.openAi'});
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Effort'));
+
+            expect(
+                screen.getByText('Higher effort means more thorough responses, but takes longer and costs more.')
+            ).toBeInTheDocument();
+            expect(screen.getByRole('menuitem', {name: 'Default'})).toBeInTheDocument();
+            expect(screen.getByRole('menuitem', {name: 'Extra'})).toBeInTheDocument();
+            expect(screen.queryByRole('menuitem', {name: /^Max/})).not.toBeInTheDocument();
+        });
+
+        it('offers Off only on a model that can turn reasoning off', async () => {
+            const {unmount} = renderPicker({
+                selectedModel: 'claude-opus-4-7',
+                selectedProvider: 'ai.provider.anthropic',
+            });
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Effort'));
+
+            expect(screen.getByRole('menuitem', {name: 'Off'})).toBeInTheDocument();
+
+            unmount();
+
+            renderPicker({selectedModel: 'claude-opus-5-5', selectedProvider: 'ai.provider.anthropic'});
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Effort'));
+
+            expect(screen.queryByRole('menuitem', {name: 'Off'})).not.toBeInTheDocument();
+        });
+
+        it('resets Off when switching to a model that cannot turn reasoning off', async () => {
+            const onChange = vi.fn();
+            const onReasoningEffortChange = vi.fn();
+
+            renderPicker({
+                onChange,
+                onReasoningEffortChange,
+                selectedModel: 'claude-opus-4-7',
+                selectedProvider: 'ai.provider.anthropic',
+                selectedReasoningEffort: ReasoningEffort.Off,
+            });
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Anthropic'));
+            await userEvent.click(screen.getByText('Claude Opus 5.5'));
+
+            expect(onChange).toHaveBeenCalledWith('ai.provider.anthropic', 'claude-opus-5-5');
+            expect(onReasoningEffortChange).toHaveBeenCalledWith(null);
+        });
+
+        it('marks Medium as recommended', async () => {
+            renderPicker({selectedModel: 'claude-opus-5-5', selectedProvider: 'ai.provider.anthropic'});
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Effort'));
+
+            expect(screen.getByRole('menuitem', {name: 'Medium, Recommended'})).toBeInTheDocument();
+            expect(screen.getByRole('menuitem', {name: 'Max, Highest usage'})).toHaveTextContent('MaxHighest usage');
+        });
+
+        it('picks a level', async () => {
+            const onReasoningEffortChange = vi.fn();
+
+            renderPicker({
+                onReasoningEffortChange,
+                selectedModel: 'claude-opus-5-5',
+                selectedProvider: 'ai.provider.anthropic',
+            });
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Effort'));
+            await userEvent.click(screen.getByRole('menuitem', {name: 'High'}));
+
+            expect(onReasoningEffortChange).toHaveBeenCalledWith('HIGH');
+        });
+
+        it('resets effort when switching to a provider without that level', async () => {
+            const onChange = vi.fn();
+            const onReasoningEffortChange = vi.fn();
+
+            renderPicker({
+                onChange,
+                onReasoningEffortChange,
+                selectedModel: 'claude-opus-5-5',
+                selectedProvider: 'ai.provider.anthropic',
+                selectedReasoningEffort: ReasoningEffort.Max,
+            });
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Open AI'));
+            await userEvent.click(screen.getByText('GPT-5.6 Sol'));
+
+            expect(onChange).toHaveBeenCalledWith('ai.provider.openAi', 'gpt-5.6-sol');
+            expect(onReasoningEffortChange).toHaveBeenCalledWith(null);
+        });
+
+        it('resets effort when returning to a default provider without that level', async () => {
+            const onChange = vi.fn();
+            const onReasoningEffortChange = vi.fn();
+
+            render(
+                <ModelPicker
+                    defaultModel="gpt-5.6-sol"
+                    defaultProvider="ai.provider.openAi"
+                    environment={1}
+                    onChange={onChange}
+                    onReasoningEffortChange={onReasoningEffortChange}
+                    selectedModel="claude-opus-5-5"
+                    selectedProvider="ai.provider.anthropic"
+                    selectedReasoningEffort={ReasoningEffort.Max}
+                    workspaceDefaultLabel="Workspace default"
+                />
+            );
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Use workspace default'));
+
+            expect(onChange).toHaveBeenCalledWith(null, null);
+            expect(onReasoningEffortChange).toHaveBeenCalledWith(null);
+        });
+
+        it('resets Off when picking a default model that cannot turn reasoning off', async () => {
+            const onChange = vi.fn();
+            const onReasoningEffortChange = vi.fn();
+
+            render(
+                <ModelPicker
+                    defaultModel="claude-opus-5-5"
+                    defaultProvider="ai.provider.anthropic"
+                    environment={1}
+                    onChange={onChange}
+                    onReasoningEffortChange={onReasoningEffortChange}
+                    selectedModel="claude-opus-4-7"
+                    selectedProvider="ai.provider.anthropic"
+                    selectedReasoningEffort={ReasoningEffort.Off}
+                    workspaceDefaultLabel="Workspace default"
+                />
+            );
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Use workspace default'));
+
+            expect(onChange).toHaveBeenCalledWith(null, null);
+            expect(onReasoningEffortChange).toHaveBeenCalledWith(null);
+        });
+
+        it('shows Default for an effort the model does not offer', async () => {
+            renderPicker({
+                selectedModel: 'claude-opus-5-5',
+                selectedProvider: 'ai.provider.anthropic',
+                selectedReasoningEffort: ReasoningEffort.Off,
+            });
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+
+            expect(screen.getByRole('menuitem', {name: 'Effort, Default'})).toBeInTheDocument();
+        });
+
+        it('keeps effort when the new provider has that level', async () => {
+            const onReasoningEffortChange = vi.fn();
+
+            renderPicker({
+                onReasoningEffortChange,
+                selectedModel: 'claude-opus-5-5',
+                selectedProvider: 'ai.provider.anthropic',
+                selectedReasoningEffort: ReasoningEffort.High,
+            });
+
+            await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+            await userEvent.click(screen.getByText('Open AI'));
+            await userEvent.click(screen.getByText('GPT-5.6 Sol'));
+
+            expect(onReasoningEffortChange).not.toHaveBeenCalled();
+        });
     });
 });

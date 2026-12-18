@@ -9,7 +9,7 @@ import AiChatFeedbackButtons from '@/shared/components/ai-chat/messages/AiChatFe
 import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatDataComponents';
 import NoAiProvidersEmptyState from '@/shared/components/ai/NoAiProvidersEmptyState';
 import ModelPicker from '@/shared/components/ai/model-picker/ModelPicker';
-import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
+import {writeLastUsedModel, writeLastUsedReasoningEffort} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {findAvailableRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import CopilotPanelBoundary from '@/shared/components/copilot/CopilotPanelBoundary';
 import {CopilotSuggestionType, getCopilotSuggestions} from '@/shared/components/copilot/copilotSuggestions';
@@ -26,7 +26,7 @@ import {
 import {useAiDefaultModelQuery, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {MessageSquareXIcon, XIcon} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
@@ -64,9 +64,11 @@ export const CopilotPanelContent = ({
         resetMessages,
         selectedLlmModel,
         selectedLlmProvider,
+        selectedReasoningEffort,
         setComposerPlaceholder,
         setContext,
         setSelectedLlm,
+        setSelectedReasoningEffort,
     } = useCopilotStore(
         useShallow((state) => ({
             composerPlaceholder: state.composerPlaceholder,
@@ -76,9 +78,11 @@ export const CopilotPanelContent = ({
             resetMessages: state.resetMessages,
             selectedLlmModel: state.selectedLlmModel,
             selectedLlmProvider: state.selectedLlmProvider,
+            selectedReasoningEffort: state.selectedReasoningEffort,
             setComposerPlaceholder: state.setComposerPlaceholder,
             setContext: state.setContext,
             setSelectedLlm: state.setSelectedLlm,
+            setSelectedReasoningEffort: state.setSelectedReasoningEffort,
         }))
     );
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -109,13 +113,13 @@ export const CopilotPanelContent = ({
 
     const suggestions = suggestionsOverride ?? getCopilotSuggestions(source ?? context?.source);
 
-    const displayedModel = useMemo(() => {
-        if (selectedLlmProvider != null && selectedLlmModel != null) {
-            return {model: selectedLlmModel, provider: selectedLlmProvider};
-        }
+    const displayedModel =
+        selectedLlmProvider != null && selectedLlmModel != null
+            ? {model: selectedLlmModel, provider: selectedLlmProvider}
+            : findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
 
-        return findAvailableRememberedModel(currentWorkspaceId, aiProviderCatalog);
-    }, [aiProviderCatalog, currentWorkspaceId, selectedLlmModel, selectedLlmProvider]);
+    const displayedReasoningEffort =
+        selectedReasoningEffort !== undefined ? selectedReasoningEffort : (displayedModel?.reasoningEffort ?? null);
 
     const handleCleanMessages = () => {
         resetMessages();
@@ -268,11 +272,22 @@ export const CopilotPanelContent = ({
                                         defaultProvider={defaultModelData?.aiDefaultModel?.provider ?? null}
                                         environment={catalogEnvironment}
                                         onChange={(provider, model) => {
-                                            writeLastUsedModel(currentWorkspaceId, provider, model);
+                                            writeLastUsedModel(
+                                                currentWorkspaceId,
+                                                provider,
+                                                model,
+                                                displayedReasoningEffort
+                                            );
+                                            setSelectedReasoningEffort(displayedReasoningEffort);
                                             setSelectedLlm(provider, model);
+                                        }}
+                                        onReasoningEffortChange={(reasoningEffort) => {
+                                            writeLastUsedReasoningEffort(currentWorkspaceId, reasoningEffort);
+                                            setSelectedReasoningEffort(reasoningEffort);
                                         }}
                                         selectedModel={displayedModel?.model ?? null}
                                         selectedProvider={displayedModel?.provider ?? null}
+                                        selectedReasoningEffort={displayedReasoningEffort}
                                     />
                                 ) : null
                             }

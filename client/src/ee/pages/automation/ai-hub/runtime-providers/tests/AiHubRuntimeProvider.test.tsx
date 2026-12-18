@@ -1661,8 +1661,16 @@ describe('buildStateToSend model selection', () => {
         enabled: true,
         icon: null,
         key: 'ai.provider.anthropic',
-        models: [{label: 'Claude Sonnet 4.6', name: 'claude-sonnet-4-6'}],
+        models: [
+            {
+                label: 'Claude Sonnet 4.6',
+                name: 'claude-sonnet-4-6',
+                supportsReasoningEffort: true,
+                supportsReasoningEffortOff: false,
+            },
+        ],
         name: 'Anthropic',
+        reasoningEffortLevels: [],
         supportsModelById: false,
     };
 
