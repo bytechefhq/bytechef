@@ -27,8 +27,16 @@ export const SCRIPTED_PROVIDER_CATALOG: AiProviderCatalogType = [
         enabled: true,
         icon: null,
         key: SCRIPTED_MODEL_SELECTION.provider,
-        models: [{label: SCRIPTED_MODEL_NAME, name: SCRIPTED_MODEL_NAME}],
+        models: [
+            {
+                label: SCRIPTED_MODEL_NAME,
+                name: SCRIPTED_MODEL_NAME,
+                supportsReasoningEffort: false,
+                supportsReasoningEffortOff: false,
+            },
+        ],
         name: OLLAMA_PROVIDER_NAME,
+        reasoningEffortLevels: [],
         supportsModelById: false,
     },
 ];

@@ -23,10 +23,21 @@ export const ENABLED_PROVIDER_CATALOG: AiProviderCatalogType = [
         icon: null,
         key: OPENAI_PROVIDER_KEY,
         models: [
-            {label: DEFAULT_MODEL.label, name: DEFAULT_MODEL.name},
-            {label: ALTERNATE_MODEL.label, name: ALTERNATE_MODEL.name},
+            {
+                label: DEFAULT_MODEL.label,
+                name: DEFAULT_MODEL.name,
+                supportsReasoningEffort: false,
+                supportsReasoningEffortOff: false,
+            },
+            {
+                label: ALTERNATE_MODEL.label,
+                name: ALTERNATE_MODEL.name,
+                supportsReasoningEffort: false,
+                supportsReasoningEffortOff: false,
+            },
         ],
         name: 'OpenAI',
+        reasoningEffortLevels: [],
         supportsModelById: false,
     },
 ];
