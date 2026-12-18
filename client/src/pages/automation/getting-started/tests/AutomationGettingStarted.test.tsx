@@ -10,7 +10,7 @@ import {permissionStore} from '@/shared/stores/usePermissionStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AutomationGettingStarted from '../AutomationGettingStarted';
@@ -18,6 +18,7 @@ import AutomationGettingStarted from '../AutomationGettingStarted';
 type StatusType = AutomationGettingStartedQuery['automationGettingStarted'];
 
 const hoisted = vi.hoisted(() => ({
+    useAiDefaultModelQueryMock: vi.fn(),
     useAutomationGettingStartedQueryMock: vi.fn(),
     useCreateProjectMutationMock: vi.fn(),
     useCreateProjectWorkflowMutationMock: vi.fn(),
@@ -29,11 +30,16 @@ const hoisted = vi.hoisted(() => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
+    useAiDefaultModelQuery: hoisted.useAiDefaultModelQueryMock,
     useAutomationGettingStartedQuery: hoisted.useAutomationGettingStartedQueryMock,
     useEnvironmentsQuery: () => ({data: undefined}),
     useManagementMcpServerCanonicalUrlQuery: () => ({
         data: {managementMcpServerCanonicalUrl: 'http://localhost/api/management/mcp'},
     }),
+}));
+
+vi.mock('@/shared/components/ai/AiProvidersDialog', () => ({
+    default: ({open}: {open: boolean}) => (open ? <div>AI providers dialog</div> : null),
 }));
 
 vi.mock('@/shared/components/mcp-server/connect/McpConnectPanel', () => ({
@@ -131,6 +137,20 @@ const mockPage = (status: StatusType, stage: AutomationJourneyStageType = 'live'
     });
 };
 
+const mockDefaultModel = (aiDefaultModel: {model: string; provider: string} | null) => {
+    hoisted.useAiDefaultModelQueryMock.mockReturnValue({data: {aiDefaultModel}, isError: false, isPending: false});
+};
+
+const signInAs = (authorities: string[]) => {
+    authenticationStore.setState({account: {activated: true, authorities, login: 'user'}, authenticated: true});
+};
+
+const AiHubPage = () => {
+    const location = useLocation();
+
+    return <div>AI Hub page {JSON.stringify(location.state)}</div>;
+};
+
 const rememberGuide = () => {
     localStorage.setItem(
         'bytechef.automation-getting-started.guide-workflow',
@@ -149,6 +169,8 @@ const renderPage = () =>
                         <Route element={<AutomationGettingStarted />} path="/automation/getting-started" />
 
                         <Route element={<div>Projects page</div>} path="/automation/projects" />
+
+                        <Route element={<AiHubPage />} path="/automation/ai-hub" />
 
                         <Route element={<div>Deployments page</div>} path="/automation/deployments" />
 
@@ -189,6 +211,7 @@ describe('AutomationGettingStarted', () => {
         localStorage.clear();
 
         mockPage(baseStatus, 'createProject');
+        mockDefaultModel({model: 'claude-sonnet', provider: 'anthropic'});
 
         environmentStore.setState({currentEnvironmentId: 0});
         useWorkspaceStore.setState({currentWorkspaceId: 3});
@@ -410,6 +433,86 @@ describe('AutomationGettingStarted', () => {
         expect(screen.queryByText('Connect an AI client over MCP')).not.toBeInTheDocument();
         expect(screen.getByText('Build with the AI Hub')).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Open AI Hub'})).toBeInTheDocument();
+    });
+
+    it('opens the AI Hub with the starter prompt in its router state', async () => {
+        const user = userEvent.setup();
+
+        mockPage({...baseStatus, aiHubAvailable: true, mcpAvailable: false}, 'createProject');
+
+        renderPage();
+
+        expect(screen.getByText(/Create a project called My first automation/)).toBeInTheDocument();
+        expect(screen.queryByText('Set up an AI provider')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Try it in AI Hub'}));
+
+        expect(
+            screen.getByText(/AI Hub page .*"aiHubPrompt":"Create a project called My first automation/)
+        ).toBeInTheDocument();
+    });
+
+    it('asks an admin to set up an AI provider before the AI Hub step when no chat model is available', async () => {
+        const user = userEvent.setup();
+
+        signInAs(['ROLE_ADMIN']);
+        mockDefaultModel(null);
+        mockPage({...baseStatus, aiHubAvailable: true, mcpAvailable: false}, 'createProject');
+
+        renderPage();
+
+        expect(screen.getByText('Set up an AI provider')).toBeInTheDocument();
+        expect(screen.getByText('Set up an AI provider first.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Try it in AI Hub'})).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Set up AI providers'}));
+
+        expect(screen.getByText('AI providers dialog')).toBeInTheDocument();
+    });
+
+    it('tells a non-admin to ask an administrator for an AI provider', () => {
+        signInAs(['ROLE_USER']);
+        mockDefaultModel(null);
+        mockPage({...baseStatus, aiHubAvailable: true, mcpAvailable: false}, 'createProject');
+
+        renderPage();
+
+        expect(screen.getByText('Ask an administrator to set up an AI provider.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Set up AI providers'})).not.toBeInTheDocument();
+    });
+
+    it('keeps the AI provider step, ticked, once a provider becomes ready', () => {
+        signInAs(['ROLE_ADMIN']);
+        mockDefaultModel(null);
+        mockPage({...baseStatus, aiHubAvailable: true, mcpAvailable: false}, 'createProject');
+
+        const {rerender} = renderPage();
+
+        mockDefaultModel({model: 'gpt-5', provider: 'openai'});
+
+        rerender(
+            <QueryClientProvider client={queryClient}>
+                <TooltipProvider>
+                    <MemoryRouter initialEntries={['/automation/getting-started']}>
+                        <Routes>
+                            <Route element={<AutomationGettingStarted />} path="/automation/getting-started" />
+                        </Routes>
+                    </MemoryRouter>
+                </TooltipProvider>
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByText('AI provider ready')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Try it in AI Hub'})).toBeInTheDocument();
+    });
+
+    it('shows no AI provider step while the default model is loading', () => {
+        hoisted.useAiDefaultModelQueryMock.mockReturnValue({data: undefined, isError: false, isPending: true});
+        mockPage({...baseStatus, aiHubAvailable: true, mcpAvailable: false}, 'createProject');
+
+        renderPage();
+
+        expect(screen.queryByText('Set up an AI provider')).not.toBeInTheDocument();
     });
 
     it('hides the AI track when neither the MCP server nor the AI Hub is available', () => {
