@@ -130,7 +130,7 @@ class CopilotVectorStoreLoaderConfigurationIntTest {
         Executor workerExecutor = task -> {
             try {
                 permitLatch.await();
-            } catch (InterruptedException exception) {
+            } catch (InterruptedException _) {
                 Thread.currentThread()
                     .interrupt();
 
