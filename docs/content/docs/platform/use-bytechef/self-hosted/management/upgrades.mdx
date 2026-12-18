@@ -11,7 +11,7 @@ change need extra steps, and what to back up before you start.
 ByteChef ships as a container image, so upgrading means pulling a newer tag and restarting:
 
 1. Back up the database first (see below).
-2. Update the image tag to the target version (or `latest`) in your `docker-compose.yml`, Helm values, or cloud service definition.
+2. Update the image tag to the target version (or `latest`) in your `docker-compose.yml` (or set `BYTECHEF_IMAGE`), Helm values, or cloud service definition.
 3. Restart the instance.
 
 On startup ByteChef runs its **Liquibase** schema migrations automatically. This behavior is controlled by `BYTECHEF_UPGRADE_ENABLED` (default `true`):
