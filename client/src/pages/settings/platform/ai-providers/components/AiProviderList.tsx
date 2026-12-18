@@ -6,7 +6,7 @@ import {Accordion, AccordionContent, AccordionItem, AccordionTrigger} from '@/co
 import AiProviderForm from '@/pages/settings/platform/ai-providers/components/AiProviderForm';
 import {AiProvider} from '@/shared/middleware/platform/configuration';
 import {useEnableAiProviderMutation} from '@/shared/mutations/platform/aiProvider.mutations';
-import {AiProviderKeys} from '@/shared/queries/platform/aiProviders.queries';
+import {AI_DEFAULT_MODEL_QUERY_KEY, AiProviderKeys} from '@/shared/queries/platform/aiProviders.queries';
 import {WorkflowNodeOptionKeys} from '@/shared/queries/platform/workflowNodeOptions.queries';
 import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon} from 'lucide-react';
@@ -86,6 +86,9 @@ const AiProviderList = ({aiProviders, environment}: {aiProviders: AiProvider[]; 
             });
             void queryClient.invalidateQueries({
                 queryKey: WorkflowNodeOptionKeys.workflowNodeOptions,
+            });
+            void queryClient.invalidateQueries({
+                queryKey: AI_DEFAULT_MODEL_QUERY_KEY,
             });
         },
     });

@@ -54,6 +54,10 @@ vi.mock('@/ee/pages/automation/ai-hub/composer/AiHubChatComposer', () => ({
     default: ({modelPicker}: {modelPicker?: ReactNode}) => <div data-testid="ai-hub-composer">{modelPicker}</div>,
 }));
 
+vi.mock('@/ee/pages/automation/ai-hub/hooks/useAiHubPromptFromLocation', () => ({
+    default: vi.fn(),
+}));
+
 vi.mock('@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers', () => ({
     default: () => launchersRef.current,
 }));

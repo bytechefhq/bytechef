@@ -3,6 +3,7 @@ import AiHubHomeSkeleton from '@/ee/pages/automation/ai-hub/AiHubHomeSkeleton';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
 import useAiHubChatLaunchers from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
+import useAiHubPromptFromLocation from '@/ee/pages/automation/ai-hub/hooks/useAiHubPromptFromLocation';
 import AiHubSuggestionChips from '@/ee/pages/automation/ai-hub/messages/AiHubSuggestionChips';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import NoAiProvidersEmptyState from '@/shared/components/ai/NoAiProvidersEmptyState';
@@ -24,6 +25,8 @@ const AiHubHomePanel = () => {
     const setDraftReasoningEffort = useAiHubChatsStore((state) => state.setDraftReasoningEffort);
 
     const {onSelectWorkflowChat, workflowChats} = useAiHubChatLaunchers();
+
+    useAiHubPromptFromLocation();
 
     const {data: defaultModelData} = useAiDefaultModelQuery({
         environment: String(currentEnvironmentId),

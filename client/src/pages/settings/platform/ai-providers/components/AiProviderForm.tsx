@@ -3,7 +3,7 @@ import {Input} from '@/components/Input/Input';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {AiProvider} from '@/shared/middleware/platform/configuration';
 import {useUpdateAiProviderMutation} from '@/shared/mutations/platform/aiProvider.mutations';
-import {AiProviderKeys} from '@/shared/queries/platform/aiProviders.queries';
+import {AI_DEFAULT_MODEL_QUERY_KEY, AiProviderKeys} from '@/shared/queries/platform/aiProviders.queries';
 import {WorkflowNodeOptionKeys} from '@/shared/queries/platform/workflowNodeOptions.queries';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
@@ -49,6 +49,9 @@ const AiProviderForm = ({
             });
             void queryClient.invalidateQueries({
                 queryKey: WorkflowNodeOptionKeys.workflowNodeOptions,
+            });
+            void queryClient.invalidateQueries({
+                queryKey: AI_DEFAULT_MODEL_QUERY_KEY,
             });
 
             onClose();
