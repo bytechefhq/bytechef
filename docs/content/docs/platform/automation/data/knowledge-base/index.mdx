@@ -75,6 +75,10 @@ OpenAI embedding model. If you use an embedding model with a different vector wi
 `BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS` to match. See
 [AI Providers → Embedding models](/platform/settings/ai/ai-providers#embedding-models).
 
+The Docker Compose files of [Local Docker](/platform/use-bytechef/self-hosted/installation/local-docker) set the width to `768`, for the bundled
+Ollama `nomic-embed-text` model. A knowledge base there needs an embedding model of the same width,
+or set `1536` and start from an empty vector store.
+
 See the [AI Vectorstore configuration reference](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-vectorstore-configuration)
 for the full list.
 

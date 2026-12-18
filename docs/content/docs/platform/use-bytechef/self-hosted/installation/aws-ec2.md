@@ -83,14 +83,14 @@ sudo docker run --name bytechef -d -p 8080:8080 --restart unless-stopped \
 
 Schema migrations run automatically on first start. Set a stable `BYTECHEF_ENCRYPTION_PROPERTY_KEY` and `BYTECHEF_SECURITY_REMEMBER_ME_KEY` (see [Configuration](/platform/use-bytechef/self-hosted/configuration)) so credentials and sessions survive container replacement.
 
-For a throwaway evaluation you can skip steps 4 and 5 and bring up ByteChef and PostgreSQL together with the repository's Compose file:
+For a throwaway evaluation you can skip steps 4 and 5 and bring up ByteChef with PostgreSQL, a pgvector database and Ollama using the repository's Compose file:
 
 ```bash
 curl -O https://raw.githubusercontent.com/bytechefhq/bytechef/master/docker-compose.yml
 docker compose up -d
 ```
 
-That file ships with fixed default credentials and a fixed remember-me key, so use it for evaluation only - never for an internet-reachable instance.
+That file ships with fixed default credentials and a fixed remember-me key, so use it for evaluation only - never for an internet-reachable instance. Ollama downloads a small embedding model on first start; see [Local Docker](/platform/use-bytechef/self-hosted/installation/local-docker#run-on-a-local-llm-ollama) for the chat model and for running without Ollama.
 
 ## 6. Access the instance
 

@@ -113,8 +113,11 @@ curl -O https://raw.githubusercontent.com/bytechefhq/bytechef/master/docker-comp
 docker compose up -d
 ```
 
-That Compose file brings up ByteChef and PostgreSQL together, but ships with fixed default
-credentials and a fixed remember-me key - use it for evaluation only. For anything durable, point
+That Compose file brings up ByteChef with PostgreSQL, a pgvector database and Ollama, but ships with
+fixed default credentials and a fixed remember-me key - use it for evaluation only. Ollama downloads a
+small embedding model on first start; see
+[Local Docker](/platform/use-bytechef/self-hosted/installation/local-docker#run-on-a-local-llm-ollama) for the chat model and for running without
+Ollama. For anything durable, point
 the container at a Cloud SQL instance and supply your own secrets, as in the
 [`docker run` command in the AWS EC2 guide](/platform/use-bytechef/self-hosted/installation/aws-ec2#5-run-bytechef).
 

@@ -110,7 +110,7 @@ curl -O https://raw.githubusercontent.com/bytechefhq/bytechef/master/docker-comp
 docker compose -f docker-compose.yml up
 ```
 
-Both PostgreSQL database and ByteChef containers will start automatically.
+PostgreSQL, a pgvector database, Ollama and ByteChef start automatically. On first start Ollama downloads the `nomic-embed-text` embedding model (274 MB), so AI Hub tool search and the Copilot documentation search work without an API key. Add `--profile qwen3` to also download a local chat model (`qwen3:8b`, about 5 GB). See [Local Docker](https://docs.bytechef.io/platform/use-bytechef/self-hosted/installation/local-docker) for OpenAI, a native Ollama and the other settings.
 
 Open <http://localhost:8080/login> → **Create Account** → sign in.
 
