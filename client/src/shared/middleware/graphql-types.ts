@@ -7278,6 +7278,7 @@ export type WorkflowTask = {
   clusterElements?: Maybe<Scalars['Map']['output']>;
   clusterRoot: Scalars['Boolean']['output'];
   description?: Maybe<Scalars['String']['output']>;
+  disabled: Scalars['Boolean']['output'];
   label?: Maybe<Scalars['String']['output']>;
   metadata?: Maybe<Scalars['Map']['output']>;
   name: Scalars['String']['output'];

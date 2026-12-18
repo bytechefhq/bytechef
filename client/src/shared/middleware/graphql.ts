@@ -1135,7 +1135,7 @@ export type ProjectTemplateQueryVariables = Exact<{
 }>;
 
 
-export type ProjectTemplateQuery = { projectTemplate: { authorName: string | null, description: string | null, projectVersion: number | null, publicUrl: string | null, components: Array<{ key: string | null, value: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { authorizationRequired: boolean, componentName: string, version: number } | null } | null> }>, project: { name: string } | null, workflows: Array<{ description: string | null, id: string, label: string, workflow: { description: string | null, label: string, tasks: Array<{ clusterElements: any, clusterRoot: boolean, description: string | null, label: string | null, metadata: any, name: string, node: string | null, parameters: any, type: string }>, triggers: Array<{ description: string | null, label: string | null, name: string, parameters: any, type: string }> } }> } | null };
+export type ProjectTemplateQuery = { projectTemplate: { authorName: string | null, description: string | null, projectVersion: number | null, publicUrl: string | null, components: Array<{ key: string | null, value: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { authorizationRequired: boolean, componentName: string, version: number } | null } | null> }>, project: { name: string } | null, workflows: Array<{ description: string | null, id: string, label: string, workflow: { description: string | null, label: string, tasks: Array<{ clusterElements: any, clusterRoot: boolean, description: string | null, disabled: boolean, label: string | null, metadata: any, name: string, node: string | null, parameters: any, type: string }>, triggers: Array<{ description: string | null, label: string | null, name: string, parameters: any, type: string }> } }> } | null };
 
 export type ProjectVersionWorkflowChangeQueryVariables = Exact<{
   projectId: string | number;
@@ -1331,7 +1331,7 @@ export type WorkflowTemplateQueryVariables = Exact<{
 }>;
 
 
-export type WorkflowTemplateQuery = { workflowTemplate: { description: string | null, projectVersion: number | null, publicUrl: string | null, workflow: { description: string | null, label: string, tasks: Array<{ clusterElements: any, clusterRoot: boolean, description: string | null, label: string | null, metadata: any, name: string, node: string | null, parameters: any, type: string }>, triggers: Array<{ description: string | null, label: string | null, name: string, parameters: any, type: string }> }, components: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { componentName: string, version: number } | null }> } | null };
+export type WorkflowTemplateQuery = { workflowTemplate: { description: string | null, projectVersion: number | null, publicUrl: string | null, workflow: { description: string | null, label: string, tasks: Array<{ clusterElements: any, clusterRoot: boolean, description: string | null, disabled: boolean, label: string | null, metadata: any, name: string, node: string | null, parameters: any, type: string }>, triggers: Array<{ description: string | null, label: string | null, name: string, parameters: any, type: string }> }, components: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { componentName: string, version: number } | null }> } | null };
 
 export type WorkspaceApiKeysQueryVariables = Exact<{
   workspaceId: string | number;
@@ -7925,6 +7925,7 @@ export const ProjectTemplateDocument = new TypedDocumentString(`
           clusterElements
           clusterRoot
           description
+          disabled
           label
           metadata
           name
@@ -8590,6 +8591,7 @@ export const WorkflowTemplateDocument = new TypedDocumentString(`
         clusterElements
         clusterRoot
         description
+        disabled
         label
         metadata
         name
