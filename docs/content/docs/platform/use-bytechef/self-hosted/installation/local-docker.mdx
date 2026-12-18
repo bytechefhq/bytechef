@@ -59,6 +59,12 @@ For a multi-replica deployment, or any host where you would rather hold the key 
 set `BYTECHEF_ENCRYPTION_PROVIDER=PROPERTY` with your own `BYTECHEF_ENCRYPTION_PROPERTY_KEY`
 instead. See [Configuration](/platform/use-bytechef/self-hosted/configuration#the-key).
 
+To run an image you built yourself instead of the published one, set `BYTECHEF_IMAGE`:
+
+```bash
+BYTECHEF_IMAGE=bytechef:latest docker compose -f docker-compose.yml up
+```
+
 To point ByteChef at a PostgreSQL server you run yourself instead, override the datasource settings
 on the `bytechef` service:
 
@@ -282,7 +288,7 @@ services:
 
 This approach is intended for contributors who want to work on the client codebase while running the server in Docker.
 
-The `docker-compose.dev.server.yml` file starts the development stack: PostgreSQL, pgvector, Redis, Mailpit, and the ByteChef server built from source with the `dev` profile.
+The `docker-compose.dev.server.yml` file starts the development stack: PostgreSQL, pgvector, Ollama, Redis, Mailpit, and the ByteChef server built from source with the `dev` profile.
 
 ### Prerequisites
 
@@ -302,12 +308,57 @@ docker compose -f server/docker-compose.dev.server.yml up -d
 
 The first command removes any previously built local images to ensure a clean build. The second command builds and starts all services.
 
+### AI models
+
+Like the root `docker-compose.yml`, both development stacks run Ollama and download its models on
+first start (see [Run on a local LLM (Ollama)](#run-on-a-local-llm-ollama)). The `dev` profile
+embeds with Ollama's `nomic-embed-text` at width `768`, so AI Hub tool search works without an API
+key. The vector store lives in the `pgvector-ollama` volume.
+
+- `docker-compose.dev.server.yml` passes the settings to the server container. Override them in
+  `server/.env`, not `server/local.env`: the stack's own variables take precedence over `local.env`.
+  Set `OLLAMA_URL=http://host.docker.internal:11434` there to use a native Ollama instead.
+- `docker-compose.dev.infra.yml` publishes Ollama on port `11435`, so it does not clash with a native
+  Ollama on `11434`, and `application-dev.yml` points the server at it. To use a native Ollama, set
+  `bytechef.ai.provider.ollama.url: http://localhost:11434` in `application-local.yml`.
+
+To embed with OpenAI instead, set the provider, its key and the width `1536`. With
+`docker-compose.dev.server.yml` put them in `server/.env`:
+
+```bash
+BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER=OPENAI
+BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY=your_openai_api_key
+BYTECHEF_AI_VECTORSTORE_PGVECTOR_DIMENSIONS=1536
+```
+
+When the server runs on the host, put them in `application-local.yml`:
+
+```yaml
+bytechef:
+  ai:
+    copilot:
+      embedding:
+        provider: OPENAI
+        api-key: your_openai_api_key
+    vectorstore:
+      pgvector:
+        dimensions: 1536
+```
+
+Switching models needs an empty vector store, because each model's vectors live in their own space
+and the width is fixed when the table is created. Stop the stack and remove the volume:
+
+```bash
+docker volume rm server_pgvector-ollama
+```
+
 ### Services Started
 
 | Service   | Port(s)        | Description                        |
 |-----------|----------------|------------------------------------|
 | postgres  | 5432           | Main PostgreSQL database           |
 | pgvector  | 5433           | PostgreSQL with pgvector extension |
+| ollama    | -              | Ollama, reachable from the server at `http://ollama:11434` |
 | redis     | 6379           | Redis                              |
 | mailpit   | 1025, 8025     | Local mail server for testing      |
 | server-app | 9555          | ByteChef server application        |
@@ -338,7 +389,7 @@ The `dev` profile seeds two users into an empty database. They do not exist in t
 
 ### Port conflicts
 
-The development stack uses ports `5432`, `5433`, `6379`, `1025`, `8025`, and `9555`. If any of these are in use, stop the conflicting service or update the port mapping in `docker-compose.dev.server.yml`.
+The development stack uses ports `5432`, `5433`, `6379`, `1025`, `8025`, and `9555`; `docker-compose.dev.infra.yml` also uses `11435` for Ollama. If any of these are in use, stop the conflicting service or update the port mapping in `docker-compose.dev.server.yml`.
 
 To check which ports are in use:
 
