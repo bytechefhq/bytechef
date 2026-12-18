@@ -182,6 +182,36 @@ decision before it returns the run id, to which the client attaches for the answ
 apply unchanged. An approval decided anywhere else (Slack, the inbox, the form) does not bring the answer into the
 chat; its card stays open and says so when it is used.
 
+## Tool search
+
+A turn does not get every tool. `PinnedToolSearchToolCallingAdvisor` keeps the tools that are on the prompt before any
+search (the pinned tools) and adds a tool search over a pgvector index. ASK searches its catalog tools and the read-only
+component tools (TOOLS cluster elements); BUILD also searches the write component tools.
+
+`ToolSearchCatalogFeeder` fills the index with the ASK and BUILD catalog tools and every TOOLS cluster element, most of
+them component tools. It stores a hash per index session in `ai_hub_tool_search_catalog_meta`, so a restart with the same
+catalog and embedding model embeds nothing, and a retry embeds only the sessions whose hash still differs. Each
+session's summaries go to `PgVectorStore` in one `add`. The `TokenCountBatchingStrategy` bean (pgvector-config) splits
+them into embedding requests of at most 8,191 tokens less a 10% reserve, so with Ollama each request is one
+`/api/embed` call carrying the texts as an array. Stale rows are removed by the feeder's own `DELETE` on the session id:
+after a restart `VectorToolIndex.clearIndex` knows no ids.
+
+`ToolSearchCatalogWarmup` fills the index once per process. It starts when the application is ready
+(`ApplicationReadyEvent`): a virtual thread hands the work to `workerExecutor`, so neither the starting thread nor a
+turn waits for a worker permit, and the run holds one permit while it lasts. The log shows "Tool search catalog
+indexing started" and "Tool search catalog indexing finished in N ms", plus a warning when a run takes longer than 15
+minutes. A turn only calls `isReady()`, which never waits. A catalog change is picked up at the next start.
+
+A turn gets no tool search, only the ASK or BUILD catalog tools directly and no component tools, while the index is
+not ready, while its environment has no active embedding provider for the search query, or when the tool search setup
+fails. A request that needs a component tool cannot be done then. If filling the index fails, the first turn at least
+1 minute later starts it again in the background, and the wait doubles after each failure up to 1 hour.
+
+The Copilot's docs index (`CopilotVectorStoreLoaderConfiguration`) is filled the same way, off the starting thread, on
+`ApplicationStartedEvent`. With the Docker Compose files the embeddings run on Ollama `nomic-embed-text`
+(`OLLAMA_EMBEDDING_MODEL`) on the CPU, so after a catalog change the component tools come only once the indexing
+finishes, and how long that takes depends on the Ollama host.
+
 ## Model resolution
 
 The Hub does not resolve models itself. `AiHubChatClientResolver` (a concrete bean, not an
