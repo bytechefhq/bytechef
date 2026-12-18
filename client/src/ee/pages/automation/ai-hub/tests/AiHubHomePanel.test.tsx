@@ -108,6 +108,18 @@ const ANTHROPIC_CATALOG = [
 
 const DISABLED_CATALOG = [{...ANTHROPIC_CATALOG[0], enabled: false}];
 
+const OLLAMA_CATALOG = [
+    {
+        componentName: 'ollama',
+        enabled: true,
+        icon: null,
+        key: 'ai.provider.ollama',
+        models: [{label: 'Qwen3 8B', name: 'qwen3:8b'}],
+        name: 'Ollama',
+        supportsModelById: true,
+    },
+];
+
 const signIn = (authorities: string[]) =>
     authenticationStore.setState({account: {activated: true, authorities, login: 'user'}, authenticated: true});
 
@@ -205,6 +217,36 @@ describe('AiHubHomePanel', () => {
         );
 
         expect(screen.getByText('No AI provider set up')).toBeInTheDocument();
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+    });
+
+    it('tells the user to download a chat model when Ollama is on but has none', () => {
+        catalogQueryRef.current = {data: {aiProviderCatalog: OLLAMA_CATALOG}};
+        defaultModelQueryRef.current = {data: {aiDefaultModel: null}, isPending: false};
+
+        renderHome();
+
+        expect(screen.getByText('No chat model available')).toBeInTheDocument();
+        expect(screen.getByText(/Ollama is turned on, but it has no chat model downloaded/)).toBeInTheDocument();
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+    });
+
+    it('shows no composer when the enabled providers offer no chat model', () => {
+        defaultModelQueryRef.current = {data: {aiDefaultModel: null}, isPending: false};
+
+        renderHome();
+
+        expect(screen.getByText('No chat model available')).toBeInTheDocument();
+        expect(screen.queryByText(/Ollama/)).toBeNull();
+        expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
+    });
+
+    it('waits for the default model before showing the composer', () => {
+        defaultModelQueryRef.current = {data: undefined, isPending: true};
+
+        renderHome();
+
+        expect(screen.getByTestId('ai-hub-home-skeleton')).toBeInTheDocument();
         expect(screen.queryByTestId('ai-hub-composer')).toBeNull();
     });
 
