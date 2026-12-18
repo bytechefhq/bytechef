@@ -90,6 +90,30 @@ const isPresent = <T,>(value: T | null): value is T => value != null;
 
 type AiProviderCatalogItemType = NonNullable<AiProviderCatalogQuery['aiProviderCatalog'][number]>;
 
+interface ModelSelectionI {
+    model: string;
+    provider: string;
+}
+
+interface CandidateModelSelectionI {
+    model?: string | null;
+    provider?: string | null;
+}
+
+const findFirstSelection = (candidates: CandidateModelSelectionI[]): ModelSelectionI | null => {
+    const candidate = candidates.find((selection) => selection.provider && selection.model);
+
+    return candidate ? {model: candidate.model!, provider: candidate.provider!} : null;
+};
+
+const getShownReasoningEffort = (
+    selectedReasoningEffort: ReasoningEffort | null,
+    reasoningEffortChoices: ReasoningEffort[]
+): ReasoningEffort | null =>
+    selectedReasoningEffort != null && reasoningEffortChoices.includes(selectedReasoningEffort)
+        ? selectedReasoningEffort
+        : null;
+
 const getReasoningEffortChoices = (
     provider: AiProviderCatalogItemType | undefined,
     modelName: string
@@ -208,55 +232,26 @@ const ModelPicker = ({
         return [...filtered].sort((first, second) => first.label.localeCompare(second.label));
     }, [searchQuery, showWorkflowChatsSection, workflowChats]);
 
+    const effectiveSelection = useMemo(
+        () =>
+            findFirstSelection([
+                {model: selectedModel, provider: selectedProvider},
+                {model: agentDefaultModel, provider: agentDefaultProvider},
+                {model: defaultModel, provider: defaultProvider},
+            ]),
+        [agentDefaultModel, agentDefaultProvider, defaultModel, defaultProvider, selectedModel, selectedProvider]
+    );
+
     const triggerContent = useMemo(() => {
-        if (selectedProvider && selectedModel) {
-            const provider = providers.find((candidate) => candidate.key === selectedProvider);
-            const model = provider?.models.find((candidate) => candidate.name === selectedModel);
-
-            return {icon: provider?.icon ?? null, label: model?.label || selectedModel};
+        if (effectiveSelection == null) {
+            return {icon: null, label: workspaceDefaultLabel ?? 'Select model'};
         }
 
-        if (agentDefaultProvider && agentDefaultModel) {
-            const provider = providers.find((candidate) => candidate.key === agentDefaultProvider);
-            const model = provider?.models.find((candidate) => candidate.name === agentDefaultModel);
+        const provider = providers.find((candidate) => candidate.key === effectiveSelection.provider);
+        const model = provider?.models.find((candidate) => candidate.name === effectiveSelection.model);
 
-            return {icon: provider?.icon ?? null, label: model?.label || agentDefaultModel};
-        }
-
-        if (defaultProvider && defaultModel) {
-            const provider = providers.find((candidate) => candidate.key === defaultProvider);
-            const model = provider?.models.find((candidate) => candidate.name === defaultModel);
-
-            return {icon: provider?.icon ?? null, label: model?.label || defaultModel};
-        }
-
-        return {icon: null, label: workspaceDefaultLabel ?? 'Select model'};
-    }, [
-        agentDefaultModel,
-        agentDefaultProvider,
-        defaultModel,
-        defaultProvider,
-        providers,
-        selectedModel,
-        selectedProvider,
-        workspaceDefaultLabel,
-    ]);
-
-    const effectiveSelection = useMemo(() => {
-        if (selectedProvider && selectedModel) {
-            return {model: selectedModel, provider: selectedProvider};
-        }
-
-        if (agentDefaultProvider && agentDefaultModel) {
-            return {model: agentDefaultModel, provider: agentDefaultProvider};
-        }
-
-        if (defaultProvider && defaultModel) {
-            return {model: defaultModel, provider: defaultProvider};
-        }
-
-        return null;
-    }, [agentDefaultModel, agentDefaultProvider, defaultModel, defaultProvider, selectedModel, selectedProvider]);
+        return {icon: provider?.icon ?? null, label: model?.label || effectiveSelection.model};
+    }, [effectiveSelection, providers, workspaceDefaultLabel]);
 
     const reasoningEffortChoices = useMemo(() => {
         if (onReasoningEffortChange == null || effectiveSelection == null) {
@@ -269,10 +264,7 @@ const ModelPicker = ({
         );
     }, [effectiveSelection, onReasoningEffortChange, providers]);
 
-    const shownReasoningEffort =
-        selectedReasoningEffort != null && reasoningEffortChoices.includes(selectedReasoningEffort)
-            ? selectedReasoningEffort
-            : null;
+    const shownReasoningEffort = getShownReasoningEffort(selectedReasoningEffort, reasoningEffortChoices);
 
     const closeMenu = () => {
         setOpen(false);
@@ -304,10 +296,12 @@ const ModelPicker = ({
 
     const handleSelectDefault = () => {
         onChange(null, null);
-        resetUnsupportedReasoningEffort(
-            agentDefaultProvider || defaultProvider,
-            agentDefaultProvider ? agentDefaultModel : defaultModel
-        );
+        const defaultSelection = findFirstSelection([
+            {model: agentDefaultModel, provider: agentDefaultProvider},
+            {model: defaultModel, provider: defaultProvider},
+        ]);
+
+        resetUnsupportedReasoningEffort(defaultSelection?.provider, defaultSelection?.model);
         closeMenu();
     };
 
