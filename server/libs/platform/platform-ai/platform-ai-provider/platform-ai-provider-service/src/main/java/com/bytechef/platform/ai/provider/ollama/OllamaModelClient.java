@@ -99,9 +99,64 @@ public class OllamaModelClient {
                 return List.of();
             }
 
-            return parseModels(httpResponse.body());
+            return parseTagEntries(httpResponse.body())
+                .stream()
+                .map(tagEntry -> toOllamaModel(tagEntry, baseUrl, apiKey))
+                .toList();
         } catch (IOException | IllegalArgumentException exception) {
             log.debug("Unable to list the models of the Ollama server {}: {}", baseUrl, exception.getMessage());
+
+            return List.of();
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread()
+                .interrupt();
+
+            return List.of();
+        }
+    }
+
+    private OllamaModel toOllamaModel(TagEntry tagEntry, String baseUrl, @Nullable String apiKey) {
+        List<String> capabilities = tagEntry.capabilities();
+
+        if (capabilities == null) {
+            capabilities = fetchCapabilities(baseUrl, apiKey, tagEntry.name());
+        }
+
+        return new OllamaModel(tagEntry.name(), capabilities, tagEntry.remote());
+    }
+
+    private List<String> fetchCapabilities(String baseUrl, @Nullable String apiKey, String modelName) {
+        HttpRequest.Builder httpRequestBuilder = HttpRequest.newBuilder(URI.create(baseUrl + "/api/show"))
+            .timeout(TIMEOUT)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(JsonUtils.write(Map.of("model", modelName))));
+
+        if (apiKey != null && !apiKey.isBlank()) {
+            httpRequestBuilder.header("Authorization", "Bearer " + apiKey);
+        }
+
+        HttpRequest httpRequest = httpRequestBuilder.build();
+
+        try {
+            HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+            if (httpResponse.statusCode() != 200) {
+                log.debug(
+                    "Ollama server {} returned status {} for /api/show of {}", baseUrl, httpResponse.statusCode(),
+                    modelName);
+
+                return List.of();
+            }
+
+            Map<String, ?> modelInfo = JsonUtils.read(httpResponse.body(), Map.class);
+
+            List<String> capabilities = toCapabilities(modelInfo.get("capabilities"));
+
+            return capabilities == null ? List.of() : capabilities;
+        } catch (IOException | IllegalArgumentException exception) {
+            log.debug(
+                "Unable to read the capabilities of {} from the Ollama server {}: {}", modelName, baseUrl,
+                exception.getMessage());
 
             return List.of();
         } catch (InterruptedException interruptedException) {
@@ -159,32 +214,40 @@ public class OllamaModelClient {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<OllamaModel> parseModels(String body) {
+    private static List<TagEntry> parseTagEntries(String body) {
         Map<String, ?> tags = JsonUtils.read(body, Map.class);
 
         if (!(tags.get("models") instanceof Collection<?> modelEntries)) {
             return List.of();
         }
 
-        List<OllamaModel> models = new ArrayList<>();
+        List<TagEntry> tagEntries = new ArrayList<>();
 
         for (Object modelEntry : modelEntries) {
             if (!(modelEntry instanceof Map<?, ?> modelMap) || !(modelMap.get("name") instanceof String name)) {
                 continue;
             }
 
-            List<String> capabilities = modelMap.get("capabilities") instanceof Collection<?> capabilityEntries
-                ? capabilityEntries.stream()
-                    .map(String::valueOf)
-                    .toList()
-                : List.of();
-
-            models.add(new OllamaModel(name, capabilities, modelMap.get("remote_host") != null));
+            tagEntries.add(
+                new TagEntry(name, toCapabilities(modelMap.get("capabilities")), modelMap.get("remote_host") != null));
         }
 
-        return models;
+        return tagEntries;
+    }
+
+    private static @Nullable List<String> toCapabilities(@Nullable Object capabilities) {
+        if (!(capabilities instanceof Collection<?> capabilityEntries)) {
+            return null;
+        }
+
+        return capabilityEntries.stream()
+            .map(String::valueOf)
+            .toList();
     }
 
     private record OllamaModel(String name, List<String> capabilities, boolean remote) {
+    }
+
+    private record TagEntry(String name, @Nullable List<String> capabilities, boolean remote) {
     }
 }
