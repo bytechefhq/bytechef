@@ -151,6 +151,7 @@ const EmbeddedApiKeys = lazy(() => import('@/ee/pages/settings/embedded/api-keys
 const EmbeddedApiKeys2 = lazy(() => import('@/ee/pages/settings/embedded/api-keys2/ApiKeys2'));
 const EmbeddedMemories = lazy(() => import('@/ee/pages/settings/embedded/memories/EmbeddedMemories'));
 const EmbeddedMemories2 = lazy(() => import('@/ee/pages/settings/embedded/memories2/EmbeddedMemories2'));
+const EmbeddedVariables = lazy(() => import('@/ee/pages/settings/embedded/variables/Variables'));
 const AppEvents = lazy(() => import('@/ee/pages/embedded/app-events/AppEvents'));
 const AppEvents2 = lazy(() => import('@/ee/pages/embedded/app-events2/AppEvents2'));
 const AutomationGettingStarted = lazy(() => import('@/pages/automation/getting-started/AutomationGettingStarted'));
@@ -2257,6 +2258,18 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 </PrivateRoute>
                                             ),
                                             path: 'ai/memories2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <EmbeddedVariables />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'variables',
                                         },
                                         ...organizationSettingsRedirectRoutes,
                                     ],

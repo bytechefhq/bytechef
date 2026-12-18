@@ -145,6 +145,7 @@ public class VariableServiceImpl implements VariableService {
     private static Property.Scope toPropertyScope(VariableScope scope) {
         return switch (scope.type()) {
             case WORKSPACE -> Property.Scope.WORKSPACE;
+            case EMBEDDED -> Property.Scope.EMBEDDED;
         };
     }
 

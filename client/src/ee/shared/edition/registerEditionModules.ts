@@ -9,7 +9,7 @@ import {
 } from '@/ee/shared/mutations/automation/projectGit.queries';
 import {registerProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
 import {registerVariablesApi} from '@/shared/edition/variables/variablesApi';
-import {useWorkspaceVariablesQuery} from '@/shared/middleware/graphql';
+import {useEmbeddedVariablesQuery, useWorkspaceVariablesQuery} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 
 registerProjectGitApi({
@@ -48,7 +48,19 @@ registerVariablesApi({
             },
             {enabled: scope?.type === 'WORKSPACE'}
         );
+        const embeddedQuery = useEmbeddedVariablesQuery(
+            {environmentId: `${environmentId}`},
+            {enabled: scope?.type === 'EMBEDDED'}
+        );
 
-        return {data: scope?.type === 'WORKSPACE' ? workspaceQuery.data?.workspaceVariables : undefined};
+        if (scope?.type === 'WORKSPACE') {
+            return {data: workspaceQuery.data?.workspaceVariables};
+        }
+
+        if (scope?.type === 'EMBEDDED') {
+            return {data: embeddedQuery.data?.embeddedVariables};
+        }
+
+        return {data: undefined};
     },
 });
